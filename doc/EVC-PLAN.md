@@ -29471,3 +29471,116 @@ cases (an infill linking lost at a level 1 transition, a pair of
 packets no sequence holds), B5043 to be settled with B4983 (the same
 question of a trackside rule judged by the on-board); B5045 is a
 reading for the coordinator.
+
+### E7 integration after the eightieth round, the fifth of E7 (2026-11-16)
+
+Merged: e7/runner-79 (B4907: `S076_Run.Unknown_Above_Y`, an SV21 or
+SV22 sequence blocked by the envelope at a telegram of X = 2 with a Y
+above the form's highest that carries a packet number no list has,
+3170300_04; B4884: `Interleaved_Radio`, an expected RTM output of a row
+whose case's previous row lies before the rows of another case is judged
+from that row, 3130700_05 passes in its three forms; B4603: the check
+reads a radio message by the version of its RBC and re-reads every
+packet indexed in an older layout, its rejections fall from 4274 to
+3455, no failure; B5023 found: the generated `Valid` of an older layout
+judges its values by the tables of 4.0.0), e7/air-gap-x2-rest (B4803:
+the packets 45 and 245 of X = 2, `EVC_Air_Gap.Decode_45` and
+`Network_Type_Of_245`, each reader scanning its own message for the
+245, the accessor `EVC_Received.Last_Packet_Layout`; rows 6.6.5.2.5 to
+6.6.5.2.7 done; B4804 and B4903 not taken), e7/message-rest (B4823: an
+unknown NID_MESSAGE is reported with M_ERROR 3 unless the RBC operates
+3.Y with Y above 0, row 8.4.4.1.1 done; B4904 refuted at the source:
+`ETCS_Message.Parse` takes an unknown packet only in a message with
+optional packets, `Packet_Not_Allowed` else, so the condition of
+3.17.3.11 c) was applied one unit earlier; B4883: a trackside order to
+establish a session received while the network is not ready opens no
+session, now or later, and stores the contact, `Order_T.Trackside`,
+`EVC_Sessions.Apply_Order`; an order during a running registration is
+case d) of 3.5.6.7, not a held order as the brief said),
+e7/infill-linking (B4906 with part (1) of B4744:
+`EVC_Linking.Replace_Infill`, the infill linking referred to the group
+its packet 136 names and spliced from that group's link, the SOLR kept;
+a named group not ahead in the stored linking: not taken; row 3.7.3.1
+n) done; the brief's case, two packets 5 in one telegram, is a
+duplicate the codec refuses: the overwrite existed across two telegrams
+only, B4983; B4905: the gradients take the point element,
+`Point_Element_Of`; the mode profiles left, B4744), e7/air-gap-x1 (the
+packet 3 of X = 1, `EVC_Air_Gap.Decode_3` and `Kept_Of`,
+`EVC_National_Values.Receive` with what the set in use keeps: the
+columns of 6.6.3.2.3 go by the version operated, not by the sender's;
+the layout has no first NID_C, a set without a country list is taken
+for the country of the group read last; footnotes [1a], [1b], [2] done;
+the packets 27 and 203 read and left, B4944, B4943), e7/x-rules-rest
+(B4724: `Engine_Front` in `EVC_Core.Modes.Sync_Train_Length` and
+`EVC_Sessions.Integrity.Evaluate`, no term of 3.6.4.1.5 in SB under the
+rule, four rows done; B4723: `Take_Version_Context`, the rules of the
+group that orders the version by the X it orders, row 6.6.2.1.4 done;
+the TSR's gap is one cycle, B5003).
+
+**At the merge.** The two air gap packages met in `EVC_Air_Gap` and
+`Translated_Kind` as planned, each under its version's line: the body
+rebuilt from both sides, the spec and the list kept whole.
+`Take_Version_Context` (x-rules-rest) and the context's new component
+`X1_Operated` (air-gap-x1) met without a textual conflict: the group
+that orders X = 1 and carries a packet 3 would have taken the column of
+the X before; the coordinator added the component to the refresh, with
+the heading. `Translated` holds for the current layout, the packet 70,
+45 and 245 of X = 2 and the packet 3 of X = 1.
+
+The review (e7/review-80, the twenty-eighth): nine items, five agreed,
+three disagreed in part, one undecided. B5043: a packet 45 beside a
+packet 245 of type 0 gives two packets 45; **decided by the coordinator
+for the reviewer**, with B4983: a message that holds what 8.4.1.4 or
+6.5.2.4.5 forbids is inconsistent, a second packet of one type for the
+same direction judged over the group's message and not per telegram; so
+an infill linking is the only packet 5 of its direction in its group.
+B5044: the values kept beside a new set of national values keep their
+own countries ([1b], [2]: "with their country identifier(s) previously
+stored"), where `EVC_National_Values.Merged` gives them the new set's.
+B5046: the infill linking is dropped while the group's own linking is
+held for its level order, where the note [1] of 4.8.3 stores it. B5045,
+**pending**: whether an RBC transition order (packet 131) is an order
+to establish a session in the sense of 3.5.6.7; built: the handover's
+request waits for the network and is sent then. The review confirmed
+the refutation of its own B4904, the table of the unknown packets and
+messages, the engine's front, the point gradient, the two runner rules
+(one hole of `Interleaved_Radio` without a case in the corpus), and
+traced 4080429_01 to radio infill. Twenty-eight rounds of reviews: 237
+items, 193 agreed, 45 disagreed, 10 undecided; 65 lines, of which 23
+became fixes and one was refuted at the source; 194.0 USD.
+
+Verification of the merged tree: the whole check green after each
+merge (the third and fourth together); the full chain after the sixth
+green at once: the full proof 15744 checks, none unproved, margin 47726
+steps, the wide checks 4 of 6; cross build 1108 kB of text and stack
+32768 B budget, margin 6000 B; wasm and both smokes 0 failures; 0
+regressions against the merged baseline, 0 untriaged. The runner: 1288
+/ 954 / 948 (from 1280 / 964 / 946); the first failures by triage:
+model 214, s076 515, E7 142, curves 77, E8 3, NTC 3, none filed
+onboard.
+
+Costs (doc/ROUNDS.csv): 66.9 USD with the review (59.3 for the six
+packages, 7.6 the review), 11 of 16 package items done, 5 left, 6 of 21
+premises wrong, one agent over budget (170 of 160, its own tally 126).
+Lessons: six packages on one proof lock: the before-proofs of two
+agents waited half an hour, and both air gap packages closed one item
+of three: a translation is a package of its own (the clause on its
+page, the layout's surprises, the reader's sites, the scenario, the
+proofs of four units), not one of two; a finding of one package that
+bears on another running one is sent to it at once (B5023 reached both
+air gap agents before they built on the generated `Valid`); two
+packages that add a component and a refresh of the same record meet
+without a textual conflict: the merge reads the record's writers.
+
+The matrix: done 2210, todo 144, partial 6, deferred 9, n/a 29: 150
+clauses left. Open items: doc/BACKLOG.csv (32 open). Next (round 81),
+one translation a package: the plain text packets of X = 2 (B4804); the
+values of an older layout judged by the tables of its version (B4903
+with B5023: the tables of chapter 6 in the language, a written table
+where one variable differs); the packet 27 of X = 1 (B4944); the packet
+203 with the national values' countries (B4943, B5044); a duplicate
+judged over the message (B4983, B5043) with the infill linking in the
+transition buffer (B5046); the runner's notes. Then the rest of X = 1
+by the count in B4703 (72, 200, 39, 45, 70, 206, ...), M_LEVELTR in the
+packets 41 and 46, the messages to an older RBC, radio infill,
+Euroloop.
