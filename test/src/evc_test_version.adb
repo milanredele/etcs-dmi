@@ -10,6 +10,8 @@ with ETCS_Track_Packets.P3_V1_0;
 with ETCS_Telegram;
 with ETCS_Track_Packets.P41;
 with ETCS_Track_Packets.P65;
+with ETCS_Track_Packets.P70;
+with ETCS_Track_Packets.P70_V2_0;
 with ETCS_Train_Packets.P2;
 with ETCS_Variables;
 with EVC_Config;
@@ -631,5 +633,82 @@ package body EVC_Test_Version is
              & "A alone taken (6.6.4.1.3, 6.6.2.1.4)");
       EVC_Core.Initialise;
    end Scenario_Version_ASP;
+
+   --  A train of axle load category C2 (4) passes a group of 2.1 (Old)
+   --  or 3.0 whose second group gives the route suitability of axle
+   --  load at 200 m: up to B1 (M_AXLELOADCAT 2 in the layout of X = 2,
+   --  M_LINEAXLELOADCAT A, HS17, B1 in the layout of 4.0.0); S the first
+   --  route suitability stored, Unsuitable whether it is unsuitable for
+   --  the train
+   procedure Suitability_Run (Old : Boolean;
+                              S : out EVC_Track_Description.Suitability_T;
+                              Unsuitable : out Boolean)
+   is
+      Tel : constant ETCS_Variables.M_VERSION_T :=
+        (if Old then 16#21# else 16#30#);
+      Cat : EVC_Train_Data.Categories_T;
+      W   : Writer_T;
+      OK  : Boolean;
+   begin
+      Start_X;
+      Cat := EVC_Train_Data.Categories;
+      Cat.Axle_Load := 4;
+      EVC_Train_Data.Set (EVC_Train_Data.Data, Cat);
+      Add_Version_Group (10, 100, Tel);
+      Add_Version_Group (20, 200, Tel);
+      if Old then
+         declare
+            P : ETCS_Track_Packets.P70_V2_0.Packet_T;
+         begin
+            P.Q_DIR := 1;
+            P.Q_SCALE := 1;
+            P.Q_TRACKINIT := 0;
+            P.Has_D_SUITABILITY := True;
+            P.D_SUITABILITY := 200;
+            P.Q_SUITABILITY := 1;
+            P.Has_M_AXLELOADCAT := True;
+            P.M_AXLELOADCAT := 2;
+            ETCS_Track_Packets.P70_V2_0.Encode (P, W, OK);
+         end;
+      else
+         declare
+            P : ETCS_Track_Packets.P70.Packet_T;
+         begin
+            P.Q_DIR := 1;
+            P.Q_SCALE := 1;
+            P.Q_TRACKINIT := 0;
+            P.Has_D_SUITABILITY := True;
+            P.D_SUITABILITY := 200;
+            P.Q_SUITABILITY := 1;
+            P.Has_M_LINEAXLELOADCAT := True;
+            P.M_LINEAXLELOADCAT := 7;
+            ETCS_Track_Packets.P70.Encode (P, W, OK);
+         end;
+      end if;
+      Finish_Carry (2, 0, W, OK);
+      Run_X (25_000);
+      S := EVC_Track_Description.Suitability (1);
+      Unsuitable := EVC_Track_Description.Unsuitable (S, Cat);
+   end Suitability_Run;
+
+   procedure Scenario_Version_Route_Suitability is
+      use type EVC_Track_Description.Suitability_T;
+      S3, S2 : EVC_Track_Description.Suitability_T;
+      U3, U2 : Boolean;
+   begin
+      Suitability_Run (False, S3, U3);
+      Check (S3.Used and then S3.Kind = 1 and then S3.Value = 7 and then U3,
+             "version suitability: X = 3, the axle load up to B1 stored, the "
+             & "route unsuitable for a train of C2 (3.12.2.3 c)");
+      Suitability_Run (True, S2, U2);
+      Check (S2.Used and then S2.Kind = 1 and then S2.Value = 7 and then U2,
+             "version suitability: a packet 70 of 2.1, M_AXLELOADCAT B1 "
+             & "translated to A, HS17, B1, the route unsuitable as with X = 3 "
+             & "(6.6.5.2.2, 6.6.3.2.3 [18])");
+      Check (S2 = S3,
+             "version suitability: the same route suitability stored from "
+             & "the telegram of 2.1 and that of 3.0 (6.6.5.1.2)");
+      EVC_Core.Initialise;
+   end Scenario_Version_Route_Suitability;
 
 end EVC_Test_Version;

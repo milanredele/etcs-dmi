@@ -48,11 +48,23 @@ is
       Length : Bit_Count := 0;   -- its bits
       --  its layout in the system version of the sender (ETCS_Catalogue
       --  .Layout): Current, read in the layout of 4.0.0 by the package of
-      --  Kind; a layout of an older version, Kind then Unknown, so that
-      --  no reader of 4.0.0 takes it; Not_In_Version, Kind Unknown
+      --  Kind; a layout of an older version, Kind then the packet of
+      --  4.0.0 it is read as (Translated_Kind), Unknown while it is not
+      --  translated, so that no reader of 4.0.0 takes it; Not_In_Version,
+      --  Kind Unknown
       Layout : Layout_T := Current;
    end record;
    No_Entry : constant Entry_T := (others => <>);
+
+   --  The packet of 4.0.0 that a packet received in the older layout L
+   --  is read as once the on-board translates that layout (EVC_Air_Gap,
+   --  SUBSET-026 6.6.3.2, 6.6.5.2): its reader finds it by this kind and
+   --  decodes it by its layout; Unknown for a layout not translated. The
+   --  one list of the translations built.
+   function Translated_Kind (L : Layout_T) return Packet_Kind_T is
+     (case L is
+         when Track_P70_V2_0 => Track_P70,
+         when others         => Unknown);
 
    type Scan_Result_T is
      (Scanned,       -- a packet: E describes it, R is after it

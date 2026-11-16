@@ -1974,7 +1974,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.5.1.1,6,x,,,,,E7,todo,
 6.6.5.1.2,6,x,,,,,E7,todo,
 6.6.5.2.1,6,x,,,,,E7,todo,
-6.6.5.2.2,6,x,,,,,E7,todo,
+6.6.5.2.2,6,x,,,,,E7,done,"a packet 70 in the layout of X = 2 (ETCS_Catalogue Track_P70_V2_0) indexed as a packet 70 (ETCS_Packet_Index.Translated_Kind) and read by EVC_Air_Gap.Decode_70: EVC_Air_Gap.To_Current, M_AXLELOADCAT to M_LINEAXLELOADCAT by the table of [18] (EVC_Air_Gap.Line_Categories); evc_test Scenario_Version_Route_Suitability (a group of 2.1, the same route suitability as from 3.0)"
 6.6.5.2.3,6,x,,,,,E7,todo,
 6.6.5.2.4,6,x,,,,,E7,todo,
 6.6.5.2.5,6,x,,,,,E7,todo,

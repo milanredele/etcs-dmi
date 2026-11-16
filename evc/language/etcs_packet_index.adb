@@ -137,6 +137,9 @@ is
 
       Seek (R, Start + Length);
       Result := (if Failed (R) then Truncated else Scanned);
+      if E.Layout in Old_Layout_T then
+         E.Kind := Translated_Kind (E.Layout);
+      end if;
    end Scan;
 
 end ETCS_Packet_Index;

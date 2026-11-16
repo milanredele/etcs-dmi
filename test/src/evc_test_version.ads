@@ -43,4 +43,9 @@ package EVC_Test_Version is
    --  the train's, the lowest speed, with X = 2 ordered by the group that
    --  carries it; with X = 3 the train's category alone (3.11.4.3)
    procedure Scenario_Version_ASP;
+
+   --  6.6.5.2.2, 6.6.3.2.3 [18]: a packet 70 of a telegram of 2.1 in its
+   --  layout of X = 2 (M_AXLELOADCAT) reaches the route suitability as
+   --  the packet 70 of 4.0.0 with the same data in a telegram of 3.0
+   procedure Scenario_Version_Route_Suitability;
 end EVC_Test_Version;

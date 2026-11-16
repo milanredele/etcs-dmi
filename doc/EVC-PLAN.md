@@ -27936,3 +27936,75 @@ ordering group (B4724, B4723); infill by balise group's rest (B4743,
 B4785, B4744's mode profiles and V_MAIN); the runner (B4784, B4786,
 B4523 and the notes). Then the translations of X = 1, the messages to an
 older RBC, radio infill, Euroloop.
+
+### The packets of system version 2 translated: the mechanism, route suitability, the radio network, the plain text packets (e7/air-gap-x2) (2026-11-16)
+
+Work package 3 of the e7/air-gap inventory for X = 2, B4703. Done: the
+mechanism and packet 70. Left at the bound: packets 45 and 245 (B4803,
+with the reading for the build), 72 and 76 (B4804).
+
+**The mechanism.** An entry of the index in a translated older layout
+carries the kind of the packet of 4.0.0 it becomes, its `Layout` still
+saying how its bits are laid out: `ETCS_Packet_Index.Translated_Kind (L)`
+(today `Track_P70_V2_0 => Track_P70`, every other layout `Unknown`),
+assigned at the end of `ETCS_Packet_Index.Scan` once the packet is
+scanned (its structure checked by `Check_Layout` as before). Its reader
+finds it by that kind, as it finds the packet of 4.0.0, and decodes it
+through `EVC_Air_Gap` (`Decode_70 (R, Layout, P, OK)`: the current
+layout by `P70.Decode`, that of X = 2 by `P70_V2_0.Decode`, its `Valid`
+and `To_Current`). `EVC_Air_Gap.Translated (L)` is `L = Current or else
+Translated_Kind (L) /= Unknown`: the one list of the translations built,
+which e7/message-version's rejection reads. Why the scan and not a
+rewrite in `EVC_Received`: one assignment in `Scan` for telegrams and
+messages alike, no loop over an index with its invariant, and no edit
+of `EVC_Received`, which e7/message-version changes this round; the
+price is a list of the on-board's translations in a unit of the
+language (written, not generated). The layout reaches the decode site:
+`EVC_Stored_Information.Dispatch` has a parameter `Layout` (default
+`Current`), given by `Take_Packet` from `EVC_Position.Taken_Entry (J,
+P).Layout`, by the radio path from the message's entry, and by the
+release of the transition buffer from `Balise_Buffer.Layout (S, P)`:
+the buffer keeps the layout of each packet with its bits (6.6.3.2.2).
+Decision: a packet of a translated layout holding a value its version
+does not define is not taken by its reader (`OK` false); the scan
+checks an older layout for its structure only (B4604 (3)).
+
+**Packet 70 of X = 2** (6.6.5.2.2, [18] of 6.6.3.2.3):
+the layout of 6.5.2.3.12.2 has M_AXLELOADCAT (7 bits, the 13 codes of
+7.5.1.62 A .. E5) where 4.0.0 has M_LINEAXLELOADCAT (16 bits, a
+bitset); [18] gives for a category the bits of every category up to it
+(A 1, HS17 3, B1 7 .. E5 8191: `EVC_Air_Gap.Line_Categories`); the other
+variables are the same. Claims checked: the brief's footnote table is
+that of X = 1 ("by analogy", 6.6.5.2.2); the loading gauge and traction
+items have the same bits in both layouts, which is why the sequences of
+Q_SUITABILITY 0 and 2 passed before e7/telegram-version. Row 6.6.5.2.2
+done. Scenario `Scenario_Version_Route_Suitability` (`EVC_Test_Version`):
+a train of category C2 passes two groups of 2.1 whose second carries a
+packet 70 of X = 2 with M_AXLELOADCAT B1, and two groups of 3.0 with
+M_LINEAXLELOADCAT 7: the same route suitability stored, unsuitable for
+the train (3.12.2.3 c)); before the change the X = 2 checks failed (2 of
+3), after 0 failures.
+
+**The runner**: 1277 / 962 / 951 before, 1281 / 958 / 951 after, 0
+regressions. Moved: 3120200_01 SV21, SV22 (failed 47, now passed),
+3120200_04 SV21, SV22 (failed 47, now passed): step 47's Route
+unsuitable shown from the packet 70 of the telegram of X = 2;
+4100103_43 SV21, SV22 (failed 47, now 114, S4ed4d50c, as SV30): step 47
+passes, step 114 is the JRU supervision status of the SV30 form, triaged
+curves. The triage lines `S3b91603a@3120200_04_SV21+3120200_04_SV22` and
+`S40db9a42@3120200_01_SV22+4100103_43_SV21+4100103_43_SV22` (E7) are
+removed: no sequence takes them.
+
+**Proof** (before / after, `evc/prove.sh -u`, no unproved check, no
+warning): `etcs_packet_index` margin 1066 / 2 steps, 0 / 0 checks of 16
+VCs or more; `evc_stored_information` 2216 / 2216, 0 / 0;
+`evc_stored_information-balise_buffer` and the canary
+`evc_core-inputs` before from the cache (no statistics), after 2 and
+3980 steps, 0 wide; `evc_air_gap` (new) 1 step, 0 wide. The cross
+build, the stack and the full proof are the coordinator's.
+
+**Edits outside the named subprograms**: `EVC_Stored_Information.
+Balise_Buffer` (`Add_Packet` takes the layout, `Layout (S, P)` new),
+`EVC_Stored_Information.Dispatch` and `Take_Description_Packet` (the
+`Layout` parameter), the three calls of `Dispatch` and the buffer's
+`Add_Packet` in `Take_Packet`.

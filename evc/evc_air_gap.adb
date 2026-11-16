@@ -1,0 +1,78 @@
+--  ETCS on-board (EVC)
+--  The translations of the older layouts into the packets of the
+--  current version (see the specification).
+
+package body EVC_Air_Gap
+  with SPARK_Mode => On
+is
+
+   package P70 renames ETCS_Track_Packets.P70;
+   package O70 renames ETCS_Track_Packets.P70_V2_0;
+
+   --  One item of the loop of packet 70, translated as its packet
+   function To_Current (I : O70.D_SUITABILITY_Item)
+                        return P70.D_SUITABILITY_Item
+   is (D_SUITABILITY         => I.D_SUITABILITY,
+       Q_SUITABILITY         => I.Q_SUITABILITY,
+       Has_M_LINEGAUGE       => I.Has_M_LINEGAUGE,
+       M_LINEGAUGE           => I.M_LINEGAUGE,
+       Has_M_LINEAXLELOADCAT => I.Has_M_AXLELOADCAT,
+       M_LINEAXLELOADCAT     => (if I.Has_M_AXLELOADCAT
+                                 then Line_Of (I.M_AXLELOADCAT) else 0),
+       Has_M_VOLTAGE         => I.Has_M_VOLTAGE,
+       M_VOLTAGE             => I.M_VOLTAGE,
+       Has_NID_CTRACTION     => I.Has_NID_CTRACTION,
+       NID_CTRACTION         => I.NID_CTRACTION);
+
+   function To_Current (O : O70.Packet_T) return P70.Packet_T is
+      P : P70.Packet_T;
+   begin
+      P.Q_DIR := O.Q_DIR;
+      P.L_PACKET := O.L_PACKET;
+      P.Q_SCALE := O.Q_SCALE;
+      P.Q_TRACKINIT := O.Q_TRACKINIT;
+      P.Has_D_TRACKINIT := O.Has_D_TRACKINIT;
+      P.D_TRACKINIT := O.D_TRACKINIT;
+      P.Has_D_SUITABILITY := O.Has_D_SUITABILITY;
+      P.D_SUITABILITY := O.D_SUITABILITY;
+      P.Q_SUITABILITY := O.Q_SUITABILITY;
+      P.Has_M_LINEGAUGE := O.Has_M_LINEGAUGE;
+      P.M_LINEGAUGE := O.M_LINEGAUGE;
+      P.Has_M_LINEAXLELOADCAT := O.Has_M_AXLELOADCAT;
+      P.M_LINEAXLELOADCAT :=
+        (if O.Has_M_AXLELOADCAT then Line_Of (O.M_AXLELOADCAT) else 0);
+      P.Has_M_VOLTAGE := O.Has_M_VOLTAGE;
+      P.M_VOLTAGE := O.M_VOLTAGE;
+      P.Has_NID_CTRACTION := O.Has_NID_CTRACTION;
+      P.NID_CTRACTION := O.NID_CTRACTION;
+      P.N_ITER := O.N_ITER;
+      for K in P.D_SUITABILITY_List'Range loop
+         P.D_SUITABILITY_List (K) := To_Current (O.D_SUITABILITY_List (K));
+      end loop;
+      return P;
+   end To_Current;
+
+   procedure Decode_70 (R  : in out ETCS_Bits.Reader;
+                        L  : ETCS_Catalogue.Layout_T;
+                        P  : out ETCS_Track_Packets.P70.Packet_T;
+                        OK : out Boolean)
+   is
+   begin
+      case L is
+         when ETCS_Catalogue.Current =>
+            P70.Decode (R, P, OK);
+         when ETCS_Catalogue.Track_P70_V2_0 =>
+            declare
+               O : O70.Packet_T;
+            begin
+               O70.Decode (R, O, OK);
+               OK := OK and then O70.Valid (O);
+               P := To_Current (O);
+            end;
+         when others =>
+            P := (others => <>);
+            OK := False;
+      end case;
+   end Decode_70;
+
+end EVC_Air_Gap;

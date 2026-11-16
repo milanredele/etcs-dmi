@@ -8,11 +8,14 @@ is
 
    type Kinds_T is array (1 .. Max_Set_Packets)
      of ETCS_Catalogue.Packet_Kind_T;
+   type Layouts_T is array (1 .. Max_Set_Packets)
+     of ETCS_Catalogue.Layout_T;
    type Bits_T is array (1 .. Max_Set_Packets) of ETCS_Bits.Bit_Count;
 
    type Set_T is record
       Info    : Set_Info_T := (others => <>);
       Kinds   : Kinds_T := (others => ETCS_Catalogue.Unknown);
+      Layouts : Layouts_T := (others => ETCS_Catalogue.Current);
       Offsets : Bits_T := (others => 0);
       Lengths : Bits_T := (others => 0);
       Used    : Natural range 0 .. Set_Bytes := 0;
@@ -32,6 +35,10 @@ is
 
    function Kind (S, P : Positive) return ETCS_Catalogue.Packet_Kind_T is
      (Sets (S).Kinds (P))
+     with Refined_Global => (Input => Sets, Proof_In => N);
+
+   function Layout (S, P : Positive) return ETCS_Catalogue.Layout_T is
+     (Sets (S).Layouts (P))
      with Refined_Global => (Input => Sets, Proof_In => N);
 
    No_Set : constant Set_T := (others => <>);
@@ -90,7 +97,9 @@ is
    end New_Set;
 
    procedure Add_Packet (K : ETCS_Catalogue.Packet_Kind_T;
-                         R : in out ETCS_Bits.Reader)
+                         R : in out ETCS_Bits.Reader;
+                         L : ETCS_Catalogue.Layout_T :=
+                           ETCS_Catalogue.Current)
      with Refined_Global => (In_Out => Sets, Input => N)
    is
       Len   : constant ETCS_Bits.Bit_Count := ETCS_Bits.Remaining (R);
@@ -112,6 +121,7 @@ is
             return;
          end if;
          Sets (N).Kinds (P) := K;
+         Sets (N).Layouts (P) := L;
          Sets (N).Offsets (P) := 8 * Used;
          Sets (N).Lengths (P) := Len;
          Sets (N).Used := Used + Bytes;

@@ -61,6 +61,11 @@ is
      with Global => State,
           Pre => S <= Count and then P <= Info (S).Count;
 
+   --  The layout the packet P of the set S was received in
+   function Layout (S, P : Positive) return ETCS_Catalogue.Layout_T
+     with Global => State,
+          Pre => S <= Count and then P <= Info (S).Count;
+
    --  The state of the start (EVC_Stored_Information.Clear)
    procedure Clear
      with Global => (Output => State),
@@ -87,10 +92,14 @@ is
           Pre => I.Count = 0,
           Post => Count >= 1;
 
-   --  The packet R holds from its position to its limit, of kind K,
-   --  appended to the last set (nothing when it does not fit)
+   --  The packet R holds from its position to its limit, of kind K in
+   --  the layout L of its sender's version (6.6.3.2.2: the bits kept
+   --  with their version), appended to the last set (nothing when it
+   --  does not fit)
    procedure Add_Packet (K : ETCS_Catalogue.Packet_Kind_T;
-                         R : in out ETCS_Bits.Reader)
+                         R : in out ETCS_Bits.Reader;
+                         L : ETCS_Catalogue.Layout_T :=
+                           ETCS_Catalogue.Current)
      with Global => (In_Out => State),
           Post => Count = Count'Old;
 

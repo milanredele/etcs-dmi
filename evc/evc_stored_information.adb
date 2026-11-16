@@ -36,6 +36,7 @@ with ETCS_Track_Packets.P90;
 with ETCS_Track_Packets.P141;
 with ETCS_Variables;         use ETCS_Variables;
 with EVC_Acceptance;
+with EVC_Air_Gap;
 with EVC_Radio_Acceptance;
 with EVC_Location;           use EVC_Location;
 with EVC_Stored_Information.Balise_Buffer;
@@ -835,12 +836,14 @@ is
 
    --  The rest of the track description: the gradients (21, 3.11.12),
    --  the default gradient for TSR (141, 3.11.12.5), the route
-   --  suitability (70, 3.12.2), the adhesion (71, 3.18.4.6), to
-   --  EVC_Track_Description
+   --  suitability (70, 3.12.2; of X = 2 by EVC_Air_Gap), the adhesion
+   --  (71, 3.18.4.6), to EVC_Track_Description; L the layout of the
+   --  packet
    procedure Take_Description_Packet (K : Description_Kind_T;
                                       R : in out Reader_T;
                                       M : Message_T;
-                                      T : Origin_Table_T)
+                                      T : Origin_Table_T;
+                                      L : ETCS_Catalogue.Layout_T)
      with Global => (In_Out => (EVC_Track_Description.State,
                                 Events, Event_N))
    is
@@ -871,7 +874,7 @@ is
             declare
                X : ETCS_Track_Packets.P70.Packet_T;
             begin
-               ETCS_Track_Packets.P70.Decode (R, X, OK);
+               EVC_Air_Gap.Decode_70 (R, L, X, OK);
                if OK then
                   EVC_Track_Description.Take_Suitability (X, M, T);
                   Record_Event (Info_Route_Suitability, Change_Stored,
@@ -1388,7 +1391,9 @@ is
                        Ctx         : Mode_Context_T;
                        Now_Ms      : Unsigned_64;
                        From_Balise : Boolean := True;
-                       Inhibited   : Boolean := False)
+                       Inhibited   : Boolean := False;
+                       Layout      : ETCS_Catalogue.Layout_T :=
+                         ETCS_Catalogue.Current)
      with Global => (In_Out => (EVC_Track_Description.State,
                                 EVC_Movement_Authority.State,
                                 EVC_Track_Conditions.State,
@@ -1410,7 +1415,7 @@ is
             Take_Speed_Packet (K, R, M, T, A, Inhibited,
                                Ctx.ASP_Lower_Categories);
          when K21 | K141 | K70 | K71 =>
-            Take_Description_Packet (K, R, M, T);
+            Take_Description_Packet (K, R, M, T, Layout);
          when K68 | K39 | K67 | K69 | K40 =>
             Take_Condition_Packet (K, R, M, T);
          when K12 | K15 | K80 | K16 =>
@@ -1510,7 +1515,8 @@ is
             Set_Open := True;
          end if;
          EVC_Position.Open_Taken_Packet (J, P, R);
-         Balise_Buffer.Add_Packet (Kind_Of (K), R);
+         Balise_Buffer.Add_Packet (Kind_Of (K), R,
+                                   EVC_Position.Taken_Entry (J, P).Layout);
          return;
       end if;
       --  4.4.19.1.4.8: the marker of a group whose mode profile
@@ -1535,7 +1541,8 @@ is
       end if;
       EVC_Position.Open_Taken_Packet (J, P, R);
       Dispatch (K, R, M, T, Train, A, MA_Accepted, Ctx, Now_Ms,
-                Inhibited => EVC_Radio_Info.TSR_Inhibited);
+                Inhibited => EVC_Radio_Info.TSR_Inhibited,
+                Layout    => EVC_Position.Taken_Entry (J, P).Layout);
    end Take_Packet;
 
    --  4.8.3 [1]: the packets a unit takes itself
@@ -2037,7 +2044,8 @@ is
                                      Now_Ms);
                   else
                      Dispatch (K, R, M, T, Train, A, MA_Accepted, Ctx,
-                               Now_Ms);
+                               Now_Ms,
+                               Layout => Balise_Buffer.Layout (S, P));
                   end if;
                elsif K /= K80 then
                   Record_Event (Info_Group, Change_Filtered, NID_Of (K));
@@ -2323,7 +2331,8 @@ is
                   elsif K /= K12 then
                      EVC_Radio_Info.Open_Packet (I, P, R);
                      Dispatch (K, R, M, T, Train, A, MA_Accepted, Ctx,
-                               Now_Ms, From_Balise => False);
+                               Now_Ms, From_Balise => False,
+                               Layout => E.Layout);
                   end if;
                end if;
             end;
