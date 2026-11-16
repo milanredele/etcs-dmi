@@ -1728,6 +1728,33 @@ is
         (Group_X, Ordered, Order, Mismatch);
    end Take_Version;
 
+   --  Take_Version for the group Tk, and Ctx_G the context of the group's
+   --  other packets: Ctx, the context of the cycle, unless the group
+   --  changed the operated X; then (3.17.2.5: the order executed at once)
+   --  the rules of the TSRs and the ASP of the X now operated (6.6.2.1.3,
+   --  6.6.2.1.4: by the X alone, whatever the RBC)
+   --  @req 6.6.2.1.4
+   procedure Take_Version_Context (Tk       : EVC_Position.Taken_T;
+                                   Mismatch : Boolean;
+                                   Ctx      : Mode_Context_T;
+                                   Ctx_G    : out Mode_Context_T)
+     with Global => (In_Out => EVC_System_Version.State,
+                     Input  => EVC_Position.State)
+   is
+      X_Before : constant EVC_System_Version.Major_T :=
+        EVC_System_Version.Operated;
+      R        : EVC_System_Version.Rules_T;
+   begin
+      Take_Version (Tk, Mismatch);
+      Ctx_G := Ctx;
+      if EVC_System_Version.Operated /= X_Before then
+         R := EVC_System_Version.Rules_Of
+                (EVC_System_Version.Operated, False, 0);
+         Ctx_G.TSR_Estimated := R.TSR_Estimated;
+         Ctx_G.ASP_Lower_Categories := R.ASP_Lower_Categories;
+      end if;
+   end Take_Version_Context;
+
    --  The Virtual Balise Cover orders of the balise group message Tk
    --  (packet 6, 7.4.2.2.1, valid for the direction of the train): the
    --  covers of another country deleted first (3.15.9.5 d), the group a
@@ -1905,6 +1932,8 @@ is
       --  4.8.1.3.1: the level before the orders of the message
       Prior       : constant Prior_T :=
         (Valid => EVC_Levels.Valid, Level => EVC_Levels.Level);
+      --  the context of the group's packets (Take_Version_Context)
+      Ctx_G       : Mode_Context_T;
    begin
       for J in Tk.First .. Tk.First + Tk.Count - 1 loop
          for P in 1 .. EVC_Position.Taken_Packet_Count (J) loop
@@ -1935,7 +1964,7 @@ is
       --  3.15.9.5 d), the Virtual Balise Cover orders
       Take_VBC_Orders (Tk);
       --  3.17.2.6: no mismatch when that set lists the group's country
-      Take_Version (Tk, Reverted and then not Listed);
+      Take_Version_Context (Tk, Reverted and then not Listed, Ctx, Ctx_G);
       if Tk.Origin = 0 then
          Record_Event (Info_Group, Change_No_Origin, 0);
       end if;
@@ -1960,12 +1989,12 @@ is
                      --  filters of 4.8 judge it still
                      if Infill_Packet (J, P, Tk) then
                         Take_Packet (K, J, P, Infill_M, T, Train,
-                                     MA_Accepted, Ctx, Tk.Group.Linked,
+                                     MA_Accepted, Ctx_G, Tk.Group.Linked,
                                      Has_41, Now_Ms, Set_Open, Prior, True,
                                      M.Origin);
                      else
-                        Take_Packet (K, J, P, M, T, Train, MA_Accepted, Ctx,
-                                     Tk.Group.Linked, Has_41, Now_Ms,
+                        Take_Packet (K, J, P, M, T, Train, MA_Accepted,
+                                     Ctx_G, Tk.Group.Linked, Has_41, Now_Ms,
                                      Set_Open, Prior, False, M.Origin);
                      end if;
                   end if;
@@ -1973,7 +2002,7 @@ is
             end loop;
          end loop;
       end loop;
-      Keep_Unit_Packets (Tk, M, Ctx, Has_41, Set_Open);
+      Keep_Unit_Packets (Tk, M, Ctx_G, Has_41, Set_Open);
       --  3.17.2.8.2: an order of this message took the on-board out of
       --  level 2: the RBC's X no longer governs, the group's version is
       --  judged at once

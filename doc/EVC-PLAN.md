@@ -28745,3 +28745,57 @@ evc_sessions-integrity 1 / 1, 0 / 0 (largest 2); evc_sessions 1114 /
 VCs at evc_core.ads:332, not a check this change touches). Runner: 1280
 passed, 964 failed, 946 blocked, as the baseline: 0 regressions, 0
 improvements, no sequence moved, 0 untriaged; `test/check.sh` ok.
+
+**The profile of the group that orders the version (B4723, 6.6.2.1.4,
+3.17.2.5).** At the clause (SUBSET-026-3 p. 204): once a balise group
+message is received with a valid order, the on-board "shall immediately
+operate" the X it gives. At the source: `EVC_Core.Stored` builds the
+`Mode_Context_T` from `EVC_Core.Modes.Version_Rules` before the groups
+of the cycle are taken, `Take_Group` takes the group's order
+(`Take_Version`) before its other packets, and the packet 51 is read at
+reception with `Ctx.ASP_Lower_Categories` (`Take_Packet`, the speed
+packets): the ASP of the ordering group by the X before the order, for
+good. B4723's reading holds. The TSR half of the brief's premise holds
+for one cycle only: a TSR is stored raw and its rule is read when the
+MRSP is built (`Build`, `Ctx.TSR_Estimated`, every cycle), so only the
+MRSP of the cycle of the order takes the X before it (B5003, open: on
+the restrictive side, the 4.0 max start and min end; `TSR_Run`'s track
+cannot show that cycle, its TSR of the first group being stored after
+the second group's passage: `TSR_Count` 0 in the cycle the order is
+executed, tried and removed). Built (the smallest change): `Take_Group`
+calls `Take_Version_Context` (new, in the body of
+`EVC_Stored_Information`, so that `Take_Group` stays within its 100 code
+lines) in place of `Take_Version`: it keeps the X operated before
+`Take_Version`; when it changed, the group's packets (`Take_Packet`,
+`Keep_Unit_Packets`) are taken with a copy of the context, `Ctx_G`,
+whose `TSR_Estimated` and `ASP_Lower_Categories` are those of
+`EVC_System_Version.Rules_Of` for the X now operated (both by X alone,
+so the RBC's arguments do not matter); an unchanged X keeps the
+caller's context. `EVC_Core.Stored` is unchanged. Not a reordering of
+the cycle: the modes step that computes `Version_Rules` runs after the
+stored information step, and the order is executed inside it, between
+the group's order and its other packets; moving the computation would
+change Tick (a package of its own). A radio message: the RBC's version
+is known from the session (message 32, `EVC_Sessions` in the modes
+step, `EVC_System_Version.Follow`), not from a packet of the message,
+and the packets of the RBC's messages are taken with the context of the
+cycle before; the same gap would need a message with a packet 51 or 65
+taken in the cycle the session's version is first followed, before the
+on-board's answer to the message 32 (159) and its Train Data, which an
+RBC does not send then: not built, no line. Scenario
+`EVC_Test_Version.Scenario_Version_ASP`, its third case: the packet 51
+in the first group, the one that orders 2.0 (`ASP_Run`'s `On => 1`):
+before the change one element at 50 km/h (the train's category alone,
+the 3.0 reading), after it two, the first at 40 km/h. Row done:
+6.6.2.1.4. `Scenario_Version_TSR` unchanged (its TSR is in the ordering
+group already and passes: the rule read at Build).
+
+Proof (`evc/prove.sh -u evc_stored_information`): after only, 2217
+steps at most (evc_stored_information.ads:435), 0 checks of 16 VCs or
+more (the largest 15 VCs, the same line): the before run was not taken
+(the unit was edited before its proof was started, a slip of the
+order). No Global widened (`Take_Group` had `EVC_System_Version.State`
+In_Out already), so `evc_core` is not in the list. Runner: 1280 passed,
+964 failed, 946 blocked, 0 regressions, 0 improvements, no sequence
+moved, 0 untriaged; `test/check.sh` ok (`subprogram_size` too:
+`Take_Group` within 100 code lines by `Take_Version_Context`).
