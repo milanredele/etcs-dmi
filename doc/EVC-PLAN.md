@@ -28571,3 +28571,119 @@ group in FS is the one less safe state found); B4903 and B4905 are one
 rule each with a scenario; B4907 is a triage line and a runner reason
 (the envelope's "Y above the highest" for a group of 2.3), no on-board
 change; B4904 joins B4823 (the same condition for messages).
+
+### E7 integration after the seventy-ninth round, the fourth of E7 (2026-11-16)
+
+Merged: e7/air-gap-x2 (the translation mechanism: an index entry in a
+translated older layout carries the kind of the packet of 4.0.0 it
+becomes, `ETCS_Packet_Index.Translated_Kind`, its layout says how its
+bits lie; the reader decodes by the layout, `EVC_Air_Gap.Decode_70`, and
+the layout travels with the packet to `EVC_Stored_Information.Dispatch`
+and through the transition buffer; `EVC_Air_Gap.Translated` is true for
+a layout with a kind; packet 70 of X = 2 by [18] read by analogy, a
+category becoming the categories up to it, row 6.6.5.2.2 done; packets
+45 / 245 and 72 / 76 read and left at the bound, B4803, B4804),
+e7/message-version (B4704: a radio message read by the version of its
+session, `EVC_Core.Inputs.Message_Version`, the RBC's once known and
+supported, else 3.0, at the four readings and the buffers' release; the
+table of 6.6.3.3.2 built as two translations, messages 15 and 34 of
+X = 1 with D_REF 0, messages 40 and 41 with the unknown LRBG; seven
+fixtures that named a 2.1 RBC and sent the layouts of 4.0.0 set to 3.0;
+B4783 as decided and B4663 for the packet number:
+`EVC_Received.Last_Telegram_Unusable` and `Last_Message_Unusable`, a
+packet number the sender's version does not list or an older layout not
+translated; a telegram goes to `EVC_Position.Receive_Refused`, the
+group's message inconsistent by the last sentence of 3.17.3.5 b), a
+radio message to the M_ERROR 3 branch; the NID_MESSAGE half left,
+B4823), e7/x-rules (two of the record's three components left:
+`SR_Stop_Always` at [54] in `EVC_Procedures.Trip_Step`, rows 6.6.2.2.1
+and 6.6.2.2.2 done; `Ack_Ends_Text` as the parameter `Ack_Always` of
+`EVC_Text_Messages.Evaluate`, by the version operated in the cycle of
+the acknowledgement, not the one at storing as the backlog line read,
+row 6.6.2.1.1 done; `Engine_Front` read and left, the term
+`Consist_Known` of C4 concerned too, B4724; B4723 not taken),
+e7/infill-profiles (B4743 with B4684: the element of length zero was
+lost in `EVC_Profiles.Add`, not where the backlog line looked;
+`EVC_Track_Description.Speed_Element_Of` gives it one centimetre, for
+the SSP only, row 3.6.3.2.2 e) done; B4785: a packet 5 after a packet
+136 of its telegram is taken by the verdict of 4.8 for infill
+information, `Accept_Infill_Linking`, row 4.8.4.1.1 done; 3.7.3.1 n)
+sized and the mode profiles left, B4744), e7/runner-78 (B4784: a failed
+JRU header of X = 2 in an SV21 or SV22 sequence is not judged and the
+sequence goes on, the envelope's blocks fall from 22 to 6; B4786:
+`S076_Run.Level_Symbol` reads "NOT level changes to level X" as any
+level but the column's, 4080408_01 passes in its three forms; B4523
+filed s076 by ERA's PDFs: the joined case starts beyond the EOA the
+case before leaves; 6060302_04 and _06 traced s076; B4883 and B4884
+found).
+
+**The state between two rounds, as planned and as it is.** The three
+sequences of the last round are back and a fourth with them (3120200_01
+and 3120200_04, SV21 and SV22). The rule that an untranslated older
+layout rejects its message stops others until their translation is
+built: 4100103_15 SV21 and SV22 (passed, now failed at 41) and
+4080408_01 SV21 and SV22 (failed at 127) for the packet 45 of X = 2,
+B4803; 6060302_05 in its three forms (74 to 67) for a packet 27 of
+X = 1; 3170300_04 SV21 and SV22 (blocked at 52, failed at 46), which
+the review reads as the envelope. 6060303_01 moves on in its three
+forms with message 34 of a 1.0 RBC translated. The runner: 1280 / 964 /
+946 (from 1277 / 962 / 951).
+
+The review (e7/review-79, the twenty-seventh): nine items, four agreed,
+five disagreed in whole or in part, none undecided. B4903, **decided by
+the coordinator for the reviewer**: a value its version does not define
+in a packet of a translated layout makes the message inconsistent
+(3.16.1.1.1), as the same value in the layout of 4.0.0 does; the scan
+checks an older layout's values too. B4904: an unknown packet in a
+message of 3.Y is ignored only where the message can take optional
+packets (3.17.3.11 c)), with B4823. B4905: a gradient of length zero
+lower than its neighbours is a point of the gradient profile
+(3.13.4.2.1), not dropped. B4906: in FS the infill packet 5 overwrites
+the group's own and is referred to the group read; **decided by the
+coordinator**: no interim rejection in every mode (the overwrite is
+older than this round, which narrowed it to FS, AD and LS); 3.7.3.1 n)
+is the next round's first infill item, both linkings kept and the
+infill one referred to the group the packet 136 names (B4744 with it).
+B4907: 3170300_04's group at 200 m is of 2.3 with a packet 155 no list
+has: written for an on-board whose highest X is 2, the envelope, not a
+translation. The review agreed with the messages of an older RBC, with
+the two rules of X = 1, with the three runner rules and with B4883 as
+ours: an order held while it could not be executed leads to a request
+once the network changes, against 3.5.6.7. Twenty-seven rounds of
+reviews: 228 items, 188 agreed, 42 disagreed, 9 undecided; 61 lines, of
+which 16 became fixes; 186.4 USD.
+
+Verification of the merged tree: the whole check green after each of the
+first four merges; the full chain after the fifth green at once: the
+full proof 15647 checks, none unproved, margin 47726 steps, the wide
+checks 4 of 6; cross build 1102 kB of text and stack 32768 B budget,
+margin 6000 B; wasm and both smokes 0 failures; 0 regressions against
+the merged baseline, 0 untriaged. The merge: air-gap-x2 fast-forwarded;
+runner-78 and infill-profiles conflicted on the plan and the backlog;
+x-rules on those and on three test sources where both sides added
+scenarios (both kept, built and run before the commit); message-version
+on those, on the triage and on the baseline (re-recorded on the merged
+tree, its nine moves back the ones its report lists; three triage lines
+no sequence takes on the merged tree removed).
+
+Costs (doc/ROUNDS.csv): 58.7 USD with the review (49.9 for the five
+packages, 8.9 the review), 10 of 15 package items done, 5 left, 4 of 16
+premises wrong, one agent over budget (169 of 160). Lessons: two items a
+package held for four of the five, the fifth carried one (a mechanism
+through four units); three agents spent calls waiting for the proof
+lock, each unit proof queued behind another worktree's: a wait is one
+background run and its notification, not slices of three minutes, and
+the bound counts the calls outside it; the two packages that shared the
+stub `EVC_Air_Gap.Translated` merged without a conflict in `evc/`.
+
+The matrix: done 2197, todo 156, partial 7, deferred 9, n/a 29: 163
+clauses left. Open items: doc/BACKLOG.csv (34 open). Next (round 80),
+two items a package: the rest of X = 2 in `EVC_Air_Gap` (B4803 the
+packets 45 / 245, B4804 the packets 72 / 76, B4903 inside the bound);
+the first translations of X = 1 (the packets 27 and 3, by the
+inventory's order); the messages' conditions and the order held (B4904
+with B4823, B4883); the infill linking and the point gradient (B4906
+with 3.7.3.1 n) of B4744, B4905); the record's last component and the
+ASP of the ordering group (B4724 `Engine_Front`, B4723); the runner
+(B4907, B4884). Then the rest of X = 1, the messages to an older RBC,
+radio infill, Euroloop.
