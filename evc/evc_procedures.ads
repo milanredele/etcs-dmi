@@ -157,6 +157,9 @@ is
       --  expected balise groups in SR of the RBC (EVC_Radio_Authority):
       --  their "stop if in SR" does not trip
       SR_Listed        : Boolean := False;
+      --  6.6.2.2.1, 6.6.2.2.2: operating with X = 1, "stop if in SR"
+      --  trips whatever that list holds (EVC_System_Version.Rules_T)
+      SR_Stop_Always   : Boolean := False;
       --  5.8.4.1 g): with that list stored, a group passed in the cycle
       --  is not in it (EVC_Radio_Authority)
       SR_Unlisted      : Boolean := False;

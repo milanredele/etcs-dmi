@@ -27936,3 +27936,34 @@ ordering group (B4724, B4723); infill by balise group's rest (B4743,
 B4785, B4744's mode profiles and V_MAIN); the runner (B4784, B4786,
 B4523 and the notes). Then the translations of X = 1, the messages to an
 older RBC, radio infill, Euroloop.
+
+### The train's front end, Stop if in SR and a text ended by its acknowledgement when operating with an older version; the profile of the group that orders the version (e7/x-rules) (2026-11-16)
+
+**SR_Stop_Always (6.6.2.2.1, 6.6.2.2.2).** At the clause (SUBSET-026-6
+p. 54): 4.0's 4.4.11.1.3 d) trips on "stop if in SR" "unless the
+overpassed balise group is included in a list of expected balises as
+defined in item c)", and its condition [54] (4.6.3) has the term "(no
+list of expected balise groups related to SR mode has been received or
+the list ... does not include the identity of the overpassed balise
+group)"; the replacements for X = 1 drop that exception and that term:
+the order trips whatever the RBC's list (packet 63) holds. B4724's
+reading holds. Built: `EVC_Procedures.Context_T.SR_Stop_Always`, set by
+`EVC_Core.Modes.Run_Procedures` from `Version_Rules` (X = 1), read at
+[54] in `EVC_Procedures.Trip_Step` (`SR_Stop and then (SR_Stop_Always
+or else not SR_Listed)`); the Global of `Run_Procedures` takes
+`EVC_System_Version.State` (an Input: `Version_Rules` reads it), so
+`evc_core` is in the proof list. Scenario
+`EVC_Test_Authority.Scenario_SR_Stop_Version` (where the helpers of
+`Scenario_SR_Stop_Listed` are, not `EVC_Test_Version`): in SR in level
+2 with an RBC of 1.0 (X = 1 by 3.17.2.8 b), its list naming the group
+20, the group 20's "stop if in SR" trips the train ([54]); the same
+track with an RBC of 2.1 passes (`Scenario_SR_Stop_Listed`'s first
+case). Run before the change (the component forced False): its trip
+check failed; after it, it passes. Rows done: 6.6.2.2.1, 6.6.2.2.2.
+Proof (`evc/prove.sh -u`, margin in steps and checks of 16 VCs or more,
+before / after): evc_procedures 4641 / 4525, 0 / 0 (largest 5 VCs);
+evc_core-modes 16442 / 16442, 0 / 0 (largest 11); evc_core after only
+(10433, 1 of 6, the largest 21 VCs at evc_core.ads:332, not a check this
+change touches; the before was not taken: the widened Global is an
+Input of a child). Runner: 1277 passed, 962 failed, 951 blocked as on
+master, 0 regressions, no sequence moved, 0 untriaged.

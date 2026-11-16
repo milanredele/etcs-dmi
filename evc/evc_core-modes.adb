@@ -204,6 +204,7 @@ is
          TD_RBC_Stored     => EVC_Radio_Authority.Buffered_MA_Stored,
          SR_Distance_Passed => SR_Distance_Passed,
          SR_Listed         => EVC_Radio_Authority.Groups_Passed_Listed,
+         SR_Stop_Always    => Version_Rules.SR_Stop_Always,
          SR_Unlisted       => EVC_Radio_Authority.Group_Passed_Unlisted,
          Radio_MA_L2       => EVC_Stored_Information.Radio_MA_Accepted
                               and then EVC_Levels.Valid

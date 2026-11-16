@@ -520,6 +520,7 @@ begin
    Scenario_TAF_Relocated_In_Rear;
    Scenario_Train_Data_Per_Packet;
    Scenario_Train_Data_Changed;
+   Scenario_SR_Stop_Version;
    --  e5/levels: the level transitions to and from level 2
    Scenario_L2_Buffer_Same_Cycle;
    Scenario_L2_Order_With_L1_MA;

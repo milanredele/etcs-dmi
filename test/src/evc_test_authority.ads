@@ -145,4 +145,8 @@ package EVC_Test_Authority is
    --  4.8.3 [3] second bullet: the four values changed and sent again
    procedure Scenario_Train_Data_Changed;
 
+   --  6.6.2.2.1, 6.6.2.2.2: "stop if in SR" trips with X = 1 whatever
+   --  the RBC's list
+   procedure Scenario_SR_Stop_Version;
+
 end EVC_Test_Authority;

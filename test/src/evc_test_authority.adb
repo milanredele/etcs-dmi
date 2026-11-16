@@ -45,6 +45,7 @@ with ETCS_Track_Packets.P131;
 with ETCS_Track_Packets.P137;
 with EVC_Movement_Authority;
 with EVC_Sessions;
+with EVC_System_Version;
 with EVC_Test_Support;       use EVC_Test_Support;
 with Sim_Telegrams;
 with Interfaces;             use Interfaces;
@@ -3659,5 +3660,39 @@ package body EVC_Test_Authority is
              "Train Data changed: after the acknowledgement the track "
              & "condition taken (4.8.3 [3])");
    end Scenario_Train_Data_Changed;
+
+   --  6.6.2.2.1, 6.6.2.2.2 (4.4.11.1.3 d), 4.6.3 [54]): in SR in level 2
+   --  with an RBC of 1.0 (X = 1 operated, 3.17.2.8 b), the group 20 at
+   --  300 m says "stop if in SR" and is in the RBC's list of expected
+   --  groups (packet 63): the order trips the train all the same (with
+   --  an RBC of 2.1 it passes, Scenario_SR_Stop_Listed)
+   procedure Scenario_SR_Stop_Version is
+      use type EVC_Procedures.Trip_Reason_T;
+   begin
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_SR, L2);
+      Add_Group (Group (10, 100));
+      Version (Track_N) := 16#10#;
+      Add_Group (Group (20, 300));
+      Version (Track_N) := 16#10#;
+      Carry_SR_Stop (2);
+      Establish;
+      EVC_Radio.Set_Version (1, 16#10#);
+      Run_X (15_000);
+      Give_Radio_Message
+        (1, SR_Message (10, 32767, With_63 => True, List => (1 => 20)));
+      Stand_X (200);
+      Check (EVC_System_Version.Operated = 1
+             and then RA.In_SR_List ((123, 20)),
+             "stop if in SR: X = 1 by the RBC of 1.0 in level 2, the "
+             & "group 20 in its list (packet 63)");
+      Run_X (40_000);
+      Check (EVC_Core.Mode = M_TR
+             and then EVC_Procedures.Trip_Reason
+                        = EVC_Procedures.SR_Stop_Order,
+             "stop if in SR: with X = 1, the group in the RBC's list "
+             & "trips the train all the same (6.6.2.2.1, 6.6.2.2.2)");
+      EVC_Core.Initialise;
+   end Scenario_SR_Stop_Version;
 
 end EVC_Test_Authority;
