@@ -213,7 +213,12 @@ is
    --  the cycle (a mode, a level transition, a system status message, a
    --  brake's release), which holds the texts to be acknowledged;
    --  Request: the protections' brake asks the acknowledgement of its
-   --  release in the cycle (Ack_Awaited counts the texts started before)
+   --  release in the cycle (Ack_Awaited counts the texts started before);
+   --  Ack_Always: operating with X = 1, the driver's acknowledgement
+   --  ends the display of any text whatever its end condition (6.6.2.1.1;
+   --  decision: by the X of the cycle the acknowledgement is taken in, a
+   --  text stored before the version changed included)
+   --  @req 6.6.2.1.1
    procedure Evaluate (Mode        : Mode_T;
                        Level_Valid : Boolean;
                        Level       : Level_T;
@@ -221,7 +226,8 @@ is
                        Now_Ms      : Unsigned_64;
                        Taken       : Boolean := True;
                        Asked       : Boolean := False;
-                       Request     : Boolean := False)
+                       Request     : Boolean := False;
+                       Ack_Always  : Boolean := False)
      with Global => (In_Out => State,
                      Input  => (EVC_Position.State,
                                 EVC_Driver_Requests.State));

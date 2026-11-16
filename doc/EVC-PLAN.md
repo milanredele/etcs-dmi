@@ -27967,3 +27967,41 @@ evc_core-modes 16442 / 16442, 0 / 0 (largest 11); evc_core after only
 change touches; the before was not taken: the widened Global is an
 Input of a child). Runner: 1277 passed, 962 failed, 951 blocked as on
 master, 0 regressions, no sequence moved, 0 untriaged.
+
+**Ack_Ends_Text (6.6.2.1.1).** At the clause (SUBSET-026-6 p. 53): the
+replaced 3.12.3.4.7.2 makes the acknowledgement count "as requested by
+trackside" (3.12.3.4.3.2: a) always ending, b) a necessary condition, by
+Q_CONFTEXTDISPLAY); with X = 1 it always ends the display "regardless of
+the end condition". B4724's reading (the flag set at the text's storage)
+does not hold as it stands: the clause governs what the on-board does
+when the driver acknowledges, so the rule is read by the X of the cycle
+the acknowledgement is taken in (decision), a text stored before the
+version changed included. Built: `EVC_Text_Messages.Evaluate` takes
+`Ack_Always` (from `EVC_Core.Modes.Run_Procedures`,
+`Version_Rules.Ack_Ends_Text`), read at the end of the display (an
+acknowledged text removed when `Ack_Ends or else Ack_Always`); the
+condition written on the slot's copy M, so the body stays at 105 code
+lines (its `KNOWN` limit). Scenario
+`EVC_Test_Version.Scenario_Version_Text_Ack`: a text of packet 73 from
+the group 10 at 100 m (its telegram 3.0, ordering 1.0 in the second
+run), shown at once up to 1000 m, to be acknowledged with
+Q_CONFTEXTDISPLAY 1, acknowledged at 200 m: with 3.0 it stays displayed
+at 300 m, with 1.0 it ends. Run before the change: its X = 1 check
+failed, the 3.0 check passed; after it, both pass. Row done: 6.6.2.1.1.
+Proof before / after: evc_text_messages 534 / 534 steps, 0 / 0 wide
+(largest 4 VCs); evc_core-modes 16442 / 16442, 0 / 0. Runner 1277 /
+962 / 951, no sequence moved, 0 untriaged.
+
+**Left at the bound** (B4724 open with what is left): Engine_Front
+(6.6.2.1.2, 6.6.2.2.3, 6.6.4.1.1, 6.6.4.2.1), read at the clauses but
+not built: 3.6.1.3.4's exception (SB without valid Train Data with the
+safe consist length, SM) and 4.4.7.1.6 b) do not apply, so in
+`EVC_Core.Modes.Sync_Train_Length` Consist_SB is False under the rule
+(the engine's length, no `Set_Standby_Front` shift; decision proposed:
+no gamma of 3.6.4.1.5 either, its L_TRAINOVER / L_TRAINUNDER measure
+the consist in front of the engine that the rule no longer counts), and
+in `EVC_Sessions.Integrity.Evaluate` the term Consist and the
+Consist_Known of C4 are False under it (no integrity information without
+valid Train Data, 4.4.7.1.6 first sentence), the record reaching it
+through `EVC_Sessions.Evaluate`'s Rules; the scenario next to
+`EVC_Test_Manoeuvre.Scenario_SM_Gamma` (its helpers). B4723 not taken.

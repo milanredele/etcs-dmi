@@ -27,6 +27,9 @@ with EVC_System_Version;
 with EVC_Track_Description;
 with EVC_Train_Data;
 with EVC_Test_Modes;
+with EVC_Text_Messages;
+with ETCS_Track_Packets.P73;
+with Sim_Telegrams;
 with EVC_Test_Support;    use EVC_Test_Support;
 with Interfaces;          use Interfaces;
 
@@ -631,5 +634,53 @@ package body EVC_Test_Version is
              & "A alone taken (6.6.4.1.3, 6.6.2.1.4)");
       EVC_Core.Initialise;
    end Scenario_Version_ASP;
+
+   --  A text from the group 10 at 100 m (its telegram of 3.0, which
+   --  orders 1.0 when Order), shown at once up to 1000 m from its start,
+   --  to be acknowledged, the acknowledgement a necessary condition
+   --  (Q_CONFTEXTDISPLAY 1); acknowledged at 200 m. Before: displayed
+   --  before the acknowledgement; After: displayed at 300 m
+   procedure Ack_Run (Order : Boolean; Before, After : out Boolean) is
+      C  : Sim_Telegrams.Text_Conditions_T;
+      W  : Writer_T;
+      OK : Boolean;
+      Id : Natural := 0;
+   begin
+      Start_X;
+      Add_Version_Group (10, 100, 16#30#, Order, 16#10#);
+      C.L_M := 1000;
+      C.Confirm := 1;
+      C.Ack_Ends := False;
+      ETCS_Track_Packets.P73.Encode
+        (Sim_Telegrams.Plain_Text ("Note", C), W, OK);
+      Check (OK, "version text: packet 73 encoded");
+      Carry_Writer (Track_N, 0, W);
+      Run_X (20_000);
+      Before := EVC_Text_Messages.Displayed = 1;
+      for S in 1 .. EVC_Text_Messages.Max_Messages loop
+         if EVC_Text_Messages.Shown (S) then
+            Id := Natural (EVC_Text_Messages.Shown_Output (S).Id);
+         end if;
+      end loop;
+      Send (Frame (EVC_DMI_Port.MSG_DRIVER_ACTION,
+                   (2, 3, 0, Byte (Id mod 256), Byte (Id / 256))));
+      Run_X (30_000);
+      After := EVC_Text_Messages.Displayed = 1;
+   end Ack_Run;
+
+   procedure Scenario_Version_Text_Ack is
+      B3, A3, B1, A1 : Boolean;
+   begin
+      Ack_Run (False, B3, A3);
+      Check (SV.Operated = 3 and then B3 and then A3,
+             "version text: X = 3, the acknowledgement a necessary "
+             & "condition, the text kept to its end (3.12.3.4.7.2, "
+             & "3.12.3.4.3.2 b)");
+      Ack_Run (True, B1, A1);
+      Check (SV.Operated = 1 and then B1 and then not A1,
+             "version text: X = 1 ordered by the group, the "
+             & "acknowledgement ends the text display (6.6.2.1.1)");
+      EVC_Core.Initialise;
+   end Scenario_Version_Text_Ack;
 
 end EVC_Test_Version;

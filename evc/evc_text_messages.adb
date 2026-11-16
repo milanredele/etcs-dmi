@@ -851,7 +851,8 @@ is
                        Now_Ms      : Unsigned_64;
                        Taken       : Boolean := True;
                        Asked       : Boolean := False;
-                      Request     : Boolean := False)
+                      Request     : Boolean := False;
+                      Ack_Always  : Boolean := False)
    is
       Level_Left : constant Boolean :=
         Last_Level_Valid
@@ -950,13 +951,12 @@ is
 
                --  the end of the display: the end condition, and the
                --  acknowledgement asked (3.12.3.4.7.1), or the
-               --  acknowledgement alone (3.12.3.4.3.2 a)
-               if Messages (I).Used and then Messages (I).Shown
-                 and then ((Messages (I).Ended
-                            and then (Messages (I).Confirm = 0
-                                      or else Messages (I).Acked))
-                           or else (Messages (I).Acked
-                                    and then Messages (I).Ack_Ends))
+               --  acknowledgement alone (3.12.3.4.3.2 a), with X = 1 always
+               --  (6.6.2.1.1)
+               if M.Used and then M.Shown
+                 and then ((M.Ended and then (M.Confirm = 0 or else M.Acked))
+                           or else (M.Acked
+                                    and then (M.Ack_Ends or else Ack_Always)))
                then
                   Remove (I);
                end if;

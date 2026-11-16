@@ -264,7 +264,8 @@ is
            or else (Brake_Output.Ack_Required
                     and then Status_Brake_Sent = Brake_Ack)
            or else EVC_Procedures.Brake_Demand.Ack_Required,
-         Request => Brake_Output.Ack_Required);
+         Request => Brake_Output.Ack_Required,
+         Ack_Always => Version_Rules.Ack_Ends_Text);
    end Run_Procedures;
 
    function Any_Holds (L : Condition_List_T) return Boolean is

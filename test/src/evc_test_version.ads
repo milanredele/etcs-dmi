@@ -43,4 +43,8 @@ package EVC_Test_Version is
    --  the train's, the lowest speed, with X = 2 ordered by the group that
    --  carries it; with X = 3 the train's category alone (3.11.4.3)
    procedure Scenario_Version_ASP;
+
+   --  6.6.2.1.1: with X = 1 the driver's acknowledgement of a text ends
+   --  its display whatever its end condition
+   procedure Scenario_Version_Text_Ack;
 end EVC_Test_Version;
