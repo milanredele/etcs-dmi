@@ -28723,3 +28723,31 @@ met), in SV21 and SV22. Moved: 3170300_04 SV21, SV22 failed 46
 triage line `S8f8b48be@3170300_04` removed (the id has no other
 sequence). Runner 1280 / 964 / 946 to 1280 / 962 / 948; sequences
 blocked by envelope 6 to 8, steps not judged envelope 46 unchanged.
+
+**2. A set-up request judged from its case's previous row (B4884).**
+3130700_05 step 57, "SA-CONNECT.Request is transmitted", row 3: ERA's
+PDF (page 9) heads it "Feature 3050300: Test Case 22" again between
+row 11 of case 4060300 46 (step 55, the On Sight acknowledgement at 70
+m) and row 13 (step 58); the sequence file has no case line there, so
+the step falls under case 4060300 46 with a row below the step
+before it. Its cause is row 1 of case 3050300 22 (step 43, the packet
+42 of the group at 50 m that step 39 delivered, 3.5.3.4 b)); ours
+requests the set-up at 31.4 s in that window, and step 55's input
+opened a new window without it. The rule as built:
+`S076_Run.Previous_Row_Of_Case` gives, for a step whose row is below
+the step before it with no case line between, the last step before
+the first step of its nominal case with a lower row (its case's
+previous row); `Interleaved_Radio` keeps the radio outputs listed in
+the window an input opens (`B.New_Window (Keep_Radio)`, beside
+`Ack_After_Group` and `Reach_Point_At_Group`) when a step of that
+window expects an RTM connect or message as such a row, its case's
+previous row is before the input, and no RTM input lies between them
+(an answer would have ended the request). Negative expectations are
+not touched. The corpus (a scan of the steps' rows and case lines): 37
+positive RTM expectations of that shape in 14 sequences (11 in three
+forms, 3060800_01 in SV22 and SV30, 5220200_03 and 9990400_48 in
+SV30); the others pass the step already or fail before it. Moved:
+3130700_05 SV21, SV22, SV30 failed 57 (Sa8a3ba1a) to passed; the line
+`Sa8a3ba1a@3130700_05` removed. Runner 1280 / 962 / 948 to 1283 / 959
+/ 948, 0 regressions; steps passed 214958 to 214964 (three after a
+first failure).

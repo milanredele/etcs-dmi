@@ -6759,6 +6759,66 @@ package body S076_Run is
       return False;
    end Reach_Point_At_Group;
 
+   --  Step K is a row of a test case the sequence interleaves with the
+   --  rows of another (the PDF heads it with its own case again, the
+   --  sequence file does not): its row is below the row of the step
+   --  before it with no "case" line between; the result is the step of
+   --  that case's previous row, the last one before the other case's
+   --  first step with a lower row, in a case of its own; 0 when K is not
+   --  such a row. 3130700_05 step 57 is row 3 of case 3050300 22 whose
+   --  row 1 is step 43, after the rows 1 to 11 of case 4060300 46
+   function Previous_Row_Of_Case (K : Positive) return Natural is
+      St    : Step_T renames Seq.Steps (K);
+      First : Positive := K;
+   begin
+      if K = 1 or else Seq.Steps (K - 1).Row <= St.Row
+        or else Seq.Steps (K - 1).Case_Feature /= St.Case_Feature
+        or else Seq.Steps (K - 1).Case_No /= St.Case_No
+      then
+         return 0;
+      end if;
+      while First > 1
+        and then Seq.Steps (First - 1).Case_Feature = St.Case_Feature
+        and then Seq.Steps (First - 1).Case_No = St.Case_No
+      loop
+         First := First - 1;
+      end loop;
+      for P in reverse 1 .. First - 1 loop
+         if Seq.Steps (P).Row < St.Row then
+            return P;
+         end if;
+      end loop;
+      return 0;
+   end Previous_Row_Of_Case;
+
+   --  Whether the window input step I opens keeps the radio outputs
+   --  listed because a step of it expects a set-up request or a message
+   --  as an interleaved row (Previous_Row_Of_Case) whose case's previous
+   --  row came before I, no RTM input between them (an answer that
+   --  would have ended the request): the cause is that earlier row's
+   --  (3130700_05 step 57: the connect requested at row 1's packet 42,
+   --  3.5.3.4, judged after the other case's acknowledgement at 70 m)
+   function Interleaved_Radio (I : Positive) return Boolean is
+      P : Natural;
+   begin
+      for K in I + 1 .. Seq.Step_Count loop
+         exit when Seq.Steps (K).IO = Input;
+         if Starts (Image (Seq.Steps (K).Line), "expect RTM connect")
+           or else Starts (Image (Seq.Steps (K).Line), "expect RTM message ")
+         then
+            P := Previous_Row_Of_Case (K);
+            if P /= 0 and then P < I
+              and then (for all J in P + 1 .. K - 1 =>
+                          not Starts (Image (Seq.Steps (J).Line),
+                                      "input RTM "))
+            then
+               return True;
+            end if;
+         end if;
+      end loop;
+      return False;
+   end Interleaved_Radio;
+
    --  A step out of the scope of this phase: level 2 / 3, NTC
    function Scope (St : Step_T) return Reason_T is
       Lb : constant Level_Kind_T := Level_Of (Trim (St.Lvl_Before));
@@ -8607,7 +8667,8 @@ package body S076_Run is
                         and then Seq.Steps (I - 1).Dist_Cm = St.Dist_Cm)
                        or else Redelivered (I)
                        or else Ack_After_Group (I)
-                       or else Reach_Point_At_Group (I));
+                       or else Reach_Point_At_Group (I)
+                       or else Interleaved_Radio (I));
                   Wait_Used := 0;
                end if;
                --  an input placed ahead of a train that goes backwards
