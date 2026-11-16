@@ -116,11 +116,14 @@ is
    --  3. 3.5.2.6.1, 3.5.3.4 b), 3.5.5.1 a): a session management order
    --  (packet 42) of a balise group accepted (4.8): establish (Q_RBC 1)
    --  or terminate the session with RBC on the number Radio; applied by
-   --  the next Evaluate (the last order of a cycle wins)
+   --  the next Evaluate (the last order of a cycle wins). Trackside: the
+   --  order is the trackside's (3.5.6.7), not one the on-board makes for
+   --  the start of mission, the driver's level or its own termination
    --  @req 3.5.3.4 b)
    procedure Take_Order (Establish : Boolean;
                          RBC       : EVC_Radio.RBC_Id_T;
-                         Radio     : ETCS_Variables.NID_RADIO_T)
+                         Radio     : ETCS_Variables.NID_RADIO_T;
+                         Trackside : Boolean := False)
      with Global => (In_Out => State),
           Post => Has_Released = Has_Released'Old;
 

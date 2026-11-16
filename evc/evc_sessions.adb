@@ -111,6 +111,9 @@ is
       Radio     : NID_RADIO_T := 0;
       --  3.5.3.7 a: the set-up requests of a session for 3.5.3.4 c)
       Capped    : Boolean := False;
+      --  an order from trackside (a packet 42 of a balise group or a radio
+      --  message), for 3.5.6.7
+      Trackside : Boolean := False;
    end record;
 
    --  A session to establish once a session is free (3.5.3.4.2,
@@ -512,11 +515,13 @@ is
 
    procedure Take_Order (Establish : Boolean;
                          RBC       : EVC_Radio.RBC_Id_T;
-                         Radio     : ETCS_Variables.NID_RADIO_T)
+                         Radio     : ETCS_Variables.NID_RADIO_T;
+                         Trackside : Boolean := False)
    is
    begin
       Order := (Present => True, Establish => Establish,
-                RBC     => RBC,  Radio     => Radio, Capped => False);
+                RBC     => RBC,  Radio     => Radio, Capped => False,
+                Trackside => Trackside);
    end Take_Order;
 
    function Service_Brake return Boolean is (NV.SB)
@@ -824,7 +829,8 @@ is
                          RBC       => (NID_C   => P.NID_C,
                                        NID_RBC => P.NID_RBC),
                          Radio     => P.NID_RADIO,
-                         Capped    => False);
+                         Capped    => False,
+                         Trackside => True);
             end if;
          end if;
       end loop;
@@ -1129,7 +1135,7 @@ is
       then
          Order := (Present => True, Establish => True,
                    RBC     => C.RBC, Radio   => C.Radio,
-                   Capped  => Mode_Capped);
+                   Capped  => Mode_Capped, Trackside => False);
       end if;
       Mode_Session := False;
       Mode_Capped := False;
@@ -1139,6 +1145,7 @@ is
    --  @req 4.8.4.2 Table-footnote [3], 4.8.4.2 Table-footnote [12]
    --  @req 4.4.6.1.10 a), 4.4.8.1.5.2
    --  @req 4.4.20.1.12
+   --  @req 3.5.6.7
    procedure Apply_Order (Now : Time_Ms_T; Mode : Mode_T)
      with Global => (In_Out => (Order, Links, Pending, R.State,
                                 Ind, Requesting, Timer_On),
@@ -1163,8 +1170,12 @@ is
       elsif Order.Establish and then Order.RBC.NID_RBC = Last_Known_RBC
       then
          --  3.5.3.13: the stored contact, the number of the order
-         --  ignored; none stored: the order ignored (3.5.3.13.1)
-         if R.Contact.Known then
+         --  ignored; none stored: the order ignored (3.5.3.13.1); a
+         --  trackside order while the conditions of 3.5.6.7 hold: no
+         --  request, now or later
+         if R.Contact.Known
+           and then (Network.Ready or else not Order.Trackside)
+         then
             Establish (R.Contact.RBC, R.Contact.Radio,
                        Capped => Order.Capped, Now => Now);
          end if;
@@ -1178,6 +1189,16 @@ is
          --  4.8.3 [14], 3.5.3.5.2.1: the session with the
          --  Accepting RBC is the handover's, the others are kept
          null;
+      elsif Order.Establish and then Order.Trackside
+        and then not Network.Ready
+      then
+         --  3.5.6.7: an order from trackside received while the stored
+         --  Radio Network type needs a radio system not registered "shall
+         --  not lead to any request": no session opened, so none is held
+         --  until a later registration or network change; the RBC contact
+         --  of the order is stored (4.10.1.4.2 b))
+         R.Set_Contact ((Known => True, Valid => True,
+                         RBC   => Order.RBC, Radio => Order.Radio));
       elsif Order.Establish then
          --  4.10.1.4.2 b): the RBC contact of the order is stored; 3.5.3.15:
          --  NID_RADIO "use the short number" goes to the RTM as it is
@@ -1803,7 +1824,9 @@ is
          Ind_Released (S);
       end if;
       --  3.5.6.7: no request while the registration conditions do not
-      --  hold; it stays due (a decision);
+      --  hold; the on-board's own request stays due (decision 5 of
+      --  EVC_Sessions.Network: a trackside order received while they
+      --  hold opened no session, Apply_Order);
       --  3.5.4.4: nor while the engine overlaps an announced radio hole,
       --  set up again
       --  once it has left it

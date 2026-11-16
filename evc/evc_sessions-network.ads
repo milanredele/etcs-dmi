@@ -24,12 +24,17 @@
 --      session is not Idle waits until it is (the session terminated,
 --      the connection released); the mobile counts as registered to
 --      its former network until its request is sent.
---  (5) 3.5.6.7 is applied to every set-up request, not only to the
---      trackside's orders: D7 / S4 of 5.4.3.2 and 5.10.3.15.2 a) / b)
---      wait for the same conditions, so the start of mission and the
---      driver's level 2 hold their request until the mobile is
---      registered. With "mission with only one radio system" either
---      system registered is enough (3.5.6.7 c).
+--  (5) 3.5.6.7: an order to establish a session received from trackside
+--      while its conditions hold "shall not lead to any request": the
+--      order opens no session (EVC_Sessions.Apply_Order; its RBC
+--      contact stored, 4.10.1.4.2 b)), and a later registration or
+--      change of the type brings no request; the next order does. The
+--      on-board's own requests wait for the same conditions instead:
+--      D7 / S4 of 5.4.3.2 and 5.10.3.15.2 a) / b), so the start of
+--      mission and the driver's level 2 hold their request until the
+--      mobile is registered (Ready, EVC_Sessions.Produce_Session). With
+--      "mission with only one radio system" either system registered is
+--      enough (3.5.6.7 c).
 --  (6) The list of networks (3.18.4.3.6.2): the port offers none, so it
 --      is empty (5.4.3.2 S3 -> A29: "GSM-R network registration
 --      failed"); a network the driver names (six digits at most, the

@@ -1185,7 +1185,8 @@ is
          EVC_Sessions.Take_Order
            (Establish => X.Q_RBC = 1,
             RBC       => (NID_C => X.NID_C, NID_RBC => X.NID_RBC),
-            Radio     => X.NID_RADIO);
+            Radio     => X.NID_RADIO,
+            Trackside => True);
       end if;
    end Take_Session_Packet;
 

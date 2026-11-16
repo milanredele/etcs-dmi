@@ -4023,4 +4023,39 @@ package body EVC_Test_Sessions is
              & Img (Count) & Img (Error));
    end Scenario_Unknown_By_Version;
 
+   procedure Scenario_Order_Not_Executable is
+      use type EVC_Config.Network_Type_T;
+   begin
+      --  both radio systems installed, the type FRMCS+GSM-R stored, the
+      --  FRMCS on-board not registered (the port reports none)
+      EVC_Config.Set_Radio_For_Test
+        ((Sessions => 1, Engine_Id => 76_000,
+          Systems => EVC_Config.Both_Systems,
+          Default_Type => EVC_Config.FRMCS_GSMR,
+          Default_MN => 16#262FFF#));
+      Start_X;
+      Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
+      Order_Group (12, 400, Q_RBC => 1, NID_RBC => 300);
+      Run_X (15_000);
+      Check (not EVC_Sessions.Network_Ready
+             and then R.Info (1).State = R.Idle
+             and then R.Contact.Known and then R.Contact.RBC.NID_RBC = 300,
+             "order not executable: a packet 42 while FRMCS is not "
+             & "registered (3.5.6.7 b)): no session, no request; the RBC "
+             & "contact stored (4.10.1.4.2 b))");
+      --  the Radio Network transition order of a later group: GSM-R
+      EVC_Sessions.Take_Network_Order (2, 16#262FFF#);
+      Run_X (35_000);
+      Check (R.Network.Net_Type = EVC_Config.GSMR
+             and then EVC_Sessions.Network_Ready
+             and then R.Info (1).State = R.Idle,
+             "order not executable: the type GSM-R stored, the mobile "
+             & "registered: the earlier order leads to no request (3.5.6.7)");
+      Run_X (45_000);
+      Check (R.Info (1).State /= R.Idle,
+             "order not executable: the next packet 42 opens the session "
+             & "(3.5.3.4 b))");
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+   end Scenario_Order_Not_Executable;
+
 end EVC_Test_Sessions;

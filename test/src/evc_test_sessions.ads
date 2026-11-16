@@ -165,4 +165,9 @@ package EVC_Test_Sessions is
    --  from 3.1 only in a message that takes optional packets (8.4.4.4.1)
    procedure Scenario_Unknown_By_Version;
 
+   --  3.5.6.7 b): an order to establish from trackside received while
+   --  FRMCS is not registered leads to no request, also once the type
+   --  changes to GSM-R; the next order opens the session
+   procedure Scenario_Order_Not_Executable;
+
 end EVC_Test_Sessions;

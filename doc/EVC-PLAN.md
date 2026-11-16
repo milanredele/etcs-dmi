@@ -28754,3 +28754,54 @@ its step 74 and 75 expect the same for a packet 155 in a message 24 of
 that RBC, which B4783 already reports. The sequence applies 3.17.3.11 to
 an RBC of 3.0; 7.3.3.4 and 8.4.4.1.1 give the exception only for an RBC
 differing by Y.
+
+**2. An order that could not be executed (B4883).** The clauses: 3.5.6.7
+"Any order to establish a communication session with an RBC received from
+trackside shall not lead to any request to set-up a safe radio connection
+... if" a) to d) (the stored type needs a radio system that is not
+registered); the order is judged at its reception and leads to no request,
+then or later. The orders kept for later are those of 3.5.3.4.2 (a session
+with the RBC being terminated: established again "as soon as" it is
+terminated and the connection released) and the registrations of 3.5.6.6;
+the on-board's own requests (the start of mission, 5.4.3.2 D7 / S4; the
+driver's level 2, 5.10.3.15.2) wait for the conditions by their own
+clauses. 4.10.1.4.2 b): the RBC contact given with an order to establish is
+stored. The brief's "case that must stay, an order during a registration
+that then completes", is for a trackside order 3.5.6.7 d) ("no GSM-R
+Mobile Terminal is duly registered"): no request; it stays for the start
+of mission (`Scenario_Session_Registration`, unchanged, passes).
+
+The trace of 3050600_05 SV30 (step 69) confirmed: BG2d's order (150 m,
+type FRMCS+GSM-R stored by BG1d, both systems installed, FRMCS not
+registered) opened a session whose request was held by decision (5)
+(`Request_Due` until `Network.Ready`, `EVC_Sessions.Produce_Session`) and
+sent at 66.0 s once BG5d's packet 45 stored GSM-R. Built:
+`EVC_Sessions.Order_T` carries `Trackside` (set by `Take_Radio_Order` and
+by `Take_Order (..., Trackside => True)` from
+`EVC_Stored_Information.Take_Session_Packet`, the packet 42 of a group;
+the orders of `EVC_Level_Sessions` and `Mode_Session_Order` are the
+on-board's); `Apply_Order`: a trackside order to establish while
+`Network.Ready` is false opens no session and stores the contact; the
+order to the last known RBC (3.5.3.13) likewise opens none. Decision (5) of
+`EVC_Sessions.Network` rewritten to the clause. Row 3.5.6.7 note rewritten
+(`@req` above `Apply_Order`).
+
+Scenario: `EVC_Test_Sessions.Scenario_Order_Not_Executable` (the
+sequence's groups: a packet 42 with FRMCS not registered: no session, the
+contact stored; the type GSM-R stored: still none; the next packet 42: the
+session opened); run with the new branch disabled, its first two checks
+fail.
+
+Proof (before / after): `evc_sessions` margin 1114 / 896, wide 0 /
+0; `evc_stored_information` (one argument) 2217 / 2580, wide 0 /
+0. `evc_sessions-network` (its header only): 265 / 265, wide 0 / 0.
+
+The runner: 1280 / 964 / 946 before, 1281 / 963 / 946 after: 3050600_05
+SV30 passes (failed at 69, Sa8a3ba1a@3050600_05_SV30, whose line is
+removed). The four sequences of the first line of Sa8a3ba1a filed model
+under 3.5.6.7 b) (4100103_15, 5040300_23, _24, _25) did not move: their
+packet 42 is met with FRMCS not registered and no request follows, as
+before.
+
+Outside the units of the package: `EVC_Stored_Information.Take_Session_Packet`
+(the argument `Trackside => True`).
