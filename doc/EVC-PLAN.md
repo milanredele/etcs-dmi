@@ -29296,3 +29296,178 @@ In_Out already), so `evc_core` is not in the list. Runner: 1280 passed,
 964 failed, 946 blocked, 0 regressions, 0 improvements, no sequence
 moved, 0 untriaged; `test/check.sh` ok (`subprogram_size` too:
 `Take_Group` within 100 code lines by `Take_Version_Context`).
+
+### Review of the eightieth round: nine items re-derived blind (e7/review-80) (2026-11-16)
+
+I wrote each verdict below from the clause, the data and the trace
+before reading the authors' record. All nine items were taken, one
+trace run (4080429_01 in SV21 and SV30). No code, no triage line and no
+line of the authors was changed.
+
+1. The radio network packets of a version 2 trackside. (a) A 45 of 2.1:
+   one 45 of Q_NETWORKTYPE 2 with its NID_MN (6.6.5.2.7; a 245 comes in
+   telegrams of 2.3 only, 6.5.2.4.1). (b) A 45 with a 245 of type 1: one
+   45 of type 1, the NID_MN of the 45 (6.6.5.2.6). (c) A 245 of type 0
+   alone: one 45 of type 0, no NID_MN (6.6.5.2.5; 7.4.2.11.1 has NID_MN
+   only for 1 or 2). (d) A 45 with a 245 of type 0 is not compliant
+   (6.5.2.4.5); the clauses alone would make two packets 45 (one of type
+   0 from the 245, one from the 45, which 6.6.5.2.7 does not cover since
+   a 245 is there); the safe reading is one judgement: the message not
+   compliant, at least never two 45s for one direction. (e) "The same
+   message" of a group is its telegrams together: incorporated across
+   them. Author (`EVC_Air_Gap.Decode_45`, `Network_Type_Of_245`,
+   `EVC_Stored_Information.Taken_Network_Type` over the group's
+   telegrams): (a), (b), (c), (e) the same; (d) two packets 45, the 245
+   one of type 0 and the 45 one of type 2, both dispatched, the later in
+   packet order deciding (no sequence has a 245; the scenario does not
+   cover it). Agree on (a), (b), (c), (e); disagree on (d): B5043.
+
+2. The national values from a version 1 trackside. The two columns of
+   6.6.3.2.3 are by the version operated, not the sender's. (a) X = 1
+   operated: Q_NVLOCACC and V_NVLIMSUPERV at their defaults ([1a]), the
+   braking values kept when stored and applicable ([2], no packet 203 in
+   a 1.0 telegram), else their defaults (3.18.2.5 first bullet); X = 2 or
+   3: all of them kept when stored and applicable ([1b], [2]), else
+   defaults. (b) N_ITER 0: the clause is silent; the set taken for the
+   country of the group carrying it is a reading I accept (the checks of
+   3.18.2.4 need one; no country at all would make the set never
+   applicable). (c) The kept values keep "their country identifier(s)
+   previously stored" ([1b], [2]): they do not become the new set's
+   countries. (d) 3.17.2.5 executes the order at once: the X = 1 column
+   for the packet 3 of the ordering group itself. Author
+   (`EVC_Air_Gap.Kept_Of`, `Decode_3`, `To_Current`,
+   `EVC_National_Values.Merged`,
+   `EVC_Stored_Information.Take_Version_Context`): (a), (b), (d) the same
+   ((d) by x-rules-rest's `Ctx_G.X1_Operated`); (c) a decision against
+   the words, the kept values joined to the new set and its countries.
+   Agree on (a), (b), (d); disagree on (c): B5044.
+
+3. An unknown packet or message number from an RBC. By 3.17.3.11,
+   7.3.3.4, 8.4.4.1.1 and 8.4.4.4.1 (M_ERROR 3 by 3.16.3.1.1.2 for an
+   inconsistent message): RBC of 3.0: M_ERROR 3 in the three columns; of
+   3.1: message 24 ignored (c)), message 15 M_ERROR 3 (no optional
+   packets), NID_MESSAGE ignored (b)); of 2.1 (differing by X): M_ERROR 3
+   in all three; version not known yet: M_ERROR 3 in all three (no
+   exception for an RBC whose Y is not known). The code: the message
+   condition of c) is the codec's (`ETCS_Message.Parse`, `Optionals`,
+   else `Packet_Not_Allowed`), `Higher_Y` the version condition in
+   `EVC_Received.Last_Message_Unusable` and in `EVC_Core.Inputs` for the
+   NID_MESSAGE, `Message_Version` 3.0 for a version not known.
+   4080406_01 SV30: its RBC's message 32 is of 3.0 (011 0000), and steps
+   72 to 81 expect the packet 155 in a message 24 and the message 254
+   ignored (record 9, no record 13, no 136): the exception granted to an
+   RBC of the on-board's own version, not the clause's. Author (B4904,
+   B4823): the same table, the same reading of the sequence. Agree.
+
+4. An order to contact an RBC that cannot be executed. Both radio
+   systems, FRMCS not registered, a stored type FRMCS+GSM-R (3.5.6.7 b)).
+   (a) A packet 42 of a group: no request, now or once the network
+   allows; its RBC contact stored (4.10.1.4.2 b)). (b) The same from an
+   RBC (a 42 in a message 24 or 3). A packet 131 (3.15.1.3.1 a): establish
+   the session with the Accepting RBC at once) is an order to establish
+   received from trackside in my reading too; ours opens the Accepting
+   session (the handover request's `Open` in `EVC_Sessions`) and holds
+   its set-up until `Network.Ready` in the link step, so the request goes
+   once the mobile registers. (c) The on-board's own requests (start of
+   mission, the driver's level 2) are not orders from trackside: they
+   wait for the registration (`EVC_Level_Sessions.Driver_To_L2`,
+   `Awaited` No_Registration). (d) An order received during a
+   registration that completes 2 s later: judged at its reception, no
+   request. Author (`EVC_Sessions.Apply_Order`, `Order_T.Trackside`,
+   decision (5) of `EVC_Sessions.Network`,
+   `Scenario_Order_Not_Executable`): the same for the 42 of both origins,
+   (c) and (d); the 131 is not discussed. Agree on the 42, (c) and (d);
+   undecided on the 131: B5045.
+
+5. Linking received as infill. 8.4.1.4 allows one packet of a type per
+   direction in a message, the 136 alone one per telegram (8.4.1.4.4); a
+   5 after a 136 is no exception; 8.4.1.3.1 and 3.6.2.3.1 refer it to the
+   named group. (a) The own linking first (3.7.3.1 m), from 15): 20 at 500
+   m from group 10; then the infill (n), from 20): 30 at 900 m, 40 at
+   1400 m; the SOLR group 15, the group 20 expected next. (b) A named
+   group the stored linking does not hold: nothing to refer the infill
+   to (3.6.2.3.1), the own linking kept. (c) In one telegram the second 5
+   is a duplicate (8.4.1.4), the message inconsistent; across two
+   telegrams it is the same duplicate in the same message and should be
+   judged alike, though 3.16.1.1.1 does not oblige the on-board to check
+   it. (d) 4.8.3, linking, infill, level 2: R [1], stored when an order to
+   level 1 at a further location has been received. Author
+   (`EVC_Linking.Replace_Infill`, `EVC_Position.Take_Packets`,
+   `Commit_Infill_Linking`, `Scenario_Infill_Linking`): (a), (b) the same
+   (its scenario: 15 at 200 m, 20 at 500, 30 at 900, 40 at 1400); (c) the
+   same finding, filed as B4983 (a decision; 9.4.8 classes 8.4.1.4 as
+   trackside); (d) a decision: the infill linking not taken while the
+   group's own linking is held for its order, the sets of the transition
+   buffer having no infill mark. Agree on (a), (b), (c); disagree on (d):
+   B5046.
+
+6. Elements of length zero in the other profiles. (a) With the point of
+   -20 per mille at 1000 m and a train of 300 m, the lowest gradient
+   between the fictive front and rear end (3.13.4.2.1): -20 at 1050, 1100
+   and 1250 m (rear end 750, 800, 950 m), 0 at 1310 m (rear 1010 m). (b)
+   Only continuous profile data have 3.6.3.2.2 e): the SSP and the
+   gradients (3.11.12.2); a TSR, an axle load restriction and a PBD
+   restriction of length 0 are non-continuous (3.6.3.2.4 has no such
+   rule): no clause keeps them. (c) `Point_Element_Of` runs from the lower
+   to the higher of the two items plus 1 cm: a train range covering the
+   point overlaps it; no case found. Author
+   (`Scenario_Gradient_Zero_Length`, the point at 1100 m, a train of 200
+   m: 0 at 1050, -20 at 1100 and 1250, 0 at 1310): the same. Agree.
+
+7. The front end and the profiles of the ordering group. RBC of 3.0: the
+   front end 30 m ahead of the engine's (3.6.1.3.4 exception), the train
+   length by the consist, gamma 1, integrity information possible
+   (4.4.7.1.6 b)). RBC of 2.1 with X = 2: 6.6.4.1.1 and 6.6.4.2.1 bring
+   6.6.2.1.2 (the engine's front end) and 6.6.2.2.3 (no 4.4.7.1.6 b)):
+   the engine's front end and length, no integrity information; 3.6.4.1.5
+   is not among the clauses replaced, its term falls because L_TRAINOVER
+   and L_TRAINUNDER measure the consist ahead of or behind the engine
+   that the front end no longer counts. A group ordering X = 1 with a 51
+   and a 65: both by X = 1's rules from the order on (3.17.2.5), the TSR
+   row of 6.6.2.1.3 in FS and OS only. Author
+   (`EVC_Core.Modes.Sync_Train_Length`, `EVC_Sessions.Integrity.Evaluate`
+   with `Engine_Front`, `Take_Version_Context`, the mode condition at the
+   MRSP's build): the same, the length 29 + 402 = 431 m, the TSR of the
+   cycle of the order left as B5003. Agree.
+
+8. Two rules of the runner. (a) The on-board of highest 2.1 ignores the
+   unknown packet of a group of 2.3 (3.17.3.11 a)) and takes the rest;
+   ours, of 3.0, takes the group as inconsistent (7.3.3.4: it differs by
+   X). Judging the sequence fails it for its envelope; the steps after
+   hang on the group's packets, so a block at the group is right
+   (`S076_Run.Unknown_Above_Y`). (b) `Interleaved_Radio`: the window an
+   input opens keeps the radio list when a step before the next input
+   expects an RTM connect or message as a row of a case whose previous
+   row came before the input, no RTM input between. One case where it
+   would pass a request it should not: an input of the other case that
+   is not an RTM one (a balise group with a packet 42 for the same RBC)
+   between the two rows, ours failing the first order and answering the
+   second; none in the corpus as far as I read. Author (B4907, B4884):
+   the same rules, negative expectations untouched. Agree.
+
+9. Trace 4080429_01 step 73. SV21: every group of 2.1. BG22d at 200 m (a
+   133 Q_RIU 1 and a 45 of NID_MN 1234): the 45 translated, the
+   registration requested at step 52 (where the SV21 and SV22 forms
+   failed before the round), no connect (the 133 rejected in level 1);
+   BG1d at 300 m to level 2; BG2d at 550 m a 133 rejected; BG3d at 750 m
+   a 41 to level 1 at +100 m; BG4d at 800 m a 133 Q_RIU 1 in level 2 with
+   that order pending; level 1 at 850 m (step 69 passes); step 73 (case
+   3090300 1, row 2) expects SA-CONNECT at 900 m: the session with the
+   RIU of the radio infill area. No packet 42 in the sequence; ours reads
+   the 133 in the catalogue only, radio infill is not built, no request.
+   The SV30 form (groups of 3.0): the same step and state. Not ours as a
+   defect (radio infill, 3.9, E7), not the order of item 4, the
+   registration or the level transition; the two forms fail for the same
+   cause. Author (e7/air-gap-x2-rest: SV21 and SV22 moved from 52 to 73,
+   filed with the SV30 form under Sa8a3ba1a, E7, radio infill by a packet
+   133): the same. Agree.
+
+Counts: nine items, five agreed (3, 6, 7, 8, 9), three disagreed in
+part (1, 2, 5; B5043, B5044, B5046), one undecided (4; B5045). My calls:
+B5044 first (a written rule of chapter 6 read the other way by a
+decision; the kept values can stay applicable in a country where they
+fall to their defaults); B5046 and B5043 are interim states of rare
+cases (an infill linking lost at a level 1 transition, a pair of
+packets no sequence holds), B5043 to be settled with B4983 (the same
+question of a trackside rule judged by the on-board); B5045 is a
+reading for the coordinator.
