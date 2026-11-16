@@ -92,10 +92,14 @@ is
    --  the safe consist length (4.4.7.1.6 b), which every condition of
    --  Table 2c that leaves "No information" asks). SM_Unacknowledged:
    --  the safe consist length information for Supervised Manoeuvre sent
-   --  to the RBC awaits its acknowledgement (message 133, 3.18.3.10.1)
+   --  to the RBC awaits its acknowledgement (message 133, 3.18.3.10.1).
+   --  Engine_Front: the rule of the version by which 4.4.7.1.6 b) does
+   --  not apply (6.6.2.2.3): without valid Train Data no information
    --  @req 4.4.15.1.3, 4.4.7.1.6 a), 4.4.7.1.6 b)
+   --  @req 6.6.2.2.3, 6.6.4.2.1
    procedure Evaluate (Mode              : EVC_Modes.Mode_T;
                        SM_Unacknowledged : Boolean;
+                       Engine_Front      : Boolean;
                        Report            : out Boolean)
      with Global => (In_Out => State,
                      Input  => (EVC_Radio.State, EVC_Position.State,

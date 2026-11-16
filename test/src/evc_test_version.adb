@@ -593,8 +593,11 @@ package body EVC_Test_Version is
    --  The ASP taken from a group's packet 51 (the first group orders 2.0
    --  when Order) by a train of category C2 (4): a first element of
    --  A 60, B1 40, C2 50 and C4 30 km/h, a second of A 60 alone; Count
-   --  and V the ASP elements stored and the first one's speed (cm/s)
-   procedure ASP_Run (Order : Boolean; Count, V : out Natural) is
+   --  and V the ASP elements stored and the first one's speed (cm/s);
+   --  On: the group carrying the packet 51
+   procedure ASP_Run (Order : Boolean; Count, V : out Natural;
+                      On : Positive := 2)
+   is
       P   : T51.Packet_T;
       Cat : EVC_Train_Data.Categories_T;
    begin
@@ -623,7 +626,7 @@ package body EVC_Test_Version is
       P.D_AXLELOAD_List (1).N_ITER := 1;
       P.D_AXLELOAD_List (1).M_AXLELOADCAT_List (1) :=
         (M_AXLELOADCAT => 0, V_AXLELOAD => 12);
-      Carry (2, 0, P);
+      Carry (On, 0, P);
       Run_X (25_000);
       Count := EVC_Track_Description.ASP.Count;
       V := (if Count > 0 then Natural (EVC_Track_Description.ASP.List (1).Value)
@@ -643,6 +646,11 @@ package body EVC_Test_Version is
              "version ASP: X = 2 ordered by the group, the lowest speed of "
              & "the categories up to C2 (B1 40 km/h, not C4), an element of "
              & "A alone taken (6.6.4.1.3, 6.6.2.1.4)");
+      ASP_Run (True, C2, V2, On => 1);
+      Check (SV.Operated = 2 and then C2 = 2 and then V2 = 1_111,
+             "version ASP: the packet 51 in the group that orders 2.0, "
+             & "taken by the X of the order (3.17.2.5, 6.6.2.1.4):"
+             & Natural'Image (C2) & Natural'Image (V2));
       EVC_Core.Initialise;
    end Scenario_Version_ASP;
 

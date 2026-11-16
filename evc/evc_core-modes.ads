@@ -278,13 +278,17 @@ is
    --  front of or in rear of the engine, EVC_Position.Set_Standby_Front);
    --  the gamma terms of the confidence interval
    --  (3.6.4.1.5), which leave the odometer's part, Doubt_Over and
-   --  Doubt_Under, unchanged
+   --  Doubt_Under, unchanged. With the rule Engine_Front of the version
+   --  (6.6.2.1.2, 6.6.2.2.3) the front and rear end are the engine's in
+   --  Stand-By too, and no gamma term there
    --  @req 4.4.6.1.4, 4.4.7.1.6, 4.4.8.1.3, 4.4.15.1.3, 4.4.20.1.4
    --  @req 4.4.7.1.6 b), 3.6.1.7 1st bullet, 3.6.1.7 2nd bullet
    --  @req 3.18.3.2.5.1, 3.6.4.1.5 last sentence
+   --  @req 6.6.2.1.2, 6.6.2.2.3, 6.6.4.1.1, 6.6.4.2.1
    procedure Sync_Train_Length
      with Global => (Input    => (EVC_Train_Data.State, Current_Mode,
-                                  EVC_Config.State, EVC_Sessions.State),
+                                  EVC_Config.State, EVC_Sessions.State,
+                                  EVC_System_Version.State, EVC_Radio.State),
                      In_Out   => EVC_Position.State,
                      Proof_In => EVC_Odometry.State),
           Post   => EVC_Position.Active_Cab = EVC_Position.Active_Cab'Old

@@ -29184,3 +29184,115 @@ coordinator's.
 finding that the generated `ETCS_Track_Packets.P27_V1_0.Valid` judges
 NC_DIFF by the table of 4.0.0 (7.5.1.83, 0 .. 2) where 6.5.1.5.34
 defines 0 .. 13; the same finding came from e7/runner-79 as B5023.
+
+### The train's front end when operating with an older version; the profile of the group that orders the version (e7/x-rules-rest) (2026-11-16)
+
+**Engine_Front (6.6.2.1.2, 6.6.2.2.3, 6.6.4.1.1, 6.6.4.2.1).** At the
+clauses (SUBSET-026-6 p. 53, 54, 70): 6.6.2.1.2 replaces 3.6.1.3.4 by its
+first sentence alone (the front end of the train is the engine's), so
+its exception (Stand-By without valid Train Data with the safe consist
+length, a Supervised Manoeuvre request, from the first SM authorisation)
+is gone; 6.6.2.2.3 removes 4.4.7.1.6 b), so without valid Train Data
+4.4.7.1.6's first sentence holds: the engine's front and rear end, no
+train integrity information; 6.6.4.1.1 and 6.6.4.2.1 apply both with
+X = 2 and a supervising RBC of 2.0 to 2.2. The condition of
+`EVC_System_Version.Rules_Of` (X = 1, or X = 2 with `RBC_2_0_To_2_2`)
+holds as written. 3.6.4.1.5 is not replaced; its gamma is 1 under the
+same three conditions as 3.6.1.3.4's exception, and L_TRAINOVER /
+L_TRAINUNDER are the doubt of the nominal consist length in front of or
+in rear of the engine. Decision: no gamma term in Stand-By under the
+rule, since the front end no longer counts that consist, so its doubt
+does not bound the front end; the two Supervised Manoeuvre conditions
+never hold under the rule (`No_Supervised_Manoeuvre` has the same
+condition: no request is sent, no authorisation taken). The readings of
+B4724 hold. Built: in `EVC_Core.Modes.Sync_Train_Length`, `Consist_SB`
+and the Stand-By term of `Set_Gamma` are false under
+`Version_Rules.Engine_Front`, so in Stand-By without valid Train Data
+the train length is the engine's (`Engine`) and `Set_Standby_Front` is
+off; its Global takes `EVC_System_Version.State` and `EVC_Radio.State`
+as Inputs (`Version_Rules` reads them), so `evc_core` is in the proof
+list. `EVC_Sessions.Integrity.Evaluate` takes `Engine_Front` (from
+`EVC_Sessions.Evaluate`'s `Rules`, one argument added there): its
+`Consist` term and the safe consist length term of C4 are false, so
+without valid Train Data C1 holds and no status other than "No
+information" is reached.
+
+What an on-board in Stand-By in level 2 without valid Train Data, with
+the safe consist length input of 30 m (29 .. 31) in front of the engine
+and 400 m (398 .. 402) in rear, does: with an RBC of 3.0 the estimated
+front end 30 m ahead of the engine's (the position report's D_LRBG 30 m
+more), the train length 29 + 402 = 431 m, gamma 1 m over and under, and
+a TIU confirmation of integrity gives "confirmed by external device";
+with an RBC of 2.1 (X = 2) the front end, the report and the length the
+engine's, no gamma, and the same confirmation gives no integrity
+information. Scenario `EVC_Test_Manoeuvre.Scenario_SM_Engine_Front` (next
+to `Scenario_SM_Gamma`, its helpers `Start_L2_SM`, `SCL_Frame`,
+`Consist_Ack`): run before the change, its three checks of 2.1 failed
+(front 30 m ahead, length 43100 cm, gamma 100 / 100 cm, integrity 1) and
+those of 3.0 passed; after it, all pass. Rows done: 6.6.2.1.2,
+6.6.2.2.3, 6.6.4.1.1, 6.6.4.2.1.
+
+Proof (`evc/prove.sh -u`, margin in steps and checks of 16 VCs or more,
+before / after; the before runs take most results from the shared
+cache, so their margin is that of the checks re-proved): evc_core-modes
+1977 / 13911 (the largest now at evc_core-modes.adb:296, the body of
+`Sync_Train_Length` re-proved), 0 / 0 (largest 11 VCs);
+evc_sessions-integrity 1 / 1, 0 / 0 (largest 2); evc_sessions 1114 /
+1114, 0 / 0 (largest 9); evc_core 10466 / 10466, 1 / 1 (the largest 21
+VCs at evc_core.ads:332, not a check this change touches). Runner: 1280
+passed, 964 failed, 946 blocked, as the baseline: 0 regressions, 0
+improvements, no sequence moved, 0 untriaged; `test/check.sh` ok.
+
+**The profile of the group that orders the version (B4723, 6.6.2.1.4,
+3.17.2.5).** At the clause (SUBSET-026-3 p. 204): once a balise group
+message is received with a valid order, the on-board "shall immediately
+operate" the X it gives. At the source: `EVC_Core.Stored` builds the
+`Mode_Context_T` from `EVC_Core.Modes.Version_Rules` before the groups
+of the cycle are taken, `Take_Group` takes the group's order
+(`Take_Version`) before its other packets, and the packet 51 is read at
+reception with `Ctx.ASP_Lower_Categories` (`Take_Packet`, the speed
+packets): the ASP of the ordering group by the X before the order, for
+good. B4723's reading holds. The TSR half of the brief's premise holds
+for one cycle only: a TSR is stored raw and its rule is read when the
+MRSP is built (`Build`, `Ctx.TSR_Estimated`, every cycle), so only the
+MRSP of the cycle of the order takes the X before it (B5003, open: on
+the restrictive side, the 4.0 max start and min end; `TSR_Run`'s track
+cannot show that cycle, its TSR of the first group being stored after
+the second group's passage: `TSR_Count` 0 in the cycle the order is
+executed, tried and removed). Built (the smallest change): `Take_Group`
+calls `Take_Version_Context` (new, in the body of
+`EVC_Stored_Information`, so that `Take_Group` stays within its 100 code
+lines) in place of `Take_Version`: it keeps the X operated before
+`Take_Version`; when it changed, the group's packets (`Take_Packet`,
+`Keep_Unit_Packets`) are taken with a copy of the context, `Ctx_G`,
+whose `TSR_Estimated` and `ASP_Lower_Categories` are those of
+`EVC_System_Version.Rules_Of` for the X now operated (both by X alone,
+so the RBC's arguments do not matter); an unchanged X keeps the
+caller's context. `EVC_Core.Stored` is unchanged. Not a reordering of
+the cycle: the modes step that computes `Version_Rules` runs after the
+stored information step, and the order is executed inside it, between
+the group's order and its other packets; moving the computation would
+change Tick (a package of its own). A radio message: the RBC's version
+is known from the session (message 32, `EVC_Sessions` in the modes
+step, `EVC_System_Version.Follow`), not from a packet of the message,
+and the packets of the RBC's messages are taken with the context of the
+cycle before; the same gap would need a message with a packet 51 or 65
+taken in the cycle the session's version is first followed, before the
+on-board's answer to the message 32 (159) and its Train Data, which an
+RBC does not send then: not built, no line. Scenario
+`EVC_Test_Version.Scenario_Version_ASP`, its third case: the packet 51
+in the first group, the one that orders 2.0 (`ASP_Run`'s `On => 1`):
+before the change one element at 50 km/h (the train's category alone,
+the 3.0 reading), after it two, the first at 40 km/h. Row done:
+6.6.2.1.4. `Scenario_Version_TSR` unchanged (its TSR is in the ordering
+group already and passes: the rule read at Build).
+
+Proof (`evc/prove.sh -u evc_stored_information`): after only, 2217
+steps at most (evc_stored_information.ads:435), 0 checks of 16 VCs or
+more (the largest 15 VCs, the same line): the before run was not taken
+(the unit was edited before its proof was started, a slip of the
+order). No Global widened (`Take_Group` had `EVC_System_Version.State`
+In_Out already), so `evc_core` is not in the list. Runner: 1280 passed,
+964 failed, 946 blocked, 0 regressions, 0 improvements, no sequence
+moved, 0 untriaged; `test/check.sh` ok (`subprogram_size` too:
+`Take_Group` within 100 code lines by `Take_Version_Context`).

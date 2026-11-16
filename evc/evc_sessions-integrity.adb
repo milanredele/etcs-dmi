@@ -158,6 +158,7 @@ is
    --  Table 2b with the conditions of Table 2c, by priority (p1 first)
    procedure Evaluate (Mode              : EVC_Modes.Mode_T;
                        SM_Unacknowledged : Boolean;
+                       Engine_Front      : Boolean;
                        Report            : out Boolean)
    is
       Up       : constant Boolean := EVC_Radio.In_Communication;
@@ -166,8 +167,10 @@ is
         EVC_Position.Status = EVC_Position.Valid
         and then EVC_Position.LRBG.Valid;
       --  4.4.7.1.6 b): no valid Train Data, the safe consist length
+      --  (not with the rule of 6.6.2.2.3)
       Consist  : constant Boolean :=
-        not Valid_TD and then EVC_Train_Data.Consist_Available;
+        not Valid_TD and then EVC_Train_Data.Consist_Available
+        and then not Engine_Front;
       Length   : constant Length_T := Train_Length;
       --  [2], [3]: valid Train Data acknowledged, or the safe consist
       --  length with its information for Supervised Manoeuvre, if any
@@ -196,7 +199,9 @@ is
       --  decision 6: configured to capture the safe consist length
       C4 : constant Boolean :=
         Input = Lost
-        and then (Valid_TD or else EVC_Train_Data.Consist_Known);
+        and then (Valid_TD
+                  or else (EVC_Train_Data.Consist_Known
+                           and then not Engine_Front));
       --  [7], [8], [9]
       C789 : constant Boolean :=
         Valid_TD /= T0_Valid or else Length /= T0_Length

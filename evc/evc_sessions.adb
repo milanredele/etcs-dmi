@@ -1611,7 +1611,8 @@ is
       declare
          Report : Boolean;
       begin
-         Integrity.Evaluate (Ctx.Mode, SM_Consist_Awaited, Report);
+         Integrity.Evaluate (Ctx.Mode, SM_Consist_Awaited, Rules.Engine_Front,
+                             Report);
          if Report then
             Reports.Request;
          end if;

@@ -87,4 +87,13 @@ package EVC_Test_Manoeuvre is
    --  after its 159, and gets no 133 (6.6.3.4.1.6); one of 3.0 is kept
    procedure Scenario_SM_Older_RBC;
 
+   --  6.6.4.1.1, 6.6.2.1.2, 6.6.4.2.1, 6.6.2.2.3: in Stand-By in level 2
+   --  without valid Train Data with the safe consist length (30 m in
+   --  front of the engine), with an RBC of 3.0 the front end, the train
+   --  length, the gamma terms and the integrity information by the
+   --  consist (3.6.1.3.4, 3.6.4.1.5, 4.4.7.1.6 b)); with an RBC of 2.1
+   --  the engine's front end and length, no gamma, no integrity
+   --  information
+   procedure Scenario_SM_Engine_Front;
+
 end EVC_Test_Manoeuvre;

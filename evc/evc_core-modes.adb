@@ -442,12 +442,16 @@ is
    end Enter_Mode;
 
    procedure Sync_Train_Length is
+      --  6.6.2.1.2, 6.6.2.2.3: with the rule the front end is the
+      --  engine's and 4.4.7.1.6 b) does not apply
+      Engine_Front : constant Boolean := Version_Rules.Engine_Front;
       --  4.4.7.1.6 b), 3.6.1.7: Stand-By without valid Train Data with the
       --  safe consist length, the train's rear end by the consist
       Consist_SB : constant Boolean :=
         Current_Mode = M_SB and then not EVC_Train_Data.Valid
         and then not EVC_Train_Data.Manoeuvre_Set
-        and then EVC_Train_Data.Consist_Available;
+        and then EVC_Train_Data.Consist_Available
+        and then not Engine_Front;
       --  the train orientation is the active cab's (3.6.1.7)
       Same : constant Boolean :=
         (case EVC_Position.Active_Cab is
@@ -487,13 +491,17 @@ is
       --  Data with the safe consist length, and while a Supervised
       --  Manoeuvre request awaits its answer (decision: with the safe
       --  consist length last received, the one the request carried);
-      --  from the first authorisation the term is the position's own
+      --  from the first authorisation the term is the position's own;
+      --  with the rule of 6.6.2.1.2 none in Stand-By (decision: the terms
+      --  measure the consist in front of or in rear of the engine that
+      --  the front end no longer takes into account)
       EVC_Position.Set_Gamma
         (On => not EVC_Position.Manoeuvre_Orientation
                and then EVC_Train_Data.Consist_Known
                and then ((Current_Mode = M_SB
                           and then not EVC_Train_Data.Valid
-                          and then EVC_Train_Data.Consist_Available)
+                          and then EVC_Train_Data.Consist_Available
+                          and then not Engine_Front)
                          or else EVC_Sessions.SM_Waiting),
          C  => EVC_Train_Data.Consist);
    end Sync_Train_Length;

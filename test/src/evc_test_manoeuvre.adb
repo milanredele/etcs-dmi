@@ -19,6 +19,7 @@ with ETCS_Train_Packets.P1;
 with ETCS_Train_Packets.P12;
 with ETCS_Variables;
 with EVC_Brake_Commands;
+with EVC_Config;
 with EVC_Core;
 with EVC_DMI_Port;
 with EVC_Distances;       use EVC_Distances;
@@ -1872,5 +1873,87 @@ package body EVC_Test_Manoeuvre is
              "SM older RBC: in SM the session with an RBC of 3.0 kept after "
              & "its 159");
    end Scenario_SM_Older_RBC;
+
+   procedure Scenario_SM_Engine_Front is
+      T      : Unsigned_64;
+      Before : ETCS_Train_Packets.P0.Packet_T;
+      After  : ETCS_Train_Packets.P0.Packet_T;
+      F      : Dist_T;
+      function Image return String is
+        (" X" & Natural'Image (Natural (EVC_System_Version.Operated))
+         & " front" & Dist_T'Image (EVC_Position.Estimated_Front - F)
+         & " D_LRBG" & Natural'Image (Natural (Before.D_LRBG))
+         & Natural'Image (Natural (After.D_LRBG))
+         & " length" & Length_T'Image (EVC_Position.Length_Of_Train)
+         & " gamma" & Length_T'Image (EVC_Position.Gamma_Over)
+         & Length_T'Image (EVC_Position.Gamma_Under)
+         & " integrity" & Natural'Image (EVC_Sessions.Integrity_Status)
+         & " mode " & Mode_T'Image (EVC_Core.Mode));
+   begin
+      for Older in Boolean loop
+         Start_L2_SM;
+         EVC_Radio.Set_Version (1, (if Older then 16#21# else 16#30#));
+         EVC_Core.Set_Mode_For_Test (M_SB, L2);
+         Stand_X (300);
+         EVC_Train_Data.Invalidate;
+         EVC_Core.Handle_Input (TIU, SCL_Frame (1, 0, 0, 0, 400, 398, 402));
+         T := Wait_For (MCat.Train_M133, 1_000);
+         if T /= 0 then
+            Give_Radio_Message (1, Consist_Ack (T));
+         end if;
+         Stand_X (300);
+         F := EVC_Position.Estimated_Front;
+         Before := EVC_Position.Position_Report (EVC_Core.Mode, L2);
+         --  30 m in front of the engine (29 .. 31), 400 m in rear
+         EVC_Core.Handle_Input (TIU, SCL_Frame (1, 30, 29, 31, 400, 398, 402));
+         T := Wait_For (MCat.Train_M133, 1_000);
+         if T /= 0 then
+            Give_Radio_Message (1, Consist_Ack (T));
+         end if;
+         Stand_X (300);
+         After := EVC_Position.Position_Report (EVC_Core.Mode, L2);
+         EVC_Core.Handle_Input (TIU, (14, 1));
+         Stand_X (300);
+         if Older then
+            Check (EVC_Core.Mode = M_SB and then not EVC_Train_Data.Valid
+                   and then EVC_System_Version.Operated = 2
+                   and then not EVC_Position.Front_Shifted
+                   and then EVC_Position.Estimated_Front = F
+                   and then Natural (After.D_LRBG) = Natural (Before.D_LRBG)
+                   and then EVC_Position.Length_Of_Train
+                            = EVC_Config.Current.Train.Engine_Length,
+                   "SM engine front: an RBC of 2.1, in SB without valid "
+                   & "Train Data with the safe consist length the front end "
+                   & "and the length the engine's, the position report "
+                   & "unmoved (6.6.4.1.1, 6.6.2.1.2):" & Image);
+            Check (EVC_Position.Gamma_Over = 0
+                   and then EVC_Position.Gamma_Under = 0,
+                   "SM engine front: an RBC of 2.1, no gamma term "
+                   & "(6.6.2.1.2, decision on 3.6.4.1.5):" & Image);
+            Check (EVC_Sessions.Integrity_Status = 0,
+                   "SM engine front: an RBC of 2.1, the TIU's confirmation "
+                   & "without valid Train Data gives no integrity "
+                   & "information (6.6.4.2.1, 6.6.2.2.3):" & Image);
+         else
+            Check (EVC_Core.Mode = M_SB and then not EVC_Train_Data.Valid
+                   and then EVC_System_Version.Operated = 3
+                   and then EVC_Position.Front_Shifted
+                   and then EVC_Position.Estimated_Front - F = 3_000
+                   and then Natural (After.D_LRBG)
+                            /= Natural (Before.D_LRBG)
+                   and then Natural (EVC_Position.Length_Of_Train) = 43_100,
+                   "SM engine front: an RBC of 3.0, the front end 30 m "
+                   & "ahead by the consist, the length 29 m + 402 m "
+                   & "(3.6.1.3.4, 4.4.7.1.6 b)):" & Image);
+            Check (EVC_Position.Gamma_Over = 100
+                   and then EVC_Position.Gamma_Under = 100,
+                   "SM engine front: an RBC of 3.0, the gamma terms 1 m "
+                   & "(3.6.4.1.5):" & Image);
+            Check (EVC_Sessions.Integrity_Status = 1,
+                   "SM engine front: an RBC of 3.0, the TIU's confirmation "
+                   & "with the safe consist length (Table 2c [3]):" & Image);
+         end if;
+      end loop;
+   end Scenario_SM_Engine_Front;
 
 end EVC_Test_Manoeuvre;
