@@ -85,32 +85,40 @@ procedure EVC_S076_Check is
      Ada.Environment_Variables.Exists ("VERBOSE");
 
    Telegrams, Messages, Rejected, Failures, Skipped : Natural := 0;
+   --  the packets of the telegrams read again in a layout of an older
+   --  version (Check_Old_Layouts)
+   Old_Read : Natural := 0;
 
    --  The M_VERSION of the telegrams and of the RBC's message 32 of a
-   --  sequence by step: the system version the on-board operates in
-   --  after a step is that of the last one before it (3.17.3), which
-   --  chooses the layout of what it
-   --  sends (chapter 6: before 2.2 M_MODE has 4 bits and packet 0
-   --  carries Q_LENGTH; the catalogue of this on-board is the 4.0.0
-   --  layout, the earlier ones are phase E7). The file lists the
-   --  telegrams before the messages, so the table is complete when a
-   --  message is checked.
+   --  sequence by step: a message is read in the version of the last
+   --  message 32 before it (6.6.3.1.1, ETCS_Message.Parse), which also
+   --  chooses the layout of what the on-board sends (chapter 6: before
+   --  2.2 M_MODE has 4 bits and packet 0 carries Q_LENGTH); a telegram
+   --  in its own (ETCS_Telegram.Parse). The file lists the telegrams
+   --  before the messages, so the table is complete when a message is
+   --  checked.
    Version_2_2  : constant := 34;
    Max_Versions : constant := 2048;
    type Version_R is record
       Step, Code : Natural := 0;
+      --  of an RBC's message 32, not of a telegram
+      Radio : Boolean := False;
    end record;
    Versions      : array (1 .. Max_Versions) of Version_R;
    Version_Count : Natural := 0;
 
-   --  The system version code in force at Step: of the telegram with
-   --  the greatest step before it; 48 (3.0) when there is none
-   function Version_At (Step : Natural) return Natural is
+   --  The system version code in force at Step: of the telegram (with
+   --  Radio, of the RBC's message 32) with the greatest step before it;
+   --  48 (3.0) when there is none
+   function Version_At (Step : Natural; Radio : Boolean := False)
+     return Natural
+   is
       Best_Step : Natural := 0;
       Code      : Natural := 48;
    begin
       for I in 1 .. Version_Count loop
          if Versions (I).Step < Step and then Versions (I).Step >= Best_Step
+           and then (not Radio or else Versions (I).Radio)
          then
             Best_Step := Versions (I).Step;
             Code := Versions (I).Code;
@@ -305,6 +313,9 @@ procedure EVC_S076_Check is
    Bit_Len  : Natural := 0;   -- telegram user bits ("bits" of the line)
    Msg_NID  : Natural := 0;   -- "nid" of a message line
    Blk_Step : Natural := 0;   -- the step of the telegram / message line
+   --  the version a block is read in: a telegram's own M_VERSION (its
+   --  var row), a message's the RBC's (Version_At, Radio); 3.0 before
+   Blk_Version : Natural := 48;
 
    Max_Vars : constant := 512;
    type Var_R is record
@@ -367,12 +378,12 @@ procedure EVC_S076_Check is
                              "var " & Var_Name (I) & ":" & Len'Image
                              & " bits, a known difference of SUBSET-076: "
                              & Known_Reason (Blk_Step));
-                  elsif Version_At (Blk_Step) < Version_2_2 or else Envelope_2
+                  elsif Blk_Version < Version_2_2 or else Envelope_2
                   then
                      Reject (Vars (I).Line,
                              "var " & Var_Name (I) & ":" & Len'Image
                              & " bits, the layout of system version code"
-                             & Version_At (Blk_Step)'Image
+                             & Blk_Version'Image
                              & " (chapter 6, E7); ours"
                              & ETCS_Variables.Bits (Var)'Image);
                   else
@@ -420,6 +431,43 @@ procedure EVC_S076_Check is
       end if;
    end Check_Packet_List;
 
+   --  Every packet of T indexed in a layout of an older version (the
+   --  telegram read by its own M_VERSION, ETCS_Catalogue.Layout) read
+   --  again by that layout's checker from its first bit: it must read
+   --  to the packet's length as the index has it; one that does not is
+   --  a failure. Its values are not judged: the layout's Valid takes the
+   --  value tables of 4.0.0 (NC_DIFF 7 to 10 of 1.0, 6.5.1.5.34, are
+   --  defined there), the tables of the versions are not generated
+   procedure Check_Old_Layouts (T : ETCS_Telegram.Telegram_T) is
+   begin
+      for I in 1 .. T.Count loop
+         if T.Index (I).Layout in Old_Layout_T then
+            declare
+               R  : ETCS_Bits.Reader (Data'Length);
+               OK, Valid : Boolean;
+            begin
+               ETCS_Bits.Load (R, Data (1 .. Data_Len), Bit_Len);
+               ETCS_Bits.Skip (R, Natural (T.Index (I).Offset));
+               Check_Layout (T.Index (I).Layout, R, OK, Valid);
+               Old_Read := Old_Read + 1;
+               if not OK or else ETCS_Bits.Position (R)
+                 /= T.Index (I).Offset + T.Index (I).Length
+               then
+                  Fail (Block_Line, "packet"
+                        & Natural (T.Index (I).NID)'Image & " in "
+                        & Layout_Name (T.Index (I).Layout)
+                        & ": not read to its length");
+               end if;
+               if Verbose and then not Valid then
+                  Put_Line ("  packet" & Natural (T.Index (I).NID)'Image
+                            & " at line" & Block_Line'Image
+                            & ": a value outside the tables of 4.0.0");
+               end if;
+            end;
+         end if;
+      end loop;
+   end Check_Old_Layouts;
+
    procedure Flush_Block is
    begin
       case Block is
@@ -438,6 +486,7 @@ procedure EVC_S076_Check is
                   Reject (Block_Line, "telegram: " & S'Image);
                else
                   Check_Packet_List (T.Count, NID'Access);
+                  Check_Old_Layouts (T);
                end if;
                Check_Fields (Bit_Len);
             end;
@@ -469,7 +518,8 @@ procedure EVC_S076_Check is
                function NID (I : Positive) return Natural is
                  (Natural (M.Index (I).NID));
             begin
-               ETCS_Message.Parse (Data (1 .. Data_Len), Dir, Sender, M, S);
+               ETCS_Message.Parse (Data (1 .. Data_Len), Dir, Sender, M, S,
+                                   Blk_Version);
                if S /= ETCS_Message.Accepted then
                   Reject (Block_Line, "message: " & S'Image);
                else
@@ -535,6 +585,7 @@ procedure EVC_S076_Check is
             Blk_Step := (if L.Count >= 2 then To_Nat (Word (L, 2), Step_OK)
                          else 0);
          end;
+         Blk_Version := 48;
          Block := Telegram_Block;
          Block_Line := Line_No;
          Var_Count := 0;
@@ -578,6 +629,7 @@ procedure EVC_S076_Check is
             Blk_Step := (if L.Count >= 2 then To_Nat (Word (L, 2), Step_OK)
                          else 0);
          end;
+         Blk_Version := Version_At (Blk_Step, Radio => True);
          Block := Message_Block;
          Block_Line := Line_No;
          Var_Count := 0;
@@ -701,8 +753,19 @@ procedure EVC_S076_Check is
            and then Name = "M_VERSION"
            and then Value <= 127 and then Version_Count < Max_Versions
          then
-            Version_Count := Version_Count + 1;
-            Versions (Version_Count) := (Blk_Step, Natural (Value));
+            --  an RBC's version of an X the on-board does not support
+            --  gives no session (3.17.3.7): its messages after it are
+            --  read in the version before
+            if Block = Telegram_Block or else Value / 16 in 1 .. 3 then
+               Version_Count := Version_Count + 1;
+               Versions (Version_Count) :=
+                 (Blk_Step, Natural (Value), Block = Message_Block);
+            end if;
+         end if;
+         if Block = Telegram_Block and then Name = "M_VERSION"
+           and then Value <= 127
+         then
+            Blk_Version := Natural (Value);
          end if;
          Var_Count := Var_Count + 1;
          declare
@@ -785,7 +848,8 @@ begin
    Put_Line ("evc_s076_check:" & Telegrams'Image & " telegrams,"
              & Messages'Image & " messages," & Rejected'Image
              & " rejected," & Failures'Image
-             & " failures," & Skipped'Image & " skipped");
+             & " failures," & Skipped'Image & " skipped," & Old_Read'Image
+             & " packets in an older layout");
    if Failures > 0 then
       Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
    end if;

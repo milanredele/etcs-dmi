@@ -28751,3 +28751,32 @@ SV30); the others pass the step already or fail before it. Moved:
 `Sa8a3ba1a@3130700_05` removed. Runner 1280 / 962 / 948 to 1283 / 959
 / 948, 0 regressions; steps passed 214958 to 214964 (three after a
 first failure).
+
+**3. The check of the codec by version (B4603).** `obj/evc_s076_check`
+now reads a radio message by the version of the RBC's last message 32
+before it (`Version_At` with `Radio`; a message 32 of an X the on-board
+does not support, 6.0 in 3050300_11, gives no version, 3.17.3.7) through
+`ETCS_Message.Parse`'s `Version`, and judges a var row's width by that
+version (a telegram's by its own M_VERSION, not by the telegrams
+before it); a telegram was already read by its header's version
+(`ETCS_Telegram.Parse`), and every packet it indexes in an older
+layout is now read again by `ETCS_Catalogue.Check_Layout` from its
+offset and must end at its index length (`Check_Old_Layouts`): 341
+packets of the corpus, all read to their length (the summary line
+counts them). Before / after: rejected 4274 / 3455 (messages
+PACKET_STRUCTURE 1445 / 44, TRUNCATED 176 / 13, MISSING_PACKET 103 /
+52, OLD_LAYOUT 0 / 772, UNKNOWN_MESSAGE 9 / 19, INVALID_VALUE 88 /
+101; M_MODE of 4 bits 1531 unchanged, its reason now the RBC's
+version), failures 0 / 0, skipped 13543 / 13543. Not judged: the values
+of an older layout, whose generated `Valid` takes the tables of 4.0.0
+(NC_DIFF 7 to 10 of a packet 27 of 1.0 refused, 6.5.1.5.34 defines
+them; 193 packets: B5023, onboard), and the version of a second RBC
+(the message lines carry no session). The runner is unchanged by this
+item.
+
+Report of the package: 5 sequences moved (3170300_04 SV21, SV22 failed
+46 to blocked 44; 3130700_05 SV21, SV22, SV30 failed 57 to passed), 0
+regressions unexplained; runner 1280 / 964 / 946 to 1283 / 959 / 948;
+no edit outside test/src/s076_run.adb, test/src/evc_s076_check.adb,
+test/s076/, doc/BACKLOG.csv and this subsection. Backlog: B4907,
+B4884, B4603 done; B5023 (onboard) new.
