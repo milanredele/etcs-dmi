@@ -28687,3 +28687,39 @@ with 3.7.3.1 n) of B4744, B4905); the record's last component and the
 ASP of the ordering group (B4724 `Engine_Front`, B4723); the runner
 (B4907, B4884). Then the rest of X = 1, the messages to an older RBC,
 radio infill, Euroloop.
+
+### The runner after the review: a group of a higher Y in a sequence written for another on-board, a set-up request judged in its case's window, the check by version (e7/runner-79) (2026-11-16)
+
+**1. A group of X 2 with a Y above the form's highest and a packet its
+list does not have (B4907).** 3170300_04 SV21 step 44 (case 3170300
+12): BG2d at 200 m, two telegrams of M_VERSION 010 0011 (2.3), the
+first with packets 155 (a dummy text packet) and 68 (M_TRACKCOND
+0010), the second with packet 5; the step's comment: "a compatible
+M_VERSION only differing by Y with regards to the highest system
+version number X supported by on-board ... Packet 155 is a dummy
+packet". Steps 46 to 48 expect no balise group error and no
+"Trackside not compatible", steps 50 and 51 the horn of the 68 at 260
+m. An on-board whose highest version is 2.1 or 2.2 (6.4.2.1) ignores
+the unknown packet of a group differing only by Y (3.17.3.11 a)); ours,
+of highest 3.0, reads 2.3 as an older version whose list has no 155
+and takes the group as inconsistent (7.3.3.4; B4783): the JRU 12 of
+step 46 and no horn after. The SV30 form gives BG2d 3.1 and is blocked
+at 52 (BG3d of 1.1, E7-version) as before. The rule as built
+(`S076_Run.Unknown_Above_Y`, by the data, not by the name): in an SV21
+or SV22 sequence, a telegram of X 2 whose Y is above the form's
+highest (1 for SV21, 2 for SV22) and that carries a packet number for
+which `ETCS_Catalogue.Layout` of the telegram's version gives
+`Not_In_Version` blocks the BTM input by the envelope's reason. A
+block, not steps left not judged (B4784's choice): the steps after the
+input hang on the group being taken (its track condition, its linking
+for the groups after it), which ours refuses. The corpus (a scan of
+every telegram's M_VERSION and NID_PACKET rows): 68 telegrams of X 2
+with a Y above the form's highest in 16 SV21 / SV22 sequences, 4 of
+them with a
+packet outside the list, all 155: BG2d of 3170300_04 and the loop at
+970 m of 3170300_02 (blocked at 44 by Euroloop before the rule is
+met), in SV21 and SV22. Moved: 3170300_04 SV21, SV22 failed 46
+(S8f8b48be) to blocked 44 envelope (stops earlier: re-recorded). The
+triage line `S8f8b48be@3170300_04` removed (the id has no other
+sequence). Runner 1280 / 964 / 946 to 1280 / 962 / 948; sequences
+blocked by envelope 6 to 8, steps not judged envelope 46 unchanged.

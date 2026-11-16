@@ -141,6 +141,30 @@ package body S076_Run is
      (Seq.SV in 21 | 22 and then Major = 3
       and then Has (Image (St.Comment), "than the highest"));
 
+   --  The first packet number of T, in an SV21 / SV22 sequence, that the
+   --  list of T's version does not have when T is of X 2 with a Y above
+   --  the highest of the sequence's on-board (2.1 or 2.2, 6.4.2); 0 when
+   --  none. That on-board ignores the packet (3.17.3.11 a)), ours, whose
+   --  highest version is 3.0, takes the group as inconsistent (7.3.3.4):
+   --  3170300_04 BG2d of 2.3 with a packet 155
+   function Unknown_Above_Y (T : Telegram_T) return Natural is
+      use type ETCS_Catalogue.Layout_T;
+   begin
+      if Seq.SV in 21 | 22 and then T.M_Version / 16 = 2
+        and then T.M_Version mod 16 > Seq.SV mod 10
+      then
+         for J in 1 .. T.Packet_Count loop
+            if ETCS_Catalogue.Layout (ETCS_Catalogue.Track_To_Train,
+                                      Natural (T.Packets (J)), T.M_Version)
+              = ETCS_Catalogue.Not_In_Version
+            then
+               return Natural (T.Packets (J));
+            end if;
+         end loop;
+      end if;
+      return 0;
+   end Unknown_Above_Y;
+
    function Trim (C : Column_T) return String is
      (Ada.Strings.Fixed.Trim (C, Ada.Strings.Both));
 
@@ -3801,6 +3825,17 @@ package body S076_Run is
                         return NJ (R_Envelope, "telegram " & Tag
                                    & " of system version 3."
                                    & Img (T.M_Version mod 16));
+                     end if;
+                     if Unknown_Above_Y (T) /= 0 then
+                        --  the group taken by the sequence's on-board,
+                        --  refused by ours: the later steps of its case
+                        --  hang on its packets (its track condition, its
+                        --  linking)
+                        return NJ (R_Envelope, "telegram " & Tag
+                                   & " of system version 2."
+                                   & Img (T.M_Version mod 16) & ", packet"
+                                   & Natural'Image (Unknown_Above_Y (T))
+                                   & " not in its list (3.17.3.11 a))");
                      end if;
                      if T.M_Version in 16 .. 31 then
                         return NJ (R_Version, "telegram " & Tag
