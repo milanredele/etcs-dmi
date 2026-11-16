@@ -27936,3 +27936,57 @@ ordering group (B4724, B4723); infill by balise group's rest (B4743,
 B4785, B4744's mode profiles and V_MAIN); the runner (B4784, B4786,
 B4523 and the notes). Then the translations of X = 1, the messages to an
 older RBC, radio infill, Euroloop.
+
+### The runner after the review: the envelope's steps not judged instead of a block, the level placeholder of a NOT step, three sequences' category (e7/runner-78) (2026-11-16)
+
+**1. The JRU header of X 2 not judged without a block (B4784).** Part
+(a) of `R_Envelope` (e7/runner-tools) blocked an SV21 / SV22 sequence
+at an output step expecting a JRU record whose one field is the
+header's M_VERSION of X 2 when ours fails it (ours operates 3.0 there,
+3.17.2.3; the sequence's on-board, of highest version 2.1 or 2.2, has
+no X 3, 6.4.2). The review (item 2): from an order to X = 1 both
+operate 1.1 (3.17.2.1.1) and the steps after can be judged. The test
+decided: such a step is not judged (reason envelope) and the sequence
+goes on, never blocked by it, because every later step whose outcome
+hangs on the version meets a rule of its own: a telegram of 1.x is the
+E7-version block of the BTM input (the old layouts not translated in
+the runner's reading), "operated-system-version displayed 2.0 / 2.1 /
+2.2" is part (c) (not judged, envelope), a later header of X 2 is this
+rule again, and a header of X 1 or a version shown of 1.1 is judged
+(ours operates 1.1 after an order to X = 1). The 16 sequences of part
+(a), one look at each family after its header step: 3170200_01, _05,
+_06, _07, _09 reach a telegram of 1.0 / 1.1 (BG1d or BG2d, the group's
+own M_VERSION 001 000x where the comment says X = 2) and block there as
+their SV30 forms do; 3170200_02 reaches step 101 as its SV30 form
+(Se18f3f0a, E7); 6060302_04 and _06 reach the header of 1.1 after BG2d
+and fail: the sequences' packet 2 orders X = 2 (below). Parts (b), the
+input of X 3 whose comment says it is above the highest supported
+(3050300_05, 4041400_02, 4060300_03, 4120100_02: the reaction 3.17.3.5
+d) / e) ours cannot give, the steps after it diverge), and (c) are
+unchanged.
+
+Moved (16):
+
+| Sequence | Before | After |
+|---|---|---|
+| 3170200_01, _05 SV21, SV22 | blocked 39 envelope | blocked 42 E7-version (BG1d of 1.0) |
+| 3170200_06 SV21, SV22 | blocked 42 envelope | blocked 45 E7-version (BG2d of 1.1) |
+| 3170200_07 SV21, SV22 | blocked 47 envelope | blocked 50 E7-version |
+| 3170200_09 SV21, SV22 | blocked 44 envelope | blocked 47 E7-version |
+| 3170200_02 SV21, SV22 | blocked 42 envelope | failed 101 Se18f3f0a (E7, as the SV30 form) |
+| 6060302_04 SV21, SV22 | blocked 59 envelope | failed 64 Sf895fc52 (s076) |
+| 6060302_06 SV21, SV22 | blocked 48 envelope | failed 53 Sf895fc52 (s076) |
+
+Traced, 6060302_04 SV21 step 64: BG2d (150 m, a group of 2.1) is
+stated by step 62 as packet 2 with M_VERSION 001 0000; its telegram
+carries 010 0000 (2.0; the step's own comment says "M_VERSION in
+packet 2: 0100000b (2.0)"); ours operates 2.3 after it (3.17.2.5, the
+highest Y of X 2, 3.17.2.1.1), header 35, where 1.1 is expected. The
+packet 2 of BG2d in the other three: 010 0000 (_04 SV22), 010 0001 (_06
+SV21), 010 0010 (_06 SV22). The new line
+`Sf895fc52@6060302_04_SV21+6060302_04_SV22+6060302_06_SV21+6060302_06_SV22`,
+s076; the lines Sfbc6ab9e and S79568c18 keep "(no sequence left ...)"
+with the new reason. Report, before and after: sequences blocked by
+envelope 22 / 6; steps not judged envelope 26 / 44; the runner 1277 /
+962 / 951 to 1277 / 968 / 945, 16 improvements, 0 regressions. No
+cause in evc/ shown by a newly judged step.

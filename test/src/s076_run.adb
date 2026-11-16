@@ -8802,11 +8802,12 @@ package body S076_Run is
                      then
                         --  the X 2 its on-board operates, which has no X 3
                         --  (6.4.2); ours operates 3.0 there (3.17.2.3):
-                        --  the steps after it run with another version
-                        J := NJ (R_Envelope, "JRU header SYSTEM_VERSION"
-                                 & " of X 2: " & Image (J.Sig));
-                        Record_Result (I, J);
-                        Block (I, J);
+                        --  not judged, the steps after it run on, those
+                        --  that depend on the version are not judged by
+                        --  their own rules
+                        Record_Result
+                          (I, NJ (R_Envelope, "JRU header SYSTEM_VERSION"
+                                  & " of X 2: " & Image (J.Sig)));
                      elsif J.Verdict = Failed then
                         Record_Result (I, J);
                      elsif C.Verdict = Failed then
