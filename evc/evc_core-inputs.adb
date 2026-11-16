@@ -456,7 +456,8 @@ is
       Read_Released_Messages;
    end Read_Ports;
 
-   function Acceptance_Context return EVC_Acceptance.Context_T is
+   function Acceptance_Context (Infill : Boolean := False)
+     return EVC_Acceptance.Context_T is
      ((Mode             => Current_Mode,
        Level_Valid      => EVC_Levels.Valid,
        Level            => EVC_Levels.Level,
@@ -469,7 +470,7 @@ is
        Order_In_Message => False,
        Order_Pending    => EVC_Levels.Order_Pending,
        Unlinked_Group   => False,
-       Infill           => False));
+       Infill           => Infill));
 
    function Ordered_Context return EVC_Acceptance.Context_T is
      ((Mode             => Current_Mode,

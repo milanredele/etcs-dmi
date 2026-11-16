@@ -71,6 +71,7 @@ package body EVC_Position
                                    Manoeuvre,
                                    Gamma,
                                    Accept_Linking,
+                                   Accept_Infill_Linking,
                                    Accept_Geo,
                                    Check_Linking,
                                    Crossed_Link,
@@ -184,6 +185,9 @@ is
    --  packet 5 is accepted
    --  (4.8), the linking consistency is checked (3.4.4.2.1.1 b)
    Accept_Linking     : Boolean := True;
+   --  4.8.4.1.1: a packet 5 after a packet 136 of its telegram is infill
+   --  information, accepted in FS, AD and LS only
+   Accept_Infill_Linking : Boolean := False;
    Check_Linking      : Boolean := True;
    --  3.16.2.3.1.1: the expected window (Crossed_Link, 0 none) whose end
    --  plus the margin the min safe antenna has passed, the cycle's time
@@ -1132,8 +1136,12 @@ is
       New_L  : EVC_Linking.Linking_T;
       Found  : Boolean := False;
       Has_41 : Boolean := False;
+      After_136 : Boolean;
    begin
       for I in 1 .. Passage.Count loop
+         --  the packets after a packet 136 of the telegram are infill
+         --  information (as EVC_Stored_Information.Infill_Packet)
+         After_136 := False;
          for J in 1 .. Passage.Telegrams (I).Count loop
             declare
                E : constant ETCS_Packet_Index.Entry_T :=
@@ -1143,8 +1151,12 @@ is
                   if E.Kind = ETCS_Catalogue.Track_P41 then
                      Has_41 := True;
                   end if;
+                  if E.Kind = ETCS_Catalogue.Track_P136 then
+                     After_136 := True;
+                  end if;
                   if E.Kind = ETCS_Catalogue.Track_P5
-                    and then Accept_Linking
+                    and then (if After_136 then Accept_Infill_Linking
+                              else Accept_Linking)
                   then
                      declare
                         P : ETCS_Track_Packets.P5.Packet_T;
@@ -1859,6 +1871,7 @@ is
       Seq_Counter := 0;
       Links := (others => <>);
       Accept_Linking := True;
+      Accept_Infill_Linking := False;
       Accept_Geo := True;
       Check_Linking := True;
       Crossed_Link := 0;
@@ -2630,9 +2643,11 @@ is
    procedure Set_Linking_Context (Accept_Info, Check : Boolean;
                                   Accept_P79 : Boolean := True;
                                   Defer_On_Order : Boolean := False;
-                                  Ignore_Info : Boolean := False) is
+                                  Ignore_Info : Boolean := False;
+                                  Accept_Infill : Boolean := False) is
    begin
       Accept_Linking := Accept_Info;
+      Accept_Infill_Linking := Accept_Infill;
       Accept_Geo := Accept_P79;
       Defer_Ordered := Defer_On_Order;
       Ignore_Groups := Ignore_Info;

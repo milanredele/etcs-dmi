@@ -28121,3 +28121,68 @@ Report of the package: 19 sequences moved (the tables of items 1 and
 edit outside test/src/s076_run.adb, test/s076/, doc/BACKLOG.csv and
 this subsection. Backlog: B4784, B4786, B4523 done; B4883 (onboard),
 B4884 (runner) new. B4603 not taken.
+
+### A speed element of length zero for the front end; the linking by infill and the mode; the mode profiles kept by an infill MA (e7/infill-profiles) (2026-11-16)
+
+**B4743 with B4684, an SSP element of length 0 for the front end.** The
+clauses: 3.6.3.2.2 e) takes the profile value n into account when the
+distance (n+1) is 0; for the SSP with Q_FRONT 1 (no train length delay,
+3.11.3.1.3) that is a restriction at a point for the front end. The MRSP
+(3.13.7.2) is the lowest speed of its elements between the min and the
+max safe front end, so the point belongs to it while the point lies in
+that interval, and the start of an MRSP element lower than V_MRSP is a
+target (3.13.8.2.1 a): the train passes the point at 40 km/h. Where it
+was lost: not in Build_MRSP (no merging there) and not in Take_SSP (the
+element stored with Start = Finish, as B4743 said), but in
+EVC_Profiles.Add, which keeps no element with Start >= Finish:
+Element_Of gives an element its "max" start and its "min" end, the same
+point. Built: EVC_Track_Description.Speed_Element_Of, used for the SSP
+by Speed_Elements through Add_Stored (Speed => True; the one call of
+Speed_Elements changed, which the zero length forces): an element of
+length 0, not open, without train length delay, is the interval from
+the lower to the higher of its two items plus 1 cm. Decision: the point
+covers every location its items allow (they are equal while the linking
+relocates it, 3.6.4.2.4.3); the gradients keep Element_Of (a gradient
+over no distance changes no braking curve), the ASP, the TSR and the PBD
+sections too (not continuous profiles). Scenario: evc_test
+Scenario_SSP_Zero_Length, its second case (group 10 at 100 m, 100 km/h,
+40 km/h at 1000 m with the next distance 0 and Q_FRONT 1, then 120 km/h,
+an MA of 3000 m): the MRSP 120 km/h (V_MAIN), 100 from 100 m, 40 from
+1100 m, 120 from 1100.01 m (before: no 40 km/h step), and at 950 m and
+72 km/h target speed monitoring with V_Target 40 km/h (before: V_Target
+0, no target). Row 3.6.3.2.2 e) done. Proof: EVC_Track_Description
+before 471 steps at most, 0 of 6 wide (largest 9 VCs); after 110 steps,
+0 of 6 (9 VCs). The runner: 1277 / 962 / 951, no sequence moved.
+
+**B4785, the linking by infill and the mode.** The claim at the source:
+true. EVC_Position.Take_Packets took every packet 5 of the group under
+one flag, Accept_Linking, which EVC_Core.Stored.Update_Position set from
+EVC_Core.Inputs.Acceptance_Context, whose Infill was always False. The
+clause: 4.8.4.1.1, infill information only in the columns FS, AD and LS;
+a packet 5 after a packet 136 of its telegram is infill information
+(3.9.1.1.1, the same rule as EVC_Stored_Information.Infill_Packet).
+Built: Acceptance_Context (Infill), EVC_Position.Set_Linking_Context's
+Accept_Infill (the verdict of 4.8 for the linking with Infill => True,
+not stored), and Take_Packets marking the packets after a packet 136 of
+each telegram and taking such a packet 5 by Accept_Infill. Decision: an
+infill linking that 4.8 would keep in the transition buffer is not taken
+(the buffered sets do not carry the infill mark, B4644). Scenario:
+evc_test Scenario_Infill_Linking (EVC_Test_Profiles; group 10 at 100 m
+linking 15 and 20, the group 15 carrying a packet 136 naming 20 and then
+a linking to 20 and 25): in SR the linking keeps the two links of the
+group 10 (before: 3, the infill linking taken); in FS it is taken (3
+links). Row 4.8.4.1.1 done. 3.7.3.1 n) not built, sized in B4744:
+EVC_Linking.Replace splices at the named group but makes it the SOLR,
+where an infill linking must leave the SOLR at the infill group; the
+packet 136's group identity must reach From_Packet; a named group not in
+the chain needs a decision; about 50 lines over EVC_Position and
+EVC_Linking. Proof: EVC_Position before 1434 steps, 1 of 6 wide (19
+VCs); EVC_Core.Stored before 2033 steps, 0 of 6 (9 VCs); EVC_Core.Inputs
+(the canary) before all from the cache, no statistics; after: EVC_Position
+1419 steps, 1 of 6 (19 VCs), EVC_Core.Stored 2639 steps, 0 of 6 (9 VCs),
+EVC_Core.Inputs 3983 steps, 0 of 6 (9 VCs). The runner: 1277 / 962 /
+951, no sequence moved.
+
+**Left at the bound** (120 calls): the mode profiles of an infill MA
+(3.12.4.3.1, B4744; Scenario_Infill_Mode_Profiles still not called),
+3.7.3.1 n) and 3.11.6.2 (B4744). B4646 closed into B4744.

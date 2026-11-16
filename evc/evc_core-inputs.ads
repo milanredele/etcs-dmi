@@ -177,8 +177,10 @@ is
 
    --  4.8: the context of the filters in the cycle, for the
    --  information the position takes itself (the linking) and the
-   --  information of the procedures and the text messages
-   function Acceptance_Context return EVC_Acceptance.Context_T
+   --  information of the procedures and the text messages; Infill: of
+   --  information after a packet 136 (4.8.4.1.1)
+   function Acceptance_Context (Infill : Boolean := False)
+     return EVC_Acceptance.Context_T
      with Global => (Current_Mode, EVC_Levels.State, EVC_Train_Inputs.State,
                      EVC_Train_Data.State, EVC_Mission.State);
 

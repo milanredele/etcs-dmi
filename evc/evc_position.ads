@@ -923,11 +923,14 @@ is
    --  its packets are neither taken here (5, 79) nor recorded for the
    --  units (not in Taken).
    --  @req 3.14.3.6, 4.5.2.1, 4.5.2.2 Table, 4.5.2.2 Table-footnote {2}
-   --  @req 4.5.2.2 Table-footnote {4}, 4.8.4.2 Table
+   --  Accept_Infill: the packet 5 after a packet 136 of its telegram, infill
+   --  information, is accepted (4.8.4.1.1: in FS, AD and LS only).
+   --  @req 4.5.2.2 Table-footnote {4}, 4.8.4.2 Table, 4.8.4.1.1
    procedure Set_Linking_Context (Accept_Info, Check : Boolean;
                                   Accept_P79 : Boolean := True;
                                   Defer_On_Order : Boolean := False;
-                                  Ignore_Info : Boolean := False)
+                                  Ignore_Info : Boolean := False;
+                                  Accept_Infill : Boolean := False)
      with Global => (In_Out => State, Proof_In => EVC_Odometry.State),
           Post => Status = Status'Old and then LRBG = LRBG'Old
                   and then SOLR = SOLR'Old
