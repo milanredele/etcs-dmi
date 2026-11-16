@@ -27968,3 +27968,36 @@ an MA of 3000 m): the MRSP 120 km/h (V_MAIN), 100 from 100 m, 40 from
 0, no target). Row 3.6.3.2.2 e) done. Proof: EVC_Track_Description
 before 471 steps at most, 0 of 6 wide (largest 9 VCs); after 110 steps,
 0 of 6 (9 VCs). The runner: 1277 / 962 / 951, no sequence moved.
+
+**B4785, the linking by infill and the mode.** The claim at the source:
+true. EVC_Position.Take_Packets took every packet 5 of the group under
+one flag, Accept_Linking, which EVC_Core.Stored.Update_Position set from
+EVC_Core.Inputs.Acceptance_Context, whose Infill was always False. The
+clause: 4.8.4.1.1, infill information only in the columns FS, AD and LS;
+a packet 5 after a packet 136 of its telegram is infill information
+(3.9.1.1.1, the same rule as EVC_Stored_Information.Infill_Packet).
+Built: Acceptance_Context (Infill), EVC_Position.Set_Linking_Context's
+Accept_Infill (the verdict of 4.8 for the linking with Infill => True,
+not stored), and Take_Packets marking the packets after a packet 136 of
+each telegram and taking such a packet 5 by Accept_Infill. Decision: an
+infill linking that 4.8 would keep in the transition buffer is not taken
+(the buffered sets do not carry the infill mark, B4644). Scenario:
+evc_test Scenario_Infill_Linking (EVC_Test_Profiles; group 10 at 100 m
+linking 15 and 20, the group 15 carrying a packet 136 naming 20 and then
+a linking to 20 and 25): in SR the linking keeps the two links of the
+group 10 (before: 3, the infill linking taken); in FS it is taken (3
+links). Row 4.8.4.1.1 done. 3.7.3.1 n) not built, sized in B4744:
+EVC_Linking.Replace splices at the named group but makes it the SOLR,
+where an infill linking must leave the SOLR at the infill group; the
+packet 136's group identity must reach From_Packet; a named group not in
+the chain needs a decision; about 50 lines over EVC_Position and
+EVC_Linking. Proof: EVC_Position before 1434 steps, 1 of 6 wide (19
+VCs); EVC_Core.Stored before 2033 steps, 0 of 6 (9 VCs); EVC_Core.Inputs
+(the canary) before all from the cache, no statistics; after: EVC_Position
+1419 steps, 1 of 6 (19 VCs), EVC_Core.Stored 2639 steps, 0 of 6 (9 VCs),
+EVC_Core.Inputs 3983 steps, 0 of 6 (9 VCs). The runner: 1277 / 962 /
+951, no sequence moved.
+
+**Left at the bound** (120 calls): the mode profiles of an infill MA
+(3.12.4.3.1, B4744; Scenario_Infill_Mode_Profiles still not called),
+3.7.3.1 n) and 3.11.6.2 (B4744). B4646 closed into B4744.

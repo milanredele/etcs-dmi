@@ -53,7 +53,15 @@ is
          --  (3.14.3.2, EVC_Brake_Commands, from the cycle before: a group
          --  read in the cycle the movement is first detected still counts)
          Ignore_Info    => Brake_State.Direction.Watching
-                           or else Brake_State.Direction.Braking);
+                           or else Brake_State.Direction.Braking,
+         --  4.8.4.1.1: a linking after a packet 136 is infill information;
+         --  decision: not kept in the transition buffer (B4644)
+         Accept_Infill  => EVC_Acceptance.Accepted
+                             (EVC_Acceptance.Linking,
+                              Acceptance_Context (Infill => True))
+                           and then not EVC_Acceptance.Stored
+                                     (EVC_Acceptance.Linking,
+                                      Acceptance_Context (Infill => True)));
       EVC_Position.Update
         (Cab_A_Active => TIU_Now (Cab_A_Active),
          Cab_B_Active => TIU_Now (Cab_B_Active),

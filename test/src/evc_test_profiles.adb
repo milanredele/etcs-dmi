@@ -3237,5 +3237,53 @@ package body EVC_Test_Profiles is
              & Count (1)'Image & From'Image & Count (0)'Image);
    end Scenario_Infill_Mode_Profiles;
 
+   --  4.8.4.1.1: the group 10 at 100 m links the infill group 15 at 800 m
+   --  and the next main signal's group 20 at 1000 m; the group 15 carries
+   --  a packet 136 naming 20, then a linking to 20 and 25 (1300 m). In SR
+   --  that linking is infill information and rejected: the linking of
+   --  the group 10 stays (two links); in FS it is taken (the link to 25)
+   procedure Scenario_Infill_Linking is
+      procedure Carry_Link (G : Positive; K : Natural; P : T5.Packet_T) is
+         W : Writer_T; OK : Boolean;
+      begin
+         T5.Encode (P, W, OK);
+         Finish_Carry (G, K, W, OK);
+      end Carry_Link;
+
+      procedure Lay (With_MA : Boolean) is
+      begin
+         Start_X;
+         if not With_MA then
+            EVC_Core.Set_Mode_For_Test (M_SR, L1);
+         end if;
+         Add_Group (With_Links (Group (10, 100),
+                                Link_To ((700, 200), (15, 20),
+                                         Locacc => 12)));
+         Add_Group (Group (15, 800));
+         Add_Group (Group (20, 1000));
+         Add_Group (Group (25, 1300));
+         Carry (1, 0, SSP ((1 => (0, 100, False))));
+         Carry (1, 0, Grad ((1 => (0, 0))));
+         if With_MA then
+            Carry (1, 1, MA_Of ((400, 500)));
+         end if;
+         Carry_136 (2, 0, 20);
+         Carry_Link (2, 0, Link_To ((200, 300), (20, 25), Locacc => 12));
+         Run_X (85_000);
+      end Lay;
+   begin
+      Lay (With_MA => False);
+      Check (EVC_Core.Mode not in M_FS | M_AD | M_LS
+             and then Pos.Linking.Count = 2,
+             "infill linking: outside FS, AD and LS the linking after a "
+             & "packet 136 rejected (4.8.4.1.1), in " & EVC_Core.Mode'Image
+             & ", links" & Pos.Linking.Count'Image);
+      Lay (With_MA => True);
+      Check (EVC_Core.Mode = M_FS and then Pos.Linking.Count = 3,
+             "infill linking: in FS the linking after a packet 136 taken, "
+             & "in " & EVC_Core.Mode'Image & ", links"
+             & Pos.Linking.Count'Image);
+   end Scenario_Infill_Linking;
+
 
 end EVC_Test_Profiles;
