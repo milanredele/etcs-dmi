@@ -28741,3 +28741,39 @@ VCs); after 2 steps, 0 of 6 (7 VCs); EVC_Position before 1434 steps, 1
 of 6 wide (19 VCs, evc_position.ads:495, not this change's); after 1419
 steps, 1 of 6 (19 VCs). The runner: 1280 / 964 / 946, no sequence
 moved.
+
+**B4905, a gradient at a point.** The clauses: 3.6.3.2.2 e) is a rule
+of continuous profile data, and the gradient profile is continuous
+(3.11.12.2; with the SSP, the two continuous profiles of 3.6.4.2.6): a
+gradient value whose next distance is 0 is still taken into account.
+3.13.4.2.1 takes the lowest gradient between the fictive front and rear
+end, so a point gradient lower than its neighbours is the gradient the
+braking curves use while the train covers the point, a train length
+long. The review's premise at the source: true; the gradients went
+through Element_Of, whose element of a point (Start = Finish)
+EVC_Profiles.Add does not keep. Built: Gradient_Elements adds the
+gradients through the point element of the SSP, renamed
+EVC_Track_Description.Point_Element_Of (Add_Stored's flag Point): from
+the lower to the higher of its two items plus 1 cm; EVC_Profile.Build's
+Lowest takes every segment overlapping [front - L, front], so the
+centimetre is enough there. Row 3.6.3.2.2 e) done, its note extended.
+Scenario: evc_test Scenario_Gradient_Zero_Length (EVC_Test_Profiles,
+after Scenario_SSP_Zero_Length): group 10 at 100 m, packet 21 with 0
+per mille, -20 at 1100 m over length 0, then 0, a train of 200 m: the
+compensated gradient (EVC_Profile.Build on the snapshot) 0 at 1050 m,
+-20 at 1100 m and 1250 m, 0 at 1310 m (before: 0 at all four), and the
+EBD anchored at 1300 m lower at 1250 m than over the profile without
+the point (before: 828 cm/s for both). The non-continuous profiles, by
+their packets' variables: the TSR (packet 65) L_TSR from 0 cm
+(7.5.1.58); the ASP (packet 51) L_AXLELOAD from 0 m (7.5.1.42, the page
+in layout mode); the PBD (packet 52) L_PBDSR from 0 cm (7.5.1.49.1):
+each can be of length 0, and 3.6.3.2.4 (value n for length n) has no
+rule like e) for them; not built (a TSR of length 0 with Q_FRONT 0 is
+kept over the train length as before). Proof: EVC_Track_Description
+before 471 steps, 0 of 6 wide (9 VCs); after 312 steps, 0 of 6 (9
+VCs). The runner: 1280 / 964 / 946, no sequence moved.
+
+**Left**: B4744 (2) 3.11.6.2, the infill V_MAIN, and (3) the mode
+profiles of an infill MA (3.12.4.3.1; Scenario_Infill_Mode_Profiles
+still not called): not taken, the bound. B4983 new (decision: 8.4.1.4
+across the telegrams of one group's message).

@@ -882,16 +882,18 @@ is
                   else A (Ahead, Frame (T, X.Finish, End_Item (Estimated)))),
        Value  => X.Value);
 
-   --  Element_Of for an element of the SSP, where one of length 0 for the
-   --  front end is a restriction at its point (3.6.3.2.2 e): from the
-   --  lower to the higher of its two items, one centimetre at least, so
-   --  that the MRSP has a step there and the supervision its target
-   --  (3.13.8.2.1 a)
-   --  decision: the point covers every location its items allow; the
-   --  gradients keep Element_Of (a gradient over no distance changes no
-   --  braking curve)
+   --  Element_Of for an element of a continuous profile, the SSP or the
+   --  gradients, where one of length 0 (for the front end, for the SSP)
+   --  is a value at its point (3.6.3.2.2 e): from the lower to the higher
+   --  of its two items, one centimetre at least, so that the MRSP has a
+   --  step there and the supervision its target (3.13.8.2.1 a), and the
+   --  gradient under the train (3.13.4.2.1) is the point's while the
+   --  train covers it
+   --  decision: the point covers every location its items allow (they
+   --  are equal while the linking relocates it, 3.6.4.2.4.3), for the
+   --  gradients as for the SSP
    --  @req 3.6.3.2.2 e)
-   function Speed_Element_Of (T         : Origin_Table_T;
+   function Point_Element_Of (T         : Origin_Table_T;
                               Ahead     : Sense_T;
                               X         : Stored_T;
                               Length    : Length_T;
@@ -912,11 +914,11 @@ is
                          X      : Stored_T;
                          Length : Length_T;
                          Estimated : Boolean := False;
-                         Speed     : Boolean := False)
+                         Point     : Boolean := False)
      with Post => E.Count >= E.Count'Old
    is
       El : constant Element_T :=
-        (if Speed then Speed_Element_Of (T, Ahead, X, Length, Estimated)
+        (if Point then Point_Element_Of (T, Ahead, X, Length, Estimated)
          else Element_Of (T, Ahead, X, Length, Estimated));
    begin
       Add (E, El.Start, El.Finish, El.Value);
@@ -982,7 +984,7 @@ is
       if SSP_S.Sense = Ahead then
          for I in 1 .. SSP_S.Count loop
             pragma Loop_Invariant (E.Count >= E.Count'Loop_Entry);
-            Add_Stored (E, T, Ahead, SSP_S.List (I), Length, Speed => True);
+            Add_Stored (E, T, Ahead, SSP_S.List (I), Length, Point => True);
          end loop;
          --  the SSP is continuous over the track it covers: the gaps a
          --  relocation leaves take the lower neighbour (see the header)
@@ -1066,7 +1068,7 @@ is
          return;
       end if;
       for I in 1 .. Grad_S.Count loop
-         Add_Stored (E, T, Ahead, Grad_S.List (I), 0);
+         Add_Stored (E, T, Ahead, Grad_S.List (I), 0, Point => True);
       end loop;
       --  3.11.12.2: the gaps a relocation leaves take the lower
       --  neighbour (see the header)
