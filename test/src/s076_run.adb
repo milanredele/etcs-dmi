@@ -4333,6 +4333,19 @@ package body S076_Run is
             return Shown (St_W, False, Now, "level " & Name
                           & " (code" & Img (S.Level) & ")");
          end;
+      elsif K = K_None and then St_W in Not_Displayed | Removed | Disabled
+        and then Has (Up (Image (St.Comment)), "NOT LEVEL CHANGES TO LEVEL X")
+        and then Level_Of (Trim (St.Lvl_After)) not in K_None | K_L3
+      then
+         --  "NOT Level-0/1/2/NTC" with the comment "NOT level changes to
+         --  Level X, packet 41 has been rejected" (4080408_01 step 134,
+         --  4080414_01 step 176): X the level of the order rejected, any
+         --  level but the step's column: shown at the end of the window
+         --  is a level other than the column's
+         K := Level_Of (Trim (St.Lvl_After));
+         return Shown (St_W, False, S.Level /= Level_Code (K),
+                       "a level other than " & Level_Abbrev (K) & " (code"
+                       & Img (S.Level) & ")");
       elsif K = K_None
         and then Has (Up (Image (St.Comment)), "LEVEL X IS ALREADY DISPLAYED")
       then
@@ -8802,11 +8815,12 @@ package body S076_Run is
                      then
                         --  the X 2 its on-board operates, which has no X 3
                         --  (6.4.2); ours operates 3.0 there (3.17.2.3):
-                        --  the steps after it run with another version
-                        J := NJ (R_Envelope, "JRU header SYSTEM_VERSION"
-                                 & " of X 2: " & Image (J.Sig));
-                        Record_Result (I, J);
-                        Block (I, J);
+                        --  not judged, the steps after it run on, those
+                        --  that depend on the version are not judged by
+                        --  their own rules
+                        Record_Result
+                          (I, NJ (R_Envelope, "JRU header SYSTEM_VERSION"
+                                  & " of X 2: " & Image (J.Sig)));
                      elsif J.Verdict = Failed then
                         Record_Result (I, J);
                      elsif C.Verdict = Failed then
