@@ -28687,3 +28687,57 @@ with 3.7.3.1 n) of B4744, B4905); the record's last component and the
 ASP of the ordering group (B4724 `Engine_Front`, B4723); the runner
 (B4907, B4884). Then the rest of X = 1, the messages to an older RBC,
 radio infill, Euroloop.
+
+### The linking received as infill referred to the group its packet 136 names; a gradient at a point (e7/infill-linking) (2026-11-16)
+
+**B4906 with B4744 (1), 3.7.3.1 n).** The clause: new linking received
+as infill information replaces the stored linking "from the reference
+location of the infill information (i.e. the balise group at next main
+signal)" (3.7.3.1 n)), and the locations after a packet 136 are
+referred to the group it names (3.6.2.3.1, 8.4.1.3.1). The review's
+premise at the source: true for a packet 5 after a packet 136, which
+EVC_Position.Take_Packets referred to the group read (From_Packet (P,
+A.Id, ...)) and spliced as if it were the group's own linking, making
+the infill group the SOLR's link: with the group 10 at 100 m linking 15
+(300 m), 20 (600 m) and 30 (1100 m), and the group 15 carrying a 136
+naming 20 and a linking 30 at +400 m, 40 at +900 m, the chain became 15
+at 200 m, 30 at 600 m, 40 at 1100 m from the group 10 (the run before
+the change), and the group 20 read at 600 m was no longer announced.
+"A packet 5, a packet 136 and a second packet 5" in one telegram is not
+what happens: ETCS_Telegram.Parse refuses a telegram with two packets 5
+for the same direction (Duplicate_Packet; 8.4.1.4 has no exception for
+a packet 5 after a 136), the message is then inconsistent and nothing
+is taken (seen in the first run of the scenario). Across two telegrams
+of the group the check is not made, and there the second did overwrite
+the first; whether that duplicate makes the message inconsistent too is
+B4983 (9.4.8 classifies 8.4.1.4 as a trackside requirement). Built as
+decided (B4906): EVC_Linking.Replace_Infill (and Splice, the part it
+shares with Replace): the infill linking, referred to the named group,
+replaces the stored chain from that group's link K on (K searched ahead
+of the SOLR, same sense), links 1 .. K and the SOLR kept, the expected
+group kept unless beyond K; EVC_Position.Take_Packets keeps the group's
+own linking (committed first, by m)) and the infill linking apart, the
+named group from the first packet 136 of the message (Named_Group,
+the decision of EVC_Stored_Information.Infill_Origin), and commits the
+infill linking after the own one (Commit_Infill_Linking; the window
+loop shared as Skip_Passed_Windows, which existed for the radio
+linking). Decisions: a named group the stored linking does not hold
+ahead of the SOLR, or a joined chain over 32 links, the infill linking
+not taken (as infill data without an origin); while the group's
+linking is held for its order (4.8.3 [1]) the infill linking is not
+taken (the sets of the transition buffer carry no infill mark). Row
+3.7.3.1 n) done. Scenario: evc_test Scenario_Infill_Linking
+(EVC_Test_Profiles), three new cases on the layout above with the own
+linking of 15 (20 at +300 m, 30 at +800 m) in its first balise and the
+136 with the infill linking in its second: the chain 15 at 200 m, 20 at
+500 m, 30 at 900 m, 40 at 1400 m, SOLR link 1, group 20 expected
+(before: 15, 30 at 600 m, 40 at 1100 m), the group 20 then read at 600
+m as the SOLR in FS, the group 20 expected next (before: the SOLR stayed
+15); a 136 naming 50: the own chain kept (before: replaced); without
+the own linking: the same four links (before: three); its existing FS
+case now carries an infill linking from 20 (25 at +300 m), three links.
+Proof: EVC_Linking before 2 steps (from the cache), 0 of 6 wide (6
+VCs); after 2 steps, 0 of 6 (7 VCs); EVC_Position before 1434 steps, 1
+of 6 wide (19 VCs, evc_position.ads:495, not this change's); after 1419
+steps, 1 of 6 (19 VCs). The runner: 1280 / 964 / 946, no sequence
+moved.
