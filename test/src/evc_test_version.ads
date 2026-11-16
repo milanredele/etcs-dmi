@@ -56,4 +56,9 @@ package EVC_Test_Version is
    --  7.3.3.4, 3.17.3.11 a), 3.17.3.5 b): a packet number of no version
    --  and an untranslated older layout reject their message
    procedure Scenario_Version_Rejections;
+
+   --  6.6.3.2.3 [1a], [1b], [2]: a packet 3 in the layout of X = 1 gives
+   --  the set in use as the same data in the layout of 4.0.0 does, the
+   --  values X = 1 does not have kept or at their defaults
+   procedure Scenario_Version_National_Values;
 end EVC_Test_Version;

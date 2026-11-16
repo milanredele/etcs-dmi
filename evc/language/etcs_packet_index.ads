@@ -64,6 +64,7 @@ is
    function Translated_Kind (L : Layout_T) return Packet_Kind_T is
      (case L is
          when Track_P70_V2_0 => Track_P70,
+         when Track_P3_V1_0  => Track_P3,
          when others         => Unknown);
 
    type Scan_Result_T is

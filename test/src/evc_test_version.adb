@@ -7,6 +7,7 @@ with ETCS_Message_Catalogue;
 with ETCS_Track_Packets.P2;
 with ETCS_Track_Packets.P3;
 with ETCS_Track_Packets.P3_V1_0;
+with ETCS_Track_Packets.P203_V1_0;
 with ETCS_Telegram;
 with ETCS_Track_Packets.P41;
 with ETCS_Track_Packets.P65;
@@ -17,6 +18,7 @@ with ETCS_Variables;
 with EVC_Config;
 with EVC_Core;
 with EVC_DMI_Port;
+with EVC_Distances;
 with EVC_Modes;           use EVC_Modes;
 with EVC_National_Values;
 with EVC_Ports;           use EVC_Ports;
@@ -502,7 +504,10 @@ package body EVC_Test_Version is
       P.Q_DIR := 2;
       P.Q_SCALE := 1;
       P.D_VALIDNV := 32_767;
-      P.V_NVSHUNT := 6;
+      P.V_NVSHUNT := 8;
+      P.M_NVCONTACT := 2;
+      P.T_NVCONTACT := 255;
+      P.D_NVSTFF := 32_767;
       ETCS_Track_Packets.P3_V1_0.Encode (P, W, OK);
       Finish_Carry (Track_N, 0, W, OK);
       Add_Group (Group (2, 150));
@@ -515,14 +520,14 @@ package body EVC_Test_Version is
              and then EVC_Received.Last_Telegram.Header.M_VERSION = 16#10#,
              "version telegram: the two telegrams of 1.0 read, not refused "
              & "(3.17.3.5 c)");
-      Check (not (EVC_Position.Linking.Stored
-                  and then Natural (EVC_Position.Linking.Ref_Id.NID_BG) = 1),
-             "version telegram: the group of 1.0 not used as a whole, its "
-             & "linking not taken either: its packet 3 of X = 1 is not "
-             & "translated (3.17.3.5 b), 3.16.1.1)");
-      Check (EVC_National_Values.Current = Before,
+      Check (EVC_Position.Linking.Stored
+             and then Natural (EVC_Position.Linking.Ref_Id.NID_BG) = 1,
+             "version telegram: the group of 1.0 used, its linking taken "
+             & "(3.17.3.5 c), its packet 3 of X = 1 translated, 6.6.3.2.3)");
+      Check (EVC_National_Values.Current /= Before
+             and then EVC_National_Values.Current.Values.V_NVSHUNT = 1_111,
              "version telegram: the national values of the layout of "
-             & "X = 1 not taken (6.6.3.2: their translation not built)");
+             & "X = 1 taken (V_NVSHUNT 40 km/h, 6.6.3.2.3)");
       Check (SV.Operated = 3,
              "version telegram: a group of 1.0 does not lower the operated "
              & "3.0 (3.17.2.3: only a higher X)");
@@ -798,7 +803,7 @@ package body EVC_Test_Version is
 
       W      : Writer_T;
       V      : ETCS_Message.Value_Array := (others => 0);
-      P      : ETCS_Track_Packets.P3_V1_0.Packet_T;
+      P      : ETCS_Track_Packets.P203_V1_0.Packet_T;
       OK     : Boolean;
       From   : Natural;
       Count  : Natural;
@@ -818,8 +823,7 @@ package body EVC_Test_Version is
       V (3) := Now_T;
       Start_Message (W, MCat.Track_M24, V);
       P.Q_DIR := 2;
-      P.Q_SCALE := 1;
-      ETCS_Track_Packets.P3_V1_0.Encode (P, W, OK);
+      ETCS_Track_Packets.P203_V1_0.Encode (P, W, OK);
       Give_Radio_Message (1, Message_Bytes (W));
       Stand;
       Balise_Error_Reports (From, Count, Error);
@@ -830,11 +834,138 @@ package body EVC_Test_Version is
       Check (OK
              and then MCat."=" (EVC_Received.Last_Kind, MCat.Track_M24)
              and then EVC_Received.Last_Message_Unusable (16),
-             "version rejections: message 24 of an RBC of 1.0 with a packet 3 "
-             & "of X = 1, its translation not built: unusable as a whole "
+             "version rejections: message 24 of an RBC of 1.0 with a packet "
+             & "203 of X = 1, its translation not built: unusable as a whole "
              & "(3.17.3.5 b), 3.16.1.1), reports" & Natural'Image (Count)
              & Natural'Image (Error));
       EVC_Core.Initialise;
    end Scenario_Version_Rejections;
+
+   --  A group of 3.0 at 30 m gives a set of national values for the
+   --  country of the groups (V_NVLIMSUPERV 150 km/h, Q_NVLOCACC 20 m,
+   --  M_NVEBCL 3), ordering 1.1 when Order; a group at 50 m of 1.0 (Old)
+   --  or 3.0 then carries a packet 5 and a set in the layout of its
+   --  version, the same values but V_NVSTFF 60 km/h and D_NVROLL 5 m
+   --  (that of 4.0.0 with the first group's V_NVLIMSUPERV, Q_NVLOCACC and
+   --  braking values). S the set in use after, Linked whether the
+   --  linking of the second group is taken
+   procedure NV_Run (Old, Order : Boolean;
+                     S          : out EVC_National_Values.Set_T;
+                     Linked     : out Boolean)
+   is
+      Base : ETCS_Track_Packets.P3.Packet_T;
+      W    : Writer_T;
+      OK   : Boolean;
+   begin
+      Base.Q_DIR := 2;
+      Base.Q_SCALE := 1;
+      Base.D_VALIDNV := 32_767;
+      Base.NID_C := 123;
+      Base.V_NVSHUNT := 6;
+      Base.V_NVSTFF := 8;
+      Base.V_NVONSIGHT := 6;
+      Base.V_NVLIMSUPERV := 30;
+      Base.V_NVUNFIT := 20;
+      Base.V_NVREL := 8;
+      Base.D_NVROLL := 2;
+      Base.V_NVSUPOVTRP := 6;
+      Base.D_NVOVTRP := 200;
+      Base.T_NVOVTRP := 60;
+      Base.D_NVPOTRP := 200;
+      Base.M_NVCONTACT := 2;
+      Base.T_NVCONTACT := 255;
+      Base.D_NVSTFF := 32_767;
+      Base.Q_NVLOCACC := 20;
+      Base.M_NVEBCL := 3;
+      Base.M_NVKVINT := 35;
+      Base.M_NVKRINT := 18;
+      Base.M_NVKTINT := 22;
+      Base.A_NVMAXREDADH1 := 20;
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      Stand_X (100);
+      Add_Version_Group (5, 30, 16#30#, Order, 16#11#);
+      Carry (Track_N, 0, Base);
+      Add_Group (With_Links (Group (1, 50), Link_To ((1 => 100), (1 => 2))));
+      Version (Track_N) := (if Old then 16#10# else 16#30#);
+      if Old then
+         declare
+            P : ETCS_Track_Packets.P3_V1_0.Packet_T;
+         begin
+            P.Q_DIR := Base.Q_DIR;
+            P.Q_SCALE := Base.Q_SCALE;
+            P.D_VALIDNV := Base.D_VALIDNV;
+            P.N_ITER := 1;
+            P.NID_C_List (1) := Base.NID_C;
+            P.V_NVSHUNT := Base.V_NVSHUNT;
+            P.V_NVSTFF := 12;
+            P.V_NVONSIGHT := Base.V_NVONSIGHT;
+            P.V_NVUNFIT := Base.V_NVUNFIT;
+            P.V_NVREL := Base.V_NVREL;
+            P.D_NVROLL := 5;
+            P.Q_NVSBTSMPERM := Base.Q_NVSBTSMPERM;
+            P.Q_NVEMRRLS := Base.Q_NVEMRRLS;
+            P.V_NVALLOWOVTRP := Base.V_NVALLOWOVTRP;
+            P.V_NVSUPOVTRP := Base.V_NVSUPOVTRP;
+            P.D_NVOVTRP := Base.D_NVOVTRP;
+            P.T_NVOVTRP := Base.T_NVOVTRP;
+            P.D_NVPOTRP := Base.D_NVPOTRP;
+            P.M_NVCONTACT := Base.M_NVCONTACT;
+            P.T_NVCONTACT := Base.T_NVCONTACT;
+            P.M_NVDERUN := Base.M_NVDERUN;
+            P.D_NVSTFF := Base.D_NVSTFF;
+            P.Q_NVDRIVER_ADHES := Base.Q_NVDRIVER_ADHES;
+            ETCS_Track_Packets.P3_V1_0.Encode (P, W, OK);
+         end;
+      else
+         Base.V_NVSTFF := 12;
+         Base.D_NVROLL := 5;
+         ETCS_Track_Packets.P3.Encode (Base, W, OK);
+      end if;
+      Finish_Carry (Track_N, 0, W, OK);
+      Add_Group (Group (2, 150));
+      Version (Track_N) := (if Old then 16#10# else 16#30#);
+      Run_X (10_000);
+      S := EVC_National_Values.Current;
+      Linked := EVC_Position.Linking.Stored
+        and then Natural (EVC_Position.Linking.Ref_Id.NID_BG) = 1;
+      EVC_Core.Initialise;
+   end NV_Run;
+
+   procedure Scenario_Version_National_Values is
+      use type EVC_National_Values.Set_T;
+      use type EVC_Distances.Cm_T;
+      S3, S1, SX : EVC_National_Values.Set_T;
+      L3, L1, LX : Boolean;
+   begin
+      NV_Run (False, False, S3, L3);
+      Check (L3 and then S3.From_Trackside
+             and then S3.Values.V_NVSTFF = 1_666
+             and then S3.Values.D_NVROLL = 500
+             and then S3.Values.V_NVLIMSUPERV = 4_166
+             and then S3.Values.M_NVEBCL = 3,
+             "version national values: X = 3, the second group's set in "
+             & "use (V_NVSTFF 60 km/h, D_NVROLL 5 m), its linking taken");
+      NV_Run (True, False, S1, L1);
+      Check (L1,
+             "version national values: the group of 1.0 used, its linking "
+             & "taken (its packet 3 of X = 1 translated, 6.6.3.2.3)");
+      Check (S1 = S3,
+             "version national values: the set of the packet 3 of X = 1 "
+             & "in use as that of 4.0.0, with X = 3 operated the values in "
+             & "use of V_NVLIMSUPERV, Q_NVLOCACC ([1b]) and the braking "
+             & "values ([2]) kept");
+      NV_Run (True, True, SX, LX);
+      Check (LX and then SX.Values.V_NVSTFF = 1_666
+             and then SX.Values.D_NVROLL = 500
+             and then SX.Values.V_NVLIMSUPERV
+                      = EVC_National_Values.Default_Values.V_NVLIMSUPERV
+             and then SX.Q_NVLOCACC
+                      = EVC_National_Values.Default_Set.Q_NVLOCACC
+             and then SX.Values.M_NVEBCL = 3,
+             "version national values: X = 1 operated, V_NVLIMSUPERV and "
+             & "Q_NVLOCACC at their defaults ([1a]), the braking values in "
+             & "use kept ([2])");
+   end Scenario_Version_National_Values;
 
 end EVC_Test_Version;
