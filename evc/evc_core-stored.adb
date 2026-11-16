@@ -259,7 +259,8 @@ is
             SR_End      => SR_End,
             TSR_Estimated => EVC_Core.Modes.Version_Rules.TSR_Estimated,
             ASP_Lower_Categories =>
-              EVC_Core.Modes.Version_Rules.ASP_Lower_Categories),
+              EVC_Core.Modes.Version_Rules.ASP_Lower_Categories,
+            X1_Operated => EVC_System_Version.Operated = 1),
          Virtual_Last   => SDM_Result.Virtual);
       --  3.18.3.7 a): after the Train Data entered in the last cycle, or
       --  changed by the train interface (5.17.2.2 A7)
@@ -388,7 +389,8 @@ is
          SR_End      => SR_End,
          TSR_Estimated => EVC_Core.Modes.Version_Rules.TSR_Estimated,
          ASP_Lower_Categories =>
-           EVC_Core.Modes.Version_Rules.ASP_Lower_Categories);
+           EVC_Core.Modes.Version_Rules.ASP_Lower_Categories,
+         X1_Operated => EVC_System_Version.Operated = 1);
    begin
       --  4.8.5.5: the sets of balise groups kept for
       --  the transition to level 1 (4.8.3 [1]), released and taken in

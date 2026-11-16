@@ -151,12 +151,32 @@ is
      with Global => (Output => State),
           Post => Current = Default_Set and then not Pending;
 
+   --  The values of a set received that the set in use keeps when the
+   --  set becomes applicable: a packet 3 of X = 1 does not have them
+   --  (6.6.3.2.3 [1b], [2]; EVC_Air_Gap.Kept_Of). Limits: Q_NVLOCACC and
+   --  V_NVLIMSUPERV; Braking: the national values for braking curves
+   --  (Q_NVGUIPERM, Q_NVSBFBPERM, Q_NVINHSMICPERM, M_NVAVADH, M_NVEBCL,
+   --  A_NVP12, A_NVP23, the Kv_int, Kr_int and Kt_int, A_NVMAXREDADH1 to
+   --  3). Decision: the values kept join the new set and its countries
+   --  (one set in use), where [1b] and [2] keep them "with their country
+   --  identifier(s) previously stored".
+   type Kept_T is record
+      Limits  : Boolean := False;
+      Braking : Boolean := False;
+   end record;
+
+   --  The set S with the values K keeps taken from In_Use
+   function Merged (S : Set_T; In_Use : Set_T; K : Kept_T) return Set_T
+     with Post => Merged'Result.From_Trackside = S.From_Trackside;
+
    --  A packet 3 of a group message: applicable now, or at At_Location;
-   --  either way the set not yet applicable is replaced
+   --  either way the set not yet applicable is replaced; the values
+   --  Kept those of the set in use when it becomes applicable
    --  @req 3.18.2.3, 3.18.2.9, 3.18.2.9 1st bullet
    procedure Receive (P           : ETCS_Track_Packets.P3.Packet_T;
                       Immediate   : Boolean;
-                      At_Location : Location_T)
+                      At_Location : Location_T;
+                      Kept        : Kept_T := (others => False))
      with Global => (In_Out => State),
           Post => (if Immediate
                    then not Pending and then Current.From_Trackside

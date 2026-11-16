@@ -29086,3 +29086,101 @@ VCs). The runner: 1280 / 964 / 946, no sequence moved.
 profiles of an infill MA (3.12.4.3.1; Scenario_Infill_Mode_Profiles
 still not called): not taken, the bound. B4983 new (decision: 8.4.1.4
 across the telegrams of one group's message).
+
+### The first packets of system version 1 translated: the national values, the static speed profile, the mode profile (e7/air-gap-x1) (2026-11-16)
+
+Work package 3 of the e7/air-gap inventory for X = 1, B4703. Done: the
+packet 3 of X = 1. Left at the bound: the packets 27 and 80 of X = 1
+(B4703 lists them with what else is left of X = 1, by the number of
+sequences that wait for each layout).
+
+**Packet 3 of X = 1** (6.6.3.2.3 [1a], [1b], [2]; the layout of
+6.5.1.5.4). Claims checked at the clause (PDF page 56): the table's
+two columns are by the operated version, not by the sender's: [1a]
+("set to their respective default value") is the column X = 1
+operated, [1b] (the values in use "shall not be affected by the
+content of the packet 3") the column X = 2 or 3; [2] (the braking
+values in use not affected "if the packet 203 is not received in the
+same message") holds for both. The inventory's "no Q_NVLOCACC,
+V_NVLIMSUPERV and none of the braking values" holds for the layout
+(`Track_P3_V1_0` has the 4.0.0 variables up to Q_NVDRIVER_ADHES
+without these); it also has no first NID_C before N_ITER (N_ITER,
+NID_C (k)), which the inventory did not say: the first of the list
+becomes NID_C. The corpus holds the packet 3 of X = 1 with N_ITER 0
+(3131040_53, 6060302_04, 6060302_06: four of the ten in SV30);
+decision: a set naming no national area is taken for the country of
+the balise group read last, the group carrying it (the checks of
+3.18.2.4 and 3.18.2.10 need one). [16]: a packet 203 appends its
+braking values to the packet 3 of its message; it is not translated,
+so a message carrying one stays unusable as a whole (B4783's rule,
+`EVC_Air_Gap.Translated`); B4943 holds the reading for its build.
+
+The rule: `EVC_Air_Gap.Decode_3` (the current layout by `P3.Decode`,
+that of X = 1 by `P3_V1_0.Decode`, its `Valid`, then `To_Current`:
+Q_NVLOCACC 12 m and V_NVLIMSUPERV 100 km/h as in A.3.2, the braking
+values zero) and `EVC_Air_Gap.Kept_Of (L, X1_Operated)`: what the set
+in use keeps of a set received in L (X = 1: the braking values, and
+Q_NVLOCACC with V_NVLIMSUPERV unless X = 1 is operated).
+`EVC_National_Values.Receive` takes it as `Kept` and applies it by
+`Merged` when the set becomes applicable, at once or at its D_VALIDNV
+(`Apply_Pending`, the set in use then). Decision: the values kept join
+the new set and its countries (one set in use), where [1b] and [2] keep
+them "with their country identifier(s) previously stored". The operated
+X reaches the decode site as `Mode_Context_T.X1_Operated`, filled by
+`EVC_Core.Stored` from `EVC_System_Version.Operated` (the X as the
+cycle before left it, as the other version rules of the context).
+`ETCS_Packet_Index.Translated_Kind (Track_P3_V1_0) = Track_P3`: the
+layouts `Translated` is true for are now the current one,
+`Track_P70_V2_0` and `Track_P3_V1_0`. The two decode sites:
+`EVC_Stored_Information.Take_National_Packet` (the group's packet, the
+radio message's and the transition buffer's, through `Dispatch` and
+its `Layout`) and `Immediate_Set_Lists` (the set "now" of the group
+whose country 3.17.2.6 judges, by its entry's layout and the group's
+NID_C). Rows 6.6.3.2.3 Table-footnote [1a], [1b], [2] done.
+
+Scenario `Scenario_Version_National_Values` (`EVC_Test_Version`): a
+group of 3.0 gives a set (V_NVLIMSUPERV 150 km/h, Q_NVLOCACC 20 m,
+M_NVEBCL 3), a second group of 1.0 or 3.0 a packet 5 and a set with
+V_NVSTFF 60 km/h, D_NVROLL 5 m in the layout of its version: the set
+of 1.0 in use equals that of 3.0 (the kept values of [1b] and [2]),
+the linking taken; with 1.1 ordered by the first group, V_NVLIMSUPERV
+and Q_NVLOCACC at their defaults ([1a]), M_NVEBCL kept. Before the
+change 3 of its 4 checks failed (the group of 1.0 unusable), after 0.
+Changed with it: `Scenario_Version_Telegram_Read` (the linking of the
+group of 1.0 taken, its national values taken; its packet now has an
+infinite D_NVSTFF and no T_NVCONTACT reaction),
+`Scenario_Version_Rejections` (the untranslated layout of its message
+24 is now a packet 203 of X = 1), and in `EVC_Test_Language`
+`Scenario_Telegram_Versions` and `Scenario_Message_Versions` (the
+packet 3 of X = 1 indexed with the kind `Track_P3`).
+
+**The runner**: 1280 / 964 / 946 before and after, 0 regressions, 0
+improvements: no sequence moved (every outcome and step as in the
+baseline), the baseline not re-recorded. The sequences whose telegrams
+of 1.x carry a packet 3 (SV30: 3131040_53, 3170200_06, 3170300_04,
+3170300_06, 6060302_02, 6060302_04, 6060302_06) keep their step: five
+blocked E7-version at the steps of the baseline, two
+failed (6060302_04 at 59, 6060302_06 at 48, Sfbc6ab9e); no line of the
+triage changed.
+
+**Proof** (before / after, `evc/prove.sh -u`, no unproved check, no
+warning): `evc_air_gap` margin 1 / 405 steps, 0 / 0 checks of 16 VCs or
+more; `etcs_packet_index` 2 / 383, 0 / 0; `evc_stored_information`
+2207 / 2224, 0 / 0; `evc_national_values` 6572 / 453, 0 / 0;
+`evc_core-stored` 2639 / 2552, 0 / 0; the canary `evc_core-inputs`
+after 3983 steps, 0 wide (before not taken: no widely seen spec
+changed). The cross build, the stack and the full proof are the
+coordinator's.
+
+**Edits outside the named units**: `EVC_National_Values` (`Kept_T`,
+`Merged`, the `Kept` parameter of `Receive`, `Waiting_Kept` applied by
+`Apply_Pending`), `EVC_Stored_Information.Mode_Context_T`
+(`X1_Operated`) and its two fills in `EVC_Core.Stored`
+(`Evaluate_Stored_Information`, `Release_Transition_Buffer`),
+`EVC_Test_Language` (`Scenario_Telegram_Versions`,
+`Scenario_Message_Versions`: the kind of a packet 3 of X = 1).
+
+**Packet 27 of X = 1, not taken**: the reading is B4944, with the
+finding that the generated `ETCS_Track_Packets.P27_V1_0.Valid` judges
+NC_DIFF by the table of 4.0.0 (7.5.1.83, 0 .. 2) where 6.5.1.5.34
+defines 0 .. 13; the same finding came from e7/runner-79 as B5023.

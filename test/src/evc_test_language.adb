@@ -662,7 +662,7 @@ package body EVC_Test_Language is
    --  3.17.3.5 c), 6.6.3.1, 6.5.1.5, 6.5.2.3: a telegram of a version of
    --  the envelope is read by the packet list and the layouts of the
    --  version in its header; a packet in a layout of an older version
-   --  is indexed with it and reaches no reader of 4.0.0
+   --  is indexed with it, as the packet it becomes once translated
    procedure Scenario_Telegram_Versions is
       W      : Writer_T;
       T      : Tel.Telegram_T;
@@ -700,10 +700,10 @@ package body EVC_Test_Language is
       Parse_W;
       Check (Status = Tel.Accepted and then T.Count = 2
              and then Entry_Is (1, Cat.Track_P5, Cat.Current)
-             and then Entry_Is (2, Cat.Unknown, Cat.Track_P3_V1_0)
+             and then Entry_Is (2, Cat.Track_P3, Cat.Track_P3_V1_0)
              and then T.Unknown = 0 and then T.Old_Layouts = 1,
              "telegram versions: 1.0, packet 5 read as in 4.0.0, packet 3 "
-             & "indexed in its layout of X = 1 and left to no reader, got "
+             & "indexed in its layout of X = 1 as a packet 3, got "
              & Tel.Status_T'Image (Status));
 
       --  1.1: the same, and 6.6.3.1.1.1: a packet 76 is no error, its
@@ -921,13 +921,13 @@ package body EVC_Test_Language is
       Message_24;
       Parse_W (17);
       Check (Status = Msg.Accepted and then M.Count = 2
-             and then M.Index (1).Kind = Cat.Unknown
+             and then M.Index (1).Kind = Cat.Track_P3
              and then M.Index (1).Layout = Cat.Track_P3_V1_0
              and then M.Index (2).Kind = Cat.Track_P57
              and then M.Index (2).Layout = Cat.Current
              and then M.Unknown = 0 and then M.Old_Layouts = 1,
              "message versions: message 24 of an RBC of 1.1, the packet 57 "
-             & "indexed for its reader, the packet 3 of X = 1 left out, got "
+             & "indexed for its reader, the packet 3 of X = 1 too, got "
              & Msg.Status_T'Image (Status));
       Message_24;
       Parse_W (48);

@@ -1910,9 +1910,9 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.3.1.2,6,x,,,,,E7,todo,
 6.6.3.2.2,6,x,,,,,E7,todo,
 6.6.3.2.3 Table,6,x,,,,,E7,todo,
-6.6.3.2.3 Table-footnote [1a],6,x,,,,,E7,todo,
-6.6.3.2.3 Table-footnote [1b],6,x,,,,,E7,todo,
-6.6.3.2.3 Table-footnote [2],6,x,,,,,E7,todo,
+6.6.3.2.3 Table-footnote [1a],6,x,,,,,E7,done,"a packet 3 in the layout of X = 1 (ETCS_Catalogue Track_P3_V1_0, 6.5.1.5.4) indexed as a packet 3 (ETCS_Packet_Index.Translated_Kind) and read by EVC_Air_Gap.Decode_3: EVC_Air_Gap.To_Current gives Q_NVLOCACC and V_NVLIMSUPERV their defaults of A.3.2 (12 m, 100 km/h), kept so with X = 1 operated (EVC_Stored_Information.Mode_Context_T X1_Operated); evc_test Scenario_Version_National_Values (X = 1 ordered by a group of 3.0 whose set has 150 km/h and 20 m: the set of 1.0 then in use with the defaults)"
+6.6.3.2.3 Table-footnote [1b],6,x,,,,,E7,done,"with X = 2 or 3 operated the set of a packet 3 of X = 1 keeps the Q_NVLOCACC and V_NVLIMSUPERV of the set in use (EVC_Air_Gap.Kept_Of, EVC_National_Values.Receive and Apply_Pending by EVC_National_Values.Merged, at the time the set becomes applicable); decision: the values kept join the new set and its countries (one set in use); evc_test Scenario_Version_National_Values (the set of 1.0 equal to the same data in a telegram of 3.0)"
+6.6.3.2.3 Table-footnote [2],6,x,,,,,E7,done,"the set of a packet 3 of X = 1 keeps the national values for braking curves of the set in use (EVC_Air_Gap.Kept_Of, EVC_National_Values.Merged); a packet 203 in the same message is not translated ([16], B4943): the message is rejected as a whole (EVC_Air_Gap.Translated); evc_test Scenario_Version_National_Values (M_NVEBCL of the set in use kept), Scenario_Version_Rejections (a message 24 with a packet 203 of X = 1 unusable)"
 6.6.3.2.3 Table-footnote [3],6,x,,,,,E7,todo,
 6.6.3.2.3 Table-footnote [4],6,x,,,,,E7,todo,
 6.6.3.2.3 Table-footnote [5],6,x,,,,,E7,todo,

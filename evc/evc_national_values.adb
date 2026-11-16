@@ -3,13 +3,16 @@
 
 package body EVC_National_Values
   with SPARK_Mode => On,
-       Refined_State => (State => (In_Use, Waiting, Has_Waiting, Waiting_At))
+       Refined_State => (State => (In_Use, Waiting, Has_Waiting, Waiting_At,
+                                   Waiting_Kept))
 is
 
-   In_Use      : Set_T := Default_Set;
-   Waiting     : Set_T := Default_Set;
-   Has_Waiting : Boolean := False;
-   Waiting_At  : Location_T;
+   In_Use       : Set_T := Default_Set;
+   Waiting      : Set_T := Default_Set;
+   Has_Waiting  : Boolean := False;
+   Waiting_At   : Location_T;
+   --  what the set waiting keeps of the set in use when it applies
+   Waiting_Kept : Kept_T := (others => False);
 
    function Current return Set_T is (In_Use)
      with Refined_Global => In_Use;
@@ -215,21 +218,52 @@ is
       Waiting := Default_Set;
       Has_Waiting := False;
       Waiting_At := (others => <>);
+      Waiting_Kept := (others => False);
    end Clear;
+
+   function Merged (S : Set_T; In_Use : Set_T; K : Kept_T) return Set_T is
+      R : Set_T := S;
+   begin
+      if K.Limits then
+         R.Q_NVLOCACC := In_Use.Q_NVLOCACC;
+         R.Values.V_NVLIMSUPERV := In_Use.Values.V_NVLIMSUPERV;
+      end if;
+      if K.Braking then
+         R.Values.Q_NVGUIPERM := In_Use.Values.Q_NVGUIPERM;
+         R.Values.Q_NVSBFBPERM := In_Use.Values.Q_NVSBFBPERM;
+         R.Values.Q_NVINHSMICPERM := In_Use.Values.Q_NVINHSMICPERM;
+         R.Values.M_NVAVADH := In_Use.Values.M_NVAVADH;
+         R.Values.M_NVEBCL := In_Use.Values.M_NVEBCL;
+         R.Values.A_NVP12 := In_Use.Values.A_NVP12;
+         R.Values.A_NVP23 := In_Use.Values.A_NVP23;
+         R.Values.Kv_Int_Fresh := In_Use.Values.Kv_Int_Fresh;
+         R.Values.Kv_Int_Passenger := In_Use.Values.Kv_Int_Passenger;
+         R.Values.Kv_Int_Passenger_B := In_Use.Values.Kv_Int_Passenger_B;
+         R.Values.Kr_Int := In_Use.Values.Kr_Int;
+         R.Values.Kt_Int := In_Use.Values.Kt_Int;
+         R.Values.A_NVMAXREDADH1 := In_Use.Values.A_NVMAXREDADH1;
+         R.Values.A_NVMAXREDADH2 := In_Use.Values.A_NVMAXREDADH2;
+         R.Values.A_NVMAXREDADH3 := In_Use.Values.A_NVMAXREDADH3;
+         R.Redadh_Use := In_Use.Redadh_Use;
+      end if;
+      return R;
+   end Merged;
 
    procedure Receive (P           : ETCS_Track_Packets.P3.Packet_T;
                       Immediate   : Boolean;
-                      At_Location : Location_T)
+                      At_Location : Location_T;
+                      Kept        : Kept_T := (others => False))
    is
       S : constant Set_T := From_Packet (P);
    begin
       --  3.18.2.9: the one not yet applicable is deleted
       if Immediate then
-         In_Use := S;
+         In_Use := Merged (S, In_Use, Kept);
          Has_Waiting := False;
       else
          Waiting := S;
          Waiting_At := At_Location;
+         Waiting_Kept := Kept;
          Has_Waiting := True;
       end if;
    end Receive;
@@ -237,7 +271,7 @@ is
    procedure Apply_Pending is
    begin
       if Has_Waiting then
-         In_Use := Waiting;
+         In_Use := Merged (Waiting, In_Use, Waiting_Kept);
       end if;
       Has_Waiting := False;
    end Apply_Pending;

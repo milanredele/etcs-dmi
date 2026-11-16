@@ -139,4 +139,77 @@ is
       end case;
    end Decode_45;
 
+   --  X = 1
+
+   package P3 renames ETCS_Track_Packets.P3;
+   package O3 renames ETCS_Track_Packets.P3_V1_0;
+   use type ETCS_Variables.N_ITER_T;
+
+   function To_Current (O       : O3.Packet_T;
+                        Country : ETCS_Variables.NID_C_T)
+                        return P3.Packet_T
+   is
+      P : P3.Packet_T;
+   begin
+      P.Q_DIR := O.Q_DIR;
+      P.L_PACKET := O.L_PACKET;
+      P.Q_SCALE := O.Q_SCALE;
+      P.D_VALIDNV := O.D_VALIDNV;
+      if O.N_ITER = 0 then
+         P.NID_C := Country;
+      else
+         P.NID_C := O.NID_C_List (1);
+         P.N_ITER := O.N_ITER - 1;
+         for K in 1 .. Natural (O.N_ITER) - 1 loop
+            pragma Loop_Invariant (True);
+            P.NID_C_List (K) := O.NID_C_List (K + 1);
+         end loop;
+      end if;
+      P.V_NVSHUNT := O.V_NVSHUNT;
+      P.V_NVSTFF := O.V_NVSTFF;
+      P.V_NVONSIGHT := O.V_NVONSIGHT;
+      P.V_NVLIMSUPERV := 20;
+      P.V_NVUNFIT := O.V_NVUNFIT;
+      P.V_NVREL := O.V_NVREL;
+      P.D_NVROLL := O.D_NVROLL;
+      P.Q_NVSBTSMPERM := O.Q_NVSBTSMPERM;
+      P.Q_NVEMRRLS := O.Q_NVEMRRLS;
+      P.V_NVALLOWOVTRP := O.V_NVALLOWOVTRP;
+      P.V_NVSUPOVTRP := O.V_NVSUPOVTRP;
+      P.D_NVOVTRP := O.D_NVOVTRP;
+      P.T_NVOVTRP := O.T_NVOVTRP;
+      P.D_NVPOTRP := O.D_NVPOTRP;
+      P.M_NVCONTACT := O.M_NVCONTACT;
+      P.T_NVCONTACT := O.T_NVCONTACT;
+      P.M_NVDERUN := O.M_NVDERUN;
+      P.D_NVSTFF := O.D_NVSTFF;
+      P.Q_NVDRIVER_ADHES := O.Q_NVDRIVER_ADHES;
+      P.Q_NVLOCACC := 12;
+      return P;
+   end To_Current;
+
+   procedure Decode_3 (R       : in out ETCS_Bits.Reader;
+                       L       : ETCS_Catalogue.Layout_T;
+                       Country : ETCS_Variables.NID_C_T;
+                       P       : out ETCS_Track_Packets.P3.Packet_T;
+                       OK      : out Boolean)
+   is
+   begin
+      case L is
+         when ETCS_Catalogue.Current =>
+            P3.Decode (R, P, OK);
+         when ETCS_Catalogue.Track_P3_V1_0 =>
+            declare
+               O : O3.Packet_T;
+            begin
+               O3.Decode (R, O, OK);
+               OK := OK and then O3.Valid (O);
+               P := To_Current (O, Country);
+            end;
+         when others =>
+            P := (others => <>);
+            OK := False;
+      end case;
+   end Decode_3;
+
 end EVC_Air_Gap;

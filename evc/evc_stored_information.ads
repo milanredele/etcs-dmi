@@ -307,6 +307,9 @@ is
       SR_End      : Dist_T := 0;
       TSR_Estimated : Boolean := False;
       ASP_Lower_Categories : Boolean := False;
+      --  6.6.3.2.3 [1a]: X = 1 is operated (a packet 3 of X = 1 gives the
+      --  defaults of Q_NVLOCACC and V_NVLIMSUPERV, not the values in use)
+      X1_Operated : Boolean := False;
    end record;
 
    --  4.6.3 [10], [25], [31], [32]: "MA + SSP + gradient are on-board"

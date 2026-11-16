@@ -31,10 +31,13 @@
 with ETCS_Bits;
 with ETCS_Catalogue;
 with ETCS_Packet_Index;
+with ETCS_Track_Packets.P3;
+with ETCS_Track_Packets.P3_V1_0;
 with ETCS_Track_Packets.P45;
 with ETCS_Track_Packets.P70;
 with ETCS_Track_Packets.P70_V2_0;
 with ETCS_Variables;
+with EVC_National_Values;
 
 package EVC_Air_Gap
   with SPARK_Mode => On
@@ -108,5 +111,47 @@ is
                         T  : ETCS_Variables.Q_NETWORKTYPE_T;
                         P  : out ETCS_Track_Packets.P45.Packet_T;
                         OK : out Boolean);
+
+   --  X = 1
+
+   --  6.6.3.2.3 [1a], [1b], [2]: the packet 3 of the layout of X = 1
+   --  (6.5.1.5.4) as the packet 3 of the current version, the variables
+   --  it has as received. Q_NVLOCACC and V_NVLIMSUPERV, which X = 2
+   --  introduced, at their defaults of A.3.2 (12 m, 100 km/h: [1a]; with
+   --  X = 2 or 3 operated the values in use replace them, Kept_Of); the
+   --  national values for braking curves, which it does not have, at
+   --  zero, the values in use replacing them ([2]: a packet 203 is not
+   --  translated, a message carrying one is rejected as a whole). Its
+   --  countries: X = 1 lists the national areas as N_ITER, NID_C (k),
+   --  without the first NID_C of 4.0.0; the first of the list becomes
+   --  NID_C. Decision: a list of none (N_ITER 0, which the corpus holds)
+   --  names no area the checks of 3.18.2.4 and 3.18.2.10 could judge;
+   --  the set is taken for Country, the country of the balise group read
+   --  last (the group that carries it).
+   function To_Current (O       : ETCS_Track_Packets.P3_V1_0.Packet_T;
+                        Country : ETCS_Variables.NID_C_T)
+                        return ETCS_Track_Packets.P3.Packet_T;
+
+   --  6.6.3.2.3 [1b], [2]: what the set in use keeps of a set received in
+   --  the layout L: nothing for the current layout; for that of X = 1
+   --  the braking values ([2]) and, with X = 2 or 3 operated (not
+   --  X1_Operated), Q_NVLOCACC and V_NVLIMSUPERV ([1b])
+   --  @req 6.6.3.2.3 Table-footnote [1b], 6.6.3.2.3 Table-footnote [2]
+   function Kept_Of (L : ETCS_Catalogue.Layout_T; X1_Operated : Boolean)
+                     return EVC_National_Values.Kept_T
+   is (if L = ETCS_Catalogue.Track_P3_V1_0
+       then (Limits => not X1_Operated, Braking => True)
+       else (others => False));
+
+   --  The packet 3 that R reads in the layout L of its index entry: the
+   --  current layout as it is, that of X = 1 translated (To_Current); OK
+   --  false for another layout and for a packet of X = 1 holding a value
+   --  its version does not define
+   --  @req 6.6.3.2.3 Table-footnote [1a]
+   procedure Decode_3 (R       : in out ETCS_Bits.Reader;
+                       L       : ETCS_Catalogue.Layout_T;
+                       Country : ETCS_Variables.NID_C_T;
+                       P       : out ETCS_Track_Packets.P3.Packet_T;
+                       OK      : out Boolean);
 
 end EVC_Air_Gap;

@@ -710,16 +710,23 @@ is
    --  3.18.2: the national values (3), to EVC_National_Values
    --  (No_Inline, as Take_Speed_Packet and Take_MA_Packet: the packet
    --  decoded, up to 6 KB, is on the stack only while it is taken, not in
-   --  the frame of Take_Group with the packets of the other kinds)
-   procedure Take_National_Packet (R : in out Reader_T; M : Message_T)
+   --  the frame of Take_Group with the packets of the other kinds); in
+   --  the layout L of its sender's version (EVC_Air_Gap.Decode_3, a set
+   --  of X = 1 without a country taken for that of the group read last,
+   --  the values it does not have kept as EVC_Air_Gap.Kept_Of says)
+   procedure Take_National_Packet (R           : in out Reader_T;
+                                   M           : Message_T;
+                                   L           : ETCS_Catalogue.Layout_T;
+                                   X1_Operated : Boolean)
      with No_Inline,
           Global => (In_Out => (EVC_National_Values.State, Events,
-                                Event_N))
+                                Event_N),
+                     Input  => Group_Country)
    is
       OK : Boolean;
       X  : ETCS_Track_Packets.P3.Packet_T;
    begin
-      ETCS_Track_Packets.P3.Decode (R, X, OK);
+      EVC_Air_Gap.Decode_3 (R, L, Group_Country, X, OK);
       --  3.18.2.3: now, or at D_VALIDNV ("estimated" item),
       --  which needs the origin of the message
       if OK and then X.Q_SCALE <= 2
@@ -730,7 +737,8 @@ is
             Immediate   => X.D_VALIDNV = 32_767,
             At_Location =>
               At_Offset (M, Scaled (Natural (X.D_VALIDNV),
-                                    Natural (X.Q_SCALE))));
+                                    Natural (X.Q_SCALE))),
+            Kept        => EVC_Air_Gap.Kept_Of (L, X1_Operated));
          Record_Event (Info_National_Values, Change_Stored, M.Msg);
       end if;
    end Take_National_Packet;
@@ -1418,7 +1426,7 @@ is
          when K41 | K46 =>
             Take_Level_Packet (K, R, M, Ctx, Train, Now_Ms);
          when K3 =>
-            Take_National_Packet (R, M);
+            Take_National_Packet (R, M, Layout, Ctx.X1_Operated);
          when K27 | K51 | K52 | K65 | K66 | K88 =>
             Take_Speed_Packet (K, R, M, T, A, Inhibited,
                                Ctx.ASP_Lower_Categories);
@@ -1749,7 +1757,7 @@ is
                             (E.Q_DIR, Tk.Group.Orientation, Tk.T)
                then
                   EVC_Position.Open_Taken_Packet (J, P, R);
-                  ETCS_Track_Packets.P3.Decode (R, X, OK);
+                  EVC_Air_Gap.Decode_3 (R, E.Layout, NID_C, X, OK);
                   if OK and then X.Q_SCALE <= 2
                     and then X.D_VALIDNV = 32_767
                   then
