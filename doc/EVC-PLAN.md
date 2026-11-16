@@ -27990,3 +27990,26 @@ with the new reason. Report, before and after: sequences blocked by
 envelope 22 / 6; steps not judged envelope 26 / 44; the runner 1277 /
 962 / 951 to 1277 / 968 / 945, 16 improvements, 0 regressions. No
 cause in evc/ shown by a newly judged step.
+
+**2. The level placeholder of a NOT step after a rejected order
+(B4786).** 4080408_01 SV21 step 134 "NOT The Level symbol "Level
+0/1/2/NTC" is displayed", comment "NOT level changes to Level X, packet
+41 has been rejected" (BG6d's packet 41 orders level 1, ours rightly
+stays in level 0, trace: SB L0): `S076_Run.Level_Symbol` read the
+placeholder as the level of the step's column (L0) and failed ours for
+showing it. The corpus has the placeholder in a NOT step nine times per
+system version: twice with that comment (4080408_01 step 134,
+4080414_01 step 176, "packet 41 with Q_DIR=01 has been rejected") and
+seven times as the first step of case 5040300 12 (3180600_01,
+4060300_07, 5040300_04, 5040300_10, 5040500_01, 5080200_04, 6060303_02;
+no comment, the column L1, L2 or N/A). The rule as built: a NOT step
+of "Level-0/1/2/NTC" whose comment says "NOT level changes to level X",
+the step's state column a level 0, 1, 2 or NTC: X is the level of the
+order rejected, any level but the column's; the step passes when the
+level shown at the end of the window is the column's. The seven of case
+5040300 12 keep the column's reading. Moved: 4080408_01 SV21, SV22,
+SV30 failed 134 (S3f6059ba) to passed; 4080414_01 reaches step 176 in
+no form (SV21 blocked 67, SV22 / SV30 failed 149). The line S3f6059ba
+(s076, the note on 5170200_03 step 32) is named
+`S3f6059ba@5170200_03`, its note saying 4080408_01 left it. Runner 1277
+/ 968 / 945 to 1280 / 965 / 945.

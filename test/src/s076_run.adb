@@ -4333,6 +4333,19 @@ package body S076_Run is
             return Shown (St_W, False, Now, "level " & Name
                           & " (code" & Img (S.Level) & ")");
          end;
+      elsif K = K_None and then St_W in Not_Displayed | Removed | Disabled
+        and then Has (Up (Image (St.Comment)), "NOT LEVEL CHANGES TO LEVEL X")
+        and then Level_Of (Trim (St.Lvl_After)) not in K_None | K_L3
+      then
+         --  "NOT Level-0/1/2/NTC" with the comment "NOT level changes to
+         --  Level X, packet 41 has been rejected" (4080408_01 step 134,
+         --  4080414_01 step 176): X the level of the order rejected, any
+         --  level but the step's column: shown at the end of the window
+         --  is a level other than the column's
+         K := Level_Of (Trim (St.Lvl_After));
+         return Shown (St_W, False, S.Level /= Level_Code (K),
+                       "a level other than " & Level_Abbrev (K) & " (code"
+                       & Img (S.Level) & ")");
       elsif K = K_None
         and then Has (Up (Image (St.Comment)), "LEVEL X IS ALREADY DISPLAYED")
       then
