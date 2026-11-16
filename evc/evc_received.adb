@@ -1,6 +1,9 @@
 --  ETCS on-board (EVC)
 --  What the on-board received from the track, implementation.
 
+with ETCS_Packet_Index;
+with EVC_Air_Gap;
+
 package body EVC_Received
   with SPARK_Mode => On,
        Refined_State => (Store => (Telegram,
@@ -65,6 +68,31 @@ is
    function Last_Unknown_Packets return Natural is (Message.Unknown)
      with Refined_Global => Message;
 
+   --  A packet in an older layout that is not translated (a number its
+   --  version does not list is Not_In_Version)
+   use type ETCS_Catalogue.Layout_T;
+
+   function Untranslated (E : ETCS_Packet_Index.Entry_T) return Boolean is
+     (E.Layout /= ETCS_Catalogue.Not_In_Version
+      and then not EVC_Air_Gap.Translated (E.Layout));
+
+   function Last_Telegram_Unusable return Boolean is
+     ((Telegram.Unknown > 0
+       and then not Higher_Y (Natural (Telegram.Header.M_VERSION)))
+      or else (for some I in 1 .. Telegram.Count =>
+                 Untranslated (Telegram.Index (I))))
+     with Refined_Global => Telegram;
+
+   function Last_Message_Unusable (Version : Natural) return Boolean is
+     ((Message.Unknown > 0 and then not Higher_Y (Version))
+      or else (for some I in 1 .. Message.Count =>
+                 Untranslated (Message.Index (I))))
+     with Refined_Global => Message;
+
+   function Last_Telegram_Header return ETCS_Telegram.Header_T is
+     (Telegram.Header)
+     with Refined_Global => Telegram;
+
    function Last_Packet_Kind (I : Positive)
      return ETCS_Catalogue.Packet_Kind_T
    is (Message.Index (I).Kind)
@@ -124,7 +152,8 @@ is
    end Receive_Telegram;
 
    procedure Receive_Message (Payload : EVC_Bytes.Byte_Array;
-                              Status  : out ETCS_Message.Status_T)
+                              Status  : out ETCS_Message.Status_T;
+                              Version : Natural := 48)
      with Refined_Global => (In_Out   => (Message, Message_Kept,
                                           Message_Counts),
                              Proof_In => Telegram_Kept)
@@ -135,7 +164,7 @@ is
       --  told from an RBC one): what only an RIU sends (message 37,
       --  8.5.3; packet 143, 7.4.2.37.1) is rejected as Wrong_Sender
       ETCS_Message.Parse (Payload, ETCS_Catalogue.Track_To_Train,
-                          ETCS_Catalogue.RBC, M, Status);
+                          ETCS_Catalogue.RBC, M, Status, Version);
       Count (Message_Counts (Status));
       if Status = ETCS_Message.Accepted then
          Message := M;

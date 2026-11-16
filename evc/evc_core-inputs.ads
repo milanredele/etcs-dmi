@@ -73,6 +73,15 @@ is
      with Global => (Input  => (Clock_Ms, EVC_Radio.State),
                      In_Out => EVC_Outbox.Queue);
 
+   --  The M_VERSION code by which a message of the session S is read
+   --  (6.6.3.1.1): the version of its RBC once it is known and in the
+   --  envelope (ETCS_Telegram.Supported); else 3.0: message 32, which
+   --  brings the version, has one layout in every version, and message 39
+   --  of an RBC not compatible ends its session (3.5.3.7 d))
+   --  @req 6.6.3.1.1
+   function Message_Version (S : RTM_Session_T) return Natural
+     with Global => EVC_Radio.State;
+
    --  JRU record 13 (EVC_JRU_Records) for a radio
    --  message found inconsistent and reported (3.16.3.1.1.2)
    --  @req 3.16.3.1.1.2

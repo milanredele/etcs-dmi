@@ -138,6 +138,7 @@ begin
    Scenario_Packet_Round_Trips;
    Scenario_Telegram;
    Scenario_Telegram_Versions;
+   Scenario_Message_Versions;
    Scenario_Telegram_Damaged;
    Scenario_Message;
    Scenario_Telegram_Length;
@@ -468,6 +469,7 @@ begin
    Scenario_Version_ASP;
    Scenario_Version_Route_Suitability;
    Scenario_Version_Text_Ack;
+   Scenario_Version_Rejections;
    EVC_Test_VBC.Scenario_VBC_Store;
    EVC_Test_VBC.Scenario_VBC_Driver;
    EVC_Test_VBC.Scenario_VBC_Rooms;

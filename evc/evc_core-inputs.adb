@@ -155,7 +155,17 @@ is
                      Compliant =>
                        T_Status = ETCS_Telegram.Unsupported_Version);
                end if;
-               if T_Status = ETCS_Telegram.Accepted then
+               if T_Status = ETCS_Telegram.Accepted
+                 and then EVC_Received.Last_Telegram_Unusable
+               then
+                  --  7.3.3.4, 3.17.3.5 b): a packet number of no packet
+                  --  of its version, or an older layout not translated:
+                  --  the balise read, its group's message inconsistent
+                  --  (3.16.1.1) with the reactions of 3.16.2
+                  EVC_Position.Receive_Refused
+                    (EVC_Received.Last_Telegram_Header,
+                     BTM_Stamp (Slot.Data (1 .. Slot.Length)));
+               elsif T_Status = ETCS_Telegram.Accepted then
                   EVC_Position.Receive_Telegram
                     (EVC_Received.Last_Telegram,
                      BTM_Stamp (Slot.Data (1 .. Slot.Length)));
@@ -191,6 +201,12 @@ is
       end loop;
       Latched_Event_Count := 0;
    end Read_Radio_Events;
+
+   function Message_Version (S : RTM_Session_T) return Natural is
+     (if EVC_Radio.Info (S).Version_Known
+        and then ETCS_Telegram.Supported (EVC_Radio.Info (S).Version)
+      then Natural (EVC_Radio.Info (S).Version)
+      else 48);
 
    procedure Put_From_RBC (Slot : RTM_Slot_T) is
       R : constant EVC_Radio.RBC_Id_T := EVC_Radio.Info (Slot.Session).RBC;
@@ -244,13 +260,18 @@ is
                --  NID_MESSAGE, L_MESSAGE (u16)
                Put_From_RBC (Slot);
                EVC_Received.Receive_Message
-                 (Slot.Data (1 .. Slot.Length), M_Status);
+                 (Slot.Data (1 .. Slot.Length), M_Status,
+                  Message_Version (Slot.Session));
                if M_Status = ETCS_Message.Accepted
-                 and then EVC_Received.Last_Unknown_Packets > 0
+                 and then EVC_Received.Last_Message_Unusable
+                            (Message_Version (Slot.Session))
                then
-                  --  3.16.1.1, 3.16.3.1.1.2: a packet
-                  --  chapter 7 does not define makes the message not
-                  --  compliant: reported (M_ERROR 3), not used.
+                  --  3.16.1.1, 3.16.3.1.1.2, 7.3.3.4: a packet number
+                  --  the RBC's version does not list (3.17.3.11 c): not
+                  --  for a higher Y), or a packet in an older layout not
+                  --  translated (3.17.3.5 b) read for a radio message too)
+                  --  makes the message not compliant: reported (M_ERROR
+                  --  3), not used.
                   --  decision on the order of the checks of
                   --  3.16.3.1.1: the general criteria of 3.16.1.1 come
                   --  first, before the time stamp check b) of
@@ -327,7 +348,7 @@ is
          exit when not EVC_Sessions.Has_Released;
          EVC_Sessions.Take_Released (S, Latched_RTM (1).Data, Last);
          EVC_Received.Receive_Message (Latched_RTM (1).Data (1 .. Last),
-                                       M_Status);
+                                       M_Status, Message_Version (S));
          if M_Status = ETCS_Message.Accepted then
             EVC_Radio_Authority.Take_Message (S, Unsigned_64 (Clock_Ms));
             --  3.18.4.5.3: packet 140
@@ -343,7 +364,7 @@ is
          Part := EVC_Radio_Authority.Released_Part;
          EVC_Radio_Authority.Take_Released (S, Latched_RTM (1).Data, Last);
          EVC_Received.Receive_Message (Latched_RTM (1).Data (1 .. Last),
-                                       M_Status);
+                                       M_Status, Message_Version (S));
          if M_Status = ETCS_Message.Accepted then
             --  4.8.2.1 c) exception 2: the Accepting RBC's
             EVC_Radio_Authority.Take_Message (S, Unsigned_64 (Clock_Ms),

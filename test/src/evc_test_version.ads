@@ -52,4 +52,8 @@ package EVC_Test_Version is
    --  6.6.2.1.1: with X = 1 the driver's acknowledgement of a text ends
    --  its display whatever its end condition
    procedure Scenario_Version_Text_Ack;
+
+   --  7.3.3.4, 3.17.3.11 a), 3.17.3.5 b): a packet number of no version
+   --  and an untranslated older layout reject their message
+   procedure Scenario_Version_Rejections;
 end EVC_Test_Version;

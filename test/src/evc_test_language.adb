@@ -50,6 +50,7 @@ package body EVC_Test_Language is
    use type Cat.Packet_Kind_T;
    use type Cat.Layout_T;
    use type MCat.Message_Kind_T;
+   use type MCat.Message_Layout_T;
    use type Tel.Status_T;
    use type Tel.Header_T;
    use type Msg.Status_T;
@@ -406,7 +407,6 @@ package body EVC_Test_Language is
                 "layout: 1.2 and 0.0 not in a version, 3.15 that of 4.0.0");
       end;
       declare
-         use type MCat.Message_Layout_T;
          use type MCat.Packet_NID_T;
          use type ETCS_Variables.Variable_T;
          T    : constant Cat.Direction_T := Cat.Track_To_Train;
@@ -887,6 +887,114 @@ package body EVC_Test_Language is
       Msg.Parse (ETCS_Bits.Data (W), Direction, Sender, M, Status);
       return Status;
    end Message_Status;
+
+   --  6.6.3.1.1, 6.6.3.3.2: a radio message read by the version of the
+   --  session of its RBC
+   procedure Scenario_Message_Versions is
+      type Natural_Array is array (Positive range <>) of Natural;
+      type Kind_Array is array (Positive range <>) of MCat.Known_Message_T;
+      Kinds_40_41 : constant Kind_Array := (MCat.Track_M40, MCat.Track_M41);
+      W      : Writer_T;
+      M      : Msg.Message_T;
+      Status : Msg.Status_T;
+      OK     : Boolean;
+
+      procedure Parse_W (Version : Natural) is
+      begin
+         Msg.Finish (W, OK);
+         Msg.Parse (ETCS_Bits.Data (W), Cat.Track_To_Train, Cat.RBC, M,
+                    Status, Version);
+      end Parse_W;
+
+      procedure Message_24 is
+         P : ETCS_Track_Packets.P3_V1_0.Packet_T;
+      begin
+         Start (W, MCat.Track_M24);
+         P.Q_DIR := 2;
+         P.Q_SCALE := 1;
+         ETCS_Track_Packets.P3_V1_0.Encode (P, W, OK);
+         Put_Random (W, Cat.Track_P57);
+      end Message_24;
+   begin
+      --  message 24 of an RBC of 1.1: packet 3 of X = 1, packet 57
+      Message_24;
+      Parse_W (17);
+      Check (Status = Msg.Accepted and then M.Count = 2
+             and then M.Index (1).Kind = Cat.Unknown
+             and then M.Index (1).Layout = Cat.Track_P3_V1_0
+             and then M.Index (2).Kind = Cat.Track_P57
+             and then M.Index (2).Layout = Cat.Current
+             and then M.Unknown = 0 and then M.Old_Layouts = 1,
+             "message versions: message 24 of an RBC of 1.1, the packet 57 "
+             & "indexed for its reader, the packet 3 of X = 1 left out, got "
+             & Msg.Status_T'Image (Status));
+      Message_24;
+      Parse_W (48);
+      Check (Status /= Msg.Accepted,
+             "message versions: the same bits from an RBC of 3.0 are not a "
+             & "message of 4.0.0, got " & Msg.Status_T'Image (Status));
+
+      --  6.6.3.3.2 [1]: message 15 of X = 1 has no D_REF: translated with
+      --  D_REF 0; message 38 does not exist in 1.1 (6.5.1.6)
+      for Version of Natural_Array'(17, 48) loop
+         ETCS_Bits.Clear (W);
+         ETCS_Bits.Write (W, 8, 15);
+         --  98 bits (T_TRAIN, M_ACK, NID_LRBG, NID_EM, Q_SCALE, Q_DIR,
+         --  D_EMERGENCYSTOP after the 18 of the header): 13 bytes
+         ETCS_Bits.Write (W, 10, 13);
+         ETCS_Bits.Write (W, 32, 1234);
+         ETCS_Bits.Write (W, 1, 0);
+         ETCS_Bits.Write (W, 10, 5);
+         ETCS_Bits.Write (W, 14, 77);
+         ETCS_Bits.Write (W, 4, 3);
+         ETCS_Bits.Write (W, 2, 1);
+         ETCS_Bits.Write (W, 2, 1);
+         ETCS_Bits.Write (W, 15, 500);
+         Parse_W (Version);
+         if Version = 17 then
+            Check (Status = Msg.Accepted
+                   and then Msg.Value (M, ETCS_Variables.D_REF) = 0
+                   and then Msg.Value (M, ETCS_Variables.NID_EM) = 3
+                   and then Msg.Value (M, ETCS_Variables.Q_DIR) = 1
+                   and then Msg.Value (M, ETCS_Variables.D_EMERGENCYSTOP)
+                            = 500,
+                   "message versions: message 15 of an RBC of 1.1 taken "
+                   & "with D_REF 0 (6.6.3.3.2 [1]), got "
+                   & Msg.Status_T'Image (Status));
+         else
+            Check (Status = Msg.Truncated,
+                   "message versions: the same message 15 from an RBC of "
+                   & "3.0 is too short for its D_REF, got "
+                   & Msg.Status_T'Image (Status));
+         end if;
+      end loop;
+      --  6.6.3.3.2 [2]: messages 40 and 41 of X = 1 as received with
+      --  NID_LRBG 16777215
+      for Kind of Kinds_40_41 loop
+         for Version of Natural_Array'(17, 48) loop
+            Start (W, Kind);
+            Parse_W (Version);
+            Check (Status = Msg.Accepted
+                   and then Msg.Value (M, ETCS_Variables.NID_C)
+                            = (if Version = 17 then 1023 else 5)
+                   and then Msg.Value (M, ETCS_Variables.NID_BG)
+                            = (if Version = 17 then 16383 else 77),
+                   "message versions: message "
+                   & MCat.Message_Kind_T'Image (Kind) & " of version"
+                   & Natural'Image (Version) & ", NID_LRBG 16777215 for "
+                   & "X = 1 only (6.6.3.3.2 [2]), got "
+                   & Msg.Status_T'Image (Status));
+         end loop;
+      end loop;
+      Start (W, MCat.Track_M38);
+      Parse_W (17);
+      Check (Status = Msg.Unknown_Message,
+             "message versions: message 38 of an RBC of 1.1 does not exist "
+             & "in X = 1 (6.5.1.6), got " & Msg.Status_T'Image (Status));
+      Check (MCat.Message_Layout (Cat.Track_To_Train, 32, 16) = MCat.Current,
+             "message versions: message 32, read before the version is "
+             & "known, has the layout of 4.0.0 in X = 1 too");
+   end Scenario_Message_Versions;
 
    --  The radio message (8.4.4) and the message list (8.5 to 8.7)
    procedure Scenario_Message is

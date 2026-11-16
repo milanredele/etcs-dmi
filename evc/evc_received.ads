@@ -61,9 +61,12 @@ is
                   and then Has_Message = Has_Message'Old;
 
    --  An RTM input of the documented shape (a radio message, track to
-   --  train): parse it, count it by status, keep it when accepted
+   --  train) from an RBC of the system version of M_VERSION code Version
+   --  (EVC_Core.Inputs.Message_Version; 3.0 by default): parse it, count
+   --  it by status, keep it when accepted
    procedure Receive_Message (Payload : EVC_Bytes.Byte_Array;
-                              Status  : out ETCS_Message.Status_T)
+                              Status  : out ETCS_Message.Status_T;
+                              Version : Natural := 48)
      with Global => (In_Out => Store),
           Pre => EVC_Ports.Valid_RTM (Payload),
           Post => (if Status = ETCS_Message.Accepted then Has_Message)
@@ -118,6 +121,29 @@ is
    --  the packets of the last message whose NID_PACKET
    --  chapter 7 does not define (the codec skips them by L_PACKET)
    function Last_Unknown_Packets return Natural
+     with Global => Store;
+
+   --  Whether the system version of the M_VERSION code Version only
+   --  differs by Y from the highest of the on-board, 3.0 (3.17.3.11)
+   function Higher_Y (Version : Natural) return Boolean is
+     (Version / 16 = 3 and then Version mod 16 > 0);
+
+   --  The last telegram, or the last message received from an RBC of
+   --  the M_VERSION code Version, accepted by the codec but not usable
+   --  as a whole: a packet number the list of the sender's version does
+   --  not have (7.3.3.4: like a spare value), unless that version only
+   --  differs by Y (3.17.3.11 a), c)); or a packet in a layout of an
+   --  older version whose translation is not built
+   --  (EVC_Air_Gap.Translated; 3.17.3.5 b), 3.16.1.1). Packet 76 of
+   --  X = 1 is counted apart and is no reason (6.6.3.1.1.1)
+   --  @req 7.3.3.4
+   function Last_Telegram_Unusable return Boolean
+     with Global => Store;
+   function Last_Message_Unusable (Version : Natural) return Boolean
+     with Global => Store;
+
+   --  The header of the last telegram accepted
+   function Last_Telegram_Header return ETCS_Telegram.Header_T
      with Global => Store;
    function Last_Packet_Kind (I : Positive)
      return ETCS_Catalogue.Packet_Kind_T

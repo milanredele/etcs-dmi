@@ -515,10 +515,11 @@ package body EVC_Test_Version is
              and then EVC_Received.Last_Telegram.Header.M_VERSION = 16#10#,
              "version telegram: the two telegrams of 1.0 read, not refused "
              & "(3.17.3.5 c)");
-      Check (EVC_Position.Linking.Stored
-             and then Natural (EVC_Position.Linking.Ref_Id.NID_BG) = 1,
-             "version telegram: the linking of the group of 1.0 taken "
-             & "(6.6.3.1.2: packet 5 of X = 1 is that of 4.0.0)");
+      Check (not (EVC_Position.Linking.Stored
+                  and then Natural (EVC_Position.Linking.Ref_Id.NID_BG) = 1),
+             "version telegram: the group of 1.0 not used as a whole, its "
+             & "linking not taken either: its packet 3 of X = 1 is not "
+             & "translated (3.17.3.5 b), 3.16.1.1)");
       Check (EVC_National_Values.Current = Before,
              "version telegram: the national values of the layout of "
              & "X = 1 not taken (6.6.3.2: their translation not built)");
@@ -761,5 +762,79 @@ package body EVC_Test_Version is
              & "acknowledgement ends the text display (6.6.2.1.1)");
       EVC_Core.Initialise;
    end Scenario_Version_Text_Ack;
+
+   --  7.3.3.4, 3.17.3.11 a), 3.17.3.5 b), 3.16.1.1: a group whose telegram
+   --  carries a packet number the list of its version does not have is
+   --  not used, unless the version only differs by Y above the highest of
+   --  the on-board; a radio message of an RBC of 1.0 carrying a packet in
+   --  the layout of X = 1 (not translated) is inconsistent, M_ERROR 3
+   procedure Scenario_Version_Rejections is
+      procedure Group_With_Unknown (Tel   : ETCS_Variables.M_VERSION_T;
+                                    Taken : Boolean;
+                                    What  : String)
+      is
+         W  : Writer_T;
+      begin
+         Start_X;
+         EVC_Core.Set_Mode_For_Test (M_SR, L1);
+         Stand_X (100);
+         Add_Group
+           (With_Links (Group (1, 50), Link_To ((1 => 100), (1 => 2))));
+         Version (Track_N) := Tel;
+         --  NID_PACKET 100 (no packet of 7.4.1.1), Q_DIR 2, L_PACKET 23
+         ETCS_Bits.Write (W, 8, 100);
+         ETCS_Bits.Write (W, 2, 2);
+         ETCS_Bits.Write (W, 13, 23);
+         Finish_Carry (Track_N, 0, W, True);
+         Add_Group (Group (2, 150));
+         Version (Track_N) := Tel;
+         Run_X (10_000);
+         Check ((EVC_Position.Linking.Stored
+                 and then Natural (EVC_Position.Linking.Ref_Id.NID_BG) = 1)
+                = Taken,
+                What);
+         EVC_Core.Initialise;
+      end Group_With_Unknown;
+
+      W      : Writer_T;
+      V      : ETCS_Message.Value_Array := (others => 0);
+      P      : ETCS_Track_Packets.P3_V1_0.Packet_T;
+      OK     : Boolean;
+      From   : Natural;
+      Count  : Natural;
+      Error  : Natural;
+   begin
+      Group_With_Unknown
+        (48, False, "version rejections: a group of 3.0 with a packet "
+         & "number of no version not used, its linking not taken (7.3.3.4, "
+         & "3.16.1.1)");
+      Group_With_Unknown
+        (49, True, "version rejections: a group of 3.1 with the same "
+         & "packet: the unknown packet ignored, the linking taken "
+         & "(3.17.3.11 a))");
+
+      Open_With (16);
+      From := Radio_Outputs;
+      V (3) := Now_T;
+      Start_Message (W, MCat.Track_M24, V);
+      P.Q_DIR := 2;
+      P.Q_SCALE := 1;
+      ETCS_Track_Packets.P3_V1_0.Encode (P, W, OK);
+      Give_Radio_Message (1, Message_Bytes (W));
+      Stand;
+      Balise_Error_Reports (From, Count, Error);
+      --  the codec accepts it (its packet indexed with the layout of
+      --  X = 1), the acceptance finds it unusable: the branch of
+      --  EVC_Core.Inputs.Read_Radio_Messages that reports M_ERROR 3
+      --  (Scenario of the error reports in EVC_Test_Sessions)
+      Check (OK
+             and then MCat."=" (EVC_Received.Last_Kind, MCat.Track_M24)
+             and then EVC_Received.Last_Message_Unusable (16),
+             "version rejections: message 24 of an RBC of 1.0 with a packet 3 "
+             & "of X = 1, its translation not built: unusable as a whole "
+             & "(3.17.3.5 b), 3.16.1.1), reports" & Natural'Image (Count)
+             & Natural'Image (Error));
+      EVC_Core.Initialise;
+   end Scenario_Version_Rejections;
 
 end EVC_Test_Version;
