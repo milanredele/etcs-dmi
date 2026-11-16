@@ -48,4 +48,8 @@ package EVC_Test_Version is
    --  layout of X = 2 (M_AXLELOADCAT) reaches the route suitability as
    --  the packet 70 of 4.0.0 with the same data in a telegram of 3.0
    procedure Scenario_Version_Route_Suitability;
+
+   --  6.6.2.1.1: with X = 1 the driver's acknowledgement of a text ends
+   --  its display whatever its end condition
+   procedure Scenario_Version_Text_Ack;
 end EVC_Test_Version;

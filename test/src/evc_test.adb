@@ -467,6 +467,7 @@ begin
    Scenario_Version_TSR;
    Scenario_Version_ASP;
    Scenario_Version_Route_Suitability;
+   Scenario_Version_Text_Ack;
    EVC_Test_VBC.Scenario_VBC_Store;
    EVC_Test_VBC.Scenario_VBC_Driver;
    EVC_Test_VBC.Scenario_VBC_Rooms;
@@ -522,6 +523,7 @@ begin
    Scenario_TAF_Relocated_In_Rear;
    Scenario_Train_Data_Per_Packet;
    Scenario_Train_Data_Changed;
+   Scenario_SR_Stop_Version;
    --  e5/levels: the level transitions to and from level 2
    Scenario_L2_Buffer_Same_Cycle;
    Scenario_L2_Order_With_L1_MA;

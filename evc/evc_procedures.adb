@@ -1221,6 +1221,7 @@ is
 
    --  4. Trip conditions (5.11, 4.6.3)
 
+   --  @req 6.6.2.2.1, 6.6.2.2.2
    procedure Trip_Step (C : Context_T; S : Snapshot_T; SDM : EVC_SDM.Result_T)
      with Global => (Input  => (EVC_Movement_Authority.State,
                                 EVC_Track_Description.State,
@@ -1274,8 +1275,11 @@ is
          Trip (52, SH_Balise_Not_Listed);
       end if;
       --  [54]: "stop if in SR", unless the group is in the list of
-      --  expected balise groups in SR of the RBC (4.4.11.1.3 d)
-      if Now_Flags.SR_Stop and then not C.SR_Listed then
+      --  expected balise groups in SR of the RBC (4.4.11.1.3 d); with
+      --  X = 1 the list excepts nothing (6.6.2.2.1, 6.6.2.2.2)
+      if Now_Flags.SR_Stop
+        and then (C.SR_Stop_Always or else not C.SR_Listed)
+      then
          Trip (54, SR_Stop_Order);
       end if;
       --  [65]

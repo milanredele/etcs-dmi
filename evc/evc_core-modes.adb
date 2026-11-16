@@ -204,6 +204,7 @@ is
          TD_RBC_Stored     => EVC_Radio_Authority.Buffered_MA_Stored,
          SR_Distance_Passed => SR_Distance_Passed,
          SR_Listed         => EVC_Radio_Authority.Groups_Passed_Listed,
+         SR_Stop_Always    => Version_Rules.SR_Stop_Always,
          SR_Unlisted       => EVC_Radio_Authority.Group_Passed_Unlisted,
          Radio_MA_L2       => EVC_Stored_Information.Radio_MA_Accepted
                               and then EVC_Levels.Valid
@@ -263,7 +264,8 @@ is
            or else (Brake_Output.Ack_Required
                     and then Status_Brake_Sent = Brake_Ack)
            or else EVC_Procedures.Brake_Demand.Ack_Required,
-         Request => Brake_Output.Ack_Required);
+         Request => Brake_Output.Ack_Required,
+         Ack_Always => Version_Rules.Ack_Ends_Text);
    end Run_Procedures;
 
    function Any_Holds (L : Condition_List_T) return Boolean is
