@@ -28687,3 +28687,61 @@ with 3.7.3.1 n) of B4744, B4905); the record's last component and the
 ASP of the ordering group (B4724 `Engine_Front`, B4723); the runner
 (B4907, B4884). Then the rest of X = 1, the messages to an older RBC,
 radio infill, Euroloop.
+
+### The train's front end when operating with an older version; the profile of the group that orders the version (e7/x-rules-rest) (2026-11-16)
+
+**Engine_Front (6.6.2.1.2, 6.6.2.2.3, 6.6.4.1.1, 6.6.4.2.1).** At the
+clauses (SUBSET-026-6 p. 53, 54, 70): 6.6.2.1.2 replaces 3.6.1.3.4 by its
+first sentence alone (the front end of the train is the engine's), so
+its exception (Stand-By without valid Train Data with the safe consist
+length, a Supervised Manoeuvre request, from the first SM authorisation)
+is gone; 6.6.2.2.3 removes 4.4.7.1.6 b), so without valid Train Data
+4.4.7.1.6's first sentence holds: the engine's front and rear end, no
+train integrity information; 6.6.4.1.1 and 6.6.4.2.1 apply both with
+X = 2 and a supervising RBC of 2.0 to 2.2. The condition of
+`EVC_System_Version.Rules_Of` (X = 1, or X = 2 with `RBC_2_0_To_2_2`)
+holds as written. 3.6.4.1.5 is not replaced; its gamma is 1 under the
+same three conditions as 3.6.1.3.4's exception, and L_TRAINOVER /
+L_TRAINUNDER are the doubt of the nominal consist length in front of or
+in rear of the engine. Decision: no gamma term in Stand-By under the
+rule, since the front end no longer counts that consist, so its doubt
+does not bound the front end; the two Supervised Manoeuvre conditions
+never hold under the rule (`No_Supervised_Manoeuvre` has the same
+condition: no request is sent, no authorisation taken). The readings of
+B4724 hold. Built: in `EVC_Core.Modes.Sync_Train_Length`, `Consist_SB`
+and the Stand-By term of `Set_Gamma` are false under
+`Version_Rules.Engine_Front`, so in Stand-By without valid Train Data
+the train length is the engine's (`Engine`) and `Set_Standby_Front` is
+off; its Global takes `EVC_System_Version.State` and `EVC_Radio.State`
+as Inputs (`Version_Rules` reads them), so `evc_core` is in the proof
+list. `EVC_Sessions.Integrity.Evaluate` takes `Engine_Front` (from
+`EVC_Sessions.Evaluate`'s `Rules`, one argument added there): its
+`Consist` term and the safe consist length term of C4 are false, so
+without valid Train Data C1 holds and no status other than "No
+information" is reached.
+
+What an on-board in Stand-By in level 2 without valid Train Data, with
+the safe consist length input of 30 m (29 .. 31) in front of the engine
+and 400 m (398 .. 402) in rear, does: with an RBC of 3.0 the estimated
+front end 30 m ahead of the engine's (the position report's D_LRBG 30 m
+more), the train length 29 + 402 = 431 m, gamma 1 m over and under, and
+a TIU confirmation of integrity gives "confirmed by external device";
+with an RBC of 2.1 (X = 2) the front end, the report and the length the
+engine's, no gamma, and the same confirmation gives no integrity
+information. Scenario `EVC_Test_Manoeuvre.Scenario_SM_Engine_Front` (next
+to `Scenario_SM_Gamma`, its helpers `Start_L2_SM`, `SCL_Frame`,
+`Consist_Ack`): run before the change, its three checks of 2.1 failed
+(front 30 m ahead, length 43100 cm, gamma 100 / 100 cm, integrity 1) and
+those of 3.0 passed; after it, all pass. Rows done: 6.6.2.1.2,
+6.6.2.2.3, 6.6.4.1.1, 6.6.4.2.1.
+
+Proof (`evc/prove.sh -u`, margin in steps and checks of 16 VCs or more,
+before / after; the before runs take most results from the shared
+cache, so their margin is that of the checks re-proved): evc_core-modes
+1977 / 13911 (the largest now at evc_core-modes.adb:296, the body of
+`Sync_Train_Length` re-proved), 0 / 0 (largest 11 VCs);
+evc_sessions-integrity 1 / 1, 0 / 0 (largest 2); evc_sessions 1114 /
+1114, 0 / 0 (largest 9); evc_core 10466 / 10466, 1 / 1 (the largest 21
+VCs at evc_core.ads:332, not a check this change touches). Runner: 1280
+passed, 964 failed, 946 blocked, as the baseline: 0 regressions, 0
+improvements, no sequence moved, 0 untriaged; `test/check.sh` ok.
