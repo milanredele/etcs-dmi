@@ -124,7 +124,8 @@ is
    end Receive_Telegram;
 
    procedure Receive_Message (Payload : EVC_Bytes.Byte_Array;
-                              Status  : out ETCS_Message.Status_T)
+                              Status  : out ETCS_Message.Status_T;
+                              Version : Natural := 48)
      with Refined_Global => (In_Out   => (Message, Message_Kept,
                                           Message_Counts),
                              Proof_In => Telegram_Kept)
@@ -135,7 +136,7 @@ is
       --  told from an RBC one): what only an RIU sends (message 37,
       --  8.5.3; packet 143, 7.4.2.37.1) is rejected as Wrong_Sender
       ETCS_Message.Parse (Payload, ETCS_Catalogue.Track_To_Train,
-                          ETCS_Catalogue.RBC, M, Status);
+                          ETCS_Catalogue.RBC, M, Status, Version);
       Count (Message_Counts (Status));
       if Status = ETCS_Message.Accepted then
          Message := M;

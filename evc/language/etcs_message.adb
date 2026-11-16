@@ -35,7 +35,8 @@ is
                     Direction : Direction_T;
                     Sender    : Sender_T;
                     M         : out Message_T;
-                    Status    : out Status_T)
+                    Status    : out Status_T;
+                    Version   : Natural := 48)
    is
       R         : Reader (Max_Bytes);
       V         : Unsigned_64;
@@ -49,6 +50,7 @@ is
       Found     : Natural;
       Optionals : Boolean := False;
       Repeat    : Boolean;
+      ML        : Message_Layout_T;
    begin
       M := (Direction => Direction,
             Kind      => Unknown,
@@ -82,6 +84,24 @@ is
          Status := Unknown_Message;
          return;
       end if;
+      --  6.5.1.6, 6.5.2.3: the message in the version of the session
+      ML := Message_Layout (Direction, Natural (M.Values (1)), Version);
+      if ML = Not_In_Version then
+         Status := Unknown_Message;
+         return;
+      elsif ML in Old_Message_T
+        and then ML not in Track_M15_V1_0 | Track_M34_V1_0
+      then
+         --  read to its end in its own layout (Layout_Fields), its
+         --  translation not built: the message rejected
+         for I in 3 .. Layout_Field_Count (ML) loop
+            pragma Loop_Invariant (Limit (R) = 8 * Data'Length);
+            Read (R, Bits (Layout_Fields (ML) (I)), V);
+            M.Values (I) := V;
+         end loop;
+         Status := (if Failed (R) then Truncated else Old_Layout);
+         return;
+      end if;
       M.Kind := K;
       --  8.5.3 "Transmitted by" (8.5.2 "Transmitted to")
       if not Sent_By (K) (Sender) then
@@ -89,12 +109,24 @@ is
          return;
       end if;
 
-      --  the other variables of the message, header included
+      --  the other variables of the message, header included; messages 15
+      --  and 34 of X = 1 are those of 4.0.0 without D_REF (6.6.3.3.2 [1]:
+      --  D_REF set to 0)
       for I in 3 .. Field_Count (K) loop
          pragma Loop_Invariant (Limit (R) = 8 * Data'Length);
-         Read (R, Bits (Fields (K) (I)), V);
-         M.Values (I) := V;
+         if ML /= Current and then Fields (K) (I) = D_REF then
+            M.Values (I) := 0;
+         else
+            Read (R, Bits (Fields (K) (I)), V);
+            M.Values (I) := V;
+         end if;
       end loop;
+      --  6.6.3.3.2 [2]: messages 40 and 41 of X = 1 taken as received with
+      --  NID_LRBG = 16777215 (NID_C 1023, NID_BG 16383)
+      if Version / 16 = 1 and then K in Track_M40 | Track_M41 then
+         M.Values (5) := 1023;
+         M.Values (6) := 16383;
+      end if;
       if Failed (R) then
          Status := Truncated;
          return;
@@ -122,6 +154,8 @@ is
          pragma Loop_Invariant (M.Kind = K and then M.Length = Data'Length);
          pragma Loop_Invariant (Limit (R) = 8 * M.Length);
          pragma Loop_Invariant (M.Unknown <= M.Count);
+         pragma Loop_Invariant (M.Old_Layouts <= M.Count);
+         pragma Loop_Invariant (M.Ignored <= M.Count);
          pragma Loop_Invariant (Mandatory >= First);
          pragma Loop_Invariant
            (for all I in 1 .. M.Count =>
@@ -136,7 +170,7 @@ is
             Status := (if Expect /= 0 then Missing_Packet else Accepted);
             return;
          end if;
-         Scan (Direction, 48, R, E, Result);
+         Scan (Direction, Version, R, E, Result);
          case Result is
             when End_Of_Data =>
                --  packet 255 is not a packet of radio messages
@@ -205,9 +239,19 @@ is
                end if;
                M.Count := M.Count + 1;
                M.Index (M.Count) := E;
-               if E.Kind = Unknown then
-                  M.Unknown := M.Unknown + 1;
-               end if;
+               case E.Layout is
+                  when Current =>
+                     null;
+                  when Old_Layout_T =>
+                     M.Old_Layouts := M.Old_Layouts + 1;
+                  when Not_In_Version =>
+                     if Version / 16 = 1 and then E.NID = 76 then
+                        --  6.6.3.1.1.1: no consistency error, ignored
+                        M.Ignored := M.Ignored + 1;
+                     else
+                        M.Unknown := M.Unknown + 1;
+                     end if;
+               end case;
          end case;
       end loop;
       Status := Too_Many_Packets;

@@ -27936,3 +27936,80 @@ ordering group (B4724, B4723); infill by balise group's rest (B4743,
 B4785, B4744's mode profiles and V_MAIN); the runner (B4784, B4786,
 B4523 and the notes). Then the translations of X = 1, the messages to an
 older RBC, radio infill, Euroloop.
+
+### A radio message read by the version of its session; a message with a packet number its version does not have or with an untranslated layout rejected (e7/message-version) (2026-11-16)
+
+B4704, B4783 as decided, B4663.
+
+**1. The message by its session's version (B4704).** The diff of
+e7/telegram-version applied whole and checked hunk by hunk against
+6.6.3.3: `ETCS_Message.Parse` takes the M_VERSION code of the session
+(a trailing `Version`, 3.0 by default so that `evc_s076_check`,
+`evc_test_rbc` and the support compile unchanged: the check reads every
+message as 3.0, as before), its own fields by
+`ETCS_Message_Catalogue.Message_Layout`, its packets by
+`ETCS_Packet_Index.Scan` of that version (an older layout counted
+`Old_Layouts`, packet 76 of X = 1 `Ignored`, 6.6.3.1.1.1), a message the
+version does not have `Unknown_Message` (6.5.1.6). Changed from the
+draft: the table of 6.6.3.3.2 has two translations of one line each,
+built here instead of the draft's `Old_Layout` status for 15 and 34:
+[1] messages 15 and 34 of X = 1 are those of 4.0.0 without D_REF
+(`Track_M15_V1_0`, `Track_M34_V1_0`), read with D_REF 0 and taken; [2]
+messages 40 and 41 of X = 1 taken with NID_C 1023, NID_BG 16383 (NID_LRBG
+16777215) whatever was received. `Old_Layout` stays for the train to
+track layouts (132, 150, 159 of older versions), which no RBC sends; the
+draft's branch that took an `Old_Layout` message without an error is
+removed from `EVC_Core.Inputs.Read_Radio_Messages` (it falls to the
+inconsistency). The version is given by
+`EVC_Core.Inputs.Message_Version (S)`: the RBC's once known and in the
+envelope (`ETCS_Telegram.Supported`), else 3.0 (message 32 has one
+layout in every version; 39 of an RBC not compatible, 3.5.3.7 d)), at
+the three readings of Inputs (reception, the released messages of the
+session half and of the authority half) and the one of
+`EVC_Core.Stored.Release_Transition_Buffer` (one argument, outside the
+units of the package).
+
+The fixtures: `EVC_Test_Authority` gave its session 2.1 (`Set_Version
+(1, 33)`) in seven places (`Establish`, `Scenario_Track_Condition_By_Radio`,
+`Scenario_LX_By_Radio`, `Scenario_Suitability_By_Radio`,
+`Scenario_Start_After_Ack`, `Scenario_Train_Data_Per_Packet`,
+`Scenario_Train_Data_Changed`); none is about an older RBC (their
+comments and checks cite clauses of chapters 3, 4, 5, 8 only; the value
+came with the first authority scenarios of E5), and all send packets 45,
+70, 72 in the layouts of 4.0.0: all seven now give 3.0 (48). The 29
+checks that failed with the draft pass; `EVC_Test_Manoeuvre`'s
+versions 1.0, 2.2 and 2.1 are about older RBCs and unchanged.
+Scenario: `EVC_Test_Language.Scenario_Message_Versions` (the draft's,
+with message 15 of 1.1 taken with D_REF 0 and its other values, the same
+bits too short from an RBC of 3.0, messages 40 and 41 with NID_LRBG
+16777215 from 1.1 and as received from 3.0). Rows: 6.6.3.3.2 Table,
+footnotes [1] and [2] done; 6.6.3.1.1 and 6.6.3.1.1.1 partial with the
+message named.
+
+Proof (before / after, `evc/prove.sh -u`): `etcs_message` margin 8718 /
+18944, 0 / 0 checks of 16 VCs or more; `evc_received` 12 / 2, 0 / 0;
+the canary `evc_core-inputs` 3980 / 3980, 0 / 0; `evc_core-stored`
+2119, 0 (taken after its one-argument edit only). `evc_s076_check`: 23487 telegrams, 18706 messages, 4274
+rejected, 0 failures, 13543 skipped, before and after (it reads every
+message as 3.0).
+
+The runner: 1277 / 962 / 951 before, 1277 / 959 / 954 after; four
+regressions and five improvements, each traced:
+- 6060302_05 SV21, SV22, SV30 (failed 74, now 67, S1ebd7f2d): the RBC
+  sends M_VERSION 1.0 in message 32; message 3 of step 65 is read in
+  X = 1 and its packet 27 has the layout of X = 1 (`Track_P27_V1_0`,
+  untranslated): no SSP, SR kept where FS is expected. E7, waits for the
+  translation of packet 27 of X = 1.
+- 4080100_01 SV21 (failed 96, now 89, Sab74307f): message 24 of step 71
+  (RBC 2.1, packets 5 and 72) taken with its 72 of X = 2 left out; its
+  linking (one group, NID_BG 3 at 650 m) then does not expect BG10d,
+  whose level 1 order is not taken.
+- 6060303_01 SV21, SV22, SV30 (failed 81, now blocked 92 E5-radio):
+  message 34 of the RBC of 1.0 is translated (D_REF 0) and taken: the
+  Track Ahead Free request of step 81 is sent.
+- 4080100_06 SV21 (failed 65, now 68, Sde099aa7) and 3160300_01 SV21
+  (failed 87, now 168, Sa9a23bd2): a message 24 of an RBC of 2.1 with a
+  packet 72 of X = 2 is taken without its 72 (in 4080100_06 its packet 41
+  orders level 2 at step 65; the text of step 68 is not shown).
+The two moves through a packet 72 of X = 2 left out are the state the
+rejection of item 2 ends.

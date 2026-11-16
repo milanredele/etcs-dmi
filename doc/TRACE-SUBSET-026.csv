@@ -1905,8 +1905,8 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.2.3.5,6,x,,,,,E7,todo,
 6.6.2.3.6,6,x,,,,,E7,done,"S140 without SM: EVC_System_Version.Rules_Of (No_Supervised_Manoeuvre: X = 1 operated), read by EVC_Sessions.Manoeuvre.Evaluate (the selection starts nothing: no 131, no 'SM request failed'); the DMI does not offer 'Initiate SM' (Table 33 #11: the session byte of EVC_Core.Outputs.Session_Byte is 3 only with a supervising RBC above 2.2); evc_test Scenario_SM_Older_RBC, Scenario_Version_Rules"
 6.6.2.3.7,6,x,,,,,E7,done,"5.21 not applied: EVC_System_Version.Rules_Of (No_Supervised_Manoeuvre: X = 1 operated), read by EVC_Sessions.Manoeuvre.Evaluate (the selection starts nothing: no 131, no 'SM request failed'); the DMI does not offer 'Initiate SM' (Table 33 #11: the session byte of EVC_Core.Outputs.Session_Byte is 3 only with a supervising RBC above 2.2); evc_test Scenario_SM_Older_RBC, Scenario_Version_Rules"
-6.6.3.1.1,6,x,,,,,E7,partial,"ETCS_Telegram.Parse (ETCS_Packet_Index.Scan by the version of the header): the packet structure and list of 6.5.1.5 for X = 1 (6.5.1.5.1: packet 255; 6.5.1.5.2: the list) and of 6.5.2.3 for X = 2, a packet in a layout of an older version checked for its structure in that layout (ETCS_Catalogue.Check_Layout); its values judged by their translation, B4703; radio messages by the version of the session: B4704; evc_test Scenario_Telegram_Versions"
-6.6.3.1.1.1,6,x,,,,,E7,partial,"ETCS_Telegram.Parse: a packet 76 in a telegram of X = 1 is no consistency error, counted Ignored and read by nothing; in a radio message of an RBC of X = 1: B4704; evc_test Scenario_Telegram_Versions"
+6.6.3.1.1,6,x,,,,,E7,partial,"ETCS_Telegram.Parse (ETCS_Packet_Index.Scan by the version of the header): the packet structure and list of 6.5.1.5 for X = 1 (6.5.1.5.1: packet 255; 6.5.1.5.2: the list) and of 6.5.2.3 for X = 2, a packet in a layout of an older version checked for its structure in that layout (ETCS_Catalogue.Check_Layout); its values judged by their translation, B4703; a radio message by the version of its session (ETCS_Message.Parse, the version given by EVC_Core.Inputs.Message_Version: the RBC's once known and supported, else 3.0), its packets by ETCS_Packet_Index.Scan of that version; evc_test Scenario_Telegram_Versions, Scenario_Message_Versions"
+6.6.3.1.1.1,6,x,,,,,E7,partial,"ETCS_Telegram.Parse: a packet 76 in a telegram of X = 1 is no consistency error, counted Ignored and read by nothing; in a radio message of an RBC of X = 1 the same (ETCS_Message.Parse, counted Ignored); evc_test Scenario_Telegram_Versions"
 6.6.3.1.2,6,x,,,,,E7,todo,
 6.6.3.2.2,6,x,,,,,E7,todo,
 6.6.3.2.3 Table,6,x,,,,,E7,todo,
@@ -1934,9 +1934,9 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.3.2.3 Table-footnote [21],6,x,,,,,E7,todo,
 6.6.3.2.3 Table-footnote [22],6,x,,,,,E7,todo,
 6.6.3.2.3 Table-footnote [23],6,x,,,,,E7,todo,
-6.6.3.3.2 Table,6,x,,,,,E7,todo,
-6.6.3.3.2 Table-footnote [1],6,x,,,,,E7,todo,
-6.6.3.3.2 Table-footnote [2],6,x,,,,,E7,todo,
+6.6.3.3.2 Table,6,x,,,,,E7,done,"ETCS_Message.Parse by the version of the session (EVC_Core.Inputs.Message_Version): the messages marked U read in the layout of 4.0.0 (ETCS_Message_Catalogue.Message_Layout Current), 15 and 34 translated (footnote [1]), 40 and 41 by footnote [2]; a message X = 1 does not have is Unknown_Message; evc_test Scenario_Message_Versions"
+6.6.3.3.2 Table-footnote [1],6,x,,,,,E7,done,"ETCS_Message.Parse: messages 15 and 34 of an RBC of X = 1 (ETCS_Message_Catalogue layouts Track_M15_V1_0, Track_M34_V1_0, without D_REF) read with D_REF 0; evc_test Scenario_Message_Versions"
+6.6.3.3.2 Table-footnote [2],6,x,,,,,E7,done,"ETCS_Message.Parse: messages 40 and 41 of an RBC of X = 1 taken with NID_C 1023 and NID_BG 16383 (NID_LRBG 16777215) whatever was received; evc_test Scenario_Message_Versions"
 6.6.3.4.1.1,6,x,,,,,E7,todo,
 6.6.3.4.1.2,6,x,,,,,E7,done,EVC_System_Version.Session_Acknowledged (no message 38 awaited from an RBC of 1.x: no 159 again, no termination, 3.5.3.7.4 and .4.1 not applied; EVC_Sessions.Take_Version); evc_test Scenario_Version_Rules
 6.6.3.4.1.3,6,x,,,,,E7,done,"in SM the session with an RBC of 1.x terminated right after its 159 (added 3.5.3.7.6), its 156 last in the same cycle: EVC_Sessions.Produce_Session (EVC_System_Version.Below (V, 2, 3)); evc_test Scenario_SM_Older_RBC (2.0: the same predicate)"

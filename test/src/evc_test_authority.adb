@@ -107,7 +107,7 @@ package body EVC_Test_Authority is
    begin
       EVC_Radio.Set_Peer (1, (NID_C => 123, NID_RBC => 1), 0);
       EVC_Radio.Set_State (1, EVC_Radio.Established);
-      EVC_Radio.Set_Version (1, 33);
+      EVC_Radio.Set_Version (1, 48);
       EVC_Radio.Set_Roles (1, EVC_Radio.No_Session);
       Ack_Train_Data;
    end Establish;
@@ -1018,7 +1018,7 @@ package body EVC_Test_Authority is
       Add_Group (Group (10, 100));
       EVC_Radio.Set_Peer (1, (NID_C => 123, NID_RBC => 1), 0);
       EVC_Radio.Set_State (1, EVC_Radio.Established);
-      EVC_Radio.Set_Version (1, 33);
+      EVC_Radio.Set_Version (1, 48);
       EVC_Radio.Set_Roles (1, EVC_Radio.No_Session);
       Run_X (11_000);
       Stand_X (1_000);
@@ -1047,7 +1047,7 @@ package body EVC_Test_Authority is
       Add_Group (Group (10, 100));
       EVC_Radio.Set_Peer (1, (NID_C => 123, NID_RBC => 1), 0);
       EVC_Radio.Set_State (1, EVC_Radio.Established);
-      EVC_Radio.Set_Version (1, 33);
+      EVC_Radio.Set_Version (1, 48);
       EVC_Radio.Set_Roles (1, EVC_Radio.No_Session);
       Run_X (11_000);
       Stand_X (1_000);
@@ -1140,7 +1140,7 @@ package body EVC_Test_Authority is
       Add_Group (Group (10, 100));
       EVC_Radio.Set_Peer (1, (NID_C => 123, NID_RBC => 1), 0);
       EVC_Radio.Set_State (1, EVC_Radio.Established);
-      EVC_Radio.Set_Version (1, 33);
+      EVC_Radio.Set_Version (1, 48);
       EVC_Radio.Set_Roles (1, EVC_Radio.No_Session);
       Run_X (11_000);
       Ack_Train_Data;
@@ -2694,7 +2694,7 @@ package body EVC_Test_Authority is
       Add_Group (Group (10, 100));
       EVC_Radio.Set_Peer (1, (NID_C => 123, NID_RBC => 1), 0);
       EVC_Radio.Set_State (1, EVC_Radio.Established);
-      EVC_Radio.Set_Version (1, 33);
+      EVC_Radio.Set_Version (1, 48);
       EVC_Radio.Set_Roles (1, EVC_Radio.No_Session);
       Stand_X (200);
       Input (DMI, (16#40#, 3, 0, 0, 0, 5, 0, 0));
@@ -3576,7 +3576,7 @@ package body EVC_Test_Authority is
       Add_Group (Group (10, 100));
       EVC_Radio.Set_Peer (1, (NID_C => 123, NID_RBC => 1), 0);
       EVC_Radio.Set_State (1, EVC_Radio.Established);
-      EVC_Radio.Set_Version (1, 33);
+      EVC_Radio.Set_Version (1, 48);
       EVC_Radio.Set_Roles (1, EVC_Radio.No_Session);
       Run_X (11_000);
       Stand_X (1_000);
@@ -3627,7 +3627,7 @@ package body EVC_Test_Authority is
       Add_Group (Group (10, 100));
       EVC_Radio.Set_Peer (1, (NID_C => 123, NID_RBC => 1), 0);
       EVC_Radio.Set_State (1, EVC_Radio.Established);
-      EVC_Radio.Set_Version (1, 33);
+      EVC_Radio.Set_Version (1, 48);
       EVC_Radio.Set_Roles (1, EVC_Radio.No_Session);
       Input (DMI, Data_Entry (200, 0));
       Run_X (11_000);

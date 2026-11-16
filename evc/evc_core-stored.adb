@@ -429,7 +429,7 @@ is
             EVC_Radio_Authority.Take_Released
               (S, Latched_RTM (1).Data, Last);
             EVC_Received.Receive_Message (Latched_RTM (1).Data (1 .. Last),
-                                          M_Status);
+                                          M_Status, Message_Version (S));
             if M_Status = ETCS_Message.Accepted then
                --  4.8.2.1 c) exception 2: the Accepting RBC's; 4.8.5.2.1
                --  the set of a general message

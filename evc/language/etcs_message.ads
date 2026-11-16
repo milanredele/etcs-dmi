@@ -68,7 +68,8 @@ is
       Duplicate_Packet,
       Too_Many_Packets,
       Invalid_Value,        -- a spare value (3.16.1.1.1)
-      Wrong_Sender);        -- a message or packet not from this sender
+      Wrong_Sender,         -- a message or packet not from this sender
+      Old_Layout);          -- in a layout of an older version, not read
 
    --  The values of the variables of a message, as coded: Values (I) is
    --  the variable Fields (Kind) (I)
@@ -84,19 +85,38 @@ is
       Values    : Value_Array := (others => 0);
       Count     : Packet_Count_T := 0;
       Index     : Index_T := (others => No_Entry);
-      --  packets of an unknown NID_PACKET among them
+      --  packets of an NID_PACKET the version of the session does not
+      --  list among them
       Unknown   : Packet_Count_T := 0;
+      --  packets in a layout of an older version (left to no reader) and
+      --  packets ignored without an error (6.6.3.1.1.1), as in a telegram
+      Old_Layouts : Packet_Count_T := 0;
+      Ignored     : Packet_Count_T := 0;
       Length    : Natural range 0 .. Max_Bytes := 0;   -- bytes
       Data      : Byte_Array (1 .. Max_Bytes) := (others => 0);
    end record;
 
    --  The message in Data, received on a session with Sender (RBC or
-   --  RIU; for a train to track message, the receiver)
+   --  RIU; for a train to track message, the receiver) whose system
+   --  version is the M_VERSION code Version (7.5.1.79): its own fields
+   --  by ETCS_Message_Catalogue.Message_Layout, its packets by
+   --  ETCS_Catalogue.Layout of that version, as ETCS_Telegram.Parse
+   --  does. A message the version does not have (6.5.1.6, 6.5.2.3: the
+   --  deleted ones) is Unknown_Message; messages 15 and 34 of X = 1 are
+   --  translated (6.6.3.3.2 [1], D_REF 0) and 40 and 41 of X = 1 taken
+   --  with NID_LRBG 16777215 ([2]); a message in another layout of an
+   --  older version (a train to track one) is read to its end and is
+   --  Old_Layout, its packets not indexed.
+   --  Before the version of the session is known the caller passes 3.0
+   --  (48): message 32, which brings it, has one layout in every version.
+   --  @req 6.6.3.1.1, 6.6.3.1.1.1, 6.6.3.3.2 Table
+   --  @req 6.6.3.3.2 Table-footnote [1], 6.6.3.3.2 Table-footnote [2]
    procedure Parse (Data      : Byte_Array;
                     Direction : Direction_T;
                     Sender    : Sender_T;
                     M         : out Message_T;
-                    Status    : out Status_T)
+                    Status    : out Status_T;
+                    Version   : Natural := 48)
      with Post => (if Status = Accepted
                    then M.Kind /= Unknown
                         and then M.Length = Data'Length

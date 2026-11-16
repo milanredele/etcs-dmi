@@ -138,6 +138,7 @@ begin
    Scenario_Packet_Round_Trips;
    Scenario_Telegram;
    Scenario_Telegram_Versions;
+   Scenario_Message_Versions;
    Scenario_Telegram_Damaged;
    Scenario_Message;
    Scenario_Telegram_Length;

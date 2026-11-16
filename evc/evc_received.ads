@@ -61,9 +61,12 @@ is
                   and then Has_Message = Has_Message'Old;
 
    --  An RTM input of the documented shape (a radio message, track to
-   --  train): parse it, count it by status, keep it when accepted
+   --  train) from an RBC of the system version of M_VERSION code Version
+   --  (EVC_Core.Inputs.Message_Version; 3.0 by default): parse it, count
+   --  it by status, keep it when accepted
    procedure Receive_Message (Payload : EVC_Bytes.Byte_Array;
-                              Status  : out ETCS_Message.Status_T)
+                              Status  : out ETCS_Message.Status_T;
+                              Version : Natural := 48)
      with Global => (In_Out => Store),
           Pre => EVC_Ports.Valid_RTM (Payload),
           Post => (if Status = ETCS_Message.Accepted then Has_Message)
