@@ -236,6 +236,31 @@ package body EVC_Test_Profiles is
                       (4_444, 2_777, 1_111, 3_333)),
              "MRSP: the 40 km/h of length 0 kept over the train length "
              & "(3.6.3.2.2 e, 3.11.3.1.3)");
+      --  the same element for the front end (Q_FRONT 1): a restriction at
+      --  the point of 1000 m, one centimetre long in the MRSP, the start
+      --  of an MRSP element lower than V_MRSP and so a target (3.13.8.2.1
+      --  a): the train passes the point at 40 km/h
+      Start_X;
+      Add_Group (Group (10, 100));
+      Carry (1, 0, SSP ((1 => (0, 100, False), 2 => (1000, 40, False),
+                         3 => (0, 120, False))));
+      Carry (1, 0, Grad ((1 => (0, 0))));
+      Carry (1, 1, MA_Of ((1 => 3000)));
+      Run_X (15_000);
+      Check (MRSP_Is ((0, 10_000, 110_000, 110_001),
+                      (3_333, 2_777, 1_111, 3_333)),
+             "MRSP: the 40 km/h of length 0 for the front end kept at its "
+             & "point (3.6.3.2.2 e)");
+      --  at 72 km/h towards the point: target speed monitoring for 40 km/h
+      Speed_Cms := 2_000;
+      Run_X (95_000);
+      Speed_Cms := 1_000;
+      Check (Res.Active and then SDM."=" (Res.Monitoring, SDM.TSM)
+             and then Natural (Res.V_Target) = 1_111
+             and then Integer_64 (Res.Shown_At.Target_X) = 110_000,
+             "supervision: the point of 40 km/h is the target (3.13.8.2.1 "
+             & "a), got V_Target" & Res.V_Target'Image & " at"
+             & Res.Shown_At.Target_X'Image);
    end Scenario_SSP_Zero_Length;
 
    --  3.7.3.1 a): a new SSP replaces the stored one from its start; the

@@ -27936,3 +27936,35 @@ ordering group (B4724, B4723); infill by balise group's rest (B4743,
 B4785, B4744's mode profiles and V_MAIN); the runner (B4784, B4786,
 B4523 and the notes). Then the translations of X = 1, the messages to an
 older RBC, radio infill, Euroloop.
+
+### A speed element of length zero for the front end; the linking by infill and the mode; the mode profiles kept by an infill MA (e7/infill-profiles) (2026-11-16)
+
+**B4743 with B4684, an SSP element of length 0 for the front end.** The
+clauses: 3.6.3.2.2 e) takes the profile value n into account when the
+distance (n+1) is 0; for the SSP with Q_FRONT 1 (no train length delay,
+3.11.3.1.3) that is a restriction at a point for the front end. The MRSP
+(3.13.7.2) is the lowest speed of its elements between the min and the
+max safe front end, so the point belongs to it while the point lies in
+that interval, and the start of an MRSP element lower than V_MRSP is a
+target (3.13.8.2.1 a): the train passes the point at 40 km/h. Where it
+was lost: not in Build_MRSP (no merging there) and not in Take_SSP (the
+element stored with Start = Finish, as B4743 said), but in
+EVC_Profiles.Add, which keeps no element with Start >= Finish:
+Element_Of gives an element its "max" start and its "min" end, the same
+point. Built: EVC_Track_Description.Speed_Element_Of, used for the SSP
+by Speed_Elements through Add_Stored (Speed => True; the one call of
+Speed_Elements changed, which the zero length forces): an element of
+length 0, not open, without train length delay, is the interval from
+the lower to the higher of its two items plus 1 cm. Decision: the point
+covers every location its items allow (they are equal while the linking
+relocates it, 3.6.4.2.4.3); the gradients keep Element_Of (a gradient
+over no distance changes no braking curve), the ASP, the TSR and the PBD
+sections too (not continuous profiles). Scenario: evc_test
+Scenario_SSP_Zero_Length, its second case (group 10 at 100 m, 100 km/h,
+40 km/h at 1000 m with the next distance 0 and Q_FRONT 1, then 120 km/h,
+an MA of 3000 m): the MRSP 120 km/h (V_MAIN), 100 from 100 m, 40 from
+1100 m, 120 from 1100.01 m (before: no 40 km/h step), and at 950 m and
+72 km/h target speed monitoring with V_Target 40 km/h (before: V_Target
+0, no target). Row 3.6.3.2.2 e) done. Proof: EVC_Track_Description
+before 471 steps at most, 0 of 6 wide (largest 9 VCs); after 110 steps,
+0 of 6 (9 VCs). The runner: 1277 / 962 / 951, no sequence moved.
