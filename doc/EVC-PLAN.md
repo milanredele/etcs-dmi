@@ -28013,3 +28013,71 @@ regressions and five improvements, each traced:
   orders level 2 at step 65; the text of step 68 is not shown).
 The two moves through a packet 72 of X = 2 left out are the state the
 rejection of item 2 ends.
+
+**2. The two rejections (B4783 as decided; B4663).**
+`EVC_Received.Last_Telegram_Unusable` and `Last_Message_Unusable
+(Version)`: a telegram or message the codec accepted is not usable as a
+whole when (a) it has a packet number the list of the sender's version
+does not have (`Unknown` above 0; 7.3.3.4), unless that version only
+differs by Y above 3.0 (`EVC_Received.Higher_Y`: 3.1 .. 3.15, 3.17.3.11
+a), c)); packet 76 of X = 1 is counted `Ignored` and is no reason
+(6.6.3.1.1.1); or (b) one of its packets has an older layout for which
+`EVC_Air_Gap.Translated` is false. Where: `EVC_Core.Inputs.Read_Telegrams`
+gives such a telegram to `EVC_Position.Receive_Refused` with its header
+(not compliant: the balise read, its group's message inconsistent by
+3.16.1.1, `EVC_Balise_Groups.Consistent`, with the reactions of 3.16.2:
+the linking reaction for an announced group, 3.16.2.4.1);
+`Read_Radio_Messages` reports the message inconsistent (M_ERROR 3, the
+branch that existed for `Last_Unknown_Packets > 0`, confirmed, now with
+the version rule and the layouts).
+
+The reading for a telegram with an untranslated layout. 3.17.3.5 b):
+"it shall be able to interpret the balise information, to the extent
+defined for each type of information (see chapter 6 ...). If the
+on-board is not able to interpret the information, the balise group
+message shall be considered as inconsistent in the sense of the clause
+3.16.1.1." The other reading, "not used, no reaction", is that of
+3.17.3.5 a) and e) ("the balise information shall be ignored"), said for
+X = 0 and for an X above the highest, not for an X the on-board supports
+and cannot interpret. Chosen: inconsistent (the last sentence of b)),
+the group's message with the reactions of 3.16.2.4.1 / 3.16.2.5.
+
+Not built: the NID_MESSAGE half (8.4.4.1.1: an unknown message from an
+RBC of 3.0 is still ignored, as the decision in `Read_Radio_Messages`
+says): B4823, row 8.4.4.1.1 todo. Rows: 7.3.3.4 done, 6.6.3.1.1.1 done,
+6.6.3.1.1 partial (the translations, B4703). Scenarios (each run before
+the change and failing there, but the 3.1 case, which passed before as
+it must): `EVC_Test_Version.Scenario_Version_Rejections` (a group of 3.0
+with packet 100: its linking not taken; of 3.1: taken; message 24 of an
+RBC of 1.0 with packet 3 of X = 1: unusable; the M_ERROR 3 of that branch
+is the error-report scenario of `EVC_Test_Sessions`), and
+`Scenario_Version_Telegram_Read`'s linking check rewritten to the
+decided state (the group of 1.0 with its packet 3 of X = 1 is not used
+as a whole: its packet 5 not taken either; it showed the state of
+round 78). The case of a telegram of 2.1 with packet 70 is not written:
+the case uses a layout of X = 1, which stays untranslated after the
+merge of e7/air-gap-x2.
+
+Proof: `evc_received` 2 / 12 (before / after), 0 / 0 wide; the canary
+`evc_core-inputs` 3980 / 3980, 0 / 0. `evc_s076_check`: unchanged
+(23487, 18706, 4274 rejected, 0 failures, 13543 skipped).
+
+The runner: 1277 / 959 / 954 before, 1273 / 965 / 952 after; ten
+regressions, three improvements. By the layout that waits (the merge of
+e7/air-gap-x2, which translates 45, 70 and 245 of X = 2, should bring
+back those of 45 and 70):
+- packet 45 of X = 2 in a telegram of 2.1: 4080408_01 SV21, SV22
+  (failed 134, now 127, Se110c7fe: the state before e7/telegram-version),
+  4100103_15 SV21, SV22 (passed, now failed 41, Sa03cccdc), 4080437_01
+  SV21, SV22 (failed 52, now 54, S6249c0a9: the 45 rejects the group, the
+  42 is not taken, no connection asked where step 52 expects none).
+- packet 70 of X = 2 in a telegram of 2.1: 3120200_06 SV21, SV22
+  (passed, now failed 41, S1ebd7f2d: BG1d not used, its MA not taken).
+- packet 72 of X = 2 in a message 24 of an RBC of 2.1 (no translation
+  this round, B4703): 3160300_01 SV21 (failed 168, now 87, S4a1bcab7),
+  4080100_06 SV21 (failed 68, now 65, Sa03cccdc), 4080100_01 SV21
+  (failed 89, now 96, Saeeebfa8): the three back where master had them.
+- older layouts of 1.0 / 1.1 / 2.1 in the groups of 3170300_04 SV21,
+  SV22 (blocked 52, now failed 46, S8f8b48be): a balise group error is
+  recorded at step 46 where none is expected (the layout at 200 m not
+  named by the trace).

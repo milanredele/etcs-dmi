@@ -43,4 +43,8 @@ package EVC_Test_Version is
    --  the train's, the lowest speed, with X = 2 ordered by the group that
    --  carries it; with X = 3 the train's category alone (3.11.4.3)
    procedure Scenario_Version_ASP;
+
+   --  7.3.3.4, 3.17.3.11 a), 3.17.3.5 b): a packet number of no version
+   --  and an untranslated older layout reject their message
+   procedure Scenario_Version_Rejections;
 end EVC_Test_Version;

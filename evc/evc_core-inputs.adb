@@ -155,7 +155,17 @@ is
                      Compliant =>
                        T_Status = ETCS_Telegram.Unsupported_Version);
                end if;
-               if T_Status = ETCS_Telegram.Accepted then
+               if T_Status = ETCS_Telegram.Accepted
+                 and then EVC_Received.Last_Telegram_Unusable
+               then
+                  --  7.3.3.4, 3.17.3.5 b): a packet number of no packet
+                  --  of its version, or an older layout not translated:
+                  --  the balise read, its group's message inconsistent
+                  --  (3.16.1.1) with the reactions of 3.16.2
+                  EVC_Position.Receive_Refused
+                    (EVC_Received.Last_Telegram_Header,
+                     BTM_Stamp (Slot.Data (1 .. Slot.Length)));
+               elsif T_Status = ETCS_Telegram.Accepted then
                   EVC_Position.Receive_Telegram
                     (EVC_Received.Last_Telegram,
                      BTM_Stamp (Slot.Data (1 .. Slot.Length)));
@@ -253,11 +263,15 @@ is
                  (Slot.Data (1 .. Slot.Length), M_Status,
                   Message_Version (Slot.Session));
                if M_Status = ETCS_Message.Accepted
-                 and then EVC_Received.Last_Unknown_Packets > 0
+                 and then EVC_Received.Last_Message_Unusable
+                            (Message_Version (Slot.Session))
                then
-                  --  3.16.1.1, 3.16.3.1.1.2: a packet
-                  --  chapter 7 does not define makes the message not
-                  --  compliant: reported (M_ERROR 3), not used.
+                  --  3.16.1.1, 3.16.3.1.1.2, 7.3.3.4: a packet number
+                  --  the RBC's version does not list (3.17.3.11 c): not
+                  --  for a higher Y), or a packet in an older layout not
+                  --  translated (3.17.3.5 b) read for a radio message too)
+                  --  makes the message not compliant: reported (M_ERROR
+                  --  3), not used.
                   --  decision on the order of the checks of
                   --  3.16.3.1.1: the general criteria of 3.16.1.1 come
                   --  first, before the time stamp check b) of
