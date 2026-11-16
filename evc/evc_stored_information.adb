@@ -63,6 +63,7 @@ package body EVC_Stored_Information
 is
 
    use type ETCS_Catalogue.Packet_Kind_T;
+   use type ETCS_Catalogue.Layout_T;
    use type EVC_Radio_Info.Action_T;
    use type EVC_Position.Status_T;
    use type EVC_Ports.Movement_T;
@@ -1190,14 +1191,18 @@ is
    end Take_Session_Packet;
 
    --  3.5.6.1 c), 3.5.6.5: the Radio Network
-   --  transition order of packet 45 to the session half
-   procedure Take_Network_Packet (R : in out Reader_T)
+   --  transition order of packet 45 to the session half, read in its
+   --  layout L with the network type T of the packet 245 of its message
+   --  (EVC_Air_Gap.Decode_45)
+   procedure Take_Network_Packet (R : in out Reader_T;
+                                  L : ETCS_Catalogue.Layout_T;
+                                  T : ETCS_Variables.Q_NETWORKTYPE_T)
      with Global => (In_Out => EVC_Sessions.State)
    is
       X  : ETCS_Track_Packets.P45.Packet_T;
       OK : Boolean;
    begin
-      ETCS_Track_Packets.P45.Decode (R, X, OK);
+      EVC_Air_Gap.Decode_45 (R, L, T, X, OK);
       if OK and then ETCS_Track_Packets.P45.Valid (X) then
          EVC_Sessions.Take_Network_Order
            (Natural (X.Q_NETWORKTYPE), X.NID_MN);
@@ -1393,7 +1398,9 @@ is
                        From_Balise : Boolean := True;
                        Inhibited   : Boolean := False;
                        Layout      : ETCS_Catalogue.Layout_T :=
-                         ETCS_Catalogue.Current)
+                         ETCS_Catalogue.Current;
+                       Network     : ETCS_Variables.Q_NETWORKTYPE_T :=
+                         EVC_Air_Gap.No_245_Network_Type)
      with Global => (In_Out => (EVC_Track_Description.State,
                                 EVC_Movement_Authority.State,
                                 EVC_Track_Conditions.State,
@@ -1424,7 +1431,7 @@ is
          when K42 =>
             Take_Session_Packet (R);
          when K45 =>
-            Take_Network_Packet (R);
+            Take_Network_Packet (R, Layout, Network);
          when K131 =>
             Take_Transition_Packet (R);
          when K180 | K181 =>
@@ -1451,6 +1458,88 @@ is
                      Tk.Group.Orientation, Tk.T))
      with Global => EVC_Position.State,
           Pre    => P <= EVC_Position.Taken_Packet_Count (J);
+
+   --  6.6.5.2.6: the network type the packets 45 of X = 2 of taken
+   --  telegram J take, from a packet 245 of 2.3 among the telegrams of
+   --  its group (its message)
+   procedure Taken_Network_Type (J : Positive;
+                                 T : out ETCS_Variables.Q_NETWORKTYPE_T)
+     with Global => EVC_Position.State
+   is
+      pragma Warnings
+        (GNATprove, Off, """R"" is set by ""*"" but not used after*",
+         Reason => "the reader of one packet is not used after it");
+      R : Reader_T;
+   begin
+      T := EVC_Air_Gap.No_245_Network_Type;
+      for I in 1 .. EVC_Position.Taken_Count loop
+         pragma Loop_Invariant (True);
+         declare
+            Tk : constant EVC_Position.Taken_T := EVC_Position.Taken (I);
+         begin
+            if J in Tk.First .. Tk.First + Tk.Count - 1 then
+               for Q in Tk.First .. Tk.First + Tk.Count - 1 loop
+                  pragma Loop_Invariant (True);
+                  for P in 1 .. EVC_Position.Taken_Packet_Count (Q) loop
+                     pragma Loop_Invariant (True);
+                     if EVC_Position.Taken_Entry (Q, P).Layout
+                       = ETCS_Catalogue.Track_P245_V2_3
+                     then
+                        EVC_Position.Open_Taken_Packet (Q, P, R);
+                        EVC_Air_Gap.Network_Type_Of_245 (R, T);
+                     end if;
+                  end loop;
+               end loop;
+            end if;
+         end;
+      end loop;
+   end Taken_Network_Type;
+
+   --  6.6.5.2.6: the same for the packets 45 of X = 2 of the radio
+   --  message I
+   procedure Radio_Network_Type (I : EVC_Radio_Info.Index_T;
+                                 T : out ETCS_Variables.Q_NETWORKTYPE_T)
+     with Global => EVC_Radio_Info.State,
+          Pre    => I <= EVC_Radio_Info.Count
+   is
+      pragma Warnings
+        (GNATprove, Off, """R"" is set by ""*"" but not used after*",
+         Reason => "the reader of one packet is not used after it");
+      R : Reader_T;
+   begin
+      T := EVC_Air_Gap.No_245_Network_Type;
+      for P in 1 .. EVC_Radio_Info.Packet_Count (I) loop
+         pragma Loop_Invariant (True);
+         if EVC_Radio_Info.Packet_Entry (I, P).Layout
+           = ETCS_Catalogue.Track_P245_V2_3
+         then
+            EVC_Radio_Info.Open_Packet (I, P, R);
+            EVC_Air_Gap.Network_Type_Of_245 (R, T);
+         end if;
+      end loop;
+   end Radio_Network_Type;
+
+   --  6.6.5.2.6: the same for the packets 45 of X = 2 of the set S of the
+   --  transition buffer (the packets of one group's message)
+   procedure Set_Network_Type (S : Positive;
+                               T : out ETCS_Variables.Q_NETWORKTYPE_T)
+     with Global => Balise_Buffer.State,
+          Pre    => S <= Balise_Buffer.Count
+   is
+      pragma Warnings
+        (GNATprove, Off, """R"" is set by ""*"" but not used after*",
+         Reason => "the reader of one packet is not used after it");
+      R : Reader_T;
+   begin
+      T := EVC_Air_Gap.No_245_Network_Type;
+      for P in 1 .. Balise_Buffer.Info (S).Count loop
+         pragma Loop_Invariant (True);
+         if Balise_Buffer.Layout (S, P) = ETCS_Catalogue.Track_P245_V2_3 then
+            Balise_Buffer.Open (S, P, R);
+            EVC_Air_Gap.Network_Type_Of_245 (R, T);
+         end if;
+      end loop;
+   end Set_Network_Type;
 
    --  4.8: the filters, then the packet to its store; M the message the
    --  packet is located by (its infill message for infill information),
@@ -1496,6 +1585,8 @@ is
       A  : constant EVC_Acceptance.Context_T :=
         Message_Acceptance (Info_Of (K), Ctx, Linked, Has_41, Prior,
                             Infill);
+      Network : ETCS_Variables.Q_NETWORKTYPE_T :=
+        EVC_Air_Gap.No_245_Network_Type;
    begin
       --  4.8.3 [1], 4.8.5.1: level 1 information in
       --  level 0 or 2 with level 1 announced, kept in the group's set of
@@ -1539,10 +1630,14 @@ is
          end if;
          return;
       end if;
+      if K = K45 then
+         Taken_Network_Type (J, Network);
+      end if;
       EVC_Position.Open_Taken_Packet (J, P, R);
       Dispatch (K, R, M, T, Train, A, MA_Accepted, Ctx, Now_Ms,
                 Inhibited => EVC_Radio_Info.TSR_Inhibited,
-                Layout    => EVC_Position.Taken_Entry (J, P).Layout);
+                Layout    => EVC_Position.Taken_Entry (J, P).Layout,
+                Network   => Network);
    end Take_Packet;
 
    --  4.8.3 [1]: the packets a unit takes itself
@@ -2019,7 +2114,9 @@ is
       M           : Message_T;
       R           : Reader_T;
       MA_Accepted : Boolean := False;
+      Network     : ETCS_Variables.Q_NETWORKTYPE_T;
    begin
+      Set_Network_Type (S, Network);
       if Msg_Count < Natural'Last - 1 then
          Msg_Count := Msg_Count + 1;
       end if;
@@ -2045,7 +2142,8 @@ is
                   else
                      Dispatch (K, R, M, T, Train, A, MA_Accepted, Ctx,
                                Now_Ms,
-                               Layout => Balise_Buffer.Layout (S, P));
+                               Layout  => Balise_Buffer.Layout (S, P),
+                               Network => Network);
                   end if;
                elsif K /= K80 then
                   Record_Event (Info_Group, Change_Filtered, NID_Of (K));
@@ -2270,7 +2368,9 @@ is
         (for some P in 1 .. EVC_Radio_Info.Packet_Count (I) =>
            EVC_Radio_Info.Packet_Entry (I, P).Kind
              in ETCS_Catalogue.Track_P41 | ETCS_Catalogue.Track_P46);
+      Network     : ETCS_Variables.Q_NETWORKTYPE_T;
    begin
+      Radio_Network_Type (I, Network);
       if Msg_Count < Natural'Last - 1 then
          Msg_Count := Msg_Count + 1;
       end if;
@@ -2330,9 +2430,9 @@ is
                      Record_Event (Info_Group, Change_Filtered, NID_Of (K));
                   elsif K /= K12 then
                      EVC_Radio_Info.Open_Packet (I, P, R);
+                     --  not from a balise, not inhibited
                      Dispatch (K, R, M, T, Train, A, MA_Accepted, Ctx,
-                               Now_Ms, From_Balise => False,
-                               Layout => E.Layout);
+                               Now_Ms, False, False, E.Layout, Network);
                   end if;
                end if;
             end;

@@ -748,8 +748,9 @@ package body EVC_Test_Language is
       end;
       Parse_W;
       Check (Status = Tel.Accepted and then T.Count = 1
-             and then Entry_Is (1, Cat.Unknown, Cat.Track_P245_V2_3),
-             "telegram versions: 2.3, packet 245 in its layout, got "
+             and then Entry_Is (1, Cat.Track_P45, Cat.Track_P245_V2_3),
+             "telegram versions: 2.3, packet 245 in its layout, indexed as "
+             & "the packet 45 it becomes (6.6.5.2.5), got "
              & Tel.Status_T'Image (Status));
 
       --  an old layout that does not decode in its L_PACKET

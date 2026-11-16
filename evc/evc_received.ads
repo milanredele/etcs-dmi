@@ -149,6 +149,13 @@ is
      return ETCS_Catalogue.Packet_Kind_T
      with Global => Store,
           Pre => I <= Last_Packet_Count;
+
+   --  The layout packet I of the last message was received in, by the
+   --  version of its sender (ETCS_Packet_Index.Entry_T.Layout)
+   function Last_Packet_Layout (I : Positive)
+     return ETCS_Catalogue.Layout_T
+     with Global => Store,
+          Pre => I <= Last_Packet_Count;
    procedure Copy_Message (M : out ETCS_Message.Message_T)
      with Global => Store,
           Post => M = Last_Message;

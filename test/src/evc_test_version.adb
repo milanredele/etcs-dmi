@@ -9,6 +9,9 @@ with ETCS_Track_Packets.P3;
 with ETCS_Track_Packets.P3_V1_0;
 with ETCS_Telegram;
 with ETCS_Track_Packets.P41;
+with ETCS_Track_Packets.P45;
+with ETCS_Track_Packets.P45_V2_0;
+with ETCS_Track_Packets.P245_V2_3;
 with ETCS_Track_Packets.P65;
 with ETCS_Track_Packets.P70;
 with ETCS_Track_Packets.P70_V2_0;
@@ -836,5 +839,91 @@ package body EVC_Test_Version is
              & Natural'Image (Error));
       EVC_Core.Initialise;
    end Scenario_Version_Rejections;
+
+   --  A train in SR, level 1, passes a group of the version Tel at 100 m
+   --  carrying a packet 45 (NID_MN 16#123456#) when With_45, a packet 245
+   --  of Q_NETWORKTYPE Type_245 when it is 0 .. 2; a group of 3.0 carries
+   --  the packet 45 of the current version with Q_NETWORKTYPE 2 instead;
+   --  N the radio network after it
+   procedure Network_Run (Tel      : ETCS_Variables.M_VERSION_T;
+                          With_45  : Boolean;
+                          Type_245 : Integer;
+                          N        : out R.Network_T)
+   is
+      W  : Writer_T;
+      OK : Boolean := True;
+      G  : Boolean := True;
+   begin
+      EVC_Config.Set_Radio_For_Test
+        ((Sessions => 1, Engine_Id => 76_000, others => <>));
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      Stand_X (100);
+      Add_Version_Group (10, 100, Tel);
+      if With_45 and then Tel = 16#30# then
+         declare
+            P : ETCS_Track_Packets.P45.Packet_T;
+         begin
+            P.Q_DIR := 2;
+            P.Q_NETWORKTYPE := 2;
+            P.Has_NID_MN := True;
+            P.NID_MN := 16#123456#;
+            ETCS_Track_Packets.P45.Encode (P, W, G);
+            if not G then OK := False; end if;
+         end;
+      elsif With_45 then
+         declare
+            P : ETCS_Track_Packets.P45_V2_0.Packet_T;
+         begin
+            P.Q_DIR := 2;
+            P.NID_MN := 16#123456#;
+            ETCS_Track_Packets.P45_V2_0.Encode (P, W, G);
+            if not G then OK := False; end if;
+         end;
+      end if;
+      if Type_245 in 0 .. 2 then
+         declare
+            P : ETCS_Track_Packets.P245_V2_3.Packet_T;
+         begin
+            P.Q_DIR := 2;
+            P.Q_NETWORKTYPE := ETCS_Variables.Q_NETWORKTYPE_T (Type_245);
+            ETCS_Track_Packets.P245_V2_3.Encode (P, W, G);
+            if not G then OK := False; end if;
+         end;
+      end if;
+      Finish_Carry (Track_N, 0, W, OK);
+      Add_Version_Group (20, 200, Tel);
+      Run_X (25_000);
+      N := R.Network;
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+      EVC_Core.Initialise;
+   end Network_Run;
+
+   procedure Scenario_Version_Network is
+      use type EVC_Config.Network_Type_T;
+      use type ETCS_Variables.NID_MN_T;
+      N3, N2, N1, N0 : R.Network_T;
+   begin
+      Network_Run (16#30#, True, -1, N3);
+      Check (N3.Net_Type = EVC_Config.GSMR and then N3.NID_MN = 16#123456#,
+             "version network: X = 3, the packet 45 of GSM-R taken "
+             & "(3.5.6.5)");
+      Network_Run (16#21#, True, -1, N2);
+      Check (N2.Net_Type = EVC_Config.GSMR and then N2.NID_MN = 16#123456#,
+             "version network: a packet 45 of 2.1 without a packet 245 "
+             & "taken as a packet 45 of Q_NETWORKTYPE 2 (6.6.5.2.7), got"
+             & N2.NID_MN'Image);
+      Network_Run (16#23#, True, 1, N1);
+      Check (N1.Net_Type = EVC_Config.FRMCS_GSMR
+             and then N1.NID_MN = 16#123456#,
+             "version network: a packet 245 of 2.3 with Q_NETWORKTYPE 1 "
+             & "incorporated in the packet 45 of the same group "
+             & "(6.6.5.2.6), got " & N1.Net_Type'Image);
+      Network_Run (16#23#, False, 0, N0);
+      Check (N0.Net_Type = EVC_Config.FRMCS,
+             "version network: a packet 245 of 2.3 with Q_NETWORKTYPE 0 "
+             & "alone taken as a packet 45 of type 0 (6.6.5.2.5), got "
+             & N0.Net_Type'Image);
+   end Scenario_Version_Network;
 
 end EVC_Test_Version;

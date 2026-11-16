@@ -5,6 +5,7 @@
 with ETCS_Bits;
 with ETCS_Catalogue;
 with ETCS_Track_Packets.P45;
+with EVC_Air_Gap;
 with EVC_Bytes;
 with EVC_Radio_Acceptance;
 with Interfaces;   use Interfaces;
@@ -265,12 +266,15 @@ is
    is
       use type ETCS_Message_Catalogue.Message_Kind_T;
       use type EVC_Radio_Acceptance.Verdict_T;
+      use type ETCS_Catalogue.Layout_T;
       pragma Warnings
         (GNATprove, Off, """Rd"" is set by ""Decode"" but not used after*",
          Reason => "the reader of one packet is not used after it");
       Rd : ETCS_Bits.Reader (ETCS_Bits.Max_Bytes);
       P  : ETCS_Track_Packets.P45.Packet_T;
       OK : Boolean;
+      T  : ETCS_Variables.Q_NETWORKTYPE_T :=
+        EVC_Air_Gap.No_245_Network_Type;
       C  : constant EVC_Radio_Acceptance.Context_T :=
         (Mode => Mode_Now, Level_Valid => Level_Valid, Level => Level,
          Cab_Active => Cab_Active, Trip_Exit_Known => Exit_Seen,
@@ -299,12 +303,23 @@ is
       then
          return;
       end if;
+      --  6.6.5.2.6: the type of a packet 245 of 2.3 in the message
+      for I in 1 .. EVC_Received.Last_Packet_Count loop
+         pragma Loop_Invariant (True);
+         if EVC_Received.Last_Packet_Layout (I)
+           = ETCS_Catalogue.Track_P245_V2_3
+         then
+            EVC_Received.Open_Message_Packet (I, Rd);
+            EVC_Air_Gap.Network_Type_Of_245 (Rd, T);
+         end if;
+      end loop;
       for I in 1 .. EVC_Received.Last_Packet_Count loop
          pragma Loop_Invariant (True);
          if EVC_Received.Last_Packet_Kind (I) = ETCS_Catalogue.Track_P45
          then
             EVC_Received.Open_Message_Packet (I, Rd);
-            ETCS_Track_Packets.P45.Decode (Rd, P, OK);
+            EVC_Air_Gap.Decode_45
+              (Rd, EVC_Received.Last_Packet_Layout (I), T, P, OK);
             --  3.6.3.1.3: valid for the train orientation relative to the
             --  LRBG of the message
             if OK and then ETCS_Track_Packets.P45.Valid (P)

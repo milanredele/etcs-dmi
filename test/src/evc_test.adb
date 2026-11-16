@@ -470,6 +470,7 @@ begin
    Scenario_Version_Route_Suitability;
    Scenario_Version_Text_Ack;
    Scenario_Version_Rejections;
+   Scenario_Version_Network;
    EVC_Test_VBC.Scenario_VBC_Store;
    EVC_Test_VBC.Scenario_VBC_Driver;
    EVC_Test_VBC.Scenario_VBC_Rooms;
