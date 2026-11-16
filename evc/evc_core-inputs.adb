@@ -307,14 +307,16 @@ is
                      --  3.18.4.5.3: packet 140
                      EVC_Mission.Take_RBC_TRN (Current_Mode);
                   end if;
-               elsif M_Status = ETCS_Message.Unknown_Message then
-                  --  3.17.3.11 b): an unknown NID_MESSAGE is not a message
-                  --  data consistency error; recorded above (record 9),
-                  --  its content ignored, nothing reported. Decision: for
-                  --  an RBC of any version, since this on-board cannot
-                  --  tell a message of a higher Y from a spare value of
-                  --  its own (the conformance test's reading); a spare
-                  --  value of a known message stays an error (3.16.1.1.1)
+               elsif M_Status = ETCS_Message.Unknown_Message
+                 and then EVC_Received.Higher_Y
+                            (Message_Version (Slot.Session))
+               then
+                  --  3.17.3.11 b): an unknown NID_MESSAGE from an RBC of
+                  --  3.Y, Y above the on-board's 0, is not a message data
+                  --  consistency error; recorded above (record 9), its
+                  --  content ignored, nothing reported. From an RBC of any
+                  --  other version (3.0, an older X, or one not yet known)
+                  --  it is an invalid value (8.4.4.1.1): M_ERROR 3 below
                   null;
                else
                   --  3.16.3.1.1 c), 3.16.3.1.1.2

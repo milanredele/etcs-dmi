@@ -135,7 +135,13 @@ is
    --  differs by Y (3.17.3.11 a), c)); or a packet in a layout of an
    --  older version whose translation is not built
    --  (EVC_Air_Gap.Translated; 3.17.3.5 b), 3.16.1.1). Packet 76 of
-   --  X = 1 is counted apart and is no reason (6.6.3.1.1.1)
+   --  X = 1 is counted apart and is no reason (6.6.3.1.1.1). The
+   --  condition of 3.17.3.11 c) on the message is the codec's:
+   --  ETCS_Message.Parse accepts an unknown packet only after the
+   --  mandatory ones of a message that takes optional packets (8.4.4.4.1,
+   --  the catalogue's optional rules), else Packet_Not_Allowed (M_ERROR 3
+   --  for an RBC of any version); a message reaching this with an
+   --  unknown packet is one that takes optional packets
    --  @req 7.3.3.4
    function Last_Telegram_Unusable return Boolean
      with Global => Store;

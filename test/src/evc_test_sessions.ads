@@ -160,4 +160,9 @@ package EVC_Test_Sessions is
    --  RBC contact information valid to invalid
    procedure Scenario_SoM_Level_Reentered;
 
+   --  3.17.3.11 b), c), 7.3.3.4, 8.4.4.1.1: an unknown packet and an
+   --  unknown message from an RBC of 3.1 and of 3.0; the packet ignored
+   --  from 3.1 only in a message that takes optional packets (8.4.4.4.1)
+   procedure Scenario_Unknown_By_Version;
+
 end EVC_Test_Sessions;

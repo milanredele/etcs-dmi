@@ -380,6 +380,7 @@ begin
    Scenario_SoM_L2_Override_From_S20;
    Scenario_SoM_VBC_Steps;
    Scenario_SoM_Level_Reentered;
+   Scenario_Unknown_By_Version;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;

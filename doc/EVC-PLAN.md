@@ -28687,3 +28687,70 @@ with 3.7.3.1 n) of B4744, B4905); the record's last component and the
 ASP of the ordering group (B4724 `Engine_Front`, B4723); the runner
 (B4907, B4884). Then the rest of X = 1, the messages to an older RBC,
 radio infill, Euroloop.
+
+### An unknown packet or message from an RBC of 3.Y; an order that could not be executed (e7/message-rest) (2026-11-16)
+
+B4904 with B4823, B4883.
+
+**1. An unknown packet and an unknown message by the RBC's version
+(B4904, B4823).** The clauses: 7.3.3.4 and 8.4.4.1.1 make a packet
+identifier not in 7.4.1.1 and a message identifier not in 8.5.3 invalid
+values (like spare values), with the one exception of 3.17.3.11, trackside
+"only differing by Y" from the highest version the on-board supports
+(3.0 here, so an RBC of 3.1 .. 3.15, `EVC_Received.Higher_Y`): b) an
+unknown message from such an RBC, c) an unknown packet from it "included
+in a message in which one or more optional packet can be added according
+to the version operated" (8.4.4.4.1: messages 2, 3, 4, 9, 24, 28, 33, 37;
+message 15, for one, takes none). By the clause:
+
+| RBC | unknown packet in message 24 (optional packets) | unknown packet in message 15 (none) | unknown NID_MESSAGE |
+|---|---|---|---|
+| 3.0 | M_ERROR 3 (7.3.3.4) | M_ERROR 3 | M_ERROR 3 (8.4.4.1.1) |
+| 3.1 | ignored (3.17.3.11 c)) | M_ERROR 3 (7.3.3.4) | ignored (3.17.3.11 b)) |
+
+The review's claim (B4904) checked at the source: the condition on the
+message is already the codec's. `ETCS_Message.Parse` takes a packet of a
+number the version does not list only after the mandatory packets of a
+message that has an optional rule in the catalogue (`E.Kind = Unknown
+and then Optionals`), else `Packet_Not_Allowed`, which
+`Read_Radio_Messages` reports M_ERROR 3 for an RBC of every version. A
+message reaching `EVC_Received.Last_Message_Unusable` with `Unknown` above
+0 is therefore one that takes optional packets, and `Higher_Y` alone is the
+rest of c). No code change there; its heading says it now. The scenario's
+message 15 of 3.1 with packet 155 gave M_ERROR 3 before any change, as it
+must. `Last_Telegram_Unusable` unchanged: 3.17.3.11 a) puts no condition
+on the telegram (a telegram can take any packet).
+
+B4823 is the defect: `EVC_Core.Inputs.Read_Radio_Messages` ignored an
+unknown NID_MESSAGE for an RBC of every version (a decision in its
+comment, "the conformance test's reading"). Now ignored only when
+`EVC_Received.Higher_Y (Message_Version (S))`; from an RBC of 3.0, of an
+older X or of a version not yet known (`Message_Version` gives 3.0) it is
+reported M_ERROR 3 with JRU 13, as a spare value. The sequence the old
+decision cited, 8040400_01 SV30 (step 64, NID_MESSAGE 254, no JRU 13),
+has an RBC of 3.15 (its message 32: M_VERSION 011 1111) and still passes.
+
+Scenario: `EVC_Test_Sessions.Scenario_Unknown_By_Version` (the table's six
+cells, the error reports counted over two cycles; the NID_MESSAGE cell of
+3.0 failed before the change, the other five passed before it as they
+must). Rewritten: `Scenario_Session_Error_Report` (an unknown
+NID_MESSAGE from its RBC of 3.0 now one report more, the two later counts
+one higher), `Scenario_Session_JRU_Received` (the 254 from an RBC of 3.15
+recorded without JRU 13, from 3.0 with it), and
+`EVC_Test_Radio.Scenario_Radio_Unknown_Message` (its RBC given 3.15, the
+version of the sequence it cites). Rows: 8.4.4.1.1 done (was todo);
+3.17.3.11, b), c) notes rewritten to the version condition.
+
+Proof (before / after, `evc/prove.sh -u`): `evc_core-inputs` margin
+3983 / 3983, 0 / 0 checks of 16 VCs or more; `evc_received` (a comment
+only) 12 / 12, 0 / 0.
+
+The runner: 1280 / 964 / 946 before and after, no sequence moved. Three
+steps per system version more fail after a first failure:
+4080406_01 SV21, SV22, SV30 (failed at 13, S3eba5bcc, unchanged) step 79
+and 80, an unknown NID_MESSAGE 254 from its RBC of 3.0 (message 32:
+M_VERSION 011 0000) for which the sequence expects no JRU 13 and no 136;
+its step 74 and 75 expect the same for a packet 155 in a message 24 of
+that RBC, which B4783 already reports. The sequence applies 3.17.3.11 to
+an RBC of 3.0; 7.3.3.4 and 8.4.4.1.1 give the exception only for an RBC
+differing by Y.
