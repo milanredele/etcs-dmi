@@ -98,6 +98,11 @@ is
    is (Message.Index (I).Kind)
      with Refined_Global => Message;
 
+   function Last_Packet_Layout (I : Positive)
+     return ETCS_Catalogue.Layout_T
+   is (Message.Index (I).Layout)
+     with Refined_Global => Message;
+
    procedure Copy_Message (M : out ETCS_Message.Message_T)
      with Refined_Global => Message
    is

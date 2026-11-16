@@ -28687,3 +28687,101 @@ with 3.7.3.1 n) of B4744, B4905); the record's last component and the
 ASP of the ordering group (B4724 `Engine_Front`, B4723); the runner
 (B4907, B4884). Then the rest of X = 1, the messages to an older RBC,
 radio infill, Euroloop.
+
+### The rest of system version 2: the radio network packets, the plain text packets, a value its version does not define (e7/air-gap-x2-rest) (2026-11-16)
+
+Items: (1) packets 45 and 245 of X = 2 (B4803): done; (2) packets 72 and
+76 with M_LEVELTEXTDISPLAY (B4804) and (3) B4903: not taken, the bound
+of 120 calls was reached at the end of item 1 (the wait for the proof
+queue of the six agents took a part of it). B4804's reading was checked
+at its page: [22] of 6.6.3.2.3 (PDF page 71 of SUBSET-026-6) maps 0, 1,
+2, 3 to themselves, 4 to 3 and 5 to 4 (the old table of 6.5.1.5.27.4,
+which 6.5.2.3.10.1 applies to X = 2: 3 level 2, 4 level 2 formerly 3, 5
+no level; the current 7.5.1.66: 3 level 2, 4 no level, 5 .. 7 spare).
+
+**Packets 45 and 245** (6.6.5.2.5 to 6.6.5.2.7). The claims checked at
+the clauses (PDF pages 47, 51, 71): the 45 of 6.5.2.3.13.1 is NID_MN
+alone (24 bits, no Q_NETWORKTYPE); the 245 of 6.5.2.3.16.2 (2.3,
+6.5.2.4.1) is Q_NETWORKTYPE alone; the 45 of 4.0.0 (7.4.2.11.1) has
+Q_NETWORKTYPE and NID_MN when it is 1 or 2. Built: `Translated_Kind`
+gives `Track_P45_V2_0` and `Track_P245_V2_3` the kind `Track_P45`, so
+`EVC_Air_Gap.Translated` is true for both and a message carrying them
+is used again. `EVC_Air_Gap.Decode_45 (R, L, T, P, OK)`: the current
+layout as it is; a 45 of X = 2 with the type T; a 245 of type 0 a 45 of
+type 0 without NID_MN (6.6.5.2.5); a 245 of type 1 or 2 OK false, its
+type being in the 45 (6.6.5.2.6). The type T is that of a 245 of type 1
+or 2 in the same message (`EVC_Air_Gap.Network_Type_Of_245`), else 2
+(`No_245_Network_Type`, 6.6.5.2.7, for every Y of X = 2). Decision:
+each reader finds the 245 over its own message before it decodes the
+45, a scan over the packets of one message, rather than a rewrite of
+the index after `Scan` (one telegram at a time: a group's message is
+several telegrams). The readers: `EVC_Stored_Information.Take_Packet`
+by `Taken_Network_Type` (the telegrams of the group of the taken
+telegram), `Take_Radio` by `Radio_Network_Type` (the radio message), the
+release of the transition buffer by `Set_Network_Type` (the set holds
+the 245 with its layout), each passing it to `Dispatch` (`Network`,
+default 2) and `Take_Network_Packet`; `EVC_Sessions.Network.
+Take_Radio_Order` (message 24) over the new accessor
+`EVC_Received.Last_Packet_Layout (I)`. A 245 of type 0 next to a 45 in
+the same message: the 245 is a 45 of type 0 of its own and the 45 takes
+type 2 (6.6.5.2.6 incorporates a type 1 or 2 only); no sequence has a
+245 (the corpus of SV21 and SV22 has 28 packets 45 and no 245, counted
+by grep). Rows 6.6.5.2.5, 6.6.5.2.6, 6.6.5.2.7 done.
+
+Scenario `Scenario_Version_Network` (`EVC_Test_Version`): a train in SR
+level 1 passes a group carrying a packet 45: of 3.0 with Q_NETWORKTYPE
+2 (the reference), of 2.1 without a 245 (GSM-R, NID_MN 16#123456#), of
+2.3 with a 245 of type 1 (FRMCS+GSM-R and the NID_MN of the 45), of 2.3
+with a 245 of type 0 alone (FRMCS). Before the change three of the four
+checks failed (the network of 2.1 not taken, NID_MN 0; GSM-R left for
+the two of 2.3), after 0. The packet 42 the brief asked beside the 45
+was dropped from the scenario: its order shows neither in the RBC
+contact nor in the session state of that setup (level 1, one session),
+so it witnessed nothing; the NID_MN taken is the witness that the
+group's message is used. `EVC_Test_Language.Scenario_Telegram_Versions`
+now expects the 245 of 2.3 indexed with the kind `Track_P45`.
+
+**The runner**: 1281 / 958 / 951 before, 1284 / 960 / 946 after, 0
+regressions, 8 improvements. Moved: 4100103_15 SV21, SV22 (failed 41,
+now passed) and 4080408_01 SV21, SV22 (failed 127, now passed): the 45
+of BG0d / BG6d taken; 4080437_01 SV21, SV22 (failed 54 S6249c0a9, now
+60 Sa03cccdc, as SV30): traced on SV21, the registration of steps 52 to
+55 passes, step 60 is SV30's failure (BG3d's level order at 150 m
+rejected by 3.4.4.4.3.2), the line `Sa03cccdc@4080437_01_SV30` renamed
+`Sa03cccdc@4080437_01`; 4080429_01 SV21, SV22 (failed 52 S6249c0a9, now
+73 Sa8a3ba1a, as SV30): traced on SV21 and SV30, the same step and state
+(no connection requested at 900 m), taken by the line of SV30. Triage
+lines removed (no sequence takes them): `Sa03cccdc@4100103_15_SV21+
+4100103_15_SV22`, `Se110c7fe` (4080408_01), `~expect RTM registration:
+not requested` (4080429_01), `Sce3c7004@4080437_01_SV21+4080437_01_SV22`
+(stale before this round: the two were under S6249c0a9).
+
+**Proof** (before / after, `evc/prove.sh -u`, no unproved check, no
+warning, checks of 16 VCs or more 0 / 0 in each): `evc_air_gap` 1 / 1
+step; `etcs_packet_index` 2 / 2; `evc_received` 12 / 2;
+`evc_stored_information` 2207 / 2580 (2217 before the call of
+`Dispatch` in `Take_Radio` was made positional to keep that body at 100
+code lines); `evc_sessions-network` 265 / 313.
+No widely seen spec changed (no canary).
+
+**Edits outside the named subprograms**: in `EVC_Stored_Information`
+the new `Taken_Network_Type`, `Radio_Network_Type`, `Set_Network_Type`,
+the `Network` parameter of `Dispatch`, `Take_Network_Packet`'s profile,
+one line each in `Take_Radio` and the release of the transition buffer
+(the procedure at the `Balise_Buffer.Info (S)` loop), a `use type` of
+`Layout_T`; `test/src/evc_test_language.adb` (one expectation).
+
+Left: B4804 (72, 76, M_LEVELTEXTDISPLAY in 73, 74 of X = 2) and B4903
+(the values of an older layout judged by the scan), both open as
+written; B4703 open with M_LEVELTR 4 of 41 and 46 of X = 2 and X = 1.
+For B4903's build, B5023 of e7/runner-79 (a claim, not checked here):
+the generated `Valid` of an older layout judges its variables by the
+tables of 4.0.0 (`Is_Valid` of the type), so the scan calling it would
+refuse values the older version defines (193 packets 72, 76, 27 of the
+corpus); the values of a translated layout are then to be judged by a
+written table of its version in `EVC_Air_Gap` (M_AXLELOADCAT of
+6.5.2.3.12.2, M_LEVELTEXTDISPLAY by [22]) where the scan or
+`EVC_Received` asks. `EVC_Air_Gap.Decode_45` calls the `Valid` of
+`P45_V2_0` and `P245_V2_3` too, which judge NID_MN and Q_NETWORKTYPE by
+the tables of 4.0.0; whether those differ from the tables of X = 2 was
+not checked: a part of B4903.

@@ -31,6 +31,7 @@
 with ETCS_Bits;
 with ETCS_Catalogue;
 with ETCS_Packet_Index;
+with ETCS_Track_Packets.P45;
 with ETCS_Track_Packets.P70;
 with ETCS_Track_Packets.P70_V2_0;
 with ETCS_Variables;
@@ -42,6 +43,7 @@ is
    use type ETCS_Catalogue.Layout_T;
    use type ETCS_Catalogue.Packet_Kind_T;
    use type ETCS_Variables.M_AXLELOADCAT_T;
+   use type ETCS_Variables.Q_NETWORKTYPE_T;
 
    --  Whether a packet received in the layout L reaches its readers as
    --  the packet of the current version: the current layout itself; an
@@ -77,6 +79,34 @@ is
    procedure Decode_70 (R  : in out ETCS_Bits.Reader;
                         L  : ETCS_Catalogue.Layout_T;
                         P  : out ETCS_Track_Packets.P70.Packet_T;
+                        OK : out Boolean);
+
+   --  X = 2
+
+   --  6.6.5.2.7: the Q_NETWORKTYPE that the packets 45 of X = 2 of a
+   --  message take when it has no packet 245 of type 1 or 2
+   No_245_Network_Type : constant ETCS_Variables.Q_NETWORKTYPE_T := 2;
+
+   --  6.6.5.2.6: the packet 245 of 2.3 that R reads gives its type to the
+   --  packets 45 of its message (T) when it is 1 or 2; T unchanged for a
+   --  245 of type 0 (a packet 45 of its own, Decode_45) or not decoded.
+   --  Each reader finds the 245 over its own message (the telegrams of
+   --  the group, the radio message, the set of the transition buffer)
+   --  before it decodes the 45
+   procedure Network_Type_Of_245 (R : in out ETCS_Bits.Reader;
+                                  T : in out ETCS_Variables.Q_NETWORKTYPE_T);
+
+   --  The packet 45 that R reads in the layout L of its index entry: the
+   --  current layout as it is; a packet 45 of X = 2 with the type T of
+   --  the 245 of its message (No_245_Network_Type when it has none); a
+   --  packet 245 of 2.3 of type 0 as a packet 45 of type 0, OK false for
+   --  one of type 1 or 2 (its type is in the 45) and for another layout
+   --  or a packet of X = 2 holding a value its version does not define
+   --  @req 6.6.5.2.5, 6.6.5.2.6, 6.6.5.2.7
+   procedure Decode_45 (R  : in out ETCS_Bits.Reader;
+                        L  : ETCS_Catalogue.Layout_T;
+                        T  : ETCS_Variables.Q_NETWORKTYPE_T;
+                        P  : out ETCS_Track_Packets.P45.Packet_T;
                         OK : out Boolean);
 
 end EVC_Air_Gap;

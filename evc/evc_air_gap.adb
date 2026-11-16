@@ -2,6 +2,9 @@
 --  The translations of the older layouts into the packets of the
 --  current version (see the specification).
 
+with ETCS_Track_Packets.P45_V2_0;
+with ETCS_Track_Packets.P245_V2_3;
+
 package body EVC_Air_Gap
   with SPARK_Mode => On
 is
@@ -74,5 +77,66 @@ is
             OK := False;
       end case;
    end Decode_70;
+
+   --  X = 2
+
+   procedure Network_Type_Of_245
+     (R : in out ETCS_Bits.Reader;
+      T : in out ETCS_Variables.Q_NETWORKTYPE_T)
+   is
+      pragma Warnings
+        (GNATprove, Off, """R"" is set by ""Decode"" but not used after*",
+         Reason => "the reader of one packet is not used after it");
+      O  : ETCS_Track_Packets.P245_V2_3.Packet_T;
+      OK : Boolean;
+   begin
+      ETCS_Track_Packets.P245_V2_3.Decode (R, O, OK);
+      if OK and then ETCS_Track_Packets.P245_V2_3.Valid (O)
+        and then O.Q_NETWORKTYPE in 1 | 2
+      then
+         T := O.Q_NETWORKTYPE;
+      end if;
+   end Network_Type_Of_245;
+
+   procedure Decode_45 (R  : in out ETCS_Bits.Reader;
+                        L  : ETCS_Catalogue.Layout_T;
+                        T  : ETCS_Variables.Q_NETWORKTYPE_T;
+                        P  : out ETCS_Track_Packets.P45.Packet_T;
+                        OK : out Boolean)
+   is
+   begin
+      case L is
+         when ETCS_Catalogue.Current =>
+            ETCS_Track_Packets.P45.Decode (R, P, OK);
+         when ETCS_Catalogue.Track_P45_V2_0 =>
+            declare
+               O : ETCS_Track_Packets.P45_V2_0.Packet_T;
+            begin
+               ETCS_Track_Packets.P45_V2_0.Decode (R, O, OK);
+               OK := OK and then ETCS_Track_Packets.P45_V2_0.Valid (O);
+               P := (Q_DIR         => O.Q_DIR,
+                     L_PACKET      => O.L_PACKET,
+                     Q_NETWORKTYPE => T,
+                     Has_NID_MN    => T in 1 | 2,
+                     NID_MN        => O.NID_MN,
+                     others        => <>);
+            end;
+         when ETCS_Catalogue.Track_P245_V2_3 =>
+            declare
+               O : ETCS_Track_Packets.P245_V2_3.Packet_T;
+            begin
+               ETCS_Track_Packets.P245_V2_3.Decode (R, O, OK);
+               OK := OK and then ETCS_Track_Packets.P245_V2_3.Valid (O)
+                 and then O.Q_NETWORKTYPE = 0;
+               P := (Q_DIR         => O.Q_DIR,
+                     L_PACKET      => O.L_PACKET,
+                     Q_NETWORKTYPE => 0,
+                     others        => <>);
+            end;
+         when others =>
+            P := (others => <>);
+            OK := False;
+      end case;
+   end Decode_45;
 
 end EVC_Air_Gap;
