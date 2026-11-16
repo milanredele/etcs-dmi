@@ -2646,8 +2646,8 @@ package body EVC_Test_Sessions is
       Check (Recorded = 3,
              "error report: each recorded as JRU record 13, got"
              & Img (Recorded));
-      --  3.17.3.11 b): an unknown NID_MESSAGE is no consistency error,
-      --  nothing reported
+      --  8.4.4.1.1: an unknown NID_MESSAGE from this RBC of 3.0 is an
+      --  invalid value (3.17.3.11 b) only for an RBC of 3.Y, Y above 0)
       declare
          M : Byte_Array := Msg (MCat.Track_M24, T + 5);
       begin
@@ -2655,9 +2655,10 @@ package body EVC_Test_Sessions is
          Give_Radio_Message (1, M);
       end;
       Step;
-      Check (Count = 3 and then Recorded = 3,
-             "error report: none for an unknown NID_MESSAGE (3.17.3.11 b), "
-             & "got" & Img (Count) & Img (Recorded));
+      Check (Count = 4 and then Error = 3 and then Recorded = 4,
+             "error report: an unknown NID_MESSAGE from an RBC of 3.0, "
+             & "packet 4 M_ERROR 3 and JRU record 13 (8.4.4.1.1), got"
+             & Img (Count) & Img (Error) & Img (Recorded));
       --  3.16.1.1.1, 3.16.3.1.1 c): a message the codec refuses (a spare
       --  value, Q_DIR 3 in a packet), M_ERROR 3
       declare
@@ -2673,7 +2674,7 @@ package body EVC_Test_Sessions is
          Give_Radio_Message (1, Message_Bytes (W));
       end;
       Step;
-      Check (Count = 4 and then Error = 3 and then Recorded = 4,
+      Check (Count = 5 and then Error = 3 and then Recorded = 5,
              "error report: a message refused by the codec, packet 4 "
              & "M_ERROR 3 (3.16.1.1, 3.16.3.1.1, 7.5.1.64) and JRU record "
              & "13, got" & Img (Count) & Img (Error) & Img (Recorded));
@@ -2693,7 +2694,7 @@ package body EVC_Test_Sessions is
          Give_Radio_Message (1, Message_Bytes (W));
       end;
       Step;
-      Check (Count = 5 and then Error = 3 and then Recorded = 5,
+      Check (Count = 6 and then Error = 3 and then Recorded = 6,
              "error report: a message with a packet chapter 7 does not "
              & "define, packet 4 M_ERROR 3 (3.16.1.1, 3.16.3.1.1.2), got"
              & Img (Count) & Img (Error) & Img (Recorded));
@@ -2795,8 +2796,11 @@ package body EVC_Test_Sessions is
       Give_Radio_Message (1, Msg (MCat.Track_M24, T));
       Step;
       Expect ("a message refused by its time stamp", 1, 1);
-      --  3.17.3.11 b): an unknown NID_MESSAGE (254) recorded, not
-      --  reported (SUBSET-076 8040400_01 step 64)
+      --  3.17.3.11 b): an unknown NID_MESSAGE (254) from an RBC of 3.15
+      --  recorded, not reported (SUBSET-076 8040400_01 step 64, its
+      --  message 32 of M_VERSION 3.15); from one of 3.0 recorded and
+      --  refused (8.4.4.1.1)
+      EVC_Radio.Set_Version (1, 63);
       declare
          M : Byte_Array := Msg (MCat.Track_M24, T + 20);
       begin
@@ -2804,7 +2808,16 @@ package body EVC_Test_Sessions is
          Give_Radio_Message (1, M);
       end;
       Step;
-      Expect ("an unknown message (254)", 1, 0);
+      Expect ("an unknown message (254) from 3.15", 1, 0);
+      EVC_Radio.Set_Version (1, 48);
+      declare
+         M : Byte_Array := Msg (MCat.Track_M24, T + 25);
+      begin
+         M (M'First) := 254;
+         Give_Radio_Message (1, M);
+      end;
+      Step;
+      Expect ("an unknown message (254) from 3.0", 1, 1);
       --  two messages in one cycle: two records
       Give_Radio_Message (1, Msg (MCat.Track_M24, T + 30));
       Give_Radio_Message (1, Msg (MCat.Track_M24, T + 40));
@@ -3922,5 +3935,127 @@ package body EVC_Test_Sessions is
              & "Table), MSG_ONBOARD data bit4 cleared, got"
              & Onboard_Byte (6)'Image);
    end Scenario_SoM_Level_Reentered;
+
+   procedure Scenario_Unknown_By_Version is
+      Count, Error : Natural := 0;
+      T : Unsigned_64;
+
+      --  Two cycles, the error reports of each added up
+      procedure Step is
+         C, E : Natural;
+      begin
+         for K in 1 .. 2 loop
+            Stand;
+            Error_Reports (0, C, E);
+            Count := Count + C;
+            if C > 0 then
+               Error := E;
+            end if;
+         end loop;
+      end Step;
+
+      --  A message K of time stamp Stamp followed by packet 155, a
+      --  number chapter 7 does not define (skipped by its L_PACKET)
+      procedure Give_Unknown_Packet (K : MCat.Known_Message_T;
+                                     Stamp : Unsigned_64) is
+         W : Writer_T;
+         V : ETCS_Message.Value_Array := (others => 0);
+      begin
+         V (3) := Stamp;
+         Start_Message (W, K, V);
+         ETCS_Bits.Write (W, 8, 155);   -- NID_PACKET
+         ETCS_Bits.Write (W, 2, 0);     -- Q_DIR
+         ETCS_Bits.Write (W, 13, 31);   -- L_PACKET
+         ETCS_Bits.Write (W, 8, 0);
+         Give_Radio_Message (1, Message_Bytes (W));
+      end Give_Unknown_Packet;
+
+      --  A message of NID_MESSAGE 255, which 8.5.3 does not list
+      procedure Give_Unknown_Message (Stamp : Unsigned_64) is
+         M : Byte_Array := Msg (MCat.Track_M24, Stamp);
+      begin
+         M (M'First) := 255;
+         Give_Radio_Message (1, M);
+      end Give_Unknown_Message;
+   begin
+      Start_X;
+      Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
+      Run_X (15_000);
+      --  an RBC of 3.1: only differing by Y from the on-board's 3.0
+      Establish (1, V => 49);
+      T := Now_T (100);
+      Give_Unknown_Packet (MCat.Track_M24, T);
+      Step;
+      Check (Count = 0,
+             "unknown by version: RBC 3.1, packet 155 in message 24, which "
+             & "takes optional packets (8.4.4.4.1): ignored, no report "
+             & "(3.17.3.11 c)), got" & Img (Count));
+      Give_Unknown_Packet (MCat.Track_M15, T + 10);
+      Step;
+      Check (Count = 1 and then Error = 3,
+             "unknown by version: RBC 3.1, packet 155 in message 15, which "
+             & "takes none (8.4.4.4.1): inconsistent, M_ERROR 3 (7.3.3.4, "
+             & "3.16.3.1.1.2), got" & Img (Count) & Img (Error));
+      Give_Unknown_Message (T + 20);
+      Step;
+      Check (Count = 1,
+             "unknown by version: RBC 3.1, NID_MESSAGE 255 ignored, no "
+             & "report (3.17.3.11 b), 8.4.4.1.1), got" & Img (Count));
+      --  the same RBC of 3.0, the on-board's own version
+      EVC_Radio.Set_Version (1, 48);
+      Give_Unknown_Packet (MCat.Track_M24, T + 30);
+      Step;
+      Check (Count = 2 and then Error = 3,
+             "unknown by version: RBC 3.0, packet 155 in message 24: "
+             & "inconsistent, M_ERROR 3 (7.3.3.4), got" & Img (Count)
+             & Img (Error));
+      Give_Unknown_Packet (MCat.Track_M15, T + 40);
+      Step;
+      Check (Count = 3 and then Error = 3,
+             "unknown by version: RBC 3.0, packet 155 in message 15: "
+             & "inconsistent, M_ERROR 3 (7.3.3.4), got" & Img (Count)
+             & Img (Error));
+      Give_Unknown_Message (T + 50);
+      Step;
+      Check (Count = 4 and then Error = 3,
+             "unknown by version: RBC 3.0, NID_MESSAGE 255 an invalid "
+             & "value, M_ERROR 3 (8.4.4.1.1, 3.16.3.1.1.2), got"
+             & Img (Count) & Img (Error));
+   end Scenario_Unknown_By_Version;
+
+   procedure Scenario_Order_Not_Executable is
+      use type EVC_Config.Network_Type_T;
+   begin
+      --  both radio systems installed, the type FRMCS+GSM-R stored, the
+      --  FRMCS on-board not registered (the port reports none)
+      EVC_Config.Set_Radio_For_Test
+        ((Sessions => 1, Engine_Id => 76_000,
+          Systems => EVC_Config.Both_Systems,
+          Default_Type => EVC_Config.FRMCS_GSMR,
+          Default_MN => 16#262FFF#));
+      Start_X;
+      Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
+      Order_Group (12, 400, Q_RBC => 1, NID_RBC => 300);
+      Run_X (15_000);
+      Check (not EVC_Sessions.Network_Ready
+             and then R.Info (1).State = R.Idle
+             and then R.Contact.Known and then R.Contact.RBC.NID_RBC = 300,
+             "order not executable: a packet 42 while FRMCS is not "
+             & "registered (3.5.6.7 b)): no session, no request; the RBC "
+             & "contact stored (4.10.1.4.2 b))");
+      --  the Radio Network transition order of a later group: GSM-R
+      EVC_Sessions.Take_Network_Order (2, 16#262FFF#);
+      Run_X (35_000);
+      Check (R.Network.Net_Type = EVC_Config.GSMR
+             and then EVC_Sessions.Network_Ready
+             and then R.Info (1).State = R.Idle,
+             "order not executable: the type GSM-R stored, the mobile "
+             & "registered: the earlier order leads to no request (3.5.6.7)");
+      Run_X (45_000);
+      Check (R.Info (1).State /= R.Idle,
+             "order not executable: the next packet 42 opens the session "
+             & "(3.5.3.4 b))");
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+   end Scenario_Order_Not_Executable;
 
 end EVC_Test_Sessions;

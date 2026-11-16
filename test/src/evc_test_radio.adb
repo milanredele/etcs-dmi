@@ -238,8 +238,8 @@ package body EVC_Test_Radio is
              "length check: a consistent message 24 is taken");
    end Scenario_Radio_Length_Check;
 
-   --  3.17.3.11 b): an unknown radio message is not a message data
-   --  consistency error: recorded as received (SUBSET-027 record 9),
+   --  3.17.3.11 b): an unknown radio message from an RBC of 3.Y, Y above
+   --  0, is not a message data consistency error: recorded as received (SUBSET-027 record 9),
    --  its content ignored, no JRU 13 and no report (SUBSET-076 8040400_01
    --  step 64, NID_MESSAGE 254). 3.16.1.1.1: a spare value in a known
    --  message is one: reported with M_ERROR 3 and recorded as refused
@@ -254,6 +254,9 @@ package body EVC_Test_Radio is
       EVC_Core.Tick (100);
       Take;
       Taken := EVC_Sessions.Messages_Taken;
+      --  the RBC of the sequence, M_VERSION 3.15 (8.4.4.1.1: from an RBC
+      --  of 3.0 the message is an invalid value, EVC_Test_Sessions)
+      EVC_Radio.Set_Version (1, 63);
       Unknown (Unknown'First) := 254;
       Give_Radio_Message (1, Unknown);
       EVC_Core.Tick (100);

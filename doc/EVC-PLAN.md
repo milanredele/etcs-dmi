@@ -28878,3 +28878,121 @@ written table of its version in `EVC_Air_Gap` (M_AXLELOADCAT of
 `P45_V2_0` and `P245_V2_3` too, which judge NID_MN and Q_NETWORKTYPE by
 the tables of 4.0.0; whether those differ from the tables of X = 2 was
 not checked: a part of B4903.
+
+### An unknown packet or message from an RBC of 3.Y; an order that could not be executed (e7/message-rest) (2026-11-16)
+
+B4904 with B4823, B4883.
+
+**1. An unknown packet and an unknown message by the RBC's version
+(B4904, B4823).** The clauses: 7.3.3.4 and 8.4.4.1.1 make a packet
+identifier not in 7.4.1.1 and a message identifier not in 8.5.3 invalid
+values (like spare values), with the one exception of 3.17.3.11, trackside
+"only differing by Y" from the highest version the on-board supports
+(3.0 here, so an RBC of 3.1 .. 3.15, `EVC_Received.Higher_Y`): b) an
+unknown message from such an RBC, c) an unknown packet from it "included
+in a message in which one or more optional packet can be added according
+to the version operated" (8.4.4.4.1: messages 2, 3, 4, 9, 24, 28, 33, 37;
+message 15, for one, takes none). By the clause:
+
+| RBC | unknown packet in message 24 (optional packets) | unknown packet in message 15 (none) | unknown NID_MESSAGE |
+|---|---|---|---|
+| 3.0 | M_ERROR 3 (7.3.3.4) | M_ERROR 3 | M_ERROR 3 (8.4.4.1.1) |
+| 3.1 | ignored (3.17.3.11 c)) | M_ERROR 3 (7.3.3.4) | ignored (3.17.3.11 b)) |
+
+The review's claim (B4904) checked at the source: the condition on the
+message is already the codec's. `ETCS_Message.Parse` takes a packet of a
+number the version does not list only after the mandatory packets of a
+message that has an optional rule in the catalogue (`E.Kind = Unknown
+and then Optionals`), else `Packet_Not_Allowed`, which
+`Read_Radio_Messages` reports M_ERROR 3 for an RBC of every version. A
+message reaching `EVC_Received.Last_Message_Unusable` with `Unknown` above
+0 is therefore one that takes optional packets, and `Higher_Y` alone is the
+rest of c). No code change there; its heading says it now. The scenario's
+message 15 of 3.1 with packet 155 gave M_ERROR 3 before any change, as it
+must. `Last_Telegram_Unusable` unchanged: 3.17.3.11 a) puts no condition
+on the telegram (a telegram can take any packet).
+
+B4823 is the defect: `EVC_Core.Inputs.Read_Radio_Messages` ignored an
+unknown NID_MESSAGE for an RBC of every version (a decision in its
+comment, "the conformance test's reading"). Now ignored only when
+`EVC_Received.Higher_Y (Message_Version (S))`; from an RBC of 3.0, of an
+older X or of a version not yet known (`Message_Version` gives 3.0) it is
+reported M_ERROR 3 with JRU 13, as a spare value. The sequence the old
+decision cited, 8040400_01 SV30 (step 64, NID_MESSAGE 254, no JRU 13),
+has an RBC of 3.15 (its message 32: M_VERSION 011 1111) and still passes.
+
+Scenario: `EVC_Test_Sessions.Scenario_Unknown_By_Version` (the table's six
+cells, the error reports counted over two cycles; the NID_MESSAGE cell of
+3.0 failed before the change, the other five passed before it as they
+must). Rewritten: `Scenario_Session_Error_Report` (an unknown
+NID_MESSAGE from its RBC of 3.0 now one report more, the two later counts
+one higher), `Scenario_Session_JRU_Received` (the 254 from an RBC of 3.15
+recorded without JRU 13, from 3.0 with it), and
+`EVC_Test_Radio.Scenario_Radio_Unknown_Message` (its RBC given 3.15, the
+version of the sequence it cites). Rows: 8.4.4.1.1 done (was todo);
+3.17.3.11, b), c) notes rewritten to the version condition.
+
+Proof (before / after, `evc/prove.sh -u`): `evc_core-inputs` margin
+3983 / 3983, 0 / 0 checks of 16 VCs or more; `evc_received` (a comment
+only) 12 / 12, 0 / 0.
+
+The runner: 1280 / 964 / 946 before and after, no sequence moved. Three
+steps per system version more fail after a first failure:
+4080406_01 SV21, SV22, SV30 (failed at 13, S3eba5bcc, unchanged) step 79
+and 80, an unknown NID_MESSAGE 254 from its RBC of 3.0 (message 32:
+M_VERSION 011 0000) for which the sequence expects no JRU 13 and no 136;
+its step 74 and 75 expect the same for a packet 155 in a message 24 of
+that RBC, which B4783 already reports. The sequence applies 3.17.3.11 to
+an RBC of 3.0; 7.3.3.4 and 8.4.4.1.1 give the exception only for an RBC
+differing by Y.
+
+**2. An order that could not be executed (B4883).** The clauses: 3.5.6.7
+"Any order to establish a communication session with an RBC received from
+trackside shall not lead to any request to set-up a safe radio connection
+... if" a) to d) (the stored type needs a radio system that is not
+registered); the order is judged at its reception and leads to no request,
+then or later. The orders kept for later are those of 3.5.3.4.2 (a session
+with the RBC being terminated: established again "as soon as" it is
+terminated and the connection released) and the registrations of 3.5.6.6;
+the on-board's own requests (the start of mission, 5.4.3.2 D7 / S4; the
+driver's level 2, 5.10.3.15.2) wait for the conditions by their own
+clauses. 4.10.1.4.2 b): the RBC contact given with an order to establish is
+stored. The brief's "case that must stay, an order during a registration
+that then completes", is for a trackside order 3.5.6.7 d) ("no GSM-R
+Mobile Terminal is duly registered"): no request; it stays for the start
+of mission (`Scenario_Session_Registration`, unchanged, passes).
+
+The trace of 3050600_05 SV30 (step 69) confirmed: BG2d's order (150 m,
+type FRMCS+GSM-R stored by BG1d, both systems installed, FRMCS not
+registered) opened a session whose request was held by decision (5)
+(`Request_Due` until `Network.Ready`, `EVC_Sessions.Produce_Session`) and
+sent at 66.0 s once BG5d's packet 45 stored GSM-R. Built:
+`EVC_Sessions.Order_T` carries `Trackside` (set by `Take_Radio_Order` and
+by `Take_Order (..., Trackside => True)` from
+`EVC_Stored_Information.Take_Session_Packet`, the packet 42 of a group;
+the orders of `EVC_Level_Sessions` and `Mode_Session_Order` are the
+on-board's); `Apply_Order`: a trackside order to establish while
+`Network.Ready` is false opens no session and stores the contact; the
+order to the last known RBC (3.5.3.13) likewise opens none. Decision (5) of
+`EVC_Sessions.Network` rewritten to the clause. Row 3.5.6.7 note rewritten
+(`@req` above `Apply_Order`).
+
+Scenario: `EVC_Test_Sessions.Scenario_Order_Not_Executable` (the
+sequence's groups: a packet 42 with FRMCS not registered: no session, the
+contact stored; the type GSM-R stored: still none; the next packet 42: the
+session opened); run with the new branch disabled, its first two checks
+fail.
+
+Proof (before / after): `evc_sessions` margin 1114 / 896, wide 0 /
+0; `evc_stored_information` (one argument) 2217 / 2580, wide 0 /
+0. `evc_sessions-network` (its header only): 265 / 265, wide 0 / 0.
+
+The runner: 1280 / 964 / 946 before, 1281 / 963 / 946 after: 3050600_05
+SV30 passes (failed at 69, Sa8a3ba1a@3050600_05_SV30, whose line is
+removed). The four sequences of the first line of Sa8a3ba1a filed model
+under 3.5.6.7 b) (4100103_15, 5040300_23, _24, _25) did not move: their
+packet 42 is met with FRMCS not registered and no request follows, as
+before.
+
+Outside the units of the package: `EVC_Stored_Information.Take_Session_Packet`
+(the argument `Trackside => True`).

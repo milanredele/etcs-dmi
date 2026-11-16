@@ -96,6 +96,7 @@ is
    --  and given, with their session, to the session and link half; the
    --  messages it passes go on to the authority half
    --  @req 3.6.5.1.4 l), 3.16.3.1.1.2, 3.17.3.11, 3.17.3.11 b), 3.17.3.11 c)
+   --  @req 8.4.4.1.1
    procedure Read_Radio_Messages
      with Global => (Input  => (Latched_RTM, Clock_Ms, Current_Mode,
                                 EVC_Position.State, EVC_Odometry.State,
