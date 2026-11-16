@@ -16,13 +16,18 @@ with ETCS_Track_Packets.P74;
 with ETCS_Track_Packets.P80;
 with ETCS_Track_Packets.P88;
 with ETCS_Variables;
+with EVC_Braking;
 with EVC_Core;
+with EVC_Curves;
 with EVC_DMI_Port;
 with EVC_Distances;
+with EVC_Fixed;
+with EVC_Linking;
 with EVC_Modes;
 with EVC_Movement_Authority;
 with EVC_National_Values;
 with EVC_Origins;
+with EVC_Profile;
 with EVC_Ports;
 with EVC_Position;
 with EVC_Procedures;
@@ -262,6 +267,63 @@ package body EVC_Test_Profiles is
              & "a), got V_Target" & Res.V_Target'Image & " at"
              & Res.Shown_At.Target_X'Image);
    end Scenario_SSP_Zero_Length;
+
+   --  3.6.3.2.2 e), 3.13.4.2.1: a gradient value whose distance to the
+   --  next value is 0 is still taken into account: from the group 10 at
+   --  100 m 0 per mille, -20 per mille at 1100 m over no distance, then 0
+   --  again. The lowest gradient under the train (200 m) is -20 while the
+   --  train covers the point, its front end from 1100 m to 1300 m, and an
+   --  emergency brake deceleration curve to 1300 m is lower there than
+   --  over the same profile without the point
+   procedure Scenario_Gradient_Zero_Length is
+      P     : EVC_Profile.Profile_T;
+      Model : EVC_Braking.Model_T;
+
+      function Grad_At (X : EVC_Fixed.Num) return Integer is
+        (Integer (P.Points (EVC_Profile.Segment_Of (P, X)).Gradient));
+
+      function EBD_At (X : EVC_Fixed.Num) return Natural is
+        (Natural (EVC_Curves.Speed_At
+           (Model, P, (Kind => EVC_Curves.EBD, Anchor => 130_000,
+                       others => <>), X)));
+
+      procedure Lay (Point : Boolean) is
+      begin
+         Start_X;
+         Add_Group (Group (10, 100));
+         Carry (1, 0, SSP ((1 => (0, 100, False))));
+         if Point then
+            Carry (1, 0, Grad ((1 => (0, 0), 2 => (1000, -20),
+                                3 => (0, 0))));
+         else
+            Carry (1, 0, Grad ((1 => (0, 0))));
+         end if;
+         Carry (1, 1, MA_Of ((1 => 3000)));
+         Run_X (15_000);
+         EVC_Braking.Build (SI.Current, (others => True), False, Model);
+         EVC_Profile.Build (SI.Current, Model, -50_000, P);
+      end Lay;
+
+      Without, With_Point : Natural;
+   begin
+      Lay (Point => False);
+      Without := EBD_At (125_000);
+      Lay (Point => True);
+      With_Point := EBD_At (125_000);
+      Check (TD.Gradients.Count = 3
+             and then Grad_At (105_000) = 0
+             and then Grad_At (110_000) = -20
+             and then Grad_At (125_000) = -20
+             and then Grad_At (131_000) = 0,
+             "gradients: the -20 per mille of length 0 kept under the train "
+             & "while it covers the point (3.6.3.2.2 e), 3.13.4.2.1), got"
+             & TD.Gradients.Count'Image & Grad_At (105_000)'Image
+             & Grad_At (110_000)'Image & Grad_At (125_000)'Image
+             & Grad_At (131_000)'Image);
+      Check (With_Point < Without,
+             "gradients: the EBD over the point lower than without it, got"
+             & With_Point'Image & Without'Image);
+   end Scenario_Gradient_Zero_Length;
 
    --  3.7.3.1 a): a new SSP replaces the stored one from its start; the
    --  relocation by travelled distance (3.6.4.2.5 c, no linking) widens
@@ -3268,9 +3330,52 @@ package body EVC_Test_Profiles is
             Carry (1, 1, MA_Of ((400, 500)));
          end if;
          Carry_136 (2, 0, 20);
-         Carry_Link (2, 0, Link_To ((200, 300), (20, 25), Locacc => 12));
+         Carry_Link (2, 0, Link_To ((1 => 300), (1 => 25), Locacc => 12));
          Run_X (85_000);
       end Lay;
+
+      --  The group 10 at 100 m links 15 at 300 m, 20 at 600 m and 30 at
+      --  1100 m; the group 15 carries in its first balise its own linking
+      --  (20 at +300 m, 30 at +800 m) when Own, in its second a packet 136
+      --  naming Named and a linking from that group: 30 at +400 m, 40 at
+      --  +900 m (one packet 5 per telegram, 8.4.1.4)
+      procedure Lay_Two (Named : Natural; Own : Boolean := True) is
+      begin
+         Start_X;
+         Add_Group (With_Links (Group (10, 100),
+                                Link_To ((200, 300, 500), (15, 20, 30),
+                                         Locacc => 12)));
+         Add_Group (Group (15, 300));
+         Add_Group (Group (20, 600));
+         Carry (1, 0, SSP ((1 => (0, 100, False))));
+         Carry (1, 0, Grad ((1 => (0, 0))));
+         Carry (1, 1, MA_Of ((1 => 2000)));
+         if Own then
+            Carry_Link (2, 0, Link_To ((300, 500), (20, 30), Locacc => 12));
+         end if;
+         Carry_136 (2, 1, Named);
+         Carry_Link (2, 1, Link_To ((400, 500), (30, 40), Locacc => 12));
+         Run_X (40_000);
+      end Lay_Two;
+
+      function Link_Image return String is
+         L : constant EVC_Linking.Linking_T := Pos.Linking;
+         function Rest (I : Positive) return String is
+           (if I > L.Count then ""
+            else " " & L.Links (I).Id.NID_BG'Image & "@"
+                 & L.Links (I).D'Image & Rest (I + 1));
+      begin
+         return EVC_Core.Mode'Image & ", LRBG"
+           & Pos.SOLR.Id.NID_BG'Image
+           & ", links" & L.Count'Image & ", SOLR" & L.Solr'Image
+           & ", expected" & L.Expected'Image & ":" & Rest (1);
+      end Link_Image;
+
+      function Is_Link (I : Positive; Id : Natural; D_Cm : Integer_64)
+        return Boolean
+      is (I <= Pos.Linking.Count
+          and then Natural (Pos.Linking.Links (I).Id.NID_BG) = Id
+          and then Integer_64 (Pos.Linking.Links (I).D) = D_Cm);
    begin
       Lay (With_MA => False);
       Check (EVC_Core.Mode not in M_FS | M_AD | M_LS
@@ -3283,6 +3388,47 @@ package body EVC_Test_Profiles is
              "infill linking: in FS the linking after a packet 136 taken, "
              & "in " & EVC_Core.Mode'Image & ", links"
              & Pos.Linking.Count'Image);
+      --  3.7.3.1 m), n), 3.6.2.3.1: the group's own linking replaces the
+      --  stored one from the group 15; the infill linking, referred to
+      --  the group 20, replaces it from the group 20 on: 20 at 500 m from
+      --  the reference 10 unchanged, 30 at 900 m, 40 at 1400 m; the SOLR
+      --  stays the group 15, the group 20 expected
+      Lay_Two (Named => 20);
+      Check (EVC_Core.Mode = M_FS and then Pos.Linking.Count = 4
+             and then Is_Link (1, 15, 20_000)
+             and then Is_Link (2, 20, 50_000)
+             and then Is_Link (3, 30, 90_000)
+             and then Is_Link (4, 40, 140_000)
+             and then Pos.Linking.Solr = 1
+             and then Pos.Linking.Expected = 2,
+             "infill linking: the group's own linking kept up to the named "
+             & "group, the infill linking from it (3.7.3.1 n)), "
+             & Link_Image);
+      Run_X (65_000);
+      Check (EVC_Core.Mode = M_FS
+             and then Natural (Pos.SOLR.Id.NID_BG) = 20
+             and then Pos.Linking.Expected = 3,
+             "infill linking: the group 20 read at its linked location "
+             & "without a linking reaction, in " & EVC_Core.Mode'Image
+             & ", SOLR" & Pos.SOLR.Id.NID_BG'Image & ", " & Link_Image);
+      --  a packet 136 naming a group the stored linking does not hold:
+      --  the infill linking not taken
+      Lay_Two (Named => 50);
+      Check (Pos.Linking.Count = 3
+             and then Is_Link (2, 20, 50_000)
+             and then Is_Link (3, 30, 100_000)
+             and then Pos.Linking.Solr = 1,
+             "infill linking: the named group not linked, the infill "
+             & "linking not taken, " & Link_Image);
+      --  the group 15 without a linking of its own: the infill linking
+      --  replaces the stored one from the group 20 on
+      Lay_Two (Named => 20, Own => False);
+      Check (Pos.Linking.Count = 4
+             and then Is_Link (2, 20, 50_000)
+             and then Is_Link (3, 30, 90_000)
+             and then Is_Link (4, 40, 140_000),
+             "infill linking: without a linking of the group, the stored "
+             & "one replaced from the named group on, " & Link_Image);
    end Scenario_Infill_Linking;
 
 

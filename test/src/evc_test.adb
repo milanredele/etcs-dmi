@@ -181,6 +181,7 @@ begin
    Scenario_SSP_Categories;
    Scenario_SSP_Gradients;
    Scenario_SSP_Zero_Length;
+   Scenario_Gradient_Zero_Length;
    Scenario_SSP_Replacement;
    Scenario_TSR;
    Scenario_MA;

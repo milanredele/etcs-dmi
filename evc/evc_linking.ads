@@ -115,4 +115,26 @@ is
    procedure Replace (Store : in out Linking_T; New_L : Linking_T)
      with Post => (if New_L.Stored then Store.Stored);
 
+   --  3.7.3.1 n), 3.6.2.3.1: new linking received as infill information,
+   --  New_L referred to the group at the next main signal that its packet
+   --  136 names, replaces the stored linking from that group on. When the
+   --  group is a link K of the stored chain ahead of the SOLR (same
+   --  sense), the result is the stored reference and links 1 .. K
+   --  followed by the new links, their distances counted from the stored
+   --  reference; the SOLR stays (the infill group or a group in rear of
+   --  it), the expected group too unless it lies beyond K (then K + 1).
+   --  Taken is False and the store unchanged otherwise. Decision: an
+   --  infill linking whose group the stored linking does not hold ahead
+   --  of the SOLR, or whose joined chain does not fit, is not taken, as
+   --  infill data without an origin are not (EVC_Stored_Information):
+   --  3.6.2.3.1 gives it no other reference
+   --  @req 3.7.3.1 n)
+   procedure Replace_Infill (Store : in out Linking_T;
+                             New_L : Linking_T;
+                             Taken : out Boolean)
+     with Post => (if Taken then Store.Stored
+                                 and then Store.Solr = Store.Solr'Old
+                                 and then Store.Ref_Id = Store.Ref_Id'Old
+                   else Store = Store'Old);
+
 end EVC_Linking;

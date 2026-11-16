@@ -91,10 +91,34 @@ is
       L.Stored := True;
    end From_Packet;
 
+   --  The links of New_L placed after link K of Store, their distances
+   --  counted from the stored reference (the distance of link K added)
+   procedure Splice (Store : in out Linking_T;
+                     K     : Link_Index_T;
+                     New_L : Linking_T)
+     with Pre  => New_L.Count >= 1 and then K + New_L.Count <= Max_Links,
+          Post => Store.Count = K + New_L.Count
+                  and then Store.Stored = Store.Stored'Old
+                  and then Store.Sense = Store.Sense'Old
+                  and then Store.Ref_Id = Store.Ref_Id'Old
+                  and then Store.Solr = Store.Solr'Old
+                  and then Store.Expected = Store.Expected'Old
+   is
+      Base : constant Length_T := Store.Links (K).D;
+   begin
+      for J in 1 .. New_L.Count loop
+         pragma Loop_Invariant (K + New_L.Count <= Max_Links);
+         Store.Links (K + J) := New_L.Links (J);
+         Store.Links (K + J).D :=
+           (if New_L.Links (J).D <= Max_Cm - Base
+            then Base + New_L.Links (J).D else Max_Cm);
+      end loop;
+      Store.Count := K + New_L.Count;
+   end Splice;
+
    procedure Replace (Store : in out Linking_T; New_L : Linking_T)
    is
       K    : Link_Count_T := 0;
-      Base : Length_T;
       Fits : Boolean;
    begin
       if New_L.Stored and then New_L.Count >= 1
@@ -108,17 +132,32 @@ is
          Store := New_L;
          return;
       end if;
-      Base := Store.Links (K).D;
-      for J in 1 .. New_L.Count loop
-         pragma Loop_Invariant (K + New_L.Count <= Max_Links);
-         Store.Links (K + J) := New_L.Links (J);
-         Store.Links (K + J).D :=
-           (if New_L.Links (J).D <= Max_Cm - Base
-            then Base + New_L.Links (J).D else Max_Cm);
-      end loop;
-      Store.Count := K + New_L.Count;
+      Splice (Store, K, New_L);
       Store.Solr := K;
       Store.Expected := K + 1;
    end Replace;
+
+   procedure Replace_Infill (Store : in out Linking_T;
+                             New_L : Linking_T;
+                             Taken : out Boolean)
+   is
+      K : Link_Count_T := 0;
+   begin
+      Taken := False;
+      if New_L.Stored and then New_L.Count >= 1
+        and then Store.Stored and then Store.Sense = New_L.Sense
+        and then Store.Solr < Max_Links
+      then
+         K := Find (Store, New_L.Ref_Id, Store.Solr + 1);
+      end if;
+      if K = 0 or else K + New_L.Count > Max_Links then
+         return;
+      end if;
+      Splice (Store, K, New_L);
+      if Store.Expected > K + 1 then
+         Store.Expected := K + 1;
+      end if;
+      Taken := True;
+   end Replace_Infill;
 
 end EVC_Linking;

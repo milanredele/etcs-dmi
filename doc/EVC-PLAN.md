@@ -28996,3 +28996,93 @@ before.
 
 Outside the units of the package: `EVC_Stored_Information.Take_Session_Packet`
 (the argument `Trackside => True`).
+
+### The linking received as infill referred to the group its packet 136 names; a gradient at a point (e7/infill-linking) (2026-11-16)
+
+**B4906 with B4744 (1), 3.7.3.1 n).** The clause: new linking received
+as infill information replaces the stored linking "from the reference
+location of the infill information (i.e. the balise group at next main
+signal)" (3.7.3.1 n)), and the locations after a packet 136 are
+referred to the group it names (3.6.2.3.1, 8.4.1.3.1). The review's
+premise at the source: true for a packet 5 after a packet 136, which
+EVC_Position.Take_Packets referred to the group read (From_Packet (P,
+A.Id, ...)) and spliced as if it were the group's own linking, making
+the infill group the SOLR's link: with the group 10 at 100 m linking 15
+(300 m), 20 (600 m) and 30 (1100 m), and the group 15 carrying a 136
+naming 20 and a linking 30 at +400 m, 40 at +900 m, the chain became 15
+at 200 m, 30 at 600 m, 40 at 1100 m from the group 10 (the run before
+the change), and the group 20 read at 600 m was no longer announced.
+"A packet 5, a packet 136 and a second packet 5" in one telegram is not
+what happens: ETCS_Telegram.Parse refuses a telegram with two packets 5
+for the same direction (Duplicate_Packet; 8.4.1.4 has no exception for
+a packet 5 after a 136), the message is then inconsistent and nothing
+is taken (seen in the first run of the scenario). Across two telegrams
+of the group the check is not made, and there the second did overwrite
+the first; whether that duplicate makes the message inconsistent too is
+B4983 (9.4.8 classifies 8.4.1.4 as a trackside requirement). Built as
+decided (B4906): EVC_Linking.Replace_Infill (and Splice, the part it
+shares with Replace): the infill linking, referred to the named group,
+replaces the stored chain from that group's link K on (K searched ahead
+of the SOLR, same sense), links 1 .. K and the SOLR kept, the expected
+group kept unless beyond K; EVC_Position.Take_Packets keeps the group's
+own linking (committed first, by m)) and the infill linking apart, the
+named group from the first packet 136 of the message (Named_Group,
+the decision of EVC_Stored_Information.Infill_Origin), and commits the
+infill linking after the own one (Commit_Infill_Linking; the window
+loop shared as Skip_Passed_Windows, which existed for the radio
+linking). Decisions: a named group the stored linking does not hold
+ahead of the SOLR, or a joined chain over 32 links, the infill linking
+not taken (as infill data without an origin); while the group's
+linking is held for its order (4.8.3 [1]) the infill linking is not
+taken (the sets of the transition buffer carry no infill mark). Row
+3.7.3.1 n) done. Scenario: evc_test Scenario_Infill_Linking
+(EVC_Test_Profiles), three new cases on the layout above with the own
+linking of 15 (20 at +300 m, 30 at +800 m) in its first balise and the
+136 with the infill linking in its second: the chain 15 at 200 m, 20 at
+500 m, 30 at 900 m, 40 at 1400 m, SOLR link 1, group 20 expected
+(before: 15, 30 at 600 m, 40 at 1100 m), the group 20 then read at 600
+m as the SOLR in FS, the group 20 expected next (before: the SOLR stayed
+15); a 136 naming 50: the own chain kept (before: replaced); without
+the own linking: the same four links (before: three); its existing FS
+case now carries an infill linking from 20 (25 at +300 m), three links.
+Proof: EVC_Linking before 2 steps (from the cache), 0 of 6 wide (6
+VCs); after 2 steps, 0 of 6 (7 VCs); EVC_Position before 1434 steps, 1
+of 6 wide (19 VCs, evc_position.ads:495, not this change's); after 1419
+steps, 1 of 6 (19 VCs). The runner: 1280 / 964 / 946, no sequence
+moved.
+
+**B4905, a gradient at a point.** The clauses: 3.6.3.2.2 e) is a rule
+of continuous profile data, and the gradient profile is continuous
+(3.11.12.2; with the SSP, the two continuous profiles of 3.6.4.2.6): a
+gradient value whose next distance is 0 is still taken into account.
+3.13.4.2.1 takes the lowest gradient between the fictive front and rear
+end, so a point gradient lower than its neighbours is the gradient the
+braking curves use while the train covers the point, a train length
+long. The review's premise at the source: true; the gradients went
+through Element_Of, whose element of a point (Start = Finish)
+EVC_Profiles.Add does not keep. Built: Gradient_Elements adds the
+gradients through the point element of the SSP, renamed
+EVC_Track_Description.Point_Element_Of (Add_Stored's flag Point): from
+the lower to the higher of its two items plus 1 cm; EVC_Profile.Build's
+Lowest takes every segment overlapping [front - L, front], so the
+centimetre is enough there. Row 3.6.3.2.2 e) done, its note extended.
+Scenario: evc_test Scenario_Gradient_Zero_Length (EVC_Test_Profiles,
+after Scenario_SSP_Zero_Length): group 10 at 100 m, packet 21 with 0
+per mille, -20 at 1100 m over length 0, then 0, a train of 200 m: the
+compensated gradient (EVC_Profile.Build on the snapshot) 0 at 1050 m,
+-20 at 1100 m and 1250 m, 0 at 1310 m (before: 0 at all four), and the
+EBD anchored at 1300 m lower at 1250 m than over the profile without
+the point (before: 828 cm/s for both). The non-continuous profiles, by
+their packets' variables: the TSR (packet 65) L_TSR from 0 cm
+(7.5.1.58); the ASP (packet 51) L_AXLELOAD from 0 m (7.5.1.42, the page
+in layout mode); the PBD (packet 52) L_PBDSR from 0 cm (7.5.1.49.1):
+each can be of length 0, and 3.6.3.2.4 (value n for length n) has no
+rule like e) for them; not built (a TSR of length 0 with Q_FRONT 0 is
+kept over the train length as before). Proof: EVC_Track_Description
+before 471 steps, 0 of 6 wide (9 VCs); after 312 steps, 0 of 6 (9
+VCs). The runner: 1280 / 964 / 946, no sequence moved.
+
+**Left**: B4744 (2) 3.11.6.2, the infill V_MAIN, and (3) the mode
+profiles of an infill MA (3.12.4.3.1; Scenario_Infill_Mode_Profiles
+still not called): not taken, the bound. B4983 new (decision: 8.4.1.4
+across the telegrams of one group's message).

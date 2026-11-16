@@ -5,6 +5,7 @@ pragma Unevaluated_Use_Of_Old (Allow);
 
 with ETCS_Catalogue;
 with ETCS_Track_Packets.P5;
+with ETCS_Track_Packets.P136;
 with ETCS_Track_Packets.P79;
 with EVC_Bytes;
 
@@ -1104,18 +1105,88 @@ is
    --  window whose end is not reached; the group is the reference of
    --  the linking and the SOLR (3.6.4.2.2 a); 3.7.3.1 m): the stored
    --  linking in rear of A kept
+   --  3.4.4.4.5.1: the windows of a linking taken (by a group, by infill
+   --  or by radio) that the train has already passed are not supervised:
+   --  the expected group is the first whose window's end is not reached
+   procedure Skip_Passed_Windows is
+   begin
+      for Step in 1 .. EVC_Linking.Max_Links loop
+         pragma Loop_Invariant (True);
+         exit when not EVC_Linking.Checked (Links)
+           or else not Window_Passed (Links.Expected, Margin => False);
+         Next_Window;
+      end loop;
+   end Skip_Passed_Windows;
+
    procedure Commit_Linking (A : Anchor_T; New_L : EVC_Linking.Linking_T)
    is
    begin
       EVC_Linking.Replace (Links, New_L);
       Linking_New := True;
       Set_SOLR (A, 0);
-      for Step in 1 .. EVC_Linking.Max_Links loop
-         exit when not EVC_Linking.Checked (Links)
-           or else not Window_Passed (Links.Expected, Margin => False);
-         Next_Window;
-      end loop;
+      Skip_Passed_Windows;
    end Commit_Linking;
+
+   --  3.7.3.1 n): the linking New_L received as infill information,
+   --  referred to the group its packet 136 names, spliced into the stored
+   --  linking from that group on, the SOLR kept (EVC_Linking.Replace_Infill)
+   procedure Commit_Infill_Linking (New_L : EVC_Linking.Linking_T)
+   is
+      Taken : Boolean;
+   begin
+      EVC_Linking.Replace_Infill (Links, New_L, Taken);
+      if Taken then
+         Linking_New := True;
+         Skip_Passed_Windows;
+      end if;
+   end Commit_Infill_Linking;
+
+   --  The group that the packet 136 at packet J of telegram I names
+   --  (3.6.2.3.1), of the country of the sender unless Q_NEWCOUNTRY;
+   --  OK is False when it cannot be decoded
+   procedure Named_Group (I, J   : Positive;
+                          Sender : Identity_T;
+                          Id     : out Identity_T;
+                          OK     : out Boolean)
+     with Pre => I <= Passage.Count
+                 and then J <= Passage.Telegrams (I).Count
+   is
+      pragma Warnings
+        (GNATprove, Off, """R"" is set by ""*"" but not used after*",
+         Reason => "the reader of one packet is not used after it");
+      R : ETCS_Bits.Reader (ETCS_Bits.Max_Bytes);
+      P : ETCS_Track_Packets.P136.Packet_T;
+   begin
+      ETCS_Telegram.Open_Packet (Passage.Telegrams (I), J, R);
+      ETCS_Track_Packets.P136.Decode (R, P, OK);
+      OK := OK and then ETCS_Track_Packets.P136.Valid (P);
+      Id := (NID_C  => (if P.Has_NID_C then P.NID_C else Sender.NID_C),
+             NID_BG => P.NID_BG);
+   end Named_Group;
+
+   --  The linking of the packet 5 at packet J of telegram I, referred to
+   --  the group Sender, its distances along S; OK as From_Packet
+   procedure Read_Linking (I, J   : Positive;
+                           Sender : Identity_T;
+                           S      : Sense_T;
+                           L      : out EVC_Linking.Linking_T;
+                           OK     : out Boolean)
+     with Pre => I <= Passage.Count
+                 and then J <= Passage.Telegrams (I).Count
+   is
+      pragma Warnings
+        (GNATprove, Off, """R"" is set by ""*"" but not used after*",
+         Reason => "the reader of one packet is not used after it");
+      R : ETCS_Bits.Reader (ETCS_Bits.Max_Bytes);
+      P : ETCS_Track_Packets.P5.Packet_T;
+   begin
+      ETCS_Telegram.Open_Packet (Passage.Telegrams (I), J, R);
+      ETCS_Track_Packets.P5.Decode (R, P, OK);
+      L := (others => <>);
+      if OK then
+         EVC_Linking.From_Packet (P, Sender, S, L, OK);
+      end if;
+   end Read_Linking;
 
    --  The packets 5 and 79 of the accepted group A valid for T; the
    --  sense of their distances is S. The last valid one of each counts.
@@ -1137,6 +1208,13 @@ is
       Found  : Boolean := False;
       Has_41 : Boolean := False;
       After_136 : Boolean;
+      --  the linking received as infill and the group it is referred to,
+      --  named by the first packet 136 of the message
+      Infill_L  : EVC_Linking.Linking_T;
+      Infill_Found : Boolean := False;
+      Seen_136  : Boolean := False;
+      Named     : Identity_T := A.Id;
+      Named_OK  : Boolean := False;
    begin
       for I in 1 .. Passage.Count loop
          --  the packets after a packet 136 of the telegram are infill
@@ -1153,24 +1231,28 @@ is
                   end if;
                   if E.Kind = ETCS_Catalogue.Track_P136 then
                      After_136 := True;
+                     if not Seen_136 then
+                        Seen_136 := True;
+                        Named_Group (I, J, A.Id, Named, Named_OK);
+                     end if;
                   end if;
                   if E.Kind = ETCS_Catalogue.Track_P5
                     and then (if After_136 then Accept_Infill_Linking
+                                                  and then Named_OK
                               else Accept_Linking)
                   then
                      declare
-                        P : ETCS_Track_Packets.P5.Packet_T;
                         L : EVC_Linking.Linking_T;
                      begin
-                        ETCS_Telegram.Open_Packet
-                          (Passage.Telegrams (I), J, R);
-                        ETCS_Track_Packets.P5.Decode (R, P, OK);
-                        if OK then
-                           EVC_Linking.From_Packet (P, A.Id, S, L, OK);
-                           if OK then
-                              New_L := L;
-                              Found := True;
-                           end if;
+                        Read_Linking
+                          (I, J, (if After_136 then Named else A.Id), S,
+                           L, OK);
+                        if OK and then After_136 then
+                           Infill_L := L;
+                           Infill_Found := True;
+                        elsif OK then
+                           New_L := L;
+                           Found := True;
                         end if;
                      end;
                   elsif E.Kind = ETCS_Catalogue.Track_P79
@@ -1197,6 +1279,12 @@ is
          Held_Link := New_L;
       elsif Found then
          Commit_Linking (A, New_L);
+      end if;
+      --  decision: while the group's linking is held for its order, its
+      --  infill linking is not taken (the sets of the transition buffer
+      --  carry no infill mark)
+      if Infill_Found and then not (Defer_Ordered and then Has_41) then
+         Commit_Infill_Linking (Infill_L);
       end if;
    end Take_Packets;
 
@@ -2697,18 +2785,6 @@ is
          Next_Window;
       end loop;
    end Take_Released_Linking;
-
-   --  The windows of a linking taken by radio that the train has already
-   --  passed are not supervised (as for a released linking)
-   procedure Skip_Passed_Windows is
-   begin
-      for Step in 1 .. EVC_Linking.Max_Links loop
-         pragma Loop_Invariant (True);
-         exit when not EVC_Linking.Checked (Links)
-           or else not Window_Passed (Links.Expected, Margin => False);
-         Next_Window;
-      end loop;
-   end Skip_Passed_Windows;
 
    --  3.4.4.1.1, 4.8.1.6, 4.8.4
    procedure Take_Radio_Linking (Accepted : Boolean; First : Positive := 1)
