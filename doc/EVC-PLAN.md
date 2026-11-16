@@ -28400,3 +28400,174 @@ back those of 45 and 70):
   SV22 (blocked 52, now failed 46, S8f8b48be): a balise group error is
   recorded at step 46 where none is expected (the layout at 200 m not
   named by the trace).
+
+### Review of the seventy-ninth round: nine items re-derived blind (e7/review-79) (2026-11-16)
+
+I wrote each verdict below from the clause, the data and the trace
+before reading the authors' record. All nine items were taken, two
+traces run (3050600_05 SV30; 3170300_04 SV21). No code, no triage line
+and no line of the authors was changed.
+
+1. The packets of a version 2 trackside. (a) [18] of 6.6.3.2.3 is
+   written for X = 1 (packet 207, "Value received from X = 1
+   trackside") and applies by analogy to the 70 of X = 2 (6.6.5.2.2):
+   the categories up to the line's maximum, A 0x0001, B1 0x0007, C2
+   0x001F, E5 0x1FFF, because 3.12.2.3 c) compares the train's
+   category with the list of permitted ones (3.12.2.4 is only the
+   reaction) and the X = 2 value is the maximum of an ascending order.
+   (b) A spare M_AXLELOADCAT (13 to 127) is not compliant (3.16.1.1.1):
+   the message is inconsistent, not the packet alone. (c) For X = 2 the
+   level never decides (footnote [23] is for NID_MN of X = 1): no 245,
+   Q_NETWORKTYPE 2 (6.6.5.2.7); a 245 with 1 or 2 is incorporated in
+   the 45 (6.6.5.2.6); a 245 with 0 becomes the 45 (6.6.5.2.5); a 245
+   comes only in telegrams of 2.3 (6.5.2.4.1), so a 45 of a 2.1
+   telegram is always type 2; a 245 with 1 or 2 without a 45, or with 0
+   beside a 45, is not compliant (6.5.2.4.4, 6.5.2.4.5). Author
+   (`EVC_Air_Gap.Line_Categories`, `To_Current`, `Decode_70`): (a) the
+   same; (b) the packet is not taken (`Decode_70` OK false), the rest of
+   the message used (`EVC_Stored_Information` K70): the scan checks an
+   older layout for its structure only, where a spare in the layout of
+   4.0.0 is `Invalid_Value` and rejects the message. Agree on (a),
+   disagree on (b): B4903.
+
+2. A radio message from an older RBC. (a) X = 1 (6.6.3.3.2, p. 63):
+   messages 15 and 34 have no D_REF (set to 0, [1]); 40 and 41 keep
+   their layout, taken with NID_LRBG 16777215 ([2]); the rest
+   unchanged. X = 2: 6.6.5 has no section for received messages, and
+   6.5.2.3.9 to .18 change packet tables and optional packet lists only:
+   no message layout differs. (b) Message 32 is version independent
+   (3.5.3.7 c), d)), read before the version is known; a version not
+   supported gives the message 154 and the termination. (c) The message
+   part is read by the sender's version at reception (6.6.3.1.1); the
+   packets kept in a transition buffer are translated by the version
+   operated at their release (6.6.3.2.2), which matters only for the
+   translations of X = 1 with two columns. Author
+   (`EVC_Core.Inputs.Message_Version`, `ETCS_Message`): the same. Agree.
+
+3. A packet number the version does not have. (a) 7.3.3.4 decides: a
+   spare NID_PACKET, the group's message inconsistent (3.16.1.1.1) with
+   the reactions of 3.16.2 (3.16.2.4.1 for an announced group); with
+   3.1 the packet is ignored (3.17.3.11 a)); a 76 of 1.0 is ignored
+   (6.6.3.1.1.1). (b) A radio message of 3.0: inconsistent, M_ERROR 3
+   (3.16.3.1.1.2); of 3.1: ignored only in a message to which optional
+   packets can be added (3.17.3.11 c)), else inconsistent. (c) The
+   whole message rejected is the safe side: a 45 of X = 2 with a level
+   order rejected leaves the train in level 1 up to its EOA (with the
+   linking reaction if announced); a 3 of X = 1 with a 5 rejected keeps
+   the national values and gives the linking reaction, where the 3 left
+   out and the 5 taken would apply wrong values. Author
+   (`EVC_Received.Last_Telegram_Unusable`, `Last_Message_Unusable`,
+   `Scenario_Version_Rejections`): the same, except that
+   `Last_Message_Unusable` ignores an unknown packet of a 3.Y message
+   whatever the message (`Higher_Y` alone), the condition of 3.17.3.11
+   c) that its comment cites not checked. Agree on (a) and (c), disagree
+   in part on (b): B4904.
+
+4. Stop if in SR and a text acknowledged with X = 1. (a) 4.0.0: a group
+   of the SR list does not trip (4.4.11.1.3 d), [54]); X = 1: it trips
+   whatever the list, override not active (6.6.2.2.1, 6.6.2.2.2); X = 2:
+   6.6.4.2 does not take them, 4.0.0 applies. (b) Level 2 with a session
+   to an RBC of 1.0: X = 1 by 3.17.2.8 b), the RBC preceding the groups'
+   orders: a packet 2 decides nothing while it supervises. (c) 4.0.0:
+   acknowledged before the location end, the text stays until the end
+   condition (3.12.3.4.3.2 b), 3.12.3.4.7.2); X = 1: the acknowledgement
+   ends it (6.6.2.1.1), by the version operated at the acknowledgement
+   (6.6.2 is "operating with X = 1"; 6.6.4.2.2, where the text's own
+   telegram decides, is the contrast). Author (`SR_Stop_Always`,
+   `Ack_Ends_Text`, X = 1 in `EVC_System_Version`, evaluated every
+   cycle): the same. Agree.
+
+5. A speed restriction of length zero. (a) 3.6.3.2.2 e): the 40 counts,
+   a point at 1100 m for the front end; V_MRSP is the lowest element
+   between the min and max safe front end (3.13.7.2): with Q_FRONT 1
+   the 40 holds while 1100 m lies in the confidence interval. (b) The
+   start of the 40 is a target (3.13.8.2.1 a)), met by the braking
+   curve at 1100 m. (c) Q_FRONT 0: from 1100 m to 1100 m plus the train
+   length. (d) The gradient is continuous profile data too, and
+   3.13.4.2.1 takes the lowest gradient between the fictive front and
+   rear end: a gradient of length 0 changes the braking curves over a
+   train length. The ASP, TSR and PBD sections carry their own lengths
+   (not continuous profiles; I first counted the ASP in, wrongly).
+   Author (`EVC_Track_Description.Speed_Element_Of`,
+   `Scenario_SSP_Zero_Length`): (a) to (c) the same; the 1 cm is a
+   device so that the step exists when the two items coincide, and the
+   target before the point holds the speed even when a cycle jumps it;
+   the gradients keep `Element_Of` ("a gradient over no distance changes
+   no braking curve"). Agree on (a) to (c), disagree on the gradient:
+   B4905.
+
+6. Linking received as infill. (a) The 5 after the 136 is infill: its
+   distances count from the group at the next main signal named by the
+   136 (3.6.2.3.1); the first 5 from the group read. (b) Linking is
+   accepted in SR, OS and FS (4.8.4.2, p. 72), infill only in FS, AD
+   and LS (4.8.4.1.1): SR and OS take the first, FS both. (c) 4.8.3:
+   infill linking rejected in level 0 and NTC, accepted in 1, in 2
+   stored when a transition to level 1 further on is ordered ([1]),
+   released through the mode filter. (d) 3.7.3.1 n): the second
+   replaces from the infill group on, the first's links up to that
+   group stay: more than "the SOLR stays at the infill group", the
+   chain holds two references. Author (`Accept_Infill_Linking`,
+   `Scenario_Infill_Linking`): (b) the same. But in FS
+   `EVC_Position.Take_Packets` keeps one linking: the second 5
+   overwrites the first and `From_Packet (P, A.Id, ...)` refers it to
+   the group read, so FS takes the infill distances from the wrong
+   group and loses the group's own linking (B4744 sizes the reference,
+   not the overwrite). Until (d) is built, rejecting the infill 5 in
+   every mode is the safe side. Agree on (b), disagree in part: B4906.
+
+7. Three runner rules. (a) Not judged and run on is right: a block
+   drops steps both on-boards meet alike (a telegram of 1.x, read by
+   chapter 6 by both; 1.1 headers after an order to X = 1), a failure
+   judges ours by another envelope; "2.1 displayed" is not judged by the
+   display rule. A remaining risk: a later step that follows the X = 2
+   supervision rules (6.6.4.1.2, 6.6.4.1.3) while ours operates 3.0.
+   (b) 4080408_01 SV30 step 134: the state column is L0 (the brief said
+   L2); the step asks that the level of the rejected 41 is not shown,
+   the column's level showing anyway; the runner's "a level other than
+   the column's" is the same with one level shown at a time. (c)
+   6060302_04 SV21 step 62: BG2d's packet 2 is 010 0000 (2.0, the
+   comment's own note) where the text says 001 0000; by 3.17.2.5 and
+   3.17.2.1.1 ours operates 2.3; step 64 expects 1.1: the sequence's
+   data. Author (`Envelope_Header`, the placeholder branch of S076_Run,
+   Sf895fc52 s076): the same. Agree.
+
+8. Trace 3050600_05 SV30 step 69. BG1d (50 m) 41 to level 2 and 45 type
+   1; BG2d (150 m) 42 Q_RBC 1 RBC 1515, FRMCS not registered: no
+   request (step 48); BG3d 45 type 0; BG4d (350 m) packet 32 Q_RBC 0 to
+   1515; BG5d (450 m) 45 type 2 (GSM-R); ours requests at 66.0 s right
+   after BG5d, in none of the cases of 3.5.3.4: BG2d's order executed
+   once the mobile is registered. At BG6d (550 m) the 42 again; a set-up
+   is pending (3.5.3.4.1), no request in step 69's window. 3.5.6.7: an
+   order received while a condition holds "shall not lead to any
+   request" (and BG4d's 32 orders the termination with that RBC).
+   Ours: `EVC_Sessions.Network` decision (5), 3.5.6.7 applied as a wait
+   at every set-up request (right for the start of mission and the
+   driver's level 2, not for a trackside order), with
+   `EVC_Sessions.Apply_Order` establishing whatever `Network.Ready`.
+   Author (Sa8a3ba1a@3050600_05_SV30 onboard, B4883): the same. Agree; a
+   note: the four sequences of Sa8a3ba1a's first line "held under
+   3.5.6.7 b)" and triaged model hold the order the same way.
+
+9. Trace 3170300_04 SV21 step 46. BG2d (200 m) is of 2.3 (010 0011),
+   with packets 155, 68 and 5; 155 is in neither the list of 2.3
+   (6.5.2.3.16.1) nor that of 4.0.0, the 68 of X = 2 is `Current` in
+   `ETCS_Catalogue.Layout`: ours refuses BG2d for an unknown packet
+   (7.3.3.4), JRU 12 in step 44's window, the linking reaction, steps 49
+   to 51 after it. Step 44's comment: "a compatible M_VERSION only
+   differing by Y with regards to the highest system version number X
+   supported by on-board": written for an on-board whose highest X is 2
+   (3.17.3.11 a)); for ours, of 3.0, a 2.3 group with an unlisted
+   packet is inconsistent, as ours does; the SV30 form gives BG2d 3.1
+   and passes step 46. Not ours, no translation, not item 3's rule too
+   wide: another on-board envelope, a step to leave not judged.
+   Author (S8f8b48be@3170300_04 E7): "groups of 1.0, 1.1 and 2.1", an
+   older layout not translated (B4783), waiting for B4703. Disagree:
+   B4907.
+
+Counts: nine items, four agreed (2, 4, 7, 8), five disagreed in whole
+or in part (1, 3, 5, 6, 9; B4903 to B4907), none undecided. My calls:
+B4906 first (an interim that takes the infill distances from the wrong
+group in FS is the one less safe state found); B4903 and B4905 are one
+rule each with a scenario; B4907 is a triage line and a runner reason
+(the envelope's "Y above the highest" for a group of 2.3), no on-board
+change; B4904 joins B4823 (the same condition for messages).
