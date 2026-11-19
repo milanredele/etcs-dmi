@@ -10,10 +10,13 @@ with ETCS_Telegram;
 with ETCS_Track_Packets.P0;
 with ETCS_Track_Packets.P140;
 with ETCS_Track_Packets.P21;
+with ETCS_Track_Packets.P27_V1_0;
 with ETCS_Track_Packets.P2;
 with ETCS_Track_Packets.P245_V2_3;
 with ETCS_Track_Packets.P3_V1_0;
+with ETCS_Track_Packets.P41;
 with ETCS_Track_Packets.P45;
+with ETCS_Track_Packets.P72_V1_0;
 with ETCS_Track_Packets.P72_V2_0;
 with ETCS_Track_Packets.P5;
 with ETCS_Track_Packets.P65;
@@ -1776,5 +1779,105 @@ package body EVC_Test_Language is
              "received: Initialise forgets");
    end Scenario_Received;
 
+
+   --  SUBSET-026 3.16.1.1.1 with the tables of chapter 6: a variable
+   --  whose table chapter 6 replaces is judged by the table of the
+   --  sender's version, in a packet of the layout of 4.0.0 (M_LEVELTR of
+   --  packet 41, M_LEVELTEXTDISPLAY of packet 73: 6.5.1.5.27.4, .5, for
+   --  X = 2 by 6.5.2.3.9.2, 6.5.2.3.10.1; the scan by that table only
+   --  where the reader translates the values) and in a layout of an older
+   --  version (NC_DIFF of packet 27, 6.5.1.5.34; Q_TEXTCONFIRM and
+   --  M_LEVELTEXTDISPLAY of packet 72, 6.5.1.5.35, 6.5.1.5.27.4): a value
+   --  of X = 1 spare in 4.0.0 is valid in that version and the reverse
+   procedure Scenario_Version_Tables is
+      use ETCS_Variables;
+      package T41 renames ETCS_Track_Packets.P41;
+      package T27 renames ETCS_Track_Packets.P27_V1_0;
+      package T72 renames ETCS_Track_Packets.P72_V1_0;
+      W     : Writer_T;
+      OK    : Boolean;
+      Text  : T73.Packet_T;
+      Order : T41.Packet_T;
+      Speed : T27.Packet_T;
+      Old   : T72.Packet_T;
+
+      --  a long telegram of the version holding Text or Order
+      function Status_Of (Version : M_VERSION_T; Is_Text : Boolean)
+        return Tel.Status_T
+      is
+         Done : Boolean;
+      begin
+         ETCS_Bits.Clear (W);
+         Tel.Write_Header (W, Header (Version));
+         if Is_Text then
+            T73.Encode (Text, W, Done);
+         else
+            T41.Encode (Order, W, Done);
+         end if;
+         Check (Done, "version tables: the packet encoded");
+         Tel.Finish (W, Tel.Long_Bits, OK);
+         return Telegram_Status (W);
+      end Status_Of;
+   begin
+      Text.Q_DIR := 1;
+      Text.M_LEVELTEXTDISPLAY := 5;
+      Check (Status_Of (34, True) = Tel.Accepted,
+             "packet 73 of 2.2, M_LEVELTEXTDISPLAY 5 (6.5.1.5.27.4)");
+      Check (Status_Of (48, True) = Tel.Invalid_Value,
+             "packet 73 of 3.0, M_LEVELTEXTDISPLAY 5 spare (7.5.1.66)");
+      Text.M_LEVELTEXTDISPLAY := 6;
+      Check (Status_Of (35, True) = Tel.Invalid_Value,
+             "packet 73 of 2.3, M_LEVELTEXTDISPLAY 6 spare (6.5.1.5.27.4)");
+      --  M_LEVELTR 4 is defined in X = 2 (6.5.1.5.27.5 by 6.5.2.3.10.1),
+      --  its translation (6.6.5.2.1) not built: the packet's Valid in
+      --  the version takes it, the scan judges it by 7.5.1.67 and the
+      --  telegram is not used, so that the value reaches no reader
+      Order.Q_DIR := 1;
+      Order.M_LEVELTR := 4;
+      Check (T41.Valid (Order, 33) and then T41.Valid (Order, 16)
+             and then not T41.Valid (Order, 48)
+             and then not T41.Valid (Order),
+             "packet 41, M_LEVELTR 4 valid in 2.1 and 1.0 (6.5.1.5.27.5), "
+             & "spare in 3.0 (7.5.1.67)");
+      Check (Status_Of (33, False) = Tel.Invalid_Value,
+             "packet 41 of 2.1, M_LEVELTR 4 untranslated: the telegram "
+             & "not used (3.17.3.5 b), 3.16.1.1.1)");
+      Check (Status_Of (48, False) = Tel.Invalid_Value,
+             "packet 41 of 3.0, M_LEVELTR 4 spare (7.5.1.67)");
+      Order.M_LEVELTR := 5;
+      Check (not T41.Valid (Order, 33),
+             "packet 41 of 2.1, M_LEVELTR 5 spare (6.5.1.5.27.5)");
+
+      --  the layouts of X = 1
+      Check (T27.Valid (Speed) and then T72.Valid (Old),
+             "version tables: the layouts of X = 1 valid at 0");
+      for V in NC_DIFF_T loop
+         Speed.N_ITER := 1;
+         Speed.NC_DIFF_List (1).NC_DIFF := V;
+         Check (T27.Valid (Speed) = (V <= 13),
+                "packet 27 of 1.0, NC_DIFF" & V'Image & " (6.5.1.5.34)");
+         Check (Is_Valid (V) = (V <= 2),
+                "NC_DIFF" & V'Image & " of 4.0.0 (7.5.1.83)");
+      end loop;
+      for V in Q_TEXTCONFIRM_T loop
+         Old.Q_TEXTCONFIRM := V;
+         Check (T72.Valid (Old) = (V <= 2),
+                "packet 72 of 1.0, Q_TEXTCONFIRM" & V'Image
+                & " (6.5.1.5.35)");
+         Check (Is_Valid (V),
+                "Q_TEXTCONFIRM" & V'Image & " of 4.0.0 (7.5.1.138)");
+      end loop;
+      Old.Q_TEXTCONFIRM := 0;
+      Old.M_LEVELTEXTDISPLAY := 5;
+      Check (T72.Valid (Old),
+             "packet 72 of 1.0, M_LEVELTEXTDISPLAY 5 (6.5.1.5.27.4)");
+      for V in M_MODETEXTDISPLAY_T loop
+         Check (Is_Valid (V, 16) = (V not in 3 | 5 | 9 .. 13)
+                and then Is_Valid (V, 33) = (V not in 3 | 5 | 9 .. 11 | 13)
+                and then Is_Valid (V, 48) = (V not in 9 .. 11 | 13),
+                "M_MODETEXTDISPLAY" & V'Image
+                & " by 6.5.1.5.29, 6.5.2.3.1.1.4 and 7.5.1.73");
+      end loop;
+   end Scenario_Version_Tables;
 
 end EVC_Test_Language;

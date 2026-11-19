@@ -1905,6 +1905,14 @@ is
      with Post => Fits (Code'Result, 3);
    function Is_Valid (X : M_LEVELTEXTDISPLAY_T) return Boolean is
      (X <= 4);
+   --  Is_Valid by the table of 6.5.1.5.27.4 (1.0, 1.1, 2.0, 2.1, 2.2, 2.3)
+   function Is_Valid_V1_0 (X : M_LEVELTEXTDISPLAY_T) return Boolean is
+     (X <= 5);
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
+   function Is_Valid (X : M_LEVELTEXTDISPLAY_T; Version : Natural)
+     return Boolean
+   is (if Version in 16 | 17 | 32 | 33 | 34 | 35 then Is_Valid_V1_0 (X)
+       else Is_Valid (X));
 
    --  M_LEVELTR, 7.5.1.67: 3 bits, 0 .. 3
    type M_LEVELTR_T is range 0 .. 7;
@@ -1924,6 +1932,14 @@ is
      with Post => Fits (Code'Result, 3);
    function Is_Valid (X : M_LEVELTR_T) return Boolean is
      (X <= 3);
+   --  Is_Valid by the table of 6.5.1.5.27.5 (1.0, 1.1, 2.0, 2.1, 2.2, 2.3)
+   function Is_Valid_V1_0 (X : M_LEVELTR_T) return Boolean is
+     (X <= 4);
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
+   function Is_Valid (X : M_LEVELTR_T; Version : Natural)
+     return Boolean
+   is (if Version in 16 | 17 | 32 | 33 | 34 | 35 then Is_Valid_V1_0 (X)
+       else Is_Valid (X));
 
    --  M_LINEAXLELOADCAT, 7.5.1.67.2: 16 bits, 0 .. 65535, bitset: bit 0 A, 1
    --  HS17, 2 B1, 3 B2, 4 C2, 5 C3, 6 C4, 7 D2, 8 D3, 9 D4, 10 D4XL, 11 E4, 12
@@ -2008,6 +2024,14 @@ is
      with Post => Fits (Code'Result, 2);
    function Is_Valid (X : M_MAMODE_T) return Boolean is
      (X <= 2);
+   --  Is_Valid by the table of 6.5.1.5.28 (1.0, 1.1)
+   function Is_Valid_V1_0 (X : M_MAMODE_T) return Boolean is
+     (X <= 1);
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
+   function Is_Valid (X : M_MAMODE_T; Version : Natural)
+     return Boolean
+   is (if Version in 16 | 17 then Is_Valid_V1_0 (X)
+       else Is_Valid (X));
 
    --  M_MCOUNT, 7.5.1.71: 8 bits, 0 .. 253
    type M_MCOUNT_T is range 0 .. 255;
@@ -2152,6 +2176,18 @@ is
      with Post => Fits (Code'Result, 4);
    function Is_Valid (X : M_MODETEXTDISPLAY_T) return Boolean is
      (X not in 9 | 10 | 11 | 13);
+   --  Is_Valid by the table of 6.5.1.5.29 (1.0, 1.1)
+   function Is_Valid_V1_0 (X : M_MODETEXTDISPLAY_T) return Boolean is
+     (X not in 3 | 5 | 9 .. 13);
+   --  Is_Valid by the table of 6.5.2.3.1.1.4 (2.0, 2.1)
+   function Is_Valid_V2_0 (X : M_MODETEXTDISPLAY_T) return Boolean is
+     (X not in 3 | 5 | 9 .. 11 | 13);
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
+   function Is_Valid (X : M_MODETEXTDISPLAY_T; Version : Natural)
+     return Boolean
+   is (if Version in 16 | 17 then Is_Valid_V1_0 (X)
+       elsif Version in 32 | 33 then Is_Valid_V2_0 (X)
+       else Is_Valid (X));
 
    --  M_NVAVADH, 7.5.1.73.1: 5 bits, 0 .. 20, 0.05 (0 .. 1.00; 1.05 .. 1.55
    --  spare)
@@ -2368,6 +2404,14 @@ is
      with Post => Fits (Code'Result, 4);
    function Is_Valid (X : M_TRACKCOND_T) return Boolean is
      (X <= 10);
+   --  Is_Valid by the table of 6.5.1.5.31 (1.0, 1.1)
+   function Is_Valid_V1_0 (X : M_TRACKCOND_T) return Boolean is
+     (X <= 9);
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
+   function Is_Valid (X : M_TRACKCOND_T; Version : Natural)
+     return Boolean
+   is (if Version in 16 | 17 then Is_Valid_V1_0 (X)
+       else Is_Valid (X));
 
    --  M_TRACKCONDBC, 6.5.1.5.32: 4 bits, 0 .. 10
    type M_TRACKCONDBC_T is range 0 .. 15;
@@ -2548,6 +2592,14 @@ is
      with Post => Fits (Code'Result, 4);
    function Is_Valid (X : NC_DIFF_T) return Boolean is
      (X <= 2);
+   --  Is_Valid by the table of 6.5.1.5.34 (1.0, 1.1)
+   function Is_Valid_V1_0 (X : NC_DIFF_T) return Boolean is
+     (X <= 13);
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
+   function Is_Valid (X : NC_DIFF_T; Version : Natural)
+     return Boolean
+   is (if Version in 16 | 17 then Is_Valid_V1_0 (X)
+       else Is_Valid (X));
 
    --  NC_TRAIN, 7.5.1.84: 15 bits, 0 .. 32767, bitset: bit 0 freight train
    --  braked in P, bit 1 freight train braked in G, bit 2 passenger train;
@@ -2691,6 +2743,14 @@ is
      with Post => Fits (Code'Result, 32);
    function Is_Valid (X : NID_OPERATIONAL_T) return Boolean is
      (X /= 4294967295 and then Valid_BCD (Code (X), 8));
+   --  Is_Valid by the table of 6.5.1.5.34.3 (1.0, 1.1)
+   function Is_Valid_V1_0 (X : NID_OPERATIONAL_T) return Boolean is
+     (Valid_BCD (Code (X), 8));
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
+   function Is_Valid (X : NID_OPERATIONAL_T; Version : Natural)
+     return Boolean
+   is (if Version in 16 | 17 then Is_Valid_V1_0 (X)
+       else Is_Valid (X));
 
    --  NID_PACKET, 7.5.1.93: 8 bits, 0 .. 255
    type NID_PACKET_T is range 0 .. 255;
@@ -3732,6 +3792,14 @@ is
      with Post => Fits (Code'Result, 2);
    function Is_Valid (X : Q_TEXTCONFIRM_T) return Boolean is
      (True);
+   --  Is_Valid by the table of 6.5.1.5.35 (1.0, 1.1)
+   function Is_Valid_V1_0 (X : Q_TEXTCONFIRM_T) return Boolean is
+     (X <= 2);
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
+   function Is_Valid (X : Q_TEXTCONFIRM_T; Version : Natural)
+     return Boolean
+   is (if Version in 16 | 17 then Is_Valid_V1_0 (X)
+       else Is_Valid (X));
 
    --  Q_TEXTDISPLAY, 7.5.1.139: 1 bits, 0 .. 1
    type Q_TEXTDISPLAY_T is range 0 .. 1;

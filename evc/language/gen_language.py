@@ -874,14 +874,36 @@ def load(path):
         spec = dict(data["variables"][name])
         only = spec.pop("versions", None)
         layouts = spec.pop("layouts", [])
+        tables = spec.pop("tables", [])
         v = Variable(name, spec)
         v.versions = version_set(only, "variable " + name) if only else None
         v.layout_of = None
         v.layouts = []
+        v.tables = []
         variables[name] = v
         if layouts and only:
             fail("variable %s: layouts of a variable of older versions"
                  % name)
+        if tables and only:
+            fail("variable %s: tables of a variable of older versions"
+                 % name)
+        for tab in tables:
+            tab = dict(tab)
+            if "versions" not in tab:
+                fail("variable %s: a table without versions" % name)
+            if "bits" in tab:
+                fail("variable %s: a table has the width of its variable"
+                     % name)
+            vs = version_set(tab.pop("versions"), "variable " + name)
+            for other in v.tables:
+                if set(vs) & set(other.versions):
+                    fail("variable %s: two tables for one version" % name)
+            tab["bits"] = v.bits
+            tv = Variable("%s_%s" % (name, version_suffix(vs)), tab)
+            if tv.signed != v.signed:
+                fail("variable %s: a table of another sign" % name)
+            tv.versions, tv.suffix = vs, version_suffix(vs)
+            v.tables.append(tv)
         for lay in layouts:
             lay = dict(lay)
             if "versions" not in lay:
@@ -892,6 +914,7 @@ def load(path):
                     fail("variable %s: two layouts for one version" % name)
             lv = Variable("%s_%s" % (name, version_suffix(vs)), lay)
             lv.versions, lv.layout_of, lv.layouts = vs, name, []
+            lv.tables = []
             v.layouts.append(lv)
             variables[lv.name] = lv
     for need in ("NID_PACKET", "L_PACKET", "Q_DIR"):
@@ -915,6 +938,12 @@ def load(path):
     old.sort(key=lambda p: (DIRECTION_ORDER.index(p.direction), p.nid,
                             OLD_VERSIONS.index(p.versions[0])))
     lists = load_packet_lists(data.get("packet_lists", []), packets, old)
+    for p in packets:
+        p.versioned = by_version(p, packets, old, lists)
+    for p in old:
+        p.versioned = False
+        for v in read_variables(p.nodes):
+            table_of(p, v)
     for need in ("NID_MESSAGE", "L_MESSAGE", "T_TRAIN"):
         if need not in variables:
             fail("variable %s is needed by every message" % need)
@@ -992,6 +1021,47 @@ def load_packet_lists(specs, packets, old):
         for v in OLD_VERSIONS:
             version_layouts(d, v, packets, old, lists)
     return lists
+
+
+def read_variables(nodes, out=None):
+    """The variables read by these nodes and the nodes inside them."""
+    out = [] if out is None else out
+    for n in nodes:
+        if n.kind == "var":
+            if n.var not in out:
+                out.append(n.var)
+        else:
+            read_variables(getattr(n, "children", []), out)
+    return out
+
+
+def table_of(p, v):
+    """The table of an older version that judges the variable v in the
+    layout p of older versions (None: the table of v itself); one
+    table holds all the layout's versions or none of them."""
+    if not p.versions:
+        return None
+    hit = [t for t in getattr(v, "tables", [])
+           if set(t.versions) & set(p.versions)]
+    if not hit:
+        return None
+    if len(hit) > 1 or not set(p.versions) <= set(hit[0].versions):
+        fail("packet %d %s of %s: the tables of %s split its versions"
+             % (p.nid, p.direction, ", ".join(p.versions), v.name))
+    return hit[0]
+
+
+def by_version(p, packets, old, lists):
+    """A packet of 4.0.0 that an older version reads in its layout
+    while a variable it reads has another table in that version: its
+    Valid takes the version."""
+    for v in read_variables(p.nodes):
+        for t in getattr(v, "tables", []):
+            for ver in t.versions:
+                if version_layouts(p.direction, ver, packets, old,
+                                   lists).get(p.nid) is p:
+                    return True
+    return False
 
 
 def version_layouts(d, v, packets, old, lists):
@@ -1171,6 +1241,26 @@ def gen_variables(variables):
         expr = "(" + " and then ".join(valid_terms(v)) + ")"
         L += fn_expr(3, "function Is_Valid (X : %s)" % v.type_name,
                      "return Boolean", expr, None)
+        # the tables of older versions (SCHEMA.md "Older system versions")
+        for t in v.tables:
+            L += wrap_comment("Is_Valid by the table of %s (%s)" % (
+                t.clause, ", ".join(t.versions)), 3)
+            expr = "(" + " and then ".join(valid_terms(t)) + ")"
+            L += fn_expr(3, "function Is_Valid_%s (X : %s)"
+                         % (t.suffix, v.type_name), "return Boolean",
+                         expr, None)
+        if v.tables:
+            L += wrap_comment("Is_Valid in the version of the M_VERSION"
+                              " code Version (7.5.1.79)", 3)
+            L += ["   function Is_Valid (X : %s; Version : Natural)"
+                  % v.type_name, "     return Boolean"]
+            for i, t in enumerate(v.tables):
+                codes = " | ".join("%d" % VERSION_CODE[x]
+                                   for x in t.versions)
+                L.append("%s Version in %s then Is_Valid_%s (X)"
+                         % ("   is (if" if i == 0 else "       elsif",
+                            codes, t.suffix))
+            L.append("       else Is_Valid (X));")
     # Valid_Code: Is_Valid of any variable from its code
     L += [
         "",
@@ -1444,6 +1534,23 @@ def gen_packet_spec(p):
         "   function Valid (P : Packet_T) return Boolean;",
         "",
     ]
+    if p.versioned:
+        L += [
+            "   --  Valid in the version of the M_VERSION code Version",
+            "   --  (7.5.1.79): a variable whose table chapter 6 replaces in",
+            "   --  that version judged by that table (3.16.1.1.1)",
+            "   function Valid (P : Packet_T; Version : Natural)"
+            " return Boolean;",
+            "",
+        ]
+    elif any(table_of(p, v) for v in read_variables(p.nodes)):
+        L[-6:-2] = [
+            "   --  Every variable read holds a value of its version, not a",
+            "   --  spare one (Is_Valid of its type, or of the table of",
+            "   --  chapter 6 in the layout's versions; SUBSET-026 3.16.1.1.1):",
+            "   --  those of the packet, of the conditional blocks present and",
+            "   --  of the items of its loops. Decode does not check it.",
+        ]
     L.append("   procedure Decode (R  : in out Reader;")
     L.append("                     P  : out Packet_T;")
     L.append("                     OK : out Boolean)")
@@ -1618,6 +1725,9 @@ class Emitter:
             elif n.raw_length_of is not None:
                 stmt(L, ind, "%s := To_%s (Raw_Count (%d));"
                      % (t, v.name, min(v.max, 64)))
+            elif table_of(self.p, v) is not None:
+                stmt(L, ind, "%s := To_%s (Pick_%s);"
+                     % (t, v.name, table_of(self.p, v).name))
             else:
                 stmt(L, ind, "%s := To_%s (Pick (%s));" % (t, v.name, v.name))
 
@@ -1782,17 +1892,35 @@ def gen_item_procedures(p, mode):
 #  Packets: Valid, Is_Valid of every variable read
 # ---------------------------------------------------------------------
 
-def valid_tree(p, nodes):
+def is_valid_call(p, var, x, version):
+    """Is_Valid of the variable var at x in the packet p: by the table
+    of the layout's versions, by the formal Version (a packet of 4.0.0
+    whose Valid takes the version) or by the table of 4.0.0."""
+    t = table_of(p, var)
+    if t is not None:
+        return "Is_Valid_%s (%s)" % (t.suffix, x)
+    if version and getattr(var, "tables", []):
+        return "Is_Valid (%s, Version)" % x
+    return "Is_Valid (%s)" % x
+
+
+def uses_tables(nodes):
+    """A variable of these nodes has a table of an older version."""
+    return any(getattr(v, "tables", []) for v in read_variables(nodes))
+
+
+def valid_tree(p, nodes, version=False):
     """The conjuncts of the validity of a record level, as terms:
     ("atom", text), ("if", flag, [terms]), ("all", index, count, term),
-    ("guard", text, term)."""
+    ("guard", text, term); version: of the function that takes the
+    version."""
     terms = []
     for n in nodes:
         if n.kind == "var":
-            terms.append(("atom", "Is_Valid (%s)"
-                          % access(n.level, n.comp)))
+            terms.append(("atom", is_valid_call(
+                p, n.var, access(n.level, n.comp), version)))
         elif n.kind == "if":
-            sub = valid_tree(p, n.children)
+            sub = valid_tree(p, n.children, version)
             if sub:
                 terms.append(("if", access(n.level, n.flag), sub))
         elif n.kind == "loop":
@@ -1803,7 +1931,11 @@ def valid_tree(p, nodes):
             count = "Natural (%s)" % access(n.level, n.count.comp)
             element = "%s (%s)" % (access(n.level, n.list), idx)
             if n.single:
-                body = ("atom", "Is_Valid (%s)" % element)
+                body = ("atom", is_valid_call(p, n.elem_var, element,
+                                              version))
+            elif version and uses_tables(n.children):
+                body = ("atom", "Valid_%s (%s, Version)"
+                        % (n.item_type, element))
             else:
                 body = ("atom", "Valid_%s (%s)" % (n.item_type, element))
             term = ("all", idx, count, body)
@@ -1882,9 +2014,22 @@ def gen_valid(p):
                             % (n.item.access, n.item_type),
                             valid_tree(p, n.children))
         L.append("")
+    if p.versioned:
+        for n in sorted(p.item_types, key=lambda n: -n.depth):
+            if uses_tables(n.children):
+                L.append("   --  Valid of one item of %s in a version" % n.list)
+                L += valid_function("Valid_" + n.item_type,
+                                    "%s : %s; Version : Natural"
+                                    % (n.item.access, n.item_type),
+                                    valid_tree(p, n.children, True))
+                L.append("")
     L += ["   -----------", "   -- Valid --", "   -----------", ""]
     L += valid_function("Valid", "P : Packet_T", valid_tree(p, p.nodes))
     L.append("")
+    if p.versioned:
+        L += valid_function("Valid", "P : Packet_T; Version : Natural",
+                            valid_tree(p, p.nodes, True))
+        L.append("")
     return L
 
 
@@ -2215,11 +2360,14 @@ def gen_catalogue_spec(variables, packets):
         "   --  record on the stack, and drop it: OK when it decodes (see the",
         "   --  Decode of its package), Valid when it decodes and every",
         "   --  variable holds a value of 7.5, not a spare one (the Valid of",
-        "   --  its package, SUBSET-026 3.16.1.1.1)",
-        "   procedure Check (Kind  : Known_Kind_T;",
-        "                    R     : in out Reader;",
-        "                    OK    : out Boolean;",
-        "                    Valid : out Boolean)",
+        "   --  its package, SUBSET-026 3.16.1.1.1), in the version of the",
+        "   --  M_VERSION code Version (7.5.1.79): of the table chapter 6",
+        "   --  gives a variable in that version where it replaces 7.5",
+        "   procedure Check (Kind    : Known_Kind_T;",
+        "                    Version : Natural;",
+        "                    R       : in out Reader;",
+        "                    OK      : out Boolean;",
+        "                    Valid   : out Boolean)",
         "     with Post => (if OK then not Failed (R))",
         "                  and then (if Valid then OK);",
         "",
@@ -2454,30 +2602,44 @@ def gen_catalogue_body(variables, packets):
         L += ["      end case;", "   end %s;" % fn, ""]
     # Check
     for p in packets:
+        if p.versioned:
+            L += [
+                "   procedure Check_%s" % p.kind,
+                "     (Version : Natural;",
+                "      R       : in out Reader;",
+                "      OK      : out Boolean;",
+                "      Valid   : out Boolean)",
+            ]
+        else:
+            L += [
+                "   procedure Check_%s" % p.kind,
+                "     (R : in out Reader; OK : out Boolean;"
+                " Valid : out Boolean)",
+            ]
         L += [
-            "   procedure Check_%s" % p.kind,
-            "     (R : in out Reader; OK : out Boolean; Valid : out Boolean)",
             "     with Post => (if OK then not Failed (R))",
             "                  and then (if Valid then OK)",
             "   is",
             "      P : %s.Packet_T;" % p.package,
             "   begin",
             "      %s.Decode (R, P, OK);" % p.package,
-            "      Valid := OK and then %s.Valid (P);" % p.package,
+            "      Valid := OK and then %s.Valid (P%s);"
+            % (p.package, ", Version" if p.versioned else ""),
             "   end Check_%s;" % p.kind,
             "",
         ]
     L += ["   -----------", "   -- Check --", "   -----------", "",
-          "   procedure Check (Kind  : Known_Kind_T;",
-          "                    R     : in out Reader;",
-          "                    OK    : out Boolean;",
-          "                    Valid : out Boolean)",
+          "   procedure Check (Kind    : Known_Kind_T;",
+          "                    Version : Natural;",
+          "                    R       : in out Reader;",
+          "                    OK      : out Boolean;",
+          "                    Valid   : out Boolean)",
           "   is",
           "   begin",
           "      case Kind is"]
     for p in packets:
-        L.append("         when %s => Check_%s (R, OK, Valid);"
-                 % (p.kind, p.kind))
+        stmt(L, 9, "when %s => Check_%s (%sR, OK, Valid);"
+             % (p.kind, p.kind, "Version, " if p.versioned else ""))
     L += ["      end case;", "   end Check;", ""]
     lb = variables["L_PACKET"].bits
     qb = variables["Q_DIR"].bits
@@ -3228,6 +3390,40 @@ def gen_random_body(variables, packets, conds, loops, old=()):
         "   end Pick;",
         "",
     ]
+    # a valid code by the table of an older version, for the layouts
+    # whose versions it holds
+    picked = set(table_of(p, x).name for p in packets
+                 for x in read_variables(p.nodes)
+                 if table_of(p, x) is not None)
+    for n, v in variables.items():
+        for t in getattr(v, "tables", []):
+            if t.name not in picked:
+                continue
+            L.append("   --  A valid code of %s by the table of %s"
+                     % (n, t.clause))
+            L += ["   function Pick_%s return Unsigned_64 is" % t.name]
+            if t.bcd:
+                L += ["   begin"]
+                stmt(L, 6, "return Choose_BCD (%d, %d, %s);"
+                     % (t.digits, t.highest_valid(),
+                        "True" if t.is_valid((1 << t.bits) - 1)
+                        else "False"))
+            else:
+                specials = sorted(set(x for x, _ in t.special
+                                      if not t.min <= x <= t.max)
+                                  | t.interesting)
+                sp = ("(%s)" % ", ".join("%d => %d" % (i + 1, x)
+                                         for i, x in enumerate(specials))
+                      if specials else "(1 .. 0 => 0)")
+                L += ["      X : Unsigned_64;", "   begin",
+                      "      for Try in 1 .. 100 loop"]
+                stmt(L, 9, "X := Choose (%d, %d, %s);"
+                     % (t.lowest_valid(), t.highest_valid(), sp))
+                L += ["         if Is_Valid_%s (To_%s (X)) then" % (t.suffix, n),
+                      "            return X;", "         end if;",
+                      "      end loop;"]
+                stmt(L, 6, "return %d;" % t.lowest_valid())
+            L += ["   end Pick_%s;" % t.name, ""]
     # Fill procedures
     for p in packets:
         f = Emitter(p, "fill")

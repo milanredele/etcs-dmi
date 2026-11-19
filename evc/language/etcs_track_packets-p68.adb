@@ -45,6 +45,13 @@ is
       and then Is_Valid (E1.L_TRACKCOND)
       and then Is_Valid (E1.M_TRACKCOND));
 
+   --  Valid of one item of D_TRACKCOND_List in a version
+   function Valid_D_TRACKCOND_Item
+     (E1 : D_TRACKCOND_Item; Version : Natural) return Boolean
+   is (Is_Valid (E1.D_TRACKCOND)
+       and then Is_Valid (E1.L_TRACKCOND)
+       and then Is_Valid (E1.M_TRACKCOND, Version));
+
    -----------
    -- Valid --
    -----------
@@ -64,6 +71,22 @@ is
                      and then (for all I1 in 1 .. Natural (P.N_ITER) =>
                                  Valid_D_TRACKCOND_Item
                                    (P.D_TRACKCOND_List (I1)))));
+
+   function Valid (P : Packet_T; Version : Natural) return Boolean is
+     (Is_Valid (P.NID_PACKET)
+      and then Is_Valid (P.Q_DIR)
+      and then Is_Valid (P.L_PACKET)
+      and then Is_Valid (P.Q_SCALE)
+      and then Is_Valid (P.Q_TRACKINIT)
+      and then (if P.Has_D_TRACKINIT then Is_Valid (P.D_TRACKINIT))
+      and then (if P.Has_D_TRACKCOND
+                then Is_Valid (P.D_TRACKCOND)
+                     and then Is_Valid (P.L_TRACKCOND)
+                     and then Is_Valid (P.M_TRACKCOND, Version)
+                     and then Is_Valid (P.N_ITER)
+                     and then (for all I1 in 1 .. Natural (P.N_ITER) =>
+                                 Valid_D_TRACKCOND_Item
+                                   (P.D_TRACKCOND_List (I1), Version))));
 
    ------------
    -- Decode --

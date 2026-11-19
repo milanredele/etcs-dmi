@@ -1457,7 +1457,7 @@ package body EVC_Test_Version is
    --  telegram of X = 2: ETCS_Packet_Index.Scan judges the current
    --  layout by 7.5.1.66, which refuses it, until it judges that value
    --  by the sender's version (the tables of an older version, B5023)
-   Scan_Takes_Old_Level_Text : constant Boolean := False;
+   Scan_Takes_Old_Level_Text : constant Boolean := True;
 
    procedure Scenario_Version_Level_Text is
       S3, E3, S2, E2 : Boolean;

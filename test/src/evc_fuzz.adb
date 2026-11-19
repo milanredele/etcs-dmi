@@ -675,7 +675,9 @@ procedure EVC_Fuzz is
             for I in 1 .. T.Count loop
                if T.Index (I).Kind /= Cat.Unknown then
                   EVC_Received.Open_Telegram_Packet (I, R);
-                  Cat.Check (T.Index (I).Kind, R, OK, Valid);
+                  Cat.Check (T.Index (I).Kind,
+                             Natural (ETCS_Variables.Code (T.Header.M_VERSION)),
+                             R, OK, Valid);
                   Checked := Checked + 1;
                   if not (OK and then Valid) then
                      return False;
@@ -694,7 +696,8 @@ procedure EVC_Fuzz is
             for I in 1 .. M.Count loop
                if M.Index (I).Kind /= Cat.Unknown then
                   EVC_Received.Open_Message_Packet (I, R);
-                  Cat.Check (M.Index (I).Kind, R, OK, Valid);
+                  --  the fuzzer's session is of 3.0 (M_VERSION 48)
+                  Cat.Check (M.Index (I).Kind, 48, R, OK, Valid);
                   Checked := Checked + 1;
                   if not (OK and then Valid) then
                      return False;

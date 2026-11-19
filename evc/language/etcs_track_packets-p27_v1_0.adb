@@ -109,12 +109,12 @@ is
 
    --  Valid of one item of NC_DIFF_List
    function Valid_NC_DIFF_Item_2 (E2 : NC_DIFF_Item_2) return Boolean is
-     (Is_Valid (E2.NC_DIFF)
+     (Is_Valid_V1_0 (E2.NC_DIFF)
       and then Is_Valid (E2.V_DIFF));
 
    --  Valid of one item of NC_DIFF_List
    function Valid_NC_DIFF_Item (E1 : NC_DIFF_Item) return Boolean is
-     (Is_Valid (E1.NC_DIFF)
+     (Is_Valid_V1_0 (E1.NC_DIFF)
       and then Is_Valid (E1.V_DIFF));
 
    --  Valid of one item of D_STATIC_List

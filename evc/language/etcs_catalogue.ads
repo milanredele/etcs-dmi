@@ -325,11 +325,14 @@ is
    --  record on the stack, and drop it: OK when it decodes (see the
    --  Decode of its package), Valid when it decodes and every
    --  variable holds a value of 7.5, not a spare one (the Valid of
-   --  its package, SUBSET-026 3.16.1.1.1)
-   procedure Check (Kind  : Known_Kind_T;
-                    R     : in out Reader;
-                    OK    : out Boolean;
-                    Valid : out Boolean)
+   --  its package, SUBSET-026 3.16.1.1.1), in the version of the
+   --  M_VERSION code Version (7.5.1.79): of the table chapter 6
+   --  gives a variable in that version where it replaces 7.5
+   procedure Check (Kind    : Known_Kind_T;
+                    Version : Natural;
+                    R       : in out Reader;
+                    OK      : out Boolean;
+                    Valid   : out Boolean)
      with Post => (if OK then not Failed (R))
                   and then (if Valid then OK);
 

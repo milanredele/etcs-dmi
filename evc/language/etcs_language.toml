@@ -4232,6 +4232,135 @@ resolution = "1 m"
 [variables.M_POSITION.layouts.special]
 1048575 = "No more geographical position calculation after this reference location"
 
+# The tables of older versions: a variable of the width of 4.0.0 whose
+# values chapter 6 replaces in those versions, for every packet read in
+# them (a layout of older versions or that of 4.0.0)
+
+# X = 1 (6.5.1.5.27.4), for RBCs of X = 2 by 6.5.2.3.9.2 and the
+# telegrams of X = 2 by 6.5.2.3.10.1; an RIU of X = 2 keeps 7.5.1.66
+# (6.5.2.3.11.1 does not name 27.4): the sender's kind is not in the
+# version, an RIU of X = 2 is judged by this table too
+[[variables.M_LEVELTEXTDISPLAY.tables]] # p. 25
+versions = ["1.0", "1.1", "2.0", "2.1", "2.2", "2.3"]
+clause = "6.5.1.5.27.4"
+max = 5
+[variables.M_LEVELTEXTDISPLAY.tables.special]
+0 = "Level 0"
+1 = "Level NTC specified by NID_NTC"
+2 = "Level 1"
+3 = "Level 2 (formerly level 2 trackside)"
+4 = "Level 2, train position and integrity used for occupation (formerly level 3)"
+5 = "The display of the text shall not be limited by the level"
+
+# X = 1 (6.5.1.5.27.5), X = 2 by 6.5.2.3.9.2, 6.5.2.3.10.1, 6.5.2.3.11.1
+[[variables.M_LEVELTR.tables]]          # p. 26
+versions = ["1.0", "1.1", "2.0", "2.1", "2.2", "2.3"]
+clause = "6.5.1.5.27.5"
+max = 4
+[variables.M_LEVELTR.tables.special]
+0 = "Level 0"
+1 = "Level NTC specified by NID_NTC"
+2 = "Level 1"
+3 = "Level 2 (formerly level 2 trackside)"
+4 = "Level 2, train position and integrity used for occupation (formerly level 3)"
+
+[[variables.M_MAMODE.tables]]           # p. 26
+versions = ["1.0", "1.1"]
+clause = "6.5.1.5.28"
+max = 1
+[variables.M_MAMODE.tables.special]
+0 = "On Sight"
+1 = "Shunting"
+
+[[variables.M_MODETEXTDISPLAY.tables]]  # p. 27
+versions = ["1.0", "1.1"]
+clause = "6.5.1.5.29"
+max = 15
+spare = [3, 5, "9..13"]
+[variables.M_MODETEXTDISPLAY.tables.special]
+0 = "Full Supervision"
+1 = "On Sight"
+2 = "Staff Responsible"
+4 = "Unfitted"
+6 = "Stand By"
+7 = "Trip"
+8 = "Post Trip"
+14 = "Reversing"
+15 = "No mode sub-condition specified for the start/end condition of the display of the text"
+
+# telegrams and RBCs of 2.0, 2.1 (6.5.2.3.1.1); the table of an RBC of
+# 2.2 (6.5.2.3.6.2, Automatic Driving 3, 5 spare) is not by version alone:
+# a telegram of 2.2 keeps 7.5.1.73
+[[variables.M_MODETEXTDISPLAY.tables]]  # p. 40
+versions = ["2.0", "2.1"]
+clause = "6.5.2.3.1.1.4"
+max = 15
+spare = [3, 5, "9..11", 13]
+[variables.M_MODETEXTDISPLAY.tables.special]
+0 = "Full Supervision"
+1 = "On Sight"
+2 = "Staff Responsible"
+4 = "Unfitted"
+6 = "Stand By"
+7 = "Trip"
+8 = "Post Trip"
+12 = "Limited Supervision"
+14 = "Reversing"
+15 = "No mode sub-condition specified for the start/end condition of the display of the text"
+
+[[variables.M_TRACKCOND.tables]]        # p. 28
+versions = ["1.0", "1.1"]
+clause = "6.5.1.5.31"
+max = 9
+[variables.M_TRACKCOND.tables.special]
+0 = "Non stopping area, tunnel"
+1 = "Non stopping area, bridge"
+2 = "Non stopping area, other reasons"
+3 = "Powerless section, lower pantograph"
+4 = "Radio hole"
+5 = "Air tightness"
+6 = "Switch off regenerative brake"
+7 = "Switch off eddy current brake for service brake"
+8 = "Switch off magnetic shoe brake"
+9 = "Powerless section, switch off the main power switch"
+
+[[variables.NC_DIFF.tables]]            # p. 30
+versions = ["1.0", "1.1"]
+clause = "6.5.1.5.34"
+max = 13
+[variables.NC_DIFF.tables.special]
+0 = "Cant Deficiency 275 mm"
+1 = "Cant Deficiency 80 mm"
+2 = "Cant Deficiency 100 mm"
+3 = "Cant Deficiency 130 mm"
+4 = "Cant Deficiency 150 mm"
+5 = "Cant Deficiency 165 mm"
+6 = "Cant Deficiency 180 mm"
+7 = "Cant Deficiency 225 mm"
+8 = "Cant Deficiency 300 mm"
+9 = "Freight train braked in P position"
+10 = "Freight train braked in G position"
+11 = "Passenger train"
+12 = "Cant Deficiency 245 mm"
+13 = "Cant Deficiency 210 mm"
+
+# FFFF FFFF "Unknown" in X = 1, spare in 4.0.0
+[[variables.NID_OPERATIONAL.tables]]    # p. 31
+versions = ["1.0", "1.1"]
+clause = "6.5.1.5.34.3"
+bcd = true
+[variables.NID_OPERATIONAL.tables.special]
+4294967295 = "Unknown"
+
+[[variables.Q_TEXTCONFIRM.tables]]      # p. 32
+versions = ["1.0", "1.1"]
+clause = "6.5.1.5.35"
+max = 2
+[variables.Q_TEXTCONFIRM.tables.special]
+0 = "No confirmation required"
+1 = "Continue display until confirmed"
+2 = "Apply service brake if not confirmed when end conditions reached"
+
 # The variables of X = 1 that 4.0.0 does not have
 [variables.M_AXLELOAD]                  # p. 24
 versions = ["1.0", "1.1"]

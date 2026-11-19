@@ -16,7 +16,7 @@ is
    function Valid (P : Packet_T) return Boolean is
      (Is_Valid (P.NID_PACKET)
       and then Is_Valid (P.L_PACKET)
-      and then Is_Valid (P.NID_OPERATIONAL)
+      and then Is_Valid_V1_0 (P.NID_OPERATIONAL)
       and then Is_Valid (P.NC_TRAIN)
       and then Is_Valid (P.L_TRAIN)
       and then Is_Valid (P.V_MAXTRAIN)

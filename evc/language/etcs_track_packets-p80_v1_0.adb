@@ -48,7 +48,7 @@ is
    --  Valid of one item of D_MAMODE_List
    function Valid_D_MAMODE_Item (E1 : D_MAMODE_Item) return Boolean is
      (Is_Valid (E1.D_MAMODE)
-      and then Is_Valid (E1.M_MAMODE)
+      and then Is_Valid_V1_0 (E1.M_MAMODE)
       and then Is_Valid (E1.V_MAMODE)
       and then Is_Valid (E1.L_MAMODE)
       and then Is_Valid (E1.L_ACKMAMODE));
@@ -63,7 +63,7 @@ is
       and then Is_Valid (P.L_PACKET)
       and then Is_Valid (P.Q_SCALE)
       and then Is_Valid (P.D_MAMODE)
-      and then Is_Valid (P.M_MAMODE)
+      and then Is_Valid_V1_0 (P.M_MAMODE)
       and then Is_Valid (P.V_MAMODE)
       and then Is_Valid (P.L_MAMODE)
       and then Is_Valid (P.L_ACKMAMODE)

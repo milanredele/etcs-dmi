@@ -787,14 +787,17 @@ is
    end Check_Track_P40;
 
    procedure Check_Track_P41
-     (R : in out Reader; OK : out Boolean; Valid : out Boolean)
+     (Version : Natural;
+      R       : in out Reader;
+      OK      : out Boolean;
+      Valid   : out Boolean)
      with Post => (if OK then not Failed (R))
                   and then (if Valid then OK)
    is
       P : ETCS_Track_Packets.P41.Packet_T;
    begin
       ETCS_Track_Packets.P41.Decode (R, P, OK);
-      Valid := OK and then ETCS_Track_Packets.P41.Valid (P);
+      Valid := OK and then ETCS_Track_Packets.P41.Valid (P, Version);
    end Check_Track_P41;
 
    procedure Check_Track_P42
@@ -831,14 +834,17 @@ is
    end Check_Track_P45;
 
    procedure Check_Track_P46
-     (R : in out Reader; OK : out Boolean; Valid : out Boolean)
+     (Version : Natural;
+      R       : in out Reader;
+      OK      : out Boolean;
+      Valid   : out Boolean)
      with Post => (if OK then not Failed (R))
                   and then (if Valid then OK)
    is
       P : ETCS_Track_Packets.P46.Packet_T;
    begin
       ETCS_Track_Packets.P46.Decode (R, P, OK);
-      Valid := OK and then ETCS_Track_Packets.P46.Valid (P);
+      Valid := OK and then ETCS_Track_Packets.P46.Valid (P, Version);
    end Check_Track_P46;
 
    procedure Check_Track_P49
@@ -952,14 +958,17 @@ is
    end Check_Track_P67;
 
    procedure Check_Track_P68
-     (R : in out Reader; OK : out Boolean; Valid : out Boolean)
+     (Version : Natural;
+      R       : in out Reader;
+      OK      : out Boolean;
+      Valid   : out Boolean)
      with Post => (if OK then not Failed (R))
                   and then (if Valid then OK)
    is
       P : ETCS_Track_Packets.P68.Packet_T;
    begin
       ETCS_Track_Packets.P68.Decode (R, P, OK);
-      Valid := OK and then ETCS_Track_Packets.P68.Valid (P);
+      Valid := OK and then ETCS_Track_Packets.P68.Valid (P, Version);
    end Check_Track_P68;
 
    procedure Check_Track_P69
@@ -996,25 +1005,31 @@ is
    end Check_Track_P71;
 
    procedure Check_Track_P73
-     (R : in out Reader; OK : out Boolean; Valid : out Boolean)
+     (Version : Natural;
+      R       : in out Reader;
+      OK      : out Boolean;
+      Valid   : out Boolean)
      with Post => (if OK then not Failed (R))
                   and then (if Valid then OK)
    is
       P : ETCS_Track_Packets.P73.Packet_T;
    begin
       ETCS_Track_Packets.P73.Decode (R, P, OK);
-      Valid := OK and then ETCS_Track_Packets.P73.Valid (P);
+      Valid := OK and then ETCS_Track_Packets.P73.Valid (P, Version);
    end Check_Track_P73;
 
    procedure Check_Track_P74
-     (R : in out Reader; OK : out Boolean; Valid : out Boolean)
+     (Version : Natural;
+      R       : in out Reader;
+      OK      : out Boolean;
+      Valid   : out Boolean)
      with Post => (if OK then not Failed (R))
                   and then (if Valid then OK)
    is
       P : ETCS_Track_Packets.P74.Packet_T;
    begin
       ETCS_Track_Packets.P74.Decode (R, P, OK);
-      Valid := OK and then ETCS_Track_Packets.P74.Valid (P);
+      Valid := OK and then ETCS_Track_Packets.P74.Valid (P, Version);
    end Check_Track_P74;
 
    procedure Check_Track_P79
@@ -1161,14 +1176,17 @@ is
    end Check_Track_P139;
 
    procedure Check_Track_P140
-     (R : in out Reader; OK : out Boolean; Valid : out Boolean)
+     (Version : Natural;
+      R       : in out Reader;
+      OK      : out Boolean;
+      Valid   : out Boolean)
      with Post => (if OK then not Failed (R))
                   and then (if Valid then OK)
    is
       P : ETCS_Track_Packets.P140.Packet_T;
    begin
       ETCS_Track_Packets.P140.Decode (R, P, OK);
-      Valid := OK and then ETCS_Track_Packets.P140.Valid (P);
+      Valid := OK and then ETCS_Track_Packets.P140.Valid (P, Version);
    end Check_Track_P140;
 
    procedure Check_Track_P141
@@ -1362,10 +1380,11 @@ is
    -- Check --
    -----------
 
-   procedure Check (Kind  : Known_Kind_T;
-                    R     : in out Reader;
-                    OK    : out Boolean;
-                    Valid : out Boolean)
+   procedure Check (Kind    : Known_Kind_T;
+                    Version : Natural;
+                    R       : in out Reader;
+                    OK      : out Boolean;
+                    Valid   : out Boolean)
    is
    begin
       case Kind is
@@ -1384,11 +1403,11 @@ is
          when Track_P32 => Check_Track_P32 (R, OK, Valid);
          when Track_P39 => Check_Track_P39 (R, OK, Valid);
          when Track_P40 => Check_Track_P40 (R, OK, Valid);
-         when Track_P41 => Check_Track_P41 (R, OK, Valid);
+         when Track_P41 => Check_Track_P41 (Version, R, OK, Valid);
          when Track_P42 => Check_Track_P42 (R, OK, Valid);
          when Track_P44 => Check_Track_P44 (R, OK, Valid);
          when Track_P45 => Check_Track_P45 (R, OK, Valid);
-         when Track_P46 => Check_Track_P46 (R, OK, Valid);
+         when Track_P46 => Check_Track_P46 (Version, R, OK, Valid);
          when Track_P49 => Check_Track_P49 (R, OK, Valid);
          when Track_P51 => Check_Track_P51 (R, OK, Valid);
          when Track_P52 => Check_Track_P52 (R, OK, Valid);
@@ -1399,12 +1418,12 @@ is
          when Track_P65 => Check_Track_P65 (R, OK, Valid);
          when Track_P66 => Check_Track_P66 (R, OK, Valid);
          when Track_P67 => Check_Track_P67 (R, OK, Valid);
-         when Track_P68 => Check_Track_P68 (R, OK, Valid);
+         when Track_P68 => Check_Track_P68 (Version, R, OK, Valid);
          when Track_P69 => Check_Track_P69 (R, OK, Valid);
          when Track_P70 => Check_Track_P70 (R, OK, Valid);
          when Track_P71 => Check_Track_P71 (R, OK, Valid);
-         when Track_P73 => Check_Track_P73 (R, OK, Valid);
-         when Track_P74 => Check_Track_P74 (R, OK, Valid);
+         when Track_P73 => Check_Track_P73 (Version, R, OK, Valid);
+         when Track_P74 => Check_Track_P74 (Version, R, OK, Valid);
          when Track_P79 => Check_Track_P79 (R, OK, Valid);
          when Track_P80 => Check_Track_P80 (R, OK, Valid);
          when Track_P88 => Check_Track_P88 (R, OK, Valid);
@@ -1418,7 +1437,7 @@ is
          when Track_P137 => Check_Track_P137 (R, OK, Valid);
          when Track_P138 => Check_Track_P138 (R, OK, Valid);
          when Track_P139 => Check_Track_P139 (R, OK, Valid);
-         when Track_P140 => Check_Track_P140 (R, OK, Valid);
+         when Track_P140 => Check_Track_P140 (Version, R, OK, Valid);
          when Track_P141 => Check_Track_P141 (R, OK, Valid);
          when Track_P143 => Check_Track_P143 (R, OK, Valid);
          when Track_P145 => Check_Track_P145 (R, OK, Valid);

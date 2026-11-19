@@ -145,6 +145,7 @@ begin
    Scenario_Spare_Values;
    Scenario_Senders;
    Scenario_Received;
+   Scenario_Version_Tables;
    Scenario_Position_First_Group;
    Scenario_Linking;
    Scenario_Linking_Errors;

@@ -9,8 +9,10 @@
 --
 --  Scan reads the header of the next packet (7.3.3.2), checks that the
 --  packet is complete, that a known packet decodes in exactly its
---  L_PACKET bits and that its variables hold values of 7.5, not spare
---  ones (3.16.1.1.1: the use of a spare value is not compliant), and
+--  L_PACKET bits and that its variables hold values of 7.5, or of the
+--  table chapter 6 gives the variable in the sender's version (by
+--  ETCS_Catalogue.Check with the version), not spare ones (3.16.1.1.1:
+--  the use of a spare value is not compliant), and
 --  passes over it; an unknown packet is passed over by its L_PACKET
 --  (7.3.3.4 leaves the reaction to the caller). Packet 0
 --  of the track to train direction has no L_PACKET (7.3.3.5): its length
@@ -82,13 +84,43 @@ is
       Undecodable,   -- a known packet that does not decode in L_PACKET
       Invalid_Value);  -- a known packet with a spare value (3.16.1.1.1)
 
+   --  A packet in the layout of 4.0.0 from a sender of the M_VERSION
+   --  code Version whose values the on-board translates from the tables
+   --  chapter 6 gives in that version (EVC_Air_Gap): Scan judges it by
+   --  those tables (ETCS_Catalogue.Check with the version), any other by
+   --  the tables of 7.5, so that a value of an older version reaches no
+   --  reader untranslated (as an untranslated layout, 3.17.3.5 b)). A
+   --  line is added with each translation. Waiting: packets 41 and 46
+   --  (M_LEVELTR 4, 6.6.5.2.1), 68 (M_TRACKCOND, X = 1), 140
+   --  (NID_OPERATIONAL, X = 1). Radio: the packet is of a radio message:
+   --  the level coding of the packets 73 and 74 is translated for a
+   --  balise telegram of X = 2 (6.5.2.3.10.1); for a message of an RBC of
+   --  X = 2 the same table applies (6.5.2.3.9.2) and its translation is
+   --  not built, for one of an RIU the table of 7.5 (6.5.2.3.11.1)
+   function Values_Translated (Kind    : Packet_Kind_T;
+                               Version : Natural;
+                               Radio   : Boolean) return Boolean is
+     (case Kind is
+         when Track_P73 | Track_P74 => Version in 32 .. 35 and then not Radio,
+         when others                => False);
+
+   --  The version by whose tables Scan judges a packet of 4.0.0's layout:
+   --  that of the sender where its values are translated, else 3.0 (48)
+   function Judged_Version (Kind    : Packet_Kind_T;
+                            Version : Natural;
+                            Radio   : Boolean) return Natural is
+     (if Values_Translated (Kind, Version, Radio) then Version else 48);
+
    --  The packet at the reader in this direction, of a sender of the
-   --  M_VERSION code Version (7.5.1.79)
+   --  M_VERSION code Version (7.5.1.79); Radio: of a radio message, not
+   --  of a balise telegram
+   --  @req 3.16.1.1.1
    procedure Scan (Direction : Direction_T;
                    Version   : Natural;
                    R         : in out Reader;
                    E         : out Entry_T;
-                   Result    : out Scan_Result_T)
+                   Result    : out Scan_Result_T;
+                   Radio     : Boolean := False)
      with Post => E.Offset = Position (R)'Old
                   and then Limit (R) = Limit (R)'Old
                   and then

@@ -435,9 +435,8 @@ procedure EVC_S076_Check is
    --  telegram read by its own M_VERSION, ETCS_Catalogue.Layout) read
    --  again by that layout's checker from its first bit: it must read
    --  to the packet's length as the index has it; one that does not is
-   --  a failure. Its values are not judged: the layout's Valid takes the
-   --  value tables of 4.0.0 (NC_DIFF 7 to 10 of 1.0, 6.5.1.5.34, are
-   --  defined there), the tables of the versions are not generated
+   --  a failure. One whose layout's Valid (the value tables of its
+   --  versions, chapter 6) refuses a value is shown under VERBOSE
    procedure Check_Old_Layouts (T : ETCS_Telegram.Telegram_T) is
    begin
       for I in 1 .. T.Count loop
@@ -461,7 +460,7 @@ procedure EVC_S076_Check is
                if Verbose and then not Valid then
                   Put_Line ("  packet" & Natural (T.Index (I).NID)'Image
                             & " at line" & Block_Line'Image
-                            & ": a value outside the tables of 4.0.0");
+                            & ": a value outside the tables of its version");
                end if;
             end;
          end if;
