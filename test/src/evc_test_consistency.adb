@@ -206,6 +206,103 @@ package body EVC_Test_Consistency is
              & " applies");
    end Scenario_Message_Consistency;
 
+   --  T with one more packet, of NID_PACKET N for the direction Q_DIR
+   --  (0 reverse, 1 nominal, 2 both), of 16 bits: the byte Content, then
+   --  a zero byte
+   function Plus (T : ETCS_Telegram.Telegram_T; N : Natural;
+                  Q_DIR : Natural := 1; Content : Natural := 0)
+     return ETCS_Telegram.Telegram_T
+   is
+      R : ETCS_Telegram.Telegram_T := T;
+      K : constant Positive := T.Count + 1;
+   begin
+      R.Count := K;
+      R.Index (K) := (NID    => NID_PACKET_T (N),
+                      Q_DIR  => Q_DIR_T (Q_DIR),
+                      Offset => 48 + 16 * K,
+                      Length => 16,
+                      others => <>);
+      R.Data (7 + 2 * K) := Unsigned_8 (Content);
+      return R;
+   end Plus;
+
+   --  The bytes of a string of hexadecimal digits, the last one padded
+   --  with a zero digit
+   function From_Hex (S : String) return EVC_Bytes.Byte_Array is
+      R : EVC_Bytes.Byte_Array (1 .. (S'Length + 1) / 2) := (others => 0);
+      function Digit (C : Character) return Unsigned_8 is
+        (if C in '0' .. '9' then Character'Pos (C) - Character'Pos ('0')
+         else Character'Pos (C) - Character'Pos ('A') + 10);
+   begin
+      for I in S'Range loop
+         R ((I - S'First) / 2 + 1) := R ((I - S'First) / 2 + 1)
+           or Shift_Left (Digit (S (I)), (if (I - S'First) mod 2 = 0
+                                            then 4 else 0));
+      end loop;
+      return R;
+   end From_Hex;
+
+   --  8.4.1.4 (one instance of a packet type for one direction in a
+   --  track to train message) is a trackside rule (9.4.8); the on-board
+   --  judges it within one telegram (ETCS_Telegram.Parse refuses a second
+   --  instance, Duplicate_Packet, which makes the group's message
+   --  inconsistent by 3.16.1.1) and not across the telegrams of a group:
+   --  a packet of one type for the same direction in two telegrams, of
+   --  the same or another content, leaves the message consistent and the
+   --  packets are taken in balise order (EVC_Position.Take_Packets, the
+   --  later one replacing the earlier where the reader keeps one)
+   procedure Scenario_Message_Duplicates is
+      use type ETCS_Telegram.Status_T;
+      P : Passage_T;
+
+      procedure Two (A, B : ETCS_Telegram.Telegram_T) is
+      begin
+         P := (others => <>);
+         Read (P, A);
+         Read (P, B);
+      end Two;
+
+      procedure Used (What : String) is
+      begin
+         Check (Consistent (P, True),
+                "duplicates across telegrams: " & What & ": used");
+      end Used;
+
+      T      : ETCS_Telegram.Telegram_T;
+      Status : ETCS_Telegram.Status_T;
+   begin
+      Two (Plus (Tel (0, 1), 5, 1, 1), Plus (Tel (1, 1), 5, 1, 2));
+      Used ("a packet 5 nominal in each telegram, their contents differing");
+      Two (Plus (Tel (0, 1), 5, 1, 1), Plus (Tel (1, 1), 5, 1, 1));
+      Used ("a packet 5 nominal in each telegram, bit for bit the same");
+      Two (Plus (Tel (0, 1), 5, 1, 1), Plus (Tel (1, 1), 5, 0, 2));
+      Used ("a packet 5 nominal and one reverse");
+      Two (Plus (Tel (0, 1), 5, 2, 1), Plus (Tel (1, 1), 5, 1, 2));
+      Used ("a packet 5 for both directions and one nominal");
+      Two (Plus (Tel (0, 1), 65, 1, 1), Plus (Tel (1, 1), 65, 1, 2));
+      Used ("a packet 65 in each telegram (8.4.1.4.2)");
+      Two (Plus (Tel (0, 1), 136, 1, 3), Plus (Tel (1, 1), 136, 1, 4));
+      Used ("a packet 136 in each telegram, their contents differing");
+      Two (Plus (Tel (0, 1), 5, 1, 1),
+           Plus (Plus (Tel (1, 1), 136, 1, 3), 5, 1, 1));
+      Used ("the group's packet 5 and a packet 5 after a packet 136");
+      --  within one telegram: a short telegram (M_VERSION 3.0) with the
+      --  same packet 5 nominal twice
+      ETCS_Telegram.Parse
+        (From_Hex ("B012002C0001415022A0190001E2800A811500C8000F140FFFFFF"),
+         ETCS_Telegram.Short_Bits, T, Status);
+      Check (Status = ETCS_Telegram.Duplicate_Packet,
+             "duplicates 8.4.1.4: a packet 5 nominal twice in one telegram "
+             & "refused, " & Status'Image);
+      ETCS_Telegram.Parse
+        (From_Hex ("B012002C0001415022A0190001E281FE00000000000000000000"
+                   & "00"),
+         ETCS_Telegram.Short_Bits, T, Status);
+      Check (Status = ETCS_Telegram.Accepted and then T.Count = 1,
+             "duplicates 8.4.1.4: the packet 5 once in the telegram "
+             & "accepted, " & Status'Image);
+   end Scenario_Message_Duplicates;
+
    --  SUBSET-027 4.2.4.12, SUBSET-026 7.5.1.64: record 12 with M_ERROR 1
    --  for a linked group's message (3.16.2.4) and 2 for an unlinked
    --  one's (3.16.2.5), the events of EVC_Position.Event_Code

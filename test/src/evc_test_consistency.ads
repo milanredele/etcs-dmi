@@ -6,6 +6,7 @@
 package EVC_Test_Consistency is
 
    procedure Scenario_Message_Consistency;
+   procedure Scenario_Message_Duplicates;
    procedure Scenario_Consistency_Record;
    procedure Scenario_Duplicated_Pair;
    --  Through EVC_Core: "Trackside malfunction" for default balise

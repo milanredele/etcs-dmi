@@ -1,6 +1,8 @@
 --  ETCS on-board (EVC)
 --  The Euroradio message, implementation.
 
+with ETCS_Telegram;
+
 package body ETCS_Message
   with SPARK_Mode => On
 is
@@ -225,7 +227,8 @@ is
                --  the rule allows several
                if not Repeat then
                   for I in 1 .. M.Count loop
-                     if M.Index (I).NID = E.NID
+                     --  6.5.2.4.5: a 245 of 2.3 of type 0 is a 45
+                     if ETCS_Telegram.Same_Type (Data, M.Index (I), E)
                        and then Same_Direction (M.Index (I).Q_DIR, E.Q_DIR)
                      then
                         Status := Duplicate_Packet;
