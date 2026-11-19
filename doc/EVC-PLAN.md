@@ -30234,3 +30234,149 @@ EVC_Core.Stored 2598 steps, 0 of 6 (9 VCs); EVC_Position 1434 steps, 1 of
 steps, 0 of 6. **Sequences moved**: none in the three items (the runner
 1288 / 954 / 948 before and after each). Backlog: B4644, B5046 done;
 B4744 rewritten to what is left; B5163 new.
+
+### Review of the eighty-first round: nine items re-derived blind (e7/review-81) (2026-11-19)
+
+I wrote each verdict below from the clause, the data and the trace
+before reading the authors' record. All nine items were taken, two
+traces run (6060302_05 SV30; 4080100_05 in SV21, SV22 and SV30). No
+code, no triage line and no line of the authors was changed.
+
+1. The plain text packets of a version 2 trackside. (a) A 72 of a 2.1
+   telegram becomes a 73 (6.6.5.2.3; 6.5.2.3.1.1.2 only renumbers it);
+   its levels are in the old coding (6.5.2.3.10.1 applies 6.5.1.5.27.4)
+   and translated by [22] by analogy: 2 stays 2 (level 1), 4 (level 2,
+   formerly level 3) becomes 3, 5 (not limited) becomes 4. (b) A 73 of
+   a 2.2 telegram: the old coding too (6.5.2.3.10.1), 4 is level 2 and
+   5 "not limited", both valid; no clause of 6.6.5.2 names it, the
+   translation follows from 6.6.5.1.2 by the analogy of 6.6.5.2.3. From
+   an RBC of 2.2 the same (6.5.2.3.9.2); from an RIU of 2.2 the table of
+   4.0.0 (6.5.2.3.11.1 names only 27.3 and 27.5): 4 is "no level", 5
+   spare; in a telegram of 3.0 the same. (c) M_MODETEXTDISPLAY 3 in a 72
+   of 2.1 is spare (6.5.2.3.1.1.4): not compliant (3.16.1.1.1), not
+   taken. Author (`EVC_Air_Gap.Decode_73`, `Old_Coding` by the
+   telegram's version, `ETCS_Packet_Index.Values_Translated`): the same,
+   the 73 of an RBC of 2.2 stated as not built in the heading. Agree.
+
+2. Six SV22 sequences after item 1. 4100103_16 SV22: BG2d marked 2.2
+   (010 0010), a packet 73 with both levels 100 (4), the train in level
+   1, step 78 expects the text shown; ERA's PDF has the same bits; the
+   SV30 form has 4 (no level in 4.0.0), the SV21 form a 72 with 101 (5,
+   not limited in the old coding). 3120300_03: the same bits, and the
+   case's own step text says M_LEVELTEXTDISPLAY=5 in all three forms,
+   with 101 in SV21 and 100 in SV22 and SV30. By item 1 (b) the 4 of a
+   2.2 telegram is level 2: not shown in level 1. The SV22 data carries
+   4.0.0's coding under M_VERSION 2.2, against its step text and its
+   SV21 sibling; no clause lets an on-board read it as the sequences
+   do (6.5.2.3.10.1 names 2.2). Author (e7/text-x2, triaged s076 by
+   name): the same. Agree.
+
+3. The SSP and mode profile of X = 1. (a) NC_DIFF 0, 5, 8, 12, 13: Q_DIFF
+   0 with NC_CDDIFF 9, 4, 10, 8, 6; 9 and 11: an "other specific" NC_DIFF
+   0 and 2 with Q_DIFF by {1}: 2 (does not replace, 7.5.1.102.1) when
+   the part also gives a cant deficiency SSP of a category at or below
+   the train's, else 1 (replaces); it needs the train's cant deficiency
+   category and the part's cant deficiency SSPs. (b) NC_DIFF 14 and
+   M_MAMODE 2 are spare in X = 1 (6.5.1.5.34, 6.5.1.5.28): the message
+   inconsistent (3.16.1.1.1), not the packet left out. (c) Both columns
+   of the rows 27 and 80 are equal: by the layout received. Author
+   (`Category_Of`, `To_Current` per part, the scan judging the layouts of
+   X = 1 by their tables, `Undefined_27` and `Undefined_80` behind it):
+   the same. Agree.
+
+4. The packet 203 of X = 1 and the countries kept. (a) X = 3 operated:
+   [1b], [2]; a 1.0 message holds no 203 (6.5.1.7.1). The new set for
+   10 and 11; Q_NVLOCACC, V_NVLIMSUPERV and M_NVEBCL kept for country 10
+   only; in 11 those three at their defaults (3.18.2.5, deleted by
+   3.18.2.10), the rest stays; in 12 all at defaults. (b) With a 203:
+   appended ([16]), the braking values for 10 and 11; the limits still
+   for 10 only. (c) A 203 read before the packet 3 of its group:
+   appended all the same (one message). A 203 without a packet 3:
+   6.5.1.7.5 forbids it, so the message is not compliant and is
+   inconsistent (3.16.1.1). Author (`Part_Countries_T`,
+   `Append_Braking`, `Check_Country`): (a), (b) and the order the same;
+   a 203 alone "not used" (decision in `Append_Braking`). Agree on (a),
+   (b), (c) order; disagree on the lone 203: B5183.
+
+5. The value tables of the older versions. M_LEVELTR: 0 .. 4 in X = 1
+   and X = 2 (all three senders, 6.5.2.3.9.2, .10.1, .11.1), 0 .. 3 in
+   4.0.0; M_TRACKCOND: X = 1 0 .. 9 with 0 to 2 three non-stopping
+   areas, X = 2 the table of 4.0.0 (0 .. 10); Q_TEXTCONFIRM: X = 1 0 .. 2
+   (1 "continue until confirmed"), 4.0.0 0 .. 3. The toml's tables say
+   the same. The rule: a scan that accepts M_LEVELTR 4 of 2.1 by its
+   table lets the raw 4 reach `EVC_Levels.Take_Order` through
+   `P41.Decode`, whose 4.0.0 table drops it there: a level transition
+   order lost without a reaction; refusing at the scan gives the
+   consistency reaction, the defined one: refuse until 6.6.5.2.1 is
+   built. Author (`Values_Translated` only for the 73 and 74 of a 2.x
+   telegram, the 41 and 46 waiting; `Scenario_Version_Tables`): the
+   same. Agree.
+
+6. A packet type twice for one direction. 8.4.1.4 is a trackside
+   requirement (9.4.8); the on-board judges by 3.16.1.1, and a group's
+   message is all its telegrams (8.4.1.4.4 writes "one packet 136 per
+   balise telegram" as an exception of the message rule). One rule fits
+   (a) and (b) by the clauses: inconsistent (the coordinator's reading
+   of round 80, B5043). The corpus: (a) 3131040_24 BG2d, a 5 in each
+   telegram (BG3 at 100 m and BG4 beyond, BG3 alone), the group expected
+   used; (b) 3130700_01 BG1d telegram 1, two different packets 5 (BG2 at
+   150 m and at 250 m), step 42 expects FS: used too (step 40's input
+   names no group: likely the extractor merging a case's group into
+   BG1d); 3130700_04 (two identical 27) and 4080414_01 (41 nominal and
+   41 both) stop before their duplicates. So the corpus expects use in
+   (a) and (b); no rule fits both the clauses and the corpus. Author
+   (the coordinator's decision of 2026-11-19 on the corpus): within one
+   telegram `Duplicate_Packet`, across telegrams in balise order, the
+   later replacing. That rule is the corpus' in (a) and not in (b). I
+   disagree with the split: B5184 (a decision).
+
+7. Infill information kept for a level transition. (a) Group 15's set:
+   its own 5 (referred to 15), the SSP and the 5 after the 136
+   (referred to 20, 8.4.1.3.1); the reference is the group identity,
+   resolved at the release (4.8.5.6 b)), when the stored linking may
+   differ from that of the reception. (b) The release in reception
+   order (4.8.5.5); within the set 15's own linking, then the infill
+   linking from 20 (3.7.3.1 n)). (c) 20 passed and its own set released:
+   20's own linking stands. (d) 3.12.4.3.1 a) to c). Author
+   (`Balise_Buffer.Named`, `Take_Released_Infill_Linking`,
+   `Profiles_At_Infill`): (a), (c), (d) and (b) for one set the same.
+   For several sets `EVC_Core.Stored.Release_Unit_Packets` takes every
+   set's own linking first, then every infill linking: a later set's own
+   linking through group 20 (a group 17 between 15 and 20) is
+   overwritten beyond 20 by 15's older infill, where the order received
+   gives 17 the last word. Disagree in part: B5185.
+
+8. Trace 6060302_05 SV30, step 138. The RBC of 1.0; Train Data validated
+   at step 130 (ours sends 129 with 0, 11 at 111.5 s), the train running
+   number entered at step 134 (ours sends 136 with 0, 5 at 112.8 s, by
+   3.18.4.5.4 of 4.0.0); step 138 expects a 129 with a packet 11.
+   6.6.3.4.2 replaces 3.18.4.5.4 for an RBC of X = 1: the Train Data
+   sent after the entry. Ours, 6.6.3.4.2 not built (the messages to an
+   older RBC), E7. Author (e7/ssp-x1, `S13f5df67@6060302_05`, E7): the
+   same. Agree.
+
+9. Trace 4080100_05, step 85. SV21 fails, SV22 and SV30 pass. The
+   message 24 of the RBC of 2.1 at 650 m in level 1 with the level 2
+   order at 700 m: a 5 and a 72 (start level 3, end level 5 of the old
+   coding). 4.8.3 "Plain Text Information" from the RBC in level 1:
+   R [2], stored and released at the level 2 entry; the SV30 form does
+   so (the text's record at the entry). In SV21 the DEBUG trace shows
+   at the reception (step 71) a radio error record with M_ERROR 3 (radio
+   message consistency), absent in SV22 and SV30: ours refuses the whole
+   message at its reading, so nothing is buffered or released. The
+   check that refuses it is not traced; the author's copy with the text
+   written as a 73 of end level 4 failing at the same step puts it
+   outside the 72. Author (B5063: the path of a released message of an
+   RBC of 2.1 to `EVC_Text_Messages`): ours too, but at the release.
+   Ours in both; the place differs, the two forms do not stop for the
+   same cause (SV30 passes): B5186.
+
+Counts: nine items, five agreed (1, 2, 3, 5, 8), four disagreed in part
+(4, 6, 7, 9; B5183 to B5186), none undecided. My calls: B5186 first (a
+finding that narrows the open trace B5063 to the message's reading:
+three SV21 sequences share it); B5185 next (an older infill overwriting
+newer linking, a rare case of two buffered sets); B5184 and B5183 are
+one question, whether a trackside rule broken in a message makes it
+inconsistent under 3.16.1.1, for the coordinator or the user, with the
+corpus' two sequences of (b) to be checked against ERA's PDF of
+3130700_01.
