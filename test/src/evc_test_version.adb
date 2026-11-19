@@ -8,6 +8,7 @@ with ETCS_Track_Packets.P2;
 with ETCS_Track_Packets.P3;
 with ETCS_Track_Packets.P3_V1_0;
 with ETCS_Track_Packets.P203_V1_0;
+with ETCS_Track_Packets.P206_V1_0;
 with ETCS_Telegram;
 with ETCS_Track_Packets.P41;
 with ETCS_Track_Packets.P45;
@@ -814,7 +815,7 @@ package body EVC_Test_Version is
 
       W      : Writer_T;
       V      : ETCS_Message.Value_Array := (others => 0);
-      P      : ETCS_Track_Packets.P203_V1_0.Packet_T;
+      P      : ETCS_Track_Packets.P206_V1_0.Packet_T;
       OK     : Boolean;
       From   : Natural;
       Count  : Natural;
@@ -834,7 +835,8 @@ package body EVC_Test_Version is
       V (3) := Now_T;
       Start_Message (W, MCat.Track_M24, V);
       P.Q_DIR := 2;
-      ETCS_Track_Packets.P203_V1_0.Encode (P, W, OK);
+      P.Has_D_TRACKCOND := True;
+      ETCS_Track_Packets.P206_V1_0.Encode (P, W, OK);
       Give_Radio_Message (1, Message_Bytes (W));
       Stand;
       Balise_Error_Reports (From, Count, Error);
@@ -846,7 +848,7 @@ package body EVC_Test_Version is
              and then MCat."=" (EVC_Received.Last_Kind, MCat.Track_M24)
              and then EVC_Received.Last_Message_Unusable (16),
              "version rejections: message 24 of an RBC of 1.0 with a packet "
-             & "203 of X = 1, its translation not built: unusable as a whole "
+             & "206 of X = 1, its translation not built: unusable as a whole "
              & "(3.17.3.5 b), 3.16.1.1), reports" & Natural'Image (Count)
              & Natural'Image (Error));
       EVC_Core.Initialise;
@@ -952,7 +954,9 @@ package body EVC_Test_Version is
    procedure NV_Run (Old, Order : Boolean;
                      S          : out EVC_National_Values.Set_T;
                      Linked     : out Boolean;
-                     Wide       : Boolean := False)
+                     Wide       : Boolean := False;
+                     Braking    : Boolean := False;
+                     Only_203   : Boolean := False)
    is
       Base : ETCS_Track_Packets.P3.Packet_T;
       W    : Writer_T;
@@ -987,6 +991,11 @@ package body EVC_Test_Version is
       Stand_X (100);
       Add_Version_Group (5, 30, 16#30#, Order, 16#11#);
       Carry (Track_N, 0, Base);
+      if Braking then
+         Base.M_NVEBCL := 5;
+         Base.M_NVKTINT := 10;
+         Base.A_NVMAXREDADH1 := 30;
+      end if;
       Add_Group (With_Links (Group (1, 50), Link_To ((1 => 100), (1 => 2))));
       Version (Track_N) := (if Old then 16#10# else 16#30#);
       if Old then
@@ -1017,7 +1026,27 @@ package body EVC_Test_Version is
             P.M_NVDERUN := Base.M_NVDERUN;
             P.D_NVSTFF := Base.D_NVSTFF;
             P.Q_NVDRIVER_ADHES := Base.Q_NVDRIVER_ADHES;
-            ETCS_Track_Packets.P3_V1_0.Encode (P, W, OK);
+            if not Only_203 then
+               ETCS_Track_Packets.P3_V1_0.Encode (P, W, OK);
+            end if;
+            if Braking then
+               declare
+                  B : ETCS_Track_Packets.P203_V1_0.Packet_T;
+               begin
+                  B.Q_DIR := Base.Q_DIR;
+                  B.Q_NVGUIPERM := Base.Q_NVGUIPERM;
+                  B.Q_NVSBFBPERM := Base.Q_NVSBFBPERM;
+                  B.Q_NVINHSMICPERM := Base.Q_NVINHSMICPERM;
+                  B.A_NVMAXREDADH1 := Base.A_NVMAXREDADH1;
+                  B.A_NVMAXREDADH2 := Base.A_NVMAXREDADH2;
+                  B.A_NVMAXREDADH3 := Base.A_NVMAXREDADH3;
+                  B.M_NVAVADH := Base.M_NVAVADH;
+                  B.M_NVEBCL := Base.M_NVEBCL;
+                  B.Q_NVKINT := Base.Q_NVKINT;
+                  B.M_NVKTINT := Base.M_NVKTINT;
+                  ETCS_Track_Packets.P203_V1_0.Encode (B, W, OK);
+               end;
+            end if;
          end;
       else
          Base.V_NVSTFF := 12;
@@ -1043,8 +1072,8 @@ package body EVC_Test_Version is
       use type EVC_Supervision_Input.National_Values_T;
       use type ETCS_Variables.NID_C_T;
       use type EVC_Distances.Cm_T;
-      S3, S1, SX, SW : EVC_National_Values.Set_T;
-      L3, L1, LX, LW : Boolean;
+      S3, S1, SX, SW, SB3, SB1, SA : EVC_National_Values.Set_T;
+      L3, L1, LX, LW, LB3, LB1, LA : Boolean;
    begin
       NV_Run (False, False, S3, L3);
       Check (L3 and then S3.From_Trackside
@@ -1100,6 +1129,21 @@ package body EVC_Test_Version is
              & "applicable there, V_NVLIMSUPERV, Q_NVLOCACC ([1b]) and the "
              & "braking values ([2]) kept for 123 alone, at their defaults "
              & "(3.18.2.5 second bullet)");
+      NV_Run (False, False, SB3, LB3, Braking => True);
+      NV_Run (True, False, SB1, LB1, Braking => True);
+      Check (LB1 and then SB1.Values = SB3.Values
+             and then SB1.Q_NVLOCACC = SB3.Q_NVLOCACC
+             and then SB1.Values.M_NVEBCL = 5
+             and then SB1.Braking_Of.Own and then not SB1.Limits_Of.Own,
+             "version national values: a packet 3 of X = 1 with a packet "
+             & "203 in its telegram: one set, as the packet 3 of 3.0 with "
+             & "the same braking values (6.6.3.2.3 [16]), its linking taken");
+      NV_Run (True, False, SA, LA, Braking => True, Only_203 => True);
+      Check (LA and then SA.Values.M_NVEBCL = 3
+             and then SA.Values.D_NVROLL = 200,
+             "version national values: a packet 203 of X = 1 without a "
+             & "packet 3 in its message: not used, the set in use kept, "
+             & "the linking of its group taken");
    end Scenario_Version_National_Values;
 
 end EVC_Test_Version;

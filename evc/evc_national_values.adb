@@ -4,7 +4,8 @@
 package body EVC_National_Values
   with SPARK_Mode => On,
        Refined_State => (State => (In_Use, Waiting, Has_Waiting, Waiting_At,
-                                   Waiting_Kept))
+                                   Waiting_Kept, Last_Msg, Early_Msg,
+                                   Early))
 is
 
    In_Use       : Set_T := Default_Set;
@@ -13,6 +14,11 @@ is
    Waiting_At   : Location_T;
    --  what the set waiting keeps of the set in use when it applies
    Waiting_Kept : Kept_T := (others => False);
+   --  6.6.3.2.3 [16]: the message of the set received last; a packet
+   --  203 read before the packet 3 of its message Early_Msg, as a set
+   Last_Msg : Natural := 0;
+   Early_Msg : Natural := 0;
+   Early : Set_T := Default_Set;
 
    function Current return Set_T is (In_Use)
      with Refined_Global => In_Use;
@@ -219,17 +225,24 @@ is
       Has_Waiting := False;
       Waiting_At := (others => <>);
       Waiting_Kept := (others => False);
+      Last_Msg := 0;
+      Early_Msg := 0;
+      Early := Default_Set;
    end Clear;
 
    --  Q_NVLOCACC and V_NVLIMSUPERV of From in To
-   procedure Copy_Limits (From : Set_T; To : in out Set_T) is
+   procedure Copy_Limits (From : Set_T; To : in out Set_T)
+     with Post => To.From_Trackside = To.From_Trackside'Old
+   is
    begin
       To.Q_NVLOCACC := From.Q_NVLOCACC;
       To.Values.V_NVLIMSUPERV := From.Values.V_NVLIMSUPERV;
    end Copy_Limits;
 
    --  The national values for braking curves of From in To
-   procedure Copy_Braking (From : Set_T; To : in out Set_T) is
+   procedure Copy_Braking (From : Set_T; To : in out Set_T)
+     with Post => To.From_Trackside = To.From_Trackside'Old
+   is
       V : National_Values_T renames From.Values;
    begin
       To.Values.Q_NVGUIPERM := V.Q_NVGUIPERM;
@@ -278,21 +291,48 @@ is
    procedure Receive (P           : ETCS_Track_Packets.P3.Packet_T;
                       Immediate   : Boolean;
                       At_Location : Location_T;
-                      Kept        : Kept_T := (others => False))
+                      Kept        : Kept_T := (others => False);
+                      Msg         : Natural := 0)
    is
-      S : constant Set_T := From_Packet (P);
+      S : Set_T := From_Packet (P);
+      K : Kept_T := Kept;
    begin
+      --  6.6.3.2.3 [16]: the packet 203 of the message read before it
+      if Msg /= 0 and then Early_Msg = Msg then
+         Copy_Braking (Early, S);
+         K.Braking := False;
+      end if;
+      Early_Msg := 0;
+      Last_Msg := Msg;
       --  3.18.2.9: the one not yet applicable is deleted
       if Immediate then
-         In_Use := Merged (S, In_Use, Kept);
+         In_Use := Merged (S, In_Use, K);
          Has_Waiting := False;
       else
          Waiting := S;
          Waiting_At := At_Location;
-         Waiting_Kept := Kept;
+         Waiting_Kept := K;
          Has_Waiting := True;
       end if;
    end Receive;
+
+   procedure Append_Braking (P : ETCS_Track_Packets.P3.Packet_T;
+                             Msg : Positive)
+   is
+      S : constant Set_T := From_Packet (P);
+   begin
+      if Msg /= Last_Msg then
+         Early := S;
+         Early_Msg := Msg;
+      elsif Has_Waiting then
+         Copy_Braking (S, Waiting);
+         Waiting.Braking_Of := (others => <>);
+         Waiting_Kept.Braking := False;
+      else
+         Copy_Braking (S, In_Use);
+         In_Use.Braking_Of := (others => <>);
+      end if;
+   end Append_Braking;
 
    procedure Apply_Pending is
    begin
@@ -316,6 +356,8 @@ is
    begin
       In_Use := S;
       Has_Waiting := False;
+      Last_Msg := 0;
+      Early_Msg := 0;
    end Restore;
 
    --  NID_C is one of the first Count of C

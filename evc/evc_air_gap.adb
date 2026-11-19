@@ -4,6 +4,7 @@
 
 with ETCS_Track_Packets.P45_V2_0;
 with ETCS_Track_Packets.P245_V2_3;
+with ETCS_Track_Packets.P203_V1_0;
 
 package body EVC_Air_Gap
   with SPARK_Mode => On
@@ -211,5 +212,91 @@ is
             OK := False;
       end case;
    end Decode_3;
+
+   --  X = 1, packet 203
+
+   package O203 renames ETCS_Track_Packets.P203_V1_0;
+
+   --  The braking values of O in P (the same variables, the item types
+   --  of each package)
+   procedure Braking_Of_203 (O : O203.Packet_T; P : in out P3.Packet_T) is
+   begin
+      P.Q_DIR := O.Q_DIR;
+      P.Q_NVGUIPERM := O.Q_NVGUIPERM;
+      P.Q_NVSBFBPERM := O.Q_NVSBFBPERM;
+      P.Q_NVINHSMICPERM := O.Q_NVINHSMICPERM;
+      P.A_NVMAXREDADH1 := O.A_NVMAXREDADH1;
+      P.A_NVMAXREDADH2 := O.A_NVMAXREDADH2;
+      P.A_NVMAXREDADH3 := O.A_NVMAXREDADH3;
+      P.M_NVAVADH := O.M_NVAVADH;
+      P.M_NVEBCL := O.M_NVEBCL;
+      P.Q_NVKINT := O.Q_NVKINT;
+      P.Has_Q_NVKVINTSET := O.Has_Q_NVKVINTSET;
+      P.Q_NVKVINTSET := O.Q_NVKVINTSET;
+      P.Has_A_NVP12 := O.Has_A_NVP12;
+      P.A_NVP12 := O.A_NVP12;
+      P.A_NVP23 := O.A_NVP23;
+      P.V_NVKVINT := O.V_NVKVINT;
+      P.M_NVKVINT := O.M_NVKVINT;
+      P.Has_M_NVKVINT_2 := O.Has_M_NVKVINT_2;
+      P.M_NVKVINT_2 := O.M_NVKVINT_2;
+      P.N_ITER_2 := O.N_ITER_2;
+      for K in P.V_NVKVINT_List'Range loop
+         pragma Loop_Invariant (True);
+         P.V_NVKVINT_List (K) :=
+           (V_NVKVINT       => O.V_NVKVINT_List (K).V_NVKVINT,
+            M_NVKVINT       => O.V_NVKVINT_List (K).M_NVKVINT,
+            Has_M_NVKVINT_2 => O.V_NVKVINT_List (K).Has_M_NVKVINT_2,
+            M_NVKVINT_2     => O.V_NVKVINT_List (K).M_NVKVINT_2);
+      end loop;
+      P.N_ITER_3 := O.N_ITER_3;
+      for K in P.Q_NVKVINTSET_List'Range loop
+         pragma Loop_Invariant (True);
+         declare
+            S : O203.Q_NVKVINTSET_Item renames O.Q_NVKVINTSET_List (K);
+            T : P3.Q_NVKVINTSET_Item renames P.Q_NVKVINTSET_List (K);
+         begin
+            T.Q_NVKVINTSET := S.Q_NVKVINTSET;
+            T.Has_A_NVP12 := S.Has_A_NVP12;
+            T.A_NVP12 := S.A_NVP12;
+            T.A_NVP23 := S.A_NVP23;
+            T.V_NVKVINT := S.V_NVKVINT;
+            T.M_NVKVINT := S.M_NVKVINT;
+            T.Has_M_NVKVINT_2 := S.Has_M_NVKVINT_2;
+            T.M_NVKVINT_2 := S.M_NVKVINT_2;
+            T.N_ITER := S.N_ITER;
+            for M in T.V_NVKVINT_List'Range loop
+               pragma Loop_Invariant (True);
+               T.V_NVKVINT_List (M) :=
+                 (V_NVKVINT       => S.V_NVKVINT_List (M).V_NVKVINT,
+                  M_NVKVINT       => S.V_NVKVINT_List (M).M_NVKVINT,
+                  Has_M_NVKVINT_2 => S.V_NVKVINT_List (M).Has_M_NVKVINT_2,
+                  M_NVKVINT_2     => S.V_NVKVINT_List (M).M_NVKVINT_2);
+            end loop;
+         end;
+      end loop;
+      P.L_NVKRINT := O.L_NVKRINT;
+      P.M_NVKRINT := O.M_NVKRINT;
+      P.N_ITER_4 := O.N_ITER_4;
+      for K in P.L_NVKRINT_List'Range loop
+         pragma Loop_Invariant (True);
+         P.L_NVKRINT_List (K) :=
+           (L_NVKRINT => O.L_NVKRINT_List (K).L_NVKRINT,
+            M_NVKRINT => O.L_NVKRINT_List (K).M_NVKRINT);
+      end loop;
+      P.M_NVKTINT := O.M_NVKTINT;
+   end Braking_Of_203;
+
+   procedure Decode_203 (R  : in out ETCS_Bits.Reader;
+                         P  : out ETCS_Track_Packets.P3.Packet_T;
+                         OK : out Boolean)
+   is
+      O : O203.Packet_T;
+   begin
+      O203.Decode (R, O, OK);
+      OK := OK and then O203.Valid (O);
+      P := (others => <>);
+      Braking_Of_203 (O, P);
+   end Decode_203;
 
 end EVC_Air_Gap;

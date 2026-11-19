@@ -154,4 +154,18 @@ is
                        P       : out ETCS_Track_Packets.P3.Packet_T;
                        OK      : out Boolean);
 
+   --  X = 1, packet 203
+
+   --  6.6.3.2.3 [16]: the packet 203 of X = 1 (6.5.1.5.22) that R reads,
+   --  as a packet 3 holding its national values for braking curves (the
+   --  others at their initial values), which EVC_National_Values
+   --  .Append_Braking appends to the set of the packet 3 of its message.
+   --  OK false for a value its version does not define: chapter 6
+   --  replaces the table of none of its variables (6.5.1.5.26 to .35),
+   --  so they are judged by those of 4.0.0 (the generated Valid)
+   --  @req 6.6.3.2.3 Table-footnote [16]
+   procedure Decode_203 (R  : in out ETCS_Bits.Reader;
+                         P  : out ETCS_Track_Packets.P3.Packet_T;
+                         OK : out Boolean);
+
 end EVC_Air_Gap;

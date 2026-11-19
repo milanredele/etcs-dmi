@@ -193,14 +193,29 @@ is
    --  either way the set not yet applicable is replaced; the values
    --  Kept those of the set in use when it becomes applicable
    --  @req 3.18.2.3, 3.18.2.9, 3.18.2.9 1st bullet
+   --  (Msg: the message it came with, 0 for none, for Append_Braking)
    procedure Receive (P           : ETCS_Track_Packets.P3.Packet_T;
                       Immediate   : Boolean;
                       At_Location : Location_T;
-                      Kept        : Kept_T := (others => False))
+                      Kept        : Kept_T := (others => False);
+                      Msg         : Natural := 0)
      with Global => (In_Out => State),
           Post => (if Immediate
                    then not Pending and then Current.From_Trackside
                    else Pending and then Pending_At = At_Location);
+
+   --  6.6.3.2.3 [16]: the national values for braking curves of P (a
+   --  packet 203 of X = 1, EVC_Air_Gap.Decode_203) appended to the set of
+   --  the packet 3 of the message Msg, whose D_VALIDNV and countries then
+   --  apply to them: to the set received last when it came with Msg (in
+   --  use or waiting), else kept for the packet 3 of Msg read after it.
+   --  Decision: a 203 in a message without a packet 3 is not used ([16]
+   --  gives it no D_VALIDNV and no country but those of that packet 3)
+   --  @req 6.6.3.2.3 Table-footnote [16]
+   procedure Append_Braking (P : ETCS_Track_Packets.P3.Packet_T;
+                             Msg : Positive)
+     with Global => (In_Out => State),
+          Post => Pending = Pending'Old;
 
    --  The set waiting becomes the one in use, whatever the countries of
    --  the one it replaces

@@ -29646,3 +29646,64 @@ steps, 0 checks of 16 VCs or more; `evc_stored_information` (the caller
 of `Check_Country`, not changed) 2224 steps, 0 wide. The runner: 1288 /
 954 / 948 before and after, 0 regressions, 0 improvements, no sequence
 moved.
+
+**The packet 203 of X = 1** (B4943; 6.6.3.2.3 [16], the layout of
+6.5.1.5.22). At the clause: [16] appends the values of the 203 "to the
+packet 3 received in the same message, in order to form a single set
+... to which apply the distance to start of validity and the list of
+national area identifiers given in the packet 3"; it says nothing of a
+203 with no packet 3 in its message. The values: none of the variables
+of the 203 has its table replaced for X = 1 (6.5.1.5.26 to .35 replace
+D_VALIDNV, M_AXLELOAD, M_ERROR, M_LOADINGGAUGE, M_LEVEL,
+M_LEVELTEXTDISPLAY, M_MAMODE, M_MODETEXTDISPLAY, M_POSITION,
+M_TRACKCOND, M_TRACKCONDBC, M_TRACTION, NC_DIFF, Q_TEXTCONFIRM), so the
+generated `P203_V1_0.Valid` (the tables of 4.0.0, B5023) judges them
+rightly. The rule: `ETCS_Packet_Index.Translated_Kind (Track_P203_V1_0)
+= Track_P3`; `EVC_Stored_Information.Take_National_Packet` decodes an
+entry of that layout by `EVC_Air_Gap.Decode_203` (a packet 3 holding
+the braking values only, `Braking_Of_203`) and gives it to
+`EVC_National_Values.Append_Braking` with the message's number
+(`Message_T.Msg`). Decision: the message is found by its number, not by
+a scan of the message as `Taken_Network_Type` does for the 245 (that
+would need a second reader of 1 KB and the 203 decoded beside the
+packet 3 at three sites: the group, the radio message and the
+transition buffer): `Receive` records the number of the message of the
+set it receives; a 203 of that message appends its values to that set
+(in use or waiting, the braking part then Own, [2] not applied); a 203
+read before the packet 3 of its message is kept and appended by
+`Receive`. Decision: a 203 in a message without a packet 3 is not
+used. `Immediate_Set_Lists` sees the 203 as a packet 3 and skips it
+(`Decode_3` refuses its layout).
+
+Scenario `Scenario_Version_National_Values` with `NV_Run`'s `Braking`
+(the second set with M_NVEBCL 5 and A_NVMAXREDADH1 30; in 1.0 a packet
+3 and a packet 203 in the group's telegram) and `Only_203` (the 203
+alone): the set of 1.0 + 203 has the values of the packet 3 of 3.0 with
+the same braking values, its braking part Own, its limits kept; the 203
+alone leaves the set in use (M_NVEBCL 3, D_NVROLL 2 m) and the group's
+linking is taken. Before (the 203 untranslated by `Translated_Kind`
+set back to Unknown): both checks failed, after 0.
+`Scenario_Version_Rejections` takes a packet 206 of X = 1 as its
+untranslated layout instead of the 203.
+
+The runner: 1288 / 954 / 948 before and after, 0 regressions, 0
+improvements, no sequence moved; 6060302_02 (SV21, SV22, SV30), the
+one sequence with a 203, stays blocked at 61 (E7-version), before its
+203 (step 97); 6060302_04 and 6060302_06 keep their steps (59 and 48 in
+SV30, Sfbc6ab9e).
+
+For the merge: the 203 has the kind of a packet 3, so the rule of
+e7/message-duplicates (a second packet of one type for one direction
+over the group's message) must not count it as a second packet 3
+(B5123). Stack: `Decode_203` holds the 203 decoded (some 6 KB) below
+`Take_National_Packet`'s packet 3, a deeper path than the packet 3
+alone; the stack run is the coordinator's.
+
+Proof (`evc/prove.sh -u`): `evc_national_values` 7059 steps, 0 checks
+of 16 VCs or more (`Copy_Limits` and `Copy_Braking` carry
+`From_Trackside` in their postconditions for `Merged` and
+`Check_Country`); `evc_air_gap` 405, 0 wide; `etcs_packet_index` 1076,
+0 wide, and `evc_stored_information` 2244, 0 wide: these two showed no
+message of their own but exited 1 in the run before that fix, with the
+three postconditions of `EVC_National_Values` unproved, and were not
+run again.
