@@ -29592,3 +29592,52 @@ not an order to establish a communication session in the sense of
 (3.15.1.3.1 a)) and its set-up request waits until the radio network
 allows it. B703 closed with it: the packet 45 of X = 2 is B4803's
 build; that of X = 1 is counted in B4703.
+
+### A packet type twice for one direction in a group's message (e7/message-duplicates) (2026-11-19)
+
+**B4983, decided anew on the corpus.** 8.4.1.4 allows a track to train
+message at most one instance of a packet type for one direction, with
+nine exceptions (44, 65, 66, 88 several; 136 one per telegram and
+direction, identical; 254, 145, 0, 6 several in a balise group's
+message; for X = 1, 6.5.1.6.1 drops the exception of 88 and 6.5.1.6.2
+makes it 200 instead of 0). By 7.5.1.103 a packet for "both directions"
+is an instance for each, so 5 "both" beside 5 nominal is two for
+nominal, 5 nominal beside 5 reverse is not. 9.4.8 classifies 8.4.1.4 as
+a trackside requirement; 3.16.2.4.1 lists 3.16.1.1 and a), b), d), not a
+duplicate. The round's decision (judged over the group's message) was
+built first as `EVC_Balise_Groups.Single_Instances` in `Consistent`,
+with one table of the exceptions shared with `ETCS_Telegram.Parse` and,
+on the coordinator's refinement, a second packet bit for bit the first
+tolerated. The corpus, counted over the telegram blocks of the .scn
+files (sv21, sv22, sv30): two packets 5 for the nominal direction in two
+telegrams of one group in five test cases, each in three versions: bit
+for bit the same in 3131040_23 and _25 (BG2d), differing in 3131040_24
+and _35 (BG2d: the first balise links BG3 at 100 m and BG4 at 480 m,
+the second BG3 alone) and 4080404_02 (BG1d: BG2 at 150 m and BG3 at
+500 m against BG2 and BG4 at 0 m); no group with two packets 136 or
+with a packet 5 after a 136 beside its own; packet 200 of X = 1 twice
+in 6060302_02 (allowed). The full runner on that rule: 3131040_24
+passed -> failed at 56 (BG2d rejected, JRU record 12, BG3d at 950 m not
+the LRBG the step expects), 3131040_35 blocked 58 -> 55, 4080404_02
+failed 47 -> 41 (BG1d's packets 12, 21, 27 not taken, SR where FS is
+expected), each in three versions. **The coordinator's decision
+(2026-11-19):** a passing conformance sequence sends two differing
+packets 5 for one direction in two telegrams and expects the group
+used, and no on-board requirement makes that message inconsistent:
+across the telegrams of a group the on-board judges no duplicate, the
+packets are taken in balise order as built (the later one replaces the
+earlier where the reader keeps one, `EVC_Position.Take_Packets`);
+`ETCS_Telegram.Parse` keeps its refusal within one telegram
+(`Duplicate_Packet`, the message inconsistent by 3.16.1.1). The rule
+over the message was taken out, nothing of it kept, the baseline is
+master's; `EVC_Test_Profiles.Scenario_Infill_Linking` stays as on master
+(two linkings, B4906). Within one telegram the corpus has three test
+cases with a packet type twice for one direction, refused before the
+round as now: 3130700_01 (BG1d, packet 5), 3130700_04 (BG5d, BG6d,
+packet 27), 4080414_01 (BG6d, BG7d, packet 41). Scenario:
+`EVC_Test_Consistency.Scenario_Message_Duplicates`, the decided
+behaviour (seven pairs across two telegrams, each consistent; the same
+packet 5 twice in one telegram parsed from its bits: `Duplicate_Packet`;
+once: accepted); it records master's behaviour and could not fail
+before. No row: 8.4.1.4 has none (trackside), the reading of 3.16.1.1
+is unchanged.

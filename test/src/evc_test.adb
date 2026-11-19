@@ -283,6 +283,7 @@ begin
    Scenario_JRU_Sound_Status;
    Scenario_JRU_Traction_Status;
    Scenario_Message_Consistency;
+   Scenario_Message_Duplicates;
    Scenario_Consistency_Record;
    Scenario_Duplicated_Pair;
    Scenario_Default_Balise;
