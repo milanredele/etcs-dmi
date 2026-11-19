@@ -1079,7 +1079,8 @@ is
                              Train       : Train_Frame_T;
                              A           : EVC_Acceptance.Context_T;
                              MA_Accepted : in out Boolean;
-                             From_Balise : Boolean)
+                             From_Balise : Boolean;
+                             L           : ETCS_Catalogue.Layout_T)
      with No_Inline,
           Global => (In_Out => (EVC_Track_Description.State,
                                 EVC_Movement_Authority.State,
@@ -1147,7 +1148,7 @@ is
             declare
                X : ETCS_Track_Packets.P80.Packet_T;
             begin
-               ETCS_Track_Packets.P80.Decode (R, X, OK);
+               EVC_Air_Gap.Decode_80 (R, L, X, OK);
                --  3.7.1.1 b): with the MA it belongs to
                if OK and then MA_Accepted then
                   EVC_Movement_Authority.Take_Mode_Profile (X, M);
@@ -1440,7 +1441,7 @@ is
             Take_Condition_Packet (K, R, M, T);
          when K12 | K15 | K80 | K16 =>
             Take_MA_Packet (K, R, M, T, Train, A, MA_Accepted,
-                            From_Balise);
+                            From_Balise, Layout);
          when K42 =>
             Take_Session_Packet (R);
          when K45 =>

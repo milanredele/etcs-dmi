@@ -29670,3 +29670,37 @@ coordinator's.
 
 **Edits outside the named subprograms**: `EVC_Stored_Information.
 Take_Speed_Packet` (the parameter `L`) and its call in `Dispatch`.
+
+**Packet 80 of X = 1** (6.6.3.2.3 [7], the second item, taken at call
+104 of 160, inside the bound). The layout of 6.5.1.5.18 is that of
+4.0.0 without Q_MAMODE (in the profile and in each item); [7] sets
+Q_MAMODE to 1 ("U" not: "T [7]" in both columns, so not by the version
+operated). Its values: 6.5.1.5.28 replaces the table of M_MAMODE (0 On
+Sight, 1 Shunting, 2 and 3 spare, where 4.0.0 has 2 Limited
+Supervision): `Decode_80` judges M_MAMODE by that table (`OK` false for
+2 and 3, which `P80_V1_0.Valid` as generated would accept), the other
+variables by `P80.Valid` of the translation (their tables are those of
+4.0.0). The rule: `EVC_Air_Gap.To_Current` (packet 80), `Undefined_80`,
+`Decode_80`; `Translated_Kind (Track_P80_V1_0) = Track_P80`; the site
+`EVC_Stored_Information.Take_MA_Packet` takes the layout (`L`, from
+`Dispatch`). Row 6.6.3.2.3 Table-footnote [7] done. Scenario
+`Scenario_Version_Mode_Profile` (`EVC_Test_Version`): a group of 1.0 or
+3.0 with an MA to 3000 m and an On Sight profile from 400 to 600 m: the
+profile stored from the layout of X = 1 equals that of 4.0.0 with
+Q_MAMODE 1 (its start a temporary SvL), an M_MAMODE 2 of X = 1 not
+taken; before the change 1 of its 3 checks failed (the group of 1.0
+unusable), after 0.
+
+The runner: 1288 / 954 / 948 before and after, 0 regressions; moved
+6060302_05 SV21, SV22, SV30 (failed 74 Saf042fa6, now failed 138
+S13f5df67): step 74's service brake comes (the OS border as EOA and
+SvL); step 138 (case 6060304 8) expects a 129 after the driver's entry
+of the train running number to an RBC of 1.0 (6.6.3.4.2 replaces
+3.18.4.5.4: the Train Data sent following any entry of the train
+running number); ours sends the 129 at the validation and a 136 at the
+entry, row 6.6.3.4.2 todo: triage line `S13f5df67@6060302_05` (E7), in
+place of `Saf042fa6@6060302_05`. Proof after: `evc_air_gap` 488 steps,
+`etcs_packet_index` 1096, `evc_stored_information` 2224 steps, 0
+checks of 16 VCs or more in each. Edits outside the named subprograms:
+`EVC_Stored_Information.Take_MA_Packet` (the parameter `L`) and its
+call in `Dispatch`.

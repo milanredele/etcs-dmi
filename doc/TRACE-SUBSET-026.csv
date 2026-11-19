@@ -1917,7 +1917,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.3.2.3 Table-footnote [4],6,x,,,,,E7,todo,
 6.6.3.2.3 Table-footnote [5],6,x,,,,,E7,todo,
 6.6.3.2.3 Table-footnote [6],6,x,,,,,E7,todo,
-6.6.3.2.3 Table-footnote [7],6,x,,,,,E7,todo,
+6.6.3.2.3 Table-footnote [7],6,x,,,,,E7,done,"a packet 80 in the layout of X = 1 (ETCS_Catalogue Track_P80_V1_0, 6.5.1.5.18, no Q_MAMODE) indexed as a packet 80 (ETCS_Packet_Index.Translated_Kind) and read by EVC_Air_Gap.Decode_80 from EVC_Stored_Information.Take_MA_Packet: EVC_Air_Gap.To_Current sets Q_MAMODE 1 in the profile and each item; an M_MAMODE 6.5.1.5.28 does not define (2, 3): the packet not taken; evc_test Scenario_Version_Mode_Profile (the mode profile of a group of 1.0 equals that of the packet of 4.0.0 with Q_MAMODE 1 in a group of 3.0; M_MAMODE 2 not taken)"
 6.6.3.2.3 Table-footnote [8],6,x,,,,,E7,todo,
 6.6.3.2.3 Table-footnote [9],6,x,,,,,E7,todo,
 6.6.3.2.3 Table-footnote [10],6,x,,,,,E7,todo,

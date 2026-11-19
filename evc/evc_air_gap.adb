@@ -326,4 +326,66 @@ is
       end case;
    end Decode_27;
 
+   --  X = 1, packet 80
+
+   package P80 renames ETCS_Track_Packets.P80;
+   package O80 renames ETCS_Track_Packets.P80_V1_0;
+   use type ETCS_Variables.M_MAMODE_T;
+
+   function To_Current (O : O80.Packet_T) return P80.Packet_T is
+      P : P80.Packet_T;
+   begin
+      P.Q_DIR := O.Q_DIR;
+      P.L_PACKET := O.L_PACKET;
+      P.Q_SCALE := O.Q_SCALE;
+      P.D_MAMODE := O.D_MAMODE;
+      P.M_MAMODE := O.M_MAMODE;
+      P.V_MAMODE := O.V_MAMODE;
+      P.L_MAMODE := O.L_MAMODE;
+      P.L_ACKMAMODE := O.L_ACKMAMODE;
+      P.Q_MAMODE := 1;
+      P.N_ITER := O.N_ITER;
+      for K in 1 .. Natural (O.N_ITER) loop
+         P.D_MAMODE_List (K) :=
+           (D_MAMODE    => O.D_MAMODE_List (K).D_MAMODE,
+            M_MAMODE    => O.D_MAMODE_List (K).M_MAMODE,
+            V_MAMODE    => O.D_MAMODE_List (K).V_MAMODE,
+            L_MAMODE    => O.D_MAMODE_List (K).L_MAMODE,
+            L_ACKMAMODE => O.D_MAMODE_List (K).L_ACKMAMODE,
+            Q_MAMODE    => 1);
+      end loop;
+      return P;
+   end To_Current;
+
+   --  Whether the packet 80 of X = 1 holds an M_MAMODE that 6.5.1.5.28
+   --  does not define, in the profile or the items its N_ITER counts
+   function Undefined_80 (O : O80.Packet_T) return Boolean is
+     (O.M_MAMODE > 1
+      or else (for some K in 1 .. Natural (O.N_ITER) =>
+                 O.D_MAMODE_List (K).M_MAMODE > 1));
+
+   procedure Decode_80 (R  : in out ETCS_Bits.Reader;
+                        L  : ETCS_Catalogue.Layout_T;
+                        P  : out ETCS_Track_Packets.P80.Packet_T;
+                        OK : out Boolean)
+   is
+   begin
+      case L is
+         when ETCS_Catalogue.Current =>
+            P80.Decode (R, P, OK);
+         when ETCS_Catalogue.Track_P80_V1_0 =>
+            declare
+               O : O80.Packet_T;
+            begin
+               O80.Decode (R, O, OK);
+               OK := OK and then not Undefined_80 (O);
+               P := To_Current (O);
+               OK := OK and then P80.Valid (P);
+            end;
+         when others =>
+            P := (others => <>);
+            OK := False;
+      end case;
+   end Decode_80;
+
 end EVC_Air_Gap;

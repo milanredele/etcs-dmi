@@ -71,4 +71,8 @@ package EVC_Test_Version is
    --  "other specific" categories replacing the "Cant Deficiency" SSP or
    --  not by {1}
    procedure Scenario_Version_SSP;
+
+   --  6.6.3.2.3 [7]: a packet 80 in the layout of X = 1 gives the mode
+   --  profile of the same packet of 4.0.0 with Q_MAMODE 1
+   procedure Scenario_Version_Mode_Profile;
 end EVC_Test_Version;

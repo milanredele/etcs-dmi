@@ -10,6 +10,9 @@ with ETCS_Track_Packets.P3_V1_0;
 with ETCS_Track_Packets.P203_V1_0;
 with ETCS_Track_Packets.P27;
 with ETCS_Track_Packets.P27_V1_0;
+with ETCS_Track_Packets.P80;
+with ETCS_Track_Packets.P80_V1_0;
+with EVC_Movement_Authority;
 with EVC_Profiles;
 with ETCS_Telegram;
 with ETCS_Track_Packets.P41;
@@ -1183,5 +1186,75 @@ package body EVC_Test_Version is
              & "6.5.1.5.34 does not define: not taken (3.16.1.1.1)");
       EVC_Core.Initialise;
    end Scenario_Version_SSP;
+
+   --  A group of 1.0 (Old) or 3.0 at 100 m gives an MA to 3000 m with
+   --  an On Sight mode profile from 400 m to 600 m (its acknowledgement
+   --  area 100 m), in the layout of X = 1 (no Q_MAMODE; M_MAMODE 2, a
+   --  spare value of 6.5.1.5.28, when Spare) or of 4.0.0 with Q_MAMODE 1;
+   --  P the first mode profile stored
+   procedure Mode_Profile_Run
+     (Old : Boolean; P : out EVC_Movement_Authority.Mode_Profile_T;
+      Spare : Boolean := False)
+   is
+      W  : Writer_T;
+      OK : Boolean;
+   begin
+      Start_X;
+      Add_Version_Group (10, 100, (if Old then 16#10# else 16#30#));
+      Carry (1, 0, SSP ((1 => (0, 100, False))));
+      Carry (1, 0, Grad ((1 => (0, 0))));
+      Carry (1, 1, MA_Of ((1 => 3000)));
+      if Old then
+         declare
+            M : ETCS_Track_Packets.P80_V1_0.Packet_T;
+         begin
+            M.Q_DIR := 1;
+            M.Q_SCALE := 1;
+            M.D_MAMODE := 300;
+            M.M_MAMODE := (if Spare then 2 else 0);
+            M.V_MAMODE := 127;
+            M.L_MAMODE := 200;
+            M.L_ACKMAMODE := 100;
+            ETCS_Track_Packets.P80_V1_0.Encode (M, W, OK);
+         end;
+      else
+         declare
+            M : ETCS_Track_Packets.P80.Packet_T;
+         begin
+            M.Q_DIR := 1;
+            M.Q_SCALE := 1;
+            M.D_MAMODE := 300;
+            M.M_MAMODE := 0;
+            M.V_MAMODE := 127;
+            M.L_MAMODE := 200;
+            M.L_ACKMAMODE := 100;
+            M.Q_MAMODE := 1;
+            ETCS_Track_Packets.P80.Encode (M, W, OK);
+         end;
+      end if;
+      Finish_Carry (1, 1, W, OK);
+      Run_X (20_000);
+      P := EVC_Movement_Authority.Mode_Profile (1);
+   end Mode_Profile_Run;
+
+   procedure Scenario_Version_Mode_Profile is
+      use type EVC_Movement_Authority.Mode_Profile_T;
+      use type ETCS_Variables.M_MAMODE_T;
+      P1, P3 : EVC_Movement_Authority.Mode_Profile_T;
+   begin
+      Mode_Profile_Run (False, P3);
+      Check (P3.Used and then P3.Mode = 0 and then P3.SvL_At_Start,
+             "version mode profile: X = 3, the On Sight profile with "
+             & "Q_MAMODE 1 stored, its start a temporary SvL (3.12.4.7 a))");
+      Mode_Profile_Run (True, P1);
+      Check (P1 = P3,
+             "version mode profile: a packet 80 of 1.0 gives the profile of "
+             & "the packet of 4.0.0 with Q_MAMODE 1 ([7])");
+      Mode_Profile_Run (True, P1, Spare => True);
+      Check (not P1.Used,
+             "version mode profile: a packet 80 of 1.0 with M_MAMODE 2, a "
+             & "value 6.5.1.5.28 does not define: not taken (3.16.1.1.1)");
+      EVC_Core.Initialise;
+   end Scenario_Version_Mode_Profile;
 
 end EVC_Test_Version;

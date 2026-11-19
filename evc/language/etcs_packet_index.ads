@@ -67,6 +67,7 @@ is
          when Track_P45_V2_0 | Track_P245_V2_3 => Track_P45,
          when Track_P3_V1_0  => Track_P3,
          when Track_P27_V1_0 => Track_P27,
+         when Track_P80_V1_0 => Track_P80,
          when others         => Unknown);
 
    type Scan_Result_T is

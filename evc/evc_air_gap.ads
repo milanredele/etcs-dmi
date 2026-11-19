@@ -37,6 +37,8 @@ with ETCS_Track_Packets.P27;
 with ETCS_Track_Packets.P27_V1_0;
 with ETCS_Track_Packets.P45;
 with ETCS_Track_Packets.P70;
+with ETCS_Track_Packets.P80;
+with ETCS_Track_Packets.P80_V1_0;
 with ETCS_Track_Packets.P70_V2_0;
 with ETCS_Variables;
 with EVC_National_Values;
@@ -222,5 +224,24 @@ is
                         Train_CD : ETCS_Variables.NC_CDTRAIN_T;
                         P        : out ETCS_Track_Packets.P27.Packet_T;
                         OK       : out Boolean);
+
+   --  X = 1, packet 80
+
+   --  6.6.3.2.3 [7]: the packet 80 of X = 1 (6.5.1.5.18, no Q_MAMODE) as
+   --  that of 4.0.0, Q_MAMODE 1 in the profile and in each of its items
+   function To_Current (O : ETCS_Track_Packets.P80_V1_0.Packet_T)
+                        return ETCS_Track_Packets.P80.Packet_T;
+
+   --  The packet 80 that R reads in the layout L of its index entry: the
+   --  current layout as it is, that of X = 1 translated (To_Current); OK
+   --  false for another layout and for a packet of X = 1 with an M_MAMODE
+   --  its version does not define (6.5.1.5.28: 0 On Sight, 1 Shunting,
+   --  2 and 3 spare); the other variables have the tables of 4.0.0
+   --  (P80.Valid of the translation)
+   --  @req 6.6.3.2.3 Table-footnote [7]
+   procedure Decode_80 (R  : in out ETCS_Bits.Reader;
+                        L  : ETCS_Catalogue.Layout_T;
+                        P  : out ETCS_Track_Packets.P80.Packet_T;
+                        OK : out Boolean);
 
 end EVC_Air_Gap;
