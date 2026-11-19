@@ -8,6 +8,7 @@ with ETCS_Track_Packets.P73;
 with ETCS_Track_Packets.P74;
 with ETCS_Variables;   use ETCS_Variables;
 with EVC_Air_Gap;
+with EVC_System_Version;
 
 package body EVC_Text_Messages
   with SPARK_Mode => On,
@@ -495,6 +496,12 @@ is
       end if;
    end Decode;
 
+   --  6.5.2.3.10.1: the levels of a text in a telegram of X = 2 are in
+   --  the coding before 4.0.0 (EVC_Air_Gap.Level_Text_Of), by the
+   --  M_VERSION of its telegram. Decision: not those of a radio message,
+   --  6.5.2.3.10 naming the balise telegrams and loop messages only (a
+   --  packet 72 or 76 of an RBC of 2.0, 2.1 is translated by its layout,
+   --  6.6.5.2.3, 6.6.5.2.4)
    --  The location reference of a group taken is the frame position of
    --  its anchor (EVC_Location.Anchor_T.X): the origin of the group in
    --  EVC_Origins is released in the cycle when no store of the stored
@@ -532,7 +539,10 @@ is
                      then
                         EVC_Position.Open_Taken_Packet (J, P, R);
                         Decode (E.Kind = ETCS_Catalogue.Track_P73,
-                                E.Layout, False, R, X0, Tk.S, M, OK);
+                                E.Layout,
+                                EVC_System_Version.Major
+                                  (EVC_Position.Taken_Version (J)) = 2,
+                                R, X0, Tk.S, M, OK);
                         if OK then
                            Store (M);
                         end if;

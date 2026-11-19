@@ -1170,6 +1170,12 @@ package body EVC_Test_Version is
       EVC_Core.Initialise;
    end Level_Text_Run;
 
+   --  Whether the scan takes M_LEVELTEXTDISPLAY 5 in a packet 73 of a
+   --  telegram of X = 2: ETCS_Packet_Index.Scan judges the current
+   --  layout by 7.5.1.66, which refuses it, until it judges that value
+   --  by the sender's version (the tables of an older version, B5023)
+   Scan_Takes_Old_Level_Text : constant Boolean := False;
+
    procedure Scenario_Version_Level_Text is
       S3, E3, S2, E2 : Boolean;
    begin
@@ -1193,6 +1199,19 @@ package body EVC_Test_Version is
                    & "not shown in level 1 ([22])");
          end;
       end loop;
+      --  6.5.2.3.10.1: a packet 73 of a telegram of 2.2, its levels in
+      --  the coding before 4.0.0
+      Level_Text_Run (16#22#, True, 4, 4, S2, E2);
+      Check (not S2,
+             "version level text: a 73 of 2.2 with M_LEVELTEXTDISPLAY 4 "
+             & "(level 2, formerly 3, 6.5.2.3.10.1) not shown in level 1");
+      if Scan_Takes_Old_Level_Text then
+         Level_Text_Run (16#22#, True, 5, 5, S2, E2);
+         Check (S2 and then E2,
+                "version level text: a 73 of 2.2 with M_LEVELTEXTDISPLAY 5"
+                & " (no level, 6.5.2.3.10.1) shown and ended at its end "
+                & "location, got " & S2'Image & " " & E2'Image);
+      end if;
    end Scenario_Version_Level_Text;
 
 end EVC_Test_Version;
