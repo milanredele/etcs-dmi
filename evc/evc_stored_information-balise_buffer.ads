@@ -66,6 +66,23 @@ is
      with Global => State,
           Pre => S <= Count and then P <= Info (S).Count;
 
+   --  8.4.1.3.1: the packet P of the set S followed a packet 136 of its
+   --  telegram (infill information, located from the group it names)
+   function Infill (S, P : Positive) return Boolean
+     with Global => State,
+          Pre => S <= Count and then P <= Info (S).Count;
+
+   --  3.6.2.3.1: the next main signal's group the first packet 136 of
+   --  the set's message names (Valid False without one)
+   type Named_T is record
+      Valid : Boolean := False;
+      Id    : EVC_Balise_Groups.Identity_T := (others => <>);
+   end record;
+
+   function Named (S : Positive) return Named_T
+     with Global => State,
+          Pre => S <= Count;
+
    --  The state of the start (EVC_Stored_Information.Clear)
    procedure Clear
      with Global => (Output => State),
@@ -105,6 +122,20 @@ is
 
    --  the group of the last set
    procedure Set_Group (Id : EVC_Balise_Groups.Identity_T)
+     with Global => (In_Out => State),
+          Post => Count = Count'Old;
+
+   --  The same as Add_Packet for a packet of infill information
+   --  (Infill true for it)
+   procedure Add_Infill_Packet (K : ETCS_Catalogue.Packet_Kind_T;
+                                R : in out ETCS_Bits.Reader;
+                                L : ETCS_Catalogue.Layout_T :=
+                                  ETCS_Catalogue.Current)
+     with Global => (In_Out => State),
+          Post => Count = Count'Old;
+
+   --  the next main signal's group of the last set
+   procedure Set_Named (G : Named_T)
      with Global => (In_Out => State),
           Post => Count = Count'Old;
 

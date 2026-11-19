@@ -1280,10 +1280,12 @@ is
       elsif Found then
          Commit_Linking (A, New_L);
       end if;
-      --  decision: while the group's linking is held for its order, its
-      --  infill linking is not taken (the sets of the transition buffer
-      --  carry no infill mark)
-      if Infill_Found and then not (Defer_Ordered and then Has_41) then
+      --  4.8.3: the infill linking is accepted at the passage in level 1
+      --  only, where no linking is held (Defer_Ordered needs a level 0,
+      --  NTC or 2 to leave); in level 2 with level 1 announced it is kept
+      --  in the transition buffer (R [1]) and released by
+      --  Take_Released_Infill_Linking
+      if Infill_Found then
          Commit_Infill_Linking (Infill_L);
       end if;
    end Take_Packets;
@@ -2785,6 +2787,23 @@ is
          Next_Window;
       end loop;
    end Take_Released_Linking;
+
+   procedure Take_Released_Infill_Linking (R     : in out ETCS_Bits.Reader;
+                                           Named : Identity_T;
+                                           S     : Sense_T)
+   is
+      P  : ETCS_Track_Packets.P5.Packet_T;
+      L  : EVC_Linking.Linking_T;
+      OK : Boolean;
+   begin
+      ETCS_Track_Packets.P5.Decode (R, P, OK);
+      if OK then
+         EVC_Linking.From_Packet (P, Named, S, L, OK);
+      end if;
+      if OK then
+         Commit_Infill_Linking (L);
+      end if;
+   end Take_Released_Infill_Linking;
 
    --  3.4.4.1.1, 4.8.1.6, 4.8.4
    procedure Take_Radio_Linking (Accepted : Boolean; First : Positive := 1)

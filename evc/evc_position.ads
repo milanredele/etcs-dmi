@@ -983,6 +983,28 @@ is
                   and then Doubt_Over = Doubt_Over'Old
                   and then Doubt_Under = Doubt_Under'Old;
 
+   --  4.8.3 [1], 4.8.5.5, 3.7.3.1 n): the linking (packet 5 in R) received
+   --  as infill information, referred to the group Named its packet 136
+   --  names, its distances along S, kept in the balise transition buffer
+   --  and released at the transition to level 1 (EVC_Core) after the
+   --  linkings of the groups themselves: spliced into the stored linking
+   --  from that group on, the SOLR kept, as at the passage of the infill
+   --  group (Commit_Infill_Linking)
+   --  @req 3.7.3.1 n)
+   procedure Take_Released_Infill_Linking (R     : in out ETCS_Bits.Reader;
+                                           Named : Identity_T;
+                                           S     : Sense_T)
+     with Global => (In_Out => State, Input => EVC_Odometry.State),
+          Post => Status = Status'Old and then LRBG = LRBG'Old
+                  and then SOLR = SOLR'Old
+                  and then Orientation = Orientation'Old
+                  and then Manoeuvre_Orientation
+                             = Manoeuvre_Orientation'Old
+                  and then Orientation_Known = Orientation_Known'Old
+                  and then Active_Cab = Active_Cab'Old
+                  and then Doubt_Over = Doubt_Over'Old
+                  and then Doubt_Under = Doubt_Under'Old;
+
    --  3.6.6.4.1, 4.8.3, 4.8.4.2: the packets 79 of the radio messages
    --  of the cycle (EVC_Radio_Info, those whose LRBG was known at
    --  reception, and the sets the transition buffer released in it),

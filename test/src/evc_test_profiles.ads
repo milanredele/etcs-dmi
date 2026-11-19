@@ -82,4 +82,9 @@ package EVC_Test_Profiles is
       --  rejected outside FS, AD and LS
       procedure Scenario_Infill_Linking;
 
+   --  4.8.3 [1], 4.8.5.6 b), 8.4.1.3.1: infill information kept in the
+   --  balise transition buffer, released referred to the next main
+   --  signal's group
+   procedure Scenario_Infill_Buffer;
+
 end EVC_Test_Profiles;

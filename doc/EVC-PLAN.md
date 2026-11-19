@@ -30105,3 +30105,132 @@ is e7/text-x2's. The triage line names the sequence.
 **Edits outside the units**: `test/src/evc_fuzz.adb` (the two calls of
 `ETCS_Catalogue.Check` take the telegram's version, 48 for a message);
 `test/src/etcs_language_random.adb` (generated).
+
+### Infill information in the transition buffer (e7/infill-buffer) (2026-11-19)
+
+**The clauses.** 4.8.3 (the page in layout mode): every "Infill" sub-row
+from a balise group (linking, signalling related speed restriction, MA,
+gradient, SSP, axle load profile, level transition order, TSR, route
+suitability, adhesion, and the others of the page) reads R in levels 0
+and NTC and R [1] in level 2, A in level 1; [1]: "stored onboard if an
+order to switch to level 1 at a further location has been received".
+4.8.5.5 and 4.8.5.6 a), b): at the transition the sets are released in
+the order received and judged with "the same rules ... as to information
+update related to new information accepted outside a level/RBC
+transition context"; 8.4.1.3.1 and 3.6.2.3.1: the locations after a
+packet 136 refer to the group it names. 3.8.4.6.2: an infill MA is
+evaluated in FS, AD and LS only, so in level 2 with level 1 announced it
+is kept with the rest of the set and judged at the release. In level 0
+infill information is plain R: nothing to keep there.
+
+**B4644 at the source.** True: a set (Balise_Buffer.Set_Info_T) had
+one origin, the group's own (Take_Packet's Set_Origin), and
+Take_Balise_Set judged every packet by the non-infill sub-rows from that
+origin: a TSR after a packet 136 was released 100 m from the infill
+group, not from the named one (the scenario before the change: 400 m for
+700 m). What a set carries now: per packet an infill mark
+(Balise_Buffer.Add_Infill_Packet, Infill; its own component, reset by
+New_Set; Add_Packet unchanged) set by Take_Packet and Keep_Unit_Packets
+for a packet after a packet 136 (Infill_Packet), and per set the group
+the first packet 136 of the message names (Set_Named, Named, decoded by
+the new EVC_Stored_Information.Infill_Named, the decision of the direct
+path). Decision, which one is kept: the named group, not an origin
+placed at the reception. At the reception in level 2 the stored linking
+is the RBC's, or none (a balise linking is R [1] there too), while at
+the release the linking of level 1 that the same buffer kept has just
+been taken (EVC_Core.Stored.Release_Unit_Packets runs before
+Release_Balise_Buffer), and 4.8.5.6 b) judges the released information
+as new information: Take_Balise_Set places the named group then by
+Infill_Origin, as Take_Group does at a group's passage (from the group
+the set's own origin is referred to, by the stored linking), and judges
+the marked packets by the Infill sub-rows (Acceptance with Infill, the
+MA joined by EVC_Movement_Authority.Accept_MA's Infill as on the direct
+path). Infill_Origin now takes the named group (Take_Group calls it
+through Infill_Message) and places the origin at the reference group
+itself when that group is the named one: the set's own origin is
+relocated onto the next main signal's group when it was passed in level
+2 before the transition. The origin table of the release is a variable
+and EVC_Origins.State is In_Out of Release_Balise_Set and
+Release_Balise_Buffer (EVC_Core.Stored.Release_Transition_Buffer had it
+In_Out already). Not kept: an origin of a set when the named group is
+not in the linking stored at the release ahead of the set's reference
+(the infill data then not kept, as on the direct path).
+
+Matrix: 4.8.3.1.1 Table-footnote [1] and 8.4.1.3.1 (done) extended in
+their notes. Scenario: evc_test Scenario_Infill_Buffer
+(EVC_Test_Profiles, after Scenario_Infill_Linking; its own Order and
+Start_Of, the helpers of Scenario_Infill_Origin and of the level tests
+being local): level 2 in FS with the RBC's MA, the group 10 at 100 m
+orders level 1 at 500 m (and at 650 m), the group 12 at 200 m gives the
+level 1 linking (15 at 300 m, 20 at 600 m), an MA, gradient and SSP,
+the infill group 15 at 300 m a TSR 1 at 50 m, a packet 136 naming 20 and
+a TSR 2 at 100 m: the TSR 1 taken at once (350 m), the TSR 2 kept, and
+released at 700 m in both runs (before the change: 400 m in both, the
+checks failed). The runner: 1288 / 954 / 948, no sequence moved.
+
+**B5046, the infill linking with the group's own.** The premise at the
+source: half true. EVC_Position.Take_Packets did skip an infill linking
+"while the group's linking is held for its order", but that condition
+never met an accepted infill linking: Accept_Infill
+(EVC_Core.Stored.Update_Position) is Accepted and not Stored for the
+Infill sub-row, true in level 1 only (in level 2 with level 1 announced
+[1] stores it), while Defer_On_Order is Stored in the ordered context,
+true in levels 0, NTC and 2 only (EVC_Acceptance.Level_Stores needs a
+level other than 1); the condition is removed. The loss was at the
+release: Keep_Unit_Packets kept the packet 5 after the packet 136 (its
+Infill sub-row, R [1]) and EVC_Core.Stored.Release_Unit_Packets handed
+it to Take_Released_Linking as the group's own linking, referred to the
+infill group, replacing the stored linking whole (the scenario before
+the change: the reference 15, 30 at 400 m, 40 at 900 m). Built: the
+packet is marked infill in its set (B4644), Release_Unit_Packets takes
+the groups' own linkings first and then, in the order received, each
+infill linking through the new EVC_Position.Take_Released_Infill_Linking:
+referred to the set's named group (EVC_Stored_Information.
+Balise_Set_Infill, Balise_Set_Has_Named, Balise_Set_Named) and spliced by
+Commit_Infill_Linking from that group on, the SOLR kept, as at the
+passage in level 1 (3.7.3.1 n)); a set without a named group keeps its
+infill linking out. Finding: the hold itself (Defer_Ordered, Held,
+Take_Held_Linking) is never reached by the same reading of the table
+(Found needs Accept_Linking, which in levels 0 and 2 needs level 1
+announced, where the linking is stored): B5163. Matrix: 3.7.3.1 n) and
+4.8.3.1.1 Table-footnote [1] (done) extended in their notes. Scenario:
+Scenario_Infill_Buffer's third run, the group 15 with its own order to
+level 1 at 500 m and, after its packet 136, a linking from the group 20
+(30 at +400 m, 40 at +900 m): after the transition the reference 12, 15
+at 100 m, 20 at 400 m, 30 at 800 m, 40 at 1300 m, the SOLR link 1, and
+the TSR 2 at 700 m (before: the reference 15 with 30 and 40 only, and the
+TSR 2 not kept, the group 20 being out of that linking).
+
+**B4744 (3), the mode profiles kept by an infill MA.** 3.12.4.3.1 a) to
+c) (the clause): a) an OS or LS profile deleted only beyond the infill
+location reference; b) an SH profile whose start is at or beyond it
+deleted; c) an SH profile whose start is in rear of it kept whole, the
+infill MA's mode profile and list of balise groups for SH area ignored.
+The backlog's sizing at the source: true, Accept_MA and
+Take_Mode_Profile deleted every profile. Built:
+EVC_Movement_Authority.Profiles_At_Infill, called by Accept_MA when an
+infill MA is joined to the current one (Join's First > 1; an infill MA
+that replaces the MA whole, by its decision, still deletes them all):
+the profiles starting beyond the reference (X.Start, the next main
+signal's group) dropped, an OS or LS one that the reference lies in cut
+at it, an SH one starting in rear kept and the infill profiles ignored
+(Ignore_Profiles); the kept ones moved to the front (Kept_Profiles), and
+Take_Mode_Profile appends the infill MA's profiles after them. Matrix:
+3.12.4.3.1, a), b) done; c) partial (the list of balise groups for SH
+area, packet 49, of such an infill MA is not ignored: B4744 keeps it,
+with 3.11.6.2). Scenario: Scenario_Infill_Mode_Profiles, written by
+e7/infill-rest, now called from evc_test.adb: run on master's unit
+first, a) and c) failed (one profile at 1100 to 1200 m for the OS cut at
+900 to 1000 m with the infill one; no SH profile kept), b) passed; all
+three pass after. Proof: EVC_Movement_Authority 716 steps, 0 of 6 wide
+(5 VCs; master 716 steps). The EFS frames regenerated (mode-profile.scn:
+3.12.4.3.1 done).
+
+**Proofs of the package** (the margin line, `evc/prove.sh --wide` after
+each): EVC_Stored_Information.Balise_Buffer 2 steps, 0 of 6;
+EVC_Stored_Information 2224 steps, 0 of 6 (15 VCs, as master);
+EVC_Core.Stored 2598 steps, 0 of 6 (9 VCs); EVC_Position 1434 steps, 1 of
+6 (evc_position.ads:495, 19 VCs, master's); EVC_Movement_Authority 716
+steps, 0 of 6. **Sequences moved**: none in the three items (the runner
+1288 / 954 / 948 before and after each). Backlog: B4644, B5046 done;
+B4744 rewritten to what is left; B5163 new.

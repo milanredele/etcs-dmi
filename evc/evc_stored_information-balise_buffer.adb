@@ -11,11 +11,14 @@ is
    type Layouts_T is array (1 .. Max_Set_Packets)
      of ETCS_Catalogue.Layout_T;
    type Bits_T is array (1 .. Max_Set_Packets) of ETCS_Bits.Bit_Count;
+   type Flags_T is array (1 .. Max_Set_Packets) of Boolean;
 
    type Set_T is record
       Info    : Set_Info_T := (others => <>);
       Kinds   : Kinds_T := (others => ETCS_Catalogue.Unknown);
       Layouts : Layouts_T := (others => ETCS_Catalogue.Current);
+      Infills : Flags_T := (others => False);
+      Named   : Named_T := (others => <>);
       Offsets : Bits_T := (others => 0);
       Lengths : Bits_T := (others => 0);
       Used    : Natural range 0 .. Set_Bytes := 0;
@@ -39,6 +42,13 @@ is
 
    function Layout (S, P : Positive) return ETCS_Catalogue.Layout_T is
      (Sets (S).Layouts (P))
+     with Refined_Global => (Input => Sets, Proof_In => N);
+
+   function Infill (S, P : Positive) return Boolean is
+     (Sets (S).Infills (P))
+     with Refined_Global => (Input => Sets, Proof_In => N);
+
+   function Named (S : Positive) return Named_T is (Sets (S).Named)
      with Refined_Global => (Input => Sets, Proof_In => N);
 
    No_Set : constant Set_T := (others => <>);
@@ -94,6 +104,8 @@ is
       N := N + 1;
       Sets (N).Info := I;
       Sets (N).Used := 0;
+      Sets (N).Infills := (others => False);
+      Sets (N).Named := (others => <>);
    end New_Set;
 
    procedure Add_Packet (K : ETCS_Catalogue.Packet_Kind_T;
@@ -128,6 +140,29 @@ is
          Sets (N).Info.Count := P;
       end;
    end Add_Packet;
+
+   procedure Add_Infill_Packet (K : ETCS_Catalogue.Packet_Kind_T;
+                                R : in out ETCS_Bits.Reader;
+                                L : ETCS_Catalogue.Layout_T :=
+                                  ETCS_Catalogue.Current)
+     with Refined_Global => (In_Out => Sets, Input => N)
+   is
+      Before : constant Natural := (if N = 0 then 0 else Sets (N).Info.Count);
+   begin
+      Add_Packet (K, R, L);
+      if N >= 1 and then Sets (N).Info.Count > Before then
+         Sets (N).Infills (Sets (N).Info.Count) := True;
+      end if;
+   end Add_Infill_Packet;
+
+   procedure Set_Named (G : Named_T)
+     with Refined_Global => (In_Out => Sets, Input => N)
+   is
+   begin
+      if N >= 1 then
+         Sets (N).Named := G;
+      end if;
+   end Set_Named;
 
    procedure Open (S, P : Positive; R : in out ETCS_Bits.Reader)
      with Refined_Global => (Input => Sets, Proof_In => N)
