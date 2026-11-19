@@ -30380,3 +30380,136 @@ one question, whether a trackside rule broken in a message makes it
 inconsistent under 3.16.1.1, for the coordinator or the user, with the
 corpus' two sequences of (b) to be checked against ERA's PDF of
 3130700_01.
+
+### E7 integration after the eighty-first round, the sixth of E7 (2026-11-19)
+
+Merged: e7/ssp-x1 (B4944: the packet 27 of X = 1, the table of [3] as
+`EVC_Air_Gap.Category_Of`, {1} by the train's cant deficiency category
+given to `Decode_27` and read per part of the profile; the packet 80 of
+X = 1, Q_MAMODE 1 and M_MAMODE 2 and 3 refused; both rows go by the
+layout received, not by the version operated; B5103: the runner blocks
+every telegram of 1.x before the on-board sees it),
+e7/message-duplicates (B4983 as decided in the run, below; B5043:
+`ETCS_Telegram.Same_Type`, a packet 45 beside a packet 245 of type 0 is
+a duplicate within a telegram and within a radio message; a 245 of type
+1 or 2 beside a 45 and a 203 beside a 3 are none), e7/nv-x1 (B5044:
+`EVC_National_Values.Part_Countries_T`, the kept limits and braking
+values with the countries of the set they came from; B4943: the packet
+203 of X = 1 appended to the set of the packet 3 of its message,
+`Decode_203`, `Append_Braking`, footnote [16] done), e7/text-x2 (B4804
+and B010: the packets 72 and 76 of 2.0 and 2.1 as 73 and 74 with the
+levels by [22], `Decode_73`, `Decode_74`; the old level coding in the
+packets 73 and 74 of a balise telegram of X = 2 by
+`EVC_Position.Taken_Version`; rows 6.6.5.2.3 and 6.6.5.2.4 done; the
+table of M_MODETEXTDISPLAY of 2.0 and 2.1 found; B5063), e7/old-values
+(B5023: the tables of the older versions in the toml,
+`[[variables.X.tables]]` by version, `Is_Valid (X, Version)`,
+`Valid (P, Version)`, `ETCS_Catalogue.Check` by version, eight reader
+tables; `ETCS_Packet_Index.Values_Translated`: the scan judges a packet
+of 4.0.0's layout by its sender's version only where a reader
+translates the value, so the packets 41, 46, 68 and 140 with an older
+value stay invalid; B4903 not taken, B5083), e7/infill-buffer (B4644: a
+set of the transition buffer carries an infill mark per packet and the
+group its packet 136 names, placed at the release; B5046: the infill
+linking released after the groups' own, `Take_Released_Infill_Linking`;
+part (3) of B4744: `EVC_Movement_Authority.Profiles_At_Infill`, rows
+3.12.4.3.1 a) and b) done, c) partial for the packet 49; B5163).
+
+**Decided in the run.** B4983 three times, by the corpus counts of its
+package: the rule over the group's message (the decision of round 80)
+moved nine sequences; with identical content tolerated one passing test
+case still failed (3131040_24: two differing packets 5 for one
+direction in two telegrams, the group expected used); so: across the
+telegrams of a group the on-board judges no duplicate, the packets are
+taken in balise order as before the round, and the codec keeps its
+refusal within one telegram. B5044 for the reviewer (the briefs). The
+tables of an older version are language data, a key of the variable by
+version (the briefs); the scan uses them only where the value's
+translation is built (in the run, B4783's principle). The old level
+coding of the text packets: e7/text-x2 read it for balise telegrams
+only, e7/old-values for an RBC too: 6.5.2.3.9.2 gives it to an RBC of
+2.0 to 2.3, 6.5.2.3.11.1 not to an RIU; the radio reader's translation
+is not built, so at the merge the scan was given the medium
+(`Values_Translated` with `Radio`) and judges a radio message's packets
+73 and 74 by 4.0.0's table as before the round, B5066.
+
+**At the merge.** Three packages met in `EVC_Air_Gap` and
+`Translated_Kind` as planned: the body rebuilt from the sides twice.
+The stack: the chain measured 33520 B of the 32768 B budget, a radio
+message's packet 27 through `Decode_27`, whose frame held the packet of
+X = 1 and the packet of 4.0.0 returned by value; `To_Current` of the
+packets 3 and 27 made procedures writing in place: 27368 B, margin 5400
+B (6000 before the round); the unit and its caller re-proved. The check
+of the text scenario that waited for the scan enabled. `Translated`
+holds for the current layout, the packets 70, 45, 245, 72, 76 of X = 2
+and 3, 27, 80, 203 of X = 1.
+
+**Sequences.** The runner: 1290 / 952 / 948 (from 1288 / 954 / 948).
+3120300_05 SV21 and 6060500_04 in its three forms pass with the packet
+72 translated; 6060302_05 moves from step 67 to 138 in its three forms
+(the Train Data to an RBC of 1.0, 6.6.3.4.2, not built); six sequences
+of the SV22 form stop earlier, two of which passed (4100103_16,
+7050100_01): their telegrams are marked 2.2 and carry the level 4 of
+4.0.0's coding where the old table reads level 3; 3120300_03's own step
+text says 5; filed s076, the review agreed. The first failures by
+triage: model 213, s076 518, E7 138, curves 77, E8 3, NTC 3, none filed
+onboard.
+
+The review (e7/review-81, the twenty-ninth): nine items, five agreed,
+four disagreed in part, none undecided. B5184 with B5183, **pending for
+the user**: the review reads one rule over a group's message (a type
+twice for one direction, or a packet 203 without its packet 3: not
+compliant, inconsistent) and notes that the split rule of the run does
+not follow the corpus within a telegram: 3130700_01 is refused though
+its sequence expects the group used. The coordinator checked ERA's PDF:
+the telegram 1/2 of BG1d holds two packets 5 for the nominal direction
+of different content and the steps expect the complete message accepted
+and FS. So the conformance data breaks 8.4.1.4 within a telegram
+(3130700_01, 3130700_04, 4080414_01) and across telegrams (3131040_24,
+3131040_35, 4080404_02) and expects the message used; no clause of the
+on-board's makes it inconsistent (8.4.1.4 is trackside by 9.4.8;
+3.16.2.4.1 does not list it). Recommended: the on-board judges no
+trackside composition rule; the packets are taken in order, the later
+replacing the earlier; the codec's refusal within a telegram goes.
+B5185: several buffered sets are released in the order received, each
+set's own linking then its infill linking, not two passes over all.
+B5186: 4080100_05 SV21 is refused at the reading of the message 24 of
+the RBC of 2.1 (M_ERROR 3 at step 71), not at the release as B5063 put
+it. The review agreed with the text packets, the six SV22 sequences,
+the tables with the scan's rule, the packets 27 and 80, and the trace
+of 6060302_05. Twenty-nine rounds of reviews: 246 items, 198 agreed, 49
+disagreed, 10 undecided; 69 lines, of which 26 became fixes and one was
+refuted at the source; 203.3 USD.
+
+Verification of the merged tree: the whole check green after each
+merge; the full chain after the sixth: the full proof 15937 checks,
+none unproved, margin 47726 steps, the wide checks 4 of 6; cross build
+1132 kB of text; the stack failed and was fixed as above (32768 B
+budget, margin 5400 B); wasm and both smokes 0 failures; 0 regressions
+against the merged baseline, 0 untriaged.
+
+Costs (doc/ROUNDS.csv): 84.6 USD with the review (75.3 for the six
+packages, 9.3 the review), 12 of 13 package items done, 1 left, 6 of 24
+premises wrong, one agent over budget (167 of 160). Lessons: one
+translation a package held: every package closed its translation; the
+agents' messages to the coordinator during the run (six findings, each
+passed on within minutes) kept two packages from building on each
+other's gap and turned one decision round before a commit; a decision
+taken against the conformance corpus is checked against the corpus
+before it is briefed (B4983 cost its package three builds); a function
+that returns a packet record by value is a frame of twice the packet:
+the stack tool belongs in a translation package's own list; the
+scratchpad does not outlive a session: the merge helpers and the
+round's working files are kept with the briefs.
+
+The matrix: done 2218, todo 134, partial 8, deferred 9, n/a 29: 142
+clauses left. Open items: doc/BACKLOG.csv (32 open). Next (round 82):
+the runner's block of the telegrams of 1.x lifted for the layouts
+translated (B5103: the translations of X = 1 show in the corpus only
+then) with B5065; the old level coding by radio and M_LEVELTR in the
+packets 41 and 46 (B5066, 6.6.5.2.1); the scan's judgement of a
+translated older layout's values (B4903, on the tables now generated);
+the release order of the buffered sets (B5185) and the message 24 of an
+RBC of 2.1 (B5186 with B5063); the next layouts of X = 1 by the count
+in B4703 (72, 200, 39, 45, 70, 206); the Train Data to an RBC of 1.0
+(6.6.3.4.2). Then the messages to an older RBC, radio infill, Euroloop.
