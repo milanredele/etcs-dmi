@@ -864,6 +864,90 @@ package body ETCS_Language_Random is
       end case;
    end Pick;
 
+   --  A valid code of M_LEVELTEXTDISPLAY by the table of 6.5.1.5.27.4
+   function Pick_M_LEVELTEXTDISPLAY_V1_0 return Unsigned_64 is
+      X : Unsigned_64;
+   begin
+      for Try in 1 .. 100 loop
+         X := Choose (0, 5, (1 .. 0 => 0));
+         if Is_Valid_V1_0 (To_M_LEVELTEXTDISPLAY (X)) then
+            return X;
+         end if;
+      end loop;
+      return 0;
+   end Pick_M_LEVELTEXTDISPLAY_V1_0;
+
+   --  A valid code of M_MAMODE by the table of 6.5.1.5.28
+   function Pick_M_MAMODE_V1_0 return Unsigned_64 is
+      X : Unsigned_64;
+   begin
+      for Try in 1 .. 100 loop
+         X := Choose (0, 1, (1 .. 0 => 0));
+         if Is_Valid_V1_0 (To_M_MAMODE (X)) then
+            return X;
+         end if;
+      end loop;
+      return 0;
+   end Pick_M_MAMODE_V1_0;
+
+   --  A valid code of M_MODETEXTDISPLAY by the table of 6.5.1.5.29
+   function Pick_M_MODETEXTDISPLAY_V1_0 return Unsigned_64 is
+      X : Unsigned_64;
+   begin
+      for Try in 1 .. 100 loop
+         X := Choose (0, 15, (1 .. 0 => 0));
+         if Is_Valid_V1_0 (To_M_MODETEXTDISPLAY (X)) then
+            return X;
+         end if;
+      end loop;
+      return 0;
+   end Pick_M_MODETEXTDISPLAY_V1_0;
+
+   --  A valid code of M_MODETEXTDISPLAY by the table of 6.5.2.3.1.1.4
+   function Pick_M_MODETEXTDISPLAY_V2_0 return Unsigned_64 is
+      X : Unsigned_64;
+   begin
+      for Try in 1 .. 100 loop
+         X := Choose (0, 15, (1 .. 0 => 0));
+         if Is_Valid_V2_0 (To_M_MODETEXTDISPLAY (X)) then
+            return X;
+         end if;
+      end loop;
+      return 0;
+   end Pick_M_MODETEXTDISPLAY_V2_0;
+
+   --  A valid code of NC_DIFF by the table of 6.5.1.5.34
+   function Pick_NC_DIFF_V1_0 return Unsigned_64 is
+      X : Unsigned_64;
+   begin
+      for Try in 1 .. 100 loop
+         X := Choose (0, 13, (1 .. 0 => 0));
+         if Is_Valid_V1_0 (To_NC_DIFF (X)) then
+            return X;
+         end if;
+      end loop;
+      return 0;
+   end Pick_NC_DIFF_V1_0;
+
+   --  A valid code of NID_OPERATIONAL by the table of 6.5.1.5.34.3
+   function Pick_NID_OPERATIONAL_V1_0 return Unsigned_64 is
+   begin
+      return Choose_BCD (8, 4294967295, True);
+   end Pick_NID_OPERATIONAL_V1_0;
+
+   --  A valid code of Q_TEXTCONFIRM by the table of 6.5.1.5.35
+   function Pick_Q_TEXTCONFIRM_V1_0 return Unsigned_64 is
+      X : Unsigned_64;
+   begin
+      for Try in 1 .. 100 loop
+         X := Choose (0, 2, (1 .. 0 => 0));
+         if Is_Valid_V1_0 (To_Q_TEXTCONFIRM (X)) then
+            return X;
+         end if;
+      end loop;
+      return 0;
+   end Pick_Q_TEXTCONFIRM_V1_0;
+
    procedure Fill_Track_P0 (P : out Track_P0_Pkg.Packet_T) is
    begin
       P := (others => <>);
@@ -2396,7 +2480,7 @@ package body ETCS_Language_Random is
          declare
             E1 : Track_P27_V1_0_Pkg.NC_DIFF_Item renames P.NC_DIFF_List (I1);
          begin
-            E1.NC_DIFF := To_NC_DIFF (Pick (NC_DIFF));
+            E1.NC_DIFF := To_NC_DIFF (Pick_NC_DIFF_V1_0);
             E1.V_DIFF := To_V_DIFF (Pick (V_DIFF));
          end;
       end loop;
@@ -2414,7 +2498,7 @@ package body ETCS_Language_Random is
                   E2 : Track_P27_V1_0_Pkg.NC_DIFF_Item_2
                     renames E1.NC_DIFF_List (I2);
                begin
-                  E2.NC_DIFF := To_NC_DIFF (Pick (NC_DIFF));
+                  E2.NC_DIFF := To_NC_DIFF (Pick_NC_DIFF_V1_0);
                   E2.V_DIFF := To_V_DIFF (Pick (V_DIFF));
                end;
             end loop;
@@ -2635,9 +2719,10 @@ package body ETCS_Language_Random is
       P.Q_TEXTCLASS := To_Q_TEXTCLASS (Pick (Q_TEXTCLASS));
       P.Q_TEXTDISPLAY := To_Q_TEXTDISPLAY (Pick (Q_TEXTDISPLAY));
       P.D_TEXTDISPLAY := To_D_TEXTDISPLAY (Pick (D_TEXTDISPLAY));
-      P.M_MODETEXTDISPLAY := To_M_MODETEXTDISPLAY (Pick (M_MODETEXTDISPLAY));
+      P.M_MODETEXTDISPLAY :=
+        To_M_MODETEXTDISPLAY (Pick_M_MODETEXTDISPLAY_V1_0);
       P.M_LEVELTEXTDISPLAY :=
-        To_M_LEVELTEXTDISPLAY (Pick (M_LEVELTEXTDISPLAY));
+        To_M_LEVELTEXTDISPLAY (Pick_M_LEVELTEXTDISPLAY_V1_0);
       P.Has_NID_NTC := P.M_LEVELTEXTDISPLAY = 1;
       Cover (93, P.Has_NID_NTC);
       if P.Has_NID_NTC then
@@ -2645,15 +2730,16 @@ package body ETCS_Language_Random is
       end if;
       P.L_TEXTDISPLAY := To_L_TEXTDISPLAY (Pick (L_TEXTDISPLAY));
       P.T_TEXTDISPLAY := To_T_TEXTDISPLAY (Pick (T_TEXTDISPLAY));
-      P.M_MODETEXTDISPLAY_2 := To_M_MODETEXTDISPLAY (Pick (M_MODETEXTDISPLAY));
+      P.M_MODETEXTDISPLAY_2 :=
+        To_M_MODETEXTDISPLAY (Pick_M_MODETEXTDISPLAY_V1_0);
       P.M_LEVELTEXTDISPLAY_2 :=
-        To_M_LEVELTEXTDISPLAY (Pick (M_LEVELTEXTDISPLAY));
+        To_M_LEVELTEXTDISPLAY (Pick_M_LEVELTEXTDISPLAY_V1_0);
       P.Has_NID_NTC_2 := P.M_LEVELTEXTDISPLAY_2 = 1;
       Cover (94, P.Has_NID_NTC_2);
       if P.Has_NID_NTC_2 then
          P.NID_NTC_2 := To_NID_NTC (Pick (NID_NTC));
       end if;
-      P.Q_TEXTCONFIRM := To_Q_TEXTCONFIRM (Pick (Q_TEXTCONFIRM));
+      P.Q_TEXTCONFIRM := To_Q_TEXTCONFIRM (Pick_Q_TEXTCONFIRM_V1_0);
       P.L_TEXT := To_L_TEXT (Count (255, 1, 42));
       for I1 in 1 .. Natural (P.L_TEXT) loop
          P.X_TEXT_List (I1) := To_X_TEXT (Pick (X_TEXT));
@@ -2669,9 +2755,10 @@ package body ETCS_Language_Random is
       P.Q_TEXTCLASS := To_Q_TEXTCLASS (Pick (Q_TEXTCLASS));
       P.Q_TEXTDISPLAY := To_Q_TEXTDISPLAY (Pick (Q_TEXTDISPLAY));
       P.D_TEXTDISPLAY := To_D_TEXTDISPLAY (Pick (D_TEXTDISPLAY));
-      P.M_MODETEXTDISPLAY := To_M_MODETEXTDISPLAY (Pick (M_MODETEXTDISPLAY));
+      P.M_MODETEXTDISPLAY :=
+        To_M_MODETEXTDISPLAY (Pick_M_MODETEXTDISPLAY_V2_0);
       P.M_LEVELTEXTDISPLAY :=
-        To_M_LEVELTEXTDISPLAY (Pick (M_LEVELTEXTDISPLAY));
+        To_M_LEVELTEXTDISPLAY (Pick_M_LEVELTEXTDISPLAY_V1_0);
       P.Has_NID_NTC := P.M_LEVELTEXTDISPLAY = 1;
       Cover (95, P.Has_NID_NTC);
       if P.Has_NID_NTC then
@@ -2679,9 +2766,10 @@ package body ETCS_Language_Random is
       end if;
       P.L_TEXTDISPLAY := To_L_TEXTDISPLAY (Pick (L_TEXTDISPLAY));
       P.T_TEXTDISPLAY := To_T_TEXTDISPLAY (Pick (T_TEXTDISPLAY));
-      P.M_MODETEXTDISPLAY_2 := To_M_MODETEXTDISPLAY (Pick (M_MODETEXTDISPLAY));
+      P.M_MODETEXTDISPLAY_2 :=
+        To_M_MODETEXTDISPLAY (Pick_M_MODETEXTDISPLAY_V2_0);
       P.M_LEVELTEXTDISPLAY_2 :=
-        To_M_LEVELTEXTDISPLAY (Pick (M_LEVELTEXTDISPLAY));
+        To_M_LEVELTEXTDISPLAY (Pick_M_LEVELTEXTDISPLAY_V1_0);
       P.Has_NID_NTC_2 := P.M_LEVELTEXTDISPLAY_2 = 1;
       Cover (96, P.Has_NID_NTC_2);
       if P.Has_NID_NTC_2 then
@@ -2717,9 +2805,10 @@ package body ETCS_Language_Random is
       P.Q_TEXTCLASS := To_Q_TEXTCLASS (Pick (Q_TEXTCLASS));
       P.Q_TEXTDISPLAY := To_Q_TEXTDISPLAY (Pick (Q_TEXTDISPLAY));
       P.D_TEXTDISPLAY := To_D_TEXTDISPLAY (Pick (D_TEXTDISPLAY));
-      P.M_MODETEXTDISPLAY := To_M_MODETEXTDISPLAY (Pick (M_MODETEXTDISPLAY));
+      P.M_MODETEXTDISPLAY :=
+        To_M_MODETEXTDISPLAY (Pick_M_MODETEXTDISPLAY_V2_0);
       P.M_LEVELTEXTDISPLAY :=
-        To_M_LEVELTEXTDISPLAY (Pick (M_LEVELTEXTDISPLAY));
+        To_M_LEVELTEXTDISPLAY (Pick_M_LEVELTEXTDISPLAY_V1_0);
       P.Has_NID_NTC := P.M_LEVELTEXTDISPLAY = 1;
       Cover (99, P.Has_NID_NTC);
       if P.Has_NID_NTC then
@@ -2727,9 +2816,10 @@ package body ETCS_Language_Random is
       end if;
       P.L_TEXTDISPLAY := To_L_TEXTDISPLAY (Pick (L_TEXTDISPLAY));
       P.T_TEXTDISPLAY := To_T_TEXTDISPLAY (Pick (T_TEXTDISPLAY));
-      P.M_MODETEXTDISPLAY_2 := To_M_MODETEXTDISPLAY (Pick (M_MODETEXTDISPLAY));
+      P.M_MODETEXTDISPLAY_2 :=
+        To_M_MODETEXTDISPLAY (Pick_M_MODETEXTDISPLAY_V2_0);
       P.M_LEVELTEXTDISPLAY_2 :=
-        To_M_LEVELTEXTDISPLAY (Pick (M_LEVELTEXTDISPLAY));
+        To_M_LEVELTEXTDISPLAY (Pick_M_LEVELTEXTDISPLAY_V1_0);
       P.Has_NID_NTC_2 := P.M_LEVELTEXTDISPLAY_2 = 1;
       Cover (100, P.Has_NID_NTC_2);
       if P.Has_NID_NTC_2 then
@@ -2796,7 +2886,7 @@ package body ETCS_Language_Random is
       P.Q_DIR := To_Q_DIR (Pick (Q_DIR));
       P.Q_SCALE := To_Q_SCALE (Pick (Q_SCALE));
       P.D_MAMODE := To_D_MAMODE (Pick (D_MAMODE));
-      P.M_MAMODE := To_M_MAMODE (Pick (M_MAMODE));
+      P.M_MAMODE := To_M_MAMODE (Pick_M_MAMODE_V1_0);
       P.V_MAMODE := To_V_MAMODE (Pick (V_MAMODE));
       P.L_MAMODE := To_L_MAMODE (Pick (L_MAMODE));
       P.L_ACKMAMODE := To_L_ACKMAMODE (Pick (L_ACKMAMODE));
@@ -2806,7 +2896,7 @@ package body ETCS_Language_Random is
             E1 : Track_P80_V1_0_Pkg.D_MAMODE_Item renames P.D_MAMODE_List (I1);
          begin
             E1.D_MAMODE := To_D_MAMODE (Pick (D_MAMODE));
-            E1.M_MAMODE := To_M_MAMODE (Pick (M_MAMODE));
+            E1.M_MAMODE := To_M_MAMODE (Pick_M_MAMODE_V1_0);
             E1.V_MAMODE := To_V_MAMODE (Pick (V_MAMODE));
             E1.L_MAMODE := To_L_MAMODE (Pick (L_MAMODE));
             E1.L_ACKMAMODE := To_L_ACKMAMODE (Pick (L_ACKMAMODE));
@@ -3121,7 +3211,7 @@ package body ETCS_Language_Random is
    begin
       P := (others => <>);
       P.NID_PACKET := To_NID_PACKET (Train_P11_V1_0_Pkg.NID);
-      P.NID_OPERATIONAL := To_NID_OPERATIONAL (Pick (NID_OPERATIONAL));
+      P.NID_OPERATIONAL := To_NID_OPERATIONAL (Pick_NID_OPERATIONAL_V1_0);
       P.NC_TRAIN := To_NC_TRAIN (Pick (NC_TRAIN));
       P.L_TRAIN := To_L_TRAIN (Pick (L_TRAIN));
       P.V_MAXTRAIN := To_V_MAXTRAIN (Pick (V_MAXTRAIN));

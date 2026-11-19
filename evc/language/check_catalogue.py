@@ -32,7 +32,11 @@ Standard library only; needs Python 3.11 or newer (tomllib).
    of 4.0.0; the packet lists equal `packet_lists`; the width of every
    variable table is that of the variable, of one of its layouts or of
    the variable of older versions under that clause (KNOWN6 for a
-   defect of the markdown).
+   defect of the markdown); the codes a variable table lists (binary or
+   decimal) are judged as the catalogue judges them in its versions: by
+   the variable's `tables` entry, layout or variable of older versions
+   under that clause, else by the variable of 4.0.0 (KNOWN_TABLES6 for a
+   table left to the encoder or to the sender's kind).
 
 Exit status 0 only when everything passes.
 """
@@ -110,6 +114,7 @@ class Report:
     def __init__(self):
         self.errors = []
         self.known = []
+        self.tables = []
         self.info = []
 
     def err(self, where, msg):
@@ -125,7 +130,7 @@ R = Report()
 # 1. Schema
 # --------------------------------------------------------------------------
 VAR_KEYS = {"bits", "clause", "min", "max", "special", "scale", "resolution",
-            "spare", "bcd", "versions", "layouts"}
+            "spare", "bcd", "versions", "layouts", "tables"}
 # the system versions before 3.0 that chapter 6 gives layouts (SCHEMA.md
 # "Older system versions")
 OLD_VERSIONS = ["1.0", "1.1", "2.0", "2.1", "2.2", "2.3"]
@@ -212,6 +217,23 @@ def check_variables(variables):
             if "layouts" in lay:
                 R.err(w, "a layout with layouts")
             check_variables({name + "_V" + lvs[0].replace(".", "_"): lay})
+        tabs = v.get("tables", [])
+        if not isinstance(tabs, list) or (tabs and vs):
+            R.err(w, "tables is not a list, or of a variable of older versions")
+            tabs = []
+        taken = set()
+        for tab in tabs:
+            tvs = check_versions(tab, w + " table") if isinstance(tab, dict) else None
+            if not tvs:
+                R.err(w, "a table without versions")
+                continue
+            if taken & set(tvs):
+                R.err(w, "two tables for one version")
+            taken |= set(tvs)
+            if "bits" in tab or "layouts" in tab or "tables" in tab:
+                R.err(w, "a table with bits, layouts or tables")
+                continue
+            check_variables({name + "_V" + tvs[0].replace(".", "_"): dict(tab, bits=bits)})
         lo, hi = var_range(v)
         mn, mx = v.get("min", 0), v.get("max", hi)
         for k, x in (("min", mn), ("max", mx)):
@@ -786,6 +808,20 @@ CLAUSE6_RE = re.compile(r"^(?:#+ )?(6\.5\.[12]\.[\d.]*\d)\.? +(.*)$")
 # (a defect of the markdown or of the table, with the PDF page)
 KNOWN6 = {}
 
+# The variable tables of chapter 6 whose codes the catalogue judges by
+# 4.0.0 on purpose, by clause, with the reason.
+KNOWN_TABLES6 = {
+    "6.5.1.5.27.1": "train to track (packet 4), the encoder's rule (B4604 (2))",
+    "6.5.1.5.27.2": "train to track (packet 11), the encoder's rule (B4604 (2))",
+    "6.5.1.5.27.3": "train to track (packets 0, 1), the encoder's rule (B4604 (2))",
+    "6.5.1.5.34.4": "train to track (message 147), the encoder's rule (B4604 (2))",
+    "6.5.1.5.35.2": "train to track (packets 0, 1), the encoder's rule (B4604 (2))",
+    "6.5.2.3.5.1": "train to track, and for an on-board of 2.0 or 2.1 only, not this one",
+    "6.5.2.3.6.1": "train to track (packets 0, 1), the encoder's rule (B4604 (2))",
+    "6.5.2.3.6.2": "an RBC of 2.2 only (6.5.2.3.6), a telegram of 2.2 keeps 7.5.1.73:"
+                   " the sender's kind is not in the version (B5083)",
+}
+
 
 def md6_sections(text):
     """clause -> (heading text, the lines up to the next clause) of 6.5."""
@@ -802,11 +838,47 @@ def md6_sections(text):
     return res
 
 
+CODE_RE = re.compile(r"([01]+|\d+)\s*(?:[-\u2013]\s*([01]+|\d+))?")
+
+
+def md6_codes(lines, bits):
+    """The codes a variable table of chapter 6 lists under its
+    Special/Reserved Values, in binary where every code has the width,
+    else in decimal: [(lo, hi, spare)]; BCD digits and the like are not
+    read."""
+    rows, on = [], False
+    for ln in lines:
+        if "Special/Reserved" in ln:
+            on = True
+        cells = [c for c in (md_cells(ln) or [])
+                 if c and "Special/Reserved" not in c]
+        if not on or not cells:
+            continue
+        m = CODE_RE.fullmatch(cells[0])
+        if m:
+            spare = len(cells) > 1 and cells[1].strip().lower() == "spare"
+            rows.append((m.group(1), m.group(2) or m.group(1), spare))
+    binary = bits > 1 and rows and all(
+        len(x) == bits and set(x) <= {"0", "1"}
+        for lo, hi, _ in rows for x in (lo, hi))
+    base = 2 if binary else 10
+    return [(int(lo, base), int(hi, base), sp) for lo, hi, sp in rows]
+
+
+def valid_value(v, x, bits):
+    """x is a value of the variable entry v (min .. max or special, not
+    spare), of this width."""
+    mn, mx = v.get("min", 0), v.get("max", (1 << bits) - 1)
+    special = {int(k) for k in v.get("special", {})}
+    return (mn <= x <= mx or x in special) and not is_spare(v, x)
+
+
 def md6_tables(sections):
     """The replacement tables of chapter 6 by clause: packets
     (direction, nid, rows), packet lists (direction, nids) and variables
     (name, bits)."""
     packets, lists, variables = {}, {}, {}
+    codes = md6_tables.codes = {}
     for clause, (head, lines) in sections.items():
         text = head + "\n" + "\n".join(lines)
         m = re.search(r"[Tt]able 7\.4\.1\.([12]) shall be replaced", head)
@@ -823,6 +895,8 @@ def md6_tables(sections):
         if m:
             b = re.search(r"\|\s*(?:\*\*_Length of variable_\*\*<br>)?(\d+) bits?\b", text)
             variables[clause] = (m.group(1), int(b.group(1)) if b else None)
+            if b:
+                codes[clause] = md6_codes(lines, int(b.group(1)))
             continue
         if not re.search(r"Packet Number \d+", head) or "shall not apply" in head:
             continue
@@ -860,7 +934,7 @@ def cross_check6(cat, variables):
     equals the layout of 4.0.0; the packet lists; the widths."""
     sections = md6_sections(open(MD6, encoding="utf-8").read())
     packets6, lists6, vars6 = md6_tables(sections)
-    stats = {"layouts": 0, "same": 0, "lists": 0, "vars": 0}
+    stats = {"layouts": 0, "same": 0, "lists": 0, "vars": 0, "values": 0}
     entries = cat.get("packets", [])
     current = {(p["direction"], p["nid"]): p for p in entries if "versions" not in p}
     by_clause7 = {p["clause"]: p for p in current.values()}
@@ -959,6 +1033,32 @@ def cross_check6(cat, variables):
             layouts[v.get("clause")] = (n, v.get("bits"))
         for lay in v.get("layouts", []):
             layouts[lay.get("clause")] = (n, lay.get("bits"))
+        for tab in v.get("tables", []):
+            layouts[tab.get("clause")] = (n, v.get("bits"))
+    tables_known = set()
+    for clause, (name, b) in sorted(vars6.items()):
+        v = variables.get(name)
+        codes = md6_tables.codes.get(clause)
+        if v is None or not codes:
+            continue
+        judge, width = v, v.get("bits")
+        for e in [v] + v.get("layouts", []) + v.get("tables", []):
+            if e.get("clause") == clause:
+                judge, width = e, e.get("bits", v.get("bits"))
+        if width != b:
+            continue
+        differ = sorted(set(x for lo, hi, sp in codes for x in range(lo, hi + 1)
+                            if valid_value(judge, x, b) == sp))
+        if differ and clause in KNOWN_TABLES6:
+            tables_known.add(clause)
+            R.tables.append(f"{clause} {name}: {KNOWN_TABLES6[clause]}")
+        elif differ:
+            R.err(f"chapter 6 {clause} {name}", "the codes " + ", ".join(map(str, differ))
+                  + " are judged otherwise by the catalogue (a table of the version missing?)")
+        else:
+            stats["values"] += 1
+    for clause in sorted(set(KNOWN_TABLES6) - tables_known):
+        R.err(f"KNOWN_TABLES6 {clause}", "listed but the catalogue agrees (stale entry)")
     for clause, (name, b) in sorted(vars6.items()):
         w = f"chapter 6 {clause} {name}"
         mine = layouts.get(clause)
@@ -1003,7 +1103,8 @@ def main():
           f"{stats['messages']} messages match")
     print(f"chapter 6: {stats6['layouts']} layouts of older versions match, {stats6['same']} "
           f"tables equal the packet of 4.0.0, {stats6['lists']} packet lists and "
-          f"{stats6['vars']} variable tables match, {stats6['messages']} message layouts match")
+          f"{stats6['vars']} variable tables match ({stats6['values']} by their codes), "
+          f"{stats6['messages']} message layouts match")
     if unused:
         print(f"variables used by no packet or message ({len(unused)}; the balise and "
               f"loop telegram headers of 8.4.2 and 8.4.3 use them): {', '.join(unused)}")
@@ -1011,6 +1112,10 @@ def main():
     for k, text in KNOWN_MD_DEFECTS.items():
         if text not in used_known:
             R.err("KNOWN_MD_DEFECTS", f"{k} listed but not found in the markdown (stale entry)")
+    if R.tables:
+        print(f"variable tables of chapter 6 judged by 4.0.0 ({len(R.tables)}):")
+        for k in R.tables:
+            print(f"  - {k}")
     if R.known:
         print(f"known markdown defects ({len(R.known)}):")
         for k in sorted(set(R.known)):

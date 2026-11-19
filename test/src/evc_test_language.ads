@@ -17,5 +17,6 @@ package EVC_Test_Language is
       procedure Scenario_Spare_Values;
       procedure Scenario_Senders;
       procedure Scenario_Received;
+   procedure Scenario_Version_Tables;
 
 end EVC_Test_Language;

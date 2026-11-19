@@ -19,6 +19,12 @@ is
       and then Is_Valid (P.L_PACKET)
       and then Is_Valid (P.NID_OPERATIONAL));
 
+   function Valid (P : Packet_T; Version : Natural) return Boolean is
+     (Is_Valid (P.NID_PACKET)
+      and then Is_Valid (P.Q_DIR)
+      and then Is_Valid (P.L_PACKET)
+      and then Is_Valid (P.NID_OPERATIONAL, Version));
+
    ------------
    -- Decode --
    ------------

@@ -251,6 +251,13 @@ max = 15                     # the keys of a variable, all written out:
 [variables.M_MODE.layouts.special]   # nothing is taken from 4.0.0
 0 = "Full Supervision"
 
+[[variables.NC_DIFF.tables]] # the values of a variable in some versions
+versions = ["1.0", "1.1"]    # (its width is that of the variable)
+clause = "6.5.1.5.34"
+max = 13                     # min, max, special, spare, bcd written out
+[variables.NC_DIFF.tables.special]
+0 = "Cant Deficiency 275 mm"
+
 [variables.M_AXLELOAD]       # a variable that exists only in older versions
 versions = ["1.0", "1.1"]
 bits = 7
@@ -273,13 +280,19 @@ nids = [2, 3, 5, ...]
   with no entry of 4.0.0 beside it.
 - A variable with `versions` exists only in those versions: an entry of
   4.0.0 cannot read it. `layouts` belongs to a variable of 4.0.0.
-- The layouts are made for the fields and the widths. A variable whose
-  width is that of 4.0.0 keeps the values of 4.0.0 in an older layout,
-  even where chapter 6 replaces its table (M_LEVELTEXTDISPLAY,
-  M_LEVELTR, M_ERROR, NC_TRAIN, ...): a layout decodes the raw value,
-  and what the value means in the older version, a code spare in 4.0.0
-  included, is a rule of the reader of the layout, not of this file.
-  A layout of a variable carries the table of its clause; where two
+- `tables` gives the values of a variable of 4.0.0 in some versions,
+  where chapter 6 replaces its table and keeps its width (NC_DIFF,
+  M_LEVELTEXTDISPLAY, M_LEVELTR, ...): every packet read in those
+  versions judges it by that table, a layout of older versions (its
+  `Valid`) and a packet of 4.0.0 read in an older version (its `Valid
+  (P, Version)`) alike; the tables of one variable hold disjoint
+  versions, and one table holds all the versions of a layout or none.
+  A table is by version only: one that chapter 6 gives to one kind of
+  sender (an RBC of 2.2, 6.5.2.3.6.2) is not written, nor the tables of
+  the train-to-track variables (`check_catalogue.py` lists both). What
+  a value means in the older version is a rule of the reader, not of
+  this file.
+- A layout of a variable carries the table of its clause; where two
   versions share a width and their tables differ, one layout serves
   both and its comment says which table it carries (M_MODE of 4 bits:
   the 16 codes of 2.0, 15 being spare in 1.0, 1.1).
@@ -302,7 +315,10 @@ nids = [2, 3, 5, ...]
   of 4.0.0, the packet lists to equal those of chapter 6, and the width
   of every variable table of chapter 6 to be that of the variable, of
   one of its layouts or of the variable of older versions under that
-  clause.
+  clause; the codes such a table lists must be judged alike by the
+  entry under its clause (`tables`, a layout, a variable of older
+  versions) or else by the variable of 4.0.0 (`KNOWN_TABLES6` lists the
+  tables left).
 
 ## What the generator produces
 
@@ -323,7 +339,11 @@ nids = [2, 3, 5, ...]
   is a range type `<V>_T` (two's complement when `min < 0`,
   `Unsigned_64` for 64 bits) with `To_<V>`, `Code` and `Is_Valid` (min
   .. max or a special value, not a `spare` one, a BCD number where
-  `bcd`: `Valid_BCD`). `Valid_Code (Var, Code)` is `Is_Valid` of any
+  `bcd`: `Valid_BCD`); a variable with `tables` has `Is_Valid_V1_0`
+  (a table, named by its lowest version) and `Is_Valid (X, Version)`
+  (by the M_VERSION code). A packet of 4.0.0 read in a version of
+  such a table also has `Valid (P, Version)`, which `ETCS_Catalogue.
+  Check` calls with the sender's version. `Valid_Code (Var, Code)` is `Is_Valid` of any
   variable from its code (the message variables). The combined NID_LRBG
   is `ETCS_Variables.Balise_Group_Identity (NID_C, NID_BG)`, not a
   record component.

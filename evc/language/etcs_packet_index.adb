@@ -50,7 +50,8 @@ is
             Probe : Reader := R;
          begin
             Seek (Probe, Start);
-            Check (E.Kind, Probe, OK, Valid);
+            Check (E.Kind, Judged_Version (E.Kind, Version),
+                   Probe, OK, Valid);
             if OK
               and then Position (Probe) > Start
               and then Position (Probe) <= Limit (R)
@@ -106,7 +107,8 @@ is
             Set_Limit (Probe, Start + Length);
             pragma Warnings (GNATprove, Off, "*set by ""Check"" but not used",
                              Reason => "only whether the packet decodes");
-            Check (E.Kind, Probe, OK, Valid);
+            Check (E.Kind, Judged_Version (E.Kind, Version),
+                   Probe, OK, Valid);
             pragma Warnings (GNATprove, On, "*set by ""Check"" but not used");
          end;
          if not OK then
