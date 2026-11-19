@@ -3441,7 +3441,12 @@ package body EVC_Test_Profiles is
    --  TSR 2 is infill information (R [1] in level 2): kept in the
    --  transition buffer and released at the transition, referred to the
    --  group 20 (700 m), not to the group 15 (400 m); with the group 20
-   --  passed before the transition the same
+   --  passed before the transition the same. With Infill_Link the group
+   --  15 carries its own order to level 1 at the same location too and,
+   --  after its packet 136, a linking from the group 20 (30 at +400 m, 40
+   --  at +900 m): kept as infill information and released referred to
+   --  the group 20, the linking of the group 12 kept up to it (3.7.3.1
+   --  n))
    procedure Scenario_Infill_Buffer is
       function Order (D_M : Integer) return TP41.Packet_T is
          P : TP41.Packet_T;
@@ -3466,7 +3471,26 @@ package body EVC_Test_Profiles is
          return -1;
       end Start_Of;
 
-      procedure Run (To_L1 : Natural) is
+      function Is_Link (I : Positive; Id : Natural; D_Cm : Integer_64)
+        return Boolean
+      is (I <= Pos.Linking.Count
+          and then Natural (Pos.Linking.Links (I).Id.NID_BG) = Id
+          and then Integer_64 (Pos.Linking.Links (I).D) = D_Cm);
+
+      function Link_Image return String is
+         L : constant EVC_Linking.Linking_T := Pos.Linking;
+         function Rest (I : Positive) return String is
+           (if I > L.Count then ""
+            else " " & L.Links (I).Id.NID_BG'Image & "@"
+                 & L.Links (I).D'Image & Rest (I + 1));
+      begin
+         return "reference" & L.Ref_Id.NID_BG'Image & ", links"
+           & L.Count'Image & ", SOLR" & L.Solr'Image & ":" & Rest (1);
+      end Link_Image;
+
+      procedure Run (To_L1 : Natural; Infill_Link : Boolean := False) is
+         W  : Writer_T;
+         OK : Boolean;
       begin
          Start_X;
          EVC_Core.Set_Mode_For_Test (M_FS, L2);
@@ -3480,9 +3504,16 @@ package body EVC_Test_Profiles is
          Carry (2, 1, SSP ((1 => (0, 100, False),
                             2 => (3500, End_Mark, False))));
          Add_Group (Group (15, 300));
+         if Infill_Link then
+            Carry (3, 0, Order (To_L1 - 300));
+         end if;
          Carry (3, 0, TSR_Packet (1, 50, 20, 60));
          Carry_136 (3, 0, 20);
          Carry (3, 0, TSR_Packet (2, 100, 20, 40));
+         if Infill_Link then
+            T5.Encode (Link_To ((400, 500), (30, 40), Locacc => 12), W, OK);
+            Finish_Carry (3, 0, W, OK);
+         end if;
          Add_Group (Group (20, 600));
          EVC_Test_Authority.Establish_Session;
          Run_X (15_000);
@@ -3506,6 +3537,18 @@ package body EVC_Test_Profiles is
    begin
       Run (500);
       Run (650);
+      Run (500, Infill_Link => True);
+      Check (Natural (Pos.Linking.Ref_Id.NID_BG) = 12
+             and then Pos.Linking.Count = 4
+             and then Is_Link (1, 15, 10_000)
+             and then Is_Link (2, 20, 40_000)
+             and then Is_Link (3, 30, 80_000)
+             and then Is_Link (4, 40, 130_000)
+             and then Pos.Linking.Solr = 1,
+             "infill buffer: the linking after the packet 136 of a group "
+             & "with its own order released referred to the group 20, the "
+             & "group 12's linking kept up to it (4.8.3 [1], 3.7.3.1 n)), "
+             & Link_Image);
    end Scenario_Infill_Buffer;
 
 

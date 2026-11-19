@@ -513,6 +513,19 @@ is
    function Balise_Set_Sense (S : Positive) return Sense_T
      with Global => State,
           Pre => S <= Balise_Buffered;
+   --  8.4.1.3.1: the packet P of the set S is infill information,
+   --  referred to the group Balise_Set_Named (S) when
+   --  Balise_Set_Has_Named (S) (the group its packet 136 names)
+   function Balise_Set_Infill (S, P : Positive) return Boolean
+     with Global => State,
+          Pre => S <= Balise_Buffered and then P <= Balise_Set_Packets (S);
+   function Balise_Set_Has_Named (S : Positive) return Boolean
+     with Global => State,
+          Pre => S <= Balise_Buffered;
+   function Balise_Set_Named (S : Positive)
+     return EVC_Balise_Groups.Identity_T
+     with Global => State,
+          Pre => S <= Balise_Buffered;
    function Balise_Set_X (S : Positive) return Dist_T
      with Global => (State, EVC_Origins.State),
           Pre => S <= Balise_Buffered;

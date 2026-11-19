@@ -29654,3 +29654,36 @@ the infill group 15 at 300 m a TSR 1 at 50 m, a packet 136 naming 20 and
 a TSR 2 at 100 m: the TSR 1 taken at once (350 m), the TSR 2 kept, and
 released at 700 m in both runs (before the change: 400 m in both, the
 checks failed). The runner: 1288 / 954 / 948, no sequence moved.
+
+**B5046, the infill linking with the group's own.** The premise at the
+source: half true. EVC_Position.Take_Packets did skip an infill linking
+"while the group's linking is held for its order", but that condition
+never met an accepted infill linking: Accept_Infill
+(EVC_Core.Stored.Update_Position) is Accepted and not Stored for the
+Infill sub-row, true in level 1 only (in level 2 with level 1 announced
+[1] stores it), while Defer_On_Order is Stored in the ordered context,
+true in levels 0, NTC and 2 only (EVC_Acceptance.Level_Stores needs a
+level other than 1); the condition is removed. The loss was at the
+release: Keep_Unit_Packets kept the packet 5 after the packet 136 (its
+Infill sub-row, R [1]) and EVC_Core.Stored.Release_Unit_Packets handed
+it to Take_Released_Linking as the group's own linking, referred to the
+infill group, replacing the stored linking whole (the scenario before
+the change: the reference 15, 30 at 400 m, 40 at 900 m). Built: the
+packet is marked infill in its set (B4644), Release_Unit_Packets takes
+the groups' own linkings first and then, in the order received, each
+infill linking through the new EVC_Position.Take_Released_Infill_Linking:
+referred to the set's named group (EVC_Stored_Information.
+Balise_Set_Infill, Balise_Set_Has_Named, Balise_Set_Named) and spliced by
+Commit_Infill_Linking from that group on, the SOLR kept, as at the
+passage in level 1 (3.7.3.1 n)); a set without a named group keeps its
+infill linking out. Finding: the hold itself (Defer_Ordered, Held,
+Take_Held_Linking) is never reached by the same reading of the table
+(Found needs Accept_Linking, which in levels 0 and 2 needs level 1
+announced, where the linking is stored): B5163. Matrix: 3.7.3.1 n) and
+4.8.3.1.1 Table-footnote [1] (done) extended in their notes. Scenario:
+Scenario_Infill_Buffer's third run, the group 15 with its own order to
+level 1 at 500 m and, after its packet 136, a linking from the group 20
+(30 at +400 m, 40 at +900 m): after the transition the reference 12, 15
+at 100 m, 20 at 400 m, 30 at 800 m, 40 at 1300 m, the SOLR link 1, and
+the TSR 2 at 700 m (before: the reference 15 with 30 and 40 only, and the
+TSR 2 not kept, the group 20 being out of that linking).

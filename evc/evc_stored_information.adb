@@ -3832,6 +3832,19 @@ is
      (Balise_Buffer.Info (S).Sense)
      with Refined_Global => Balise_Buffer.State;
 
+   function Balise_Set_Infill (S, P : Positive) return Boolean is
+     (Balise_Buffer.Infill (S, P))
+     with Refined_Global => Balise_Buffer.State;
+
+   function Balise_Set_Has_Named (S : Positive) return Boolean is
+     (Balise_Buffer.Named (S).Valid)
+     with Refined_Global => Balise_Buffer.State;
+
+   function Balise_Set_Named (S : Positive)
+     return EVC_Balise_Groups.Identity_T
+   is (Balise_Buffer.Named (S).Id)
+     with Refined_Global => Balise_Buffer.State;
+
    --  the origin's estimated position (its offset 0), the frame
    --  position 0 when the origin is no longer known
    function Balise_Set_X (S : Positive) return Dist_T is

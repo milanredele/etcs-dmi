@@ -355,14 +355,50 @@ is
             then
                EVC_Stored_Information.Open_Balise_Packet (S, P, R);
                if K = ETCS_Catalogue.Track_P5 then
-                  EVC_Position.Take_Released_Linking
-                    (R, EVC_Stored_Information.Balise_Set_Group (S),
-                     EVC_Stored_Information.Balise_Set_Sense (S));
+                  --  a linking received as infill: after the groups' own
+                  if not EVC_Stored_Information.Balise_Set_Infill (S, P) then
+                     EVC_Position.Take_Released_Linking
+                       (R, EVC_Stored_Information.Balise_Set_Group (S),
+                        EVC_Stored_Information.Balise_Set_Sense (S));
+                  end if;
                else
                   EVC_Procedures.Take_Released
                     (K, R, EVC_Stored_Information.Balise_Set_X (S),
                      EVC_Stored_Information.Balise_Set_Sense (S));
                end if;
+            end if;
+         end loop;
+      end loop;
+      --  3.7.3.1 n), 8.4.1.3.1: the linkings received as infill, referred
+      --  to the group the set's packet 136 names, spliced into the linking
+      --  the groups' own gave, in the order received
+      for S in 1 .. Natural'Min (Sets,
+                                 EVC_Stored_Information.Balise_Buffered)
+      loop
+         pragma Loop_Invariant
+           (EVC_Position.Orientation = O0
+            and then EVC_Position.Manoeuvre_Orientation = M0
+            and then EVC_Position.Active_Cab = C0
+            and then EVC_Position.LRBG = L0
+            and then EVC_Position.Doubt_Over = DO0
+            and then EVC_Position.Doubt_Under = DU0);
+         for P in 1 .. EVC_Stored_Information.Balise_Set_Packets (S) loop
+            pragma Loop_Invariant
+              (EVC_Position.Orientation = O0
+               and then EVC_Position.Manoeuvre_Orientation = M0
+               and then EVC_Position.Active_Cab = C0
+               and then EVC_Position.LRBG = L0
+               and then EVC_Position.Doubt_Over = DO0
+               and then EVC_Position.Doubt_Under = DU0);
+            if EVC_Stored_Information.Balise_Set_Kind (S, P)
+                 = ETCS_Catalogue.Track_P5
+              and then EVC_Stored_Information.Balise_Set_Infill (S, P)
+              and then EVC_Stored_Information.Balise_Set_Has_Named (S)
+            then
+               EVC_Stored_Information.Open_Balise_Packet (S, P, R);
+               EVC_Position.Take_Released_Infill_Linking
+                 (R, EVC_Stored_Information.Balise_Set_Named (S),
+                  EVC_Stored_Information.Balise_Set_Sense (S));
             end if;
          end loop;
       end loop;
