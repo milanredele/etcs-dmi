@@ -4,7 +4,8 @@
 package body EVC_National_Values
   with SPARK_Mode => On,
        Refined_State => (State => (In_Use, Waiting, Has_Waiting, Waiting_At,
-                                   Waiting_Kept))
+                                   Waiting_Kept, Last_Msg, Early_Msg,
+                                   Early))
 is
 
    In_Use       : Set_T := Default_Set;
@@ -13,6 +14,11 @@ is
    Waiting_At   : Location_T;
    --  what the set waiting keeps of the set in use when it applies
    Waiting_Kept : Kept_T := (others => False);
+   --  6.6.3.2.3 [16]: the message of the set received last; a packet
+   --  203 read before the packet 3 of its message Early_Msg, as a set
+   Last_Msg : Natural := 0;
+   Early_Msg : Natural := 0;
+   Early : Set_T := Default_Set;
 
    function Current return Set_T is (In_Use)
      with Refined_Global => In_Use;
@@ -219,32 +225,65 @@ is
       Has_Waiting := False;
       Waiting_At := (others => <>);
       Waiting_Kept := (others => False);
+      Last_Msg := 0;
+      Early_Msg := 0;
+      Early := Default_Set;
    end Clear;
+
+   --  Q_NVLOCACC and V_NVLIMSUPERV of From in To
+   procedure Copy_Limits (From : Set_T; To : in out Set_T)
+     with Post => To.From_Trackside = To.From_Trackside'Old
+   is
+   begin
+      To.Q_NVLOCACC := From.Q_NVLOCACC;
+      To.Values.V_NVLIMSUPERV := From.Values.V_NVLIMSUPERV;
+   end Copy_Limits;
+
+   --  The national values for braking curves of From in To
+   procedure Copy_Braking (From : Set_T; To : in out Set_T)
+     with Post => To.From_Trackside = To.From_Trackside'Old
+   is
+      V : National_Values_T renames From.Values;
+   begin
+      To.Values.Q_NVGUIPERM := V.Q_NVGUIPERM;
+      To.Values.Q_NVSBFBPERM := V.Q_NVSBFBPERM;
+      To.Values.Q_NVINHSMICPERM := V.Q_NVINHSMICPERM;
+      To.Values.M_NVAVADH := V.M_NVAVADH;
+      To.Values.M_NVEBCL := V.M_NVEBCL;
+      To.Values.A_NVP12 := V.A_NVP12;
+      To.Values.A_NVP23 := V.A_NVP23;
+      To.Values.Kv_Int_Fresh := V.Kv_Int_Fresh;
+      To.Values.Kv_Int_Passenger := V.Kv_Int_Passenger;
+      To.Values.Kv_Int_Passenger_B := V.Kv_Int_Passenger_B;
+      To.Values.Kr_Int := V.Kr_Int;
+      To.Values.Kt_Int := V.Kt_Int;
+      To.Values.A_NVMAXREDADH1 := V.A_NVMAXREDADH1;
+      To.Values.A_NVMAXREDADH2 := V.A_NVMAXREDADH2;
+      To.Values.A_NVMAXREDADH3 := V.A_NVMAXREDADH3;
+      To.Redadh_Use := From.Redadh_Use;
+   end Copy_Braking;
+
+   --  The countries of a part P of In_Use that a new set keeps: those of
+   --  In_Use when the part was received with it from the trackside,
+   --  else its own (of an earlier set, or the defaults)
+   function Carried (In_Use : Set_T; P : Part_Countries_T)
+     return Part_Countries_T
+   is (if P.Own and then In_Use.From_Trackside
+       then (Own       => False,
+             Count     => In_Use.Country_Count,
+             Countries => In_Use.Countries)
+       else P);
 
    function Merged (S : Set_T; In_Use : Set_T; K : Kept_T) return Set_T is
       R : Set_T := S;
    begin
       if K.Limits then
-         R.Q_NVLOCACC := In_Use.Q_NVLOCACC;
-         R.Values.V_NVLIMSUPERV := In_Use.Values.V_NVLIMSUPERV;
+         Copy_Limits (In_Use, R);
+         R.Limits_Of := Carried (In_Use, In_Use.Limits_Of);
       end if;
       if K.Braking then
-         R.Values.Q_NVGUIPERM := In_Use.Values.Q_NVGUIPERM;
-         R.Values.Q_NVSBFBPERM := In_Use.Values.Q_NVSBFBPERM;
-         R.Values.Q_NVINHSMICPERM := In_Use.Values.Q_NVINHSMICPERM;
-         R.Values.M_NVAVADH := In_Use.Values.M_NVAVADH;
-         R.Values.M_NVEBCL := In_Use.Values.M_NVEBCL;
-         R.Values.A_NVP12 := In_Use.Values.A_NVP12;
-         R.Values.A_NVP23 := In_Use.Values.A_NVP23;
-         R.Values.Kv_Int_Fresh := In_Use.Values.Kv_Int_Fresh;
-         R.Values.Kv_Int_Passenger := In_Use.Values.Kv_Int_Passenger;
-         R.Values.Kv_Int_Passenger_B := In_Use.Values.Kv_Int_Passenger_B;
-         R.Values.Kr_Int := In_Use.Values.Kr_Int;
-         R.Values.Kt_Int := In_Use.Values.Kt_Int;
-         R.Values.A_NVMAXREDADH1 := In_Use.Values.A_NVMAXREDADH1;
-         R.Values.A_NVMAXREDADH2 := In_Use.Values.A_NVMAXREDADH2;
-         R.Values.A_NVMAXREDADH3 := In_Use.Values.A_NVMAXREDADH3;
-         R.Redadh_Use := In_Use.Redadh_Use;
+         Copy_Braking (In_Use, R);
+         R.Braking_Of := Carried (In_Use, In_Use.Braking_Of);
       end if;
       return R;
    end Merged;
@@ -252,21 +291,48 @@ is
    procedure Receive (P           : ETCS_Track_Packets.P3.Packet_T;
                       Immediate   : Boolean;
                       At_Location : Location_T;
-                      Kept        : Kept_T := (others => False))
+                      Kept        : Kept_T := (others => False);
+                      Msg         : Natural := 0)
    is
-      S : constant Set_T := From_Packet (P);
+      S : Set_T := From_Packet (P);
+      K : Kept_T := Kept;
    begin
+      --  6.6.3.2.3 [16]: the packet 203 of the message read before it
+      if Msg /= 0 and then Early_Msg = Msg then
+         Copy_Braking (Early, S);
+         K.Braking := False;
+      end if;
+      Early_Msg := 0;
+      Last_Msg := Msg;
       --  3.18.2.9: the one not yet applicable is deleted
       if Immediate then
-         In_Use := Merged (S, In_Use, Kept);
+         In_Use := Merged (S, In_Use, K);
          Has_Waiting := False;
       else
          Waiting := S;
          Waiting_At := At_Location;
-         Waiting_Kept := Kept;
+         Waiting_Kept := K;
          Has_Waiting := True;
       end if;
    end Receive;
+
+   procedure Append_Braking (P : ETCS_Track_Packets.P3.Packet_T;
+                             Msg : Positive)
+   is
+      S : constant Set_T := From_Packet (P);
+   begin
+      if Msg /= Last_Msg then
+         Early := S;
+         Early_Msg := Msg;
+      elsif Has_Waiting then
+         Copy_Braking (S, Waiting);
+         Waiting.Braking_Of := (others => <>);
+         Waiting_Kept.Braking := False;
+      else
+         Copy_Braking (S, In_Use);
+         In_Use.Braking_Of := (others => <>);
+      end if;
+   end Append_Braking;
 
    procedure Apply_Pending is
    begin
@@ -290,21 +356,46 @@ is
    begin
       In_Use := S;
       Has_Waiting := False;
+      Last_Msg := 0;
+      Early_Msg := 0;
    end Restore;
 
+   --  NID_C is one of the first Count of C
+   function Listed (C : Countries_T; Count : Natural; NID_C : NID_C_T)
+     return Boolean
+   is (for some I in 1 .. Count => C (I) = NID_C)
+     with Pre => Count <= Max_Countries;
+
    procedure Check_Country (NID_C : NID_C_T; Reverted : out Boolean) is
+      Old : constant Set_T := In_Use;
    begin
-      Reverted := False;
-      if not In_Use.From_Trackside then
-         return;
+      Reverted := Old.From_Trackside
+        and then not Listed (Old.Countries, Old.Country_Count, NID_C);
+      if Reverted then
+         In_Use := Default_Set;
       end if;
-      for I in 1 .. In_Use.Country_Count loop
-         if In_Use.Countries (I) = NID_C then
-            return;
+      --  6.6.3.2.3 [1b], [2]: a part kept from an earlier set by its
+      --  own countries
+      if not Old.Limits_Of.Own then
+         if Listed (Old.Limits_Of.Countries, Old.Limits_Of.Count, NID_C)
+         then
+            Copy_Limits (Old, In_Use);
+            In_Use.Limits_Of := Old.Limits_Of;
+         else
+            Copy_Limits (Default_Set, In_Use);
+            In_Use.Limits_Of := (others => <>);
          end if;
-      end loop;
-      In_Use := Default_Set;
-      Reverted := True;
+      end if;
+      if not Old.Braking_Of.Own then
+         if Listed (Old.Braking_Of.Countries, Old.Braking_Of.Count, NID_C)
+         then
+            Copy_Braking (Old, In_Use);
+            In_Use.Braking_Of := Old.Braking_Of;
+         else
+            Copy_Braking (Default_Set, In_Use);
+            In_Use.Braking_Of := (others => <>);
+         end if;
+      end if;
    end Check_Country;
 
 end EVC_National_Values;

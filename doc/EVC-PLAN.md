@@ -29777,3 +29777,118 @@ FRMCS+GSM-R. The radio message site has no scenario of its own (the
 same function). Proofs: `etcs_telegram` and `etcs_message`. Runner 1288 /
 954 / 948, 0 regressions, 0 improvements, 0 untriaged; no sequence
 moved by either item.
+
+### The braking values packet of system version 1 and the countries of the values kept (e7/nv-x1) (2026-11-19)
+
+**The countries of the values kept** (B5044, decided for the reviewer).
+At the clause (PDF page 56 of chapter 6): [1b] and [2] keep the values
+in use "with their country identifier(s) previously stored", on the
+condition that they "were already applicable and 2nd bullet of clause
+3.18.2.5 is not applied"; 3.18.2.6 lets the on-board apply 3.18.2.5 to
+a subset of the national values, 3.18.2.10 deletes a value whose set's
+countries do not hold the group's. Before: `EVC_National_Values.Merged`
+gave the values kept the new set's countries. For a train holding a set
+of 3.0 for country 10 that receives a packet 3 of 1.0 for countries 10
+and 11 with X = 3 operated, the clause gives: in country 10,
+Q_NVLOCACC, V_NVLIMSUPERV and the braking values (M_NVEBCL say) of the
+set of 3.0, the other values of the set of 1.0; in country 11 (a group
+of NID_C 11 read) the set of 1.0 stays applicable, but Q_NVLOCACC,
+V_NVLIMSUPERV and M_NVEBCL are at their defaults (A.3.2), the set they
+came from not naming 11. The code before gave them the values of 3.0 in
+11 too.
+
+The model: `EVC_National_Values.Part_Countries_T` (Own, Count,
+Countries), two components of `Set_T`, `Limits_Of` (Q_NVLOCACC with
+V_NVLIMSUPERV) and `Braking_Of` (the braking values). Own: the part has
+the set's countries (received with it, or at its defaults). `Merged`
+sets a kept part to the countries of the set in use when that set was
+from the trackside and the part its own (`Carried`), else carries the
+part's own countries on (a value kept twice keeps the countries of the
+set it was received with). `Check_Country` judges the set by its
+countries as before (Reverted: the set's values at their defaults, now
+with the post `not Current.From_Trackside` in place of `Current =
+Default_Set`), then each part that is not Own by its own countries:
+listed, its values stay (also over a reverted set); not listed, its
+values are the defaults and the part Own again. Nothing else changes:
+the event record (`Change_Defaults`) is written as before when the set
+reverts, a part going to its defaults writes none; the DMI shows no
+national value (the set in use reaches it only through the supervision).
+The set kept over No Power (`Keep`, `Restore`) keeps the parts.
+
+Scenario `Scenario_Version_National_Values` (`EVC_Test_Version`) with
+`NV_Run`'s new `Wide`: the set of 1.0 for 123 and 124, the train runs on
+over a group of 124 at 250 m: V_NVSTFF of the set of 1.0, V_NVLIMSUPERV,
+Q_NVLOCACC and M_NVEBCL at their defaults; and the set of 1.0 for 123
+has its parts not Own with the country 123, a set of 3.0 its parts Own
+(the check `S1 = S3` is now over the values and the set's countries).
+Before: with `Carried` forced to the old behaviour (the parts left Own,
+the values joined to the new set's countries) both checks failed, after
+none (the first run of the new check failed with the group of 124 not
+reached; the run then goes to 300 m).
+
+Proof (`evc/prove.sh -u`): `evc_national_values` margin 453 / 671
+steps, 0 checks of 16 VCs or more; `evc_stored_information` (the caller
+of `Check_Country`, not changed) 2224 steps, 0 wide. The runner: 1288 /
+954 / 948 before and after, 0 regressions, 0 improvements, no sequence
+moved.
+
+**The packet 203 of X = 1** (B4943; 6.6.3.2.3 [16], the layout of
+6.5.1.5.22). At the clause: [16] appends the values of the 203 "to the
+packet 3 received in the same message, in order to form a single set
+... to which apply the distance to start of validity and the list of
+national area identifiers given in the packet 3"; it says nothing of a
+203 with no packet 3 in its message. The values: none of the variables
+of the 203 has its table replaced for X = 1 (6.5.1.5.26 to .35 replace
+D_VALIDNV, M_AXLELOAD, M_ERROR, M_LOADINGGAUGE, M_LEVEL,
+M_LEVELTEXTDISPLAY, M_MAMODE, M_MODETEXTDISPLAY, M_POSITION,
+M_TRACKCOND, M_TRACKCONDBC, M_TRACTION, NC_DIFF, Q_TEXTCONFIRM), so the
+generated `P203_V1_0.Valid` (the tables of 4.0.0, B5023) judges them
+rightly. The rule: `ETCS_Packet_Index.Translated_Kind (Track_P203_V1_0)
+= Track_P3`; `EVC_Stored_Information.Take_National_Packet` decodes an
+entry of that layout by `EVC_Air_Gap.Decode_203` (a packet 3 holding
+the braking values only, `Braking_Of_203`) and gives it to
+`EVC_National_Values.Append_Braking` with the message's number
+(`Message_T.Msg`). Decision: the message is found by its number, not by
+a scan of the message as `Taken_Network_Type` does for the 245 (that
+would need a second reader of 1 KB and the 203 decoded beside the
+packet 3 at three sites: the group, the radio message and the
+transition buffer): `Receive` records the number of the message of the
+set it receives; a 203 of that message appends its values to that set
+(in use or waiting, the braking part then Own, [2] not applied); a 203
+read before the packet 3 of its message is kept and appended by
+`Receive`. Decision: a 203 in a message without a packet 3 is not
+used. `Immediate_Set_Lists` sees the 203 as a packet 3 and skips it
+(`Decode_3` refuses its layout).
+
+Scenario `Scenario_Version_National_Values` with `NV_Run`'s `Braking`
+(the second set with M_NVEBCL 5 and A_NVMAXREDADH1 30; in 1.0 a packet
+3 and a packet 203 in the group's telegram) and `Only_203` (the 203
+alone): the set of 1.0 + 203 has the values of the packet 3 of 3.0 with
+the same braking values, its braking part Own, its limits kept; the 203
+alone leaves the set in use (M_NVEBCL 3, D_NVROLL 2 m) and the group's
+linking is taken. Before (the 203 untranslated by `Translated_Kind`
+set back to Unknown): both checks failed, after 0.
+`Scenario_Version_Rejections` takes a packet 206 of X = 1 as its
+untranslated layout instead of the 203.
+
+The runner: 1288 / 954 / 948 before and after, 0 regressions, 0
+improvements, no sequence moved; 6060302_02 (SV21, SV22, SV30), the
+one sequence with a 203, stays blocked at 61 (E7-version), before its
+203 (step 97); 6060302_04 and 6060302_06 keep their steps (59 and 48 in
+SV30, Sfbc6ab9e).
+
+For the merge: the 203 has the kind of a packet 3, so the rule of
+e7/message-duplicates (a second packet of one type for one direction
+over the group's message) must not count it as a second packet 3
+(B5123). Stack: `Decode_203` holds the 203 decoded (some 6 KB) below
+`Take_National_Packet`'s packet 3, a deeper path than the packet 3
+alone; the stack run is the coordinator's.
+
+Proof (`evc/prove.sh -u`): `evc_national_values` 7059 steps, 0 checks
+of 16 VCs or more (`Copy_Limits` and `Copy_Braking` carry
+`From_Trackside` in their postconditions for `Merged` and
+`Check_Country`); `evc_air_gap` 405, 0 wide; `etcs_packet_index` 1076,
+0 wide, and `evc_stored_information` 2244, 0 wide: these two showed no
+message of their own but exited 1 in the run before that fix, with the
+three postconditions of `EVC_National_Values` unproved, and were not
+run again.

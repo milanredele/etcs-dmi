@@ -726,6 +726,14 @@ is
       OK : Boolean;
       X  : ETCS_Track_Packets.P3.Packet_T;
    begin
+      if L = ETCS_Catalogue.Track_P203_V1_0 then
+         --  6.6.3.2.3 [16]: to the set of the packet 3 of its message
+         EVC_Air_Gap.Decode_203 (R, X, OK);
+         if OK and then M.Msg > 0 then
+            EVC_National_Values.Append_Braking (X, M.Msg);
+         end if;
+         return;
+      end if;
       EVC_Air_Gap.Decode_3 (R, L, Group_Country, X, OK);
       --  3.18.2.3: now, or at D_VALIDNV ("estimated" item),
       --  which needs the origin of the message
@@ -738,7 +746,8 @@ is
             At_Location =>
               At_Offset (M, Scaled (Natural (X.D_VALIDNV),
                                     Natural (X.Q_SCALE))),
-            Kept        => EVC_Air_Gap.Kept_Of (L, X1_Operated));
+            Kept        => EVC_Air_Gap.Kept_Of (L, X1_Operated),
+            Msg         => M.Msg);
          Record_Event (Info_National_Values, Change_Stored, M.Msg);
       end if;
    end Take_National_Packet;
