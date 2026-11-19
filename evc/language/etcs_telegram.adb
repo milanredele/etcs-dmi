@@ -135,7 +135,7 @@ is
                if E.Layout /= Not_In_Version and then not May_Repeat (E.NID)
                then
                   for I in 1 .. T.Count loop
-                     if T.Index (I).NID = E.NID
+                     if Same_Type (Data, T.Index (I), E)
                        and then Same_Direction (T.Index (I).Q_DIR, E.Q_DIR)
                      then
                         Status := Duplicate_Packet;
@@ -178,6 +178,30 @@ is
       Seek (R, E.Offset);
       Set_Limit (R, E.Offset + E.Length);
    end Open_Packet;
+
+   --------------------
+   -- Network_Type_0 --
+   --------------------
+
+   function Network_Type_0 (Data : Byte_Array; E : Entry_T) return Boolean
+   is
+      --  after NID_PACKET (8), Q_DIR (2) and L_PACKET (13)
+      Off : constant Natural := E.Offset + 23;
+   begin
+      if E.Layout /= Track_P245_V2_3 then
+         return False;
+      end if;
+      for K in Off .. Off + 1 loop
+         pragma Loop_Invariant (True);
+         if K / 8 >= Data'Length
+           or else (Data (Data'First + K / 8)
+                    and Shift_Right (Unsigned_8'(128), K mod 8)) /= 0
+         then
+            return False;
+         end if;
+      end loop;
+      return True;
+   end Network_Type_0;
 
    ------------------
    -- Write_Header --

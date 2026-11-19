@@ -29641,3 +29641,27 @@ packet 5 twice in one telegram parsed from its bits: `Duplicate_Packet`;
 once: accepted); it records master's behaviour and could not fail
 before. No row: 8.4.1.4 has none (trackside), the reading of 3.16.1.1
 is unchanged.
+
+**B5043, narrowed with B4983.** 6.5.2.4.5: a balise group, RBC or RIU
+message with a packet 245 of Q_NETWORKTYPE 0 shall not include a packet
+45; 6.6.5.2.5 reads such a 245 as a packet 45 of type 0, so the pair is
+two instances of the packet 45 for one direction (8.4.1.4). Decided:
+judged where the codec judges duplicates, within one telegram
+(`ETCS_Telegram.Parse`, `Duplicate_Packet`, the group's message then
+inconsistent by 3.16.1.1) and within one radio message
+(`ETCS_Message.Parse`); across two telegrams of a group taken in balise
+order like any pair. The test goes by the packet as sent, not by the
+translated kind (both a 45 and every 245 of 2.3 carry `Track_P45`, and
+this round a 203 of X = 1 carries `Track_P3` beside a 3):
+`ETCS_Telegram.Same_Type` is one NID_PACKET, or a packet 45 and a 245 of
+layout `Track_P245_V2_3` whose Q_NETWORKTYPE (the 2 bits after
+L_PACKET) is 0 (`Network_Type_0`); a 245 of type 1 or 2 beside a 45, and
+a 203 beside a 3, are none (different numbers, neither pair).
+`EVC_Air_Gap.Network_Type_Of_245` unchanged. Scenario:
+`EVC_Test_Version.Scenario_Version_Network`, a 45 and a 245 of type 0 in
+one telegram of 2.3: neither taken (before the change: FRMCS taken from
+the later packet); its existing case of a 45 with a 245 of type 1 stays
+FRMCS+GSM-R. The radio message site has no scenario of its own (the
+same function). Proofs: `etcs_telegram` and `etcs_message`. Runner 1288 /
+954 / 948, 0 regressions, 0 improvements, 0 untriaged; no sequence
+moved by either item.

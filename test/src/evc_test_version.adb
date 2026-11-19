@@ -936,6 +936,16 @@ package body EVC_Test_Version is
              "version network: a packet 245 of 2.3 with Q_NETWORKTYPE 0 "
              & "alone taken as a packet 45 of type 0 (6.6.5.2.5), got "
              & N0.Net_Type'Image);
+      --  6.5.2.4.5, 8.4.1.4: a packet 45 beside a packet 245 of type 0 in
+      --  one telegram are two packets 45 for one direction: the telegram
+      --  refused (ETCS_Telegram.Same_Type), the group's message
+      --  inconsistent (3.16.1.1), neither taken
+      Network_Run (16#23#, True, 0, N0);
+      Check (N0.NID_MN /= 16#123456#
+             and then N0.Net_Type /= EVC_Config.FRMCS,
+             "version network: a packet 45 and a packet 245 of type 0 in "
+             & "one telegram refused (6.5.2.4.5), got " & N0.Net_Type'Image
+             & N0.NID_MN'Image);
    end Scenario_Version_Network;
 
    --  A group of 3.0 at 30 m gives a set of national values for the

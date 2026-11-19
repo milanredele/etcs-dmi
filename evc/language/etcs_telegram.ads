@@ -151,6 +151,23 @@ is
    procedure Open_Packet (T : Telegram_T; I : Positive; R : in out Reader)
      with Pre => I <= T.Count;
 
+   --  6.5.2.4.5, 6.6.5.2.5: the packet E of the bits Data (from its first
+   --  byte) is a packet 245 of 2.3 whose Q_NETWORKTYPE, the 2 bits after
+   --  L_PACKET, is 0: a packet 45 of its own; a 245 of type 1 or 2 gives
+   --  its type to the packet 45 of its message (6.6.5.2.6) and is none
+   function Network_Type_0 (Data : Byte_Array; E : Entry_T) return Boolean;
+
+   --  8.4.1.4, 6.5.2.4.5: the packets A and B of the bits Data are two
+   --  instances of one packet type: one NID_PACKET, or a packet 45 and a
+   --  packet 245 of 2.3 of Q_NETWORKTYPE 0. Decision: judged within one
+   --  telegram here and within one radio message (ETCS_Message.Parse);
+   --  across the telegrams of a group the packets are taken in balise
+   --  order (8.4.1.4 is a trackside rule, 9.4.8)
+   function Same_Type (Data : Byte_Array; A, B : Entry_T) return Boolean is
+     (A.NID = B.NID
+      or else (A.NID = 45 and then Network_Type_0 (Data, B))
+      or else (B.NID = 45 and then Network_Type_0 (Data, A)));
+
    ---------------------------------------------------------------------
    --  Building a telegram (tests, the bench)
    ---------------------------------------------------------------------
