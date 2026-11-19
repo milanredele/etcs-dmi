@@ -476,6 +476,7 @@ begin
    Scenario_Version_Rejections;
    Scenario_Version_Network;
    Scenario_Version_National_Values;
+   Scenario_Version_SSP;
    EVC_Test_VBC.Scenario_VBC_Store;
    EVC_Test_VBC.Scenario_VBC_Driver;
    EVC_Test_VBC.Scenario_VBC_Rooms;

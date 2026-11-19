@@ -8,6 +8,9 @@ with ETCS_Track_Packets.P2;
 with ETCS_Track_Packets.P3;
 with ETCS_Track_Packets.P3_V1_0;
 with ETCS_Track_Packets.P203_V1_0;
+with ETCS_Track_Packets.P27;
+with ETCS_Track_Packets.P27_V1_0;
+with EVC_Profiles;
 with ETCS_Telegram;
 with ETCS_Track_Packets.P41;
 with ETCS_Track_Packets.P45;
@@ -1064,5 +1067,121 @@ package body EVC_Test_Version is
              & "Q_NVLOCACC at their defaults ([1a]), the braking values in "
              & "use kept ([2])");
    end Scenario_Version_National_Values;
+
+   --  A train of the "Cant Deficiency" category 150 mm (NC_CDTRAIN 3)
+   --  and of the passenger category passes two groups of 1.0 (Old) or
+   --  3.0, the second giving an SSP of 100 km/h from its location to
+   --  1000 m beyond with the specific SSPs, in the layout of X = 1:
+   --  cant deficiency 130 mm 120 km/h (NC_DIFF 3, when With_CD), 300 mm
+   --  140 km/h (NC_DIFF 8), passenger 130 km/h (NC_DIFF 11), or Spare
+   --  (NC_DIFF 14) in place of the last; in the layout of 4.0.0 the same
+   --  as the table of [3] translates them, the passenger SSP with
+   --  Q_DIFF 2 (With_CD) or 1. S the SSP stored, M the MRSP
+   procedure SSP_Run (Old, With_CD : Boolean;
+                      S : out EVC_Profiles.Store_T;
+                      M : out EVC_Supervision_Input.Speed_Profile_T;
+                      Spare : Boolean := False)
+   is
+      Tel : constant ETCS_Variables.M_VERSION_T :=
+        (if Old then 16#10# else 16#30#);
+      Cat : EVC_Train_Data.Categories_T;
+      W   : Writer_T;
+      OK  : Boolean;
+      N   : constant ETCS_Variables.N_ITER_T := (if With_CD then 3 else 2);
+      F   : constant Positive := (if With_CD then 2 else 1);
+   begin
+      Start_X;
+      Cat := EVC_Train_Data.Categories;
+      Cat.Cant_Deficiency := 3;
+      Cat.Other := 4;
+      EVC_Train_Data.Set (EVC_Train_Data.Data, Cat);
+      Add_Version_Group (10, 100, Tel);
+      Add_Version_Group (20, 200, Tel);
+      if Old then
+         declare
+            P : ETCS_Track_Packets.P27_V1_0.Packet_T;
+         begin
+            P.Q_DIR := 1;
+            P.Q_SCALE := 1;
+            P.D_STATIC := 0;
+            P.V_STATIC := 20;
+            P.Q_FRONT := 1;
+            P.N_ITER := N;
+            if With_CD then
+               P.NC_DIFF_List (1) := (NC_DIFF => 3, V_DIFF => 24);
+            end if;
+            P.NC_DIFF_List (F) := (NC_DIFF => 8, V_DIFF => 28);
+            P.NC_DIFF_List (F + 1) :=
+              (NC_DIFF => (if Spare then 14 else 11), V_DIFF => 26);
+            P.N_ITER_2 := 1;
+            P.D_STATIC_List (1).D_STATIC := 1000;
+            P.D_STATIC_List (1).V_STATIC := 127;
+            ETCS_Track_Packets.P27_V1_0.Encode (P, W, OK);
+         end;
+      else
+         declare
+            P : ETCS_Track_Packets.P27.Packet_T;
+         begin
+            P.Q_DIR := 1;
+            P.Q_SCALE := 1;
+            P.D_STATIC := 0;
+            P.V_STATIC := 20;
+            P.Q_FRONT := 1;
+            P.N_ITER := N;
+            if With_CD then
+               P.Q_DIFF_List (1) :=
+                 (Q_DIFF => 0, Has_NC_CDDIFF => True, NC_CDDIFF => 2,
+                  V_DIFF => 24, others => <>);
+            end if;
+            P.Q_DIFF_List (F) :=
+              (Q_DIFF => 0, Has_NC_CDDIFF => True, NC_CDDIFF => 10,
+               V_DIFF => 28, others => <>);
+            P.Q_DIFF_List (F + 1) :=
+              (Q_DIFF => (if With_CD then 2 else 1), Has_NC_DIFF => True,
+               NC_DIFF => 2, V_DIFF => 26, others => <>);
+            P.N_ITER_2 := 1;
+            P.D_STATIC_List (1).D_STATIC := 1000;
+            P.D_STATIC_List (1).V_STATIC := 127;
+            ETCS_Track_Packets.P27.Encode (P, W, OK);
+         end;
+      end if;
+      Finish_Carry (2, 0, W, OK);
+      Run_X (25_000);
+      S := EVC_Track_Description.SSP;
+      M := EVC_Stored_Information.Current.MRSP;
+   end SSP_Run;
+
+   procedure Scenario_Version_SSP is
+      use type EVC_Profiles.Store_T;
+      use type EVC_Supervision_Input.Speed_Profile_T;
+      S1, S3 : EVC_Profiles.Store_T;
+      M1, M3 : EVC_Supervision_Input.Speed_Profile_T;
+   begin
+      SSP_Run (False, True, S3, M3);
+      Check (S3.Count = 1 and then S3.List (1).Value > 3_300
+             and then S3.List (1).Value < 3_340,
+             "version SSP: X = 3, the cant deficiency SSP of 130 mm (120 "
+             & "km/h), the passenger SSP not replacing it (3.11.3.2.6)");
+      SSP_Run (True, True, S1, M1);
+      Check (S1 = S3 and then M1 = M3,
+             "version SSP: a packet 27 of 1.0 with a cant deficiency SSP of "
+             & "130 mm for a train of 150 mm: the SSP and the MRSP of its "
+             & "translation, Q_DIFF 2 for the passenger SSP ([3], {1})");
+      SSP_Run (False, False, S3, M3);
+      Check (S3.Count = 1 and then S3.List (1).Value > 3_600
+             and then S3.List (1).Value < 3_620,
+             "version SSP: X = 3, the passenger SSP (130 km/h) replacing "
+             & "the basic SSP (3.11.3.2.6 a))");
+      SSP_Run (True, False, S1, M1);
+      Check (S1 = S3 and then M1 = M3,
+             "version SSP: a packet 27 of 1.0 without a cant deficiency SSP "
+             & "up to the train's: the SSP and the MRSP of its translation, "
+             & "Q_DIFF 1 for the passenger SSP ([3], {1})");
+      SSP_Run (True, False, S1, M1, Spare => True);
+      Check (S1.Count = 0,
+             "version SSP: a packet 27 of 1.0 with NC_DIFF 14, a value "
+             & "6.5.1.5.34 does not define: not taken (3.16.1.1.1)");
+      EVC_Core.Initialise;
+   end Scenario_Version_SSP;
 
 end EVC_Test_Version;

@@ -749,14 +749,17 @@ is
    --  revocation (65, 66, 3.11.5), the level crossings (88, 3.11.9,
    --  3.12.5), to EVC_Track_Description
    --  A, Inhibited: the context of a balise group's packet and the
-   --  inhibition of its revocable TSRs (4.8.3 [8]); False by radio
+   --  inhibition of its revocable TSRs (4.8.3 [8]); False by radio;
+   --  L the layout of the packet (a packet 27 of X = 1 translated for
+   --  the train's "Cant Deficiency" category, EVC_Air_Gap.Decode_27)
    procedure Take_Speed_Packet (K         : Speed_Kind_T;
                                 R         : in out Reader_T;
                                 M         : Message_T;
                                 T         : Origin_Table_T;
                                 A         : EVC_Acceptance.Context_T;
                                 Inhibited : Boolean;
-                               Lower     : Boolean)
+                                Lower     : Boolean;
+                                L         : ETCS_Catalogue.Layout_T)
      with No_Inline,
           Global => (In_Out => (EVC_Track_Description.State,
                                 Events, Event_N),
@@ -769,7 +772,8 @@ is
             declare
                X : ETCS_Track_Packets.P27.Packet_T;
             begin
-               ETCS_Track_Packets.P27.Decode (R, X, OK);
+               EVC_Air_Gap.Decode_27
+                 (R, L, EVC_Train_Data.Categories.Cant_Deficiency, X, OK);
                if OK then
                   EVC_Track_Description.Take_SSP
                     (X, M, T, EVC_Train_Data.Categories);
@@ -1429,7 +1433,7 @@ is
             Take_National_Packet (R, M, Layout, Ctx.X1_Operated);
          when K27 | K51 | K52 | K65 | K66 | K88 =>
             Take_Speed_Packet (K, R, M, T, A, Inhibited,
-                               Ctx.ASP_Lower_Categories);
+                               Ctx.ASP_Lower_Categories, Layout);
          when K21 | K141 | K70 | K71 =>
             Take_Description_Packet (K, R, M, T, Layout);
          when K68 | K39 | K67 | K69 | K40 =>

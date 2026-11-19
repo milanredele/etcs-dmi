@@ -212,4 +212,118 @@ is
       end case;
    end Decode_3;
 
+   --  X = 1, packet 27
+
+   package P27 renames ETCS_Track_Packets.P27;
+   package O27 renames ETCS_Track_Packets.P27_V1_0;
+
+   --  Whether the specific SSP category C of X = 1 is a "Cant Deficiency"
+   --  one of a category lower than or equal to Train_CD ({1})
+   function Up_To (C        : ETCS_Variables.NC_DIFF_T;
+                   Train_CD : ETCS_Variables.NC_CDTRAIN_T) return Boolean
+   is (Category_Of (C).Defined and then not Category_Of (C).Other
+       and then Natural (Category_Of (C).NC_CDDIFF) <= Natural (Train_CD));
+
+   --  The Q_DIFF of the specific SSP category C of X = 1: 0 for a "Cant
+   --  Deficiency" one, else 1 when it replaces the "Cant Deficiency" SSP
+   --  (Replaces), 2 when not
+   function Q_Of (C : ETCS_Variables.NC_DIFF_T; Replaces : Boolean)
+                  return ETCS_Variables.Q_DIFF_T
+   is (if not Category_Of (C).Other then 0
+       elsif Replaces then 1 else 2);
+
+   function To_Current (O        : O27.Packet_T;
+                        Train_CD : ETCS_Variables.NC_CDTRAIN_T)
+                        return P27.Packet_T
+   is
+      P        : P27.Packet_T;
+      Replaces : Boolean;
+   begin
+      P.Q_DIR := O.Q_DIR;
+      P.L_PACKET := O.L_PACKET;
+      P.Q_SCALE := O.Q_SCALE;
+      P.D_STATIC := O.D_STATIC;
+      P.V_STATIC := O.V_STATIC;
+      P.Q_FRONT := O.Q_FRONT;
+      P.N_ITER := O.N_ITER;
+      Replaces := (for all K in 1 .. Natural (O.N_ITER) =>
+                     not Up_To (O.NC_DIFF_List (K).NC_DIFF, Train_CD));
+      for K in 1 .. Natural (O.N_ITER) loop
+         declare
+            C : constant ETCS_Variables.NC_DIFF_T :=
+              O.NC_DIFF_List (K).NC_DIFF;
+         begin
+            P.Q_DIFF_List (K) :=
+              (Q_DIFF        => Q_Of (C, Replaces),
+               Has_NC_CDDIFF => not Category_Of (C).Other,
+               NC_CDDIFF     => Category_Of (C).NC_CDDIFF,
+               Has_NC_DIFF   => Category_Of (C).Other,
+               NC_DIFF       => Category_Of (C).NC_DIFF,
+               V_DIFF        => O.NC_DIFF_List (K).V_DIFF);
+         end;
+      end loop;
+      P.N_ITER_2 := O.N_ITER_2;
+      for J in 1 .. Natural (O.N_ITER_2) loop
+         declare
+            I : O27.D_STATIC_Item renames O.D_STATIC_List (J);
+         begin
+            P.D_STATIC_List (J).D_STATIC := I.D_STATIC;
+            P.D_STATIC_List (J).V_STATIC := I.V_STATIC;
+            P.D_STATIC_List (J).Q_FRONT := I.Q_FRONT;
+            P.D_STATIC_List (J).N_ITER := I.N_ITER;
+            Replaces := (for all K in 1 .. Natural (I.N_ITER) =>
+                           not Up_To (I.NC_DIFF_List (K).NC_DIFF, Train_CD));
+            for K in 1 .. Natural (I.N_ITER) loop
+               declare
+                  C : constant ETCS_Variables.NC_DIFF_T :=
+                    I.NC_DIFF_List (K).NC_DIFF;
+               begin
+                  P.D_STATIC_List (J).Q_DIFF_List (K) :=
+                    (Q_DIFF        => Q_Of (C, Replaces),
+                     Has_NC_CDDIFF => not Category_Of (C).Other,
+                     NC_CDDIFF     => Category_Of (C).NC_CDDIFF,
+                     Has_NC_DIFF   => Category_Of (C).Other,
+                     NC_DIFF       => Category_Of (C).NC_DIFF,
+                     V_DIFF        => I.NC_DIFF_List (K).V_DIFF);
+               end;
+            end loop;
+         end;
+      end loop;
+      return P;
+   end To_Current;
+
+   function Undefined_27 (O : O27.Packet_T) return Boolean is
+     ((for some K in 1 .. Natural (O.N_ITER) =>
+         not Category_Of (O.NC_DIFF_List (K).NC_DIFF).Defined)
+      or else
+        (for some J in 1 .. Natural (O.N_ITER_2) =>
+           (for some K in 1 .. Natural (O.D_STATIC_List (J).N_ITER) =>
+              not Category_Of
+                (O.D_STATIC_List (J).NC_DIFF_List (K).NC_DIFF).Defined)));
+
+   procedure Decode_27 (R        : in out ETCS_Bits.Reader;
+                        L        : ETCS_Catalogue.Layout_T;
+                        Train_CD : ETCS_Variables.NC_CDTRAIN_T;
+                        P        : out ETCS_Track_Packets.P27.Packet_T;
+                        OK       : out Boolean)
+   is
+   begin
+      case L is
+         when ETCS_Catalogue.Current =>
+            P27.Decode (R, P, OK);
+         when ETCS_Catalogue.Track_P27_V1_0 =>
+            declare
+               O : O27.Packet_T;
+            begin
+               O27.Decode (R, O, OK);
+               OK := OK and then not Undefined_27 (O);
+               P := To_Current (O, Train_CD);
+               OK := OK and then P27.Valid (P);
+            end;
+         when others =>
+            P := (others => <>);
+            OK := False;
+      end case;
+   end Decode_27;
+
 end EVC_Air_Gap;

@@ -65,4 +65,10 @@ package EVC_Test_Version is
    --  the set in use as the same data in the layout of 4.0.0 does, the
    --  values X = 1 does not have kept or at their defaults
    procedure Scenario_Version_National_Values;
+
+   --  6.6.3.2.3 [3]: a packet 27 in the layout of X = 1 gives the SSP
+   --  and the MRSP that its translation in the layout of 4.0.0 gives, the
+   --  "other specific" categories replacing the "Cant Deficiency" SSP or
+   --  not by {1}
+   procedure Scenario_Version_SSP;
 end EVC_Test_Version;

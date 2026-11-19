@@ -29592,3 +29592,81 @@ not an order to establish a communication session in the sense of
 (3.15.1.3.1 a)) and its set-up request waits until the radio network
 allows it. B703 closed with it: the packet 45 of X = 2 is B4803's
 build; that of X = 1 is counted in B4703.
+
+### The static speed profile of system version 1 (e7/ssp-x1) (2026-11-19)
+
+Work package of B4944 (B4703 for X = 1): the packet 27 of X = 1.
+
+**Packet 27 of X = 1** (6.6.3.2.3 [3] with {1}; the layout of
+6.5.1.5.6, the values of 6.5.1.5.34). Claims checked at the clause
+(PDF pages 58 and 59 of SUBSET-026-6): the layout has NC_DIFF (4 bits)
+where 4.0.0 has Q_DIFF with NC_CDDIFF or NC_DIFF; every other variable
+(Q_DIR, L_PACKET, Q_SCALE, D_STATIC, V_STATIC, Q_FRONT, N_ITER, V_DIFF)
+is the same, and chapter 6 replaces the value tables of NC_DIFF and
+NC_TRAIN only (6.5.1.5.34, 6.5.1.5.34.1). The table of [3], read cell
+by cell, is B4944's: NC_DIFF 0 .. 8, 12, 13 become Q_DIFF 0 with
+NC_CDDIFF 9, 0, 1, 2, 3, 4, 5, 7, 10, 8, 6 (the same cant deficiency in
+mm by 6.5.1.5.34 and 7.5.1.82.1: 275, 80, 100, 130, 150, 165, 180, 225,
+300, 245, 210), NC_DIFF 9, 10, 11 (freight P, freight G, passenger)
+become NC_DIFF 0, 1, 2 with Q_DIFF by {1}; 14 and 15 are spare. The
+row of packet 27 is "U [3]" in both columns: the translation does not
+depend on the version operated (unlike packet 3). {1}: Q_DIFF 2 (does
+not replace the "Cant Deficiency" SSP) when a "Cant Deficiency" SSP of a
+category lower than or equal to the train's is received, else 1
+(replaces it); the train's category is `EVC_Train_Data.Categories.
+Cant_Deficiency` (NC_CDTRAIN, coded as NC_CDDIFF in 7.5.1.82.2), passed
+by the reader as a parameter. Decision: "is received" is read per part
+of the profile (the list of the part's own N_ITER), the part being what
+3.11.3.2.3 and 3.11.3.2.6 select for. The values (B5023): `Decode_27`
+does not call the generated `P27_V1_0.Valid` (it judges NC_DIFF by
+7.5.1.83, 0 .. 2); NC_DIFF is judged by the table (14, 15: `OK` false),
+the other variables by `P27.Valid` of the translated record, which is
+sound since their tables are those of 4.0.0.
+
+The rule: `EVC_Air_Gap.Category_Of` (the table of [3] as one constant),
+`To_Current (O, Train_CD)`, `Undefined_27` and `Decode_27 (R, L,
+Train_CD, P, OK)`; `ETCS_Packet_Index.Translated_Kind (Track_P27_V1_0)
+= Track_P27`; the site `EVC_Stored_Information.Take_Speed_Packet` takes
+the layout (`L`, given by `Dispatch` from its `Layout`: the group's
+packet, the radio message's and the transition buffer's) and decodes
+the 27 by `Decode_27` with the train's cant deficiency category. Row
+6.6.3.2.3 Table-footnote [3] done.
+
+Scenario `Scenario_Version_SSP` (`EVC_Test_Version`): a train of cant
+deficiency 150 mm and of the passenger category passes two groups of
+1.0 or 3.0, the second with an SSP of 100 km/h and the specific SSPs
+cant deficiency 130 mm 120 km/h (NC_DIFF 3, a category up to the
+train's), 300 mm 140 km/h (NC_DIFF 8, above it) and passenger 130 km/h
+(NC_DIFF 11); in the layout of 4.0.0 the same as [3] translates them.
+With the 130 mm SSP the SSP stored is 120 km/h (Q_DIFF 2), without it
+130 km/h (Q_DIFF 1, the passenger SSP replacing the basic one); the SSP
+store and the MRSP of the group of 1.0 equal those of 3.0; an NC_DIFF
+14 is not taken. Before the change 2 of its 5 checks failed (the group
+of 1.0 unusable), after 0.
+
+**The runner**: 1288 / 954 / 948 before and after, 0 regressions.
+Moved: 6060302_05 SV21, SV22, SV30 (failed 67 S1ebd7f2d, now failed 74
+Saf042fa6): the message 3 of step 65 (an RBC of 1.0, packets 15, 21,
+27) is taken, FS at step 67; the message 3 of step 70 carries a packet
+80 in the layout of X = 1, not translated, and is rejected whole
+(B4783), so step 74's service brake (Q_MAMODE 1 by [7]) does not come:
+triage line `Saf042fa6@6060302_05` (E7); the line
+`S1ebd7f2d@6060302_05` removed (no sequence takes it) and the stale
+6060302_05 part of `Saf042fa6@5090200_02` dropped. The brief's other
+sequences do not move: the runner blocks every telegram of 1.x as
+E7-version before the on-board sees it (`S076_Run`, M_VERSION 16 .. 31):
+3131040_64, _65, _66 (step 45), _87 (49), 3131050_24 (48), 6060302_01
+(51, BG0d with the packets 12, 21, 27 of 1.0), 6060302_07 (42);
+3130235_02 blocks at 62 (tool-target) and 3131040_95 at 54 (runner, ODO
+speed) before their packet 27. B5103 (runner) holds the narrowing of
+that block.
+
+**Proof** (`evc/prove.sh -u`, after; no proof before the edits, by the
+round's rule): `evc_air_gap` margin 405 steps (evc_air_gap.adb:165, in
+`To_Current` of packet 3), 0 checks of 16 VCs or more;
+`etcs_packet_index` 2 steps, 0 wide; `evc_stored_information` 2224
+steps, 0 wide. The cross build, the stack and the full proof are the
+coordinator's.
+
+**Edits outside the named subprograms**: `EVC_Stored_Information.
+Take_Speed_Packet` (the parameter `L`) and its call in `Dispatch`.

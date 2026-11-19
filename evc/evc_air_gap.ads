@@ -33,6 +33,8 @@ with ETCS_Catalogue;
 with ETCS_Packet_Index;
 with ETCS_Track_Packets.P3;
 with ETCS_Track_Packets.P3_V1_0;
+with ETCS_Track_Packets.P27;
+with ETCS_Track_Packets.P27_V1_0;
 with ETCS_Track_Packets.P45;
 with ETCS_Track_Packets.P70;
 with ETCS_Track_Packets.P70_V2_0;
@@ -153,5 +155,72 @@ is
                        Country : ETCS_Variables.NID_C_T;
                        P       : out ETCS_Track_Packets.P3.Packet_T;
                        OK      : out Boolean);
+
+   --  X = 1, packet 27
+
+   --  6.6.3.2.3 [3]: the specific SSP category NC_DIFF of X = 1 (the 14
+   --  categories of 6.5.1.5.34, cant deficiency and "other specific"
+   --  mixed) as the variables of 4.0.0: Q_DIFF 0 with the cant
+   --  deficiency NC_CDDIFF (7.5.1.82.1), or an "other specific" NC_DIFF
+   --  (7.5.1.83) whose Q_DIFF {1} gives (Other true). Defined false for
+   --  the spare values 14 and 15. The columns of the table are the same
+   --  with X = 1 and with X = 2 or 3 operated ("U [3]" in both)
+   type Category_Of_T is record
+      Defined   : Boolean := False;
+      Other     : Boolean := False;
+      NC_CDDIFF : ETCS_Variables.NC_CDDIFF_T := 0;
+      NC_DIFF   : ETCS_Variables.NC_DIFF_T := 0;
+   end record;
+   type Category_Table_T is
+     array (ETCS_Variables.NC_DIFF_T) of Category_Of_T;
+   Category_Of : constant Category_Table_T :=
+     (0  => (True, False, 9, 0),
+      1  => (True, False, 0, 0),
+      2  => (True, False, 1, 0),
+      3  => (True, False, 2, 0),
+      4  => (True, False, 3, 0),
+      5  => (True, False, 4, 0),
+      6  => (True, False, 5, 0),
+      7  => (True, False, 7, 0),
+      8  => (True, False, 10, 0),
+      9  => (True, True, 0, 0),
+      10 => (True, True, 0, 1),
+      11 => (True, True, 0, 2),
+      12 => (True, False, 8, 0),
+      13 => (True, False, 6, 0),
+      14 | 15 => (others => <>));
+
+   --  The packet 27 of X = 1 as that of 4.0.0, for a train of the "Cant
+   --  Deficiency" category Train_CD: each specific SSP by Category_Of;
+   --  {1}: an "other specific" SSP of a part does not replace the "Cant
+   --  Deficiency" SSP (Q_DIFF 2) when that part gives a "Cant Deficiency"
+   --  SSP of a category lower than or equal to Train_CD, else it replaces
+   --  it (Q_DIFF 1). Decision: "is received" is read per part of the
+   --  profile (the list of the part's own N_ITER), the part being what
+   --  the selection of 3.11.3.2.3 and 3.11.3.2.6 is made for. A spare
+   --  NC_DIFF gives the cant deficiency NC_CDDIFF 0 (Undefined_27 tells)
+   function To_Current (O        : ETCS_Track_Packets.P27_V1_0.Packet_T;
+                        Train_CD : ETCS_Variables.NC_CDTRAIN_T)
+                        return ETCS_Track_Packets.P27.Packet_T;
+
+   --  Whether the packet 27 of X = 1 holds an NC_DIFF that 6.5.1.5.34
+   --  does not define, in the items its N_ITER counts
+   function Undefined_27 (O : ETCS_Track_Packets.P27_V1_0.Packet_T)
+                          return Boolean;
+
+   --  The packet 27 that R reads in the layout L of its index entry: the
+   --  current layout as it is, that of X = 1 translated (To_Current) for
+   --  a train of the "Cant Deficiency" category Train_CD (the Train Data,
+   --  3.11.3.3.2); OK false for another layout, for a packet of X = 1
+   --  with an NC_DIFF its version does not define, and for one whose
+   --  translation holds a value the tables of 4.0.0 do not define (the
+   --  other variables have the tables of 4.0.0 in X = 1: 6.5.1.5 replaces
+   --  only those of NC_DIFF and NC_TRAIN)
+   --  @req 6.6.3.2.3 Table-footnote [3]
+   procedure Decode_27 (R        : in out ETCS_Bits.Reader;
+                        L        : ETCS_Catalogue.Layout_T;
+                        Train_CD : ETCS_Variables.NC_CDTRAIN_T;
+                        P        : out ETCS_Track_Packets.P27.Packet_T;
+                        OK       : out Boolean);
 
 end EVC_Air_Gap;
