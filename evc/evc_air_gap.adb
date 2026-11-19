@@ -148,12 +148,12 @@ is
    package O3 renames ETCS_Track_Packets.P3_V1_0;
    use type ETCS_Variables.N_ITER_T;
 
-   function To_Current (O       : O3.Packet_T;
-                        Country : ETCS_Variables.NID_C_T)
-                        return P3.Packet_T
+   procedure To_Current (O       : O3.Packet_T;
+                         Country : ETCS_Variables.NID_C_T;
+                         P       : out P3.Packet_T)
    is
-      P : P3.Packet_T;
    begin
+      P := (others => <>);
       P.Q_DIR := O.Q_DIR;
       P.L_PACKET := O.L_PACKET;
       P.Q_SCALE := O.Q_SCALE;
@@ -188,7 +188,6 @@ is
       P.D_NVSTFF := O.D_NVSTFF;
       P.Q_NVDRIVER_ADHES := O.Q_NVDRIVER_ADHES;
       P.Q_NVLOCACC := 12;
-      return P;
    end To_Current;
 
    procedure Decode_3 (R       : in out ETCS_Bits.Reader;
@@ -207,7 +206,7 @@ is
             begin
                O3.Decode (R, O, OK);
                OK := OK and then O3.Valid (O);
-               P := To_Current (O, Country);
+               To_Current (O, Country, P);
             end;
          when others =>
             P := (others => <>);
@@ -235,13 +234,13 @@ is
    is (if not Category_Of (C).Other then 0
        elsif Replaces then 1 else 2);
 
-   function To_Current (O        : O27.Packet_T;
-                        Train_CD : ETCS_Variables.NC_CDTRAIN_T)
-                        return P27.Packet_T
+   procedure To_Current (O        : O27.Packet_T;
+                         Train_CD : ETCS_Variables.NC_CDTRAIN_T;
+                         P        : out P27.Packet_T)
    is
-      P        : P27.Packet_T;
       Replaces : Boolean;
    begin
+      P := (others => <>);
       P.Q_DIR := O.Q_DIR;
       P.L_PACKET := O.L_PACKET;
       P.Q_SCALE := O.Q_SCALE;
@@ -292,7 +291,6 @@ is
             end loop;
          end;
       end loop;
-      return P;
    end To_Current;
 
    function Undefined_27 (O : O27.Packet_T) return Boolean is
@@ -320,7 +318,7 @@ is
             begin
                O27.Decode (R, O, OK);
                OK := OK and then not Undefined_27 (O);
-               P := To_Current (O, Train_CD);
+               To_Current (O, Train_CD, P);
                OK := OK and then P27.Valid (P);
             end;
          when others =>

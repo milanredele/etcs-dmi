@@ -134,9 +134,9 @@ is
    --  names no area the checks of 3.18.2.4 and 3.18.2.10 could judge;
    --  the set is taken for Country, the country of the balise group read
    --  last (the group that carries it).
-   function To_Current (O       : ETCS_Track_Packets.P3_V1_0.Packet_T;
-                        Country : ETCS_Variables.NID_C_T)
-                        return ETCS_Track_Packets.P3.Packet_T;
+   procedure To_Current (O       : ETCS_Track_Packets.P3_V1_0.Packet_T;
+                         Country : ETCS_Variables.NID_C_T;
+                         P       : out ETCS_Track_Packets.P3.Packet_T);
 
    --  6.6.3.2.3 [1b], [2]: what the set in use keeps of a set received in
    --  the layout L: nothing for the current layout; for that of X = 1
@@ -203,9 +203,9 @@ is
    --  profile (the list of the part's own N_ITER), the part being what
    --  the selection of 3.11.3.2.3 and 3.11.3.2.6 is made for. A spare
    --  NC_DIFF gives the cant deficiency NC_CDDIFF 0 (Undefined_27 tells)
-   function To_Current (O        : ETCS_Track_Packets.P27_V1_0.Packet_T;
-                        Train_CD : ETCS_Variables.NC_CDTRAIN_T)
-                        return ETCS_Track_Packets.P27.Packet_T;
+   procedure To_Current (O        : ETCS_Track_Packets.P27_V1_0.Packet_T;
+                         Train_CD : ETCS_Variables.NC_CDTRAIN_T;
+                         P        : out ETCS_Track_Packets.P27.Packet_T);
 
    --  Whether the packet 27 of X = 1 holds an NC_DIFF that 6.5.1.5.34
    --  does not define, in the items its N_ITER counts
