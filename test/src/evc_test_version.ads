@@ -65,4 +65,10 @@ package EVC_Test_Version is
    --  the set in use as the same data in the layout of 4.0.0 does, the
    --  values X = 1 does not have kept or at their defaults
    procedure Scenario_Version_National_Values;
+
+   --  6.6.5.2.3, 6.6.5.2.4, 6.6.3.2.3 [22]: the packets 72 and 76 of a
+   --  telegram of 2.0 or 2.1 shown as the packets 73 and 74 of 3.0, their
+   --  levels in the coding before 4.0.0 (6.5.1.5.27.4); 6.5.2.3.10.1: a
+   --  packet 73 of a telegram of 2.2 in that coding
+   procedure Scenario_Version_Level_Text;
 end EVC_Test_Version;

@@ -29592,3 +29592,83 @@ not an order to establish a communication session in the sense of
 (3.15.1.3.1 a)) and its set-up request waits until the radio network
 allows it. B703 closed with it: the packet 45 of X = 2 is B4803's
 build; that of X = 1 is counted in B4703.
+
+### The plain text packets of system version 2 (e7/text-x2) (2026-11-19)
+
+Items: (1) the packets 72 and 76 of 2.0 and 2.1 become 73 and 74
+(B4804, B010); (2) M_LEVELTEXTDISPLAY of the coding before 4.0.0 in
+the packets 73 and 74 of a telegram of X = 2 (B4804, decision 3).
+
+**The claims checked at the clauses** (SUBSET-026-6 pages 25, 40, 45,
+71; SUBSET-026-7 page 60). 6.6.5.2.3 / 6.6.5.2.4: a packet 72 becomes
+73 and a 76 becomes 74, with [22] of 6.6.3.2.3 "by analogy"; [22]
+(page 71) maps 0 .. 3 to themselves, 4 to 3, 5 to 4. The old table is
+6.5.1.5.27.4 (0 level 0, 1 NTC, 2 level 1, 3 level 2, 4 level 2
+formerly level 3, 5 no level, 6, 7 spare); 7.5.1.66 of 4.0.0 has 4 no
+level and 5 .. 7 spare. 6.5.2.3.1.1.2 and .3 give 2.0, 2.1 the tables
+of 73 and 74 under the numbers 72 and 76: the generated layouts
+`P72_V2_0` / `P76_V2_0` have exactly the variables of `P73` / `P74`
+(compared component by component), so the translation lacks no field
+(footnote [6], which sets Q_CONFTEXTDISPLAY and Q_TEXTREPORT, is the
+X = 1 column only). A claim not on record: 6.5.2.3.1.1.4 gives 2.0,
+2.1 another M_MODETEXTDISPLAY table (3 and 5 spare: no AD, no SM);
+6.6.5.2 has no translation for it (the defined codes keep their
+meaning), so a 72 or 76 with 3 or 5 is not taken (`OK` false, the
+decision of e7/air-gap-x2). 6.5.2.3.10.1 (the old level table) names
+"the balise telegrams/loop messages marked with" 2.0 .. 2.3 only: an
+RBC of X = 2 is not under it; for a packet 72 or 76 of an RBC of 2.0,
+2.1, 6.6.5.2.3 / .4 apply [22] whatever the sender.
+
+**The version at the text sites.** The brief's premise "the text sites
+in `EVC_Text_Messages` and `EVC_Stored_Information`" was wrong: the
+texts are read only by `EVC_Text_Messages` (`Take_Groups` from the
+groups taken, `EVC_Position.Taken_Entry`; `Take_Radio` from the radio
+messages, `EVC_Radio_Info.Packet_Entry`), never through
+`EVC_Stored_Information.Dispatch`; a balise text does not go through
+the transition buffer (a radio text does, as a whole message re-read
+by its session's version when released, `EVC_Core.Stored`). The
+layout is in the index entry at both sites; the version of a group's
+telegram is already there, `EVC_Position.Taken_Version (J)`: no mark
+in `Balise_Buffer` is needed. `EVC_Text_Messages.Decode` takes the
+entry's `Layout` and `Old_Coding` and calls `EVC_Air_Gap.Decode_73` /
+`Decode_74`.
+
+**Item 1: 72 and 76.** `ETCS_Packet_Index.Translated_Kind` gives
+`Track_P72_V2_0` the kind `Track_P73` and `Track_P76_V2_0` the kind
+`Track_P74` (so `EVC_Air_Gap.Translated` is true for them and a
+message carrying them is no longer rejected, B4783). `EVC_Air_Gap`
+(under "X = 2, the text packets"): `Old_Level_Text_Valid` (0 .. 5),
+`Level_Text_Of` ([22]), `Old_Mode_Text_Valid` (6.5.2.3.1.1.4),
+`Decode_73` and `Decode_74`: the current layout by `P73.Decode` as
+before; the layout of 2.0, 2.1 by `P72_V2_0.Decode` (not its `Valid`,
+which judges M_LEVELTEXTDISPLAY by 7.5.1.66 and refuses 5, B5023),
+the modes by the old table, the record of 73 built from it with both
+levels by [22] (a spare code: `OK` false), then `P73.Valid` on the
+result for the variables whose tables are the same. Rows 6.6.5.2.3,
+6.6.5.2.4 done; 6.6.3.2.3 Table-footnote [22] partial (the packet 72
+of X = 1, B4703). Scenario `Scenario_Version_Level_Text`
+(`EVC_Test_Version`): a train in level 1 passes a group of 2.1 with a
+72 (then a 76) whose start and end levels are 5 (no level), shown at
+300 m and ended at 1300 m (1000 m from its start) as a 73 (74) of 3.0
+with 4; a 72 (76) of 2.1 with start level 4 (level 2) not shown in
+level 1, as a 73 of 3.0 with 3. Before the change 2 of its checks
+failed (the 72 and the 76 unusable: not shown), after 0.
+`EVC_Test_Language.Scenario_Telegram_Versions` now expects the 72 of
+2.1 indexed with the kind `Track_P73`.
+
+The runner after item 1: 1288 / 954 / 948 before, 1292 / 950 / 948
+after, 0 regressions. Moved: 3120300_05 SV21 (failed 51, now passed:
+BG6d of 2.1 with a 72 of start and end level 3 shown in level 2);
+6060500_04 SV21, SV22, SV30 (failed 52, now passed: BG2d of 2.1 in all
+three, a 72 of start level 4 (level 2 by [22]) and end level 3, shown
+from the level 2 entry at BG3d). Triage: the line
+`Sde099aa7@6060500_04` removed (no sequence takes it); `Sde099aa7`
+rewritten: left 4080100_05, 4080300_04, 4080403_01 SV21 (a 72 in a
+message 24 of an RBC of 2.1 received in level 1, released at the level
+2 entry, still not shown: a copy of 4080100_05 SV21 with that packet
+written as a 73 fails at the same step, so the translation is not the
+cause seen; B5063 to trace) and 4080427_01 SV22, SV30 (no packet 72).
+
+**Proof** (`evc/prove.sh -u`, after; no unproved check, no warning,
+0 checks of 16 VCs or more in each): `evc_air_gap` margin 405 steps;
+`evc_text_messages` 193; `etcs_packet_index` 122.

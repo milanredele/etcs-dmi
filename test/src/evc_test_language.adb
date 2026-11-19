@@ -732,7 +732,7 @@ package body EVC_Test_Language is
       Parse_W;
       Check (Status = Tel.Accepted and then T.Count = 3
              and then Entry_Is (1, Cat.Track_P21, Cat.Current)
-             and then Entry_Is (2, Cat.Unknown, Cat.Track_P72_V2_0)
+             and then Entry_Is (2, Cat.Track_P73, Cat.Track_P72_V2_0)
              and then Entry_Is (3, Cat.Track_P65, Cat.Current)
              and then T.Old_Layouts = 1,
              "telegram versions: 2.1, packet 72 in its layout, the packets "

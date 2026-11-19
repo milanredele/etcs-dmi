@@ -7,6 +7,7 @@ with ETCS_Packet_Index;
 with ETCS_Track_Packets.P73;
 with ETCS_Track_Packets.P74;
 with ETCS_Variables;   use ETCS_Variables;
+with EVC_Air_Gap;
 
 package body EVC_Text_Messages
   with SPARK_Mode => On,
@@ -428,9 +429,13 @@ is
 
    --  3.12.3.1: packet 73 (Plain) or 74, opened in R, into M with its
    --  conditions referred to the frame position X0 along S; not OK when
-   --  the packet does not decode or carries a spare value
-   procedure Decode (Plain : Boolean;
-                     R     : in out Reader_T;
+   --  the packet does not decode or carries a spare value. Layout and
+   --  Old_Coding: the layout of its index entry and whether its levels
+   --  are in the coding before 4.0.0 (EVC_Air_Gap.Decode_73)
+   procedure Decode (Plain      : Boolean;
+                     Layout     : ETCS_Catalogue.Layout_T;
+                     Old_Coding : Boolean;
+                     R          : in out Reader_T;
                      X0    : Dist_T;
                      S     : Sense_T;
                      M     : out Message_T;
@@ -443,7 +448,7 @@ is
          declare
             X : ETCS_Track_Packets.P73.Packet_T;
          begin
-            ETCS_Track_Packets.P73.Decode (R, X, OK);
+            EVC_Air_Gap.Decode_73 (R, Layout, Old_Coding, X, OK);
             OK := OK and then X.Q_SCALE <= 2;
             if OK then
                Conditions
@@ -468,7 +473,7 @@ is
          declare
             X : ETCS_Track_Packets.P74.Packet_T;
          begin
-            ETCS_Track_Packets.P74.Decode (R, X, OK);
+            EVC_Air_Gap.Decode_74 (R, Layout, Old_Coding, X, OK);
             OK := OK and then X.Q_SCALE <= 2 and then X.Q_TEXT <= 1;
             if OK then
                Conditions
@@ -526,8 +531,8 @@ is
                                   (E.Q_DIR, Tk.Group.Orientation, Tk.T)
                      then
                         EVC_Position.Open_Taken_Packet (J, P, R);
-                        Decode (E.Kind = ETCS_Catalogue.Track_P73, R, X0,
-                                Tk.S, M, OK);
+                        Decode (E.Kind = ETCS_Catalogue.Track_P73,
+                                E.Layout, False, R, X0, Tk.S, M, OK);
                         if OK then
                            Store (M);
                         end if;
@@ -606,8 +611,8 @@ is
                     and then Pending_N < Max_Pending
                   then
                      EVC_Radio_Info.Open_Packet (I, P, R);
-                     Decode (E.Kind = ETCS_Catalogue.Track_P73, R, X0,
-                             Sl.S, M, OK);
+                     Decode (E.Kind = ETCS_Catalogue.Track_P73, E.Layout,
+                             False, R, X0, Sl.S, M, OK);
                      if OK and then (Located
                                      or else not (M.Has_Start_X
                                                   or else M.Has_End_X))
