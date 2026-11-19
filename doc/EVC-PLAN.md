@@ -29584,3 +29584,11 @@ transition buffer (B5046); the runner's notes. Then the rest of X = 1
 by the count in B4703 (72, 200, 39, 45, 70, 206, ...), M_LEVELTR in the
 packets 41 and 46, the messages to an older RBC, radio infill,
 Euroloop.
+
+**B5045, decided by the user (2026-11-19), as recommended: the build
+kept.** An RBC transition order is an order to switch to another RBC,
+not an order to establish a communication session in the sense of
+3.5.6.7: the session with the Accepting RBC is the on-board's own duty
+(3.15.1.3.1 a)) and its set-up request waits until the radio network
+allows it. B703 closed with it: the packet 45 of X = 2 is B4803's
+build; that of X = 1 is counted in B4703.
