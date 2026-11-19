@@ -70,6 +70,8 @@ is
          when Track_P80_V1_0 => Track_P80,
          --  appended to the packet 3 of its message (6.6.3.2.3 [16])
          when Track_P203_V1_0 => Track_P3,
+         when Track_P72_V2_0 => Track_P73,
+         when Track_P76_V2_0 => Track_P74,
          when others         => Unknown);
 
    type Scan_Result_T is

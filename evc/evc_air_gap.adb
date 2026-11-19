@@ -4,6 +4,8 @@
 
 with ETCS_Track_Packets.P45_V2_0;
 with ETCS_Track_Packets.P245_V2_3;
+with ETCS_Track_Packets.P72_V2_0;
+with ETCS_Track_Packets.P76_V2_0;
 with ETCS_Track_Packets.P203_V1_0;
 
 package body EVC_Air_Gap
@@ -474,5 +476,136 @@ is
       P := (others => <>);
       Braking_Of_203 (O, P);
    end Decode_203;
+
+   --  X = 2, the text packets
+
+   package P73 renames ETCS_Track_Packets.P73;
+   package P74 renames ETCS_Track_Packets.P74;
+   package O72 renames ETCS_Track_Packets.P72_V2_0;
+   package O76 renames ETCS_Track_Packets.P76_V2_0;
+
+   --  The two levels of a text packet in the coding before 4.0.0 as
+   --  those of 7.5.1.66; OK false for a spare code
+   procedure Translate_Levels
+     (L1, L2 : in out ETCS_Variables.M_LEVELTEXTDISPLAY_T;
+      OK     : in out Boolean)
+   is
+   begin
+      if Old_Level_Text_Valid (L1) and then Old_Level_Text_Valid (L2) then
+         L1 := Level_Text_Of (L1);
+         L2 := Level_Text_Of (L2);
+      else
+         OK := False;
+      end if;
+   end Translate_Levels;
+
+   procedure Decode_73 (R          : in out ETCS_Bits.Reader;
+                        L          : ETCS_Catalogue.Layout_T;
+                        Old_Coding : Boolean;
+                        P          : out ETCS_Track_Packets.P73.Packet_T;
+                        OK         : out Boolean)
+   is
+   begin
+      case L is
+         when ETCS_Catalogue.Current =>
+            P73.Decode (R, P, OK);
+            if OK and then Old_Coding then
+               Translate_Levels
+                 (P.M_LEVELTEXTDISPLAY, P.M_LEVELTEXTDISPLAY_2, OK);
+            end if;
+         when ETCS_Catalogue.Track_P72_V2_0 =>
+            declare
+               O : O72.Packet_T;
+            begin
+               O72.Decode (R, O, OK);
+               OK := OK and then Old_Mode_Text_Valid (O.M_MODETEXTDISPLAY)
+                 and then Old_Mode_Text_Valid (O.M_MODETEXTDISPLAY_2);
+               P := (NID_PACKET => P73.NID, Q_DIR => O.Q_DIR,
+                     L_PACKET => O.L_PACKET, Q_SCALE => O.Q_SCALE,
+                     Q_TEXTCLASS => O.Q_TEXTCLASS,
+                     Q_TEXTDISPLAY => O.Q_TEXTDISPLAY,
+                     D_TEXTDISPLAY => O.D_TEXTDISPLAY,
+                     M_MODETEXTDISPLAY => O.M_MODETEXTDISPLAY,
+                     M_LEVELTEXTDISPLAY => O.M_LEVELTEXTDISPLAY,
+                     Has_NID_NTC => O.Has_NID_NTC, NID_NTC => O.NID_NTC,
+                     L_TEXTDISPLAY => O.L_TEXTDISPLAY,
+                     T_TEXTDISPLAY => O.T_TEXTDISPLAY,
+                     M_MODETEXTDISPLAY_2 => O.M_MODETEXTDISPLAY_2,
+                     M_LEVELTEXTDISPLAY_2 => O.M_LEVELTEXTDISPLAY_2,
+                     Has_NID_NTC_2 => O.Has_NID_NTC_2,
+                     NID_NTC_2 => O.NID_NTC_2,
+                     Q_TEXTCONFIRM => O.Q_TEXTCONFIRM,
+                     Has_Q_CONFTEXTDISPLAY => O.Has_Q_CONFTEXTDISPLAY,
+                     Q_CONFTEXTDISPLAY => O.Q_CONFTEXTDISPLAY,
+                     Q_TEXTREPORT => O.Q_TEXTREPORT,
+                     Has_NID_TEXTMESSAGE => O.Has_NID_TEXTMESSAGE,
+                     NID_TEXTMESSAGE => O.NID_TEXTMESSAGE,
+                     NID_C => O.NID_C, NID_RBC => O.NID_RBC,
+                     L_TEXT => O.L_TEXT,
+                     X_TEXT_List => P73.X_TEXT_Array (O.X_TEXT_List));
+               Translate_Levels
+                 (P.M_LEVELTEXTDISPLAY, P.M_LEVELTEXTDISPLAY_2, OK);
+               --  the other variables by the tables of 4.0.0, the same
+               --  as those of 2.0, 2.1 for them
+               OK := OK and then P73.Valid (P);
+            end;
+         when others =>
+            P := (others => <>);
+            OK := False;
+      end case;
+   end Decode_73;
+
+   procedure Decode_74 (R          : in out ETCS_Bits.Reader;
+                        L          : ETCS_Catalogue.Layout_T;
+                        Old_Coding : Boolean;
+                        P          : out ETCS_Track_Packets.P74.Packet_T;
+                        OK         : out Boolean)
+   is
+   begin
+      case L is
+         when ETCS_Catalogue.Current =>
+            P74.Decode (R, P, OK);
+            if OK and then Old_Coding then
+               Translate_Levels
+                 (P.M_LEVELTEXTDISPLAY, P.M_LEVELTEXTDISPLAY_2, OK);
+            end if;
+         when ETCS_Catalogue.Track_P76_V2_0 =>
+            declare
+               O : O76.Packet_T;
+            begin
+               O76.Decode (R, O, OK);
+               OK := OK and then Old_Mode_Text_Valid (O.M_MODETEXTDISPLAY)
+                 and then Old_Mode_Text_Valid (O.M_MODETEXTDISPLAY_2);
+               P := (NID_PACKET => P74.NID, Q_DIR => O.Q_DIR,
+                     L_PACKET => O.L_PACKET, Q_SCALE => O.Q_SCALE,
+                     Q_TEXTCLASS => O.Q_TEXTCLASS,
+                     Q_TEXTDISPLAY => O.Q_TEXTDISPLAY,
+                     D_TEXTDISPLAY => O.D_TEXTDISPLAY,
+                     M_MODETEXTDISPLAY => O.M_MODETEXTDISPLAY,
+                     M_LEVELTEXTDISPLAY => O.M_LEVELTEXTDISPLAY,
+                     Has_NID_NTC => O.Has_NID_NTC, NID_NTC => O.NID_NTC,
+                     L_TEXTDISPLAY => O.L_TEXTDISPLAY,
+                     T_TEXTDISPLAY => O.T_TEXTDISPLAY,
+                     M_MODETEXTDISPLAY_2 => O.M_MODETEXTDISPLAY_2,
+                     M_LEVELTEXTDISPLAY_2 => O.M_LEVELTEXTDISPLAY_2,
+                     Has_NID_NTC_2 => O.Has_NID_NTC_2,
+                     NID_NTC_2 => O.NID_NTC_2,
+                     Q_TEXTCONFIRM => O.Q_TEXTCONFIRM,
+                     Has_Q_CONFTEXTDISPLAY => O.Has_Q_CONFTEXTDISPLAY,
+                     Q_CONFTEXTDISPLAY => O.Q_CONFTEXTDISPLAY,
+                     Q_TEXTREPORT => O.Q_TEXTREPORT,
+                     Has_NID_TEXTMESSAGE => O.Has_NID_TEXTMESSAGE,
+                     NID_TEXTMESSAGE => O.NID_TEXTMESSAGE,
+                     NID_C => O.NID_C, NID_RBC => O.NID_RBC,
+                     Q_TEXT => O.Q_TEXT);
+               Translate_Levels
+                 (P.M_LEVELTEXTDISPLAY, P.M_LEVELTEXTDISPLAY_2, OK);
+               OK := OK and then P74.Valid (P);
+            end;
+         when others =>
+            P := (others => <>);
+            OK := False;
+      end case;
+   end Decode_74;
 
 end EVC_Air_Gap;

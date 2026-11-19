@@ -42,7 +42,10 @@ with EVC_Track_Description;
 with EVC_Train_Data;
 with EVC_Test_Modes;
 with EVC_Text_Messages;
+with ETCS_Track_Packets.P72_V2_0;
 with ETCS_Track_Packets.P73;
+with ETCS_Track_Packets.P74;
+with ETCS_Track_Packets.P76_V2_0;
 with Sim_Telegrams;
 with EVC_Test_Support;    use EVC_Test_Support;
 with Interfaces;          use Interfaces;
@@ -1347,5 +1350,151 @@ package body EVC_Test_Version is
              & "value 6.5.1.5.28 does not define: not taken (3.16.1.1.1)");
       EVC_Core.Initialise;
    end Scenario_Version_Mode_Profile;
+
+   --  The packet 72 of 2.0, 2.1 (6.5.2.3.1.1.2) with the variables of P
+   function To_72 (P : ETCS_Track_Packets.P73.Packet_T)
+     return ETCS_Track_Packets.P72_V2_0.Packet_T
+   is ((NID_PACKET => 72, Q_DIR => P.Q_DIR, L_PACKET => P.L_PACKET,
+        Q_SCALE => P.Q_SCALE, Q_TEXTCLASS => P.Q_TEXTCLASS,
+        Q_TEXTDISPLAY => P.Q_TEXTDISPLAY, D_TEXTDISPLAY => P.D_TEXTDISPLAY,
+        M_MODETEXTDISPLAY => P.M_MODETEXTDISPLAY,
+        M_LEVELTEXTDISPLAY => P.M_LEVELTEXTDISPLAY,
+        Has_NID_NTC => P.Has_NID_NTC, NID_NTC => P.NID_NTC,
+        L_TEXTDISPLAY => P.L_TEXTDISPLAY, T_TEXTDISPLAY => P.T_TEXTDISPLAY,
+        M_MODETEXTDISPLAY_2 => P.M_MODETEXTDISPLAY_2,
+        M_LEVELTEXTDISPLAY_2 => P.M_LEVELTEXTDISPLAY_2,
+        Has_NID_NTC_2 => P.Has_NID_NTC_2, NID_NTC_2 => P.NID_NTC_2,
+        Q_TEXTCONFIRM => P.Q_TEXTCONFIRM,
+        Has_Q_CONFTEXTDISPLAY => P.Has_Q_CONFTEXTDISPLAY,
+        Q_CONFTEXTDISPLAY => P.Q_CONFTEXTDISPLAY,
+        Q_TEXTREPORT => P.Q_TEXTREPORT,
+        Has_NID_TEXTMESSAGE => P.Has_NID_TEXTMESSAGE,
+        NID_TEXTMESSAGE => P.NID_TEXTMESSAGE, NID_C => P.NID_C,
+        NID_RBC => P.NID_RBC, L_TEXT => P.L_TEXT,
+        X_TEXT_List =>
+          ETCS_Track_Packets.P72_V2_0.X_TEXT_Array (P.X_TEXT_List)));
+
+   --  The packet 76 of 2.0, 2.1 (6.5.2.3.1.1.3) with the variables of P
+   function To_76 (P : ETCS_Track_Packets.P74.Packet_T)
+     return ETCS_Track_Packets.P76_V2_0.Packet_T
+   is ((NID_PACKET => 76, Q_DIR => P.Q_DIR, L_PACKET => P.L_PACKET,
+        Q_SCALE => P.Q_SCALE, Q_TEXTCLASS => P.Q_TEXTCLASS,
+        Q_TEXTDISPLAY => P.Q_TEXTDISPLAY, D_TEXTDISPLAY => P.D_TEXTDISPLAY,
+        M_MODETEXTDISPLAY => P.M_MODETEXTDISPLAY,
+        M_LEVELTEXTDISPLAY => P.M_LEVELTEXTDISPLAY,
+        Has_NID_NTC => P.Has_NID_NTC, NID_NTC => P.NID_NTC,
+        L_TEXTDISPLAY => P.L_TEXTDISPLAY, T_TEXTDISPLAY => P.T_TEXTDISPLAY,
+        M_MODETEXTDISPLAY_2 => P.M_MODETEXTDISPLAY_2,
+        M_LEVELTEXTDISPLAY_2 => P.M_LEVELTEXTDISPLAY_2,
+        Has_NID_NTC_2 => P.Has_NID_NTC_2, NID_NTC_2 => P.NID_NTC_2,
+        Q_TEXTCONFIRM => P.Q_TEXTCONFIRM,
+        Has_Q_CONFTEXTDISPLAY => P.Has_Q_CONFTEXTDISPLAY,
+        Q_CONFTEXTDISPLAY => P.Q_CONFTEXTDISPLAY,
+        Q_TEXTREPORT => P.Q_TEXTREPORT,
+        Has_NID_TEXTMESSAGE => P.Has_NID_TEXTMESSAGE,
+        NID_TEXTMESSAGE => P.NID_TEXTMESSAGE, NID_C => P.NID_C,
+        NID_RBC => P.NID_RBC, Q_TEXT => P.Q_TEXT));
+
+   --  A text of the group 10 at 100 m whose telegram carries M_VERSION
+   --  Tel: plain (packet 73, 72 for Tel 2.0, 2.1) or fixed (74, 76), its
+   --  start level Start and end level End_L as coded by Tel, shown at
+   --  once (no other start condition) up to 1000 m from its start, the
+   --  train in level 1. Shown: displayed at 300 m; Ended: no longer
+   --  displayed at 1300 m
+   procedure Level_Text_Run (Tel    : ETCS_Variables.M_VERSION_T;
+                             Plain  : Boolean;
+                             Start  : ETCS_Variables.M_LEVELTEXTDISPLAY_T;
+                             End_L  : ETCS_Variables.M_LEVELTEXTDISPLAY_T;
+                             Shown  : out Boolean;
+                             Ended  : out Boolean)
+   is
+      Old : constant Boolean := Tel in 16#20# | 16#21#;
+      C   : Sim_Telegrams.Text_Conditions_T;
+      W   : Writer_T;
+      OK  : Boolean;
+   begin
+      Start_X;
+      Add_Version_Group (10, 100, Tel);
+      C.L_M := 1000;
+      if Plain then
+         declare
+            P : ETCS_Track_Packets.P73.Packet_T :=
+              Sim_Telegrams.Plain_Text ("Note", C);
+         begin
+            P.M_LEVELTEXTDISPLAY := Start;
+            P.M_LEVELTEXTDISPLAY_2 := End_L;
+            if Old then
+               ETCS_Track_Packets.P72_V2_0.Encode (To_72 (P), W, OK);
+            else
+               ETCS_Track_Packets.P73.Encode (P, W, OK);
+            end if;
+         end;
+      else
+         declare
+            P : ETCS_Track_Packets.P74.Packet_T :=
+              Sim_Telegrams.Fixed_Text (0, C);
+         begin
+            P.M_LEVELTEXTDISPLAY := Start;
+            P.M_LEVELTEXTDISPLAY_2 := End_L;
+            if Old then
+               ETCS_Track_Packets.P76_V2_0.Encode (To_76 (P), W, OK);
+            else
+               ETCS_Track_Packets.P74.Encode (P, W, OK);
+            end if;
+         end;
+      end if;
+      Check (OK, "version level text: the packet encoded");
+      Carry_Writer (Track_N, 0, W);
+      Add_Version_Group (20, 200, Tel);
+      Run_X (30_000);
+      Shown := EVC_Text_Messages.Displayed = 1;
+      Run_X (130_000);
+      Ended := EVC_Text_Messages.Displayed = 0;
+      EVC_Core.Initialise;
+   end Level_Text_Run;
+
+   --  Whether the scan takes M_LEVELTEXTDISPLAY 5 in a packet 73 of a
+   --  telegram of X = 2: ETCS_Packet_Index.Scan judges the current
+   --  layout by 7.5.1.66, which refuses it, until it judges that value
+   --  by the sender's version (the tables of an older version, B5023)
+   Scan_Takes_Old_Level_Text : constant Boolean := False;
+
+   procedure Scenario_Version_Level_Text is
+      S3, E3, S2, E2 : Boolean;
+   begin
+      for Plain in Boolean loop
+         declare
+            What : constant String :=
+              (if Plain then "72 as 73" else "76 as 74");
+         begin
+            Level_Text_Run (16#30#, Plain, 4, 4, S3, E3);
+            Level_Text_Run (16#21#, Plain, 5, 5, S2, E2);
+            Check (S3 and then E3 and then S2 and then E2,
+                   "version level text: " & What & ", M_LEVELTEXTDISPLAY 5"
+                   & " of 2.1 (no level) as 4 of 3.0, the text shown and "
+                   & "ended at its end location (6.6.3.2.3 [22]), got"
+                   & S2'Image & E2'Image);
+            Level_Text_Run (16#30#, Plain, 3, 4, S3, E3);
+            Level_Text_Run (16#21#, Plain, 4, 5, S2, E2);
+            Check (not S3 and then not S2,
+                   "version level text: " & What & ", M_LEVELTEXTDISPLAY 4"
+                   & " of 2.1 (level 2, formerly 3) as 3 of 3.0, the text "
+                   & "not shown in level 1 ([22])");
+         end;
+      end loop;
+      --  6.5.2.3.10.1: a packet 73 of a telegram of 2.2, its levels in
+      --  the coding before 4.0.0
+      Level_Text_Run (16#22#, True, 4, 4, S2, E2);
+      Check (not S2,
+             "version level text: a 73 of 2.2 with M_LEVELTEXTDISPLAY 4 "
+             & "(level 2, formerly 3, 6.5.2.3.10.1) not shown in level 1");
+      if Scan_Takes_Old_Level_Text then
+         Level_Text_Run (16#22#, True, 5, 5, S2, E2);
+         Check (S2 and then E2,
+                "version level text: a 73 of 2.2 with M_LEVELTEXTDISPLAY 5"
+                & " (no level, 6.5.2.3.10.1) shown and ended at its end "
+                & "location, got " & S2'Image & " " & E2'Image);
+      end if;
+   end Scenario_Version_Level_Text;
 
 end EVC_Test_Version;

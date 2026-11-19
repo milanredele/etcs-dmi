@@ -40,6 +40,8 @@ with ETCS_Track_Packets.P70;
 with ETCS_Track_Packets.P80;
 with ETCS_Track_Packets.P80_V1_0;
 with ETCS_Track_Packets.P70_V2_0;
+with ETCS_Track_Packets.P73;
+with ETCS_Track_Packets.P74;
 with ETCS_Variables;
 with EVC_National_Values;
 
@@ -257,5 +259,56 @@ is
    procedure Decode_203 (R  : in out ETCS_Bits.Reader;
                          P  : out ETCS_Track_Packets.P3.Packet_T;
                          OK : out Boolean);
+
+   --  X = 2, the text packets
+
+   use type ETCS_Variables.M_LEVELTEXTDISPLAY_T;
+
+   --  6.5.1.5.27.4: a code of M_LEVELTEXTDISPLAY in the coding before
+   --  4.0.0, which 6.5.2.3.10.1 gives the balise telegrams of 2.0 to 2.3
+   --  (0 .. 5; 6, 7 spare)
+   function Old_Level_Text_Valid
+     (C : ETCS_Variables.M_LEVELTEXTDISPLAY_T) return Boolean
+   is (C <= 5);
+
+   --  6.6.3.2.3 [22]: that code as the code of 7.5.1.66: 0 .. 3 the
+   --  same, 4 (level 2, formerly level 3) 3, 5 (no level) 4
+   --  @req 6.6.3.2.3 Table-footnote [22]
+   function Level_Text_Of (C : ETCS_Variables.M_LEVELTEXTDISPLAY_T)
+     return ETCS_Variables.M_LEVELTEXTDISPLAY_T
+   is (case C is
+          when 0 .. 3 => C,
+          when 4      => 3,
+          when others => 4)
+     with Pre => Old_Level_Text_Valid (C);
+
+   --  6.5.2.3.1.1.4: a code of M_MODETEXTDISPLAY that 2.0 and 2.1 define
+   --  (3 and 5 spare there: no Automatic Driving, no Supervised
+   --  Manoeuvre)
+   function Old_Mode_Text_Valid
+     (C : ETCS_Variables.M_MODETEXTDISPLAY_T) return Boolean
+   is (C not in 3 | 5);
+
+   --  The packet 73 that R reads in the layout L of its index entry: the
+   --  current layout as it is, its levels in the coding before 4.0.0
+   --  translated when Old_Coding (a telegram of X = 2, 6.5.2.3.10.1);
+   --  the packet 72 of 2.0, 2.1 (6.5.2.3.1.1.2) as the packet 73 with its
+   --  levels translated (6.6.5.2.3); OK false for another layout and for
+   --  a code its version does not define
+   --  @req 6.6.5.2.3
+   procedure Decode_73 (R          : in out ETCS_Bits.Reader;
+                        L          : ETCS_Catalogue.Layout_T;
+                        Old_Coding : Boolean;
+                        P          : out ETCS_Track_Packets.P73.Packet_T;
+                        OK         : out Boolean);
+
+   --  The packet 74 the same way, the packet 76 of 2.0, 2.1
+   --  (6.5.2.3.1.1.3) as the packet 74 (6.6.5.2.4)
+   --  @req 6.6.5.2.4
+   procedure Decode_74 (R          : in out ETCS_Bits.Reader;
+                        L          : ETCS_Catalogue.Layout_T;
+                        Old_Coding : Boolean;
+                        P          : out ETCS_Track_Packets.P74.Packet_T;
+                        OK         : out Boolean);
 
 end EVC_Air_Gap;
