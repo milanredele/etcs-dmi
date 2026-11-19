@@ -55,7 +55,8 @@ is
          Ignore_Info    => Brake_State.Direction.Watching
                            or else Brake_State.Direction.Braking,
          --  4.8.4.1.1: a linking after a packet 136 is infill information;
-         --  decision: not kept in the transition buffer (B4644)
+         --  stored by 4.8.3 [1], it is kept in the transition buffer
+         --  (EVC_Stored_Information.Keep_Unit_Packets) instead
          Accept_Infill  => EVC_Acceptance.Accepted
                              (EVC_Acceptance.Linking,
                               Acceptance_Context (Infill => True))

@@ -29592,3 +29592,65 @@ not an order to establish a communication session in the sense of
 (3.15.1.3.1 a)) and its set-up request waits until the radio network
 allows it. B703 closed with it: the packet 45 of X = 2 is B4803's
 build; that of X = 1 is counted in B4703.
+
+### Infill information in the transition buffer (e7/infill-buffer) (2026-11-19)
+
+**The clauses.** 4.8.3 (the page in layout mode): every "Infill" sub-row
+from a balise group (linking, signalling related speed restriction, MA,
+gradient, SSP, axle load profile, level transition order, TSR, route
+suitability, adhesion, and the others of the page) reads R in levels 0
+and NTC and R [1] in level 2, A in level 1; [1]: "stored onboard if an
+order to switch to level 1 at a further location has been received".
+4.8.5.5 and 4.8.5.6 a), b): at the transition the sets are released in
+the order received and judged with "the same rules ... as to information
+update related to new information accepted outside a level/RBC
+transition context"; 8.4.1.3.1 and 3.6.2.3.1: the locations after a
+packet 136 refer to the group it names. 3.8.4.6.2: an infill MA is
+evaluated in FS, AD and LS only, so in level 2 with level 1 announced it
+is kept with the rest of the set and judged at the release. In level 0
+infill information is plain R: nothing to keep there.
+
+**B4644 at the source.** True: a set (Balise_Buffer.Set_Info_T) had
+one origin, the group's own (Take_Packet's Set_Origin), and
+Take_Balise_Set judged every packet by the non-infill sub-rows from that
+origin: a TSR after a packet 136 was released 100 m from the infill
+group, not from the named one (the scenario before the change: 400 m for
+700 m). What a set carries now: per packet an infill mark
+(Balise_Buffer.Add_Infill_Packet, Infill; its own component, reset by
+New_Set; Add_Packet unchanged) set by Take_Packet and Keep_Unit_Packets
+for a packet after a packet 136 (Infill_Packet), and per set the group
+the first packet 136 of the message names (Set_Named, Named, decoded by
+the new EVC_Stored_Information.Infill_Named, the decision of the direct
+path). Decision, which one is kept: the named group, not an origin
+placed at the reception. At the reception in level 2 the stored linking
+is the RBC's, or none (a balise linking is R [1] there too), while at
+the release the linking of level 1 that the same buffer kept has just
+been taken (EVC_Core.Stored.Release_Unit_Packets runs before
+Release_Balise_Buffer), and 4.8.5.6 b) judges the released information
+as new information: Take_Balise_Set places the named group then by
+Infill_Origin, as Take_Group does at a group's passage (from the group
+the set's own origin is referred to, by the stored linking), and judges
+the marked packets by the Infill sub-rows (Acceptance with Infill, the
+MA joined by EVC_Movement_Authority.Accept_MA's Infill as on the direct
+path). Infill_Origin now takes the named group (Take_Group calls it
+through Infill_Message) and places the origin at the reference group
+itself when that group is the named one: the set's own origin is
+relocated onto the next main signal's group when it was passed in level
+2 before the transition. The origin table of the release is a variable
+and EVC_Origins.State is In_Out of Release_Balise_Set and
+Release_Balise_Buffer (EVC_Core.Stored.Release_Transition_Buffer had it
+In_Out already). Not kept: an origin of a set when the named group is
+not in the linking stored at the release ahead of the set's reference
+(the infill data then not kept, as on the direct path).
+
+Matrix: 4.8.3.1.1 Table-footnote [1] and 8.4.1.3.1 (done) extended in
+their notes. Scenario: evc_test Scenario_Infill_Buffer
+(EVC_Test_Profiles, after Scenario_Infill_Linking; its own Order and
+Start_Of, the helpers of Scenario_Infill_Origin and of the level tests
+being local): level 2 in FS with the RBC's MA, the group 10 at 100 m
+orders level 1 at 500 m (and at 650 m), the group 12 at 200 m gives the
+level 1 linking (15 at 300 m, 20 at 600 m), an MA, gradient and SSP,
+the infill group 15 at 300 m a TSR 1 at 50 m, a packet 136 naming 20 and
+a TSR 2 at 100 m: the TSR 1 taken at once (350 m), the TSR 2 kept, and
+released at 700 m in both runs (before the change: 400 m in both, the
+checks failed). The runner: 1288 / 954 / 948, no sequence moved.

@@ -1615,8 +1615,13 @@ is
             Set_Open := True;
          end if;
          EVC_Position.Open_Taken_Packet (J, P, R);
-         Balise_Buffer.Add_Packet (Kind_Of (K), R,
-                                   EVC_Position.Taken_Entry (J, P).Layout);
+         if Infill then
+            Balise_Buffer.Add_Infill_Packet
+              (Kind_Of (K), R, EVC_Position.Taken_Entry (J, P).Layout);
+         else
+            Balise_Buffer.Add_Packet (Kind_Of (K), R,
+                                      EVC_Position.Taken_Entry (J, P).Layout);
+         end if;
          return;
       end if;
       --  4.4.19.1.4.8: the marker of a group whose mode profile
@@ -1657,12 +1662,16 @@ is
    --  (EVC_Core gives them the same verdict, EVC_Acceptance.Stored); at
    --  the transition EVC_Core hands them over (Balise_Set_* below) before
    --  Release_Balise_Buffer deletes the sets; Evaluate deletes them with
-   --  the stores' ones when level 1 is no longer announced (4.8.5.4 a)
+   --  the stores' ones when level 1 is no longer announced (4.8.5.4 a).
+   --  A packet after a packet 136 is kept as infill information
+   --  (Balise_Buffer.Add_Infill_Packet), and the set with the group
+   --  Named its infill information is referred to
    procedure Keep_Unit_Packets (Tk       : EVC_Position.Taken_T;
                                 M        : Message_T;
                                 Ctx      : Mode_Context_T;
                                 Has_41   : Boolean;
-                                Open     : Boolean)
+                                Open     : Boolean;
+                                Named    : Balise_Buffer.Named_T)
      with Global => (In_Out => Balise_Buffer.State,
                      Input  => (EVC_Position.State, EVC_Levels.State,
                                 EVC_Train_Data.State))
@@ -1712,13 +1721,18 @@ is
                      Set_Open := True;
                   end if;
                   EVC_Position.Open_Taken_Packet (J, P, R);
-                  Balise_Buffer.Add_Packet (E.Kind, R);
+                  if Infill_Packet (J, P, Tk) then
+                     Balise_Buffer.Add_Infill_Packet (E.Kind, R);
+                  else
+                     Balise_Buffer.Add_Packet (E.Kind, R);
+                  end if;
                end if;
             end;
          end loop;
       end loop;
       if Set_Open then
          Balise_Buffer.Set_Group (Tk.Group.Id);
+         Balise_Buffer.Set_Named (Named);
       end if;
    end Keep_Unit_Packets;
 
@@ -1906,48 +1920,23 @@ is
       end loop;
    end Take_VBC_Orders;
 
-   --  8.4.1.3.1, 3.6.2.3.1: the origin of the infill information of the
-   --  group message of Tk, the packets after its packet 136: the location
-   --  reference of the group that packet names (the balise group at the
-   --  next main signal), placed by the stored linking at its distance
-   --  from the group the message's origin is referred to (the SOLR or the
-   --  infill group itself), as a relocation by the linking would place it
-   --  (3.6.4.2.5 a)); EVC_Position relocates it with the other origins
-   --  when a group becomes the SOLR, onto the location of the next main
-   --  signal's group when that group is passed. The new origin is added
-   --  to T. I is 0 when the message has no packet 136 valid for the
-   --  direction, the linking does not locate the named group ahead of
-   --  that reference in the message's sense, or the table is full.
-   --  Decision: the first packet 136 of the message names the group (the
-   --  balises of one group repeat the same information)
-   --  @req 8.4.1.3.1
-   procedure Infill_Origin (Tk : EVC_Position.Taken_T;
-                            M  : Message_T;
-                            T  : in out Origin_Table_T;
-                            I  : out EVC_Origins.Count_T)
-     with Global => (In_Out => EVC_Origins.State,
-                     Input  => EVC_Position.State)
+   --  3.6.2.3.1, 3.8.4.6.3: the next main signal's group that the
+   --  message of Tk names in its packet 136 valid for the direction, of
+   --  the country of the group unless Q_NEWCOUNTRY (Valid False without
+   --  one). Decision: the first packet 136 of the message names the
+   --  group (the balises of one group repeat the same information)
+   procedure Infill_Named (Tk : EVC_Position.Taken_T;
+                           G  : out Balise_Buffer.Named_T)
+     with Global => EVC_Position.State
    is
-      L    : constant EVC_Linking.Linking_T := EVC_Position.Linking;
-      X    : ETCS_Track_Packets.P136.Packet_T;
-      R    : Reader_T;
-      OK   : Boolean := False;
-      Ref  : Anchor_T;
-      Base : EVC_Linking.Link_Count_T := 0;
-      K    : EVC_Linking.Link_Count_T;
-      O    : EVC_Origins.Origin_T;
-      D    : Dist_T;
+      pragma Warnings
+        (GNATprove, Off, """R"" is set by ""*"" but not used after*",
+         Reason => "the reader of one packet is not used after it");
+      X  : ETCS_Track_Packets.P136.Packet_T;
+      R  : Reader_T;
+      OK : Boolean := False;
    begin
-      I := 0;
-      if M.Origin = 0 or else not L.Stored
-        or else not EVC_Origins.Get (M.Origin).Used
-      then
-         return;
-      end if;
-      Ref := EVC_Origins.Get (M.Origin).Est.Ref;
-      if EVC_Origins.Get (M.Origin).Est.Sense /= L.Sense then
-         return;
-      end if;
+      G := (others => <>);
       Find_136 :
       for J in Tk.First .. Tk.First + Tk.Count - 1 loop
          for P in 1 .. EVC_Position.Taken_Packet_Count (J) loop
@@ -1964,25 +1953,70 @@ is
             end if;
          end loop;
       end loop Find_136;
-      if not OK then
+      if OK then
+         G := (Valid => True,
+               Id    => (NID_C  => (if X.Has_NID_C then X.NID_C
+                                    else Tk.Group.Id.NID_C),
+                         NID_BG => X.NID_BG));
+      end if;
+   end Infill_Named;
+
+   --  8.4.1.3.1, 3.6.2.3.1: the origin of the infill information of the
+   --  group message M (the packets after its packet 136): the location
+   --  reference of the group Named (the balise group at the next main
+   --  signal), placed by the stored linking at its distance from the
+   --  group the message's origin is referred to (the SOLR or the infill
+   --  group itself), as a relocation by the linking would place it
+   --  (3.6.4.2.5 a)); at that group itself when it is Named (a set of the
+   --  transition buffer released after the next main signal's group was
+   --  passed). EVC_Position relocates it with the other origins when a
+   --  group becomes the SOLR, onto the location of the next main signal's
+   --  group when that group is passed. The new origin is added to T. I is
+   --  0 without a named group, when the linking does not locate the named
+   --  group ahead of that reference in the message's sense, or when the
+   --  table is full
+   --  @req 8.4.1.3.1
+   procedure Infill_Origin (Named : Balise_Buffer.Named_T;
+                            M     : Message_T;
+                            T     : in out Origin_Table_T;
+                            I     : out EVC_Origins.Count_T)
+     with Global => (In_Out => EVC_Origins.State,
+                     Input  => EVC_Position.State)
+   is
+      L    : constant EVC_Linking.Linking_T := EVC_Position.Linking;
+      Ref  : Anchor_T;
+      S    : Sense_T;
+      Base : EVC_Linking.Link_Count_T := 0;
+      K    : EVC_Linking.Link_Count_T;
+      O    : EVC_Origins.Origin_T;
+      D    : Dist_T := 0;
+   begin
+      I := 0;
+      if not Named.Valid or else M.Origin = 0
+        or else not EVC_Origins.Get (M.Origin).Used
+      then
          return;
       end if;
-      if EVC_Balise_Groups."/=" (Ref.Id, L.Ref_Id) then
-         Base := EVC_Linking.Find (L, Ref.Id, 1);
-         if Base = 0 then
+      Ref := EVC_Origins.Get (M.Origin).Est.Ref;
+      S := EVC_Origins.Get (M.Origin).Est.Sense;
+      if EVC_Balise_Groups."/=" (Ref.Id, Named.Id) then
+         if not L.Stored or else S /= L.Sense then
             return;
          end if;
+         if EVC_Balise_Groups."/=" (Ref.Id, L.Ref_Id) then
+            Base := EVC_Linking.Find (L, Ref.Id, 1);
+            if Base = 0 then
+               return;
+            end if;
+         end if;
+         K := EVC_Linking.Find (L, Named.Id, Base + 1);
+         if K = 0 or else EVC_Linking.Repositioning_Between (L, Base, K)
+         then
+            return;
+         end if;
+         D := EVC_Linking.Distance (L, K) - EVC_Linking.Distance (L, Base);
       end if;
-      K := EVC_Linking.Find
-        (L, (NID_C  => (if X.Has_NID_C then X.NID_C
-                        else Tk.Group.Id.NID_C),
-             NID_BG => X.NID_BG),
-         Base + 1);
-      if K = 0 or else EVC_Linking.Repositioning_Between (L, Base, K) then
-         return;
-      end if;
-      D := EVC_Linking.Distance (L, K) - EVC_Linking.Distance (L, Base);
-      EVC_Origins.Allocate (Ref, L.Sense, I);
+      EVC_Origins.Allocate (Ref, S, I);
       if I = 0 then
          return;
       end if;
@@ -1992,11 +2026,27 @@ is
       O.Max.D := D;
       EVC_Origins.Put (I, O);
       T (I) := (Used  => True,
-                Sense => L.Sense,
-                Est   => Advance (Ref.X, L.Sense, D),
-                Min   => Advance (Ref.X, L.Sense, D),
-                Max   => Advance (Ref.X, L.Sense, D));
+                Sense => S,
+                Est   => Advance (Ref.X, S, D),
+                Min   => Advance (Ref.X, S, D),
+                Max   => Advance (Ref.X, S, D));
    end Infill_Origin;
+
+   --  8.4.1.3.1: the message Infill_M of the infill information of the
+   --  group message M of Tk, located from the group Named
+   procedure Infill_Message (Tk       : EVC_Position.Taken_T;
+                             M        : Message_T;
+                             T        : in out Origin_Table_T;
+                             Named    : out Balise_Buffer.Named_T;
+                             Infill_M : out Message_T)
+     with Global => (In_Out => EVC_Origins.State,
+                     Input  => EVC_Position.State)
+   is
+   begin
+      Infill_M := M;
+      Infill_Named (Tk, Named);
+      Infill_Origin (Named, M, T, Infill_M.Origin);
+   end Infill_Message;
 
    --  Group G of the position's last Update, as message number Msg_Count
    --  (No_Inline: GCC inlines a subprogram called once, and the decoded
@@ -2028,6 +2078,8 @@ is
       M           : Message_T;
       --  8.4.1.3.1: the message of its infill information
       Infill_M    : Message_T;
+      --  3.6.2.3.1: the group its infill information is referred to
+      Named       : Balise_Buffer.Named_T;
       Reverted    : Boolean;
       Listed      : Boolean;
       MA_Accepted : Boolean := False;
@@ -2057,8 +2109,7 @@ is
             Sense    => Tk.S,
             Msg      => Msg_Count,
             Start_Ms => Tk.Start_Ms);
-      Infill_M := M;
-      Infill_Origin (Tk, M, T, Infill_M.Origin);
+      Infill_Message (Tk, M, T, Named, Infill_M);
       Group_Country := Tk.Group.Id.NID_C;
       --  3.17.3.4.1: an immediate set of the message first
       Immediate_Set_Lists (Tk, Tk.Group.Id.NID_C, Listed);
@@ -2108,7 +2159,7 @@ is
             end loop;
          end loop;
       end loop;
-      Keep_Unit_Packets (Tk, M, Ctx_G, Has_41, Set_Open);
+      Keep_Unit_Packets (Tk, M, Ctx_G, Has_41, Set_Open, Named);
       --  3.17.2.8.2: an order of this message took the on-board out of
       --  level 2: the RBC's X no longer governs, the group's version is
       --  judged at once
@@ -2124,13 +2175,20 @@ is
 
    --  4.8.5.6 b): the set S of the balise transition
    --  buffer judged like a new group message in the level now, its
-   --  packets taken in the order of Take_Group. The only path of a
+   --  packets taken in the order of Take_Group; its infill packets
+   --  (Balise_Buffer.Infill) by the Infill sub-rows of 4.8.3 and located
+   --  from the next main signal's group (8.4.1.3.1, Infill_Origin, the
+   --  new origin added to T). Decision: that group is placed by the
+   --  linking stored at the release, not at the reception: the linking
+   --  of level 1 the same buffer kept is taken first (EVC_Core.Stored.
+   --  Release_Unit_Packets), and in level 2 the linking stored at the
+   --  reception is the RBC's or none. The only path of a
    --  released balise packet: the hook of 4.4.19.1.4.2 c) (the LSSMA
    --  toggle order, packet 180, stored here starts its timer at the
    --  transition) is a branch of this loop for its kind
    --  @req 4.4.19.1.4.2 c), 4.8.5.6
    procedure Take_Balise_Set (S      : Positive;
-                              T      : Origin_Table_T;
+                              T      : in out Origin_Table_T;
                               Train  : Train_Frame_T;
                               Ctx    : Mode_Context_T;
                               Now_Ms : Unsigned_64)
@@ -2142,15 +2200,21 @@ is
                                 EVC_Levels.State, EVC_Sessions.State,
                                 EVC_LS_Display.State,
                                 Events, Event_N, Cut, Msg_Count,
-                                TAF_L2_New, TAF_L2_Loc),
+                                TAF_L2_New, TAF_L2_Loc, EVC_Origins.State),
                      Input  => (EVC_Train_Data.State, Balise_Buffer.State,
-                                Group_Country)),
+                                Group_Country, EVC_Position.State)),
           Pre => S <= Balise_Buffer.Count
    is
       I           : constant Balise_Buffer.Set_Info_T :=
         Balise_Buffer.Info (S);
-      A           : constant EVC_Acceptance.Context_T :=
+      Named       : constant Balise_Buffer.Named_T := Balise_Buffer.Named (S);
+      A_Own       : constant EVC_Acceptance.Context_T :=
         Acceptance (Ctx, I.Linked, I.Has_41);
+      A_Infill    : constant EVC_Acceptance.Context_T :=
+        Acceptance (Ctx, I.Linked, I.Has_41, Infill => True);
+      A           : EVC_Acceptance.Context_T;
+      M_Own       : Message_T;
+      Infill_M    : Message_T;
       M           : Message_T;
       R           : Reader_T;
       MA_Accepted : Boolean := False;
@@ -2160,15 +2224,24 @@ is
       if Msg_Count < Natural'Last - 1 then
          Msg_Count := Msg_Count + 1;
       end if;
-      M := (Origin   => I.Origin,
-            Sense    => I.Sense,
-            Msg      => Msg_Count,
-            Start_Ms => I.Start_Ms);
+      M_Own := (Origin   => I.Origin,
+                Sense    => I.Sense,
+                Msg      => Msg_Count,
+                Start_Ms => I.Start_Ms);
+      Infill_M := M_Own;
+      Infill_Origin (Named, M_Own, T, Infill_M.Origin);
       for K in Order_Kind_T loop
          pragma Loop_Invariant (True);
          for P in 1 .. I.Count loop
             pragma Loop_Invariant (True);
             if Balise_Buffer.Kind (S, P) = Kind_Of (K) then
+               if Balise_Buffer.Infill (S, P) then
+                  A := A_Infill;
+                  M := Infill_M;
+               else
+                  A := A_Own;
+                  M := M_Own;
+               end if;
                if EVC_Acceptance.Accepted (Info_Of (K), A)
                  or else (K = K12
                           and then EVC_Acceptance.Accepted
@@ -3799,14 +3872,14 @@ is
                         EVC_LS_Display.State,
                         Events, Event_N, Cut, Msg_Count,
                         Balise_Buffer.State,
-                        TAF_L2_New, TAF_L2_Loc),
+                        TAF_L2_New, TAF_L2_Loc, EVC_Origins.State),
              Output => (MA_Board, Profile_Overlap, Covered_Flag,
                         Slippery_Flag),
-             Input  => (EVC_Origins.State, EVC_Position.State,
+             Input  => (EVC_Position.State,
                         EVC_Odometry.State, EVC_Train_Data.State,
                         Group_Country))
    is
-      T     : constant Origin_Table_T := Origin_Table;
+      T     : Origin_Table_T := Origin_Table;
       Train : constant Train_Frame_T := Train_Frame;
    begin
       Take_Balise_Set (1, T, Train, Context, Now_Ms);
@@ -3830,14 +3903,14 @@ is
                         EVC_LS_Display.State,
                         Events, Event_N, Cut, Msg_Count,
                         Balise_Buffer.State,
-                        TAF_L2_New, TAF_L2_Loc),
+                        TAF_L2_New, TAF_L2_Loc, EVC_Origins.State),
              Output => (MA_Board, Profile_Overlap, Covered_Flag,
                         Slippery_Flag),
-             Input  => (EVC_Origins.State, EVC_Position.State,
+             Input  => (EVC_Position.State,
                         EVC_Odometry.State, EVC_Train_Data.State,
                         Group_Country))
    is
-      T     : constant Origin_Table_T := Origin_Table;
+      T     : Origin_Table_T := Origin_Table;
       Train : constant Train_Frame_T := Train_Frame;
    begin
       for S in 1 .. Balise_Buffer.Count loop

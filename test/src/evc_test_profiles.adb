@@ -38,6 +38,8 @@ with EVC_Supervision_Input;
 with EVC_Text_Messages;
 with EVC_Track_Conditions;
 with EVC_Track_Description;
+with EVC_Levels;
+with EVC_Test_Authority;
 with EVC_Train_Data;
 with Interfaces;
 
@@ -3430,6 +3432,81 @@ package body EVC_Test_Profiles is
              "infill linking: without a linking of the group, the stored "
              & "one replaced from the named group on, " & Link_Image);
    end Scenario_Infill_Linking;
+
+   --  Level 2 in FS with the RBC's MA (EOA 1100 m); the group 10 at 100 m
+   --  orders level 1 at To_L1 m; the group 12 at 200 m gives level 1
+   --  information (its linking: 15 at 300 m, 20 at 600 m; an MA, the
+   --  gradient and SSP); the infill group 15 at 300 m carries a TSR 1 at
+   --  50 m, a packet 136 naming the group 20 and a TSR 2 at 100 m. The
+   --  TSR 2 is infill information (R [1] in level 2): kept in the
+   --  transition buffer and released at the transition, referred to the
+   --  group 20 (700 m), not to the group 15 (400 m); with the group 20
+   --  passed before the transition the same
+   procedure Scenario_Infill_Buffer is
+      function Order (D_M : Integer) return TP41.Packet_T is
+         P : TP41.Packet_T;
+      begin
+         P.Q_DIR := 1;
+         P.Q_SCALE := 1;
+         P.D_LEVELTR := ETCS_Variables.D_LEVELTR_T (D_M);
+         P.M_LEVELTR := ETCS_Variables.M_LEVELTR_Level_1;
+         P.Has_NID_NTC := False;
+         P.L_ACKLEVELTR := 0;
+         P.N_ITER := 0;
+         return P;
+      end Order;
+
+      function Start_Of (Id : Natural) return Integer_64 is
+      begin
+         for I in 1 .. TD.TSR.Count loop
+            if TD.TSR.List (I).Id = Id then
+               return Est (TD.TSR.List (I).Start);
+            end if;
+         end loop;
+         return -1;
+      end Start_Of;
+
+      procedure Run (To_L1 : Natural) is
+      begin
+         Start_X;
+         EVC_Core.Set_Mode_For_Test (M_FS, L2);
+         Add_Group (Group (10, 100));
+         Carry (1, 0, Order (To_L1 - 100));
+         Add_Group (With_Links (Group (12, 200),
+                                Link_To ((100, 300), (15, 20),
+                                         Locacc => 12)));
+         Carry (2, 0, MA_Of ((1 => 3000)));
+         Carry (2, 1, Grad ((1 => (0, 0), 2 => (3500, End_Mark))));
+         Carry (2, 1, SSP ((1 => (0, 100, False),
+                            2 => (3500, End_Mark, False))));
+         Add_Group (Group (15, 300));
+         Carry (3, 0, TSR_Packet (1, 50, 20, 60));
+         Carry_136 (3, 0, 20);
+         Carry (3, 0, TSR_Packet (2, 100, 20, 40));
+         Add_Group (Group (20, 600));
+         EVC_Test_Authority.Establish_Session;
+         Run_X (15_000);
+         Give_Radio_Message (1, EVC_Test_Authority.Radio_MA (10, (600, 400)));
+         Stand_X (100);
+         Run_X (45_000);
+         Check (EVC_Levels.Level = L2 and then SI.Balise_Buffered >= 1
+                and then Start_Of (1) = 35_000 and then Start_Of (2) = -1,
+                "infill buffer: in level 2 with level 1 announced the TSR "
+                & "after the packet 136 kept (4.8.3 [1]), the TSR before it "
+                & "taken, got" & Start_Of (1)'Image & Start_Of (2)'Image
+                & SI.Balise_Buffered'Image);
+         Run_X (Integer_64 (To_L1) * 100 + 5_000);
+         Check (EVC_Levels.Level = L1 and then EVC_Core.Mode = M_FS
+                and then Start_Of (2) = 70_000,
+                "infill buffer: at the transition to level 1 at" & To_L1'Image
+                & " m the TSR 2 released from the next main signal's group "
+                & "(700 m; 4.8.5.6 b), 8.4.1.3.1), got " & EVC_Core.Mode'Image
+                & Start_Of (2)'Image);
+      end Run;
+   begin
+      Run (500);
+      Run (650);
+   end Scenario_Infill_Buffer;
 
 
 end EVC_Test_Profiles;
