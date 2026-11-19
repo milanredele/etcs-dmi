@@ -8,7 +8,8 @@ package body EVC_Movement_Authority
   with SPARK_Mode => On,
        Refined_State => (State => (Current, Main_Known, Main_Speed,
                                    Main_Finish, Main_Open, Trip,
-                                   Profiles, Mode_In_Use))
+                                   Profiles, Mode_In_Use, Kept_Profiles,
+                                   Ignore_Profiles))
 is
 
    Current     : MA_T;
@@ -20,6 +21,11 @@ is
    Profiles    : Mode_Profile_Array;
    --  the M_MAMODE of the mode in use, 3 for another mode
    Mode_In_Use : Natural range 0 .. 3 := 3;
+   --  3.12.4.3.1: the profiles an infill MA kept, at the front of
+   --  Profiles (0 for any other MA), and c): the infill MA's own profiles
+   --  ignored
+   Kept_Profiles   : Natural range 0 .. Max_Mode_Profiles := 0;
+   Ignore_Profiles : Boolean := False;
 
    function MA return MA_T is (Current)
      with Refined_Global => Current;
@@ -75,6 +81,8 @@ is
       Trip := False;
       Profiles := (others => No_Mode_Profile);
       Mode_In_Use := 3;
+      Kept_Profiles := 0;
+      Ignore_Profiles := False;
    end Clear;
 
    --  A timer running towards a finite time-out reached within Lead_Ms
@@ -448,6 +456,48 @@ is
       First := Keep + 2;
    end Join;
 
+   --  3.12.4.3.1: the mode profiles when an infill MA whose location
+   --  reference is Ref (the next main signal's group) joins the current
+   --  MA: a) an OS or LS profile deleted beyond Ref, the one Ref lies in
+   --  cut at it; b) an SH profile that starts at or beyond Ref deleted;
+   --  c) an SH profile that starts in rear of Ref kept whole and the
+   --  infill MA's own profiles ignored. The profiles kept are moved to
+   --  the front, their number in Kept_Profiles
+   --  @req 3.12.4.3.1, 3.12.4.3.1 a), 3.12.4.3.1 b), 3.12.4.3.1 c)
+   procedure Profiles_At_Infill (T : Origin_Table_T;
+                                 Ref : Location_T;
+                                 S : Sense_T)
+     with Global => (In_Out => Profiles,
+                     Output => (Kept_Profiles, Ignore_Profiles))
+   is
+      R    : constant Dist_T := A (S, Frame (T, Ref, Estimated_Item));
+      Kept : Mode_Profile_Array := (others => No_Mode_Profile);
+      K    : Natural range 0 .. Max_Mode_Profiles := 0;
+      P    : Mode_Profile_T;
+   begin
+      Ignore_Profiles := False;
+      for I in Profiles'Range loop
+         pragma Loop_Invariant (K < I);
+         P := Profiles (I);
+         if P.Used
+           and then A (S, Frame (T, P.Start, Estimated_Item)) < R
+         then
+            if P.Mode = 1 then
+               Ignore_Profiles := True;
+            elsif P.Open
+              or else A (S, Frame (T, P.Finish, Estimated_Item)) > R
+            then
+               P.Finish := Ref;
+               P.Open := False;
+            end if;
+            K := K + 1;
+            Kept (K) := P;
+         end if;
+      end loop;
+      Profiles := Kept;
+      Kept_Profiles := K;
+   end Profiles_At_Infill;
+
    procedure Accept_MA (X          : MA_T;
                         T          : Origin_Table_T;
                         Train      : Train_Frame_T;
@@ -529,8 +579,15 @@ is
       end if;
 
       Current := New_MA;
-      --  3.12.4.3: the mode profile goes with a new MA
-      Profiles := (others => No_Mode_Profile);
+      --  3.12.4.3: the mode profile goes with a new MA; 3.12.4.3.1: an
+      --  infill MA joined to the current one
+      if Infill and then First > 1 then
+         Profiles_At_Infill (T, X.Start, S);
+      else
+         Profiles := (others => No_Mode_Profile);
+         Kept_Profiles := 0;
+         Ignore_Profiles := False;
+      end if;
 
       --  A.3.4.1.3 [1], 3.8.5.1.5: beyond the new SvL, of the
       --  information stored before this message
@@ -549,7 +606,7 @@ is
    is
       Scale : constant Natural := Natural (P.Q_SCALE);
       Start : Dist_T;
-      N     : Natural range 0 .. Max_Mode_Profiles := 0;
+      N     : Natural range 0 .. Max_Mode_Profiles := Kept_Profiles;
 
       procedure Put (Mode : M_MAMODE_T; V : V_MAMODE_T; L : L_MAMODE_T;
                      Ack : L_ACKMAMODE_T; Q : Q_MAMODE_T)
@@ -575,10 +632,13 @@ is
             Msg          => M.Msg);
       end Put;
    begin
-      if M.Origin = 0 or else Scale > 2 then
+      if M.Origin = 0 or else Scale > 2 or else Ignore_Profiles then
          return;
       end if;
-      Profiles := (others => No_Mode_Profile);
+      for I in N + 1 .. Max_Mode_Profiles loop
+         pragma Loop_Invariant (True);
+         Profiles (I) := No_Mode_Profile;
+      end loop;
       Start := Scaled (Natural (P.D_MAMODE), Scale);
       Put (P.M_MAMODE, P.V_MAMODE, P.L_MAMODE, P.L_ACKMAMODE, P.Q_MAMODE);
       for K in 1 .. Natural (P.N_ITER) loop

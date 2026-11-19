@@ -29687,3 +29687,37 @@ level 1 at 500 m and, after its packet 136, a linking from the group 20
 at 100 m, 20 at 400 m, 30 at 800 m, 40 at 1300 m, the SOLR link 1, and
 the TSR 2 at 700 m (before: the reference 15 with 30 and 40 only, and the
 TSR 2 not kept, the group 20 being out of that linking).
+
+**B4744 (3), the mode profiles kept by an infill MA.** 3.12.4.3.1 a) to
+c) (the clause): a) an OS or LS profile deleted only beyond the infill
+location reference; b) an SH profile whose start is at or beyond it
+deleted; c) an SH profile whose start is in rear of it kept whole, the
+infill MA's mode profile and list of balise groups for SH area ignored.
+The backlog's sizing at the source: true, Accept_MA and
+Take_Mode_Profile deleted every profile. Built:
+EVC_Movement_Authority.Profiles_At_Infill, called by Accept_MA when an
+infill MA is joined to the current one (Join's First > 1; an infill MA
+that replaces the MA whole, by its decision, still deletes them all):
+the profiles starting beyond the reference (X.Start, the next main
+signal's group) dropped, an OS or LS one that the reference lies in cut
+at it, an SH one starting in rear kept and the infill profiles ignored
+(Ignore_Profiles); the kept ones moved to the front (Kept_Profiles), and
+Take_Mode_Profile appends the infill MA's profiles after them. Matrix:
+3.12.4.3.1, a), b) done; c) partial (the list of balise groups for SH
+area, packet 49, of such an infill MA is not ignored: B4744 keeps it,
+with 3.11.6.2). Scenario: Scenario_Infill_Mode_Profiles, written by
+e7/infill-rest, now called from evc_test.adb: run on master's unit
+first, a) and c) failed (one profile at 1100 to 1200 m for the OS cut at
+900 to 1000 m with the infill one; no SH profile kept), b) passed; all
+three pass after. Proof: EVC_Movement_Authority 716 steps, 0 of 6 wide
+(5 VCs; master 716 steps). The EFS frames regenerated (mode-profile.scn:
+3.12.4.3.1 done).
+
+**Proofs of the package** (the margin line, `evc/prove.sh --wide` after
+each): EVC_Stored_Information.Balise_Buffer 2 steps, 0 of 6;
+EVC_Stored_Information 2224 steps, 0 of 6 (15 VCs, as master);
+EVC_Core.Stored 2598 steps, 0 of 6 (9 VCs); EVC_Position 1434 steps, 1 of
+6 (evc_position.ads:495, 19 VCs, master's); EVC_Movement_Authority 716
+steps, 0 of 6. **Sequences moved**: none in the three items (the runner
+1288 / 954 / 948 before and after each). Backlog: B4644, B5046 done;
+B4744 rewritten to what is left; B5163 new.

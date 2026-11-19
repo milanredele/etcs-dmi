@@ -217,6 +217,7 @@ begin
    Scenario_Infill_MA;
    Scenario_Infill_MA_Refused;
    Scenario_Infill_Modes;
+   Scenario_Infill_Mode_Profiles;
    Scenario_Infill_Linking;
    Scenario_Infill_Buffer;
    Check (Encodes_OK, "E3: every telegram of the track encoded");

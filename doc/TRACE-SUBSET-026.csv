@@ -502,10 +502,10 @@ clause,chapter,onboard,trackside,definition,informative,others,phase,status,note
 3.12.3.5.3,3,x,,,,,E4,done,a message with a report request and the identifier of one not acknowledged is rejected (JRU 24 kind 4; EVC_Text_Messages; evc_test_procedures Scenario_Text_Messages (after SUBSET-076 3120300))
 3.12.4.2,3,x,,,,,E3,done,EVC_Movement_Authority.Take_Mode_Profile (SH: no length); evc_test Scenario_Other_Profiles
 3.12.4.3,3,x,,,,,E3,done,EVC_Movement_Authority.Accept_MA; evc_test Scenario_Other_Profiles
-3.12.4.3.1,3,x,,,,,E3,todo,E7 (infill)
-3.12.4.3.1 a),3,x,,,,,E3,todo,E7 (infill)
-3.12.4.3.1 b),3,x,,,,,E3,todo,E7 (infill)
-3.12.4.3.1 c),3,x,,,,,E3,todo,E7 (infill)
+3.12.4.3.1,3,x,,,,,E3,done,"EVC_Movement_Authority.Profiles_At_Infill from Accept_MA (an infill MA joined to the current one, Join), Take_Mode_Profile appending after the kept profiles (Kept_Profiles); evc_test Scenario_Infill_Mode_Profiles [E7 infill-buffer]"
+3.12.4.3.1 a),3,x,,,,,E3,done,"an OS or LS profile starting at or beyond the infill location reference deleted, the one it lies in cut at it: EVC_Movement_Authority.Profiles_At_Infill from Accept_MA (an infill MA joined to the current one, Join), Take_Mode_Profile appending after the kept profiles (Kept_Profiles); evc_test Scenario_Infill_Mode_Profiles (OS 900 to 1200 m cut at 1000 m, the infill profile after it) [E7 infill-buffer]"
+3.12.4.3.1 b),3,x,,,,,E3,done,"an SH profile starting at or beyond the reference deleted: EVC_Movement_Authority.Profiles_At_Infill from Accept_MA (an infill MA joined to the current one, Join), Take_Mode_Profile appending after the kept profiles (Kept_Profiles); evc_test Scenario_Infill_Mode_Profiles (SH from 1000 m, the reference 1000 m) [E7 infill-buffer]"
+3.12.4.3.1 c),3,x,,,,,E3,partial,"an SH profile starting in rear of the reference kept whole and the infill MA's mode profiles ignored (Ignore_Profiles): EVC_Movement_Authority.Profiles_At_Infill from Accept_MA (an infill MA joined to the current one, Join), Take_Mode_Profile appending after the kept profiles (Kept_Profiles); evc_test Scenario_Infill_Mode_Profiles (SH from 900 m kept); the list of balise groups for SH area of that infill MA (packet 49) is not ignored yet: B4744 [E7 infill-buffer]"
 3.12.4.4,3,x,,,,,E3,done,the list of balise groups for the SH area deleted when the SH mode profile is deleted other than by entering SH (EVC_Procedures.Profiles_Step)
 3.12.4.7,3,x,,,,,E3,done,"EVC_Movement_Authority.Mode_Profile_Target to Snapshot_T.Temporary, supervised by EVC_SDM (3.13.1.5); not for the profiles of the mode in use (Set_Mode_In_Use, E4); evc_test Other_Profiles, SDM_Seams, evc_test_procedures Scenario_On_Sight"
 3.12.4.7 a),3,x,,,,,E3,done,"EVC_Movement_Authority.Mode_Profile_Target (the SvL at the start), supervised as an SvL without release speed (EVC_SDM, 3.13.1.5); evc_test Other_Profiles, SDM_Seams"
