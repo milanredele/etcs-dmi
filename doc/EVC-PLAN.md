@@ -29592,3 +29592,57 @@ not an order to establish a communication session in the sense of
 (3.15.1.3.1 a)) and its set-up request waits until the radio network
 allows it. B703 closed with it: the packet 45 of X = 2 is B4803's
 build; that of X = 1 is counted in B4703.
+
+### The braking values packet of system version 1 and the countries of the values kept (e7/nv-x1) (2026-11-19)
+
+**The countries of the values kept** (B5044, decided for the reviewer).
+At the clause (PDF page 56 of chapter 6): [1b] and [2] keep the values
+in use "with their country identifier(s) previously stored", on the
+condition that they "were already applicable and 2nd bullet of clause
+3.18.2.5 is not applied"; 3.18.2.6 lets the on-board apply 3.18.2.5 to
+a subset of the national values, 3.18.2.10 deletes a value whose set's
+countries do not hold the group's. Before: `EVC_National_Values.Merged`
+gave the values kept the new set's countries. For a train holding a set
+of 3.0 for country 10 that receives a packet 3 of 1.0 for countries 10
+and 11 with X = 3 operated, the clause gives: in country 10,
+Q_NVLOCACC, V_NVLIMSUPERV and the braking values (M_NVEBCL say) of the
+set of 3.0, the other values of the set of 1.0; in country 11 (a group
+of NID_C 11 read) the set of 1.0 stays applicable, but Q_NVLOCACC,
+V_NVLIMSUPERV and M_NVEBCL are at their defaults (A.3.2), the set they
+came from not naming 11. The code before gave them the values of 3.0 in
+11 too.
+
+The model: `EVC_National_Values.Part_Countries_T` (Own, Count,
+Countries), two components of `Set_T`, `Limits_Of` (Q_NVLOCACC with
+V_NVLIMSUPERV) and `Braking_Of` (the braking values). Own: the part has
+the set's countries (received with it, or at its defaults). `Merged`
+sets a kept part to the countries of the set in use when that set was
+from the trackside and the part its own (`Carried`), else carries the
+part's own countries on (a value kept twice keeps the countries of the
+set it was received with). `Check_Country` judges the set by its
+countries as before (Reverted: the set's values at their defaults, now
+with the post `not Current.From_Trackside` in place of `Current =
+Default_Set`), then each part that is not Own by its own countries:
+listed, its values stay (also over a reverted set); not listed, its
+values are the defaults and the part Own again. Nothing else changes:
+the event record (`Change_Defaults`) is written as before when the set
+reverts, a part going to its defaults writes none; the DMI shows no
+national value (the set in use reaches it only through the supervision).
+The set kept over No Power (`Keep`, `Restore`) keeps the parts.
+
+Scenario `Scenario_Version_National_Values` (`EVC_Test_Version`) with
+`NV_Run`'s new `Wide`: the set of 1.0 for 123 and 124, the train runs on
+over a group of 124 at 250 m: V_NVSTFF of the set of 1.0, V_NVLIMSUPERV,
+Q_NVLOCACC and M_NVEBCL at their defaults; and the set of 1.0 for 123
+has its parts not Own with the country 123, a set of 3.0 its parts Own
+(the check `S1 = S3` is now over the values and the set's countries).
+Before: with `Carried` forced to the old behaviour (the parts left Own,
+the values joined to the new set's countries) both checks failed, after
+none (the first run of the new check failed with the group of 124 not
+reached; the run then goes to 300 m).
+
+Proof (`evc/prove.sh -u`): `evc_national_values` margin 453 / 671
+steps, 0 checks of 16 VCs or more; `evc_stored_information` (the caller
+of `Check_Country`, not changed) 2224 steps, 0 wide. The runner: 1288 /
+954 / 948 before and after, 0 regressions, 0 improvements, no sequence
+moved.

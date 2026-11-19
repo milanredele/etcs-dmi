@@ -944,11 +944,15 @@ package body EVC_Test_Version is
    --  or 3.0 then carries a packet 5 and a set in the layout of its
    --  version, the same values but V_NVSTFF 60 km/h and D_NVROLL 5 m
    --  (that of 4.0.0 with the first group's V_NVLIMSUPERV, Q_NVLOCACC and
-   --  braking values). S the set in use after, Linked whether the
-   --  linking of the second group is taken
+   --  braking values). Wide: that set is for the countries 123 and 124,
+   --  and the train runs on over the group at 150 m and a third group, of
+   --  the country 124, at 250 m. S the set
+   --  in use after, Linked whether the linking of the second group is
+   --  taken
    procedure NV_Run (Old, Order : Boolean;
                      S          : out EVC_National_Values.Set_T;
-                     Linked     : out Boolean)
+                     Linked     : out Boolean;
+                     Wide       : Boolean := False)
    is
       Base : ETCS_Track_Packets.P3.Packet_T;
       W    : Writer_T;
@@ -992,8 +996,9 @@ package body EVC_Test_Version is
             P.Q_DIR := Base.Q_DIR;
             P.Q_SCALE := Base.Q_SCALE;
             P.D_VALIDNV := Base.D_VALIDNV;
-            P.N_ITER := 1;
+            P.N_ITER := (if Wide then 2 else 1);
             P.NID_C_List (1) := Base.NID_C;
+            P.NID_C_List (2) := 124;
             P.V_NVSHUNT := Base.V_NVSHUNT;
             P.V_NVSTFF := 12;
             P.V_NVONSIGHT := Base.V_NVONSIGHT;
@@ -1022,7 +1027,11 @@ package body EVC_Test_Version is
       Finish_Carry (Track_N, 0, W, OK);
       Add_Group (Group (2, 150));
       Version (Track_N) := (if Old then 16#10# else 16#30#);
-      Run_X (10_000);
+      if Wide then
+         Add_Group (Group (3, 250));
+         Country (Track_N) := 124;
+      end if;
+      Run_X (if Wide then 30_000 else 10_000);
       S := EVC_National_Values.Current;
       Linked := EVC_Position.Linking.Stored
         and then Natural (EVC_Position.Linking.Ref_Id.NID_BG) = 1;
@@ -1030,10 +1039,12 @@ package body EVC_Test_Version is
    end NV_Run;
 
    procedure Scenario_Version_National_Values is
-      use type EVC_National_Values.Set_T;
+      use type EVC_National_Values.Countries_T;
+      use type EVC_Supervision_Input.National_Values_T;
+      use type ETCS_Variables.NID_C_T;
       use type EVC_Distances.Cm_T;
-      S3, S1, SX : EVC_National_Values.Set_T;
-      L3, L1, LX : Boolean;
+      S3, S1, SX, SW : EVC_National_Values.Set_T;
+      L3, L1, LX, LW : Boolean;
    begin
       NV_Run (False, False, S3, L3);
       Check (L3 and then S3.From_Trackside
@@ -1047,11 +1058,22 @@ package body EVC_Test_Version is
       Check (L1,
              "version national values: the group of 1.0 used, its linking "
              & "taken (its packet 3 of X = 1 translated, 6.6.3.2.3)");
-      Check (S1 = S3,
+      Check (S1.Values = S3.Values and then S1.Q_NVLOCACC = S3.Q_NVLOCACC
+             and then S1.Country_Count = S3.Country_Count
+             and then S1.Countries = S3.Countries,
              "version national values: the set of the packet 3 of X = 1 "
              & "in use as that of 4.0.0, with X = 3 operated the values in "
              & "use of V_NVLIMSUPERV, Q_NVLOCACC ([1b]) and the braking "
              & "values ([2]) kept");
+      Check (S3.Limits_Of.Own and then S3.Braking_Of.Own
+             and then not S1.Limits_Of.Own and then not S1.Braking_Of.Own
+             and then S1.Limits_Of.Count = 1
+             and then S1.Limits_Of.Countries (1) = 123
+             and then S1.Braking_Of.Count = 1
+             and then S1.Braking_Of.Countries (1) = 123,
+             "version national values: the values kept from the set of "
+             & "3.0 with its country 123, those of a set of 3.0 with the "
+             & "set's countries");
       NV_Run (True, True, SX, LX);
       Check (LX and then SX.Values.V_NVSTFF = 1_666
              and then SX.Values.D_NVROLL = 500
@@ -1063,6 +1085,21 @@ package body EVC_Test_Version is
              "version national values: X = 1 operated, V_NVLIMSUPERV and "
              & "Q_NVLOCACC at their defaults ([1a]), the braking values in "
              & "use kept ([2])");
+      NV_Run (True, False, SW, LW, Wide => True);
+      Check (LW and then SW.From_Trackside
+             and then SW.Values.V_NVSTFF = 1_666
+             and then SW.Values.D_NVROLL = 500
+             and then SW.Values.V_NVLIMSUPERV
+                      = EVC_National_Values.Default_Values.V_NVLIMSUPERV
+             and then SW.Q_NVLOCACC
+                      = EVC_National_Values.Default_Set.Q_NVLOCACC
+             and then SW.Values.M_NVEBCL
+                      = EVC_National_Values.Default_Values.M_NVEBCL,
+             "version national values: a set of X = 1 for the countries "
+             & "123 and 124, X = 3 operated, a group of 124 read: the set "
+             & "applicable there, V_NVLIMSUPERV, Q_NVLOCACC ([1b]) and the "
+             & "braking values ([2]) kept for 123 alone, at their defaults "
+             & "(3.18.2.5 second bullet)");
    end Scenario_Version_National_Values;
 
 end EVC_Test_Version;

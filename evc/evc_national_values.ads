@@ -20,6 +20,9 @@
 --  every balise group taken into account is compared with the
 --  countries of the set in use; a group of another country makes the
 --  set invalid, and the defaults apply until a set is received again.
+--  The values a set of X = 1 keeps from the set in use (6.6.3.2.3 [1b],
+--  [2]) keep the countries of the set they came from and are judged by
+--  them.
 --
 --  Conversions: speeds of 5 km/h steps to cm/s rounded down, distances
 --  with Q_SCALE to cm, times to ms, the factors (M_NVKVINT 0.02,
@@ -56,6 +59,18 @@ is
 
    type Countries_T is array (1 .. Max_Countries) of NID_C_T;
 
+   --  The countries of a part of the set in use that an earlier set
+   --  left (Kept_T, 6.6.3.2.3 [1b], [2]: applicable "with their country
+   --  identifier(s) previously stored"): Own, the part has the
+   --  countries of the set (received with it, or at its defaults);
+   --  else the Count countries of the set it was received with
+   --  @req 6.6.3.2.3 Table-footnote [1b], 6.6.3.2.3 Table-footnote [2]
+   type Part_Countries_T is record
+      Own       : Boolean := True;
+      Count     : Natural range 0 .. Max_Countries := 0;
+      Countries : Countries_T := (others => 0);
+   end record;
+
    type Set_T is record
       Values           : National_Values_T;
       --  T_NVCONTACT and its reaction (0 trip, 1 service brake, 2 none)
@@ -72,6 +87,10 @@ is
       From_Trackside   : Boolean := False;
       Country_Count    : Natural range 0 .. Max_Countries := 0;
       Countries        : Countries_T := (others => 0);
+      --  the countries of Q_NVLOCACC with V_NVLIMSUPERV, and of the
+      --  national values for braking curves (Kept_T)
+      Limits_Of        : Part_Countries_T;
+      Braking_Of       : Part_Countries_T;
    end record;
 
    --  A.3.2
@@ -157,9 +176,10 @@ is
    --  V_NVLIMSUPERV; Braking: the national values for braking curves
    --  (Q_NVGUIPERM, Q_NVSBFBPERM, Q_NVINHSMICPERM, M_NVAVADH, M_NVEBCL,
    --  A_NVP12, A_NVP23, the Kv_int, Kr_int and Kt_int, A_NVMAXREDADH1 to
-   --  3). Decision: the values kept join the new set and its countries
-   --  (one set in use), where [1b] and [2] keep them "with their country
-   --  identifier(s) previously stored".
+   --  3). The values kept keep the countries of the set they came from
+   --  (Set_T.Limits_Of, Braking_Of), judged at every group like those of
+   --  the set (Check_Country); values kept from the defaults are the
+   --  defaults in every country.
    type Kept_T is record
       Limits  : Boolean := False;
       Braking : Boolean := False;
@@ -212,10 +232,13 @@ is
           Post => Current = S and then not Pending;
 
    --  A balise group of the country NID_C was read: Reverted when the set
-   --  in use was not for it and the defaults apply again (3.18.2.10)
+   --  in use was not for it and its values are the defaults again
+   --  (3.18.2.10); a part kept from an earlier set is judged by its own
+   --  countries (Part_Countries_T): it stays applicable in them, and a
+   --  group of another country sets it to its defaults
    --  @req 3.18.2.4, 3.18.2.5 2nd bullet, 3.18.2.10
    procedure Check_Country (NID_C : NID_C_T; Reverted : out Boolean)
      with Global => (In_Out => State),
-          Post => (if Reverted then Current = Default_Set);
+          Post => (if Reverted then not Current.From_Trackside);
 
 end EVC_National_Values;

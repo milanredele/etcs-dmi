@@ -221,30 +221,56 @@ is
       Waiting_Kept := (others => False);
    end Clear;
 
+   --  Q_NVLOCACC and V_NVLIMSUPERV of From in To
+   procedure Copy_Limits (From : Set_T; To : in out Set_T) is
+   begin
+      To.Q_NVLOCACC := From.Q_NVLOCACC;
+      To.Values.V_NVLIMSUPERV := From.Values.V_NVLIMSUPERV;
+   end Copy_Limits;
+
+   --  The national values for braking curves of From in To
+   procedure Copy_Braking (From : Set_T; To : in out Set_T) is
+      V : National_Values_T renames From.Values;
+   begin
+      To.Values.Q_NVGUIPERM := V.Q_NVGUIPERM;
+      To.Values.Q_NVSBFBPERM := V.Q_NVSBFBPERM;
+      To.Values.Q_NVINHSMICPERM := V.Q_NVINHSMICPERM;
+      To.Values.M_NVAVADH := V.M_NVAVADH;
+      To.Values.M_NVEBCL := V.M_NVEBCL;
+      To.Values.A_NVP12 := V.A_NVP12;
+      To.Values.A_NVP23 := V.A_NVP23;
+      To.Values.Kv_Int_Fresh := V.Kv_Int_Fresh;
+      To.Values.Kv_Int_Passenger := V.Kv_Int_Passenger;
+      To.Values.Kv_Int_Passenger_B := V.Kv_Int_Passenger_B;
+      To.Values.Kr_Int := V.Kr_Int;
+      To.Values.Kt_Int := V.Kt_Int;
+      To.Values.A_NVMAXREDADH1 := V.A_NVMAXREDADH1;
+      To.Values.A_NVMAXREDADH2 := V.A_NVMAXREDADH2;
+      To.Values.A_NVMAXREDADH3 := V.A_NVMAXREDADH3;
+      To.Redadh_Use := From.Redadh_Use;
+   end Copy_Braking;
+
+   --  The countries of a part P of In_Use that a new set keeps: those of
+   --  In_Use when the part was received with it from the trackside,
+   --  else its own (of an earlier set, or the defaults)
+   function Carried (In_Use : Set_T; P : Part_Countries_T)
+     return Part_Countries_T
+   is (if P.Own and then In_Use.From_Trackside
+       then (Own       => False,
+             Count     => In_Use.Country_Count,
+             Countries => In_Use.Countries)
+       else P);
+
    function Merged (S : Set_T; In_Use : Set_T; K : Kept_T) return Set_T is
       R : Set_T := S;
    begin
       if K.Limits then
-         R.Q_NVLOCACC := In_Use.Q_NVLOCACC;
-         R.Values.V_NVLIMSUPERV := In_Use.Values.V_NVLIMSUPERV;
+         Copy_Limits (In_Use, R);
+         R.Limits_Of := Carried (In_Use, In_Use.Limits_Of);
       end if;
       if K.Braking then
-         R.Values.Q_NVGUIPERM := In_Use.Values.Q_NVGUIPERM;
-         R.Values.Q_NVSBFBPERM := In_Use.Values.Q_NVSBFBPERM;
-         R.Values.Q_NVINHSMICPERM := In_Use.Values.Q_NVINHSMICPERM;
-         R.Values.M_NVAVADH := In_Use.Values.M_NVAVADH;
-         R.Values.M_NVEBCL := In_Use.Values.M_NVEBCL;
-         R.Values.A_NVP12 := In_Use.Values.A_NVP12;
-         R.Values.A_NVP23 := In_Use.Values.A_NVP23;
-         R.Values.Kv_Int_Fresh := In_Use.Values.Kv_Int_Fresh;
-         R.Values.Kv_Int_Passenger := In_Use.Values.Kv_Int_Passenger;
-         R.Values.Kv_Int_Passenger_B := In_Use.Values.Kv_Int_Passenger_B;
-         R.Values.Kr_Int := In_Use.Values.Kr_Int;
-         R.Values.Kt_Int := In_Use.Values.Kt_Int;
-         R.Values.A_NVMAXREDADH1 := In_Use.Values.A_NVMAXREDADH1;
-         R.Values.A_NVMAXREDADH2 := In_Use.Values.A_NVMAXREDADH2;
-         R.Values.A_NVMAXREDADH3 := In_Use.Values.A_NVMAXREDADH3;
-         R.Redadh_Use := In_Use.Redadh_Use;
+         Copy_Braking (In_Use, R);
+         R.Braking_Of := Carried (In_Use, In_Use.Braking_Of);
       end if;
       return R;
    end Merged;
@@ -292,19 +318,42 @@ is
       Has_Waiting := False;
    end Restore;
 
+   --  NID_C is one of the first Count of C
+   function Listed (C : Countries_T; Count : Natural; NID_C : NID_C_T)
+     return Boolean
+   is (for some I in 1 .. Count => C (I) = NID_C)
+     with Pre => Count <= Max_Countries;
+
    procedure Check_Country (NID_C : NID_C_T; Reverted : out Boolean) is
+      Old : constant Set_T := In_Use;
    begin
-      Reverted := False;
-      if not In_Use.From_Trackside then
-         return;
+      Reverted := Old.From_Trackside
+        and then not Listed (Old.Countries, Old.Country_Count, NID_C);
+      if Reverted then
+         In_Use := Default_Set;
       end if;
-      for I in 1 .. In_Use.Country_Count loop
-         if In_Use.Countries (I) = NID_C then
-            return;
+      --  6.6.3.2.3 [1b], [2]: a part kept from an earlier set by its
+      --  own countries
+      if not Old.Limits_Of.Own then
+         if Listed (Old.Limits_Of.Countries, Old.Limits_Of.Count, NID_C)
+         then
+            Copy_Limits (Old, In_Use);
+            In_Use.Limits_Of := Old.Limits_Of;
+         else
+            Copy_Limits (Default_Set, In_Use);
+            In_Use.Limits_Of := (others => <>);
          end if;
-      end loop;
-      In_Use := Default_Set;
-      Reverted := True;
+      end if;
+      if not Old.Braking_Of.Own then
+         if Listed (Old.Braking_Of.Countries, Old.Braking_Of.Count, NID_C)
+         then
+            Copy_Braking (Old, In_Use);
+            In_Use.Braking_Of := Old.Braking_Of;
+         else
+            Copy_Braking (Default_Set, In_Use);
+            In_Use.Braking_Of := (others => <>);
+         end if;
+      end if;
    end Check_Country;
 
 end EVC_National_Values;
