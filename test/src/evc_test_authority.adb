@@ -3720,4 +3720,84 @@ package body EVC_Test_Authority is
       EVC_Core.Initialise;
    end Scenario_Radio_Text_Mode;
 
+   --  The message 132 of the last Take read by the version V of its RBC:
+   --  St its status, Q its Q_TRACKDEL (V of X = 1) or Q_MARQSTREASON,
+   --  -1 without one; Packet True when its packet 0 or 1 was read
+   procedure Request_Of (V      : Natural;
+                         St     : out ETCS_Message.Status_T;
+                         Q      : out Integer;
+                         Packet : out Boolean)
+   is
+      M : ETCS_Message.Message_T;
+      use type ETCS_Message.Status_T;
+   begin
+      St := ETCS_Message.Truncated;
+      Q := -1;
+      Packet := False;
+      for N in 1 .. Radio_Outputs loop
+         Decode_Radio_Message (N, M, St, V);
+         if St in ETCS_Message.Accepted | ETCS_Message.Old_Layout
+           and then M.Kind = MCat.Train_M132
+         then
+            Q := Integer (ETCS_Message.Value
+                            (M, (if V < 32 then ETCS_Variables.Q_TRACKDEL
+                                 else ETCS_Variables.Q_MARQSTREASON)));
+            Packet := M.Count >= 1 and then M.Index (1).NID in 0 | 1;
+            return;
+         end if;
+      end loop;
+   end Request_Of;
+
+   --  6.6.3.4.5 [4], 6.6.3.4.1.4 (3.8.2.1.7 replaced): to an RBC of 1.0
+   --  the 132 in the layout of X = 1 (6.5.1.6.6.3), Q_TRACKDEL 1 when the
+   --  reason "track description deleted" (Q_MARQSTREASON x1xxx,
+   --  7.5.1.118.3) is applicable, else 0: the driver's Start (reason 1)
+   --  gives 0, the section time-out (3.8.2.5, reason 8) 1; to an RBC of
+   --  2.0 and 3.0 the 132 of 4.0.0 (6.6.5.3.7 to 6.6.5.6.3: U)
+   procedure Scenario_MA_Request_Version is
+      use type ETCS_Message.Status_T;
+      type Versions_T is array (1 .. 3) of Natural;
+      Versions : constant Versions_T := (16, 32, 48);
+      Timed    : T12.Packet_T := MA_Of ((300, 400), 600);
+      St       : ETCS_Message.Status_T;
+      Q        : Integer;
+      Packet   : Boolean;
+   begin
+      Timed.L_SECTION_List (1).Q_SECTIONTIMER := 1;
+      Timed.L_SECTION_List (1).Has_T_SECTIONTIMER := True;
+      Timed.L_SECTION_List (1).T_SECTIONTIMER := 30;
+      Timed.L_SECTION_List (1).D_SECTIONTIMERSTOPLOC := 250;
+      for V of Versions loop
+         Start_L2;
+         EVC_Radio.Set_Version (1, ETCS_Variables.M_VERSION_T (V));
+         Input (DMI, (16#40#, 3, 0, 0, 0, 5, 0, 0));
+         Check (Wait_Request (500), "MA request to an RBC of" & V'Image
+                & ": sent at the driver's Start");
+         Request_Of (V, St, Q, Packet);
+         Check ((if V < 32 then St = ETCS_Message.Old_Layout
+                 else St = ETCS_Message.Accepted)
+                and then Packet and then Q = (if V < 32 then 0 else 1),
+                "MA request to an RBC of" & V'Image & ": the Start "
+                & (if V < 32 then "with Q_TRACKDEL 0 in the layout of X = 1"
+                   & " (6.6.3.4.5 [4])"
+                   else "with Q_MARQSTREASON 1 (3.8.2.1.7)") & ", got "
+                & St'Image & Packet'Image & Q'Image);
+         Run_X (11_000);
+         Give_Radio_Message (1, MA_Message (10, Timed, Stamp));
+         Check (Wait_Request (35_000), "MA request to an RBC of" & V'Image
+                & ": sent at the section time-out");
+         Request_Of (V, St, Q, Packet);
+         Check ((if V < 32 then St = ETCS_Message.Old_Layout
+                 else St = ETCS_Message.Accepted)
+                and then Packet and then Q = (if V < 32 then 1 else 8),
+                "MA request to an RBC of" & V'Image & ": the track "
+                & "description deleted "
+                & (if V < 32 then "as Q_TRACKDEL 1 (6.6.3.4.5 [4], "
+                   & "6.6.3.4.1.4)"
+                   else "as Q_MARQSTREASON 8 (3.8.2.5.1)") & ", got "
+                & St'Image & Packet'Image & Q'Image);
+      end loop;
+      EVC_Core.Initialise;
+   end Scenario_MA_Request_Version;
+
 end EVC_Test_Authority;

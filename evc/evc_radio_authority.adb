@@ -1826,8 +1826,14 @@ is
    --  report of EVC_Position (3.6.5.1.2; the session half builds its own
    --  for message 136: to be unified at integration), sent in the
    --  session S; OK False when it could not be built. LTR: packet 9 after
-   --  packet 0, the level 2 transition location group (3.8.2.4.2)
-   --  @req 3.8.2.4.2
+   --  packet 0, the level 2 transition location group (3.8.2.4.2). The
+   --  message is written in the layout of the session's version: the 132
+   --  to an RBC of X = 1 with Q_TRACKDEL, the fifth field of its layout
+   --  (Train_M132_V1_0), 1 when the reason "track description deleted"
+   --  (Q_MARQSTREASON x1xxx, the bit of value 8) is applicable, else 0;
+   --  the other reasons are sent all the same, only their bits are lost
+   --  (3.8.2.1.1 is not replaced for X = 1)
+   --  @req 3.8.2.4.2, 6.6.3.4.5 Table-footnote [4], 6.6.3.4.1.4
    procedure Send_With_Report (S      : EVC_Radio.Session_T;
                                Kind   : ETCS_Message_Catalogue
                                           .Known_Message_T;
@@ -1843,11 +1849,19 @@ is
    is
       W      : ETCS_Bits.Writer (128);
       Values : ETCS_Message.Value_Array := V;
+      Own    : ETCS_Message.Value_Array := (others => 0);
    begin
       Values (3) := Unsigned_64 (EVC_Radio.T_Train_At (Ctx.Now_Ms));
       Values (4) := Unsigned_64 (EVC_Radio.Engine_Id);
+      if Kind = ETCS_Message_Catalogue.Train_M132 then
+         Own (5) := Values (5) / 8 mod 2;
+      end if;
       ETCS_Bits.Clear (W);
-      ETCS_Message.Write_Fields (W, Kind, Values, OK);
+      ETCS_Message.Write_Fields
+        (W, Kind, Values,
+         (if EVC_Radio.Info (S).Version_Known
+          then Natural (EVC_Radio.Info (S).Version) else 48),
+         Own, OK);
       if OK then
          EVC_Air_Gap.Encode_0
            (EVC_Position.Position_Report (Ctx.Mode, EVC_Levels.Level),

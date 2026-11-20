@@ -296,6 +296,7 @@ begin
    Scenario_Consistency_Error_Report;
    Scenario_Consistency_NL;
    Scenario_Consistency_Undecoded;
+   Scenario_Error_Report_Version;
 
    Scenario_E4_Tables;
    Scenario_E4_SoM_Level_1;
@@ -560,6 +561,7 @@ begin
    Scenario_Train_Data_Changed;
    Scenario_SR_Stop_Version;
    Scenario_Radio_Text_Mode;
+   Scenario_MA_Request_Version;
    --  e5/levels: the level transitions to and from level 2
    Scenario_L2_Buffer_Same_Cycle;
    Scenario_L2_Order_With_L1_MA;

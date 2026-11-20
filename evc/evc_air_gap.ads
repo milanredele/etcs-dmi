@@ -608,4 +608,35 @@ is
                         P        : out ETCS_Track_Packets.P39.Packet_T;
                         OK       : out Boolean);
 
+   --  to an older RBC, packet 4
+
+   --  Whether the error E is reported by packet 4 to a session of the
+   --  M_VERSION code Version (Known False: not yet known, as to 3.0): to
+   --  1.0 and 1.1 not the codes 7 .. 10 (6.6.3.4.5 [2]), to 2.0 and 2.1
+   --  not 9, 10 (6.6.5.3.7 [3], 6.6.5.4.6 [2]): "the packet shall be
+   --  deleted", decision: the packet alone, the message 136 that carries
+   --  it is sent without it (its position report stays due); to 2.2 ..
+   --  3.0 every code (6.6.5.5.6, 6.6.5.6.3: U)
+   --  @req 6.6.3.4.5 Table-footnote [2], 6.6.5.3.7 Table-footnote [3]
+   --  @req 6.6.5.4.6 Table-footnote [2]
+   function Error_Sendable (E       : ETCS_Variables.M_ERROR_T;
+                            Known   : Boolean;
+                            Version : ETCS_Variables.M_VERSION_T)
+     return Boolean is
+     (not Known
+      or else (if Version in 16 | 17 then E in 0 .. 6
+               elsif Version in 32 | 33 then E in 0 .. 8
+               else True));
+
+   --  M_ERROR E to that session: to 1.0 and 1.1 the safety critical
+   --  fault (6) as 7, its code in the table of X = 1 (6.6.3.4.5 [2],
+   --  6.5.1.5.27.1, where 6 is the non safety critical failure); the
+   --  others, and to the other versions, unchanged
+   function Old_Error (E       : ETCS_Variables.M_ERROR_T;
+                       Known   : Boolean;
+                       Version : ETCS_Variables.M_VERSION_T)
+     return ETCS_Variables.M_ERROR_T is
+     (if Known and then Version in 16 | 17 and then E in 6 then 7 else E)
+     with Pre => Error_Sendable (E, Known, Version);
+
 end EVC_Air_Gap;

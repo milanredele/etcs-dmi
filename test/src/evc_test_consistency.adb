@@ -1,7 +1,11 @@
 --  ETCS on-board (EVC)
 
 with Interfaces;         use Interfaces;
+with ETCS_Bits;
 with ETCS_Message;
+with ETCS_Train_Packets.P4;
+with EVC_Air_Gap;
+with EVC_Radio;
 with ETCS_Message_Catalogue;
 with ETCS_Telegram;
 with ETCS_Track_Packets.P15;
@@ -1202,5 +1206,134 @@ package body EVC_Test_Consistency is
              & "the RBC, M_ERROR 2 (3.16.4.1, 3.16.2.5.1 b), got"
              & Img (Count) & Img (Error));
    end Scenario_Consistency_Undecoded;
+
+   --  The messages 136 after the output From read by the version V of
+   --  their RBC: Reports their number, Count those with a packet 4 and
+   --  Error the M_ERROR of the last (999 without one)
+   procedure Version_Errors (From    : Natural;
+                             V       : Natural;
+                             Reports : out Natural;
+                             Count   : out Natural;
+                             Error   : out Natural)
+   is
+      M  : ETCS_Message.Message_T;
+      St : ETCS_Message.Status_T;
+      P  : ETCS_Train_Packets.P4.Packet_T;
+      OK : Boolean;
+   begin
+      Reports := 0;
+      Count := 0;
+      Error := 999;
+      for N in From + 1 .. Radio_Outputs loop
+         if Is_Radio_Message (N, 136) then
+            Decode_Radio_Message (N, M, St, V);
+            if ETCS_Message."=" (St, ETCS_Message.Accepted) then
+               Reports := Reports + 1;
+               for I in 1 .. M.Count loop
+                  if M.Index (I).NID = 4 then
+                     declare
+                        Rd : ETCS_Bits.Reader (ETCS_Message.Max_Bytes);
+                     begin
+                        ETCS_Message.Open_Packet (M, I, Rd);
+                        ETCS_Train_Packets.P4.Decode (Rd, P, OK);
+                        if OK then
+                           Count := Count + 1;
+                           Error := Natural (P.M_ERROR);
+                        end if;
+                     end;
+                  end if;
+               end loop;
+            end if;
+         end if;
+      end loop;
+   end Version_Errors;
+
+   --  6.6.3.4.5 [2], 6.6.5.3.7 [3], 6.6.5.4.6 [2]: the error reports of
+   --  Scenario_Consistency_Error_Report's linking by radio (a linked
+   --  group missed: M_ERROR 0, two in a row: the double linking error 7,
+   --  3.16.2.7.1) with an RBC of 1.0, 2.0, 3.0: the 0 to every one, the 7
+   --  deleted for 1.0 (the 136 sent without its packet 4), kept for 2.0
+   --  and 3.0
+   procedure Scenario_Error_Report_Version is
+      type Versions_T is array (1 .. 3) of Natural;
+      Versions : constant Versions_T := (16, 32, 48);
+      Reports, Count, Error : Natural;
+      Rejected : Natural;
+      --  run to To_Cm, the 136 of every step read by the version V
+      procedure Drive (To_Cm : Integer_64; V : Natural) is
+         R, C, E : Natural;
+      begin
+         Reports := 0;
+         Count := 0;
+         Error := 999;
+         while Train_Cm < To_Cm loop
+            Step_X (1_000);
+            Version_Errors (0, V, R, C, E);
+            Reports := Reports + R;
+            Count := Count + C;
+            if C > 0 then
+               Error := E;
+            end if;
+         end loop;
+      end Drive;
+   begin
+      --  the rule by value, every code of 7.5.1.64 to every version
+      for Ver in M_VERSION_T range 16 .. 48 loop
+         if Ver in 16 | 17 | 32 | 33 | 34 | 35 | 48 then
+            for E in M_ERROR_T range 0 .. 10 loop
+               declare
+                  Sent : constant Boolean :=
+                    (if Ver <= 17 then E <= 6
+                     elsif Ver <= 33 then E <= 8 else True);
+               begin
+                  Check (EVC_Air_Gap.Error_Sendable (E, True, Ver) = Sent
+                         and then EVC_Air_Gap.Error_Sendable (E, False, Ver)
+                         and then (not Sent
+                                   or else EVC_Air_Gap.Old_Error (E, True, Ver)
+                                     = (if Ver <= 17 and then E = 6 then 7
+                                        else E)),
+                         "error report rule: M_ERROR" & E'Image & " to "
+                         & Ver'Image & (if not Sent then " deleted"
+                         elsif Ver <= 17 and then E = 6 then " as 7"
+                         else " as it is") & " (6.6.3.4.5 [2], 6.6.5.3.7 "
+                         & "[3], 6.6.5.4.6 [2])");
+               end;
+            end loop;
+         end if;
+      end loop;
+      for V of Versions loop
+         Start_X;
+         EVC_Core.Set_Mode_For_Test (Legacy_Mode, EVC_Modes.L2);
+         Order_Session_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
+         Add_Group (Group (30, 500));
+         Run_X (15_000);
+         Establish_Session_Acked (1);
+         EVC_Radio.Set_Version (1, M_VERSION_T (V));
+         Rejected := EVC_Radio_Authority.Messages_Rejected;
+         Give_Radio_Message
+           (1, Radio_Linked_MA (10, Link_To ((200, 200, 200, 200),
+                                             (20, 30, 40, 50), 5, 2)));
+         Stand;
+         Check (EVC_Radio_Authority.Messages_Rejected = Rejected,
+                "error report to an RBC of" & V'Image & ": the message 3 "
+                & "with linking accepted");
+         Drive (45_000, V);
+         Check (Count = 1 and then Error = 0,
+                "error report to an RBC of" & V'Image & ": a linked group "
+                & "missed, M_ERROR 0 in every version (6.5.1.5.27.1), got"
+                & Img (Count) & Img (Error));
+         Drive (80_000, V);
+         Drive (100_000, V);
+         Check ((if V < 32 then Count = 0 and then Reports >= 1
+                 else Count = 1 and then Error = 7),
+                "error report to an RBC of" & V'Image & ": two linked "
+                & "groups missed in a row, "
+                & (if V < 32 then "M_ERROR 7 deleted, the 136 sent without "
+                   & "its packet 4 (6.6.3.4.5 [2])"
+                   else "M_ERROR 7 (3.16.2.7.1; 6.6.5.3.7 [3])") & ", got"
+                & Img (Reports) & Img (Count) & Img (Error));
+      end loop;
+      EVC_Core.Initialise;
+   end Scenario_Error_Report_Version;
 
 end EVC_Test_Consistency;

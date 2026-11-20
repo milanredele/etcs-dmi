@@ -349,7 +349,9 @@ is
    --  single group without co-ordinate system (3.6.5.1.2 i, 3.4.2.3.3)
    subtype Writer_T is ETCS_Bits.Writer (64);
 
-   --  with packet 4 (7.4.3.4) when Error, M_ERROR Code; Text: message
+   --  with packet 4 (7.4.3.4) when Error, M_ERROR Code in the coding of
+   --  the session's version, without it where that version deletes the
+   --  code (EVC_Air_Gap.Error_Sendable); Text: message
    --  158 instead (8.6.16), NID_TEXTMESSAGE Text_Id, the same position
    --  report, not counted as a position report
    procedure Send_136 (S       : R.Session_T;
@@ -405,9 +407,16 @@ is
             end;
          end if;
       end if;
-      if OK and then Error then
-         ETCS_Train_Packets.P4.Encode ((M_ERROR => Code, others => <>),
-                                       W, OK);
+      --  by the version of the session (6.6.3.4.5 [2], 6.6.5.3.7 [3])
+      if OK and then Error
+        and then EVC_Air_Gap.Error_Sendable
+                   (Code, R.Info (S).Version_Known, R.Info (S).Version)
+      then
+         ETCS_Train_Packets.P4.Encode
+           ((M_ERROR => EVC_Air_Gap.Old_Error
+                          (Code, R.Info (S).Version_Known, R.Info (S).Version),
+             others  => <>),
+            W, OK);
       end if;
       if OK and then TRN_Due and then not Text
         and then R.Supervising = R.Session_Ref_T (S)

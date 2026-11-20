@@ -29,5 +29,8 @@ package EVC_Test_Consistency is
    --  3.16.2.4.1 b), 3.16.2.4.4 b), 3.16.2.5.1 b), 3.16.2.2.1: a balise
    --  detected without a decoded telegram
    procedure Scenario_Consistency_Undecoded;
+   --  6.6.3.4.5 [2], 6.6.5.3.7 [3], 6.6.5.4.6 [2]: the error reports by
+   --  the version of the RBC
+   procedure Scenario_Error_Report_Version;
 
 end EVC_Test_Consistency;

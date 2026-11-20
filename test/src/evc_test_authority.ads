@@ -154,4 +154,8 @@ package EVC_Test_Authority is
    --  and shown in FS (A)
    procedure Scenario_Radio_Text_Mode;
 
+   --  6.6.3.4.5 [4], 6.6.3.4.1.4: the MA request to an RBC of 1.0 in its
+   --  layout, Q_TRACKDEL for Q_MARQSTREASON; to 2.0 and 3.0 unchanged
+   procedure Scenario_MA_Request_Version;
+
 end EVC_Test_Authority;
