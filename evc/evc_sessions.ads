@@ -47,6 +47,7 @@ with EVC_National_Values;
 with EVC_Odometry;
 with EVC_Ports;
 with EVC_Position;
+with EVC_Profiles;
 with EVC_Radio;
 with EVC_Received;
 limited with EVC_Radio_Authority;
@@ -135,6 +136,35 @@ is
                               Radio : ETCS_Variables.NID_RADIO_T;
                               Ref   : EVC_Balise_Groups.Identity_T;
                               D     : EVC_Distances.Length_T)
+     with Global => (In_Out => State),
+          Post => Has_Released = Has_Released'Old;
+
+   --  3.9.3.5: the order of a packet 133 (Q_RIU 1) of a balise group
+   --  accepted (4.8) to establish a session with the RIU on the number
+   --  Radio once the location At_Loc is reached along Sense (placed at
+   --  reception: D_INFILL from the group); it replaces an order not yet
+   --  executed. 4.8.3 [15] is judged by the next Evaluate, with the
+   --  Radio Network transition order of the same message
+   procedure Take_RIU_Order (RIU    : EVC_Radio.RBC_Id_T;
+                             Radio  : ETCS_Variables.NID_RADIO_T;
+                             At_Loc : EVC_Profiles.Location_T;
+                             Sense  : EVC_Distances.Sense_T)
+     with Global => (In_Out => State),
+          Post => Has_Released = Has_Released'Old;
+
+   --  The order of Take_RIU_Order is placed, its location not reached
+   function RIU_Order_Placed return Boolean
+     with Global => State;
+   --  Its location and the sense of its distances
+   function RIU_Order_At return EVC_Profiles.Location_T
+     with Global => State;
+   function RIU_Order_Sense return EVC_Distances.Sense_T
+     with Global => State;
+
+   --  The location of the order placed is reached (the stored
+   --  information compares it with the front end): executed by the next
+   --  Evaluate
+   procedure RIU_Order_Reached
      with Global => (In_Out => State),
           Post => Has_Released = Has_Released'Old;
 
@@ -445,8 +475,9 @@ is
 
    --  3.5.3.8 d): the min safe rear end has passed a level transition
    --  border out of level 2 (EVC_Level_Sessions): the establishment of
-   --  every session being established aborted, its safe radio
-   --  connection released
+   --  every session with an RBC being established aborted, its safe
+   --  radio connection released (a session with an RIU, ordered in the
+   --  level 1 area, is not concerned: 3.5.3.8 h) for it)
    --  @req 3.5.3.8 d)
    procedure Abort_Establishment
      with Global => (In_Out => (State, EVC_Radio.State)),

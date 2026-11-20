@@ -199,4 +199,14 @@ package EVC_Test_Sessions is
    --  refused (7.4.2 "Transmitted by": balise, RBC)
    procedure Scenario_Session_RIU_Peer;
 
+   --  3.9.3.5, 3.5.6.8, 4.8.3, 4.8.4: the order of a packet 133 of a
+   --  balise group (Q_RIU 1): placed at D_INFILL from the group, the
+   --  set-up at the location to the RIU on its number, then 155, the 32
+   --  answered by the 159 alone; rejected in level 2, kept with level 1
+   --  announced and executed in level 1; rejected in SH, without a
+   --  registered mobile and with a packet 45 to a network not registered
+   --  to; a second order: the first RIU's session terminated, the second
+   --  established; no free session: the order held until one is
+   procedure Scenario_Session_RIU_Order;
+
 end EVC_Test_Sessions;

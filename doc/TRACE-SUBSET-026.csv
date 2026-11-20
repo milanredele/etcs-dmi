@@ -70,7 +70,7 @@ clause,chapter,onboard,trackside,definition,informative,others,phase,status,note
 3.5.3.8 a),3,x,,,,,E5,done,EVC_Sessions.Mission.Evaluate_SoM: the desk closed during the start of mission stops the supervising session or the one of the start of mission being established; evc_test Scenario_Session_Abort_Desk [E5 session]
 3.5.3.8 b),3,x,,,,,E5,done,EVC_Sessions.Mode_Changed (Mission.Ends_Mission: Abort_Being_Established); evc_test Scenario_Session_Abort_EoM [E5 session]
 3.5.3.8 c),3,x,,,,,E5,done,EVC_Sessions.Apply_Order -> Terminate_Session [E5 session]
-3.5.3.8 d),3,x,,,,,E5,done,"EVC_Level_Sessions.Evaluate (the min safe rear end past the border out of level 2, Border_Passed, with or without a supervised session) calls EVC_Sessions.Abort_Establishment; evc_test Scenario_L2_Exit_Aborts_Establishment [E5 session]"
+3.5.3.8 d),3,x,,,,,E5,done,"EVC_Level_Sessions.Evaluate (the min safe rear end past the border out of level 2, Border_Passed, with or without a supervised session) calls EVC_Sessions.Abort_Establishment; evc_test Scenario_L2_Exit_Aborts_Establishment [E5 session]; the sessions with an RBC only, an RIU session being established in the level 1 area kept (EVC_Sessions.Abort_Establishment, Scenario_Session_RIU_Order)"
 3.5.3.8 e),3,x,,,,,E5,done,EVC_Sessions.Establish -> Terminate_Session [E5 session]
 3.5.3.8 f),3,x,,,,,E5,done,"EVC_Sessions.Handover.Evaluate (Rear_Passed: the rear border trigger of EVC_Position) and EVC_Sessions.Apply_Handover (Abort_Being_Established; decision: not the sessions with the supervising or accepting role: the session with the Accepting RBC takes its role from its set-up request, EVC_Sessions.Handover.Find_Accepting, and is kept); evc_test Scenario_Handover_Rear_Border [E5 session]; the session with the order's Accepting RBC also when the order came while the set-up with the RBC of the contact was unanswered (no supervising session): EVC_Sessions.Handover.Find_Accepting gives it the role from the order alone (3.15.1.1.6), the switch at the border makes it supervising, so the rear border keeps it and aborts the other (e6/sessions-accepting, B3720); evc_test Handover_Unanswered_Rear; 3050300_05 (SV21, SV22, SV30) past step 56"
 3.5.3.8 g),3,x,,,,,E5,done,"EVC_Sessions.Stop_Attempts (the engine reaching the hole: a session being established closed and released, set up again by 3.5.3.4 e); evc_test Scenario_Session_Hole_Rows [E5 session]"
@@ -117,7 +117,7 @@ clause,chapter,onboard,trackside,definition,informative,others,phase,status,note
 3.5.6.7 b),3,x,,,,,E5,done,EVC_Sessions.Network.Ready (the FRMCS registration by EVC_Sessions.Network.Take_FRMCS); evc_test Session_Registration; Network_FRMCS [E5 session]
 3.5.6.7 c),3,x,,,,,E5,done,EVC_Sessions.Network.Ready (either system registered); evc_test Session_Registration [E5 session]
 3.5.6.7 d),3,x,,,,,E5,done,EVC_Sessions.Network.Ready; evc_test Session_Registration [E5 session]
-3.5.6.8,3,x,,,,,E5,todo,RIU (radio infill) is phase E7 [E5 session]
+3.5.6.8,3,x,,,,,E5,done,"EVC_Sessions.Apply_RIU_Order: no request without a registered mobile (EVC_Sessions.Network.Ready), the order dropped when its location is reached (Scenario_Session_RIU_Order)"
 3.5.7.1,3,x,,,,,E5,done,"EVC_Sessions.Indication, MSG_STATUS radio (EVC_Core.Outputs.Send_Status); evc_test session_indication [E5 session]"
 3.5.7.2,3,x,,,,,E5,done,"EVC_Sessions (the connection status timer, 45 s, A.3.1) [E5 session]"
 3.5.7.3,3,x,,,,,E5,done,"EVC_Sessions.Ind_Request: a) done, b) 3.5.4.2 and 3.5.4.4 (radio holes: Produce_Session) [E5 session]"
@@ -380,10 +380,10 @@ clause,chapter,onboard,trackside,definition,informative,others,phase,status,note
 3.9.2.11,3,x,,,,,E7,todo,
 3.9.3.3,3,x,,,,,E7,todo,
 3.9.3.3 b),3,x,,,,,E7,todo,
-3.9.3.4,3,x,x,,,,E7,partial,"EVC_Radio.Peer_T (Session_Info_T.Peer): a session's peer an RBC or an RIU, the session with an RIU kept by the machine of level 2 (EVC_Sessions: 155, 32, 159, 38, 156) and taking no role of 3.15.1 (EVC_Sessions.Take_Version); its messages read as an RIU's (EVC_Received.Receive_Message); Scenario_Session_RIU_Peer. Left: the order that opens it (packet 133, B5863)"
-3.9.3.5,3,x,,,,,E7,todo,
-3.9.3.5 a),3,x,,,,,E7,todo,
-3.9.3.5 b),3,x,,,,,E7,todo,
+3.9.3.4,3,x,x,,,,E7,done,"EVC_Radio.Peer_T (Session_Info_T.Peer): a session's peer an RBC or an RIU, the session with an RIU kept by the machine of level 2 (EVC_Sessions: 155, 32, 159, 38, 156) and taking no role of 3.15.1 (EVC_Sessions.Take_Version); its messages read as an RIU's (EVC_Received.Receive_Message); Scenario_Session_RIU_Peer; opened by the order of a packet 133 (EVC_Sessions.Apply_RIU_Order, Scenario_Session_RIU_Order: 155, the 32 answered by the 159 alone)"
+3.9.3.5,3,x,,,,,E7,done,"EVC_Stored_Information.Take_RIU_Packet places the order of a packet 133 (Q_RIU 1) at D_INFILL from its group at reception, EVC_Stored_Information.Reach_RIU_Order finds the location reached by the estimated front end, EVC_Sessions.Apply_RIU_Order executes it (Scenario_Session_RIU_Order); Q_RIU 0 and the order via an RIU (3.9.3.6) are left (B5943)"
+3.9.3.5 a),3,x,,,,,E7,done,"EVC_Sessions.Apply_RIU_Order: at the location the sessions with RIUs the order does not name terminated (Scenario_Session_RIU_Order: a second order, the first RIU session terminated)"
+3.9.3.5 b),3,x,,,,,E7,done,"EVC_Sessions.Apply_RIU_Order: the session with the RIU opened in a free session with the peer RIU (EVC_Radio.Set_Peer), the order held until a session is free (Scenario_Session_RIU_Order: a third order with both sessions in use)"
 3.9.3.6,3,x,,,,,E7,todo,
 3.9.3.6 a),3,x,,,,,E7,todo,
 3.9.3.6 b),3,x,,,,,E7,todo,

@@ -100,6 +100,9 @@ is
       RBC_Transition_Order,   -- 131
       --  from a balise group
       Network_Order,          -- 45
+      --  the radio infill area information, an order to establish a
+      --  session with an RIU (3.9.3.5)
+      Radio_Infill_Area,      -- 133
       --  4.4.19.1.4 (the toggle off order of packet 180
       --  is narrowed to LS by EVC_Stored_Information, 4.8.4)
       Generic_LS_Marker,      -- 181
@@ -196,6 +199,10 @@ is
           when RBC_Transition_Order => L = L2,
           --  4.8.3: the Radio Network transition order in every level
           when Network_Order => True,
+          --  4.8.3: R R A [15] R [1] (the exception [15] in
+          --  EVC_Sessions.Take_RIU_Order)
+          when Radio_Infill_Area =>
+             L = L1 or else (L = L2 and then C.L1_Announced),
           --  4.8.3: the marker in every level, the
           --  toggle orders from balises in level 1 ([1])
           when Generic_LS_Marker => True,
@@ -251,7 +258,7 @@ is
                  when Movement_Authority =>
                     C.Train_Data_Valid and then C.TRN_Valid,     -- [4][11]
                  when Danger_For_SH | Stop_SH_On_Desk | Stop_If_In_SR
-                    | LSSMA_Toggle | Repositioning =>
+                    | LSSMA_Toggle | Repositioning | Radio_Infill_Area =>
                     False,
                  when others => C.Train_Data_Valid),             -- [4]
           when M_PS =>
@@ -269,12 +276,14 @@ is
                     | Route_Suitability | Braking_Distance
                     | Danger_For_SH | Stop_SH_On_Desk | Stop_If_In_SR
                     | Reversing_Area | Reversing_Supervision
-                    | LSSMA_Toggle | Repositioning | Track_Ahead_Free_L2,
+                    | LSSMA_Toggle | Repositioning | Track_Ahead_Free_L2
+                    | Radio_Infill_Area,
           when M_FS | M_AD | M_LS | M_OS | M_UN | M_SN =>
              I not in Danger_For_SH | Stop_SH_On_Desk | Stop_If_In_SR
              and then not (C.Mode in M_UN | M_SN
                            and then I in RBC_Transition_Order
-                                       | Repositioning),
+                                       | Repositioning
+                                       | Radio_Infill_Area),
           when M_SR =>
              I not in Danger_For_SH | Stop_SH_On_Desk | Repositioning,
           when M_SL =>
@@ -340,6 +349,8 @@ is
             --  levels 0, NTC and 2 (the off order, R there, is kept with it
             --  as one packet 180 and rejected at the release)
             when LSSMA_Toggle => True,
+            --  the radio infill area information: R [1] in level 2 only
+            when Radio_Infill_Area => L = L2,
             when Adhesion | Level_Crossing => L /= L2,
             when TSR | TSR_Revocation | Default_Gradient
                | Geographical_Position | Text_Message => L = NTC,
