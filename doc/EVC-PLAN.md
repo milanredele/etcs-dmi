@@ -30554,3 +30554,56 @@ After: the reference 17, 20 at 150 m, 50 at 650 m (15's infill spliced
 into 12's linking first, then replaced by 17's own linking, the later
 information). The other three runs unchanged. Matrix: 4.8.5.5 (done)
 extended in its note, `@req 4.8.5.5` above Release_Unit_Packets.
+
+**B5186 with B5063, the message 24 of an RBC of 2.1.** The status at
+the source: a probe of the test tree parsed the bytes of step 71 of
+4080100_05 SV21 (the message 24 with the packets 5 and 72) with
+ETCS_Message.Parse: version 2.1 Packet_Not_Allowed, 2.2 and 3.0 Accepted
+(the 72 then a number they do not list, Not_In_Version). The
+coordinator's candidate held: Parse matched a packet with the rules of
+its message by the number received (Matches (Rules (J), E.NID)); since
+the translation of the packet 72 of 2.0, 2.1 its entry is of the kind
+Track_P73 (layout Track_P72_V2_0), which no rule of the message 24 names
+by 72 and which is not Unknown, so it did not pass as an unknown optional
+packet either. The author's copy with a 73 is explained by the same
+reading: 73 is a number 2.1 does not list (6.5.2.3.1.1.1), Accepted by
+the parse, then Last_Message_Unusable (7.3.3.4): M_ERROR 3 as well. The
+clauses: 6.5.2.3.1.1.2 and .3 renumber the packets 73 and 74 as 72 and 76
+for 2.0, 2.1, and 6.5.2.3.1.2.1 gives their RBC a list of common
+optional packets naming 72 and 76 where 8.4.4.4.1.1 names 73 and 74:
+both readings, by the packet of 4.0.0 it becomes and by the sender's
+list, agree for every translated layout (72, 76, 245 as 45, 203 as 3);
+built: by the packet of 4.0.0 (Matches takes the entry, a packet in an
+older layout with a kind matched by ETCS_Catalogue.NID_Of of its kind).
+They differ for the packet 67, which the list of 2.0, 2.1 does not have
+(B5283). `Sent_By (E.Kind)` was already by the kind of 4.0.0; in
+ETCS_Telegram.Parse no rule of a group's packets is matched by number
+(Sent_By by the kind; May_Repeat by the number received, the same for
+every translated number today, and the second instance is e7/composition's).
+Scenario: evc_test Scenario_Version_Radio_Text (EVC_Test_Version): level 1
+in FS, a session with an RBC of 2.1, level 2 announced at 400 m, a message
+24 with a packet 72 of 2.1 (start level 2, no end level, 3 and 5 of
+6.5.1.5.27.4): before the change Packet_Not_Allowed, nothing buffered,
+no text at the level 2 entry (three checks failed); after: read, kept in
+the transition buffer, shown at the entry. Proof: ETCS_Message, margin
+at most 1458 of 100000 steps, wide checks 0 of 6 (largest 4 VCs);
+EVC_Core.Stored for B5185, 3147 steps, 0 of 6. No decode, encode or
+message writer changed: the stack not measured. evc_s076_check: 3466
+rejected before, 3419 after (the messages of an RBC of 2.0, 2.1 with a
+packet 72 or 76 now read).
+
+**Sequences moved** (old step, new step): 4080100_05 SV21 85 to passed,
+4080300_04 SV21 64 to passed, 4080403_01 SV21 96 to passed, 4080100_06
+SV21 65 to passed (its message 24 with the level order and a packet 72:
+the line Sa03cccdc@4080100_06_SV21 removed); 3160300_01 SV21 87 to 168
+(its packet 72 of step 83 read: Sa9a23bd2 as its SV22 and SV30, the line
+S4a1bcab7 removed); 4080100_01 SV21 96 to 79, a regression of the
+runner's rule traced: the packet 72 of step 71 (NID_LRBG BG 3 at 600 m,
+D_TEXTDISPLAY 0, L_TEXTDISPLAY 700 m) is now read and its text displayed
+up to 1300 m, where step 79 expects it ended at the transition at 700 m;
+its SV22 and SV30 forms pass step 79 only because their 73 with
+M_LEVELTEXTDISPLAY 5 (spare in 4.0.0) is refused at step 71: triaged
+s076 (S4b4be9f1@4080100_01_SV21). 4080427_01 SV22, SV30 step 70: a text
+of the balise group BG2d, no packet 72; its s076 line stands. The runner
+1290 / 952 / 948 before, 1294 / 948 / 948 after. Backlog: B5185, B5186,
+B5063 done; B5283 new. B5163 not taken (the bound).

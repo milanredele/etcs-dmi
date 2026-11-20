@@ -277,9 +277,6 @@ is
                   --  first, before the time stamp check b) of
                   --  EVC_Sessions.Take_Message: a message both stale and
                   --  with an undefined packet is reported once, M_ERROR 3.
-                  --  (3160300_01 SV21 expects 4 because its packet 72 is
-                  --  defined in system version 2 by chapter 6, 6.6.5.2.3,
-                  --  which this on-board does not translate)
                   EVC_Sessions.Take_Inconsistent (Slot.Session);
                   Record_Radio_Error;
                elsif M_Status = ETCS_Message.Accepted then
