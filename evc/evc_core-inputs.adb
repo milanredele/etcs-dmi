@@ -492,18 +492,4 @@ is
        Unlinked_Group   => False,
        Infill           => Infill));
 
-   function Ordered_Context return EVC_Acceptance.Context_T is
-     ((Mode             => Current_Mode,
-       Level_Valid      => EVC_Levels.Valid,
-       Level            => EVC_Levels.Level,
-       Cab_Active       => EVC_Train_Inputs.Desk_Open,
-       Train_Data_Valid => EVC_Train_Data.Valid,
-       TRN_Valid        => EVC_Mission.TRN_Status = EVC_Mission.Valid,
-       L1_Announced     => True,
-       L2_Announced     => False,
-       Order_In_Message => True,
-       Order_Pending    => True,
-       Unlinked_Group   => False,
-       Infill           => False));
-
 end EVC_Core.Inputs;

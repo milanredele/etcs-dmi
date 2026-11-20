@@ -34547,3 +34547,14 @@ packets 15 and 67, from an RBC of 2.0 and 2.1 refused (both failed
 before, got Accepted), from 2.2 and 3.0 taken. The matrix has no row of
 6.5.2.3.1.2.1. No sequence moved (runner 1426 / 970 / 794, 0
 regressions); no sequence of sv21 or sv22 carries a packet 67 by radio.
+
+**B5704, a function without a caller (removed).** `EVC_Core.Inputs.Ordered_Context`
+(the context of a group whose own packet 41 orders level 1 at a further
+location) had no use left (`outline --refs`: 0; a search of evc/,
+test/src, sim/ and the matrix: only its own declaration and body):
+removed, its declaration with its Global and its expression function,
+nothing else. No behaviour changes, so no scenario; evc_test, the runner
+and the whole check unchanged.
+Proof `-u evc_core-inputs evc_core`: no unproved check, margin at most
+10372 of 100000 steps (evc_core.ads:332), one wide check,
+evc_core.ads:332 (21 VCs), one of master's four.
