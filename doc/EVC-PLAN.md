@@ -33697,3 +33697,114 @@ rows of 6.6.3.2.3); the 147 to an RBC of X = 1 and the message fields
 judged by version (B5303, B5623); the runner's way to the radio
 network type button (B5223); B5163, B5283, B5403. Then radio infill
 and Euroloop (some 55 of the 85 clauses).
+
+### The track conditions and the geographical position of system version 1 (e7/tc-x1) (2026-11-20)
+
+Work package of B4703 for X = 1: (1) the packets 206 and 68 of X = 1
+(6.6.3.2.3 [8], [9], [17]), (2) the packet 79 of X = 1 ([14]).
+
+**Item 1: the claims checked at the clauses** (SUBSET-026-6 pages 56,
+57, 59, 61; 6.5.1.5.23, .31, .32 on pages 20 and 28). The rows of the
+packets 68 and 206 say U [8] [9] and T [17] in both columns (X = 1
+operated, X = 2 or 3 operated): the rules go by the sender, not by the
+version operated. No clause of 6.5.1.5 replaces the table 7.4.2.20 of
+the packet 68 (the list of 6.5.1.5 has no "Packet Number 68"): its
+layout is that of 4.0.0 in every version, so [8] is a value rule at the
+reader by the sender's version, as for the packets 41 and 46; unlike
+there, the values 1 and 2 are defined in both tables with other
+meanings (X = 1, 6.5.1.5.31: 0, 1, 2 the non stopping areas tunnel,
+bridge and other reasons; 4.0.0, 7.5.1.77: 1 tunnel stopping area, 2
+sound horn), so the reader needs the sender's version, not an identity
+for 3.0. 3 .. 9 are the same in both; 10 is spare in X = 1 (the table
+of 6.5.1.5.31 stops at 9, the toml's `[[variables.M_TRACKCOND.tables]]`
+for 1.0 and 1.1 has max 9). The packet 206 (6.5.1.5.23, in the list of
+1.0 and 1.1, not of 1.1 alone) has the layout of the packet 68 of 4.0.0
+with M_TRACKCONDBC (6.5.1.5.32) in place of M_TRACKCOND: the same
+values 0 .. 10 as 7.5.1.77; [17] sets NID_PACKET to 68. [8] names "M_TRACKCOND"
+without an element: decision: every element (the first and each of
+the iteration), the variable being the same in each.
+
+**The rule**: `EVC_Air_Gap.Decode_68 (R, L, X1, With_206, P, OK)`,
+written in place, under "X = 1, packets 206 and 68": the current
+layout from another sender as it is; from a sender of X = 1 (`X1`), OK
+false when `With_206` (the packet ignored, [9]: nothing stored, the
+other packets of its message taken as they come: not a rejection),
+else M_TRACKCOND 1 and 2 set to 0 in every element ([8]); the layout
+`Track_P206_V1_0` copied into the packet 68 field by field ([17]),
+`P68.Valid` of the result; another layout OK false.
+`ETCS_Packet_Index.Translated_Kind (Track_P206_V1_0) = Track_P68`;
+`Values_Translated (Track_P68)` for 1.0 and 1.1 (16 .. 17), so that the
+scan judges a 68 of X = 1 by the table of X = 1 (a 10 makes the message
+inconsistent, 3.16.1.1.1). **The sender's version at the three sites**
+(the brief's premise held: a group has it, a radio message's and a
+buffered set's had to be kept): a group's packet by the version of its
+own telegram (`EVC_Position.Taken_Version (J) in 16 .. 17` in
+`EVC_Stored_Information.Take_Packet`); a radio message by a new
+component of its slot, `EVC_Radio_Info.Slot_T.X1_Sender`, set where
+the slot is made (`EVC_Radio_Authority.Take_Stored_Information`, beside
+`Old_Level_Coding`) from `EVC_Received.Last_Version` (new: the version
+the message was read by, its session's), kept when the message is
+released from the transition buffer; a set of the balise transition
+buffer by a new component of its `Set_Info_T`, `X1`, set at the two
+`New_Set` calls from the version of the telegram that opens the set.
+**"The same message"**, as for the 239 of e7/traction-x1, by the
+layouts of the message's index entries without decoding: the two
+tests of the 239 now take the layout as a parameter
+(`EVC_Stored_Information.Taken_Has (J, L)`, `Radio_Has (I, L)`, renamed
+from `Taken_Has_239`, `Radio_Has_239`; the note of row [13] follows),
+the set of the buffer by its packets' layouts in `Take_Balise_Set`.
+`Dispatch` passes `X1` and `With_206` to `Take_Condition_Packet` (two
+parameters with defaults). Rows 6.6.3.2.3 Table-footnote [8], [9],
+[17] done.
+
+**Scenario** `EVC_Test_Version.Scenario_Version_Track_Conditions`
+(`Condition_Run`: a group at 100 m with an MA, a packet 68 from 400 m
+of two elements in its second balise, a packet 206 with the same
+distances in its first): 1.0 with M_TRACKCOND 1 and 2 stores what 3.0
+with 0 and 0 stores; 1.0 with 3 and 1 what 3.0 with 3 and 0 stores;
+1.1 with a 68 (0, 0) and a 206 (1, 2) what 3.0 with a 68 (1, 2) stores
+(the 68 ignored, the 206 as a 68); a 206 alone (5, 6) as a 68 of 3.0;
+2.0 with 1 and 2 as 3.0 with 1 and 2; 1.0 with 10: nothing stored, no
+MA (the message inconsistent). Before the change 5 of its 6 checks
+failed (the 2.0 case passed: it guards the rule's bound). The check of
+`Scenario_Version_Rejections` that took a packet 206 of 1.0 as the
+example of an untranslated layout now takes a packet 51 of X = 1
+(still untranslated).
+
+**The corpus.** The sequences whose var blocks carry a packet 206 after
+an M_VERSION of 1.x (a command over the files): 3170300_04 and
+6060302_02 in the three versions; a packet 68 after such an M_VERSION
+appears in some 40 cases per version (the last M_VERSION of a file is
+often a radio message's: an overcount), and none of them moves but
+these. The full runner: 1424 / 970 / 796 after (1424 / 967 / 799 on
+master), 0 regressions, 4 improvements, 0 untriaged:
+
+| sequence | baseline | now | cause at the new step |
+|---|---|---|---|
+| 6060302_02 SV21, SV22, SV30 | blocked 61 E7-version | failed 76 S63b7a729 | BG2d (step 61, a 206 and a 68 of 1.1) given and taken, steps 61 to 75 pass; step 76 (Info: only if Level 1 choose the BTM steps) expects MESSAGE FROM RBC (NID_MESSAGE_JRU 9) after the balise group BG5d of step 75, with no radio message input: the on-board records its two telegrams as TELEGRAM FROM BALISE (6, the record step 72 expects for BG4d); 9 is the record of the level 2 branch (step 78, Only if L2); ERA's PDF has the same rows: triage `S63b7a729@6060302_02` (s076) |
+| 3170300_04 SV30 | blocked 52 E7-version | blocked 61 E7-version | BG3d (step 52, a 206 of 1.1 with sound horn) taken: steps 53 to 59 pass (step 58: the sound horn symbol); BG4d (step 61) of 1.1 carries a packet 0 with NID_VBCMK, which X = 1 does not have (6.5.1.5.3), and its parse refuses it as Truncated: B5723 (onboard, a trace) |
+
+3170300_04 SV21 and SV22 block at step 44 (envelope) before the 206.
+Blocked sequences take no triage line; the baseline is re-recorded.
+
+**Proof** (after the scenario passed, one background run of the seven
+units: `evc_air_gap`, `etcs_packet_index`, `evc_stored_information`,
+`evc_stored_information-balise_buffer`, `evc_radio_info`,
+`evc_radio_authority`, `evc_received`): 1620 checks, none unproved,
+margin at most 2415 of 100000 steps (evc_radio_authority.adb:1736), 0
+checks of 16 VCs or more (the largest 15, evc_stored_information.ads:438);
+waited 0 s, ran 117 s. `subprogram_size.py` then found `Take_Radio`
+at 103 code lines: the two flags became one constant of a record
+(`Old_Present_T`, `Radio_Old (I)`), and `evc_stored_information`
+alone was proved again: margin 2262 steps
+(evc_stored_information.ads:438), 0 wide. **Stack** (`ports/tms570/stack.sh`): 27400 B of
+32768 B, margin 5368 B (24 B above master: the 206 decoded beside the
+packet 68).
+
+**Edits outside the named units** (the sites, as far as the layout
+needs): `EVC_Radio_Info.Slot_T` (the component `X1_Sender`),
+`EVC_Radio_Authority.Take_Stored_Information` (one line),
+`EVC_Received.Last_Version` (new); in `EVC_Stored_Information`
+`Take_Condition_Packet`, `Dispatch`, `Take_Packet`, `Keep_Unit_Packets`,
+`Take_Radio`, `Take_Balise_Set`, `Taken_Has` and `Radio_Has`, and
+`Balise_Buffer.Set_Info_T` (the component `X1`).

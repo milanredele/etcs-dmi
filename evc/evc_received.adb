@@ -36,6 +36,9 @@ is
      (ETCS_Packet_Index.Old_Level_Coding (Message_Version, Message_Sender))
      with Refined_Global => Message_Version;
 
+   function Last_Version return Natural is (Message_Version)
+     with Refined_Global => Message_Version;
+
    function Telegram_Count (S : ETCS_Telegram.Status_T) return Natural is
      (Telegram_Counts (S))
      with Refined_Global => Telegram_Counts;

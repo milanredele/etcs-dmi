@@ -168,4 +168,9 @@ package EVC_Test_Version is
    --  read back from that RBC's version by the tables of that version
    --  (ETCS_Packet_Index.Scan): never a value its version does not define
    procedure Scenario_Version_Sent_Values;
+
+   --  6.6.3.2.3 [8], [9], [17]: the track conditions of a group of 1.0 or
+   --  1.1 (a packet 68 with M_TRACKCOND 1 or 2, a packet 206 beside it or
+   --  alone) stored as those of a group of 3.0; of 2.0 unchanged
+   procedure Scenario_Version_Track_Conditions;
 end EVC_Test_Version;

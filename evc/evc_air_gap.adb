@@ -9,6 +9,7 @@ with ETCS_Track_Packets.P76_V2_0;
 with ETCS_Track_Packets.P203_V1_0;
 with ETCS_Track_Packets.P39_V1_0;
 with ETCS_Track_Packets.P239_V1_0;
+with ETCS_Track_Packets.P206_V1_0;
 with ETCS_Train_Packets.P0_V1_0;
 with ETCS_Train_Packets.P1_V1_0;
 with ETCS_Train_Packets.P11_V1_0;
@@ -964,5 +965,65 @@ is
             OK := False;
       end case;
    end Decode_39;
+
+   --  X = 1, packets 206 and 68
+
+   procedure Decode_68 (R        : in out ETCS_Bits.Reader;
+                        L        : ETCS_Catalogue.Layout_T;
+                        X1       : Boolean;
+                        With_206 : Boolean;
+                        P        : out ETCS_Track_Packets.P68.Packet_T;
+                        OK       : out Boolean)
+   is
+      use type ETCS_Variables.M_TRACKCOND_T;
+      subtype Cond_T is ETCS_Variables.M_TRACKCOND_T;
+   begin
+      case L is
+         when ETCS_Catalogue.Current =>
+            ETCS_Track_Packets.P68.Decode (R, P, OK);
+            if X1 then
+               OK := OK and then not With_206;
+               if P.M_TRACKCOND in 1 | 2 then
+                  P.M_TRACKCOND := 0;
+               end if;
+               for K in 1 .. Natural (P.N_ITER) loop
+                  pragma Loop_Invariant (True);
+                  if P.D_TRACKCOND_List (K).M_TRACKCOND in 1 | 2 then
+                     P.D_TRACKCOND_List (K).M_TRACKCOND := 0;
+                  end if;
+               end loop;
+            end if;
+         when ETCS_Catalogue.Track_P206_V1_0 =>
+            declare
+               O : ETCS_Track_Packets.P206_V1_0.Packet_T;
+            begin
+               ETCS_Track_Packets.P206_V1_0.Decode (R, O, OK);
+               P := (others => <>);
+               P.Q_DIR := O.Q_DIR;
+               P.L_PACKET := O.L_PACKET;
+               P.Q_SCALE := O.Q_SCALE;
+               P.Q_TRACKINIT := O.Q_TRACKINIT;
+               P.Has_D_TRACKINIT := O.Has_D_TRACKINIT;
+               P.D_TRACKINIT := O.D_TRACKINIT;
+               P.Has_D_TRACKCOND := O.Has_D_TRACKCOND;
+               P.D_TRACKCOND := O.D_TRACKCOND;
+               P.L_TRACKCOND := O.L_TRACKCOND;
+               P.M_TRACKCOND := Cond_T (O.M_TRACKCONDBC);
+               P.N_ITER := O.N_ITER;
+               for K in P.D_TRACKCOND_List'Range loop
+                  pragma Loop_Invariant (True);
+                  P.D_TRACKCOND_List (K) :=
+                    (D_TRACKCOND => O.D_TRACKCOND_List (K).D_TRACKCOND,
+                     L_TRACKCOND => O.D_TRACKCOND_List (K).L_TRACKCOND,
+                     M_TRACKCOND =>
+                       Cond_T (O.D_TRACKCOND_List (K).M_TRACKCONDBC));
+               end loop;
+               OK := OK and then ETCS_Track_Packets.P68.Valid (P);
+            end;
+         when others =>
+            P := (others => <>);
+            OK := False;
+      end case;
+   end Decode_68;
 
 end EVC_Air_Gap;

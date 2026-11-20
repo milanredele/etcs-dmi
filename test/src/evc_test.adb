@@ -505,6 +505,7 @@ begin
    Scenario_Version_Session_Established;
    Scenario_Version_Leave_Level_2;
    Scenario_Version_Sent_Values;
+   Scenario_Version_Track_Conditions;
    EVC_Test_VBC.Scenario_VBC_Store;
    EVC_Test_VBC.Scenario_VBC_Driver;
    EVC_Test_VBC.Scenario_VBC_Rooms;

@@ -47,6 +47,9 @@ is
       --  the announced level the set is kept for (4.8.3 [1] level 1,
       --  [2] level 2; 4.8.5.4 a)
       For_Level : EVC_Modes.Level_T := EVC_Modes.L1;
+      --  the group's telegrams of X = 1: its packets 68 read by the rules
+      --  of 6.6.3.2.3 [8], [9]
+      X1        : Boolean := False;
    end record;
 
    function Count return Natural

@@ -81,6 +81,9 @@ is
          --  0, Q_DIR and L_PACKET deleted): no reader decodes it,
          --  EVC_VBC.Covered reads its bits before the telegram is parsed
          when Track_P200_V1_0 => Track_P0,
+         --  the track condition of 1.0 and 1.1 read as a packet 68
+         --  (6.6.3.2.3 [17])
+         when Track_P206_V1_0 => Track_P68,
          when others         => Unknown);
 
    type Scan_Result_T is
@@ -109,8 +112,8 @@ is
    --  judges it by those tables (ETCS_Catalogue.Check with the version),
    --  any other by the tables of 7.5, so that a value of an older version
    --  reaches no reader untranslated (as an untranslated layout, 3.17.3.5
-   --  b)). A line is added with each translation. Waiting: packets 68
-   --  (M_TRACKCOND, X = 1), 140 (NID_OPERATIONAL, X = 1)
+   --  b)). A line is added with each translation. Waiting: packet 140
+   --  (NID_OPERATIONAL, X = 1)
    function Values_Translated (Kind    : Packet_Kind_T;
                                Version : Natural;
                                Sender  : Sender_T) return Boolean is
@@ -128,6 +131,8 @@ is
          --  the error report to an RBC or RIU of 1.0 to 2.1: M_ERROR
          --  (6.5.1.5.27.1, 6.5.2.3.5.1) by EVC_Air_Gap.Old_Error
          when Train_P4              => Version in 16 .. 33,
+         --  M_TRACKCOND of X = 1 (6.5.1.5.31) by EVC_Air_Gap.Decode_68
+         when Track_P68             => Version in 16 .. 17,
          when others                => False);
 
    --  The version by whose tables Scan judges a packet of 4.0.0's layout:

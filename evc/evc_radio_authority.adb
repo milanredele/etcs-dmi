@@ -630,6 +630,7 @@ is
       Sl.Train_Data_Unacked := TD_Unacked;
       Sl.Consist_Unacked := SCL_Unacked;
       Sl.Old_Level_Coding := EVC_Received.Last_Old_Level_Coding;
+      Sl.X1_Sender := EVC_Received.Last_Version in 16 .. 17;
       --  3.10.2.4: no MA while an emergency stop is not revoked
       Sl.MA_Allowed := not Any_Stop;
       --  3.10.2.2: the stop location of message 15 from the shifted
