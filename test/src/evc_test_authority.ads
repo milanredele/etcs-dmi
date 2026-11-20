@@ -158,4 +158,8 @@ package EVC_Test_Authority is
    --  layout, Q_TRACKDEL for Q_MARQSTREASON; to 2.0 and 3.0 unchanged
    procedure Scenario_MA_Request_Version;
 
+   --  6.6.3.4.5 [5]: the acknowledgement of an emergency stop to an RBC
+   --  of 1.0 by the table of X = 1; to 3.0 unchanged
+   procedure Scenario_Emergency_Stop_Version;
+
 end EVC_Test_Authority;

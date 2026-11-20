@@ -4508,6 +4508,20 @@ is
             --  every code is a value
             when others => True));
 
+   --  The code V of the field Var of a message read or written in the
+   --  version of the M_VERSION code Version (7.5.1.79): Is_Valid
+   --  by that version for a variable with a table of an older
+   --  version, else as Valid_Code above
+   function Valid_Code (Var     : Variable_T;
+                        V       : Unsigned_64;
+                        Version : Natural)
+     return Boolean
+   is (Fits (V, Bits (Var))
+       and then
+         (case Var is
+            when Q_EMERGENCYSTOP => Is_Valid (To_Q_EMERGENCYSTOP (V), Version),
+            when others => Valid_Code (Var, V)));
+
    --  NID_LRBG and the other identities of a balise group given as
    --  NID_C + NID_BG (10 + 14 bits, 7.5.1.90) as one number
    function Balise_Group_Identity

@@ -2077,4 +2077,53 @@ package body EVC_Test_Language is
       end;
    end Scenario_Version_Send_Tables;
 
+   --  6.5.1.5.34.4, 7.5.1.107: the message 147 read as the on-board
+   --  writes it (Write_Fields, Encode_0 by the version) to an RBC of the
+   --  M_VERSION code Version, its Q_EMERGENCYSTOP judged by that version
+   procedure Scenario_Version_Message_Fields is
+      type Natural_Array is array (Positive range <>) of Natural;
+      W      : Writer_T;
+      M      : Msg.Message_T;
+      Status : Msg.Status_T;
+      OK     : Boolean;
+
+      function Status_Of (Q : Unsigned_64; Version : Natural)
+        return Msg.Status_T
+      is
+         V : Msg.Value_Array := (others => 0);
+      begin
+         V (5) := 3;
+         V (6) := Q;
+         ETCS_Bits.Clear (W);
+         Msg.Write_Fields (W, MCat.Train_M147, V, Version, (others => 0),
+                           OK);
+         EVC_Air_Gap.Encode_0 ((others => <>), True,
+                               ETCS_Variables.M_VERSION_T (Version), W, OK);
+         Msg.Finish (W, OK);
+         Msg.Parse (ETCS_Bits.Data (W), Cat.Train_To_Track, Cat.RBC, M,
+                    Status, Version);
+         return Status;
+      end Status_Of;
+   begin
+      for Version in 16 .. 17 loop
+         Status := Status_Of (3, Version);
+         Check (Status = Msg.Invalid_Value,
+                "message fields: a 147 with Q_EMERGENCYSTOP 3 to an RBC "
+                & "of" & Version'Image & " is spare (6.5.1.5.34.4), got "
+                & Msg.Status_T'Image (Status));
+         Status := Status_Of (2, Version);
+         Check (Status = Msg.Accepted and then M.Values (6) = 2,
+                "message fields: a 147 with Q_EMERGENCYSTOP 2 to an RBC "
+                & "of" & Version'Image & " valid, got "
+                & Msg.Status_T'Image (Status));
+      end loop;
+      for Version of Natural_Array'(32, 35, 48) loop
+         Status := Status_Of (3, Version);
+         Check (Status = Msg.Accepted and then M.Values (6) = 3,
+                "message fields: a 147 with Q_EMERGENCYSTOP 3 to an RBC "
+                & "of" & Version'Image & " valid (7.5.1.107), got "
+                & Msg.Status_T'Image (Status));
+      end loop;
+   end Scenario_Version_Message_Fields;
+
 end EVC_Test_Language;

@@ -363,7 +363,13 @@ nids = [2, 3, 5, ...]
   (by the M_VERSION code). A packet of 4.0.0 read in a version of
   such a table also has `Valid (P, Version)`, which `ETCS_Catalogue.
   Check` calls with the sender's version. `Valid_Code (Var, Code)` is `Is_Valid` of any
-  variable from its code (the message variables). The combined NID_LRBG
+  variable from its code (the message variables); `Valid_Code (Var,
+  Code, Version)`, generated when a field of some message has `tables`
+  (today Q_EMERGENCYSTOP of the 147), is `Is_Valid (X, Version)` for
+  those variables and `Valid_Code (Var, Code)` for the others:
+  `ETCS_Message.Parse` judges the fields of a message by it with the
+  version it reads the message in (a `senders` table among them would
+  give it a Sender). The combined NID_LRBG
   is `ETCS_Variables.Balise_Group_Identity (NID_C, NID_BG)`, not a
   record component.
 - The catalogues: `ETCS_Catalogue` (`NID_PACKET` to `Packet_Kind_T`,

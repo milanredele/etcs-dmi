@@ -33697,3 +33697,101 @@ rows of 6.6.3.2.3); the 147 to an RBC of X = 1 and the message fields
 judged by version (B5303, B5623); the runner's way to the radio
 network type button (B5223); B5163, B5283, B5403. Then radio infill
 and Euroloop (some 55 of the 85 clauses).
+
+### The acknowledgement of an emergency stop to an RBC of X = 1; the fields of a message by its version; the packet 67 from an RBC of 2.0 or 2.1 (e7/message-147) (2026-11-20)
+
+B5623 with the 147 of B5303 [5], then B5283.
+
+**The 147 to an RBC of X = 1** (6.6.3.4.5 page 65 row 147 "T [5]", the
+table of [5] on page 70: the value for an RBC of 3.0 0, 1, 2, 3 is sent
+to X = 1 as 0, 0, 2, 1; 6.5.1.5.34.4 page 31: Q_EMERGENCYSTOP of X = 1
+is 0 accepted, 1 rejected, 2 not relevant (unconditional), 3 spare;
+7.5.1.107: 0 accepted with an update of the EOA/LOA (3.10.2.2 b) first
+and fourth bullets), 1 accepted without (second and third), 2 not
+relevant (3.10.2.3), 3 rejected (3.10.2.2 a)); the rows 147 of
+6.6.5.3.7, 6.6.5.4.6, 6.6.5.5.6: U).
+
+| case of 3.10.2 | 4.0.0 (3.0, 2.0 .. 2.3) | 1.0, 1.1 |
+|---|---|---|
+| a) the stop location passed: rejected | 3 | 1 |
+| b) 1st bullet: a new EOA/SvL | 0 | 0 |
+| b) 2nd bullet: a new SvL, the EOA kept | 1 | 0 |
+| b) 3rd bullet: beyond the SvL, all kept | 1 | 0 |
+| b) 4th bullet: the LOA replaced | 0 | 0 |
+| 3.10.2.3 unconditional | 2 | 2 |
+
+What the RBC of X = 1 loses: whether the EOA was updated (both
+acceptances are its "accepted"); no value is sent as another meaning.
+The 147 has one layout in every version (the catalogue has no older
+one): the same bits with another table. As built:
+`EVC_Air_Gap.Old_Stop (Q, Known, Version)` at the end of the unit
+under "to an older RBC, message 147" (an expression function without
+state, as `Old_Error`), called by `EVC_Radio_Authority.Acknowledge_Stops`
+with `EVC_Radio.Info (A.Session).Version_Known` and `.Version` of the
+session of the stop's message (while not known as to 3.0).
+
+**The fields of a message by its version (B5623).** A command over the
+toml (the variables with `tables` that are a field of a message of any
+layout, 4.0.0's or older) gives one: Q_EMERGENCYSTOP of the 147. The
+generator now writes, after `Valid_Code (Var, Code)`, a
+`Valid_Code (Var, Code, Version)` for exactly those variables
+(`Is_Valid (To_X (Code), Version)`, the others as `Valid_Code (Var,
+Code)`); a table by sender among them would give it a Sender (none
+today, so none). `ETCS_Message.Parse` calls it with the version it reads
+the message in, for the older layout and for 4.0.0's, so both
+directions are judged by the table of the version: what the on-board
+writes to an RBC of X = 1, read back by a test or the runner, and what
+an RBC sends (no track to train message field has a table of chapter
+6). `ETCS_Packet_Index.Values_Translated` needs no line: it is the
+scan's rule for packets, and the 147's field is judged at `Parse`, the
+writer translating it. Generated text: `etcs_variables.ads` alone.
+
+**Claims.** The brief's premises held: the table of [5] as above, the
+rows 147 of the 2.x tables U, the 147 without an older layout,
+`Is_Valid (Q_EMERGENCYSTOP_T, Version)` reached by no message field.
+The brief's "what is left: the 157" did not hold: the rows of the 157
+(6.6.3.4.5 [7], 6.6.5.3.7 [4], 6.6.5.4.6 [3], 6.6.5.5.6 [3]) were done
+(`EVC_Sessions.Mission.Send_Report`, e7/eom-x1 and before); with the
+147 every footnote of the four tables is built, and the rows NR hold:
+the packet 5 to X = 1 by `EVC_System_Version.TRN_By_Train_Data`, the 131
+and 133 below 2.3 by `EVC_Sessions.Manoeuvre.SM_By_Radio`, the 158 from
+X = 2 only (`EVC_Sessions.Reports.Produce_Text_Acks`). The triage line
+"147 not sent" (2026-10-17: the message 15 of X = 1 without D_REF found
+inconsistent) no longer held: since e7/message-version the 15 of X = 1
+is read with D_REF 0 (6.6.3.3.2 [1]) and 6060303_01 passes its step 81;
+the line holds only steps after a first failure, its note rewritten.
+
+**Scenarios.** `EVC_Test_Authority.Scenario_Emergency_Stop_Version`
+(beside `Scenario_MA_Request_Version`, the helpers `Stop_Ack` with the
+RBC's version and `Old_Stop_Message`, a message 15 in the layout of
+X = 1): the stops of `Scenario_Emergency_Stops` from an RBC of 1.0 and
+of 3.0, the 147 read by that version: rejected 1 / 3, accepted with the
+EOA updated 0 / 0, beyond the SvL 0 / 1, unconditional 2 / 2.
+`EVC_Test_Language.Scenario_Version_Message_Fields`: a 147 written as
+the on-board writes it with Q_EMERGENCYSTOP 3 read by 1.0 and 1.1:
+Invalid_Value, with 2: Accepted; with 3 by 2.0, 2.3, 3.0: Accepted.
+Before the change 4 of their checks failed (the spare value accepted by
+1.0 and 1.1, the rejection sent to 1.0 as 3, the third bullet as 1);
+with the generator run alone 2 (the rejection to 1.0 then unreadable,
+the third bullet 1); after both, 0.
+
+**Sequences.** A count by a command: 63 sequence files expect a 147;
+the RBC of three of them (6060303_01 SV21, SV22, SV30) is of 1.0; their
+step 81 (the rejection, "Translation type from 3 to 1") passes before
+and after (the runner reads the 147 by the RBC's version and does not
+compare Q_EMERGENCYSTOP), their step 164 (accepted) is after their
+block at step 92 (the "Track ahead free" confirmation, E5-radio).
+The runner: 1424 / 967 / 799, 0 regressions, 0 improvements, 0
+untriaged: no sequence moves.
+
+**Rows** done: 6.6.3.4.5 Table-footnote [5] (`@req` above `Old_Stop`);
+6.6.3.4.4, 6.6.3.4.5 Table, 6.6.5.3.6, 6.6.5.3.7 Table, 6.6.5.4.5,
+6.6.5.4.6 Table, 6.6.5.5.5, 6.6.5.5.6 Table (every row of the four
+tables built; their `@req` above `EVC_Air_Gap.Encode_0`). B5623 and
+B5303 closed.
+
+**Proof and stack**: `evc/prove.sh -u etcs_variables etcs_message
+evc_radio_authority evc_air_gap`: 2041 checks, none unproved, margin at
+most 23733 of 100000 steps (etcs_variables.ads:876), 0 checks of 16 VCs
+or more (the largest 8, evc_air_gap.ads:343); waited 0 s, ran 252 s.
+The worst-case stack 27376 B of 32768 B, margin 5392 B, unchanged.

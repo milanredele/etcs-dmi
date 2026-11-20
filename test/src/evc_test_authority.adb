@@ -793,8 +793,9 @@ package body EVC_Test_Authority is
    end Emergency_Message;
 
    --  The NID_EM and Q_EMERGENCYSTOP of the message 147 among the RTM
-   --  outputs of the last Take; -1 when there is none
-   procedure Stop_Ack (NID, Q : out Integer) is
+   --  outputs of the last Take, read by the M_VERSION code Version of
+   --  the RBC; -1 when there is none
+   procedure Stop_Ack (NID, Q : out Integer; Version : Natural := 48) is
       M : ETCS_Message.Message_T;
       S : ETCS_Message.Status_T;
       use type ETCS_Message.Status_T;
@@ -802,7 +803,7 @@ package body EVC_Test_Authority is
       NID := -1;
       Q := -1;
       for N in 1 .. Radio_Outputs loop
-         Decode_Radio_Message (N, M, S);
+         Decode_Radio_Message (N, M, S, Version);
          if S = ETCS_Message.Accepted and then M.Kind = MCat.Train_M147 then
             NID := Integer (M.Values (5));
             Q := Integer (M.Values (6));
@@ -3799,5 +3800,89 @@ package body EVC_Test_Authority is
       end loop;
       EVC_Core.Initialise;
    end Scenario_MA_Request_Version;
+
+   --  A conditional emergency stop (message 15) of an RBC of X = 1, its
+   --  layout without D_REF (6.6.3.3.2 [1]), stopping at D_M metres
+   --  from the LRBG of Emergency_Message
+   function Old_Stop_Message (NID_EM : Natural; D_M : Natural)
+     return Byte_Array
+   is
+      W : Writer_T;
+   begin
+      ETCS_Bits.Clear (W);
+      ETCS_Bits.Write (W, 8, 15);
+      ETCS_Bits.Write (W, 10, 0);
+      ETCS_Bits.Write (W, 32, Unsigned_64 (Stamp));
+      ETCS_Bits.Write (W, 1, 0);
+      ETCS_Bits.Write (W, 10, 123);
+      ETCS_Bits.Write (W, 14, 10);
+      ETCS_Bits.Write (W, 4, Unsigned_64 (NID_EM));
+      ETCS_Bits.Write (W, 2, 1);
+      ETCS_Bits.Write (W, 2, 2);
+      ETCS_Bits.Write (W, 15, Unsigned_64 (D_M));
+      return Message_Bytes (W);
+   end Old_Stop_Message;
+
+   --  6.6.3.4.5 [5]: the acknowledgement 147 to an RBC of 1.0 with
+   --  Q_EMERGENCYSTOP by the table of X = 1 (6.5.1.5.34.4): the
+   --  rejection (3.10.2.2 a), 3 of 7.5.1.107) as 1, both acceptances (0
+   --  and 1, 3.10.2.2 b)) as 0, the unconditional stop's "not relevant"
+   --  (2, 3.10.2.3) as 2; to an RBC of 3.0 as elaborated (6.6.5.6.3: U).
+   --  The stops of Scenario_Emergency_Stops at standstill at 200 m
+   procedure Scenario_Emergency_Stop_Version is
+      type Versions_T is array (1 .. 2) of Natural;
+      M      : constant T12.Packet_T := MA_Of ((300, 400), 600);
+      NID, Q : Integer;
+
+      function Stop (V : Natural; NID_EM, D_M : Natural) return Byte_Array
+      is (if V < 32 then Old_Stop_Message (NID_EM, D_M)
+          else Emergency_Message (MCat.Track_M15, NID_EM, D_M));
+   begin
+      for V of Versions_T'(16, 48) loop
+         Start_L2;
+         EVC_Radio.Set_Version (1, ETCS_Variables.M_VERSION_T (V));
+         Run_X (11_000);
+         Give_Radio_Message (1, MA_Message (10, M, Stamp));
+         Run_X (20_000);
+         Stand_X (1_000);
+
+         Give_Radio_Message (1, Stop (V, 3, 50));
+         Stand_X (100);
+         Stop_Ack (NID, Q, V);
+         Check (NID = 3 and then Q = (if V < 32 then 1 else 3)
+                and then RA.Emergency_Stops = 0,
+                "emergency stop to an RBC of" & V'Image & ": rejected "
+                & "(3.10.2.2 a)) as " & (if V < 32 then "1 (6.6.3.4.5 [5])"
+                                         else "3 (7.5.1.107)")
+                & ", got" & NID'Image & Q'Image);
+
+         Give_Radio_Message (1, Stop (V, 4, 400));
+         Stand_X (100);
+         Stop_Ack (NID, Q, V);
+         Check (NID = 4 and then Q = 0 and then RA.Emergency_Stops = 1,
+                "emergency stop to an RBC of" & V'Image & ": accepted, the "
+                & "EOA updated (3.10.2.2 b) 1st bullet) as 0, got"
+                & NID'Image & Q'Image);
+
+         Give_Radio_Message (1, Stop (V, 5, 600));
+         Stand_X (100);
+         Stop_Ack (NID, Q, V);
+         Check (NID = 5 and then Q = (if V < 32 then 0 else 1)
+                and then RA.Emergency_Stops = 2,
+                "emergency stop to an RBC of" & V'Image & ": accepted "
+                & "beyond the SvL, the EOA kept (3.10.2.2 b) 3rd bullet) as "
+                & (if V < 32 then "0 (6.6.3.4.5 [5])" else "1 (7.5.1.107)")
+                & ", got" & NID'Image & Q'Image);
+
+         Give_Radio_Message (1, Emergency_Message (MCat.Track_M16, 7));
+         Stand_X (100);
+         Stop_Ack (NID, Q, V);
+         Check (NID = 7 and then Q = 2,
+                "emergency stop to an RBC of" & V'Image & ": the "
+                & "unconditional stop not relevant (3.10.2.3) as 2, got"
+                & NID'Image & Q'Image);
+      end loop;
+      EVC_Core.Initialise;
+   end Scenario_Emergency_Stop_Version;
 
 end EVC_Test_Authority;

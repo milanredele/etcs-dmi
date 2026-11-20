@@ -1130,7 +1130,9 @@ def fn_decl(indent, head_parts, expr_lines, aspects):
     return out
 
 
-def gen_variables(variables):
+def gen_variables(variables, message_fields=()):
+    """ETCS_Variables; message_fields: the names of the variables that
+    are a field of some message (Valid_Code by version)."""
     L = header("The variables of the ERTMS/ETCS language, SUBSET-026 7.5.")
     L += [
         "--",
@@ -1314,6 +1316,38 @@ def gen_variables(variables):
         "            --  every code is a value",
         "            when others => True));",
     ]
+    # Valid_Code by version: the fields of a message whose variable has
+    # a table of an older version (SCHEMA.md "Older system versions")
+    by_version = [n for n in names
+                  if n in message_fields and getattr(variables[n],
+                                                     "tables", [])]
+    # a table by sender among them gives the function a Sender (its
+    # caller in ETCS_Message passes one then)
+    senders = any(by_sender(variables[n]) for n in by_version)
+    if by_version:
+        L += [
+            "",
+            "   --  The code V of the field Var of a message read or written in the",
+            "   --  version of the M_VERSION code Version (7.5.1.79)%s: Is_Valid"
+            % (", from a Sender" if senders else ""),
+            "   --  by that version for a variable with a table of an older",
+            "   --  version, else as Valid_Code above",
+            "   function Valid_Code (Var     : Variable_T;",
+            "                        V       : Unsigned_64;",
+            "                        Version : Natural%s" % (
+                ";\n                        Sender  : Sender_Kind_T)"
+                if senders else ")"),
+            "     return Boolean",
+            "   is (Fits (V, Bits (Var))",
+            "       and then",
+            "         (case Var is",
+        ]
+        for n in by_version:
+            stmt(L, 12, "when %s => Is_Valid (To_%s (V), Version%s),"
+                 % (n, n, ", Sender" if by_sender(variables[n]) else ""))
+        L += [
+            "            when others => Valid_Code (Var, V)));",
+        ]
     if "NID_C" in variables and "NID_BG" in variables:
         c, b = variables["NID_C"], variables["NID_BG"]
         L += [
@@ -3737,7 +3771,9 @@ def generate(lang):
         for n in p.loops:
             n.fill_id = len(loops)
             loops.append((p, n))
-    out["evc/language/etcs_variables.ads"] = gen_variables(variables)
+    out["evc/language/etcs_variables.ads"] = gen_variables(
+        variables, {v.name for m in messages + lang.old_messages
+                    for v, _ in m.fields})
     spec = gen_catalogue_spec(variables, packets)
     body = gen_catalogue_body(variables, packets)
     if lang.old:

@@ -159,11 +159,14 @@ is
          Status := Truncated;
          return;
       end if;
-      --  3.16.1.1.1: no spare value
+      --  3.16.1.1.1: no spare value, by the tables of the version
+      --  (6.5.1.5.34.4 for the 147 to an RBC of X = 1)
       if Own then
          for I in 1 .. Layout_Field_Count (ML) loop
             pragma Loop_Invariant (True);  --  nothing needed after the loop
-            if not Valid_Code (Layout_Fields (ML) (I), M.Values (I)) then
+            if not Valid_Code (Layout_Fields (ML) (I), M.Values (I),
+                               Version)
+            then
                Status := Invalid_Value;
                return;
             end if;
@@ -171,7 +174,7 @@ is
       else
          for I in 1 .. Field_Count (K) loop
             pragma Loop_Invariant (True);  --  nothing needed after the loop
-            if not Valid_Code (Fields (K) (I), M.Values (I)) then
+            if not Valid_Code (Fields (K) (I), M.Values (I), Version) then
                Status := Invalid_Value;
                return;
             end if;

@@ -25,4 +25,8 @@ package EVC_Test_Language is
    --  code, and the packets 0 and 4 judged by them
    procedure Scenario_Version_Send_Tables;
 
+   --  6.5.1.5.34.4: a field of a message judged by the version of its
+   --  receiver, the 147's Q_EMERGENCYSTOP
+   procedure Scenario_Version_Message_Fields;
+
 end EVC_Test_Language;

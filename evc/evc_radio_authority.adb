@@ -1921,7 +1921,8 @@ is
    --  3.10.1.4: the acknowledgements 147 owed (8.6.8: NID_EM,
    --  Q_EMERGENCYSTOP), each to the session of its message; kept while
    --  the outbox has no room, dropped when the session is no longer
-   --  established
+   --  established; Q_EMERGENCYSTOP by the version of the session
+   --  (EVC_Air_Gap.Old_Stop)
    --  @req 3.10.1.4
    procedure Acknowledge_Stops (Ctx : EVC_Radio.Context_T)
      with Global => (In_Out => (Emergency, EVC_Radio.State,
@@ -1941,7 +1942,10 @@ is
          begin
             if EVC_Radio.Established (A.Session) then
                V (5) := Unsigned_64 (A.NID);
-               V (6) := Unsigned_64 (A.Q);
+               V (6) := Unsigned_64
+                 (EVC_Air_Gap.Old_Stop
+                    (A.Q, EVC_Radio.Info (A.Session).Version_Known,
+                     EVC_Radio.Info (A.Session).Version));
                Send_With_Report (A.Session,
                                  ETCS_Message_Catalogue.Train_M147,
                                  V, Ctx, OK);

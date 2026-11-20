@@ -639,4 +639,26 @@ is
      (if Known and then Version in 16 | 17 and then E in 6 then 7 else E)
      with Pre => Error_Sendable (E, Known, Version);
 
+   --  to an older RBC, message 147
+
+   --  Q_EMERGENCYSTOP Q (7.5.1.107) of the acknowledgement 147 to a
+   --  session of the M_VERSION code Version (Known False: not yet known,
+   --  as to 3.0): to 1.0 and 1.1 by the table of 6.6.3.4.5 [5], in the
+   --  values of X = 1 (6.5.1.5.34.4: 0 accepted, 1 rejected, 2 not
+   --  relevant): both acceptances (0 with, 1 without an update of the
+   --  EOA/LOA, 3.10.2.2 b)) as 0, the unconditional stop (2) as 2, the
+   --  rejection (3, 3.10.2.2 a)) as 1; to 2.0 .. 3.0 unchanged
+   --  (6.6.5.3.7 .. 6.6.5.6.3: U)
+   --  @req 6.6.3.4.5 Table-footnote [5]
+   function Old_Stop (Q       : ETCS_Variables.Q_EMERGENCYSTOP_T;
+                      Known   : Boolean;
+                      Version : ETCS_Variables.M_VERSION_T)
+     return ETCS_Variables.Q_EMERGENCYSTOP_T is
+     (if not Known or else Version not in 16 | 17 then Q
+      elsif Q in 0 | 1 then 0
+      elsif Q in 2 then 2
+      else 1)
+     with Post => (if Known and then Version in 16 | 17
+                   then Old_Stop'Result in 0 .. 2);
+
 end EVC_Air_Gap;
