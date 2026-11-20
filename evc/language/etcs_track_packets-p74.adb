@@ -40,31 +40,35 @@ is
                                     and then Is_Valid (P.NID_RBC)))
       and then Is_Valid (P.Q_TEXT));
 
-   function Valid (P : Packet_T; Version : Natural) return Boolean is
-     (Is_Valid (P.NID_PACKET)
-      and then Is_Valid (P.Q_DIR)
-      and then Is_Valid (P.L_PACKET)
-      and then Is_Valid (P.Q_SCALE)
-      and then Is_Valid (P.Q_TEXTCLASS)
-      and then Is_Valid (P.Q_TEXTDISPLAY)
-      and then Is_Valid (P.D_TEXTDISPLAY)
-      and then Is_Valid (P.M_MODETEXTDISPLAY, Version)
-      and then Is_Valid (P.M_LEVELTEXTDISPLAY, Version)
-      and then (if P.Has_NID_NTC then Is_Valid (P.NID_NTC))
-      and then Is_Valid (P.L_TEXTDISPLAY)
-      and then Is_Valid (P.T_TEXTDISPLAY)
-      and then Is_Valid (P.M_MODETEXTDISPLAY_2, Version)
-      and then Is_Valid (P.M_LEVELTEXTDISPLAY_2, Version)
-      and then (if P.Has_NID_NTC_2 then Is_Valid (P.NID_NTC_2))
-      and then Is_Valid (P.Q_TEXTCONFIRM, Version)
-      and then (if P.Has_Q_CONFTEXTDISPLAY
-                then Is_Valid (P.Q_CONFTEXTDISPLAY)
-                     and then Is_Valid (P.Q_TEXTREPORT)
-                     and then (if P.Has_NID_TEXTMESSAGE
-                               then Is_Valid (P.NID_TEXTMESSAGE)
-                                    and then Is_Valid (P.NID_C)
-                                    and then Is_Valid (P.NID_RBC)))
-      and then Is_Valid (P.Q_TEXT));
+   function Valid
+     (P : Packet_T;
+      Version : Natural;
+      Sender : Sender_Kind_T := From_Balise)
+     return Boolean
+   is (Is_Valid (P.NID_PACKET)
+       and then Is_Valid (P.Q_DIR)
+       and then Is_Valid (P.L_PACKET)
+       and then Is_Valid (P.Q_SCALE)
+       and then Is_Valid (P.Q_TEXTCLASS)
+       and then Is_Valid (P.Q_TEXTDISPLAY)
+       and then Is_Valid (P.D_TEXTDISPLAY)
+       and then Is_Valid (P.M_MODETEXTDISPLAY, Version, Sender)
+       and then Is_Valid (P.M_LEVELTEXTDISPLAY, Version)
+       and then (if P.Has_NID_NTC then Is_Valid (P.NID_NTC))
+       and then Is_Valid (P.L_TEXTDISPLAY)
+       and then Is_Valid (P.T_TEXTDISPLAY)
+       and then Is_Valid (P.M_MODETEXTDISPLAY_2, Version, Sender)
+       and then Is_Valid (P.M_LEVELTEXTDISPLAY_2, Version)
+       and then (if P.Has_NID_NTC_2 then Is_Valid (P.NID_NTC_2))
+       and then Is_Valid (P.Q_TEXTCONFIRM, Version)
+       and then (if P.Has_Q_CONFTEXTDISPLAY
+                 then Is_Valid (P.Q_CONFTEXTDISPLAY)
+                      and then Is_Valid (P.Q_TEXTREPORT)
+                      and then (if P.Has_NID_TEXTMESSAGE
+                                then Is_Valid (P.NID_TEXTMESSAGE)
+                                     and then Is_Valid (P.NID_C)
+                                     and then Is_Valid (P.NID_RBC)))
+       and then Is_Valid (P.Q_TEXT));
 
    ------------
    -- Decode --

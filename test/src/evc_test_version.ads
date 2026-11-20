@@ -134,4 +134,9 @@ package EVC_Test_Version is
    --  group's message used) or beside a packet 239 in the group's
    --  message; a packet 239 stored as a packet 39
    procedure Scenario_Version_Traction;
+
+   --  3.16.1.1.1 for a translated older layout: a value its version does
+   --  not define (M_AXLELOADCAT 13 in a packet 70 of 2.1) makes the
+   --  group's message inconsistent, as in the layout of 4.0.0
+   procedure Scenario_Version_Spare_Value;
 end EVC_Test_Version;

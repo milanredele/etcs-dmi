@@ -243,6 +243,19 @@ direction = "track_to_train"
 sent_by = ["balise", "loop", "rbc", "riu"]   # its "Transmitted by"
 fields = [ ... ]             # the full field list as chapter 6 prints it
 
+[[variables.M_MODETEXTDISPLAY.tables]]  # a table of some versions
+versions = ["2.2"]
+senders = ["rbc"]            # optional: the senders it holds for (balise,
+                             # loop, rbc, riu); the others keep 7.5. The
+                             # generated Is_Valid (X, Version, Sender),
+                             # Valid (P, Version, Sender) and
+                             # ETCS_Catalogue.Check (..., Sender) take
+                             # the sender, a balise by default; a layout
+                             # of an older version takes no table by sender
+clause = "6.5.2.3.6.2"
+max = 15
+spare = [5, "9..11", 13]
+
 [[variables.M_MODE.layouts]] # a variable of another width in some versions
 versions = ["1.0", "1.1", "2.0", "2.1"]
 bits = 4

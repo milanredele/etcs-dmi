@@ -2424,4 +2424,57 @@ package body EVC_Test_Version is
       EVC_Core.Initialise;
    end Scenario_Version_Traction;
 
+   --  A train in SR, level 1, passes a group of 2.1 linking the next
+   --  group, its telegram also holding a packet 70 in the layout of X = 2
+   --  with M_AXLELOADCAT Cat: Linked whether the linking is taken,
+   --  Stored whether a route suitability is
+   procedure Spare_Value_Run (Cat    : ETCS_Variables.M_AXLELOADCAT_T;
+                              Linked : out Boolean;
+                              Stored : out Boolean)
+   is
+      W  : Writer_T;
+      P  : ETCS_Track_Packets.P70_V2_0.Packet_T;
+      OK : Boolean;
+   begin
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      Stand_X (100);
+      Add_Group
+        (With_Links (Group (1, 50), Link_To ((1 => 100), (1 => 2))));
+      Version (Track_N) := 16#21#;
+      P.Q_DIR := 1;
+      P.Q_SCALE := 1;
+      P.Q_TRACKINIT := 0;
+      P.Has_D_SUITABILITY := True;
+      P.D_SUITABILITY := 200;
+      P.Q_SUITABILITY := 1;
+      P.Has_M_AXLELOADCAT := True;
+      P.M_AXLELOADCAT := Cat;
+      ETCS_Track_Packets.P70_V2_0.Encode (P, W, OK);
+      Check (OK, "version spare value: the packet 70 of X = 2 encoded");
+      Finish_Carry (Track_N, 0, W, True);
+      Add_Group (Group (2, 150));
+      Version (Track_N) := 16#21#;
+      Run_X (10_000);
+      Linked := EVC_Position.Linking.Stored
+        and then Natural (EVC_Position.Linking.Ref_Id.NID_BG) = 1;
+      Stored := EVC_Track_Description.Suitability (1).Used;
+      EVC_Core.Initialise;
+   end Spare_Value_Run;
+
+   procedure Scenario_Version_Spare_Value is
+      Linked, Stored : Boolean;
+   begin
+      Spare_Value_Run (2, Linked, Stored);
+      Check (Linked and then Stored,
+             "version spare value: a group of 2.1 with a packet 70 of "
+             & "M_AXLELOADCAT 2: its linking and its route suitability taken");
+      Spare_Value_Run (13, Linked, Stored);
+      Check (not Linked and then not Stored,
+             "version spare value: a group of 2.1 with a packet 70 of "
+             & "M_AXLELOADCAT 13, spare in its version: the message "
+             & "inconsistent, neither its linking nor the packet taken "
+             & "(3.16.1.1.1, 3.16.2), got" & Linked'Image & Stored'Image);
+   end Scenario_Version_Spare_Value;
+
 end EVC_Test_Version;

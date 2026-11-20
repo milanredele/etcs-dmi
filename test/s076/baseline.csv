@@ -1420,7 +1420,7 @@ Subset-076-6-3_3160300_01_v400_SV30,failed,168,Sa9a23bd2
 Subset-076-6-3_3160300_02_v400_SV21,failed,47,Sa8a3ba1a
 Subset-076-6-3_3160300_02_v400_SV22,failed,47,Sa8a3ba1a
 Subset-076-6-3_3160300_02_v400_SV30,failed,47,Sa8a3ba1a
-Subset-076-6-3_3160400_01_v400_SV21,failed,116,S1291957a
+Subset-076-6-3_3160400_01_v400_SV21,passed,0,-
 Subset-076-6-3_3160400_01_v400_SV22,passed,0,-
 Subset-076-6-3_3160400_01_v400_SV30,passed,0,-
 Subset-076-6-3_3160400_02_v400_SV21,blocked,17,E5-radio

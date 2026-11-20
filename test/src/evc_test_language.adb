@@ -10,6 +10,7 @@ with ETCS_Telegram;
 with ETCS_Track_Packets.P0;
 with ETCS_Track_Packets.P140;
 with ETCS_Track_Packets.P21;
+with ETCS_Track_Packets.P27;
 with ETCS_Track_Packets.P27_V1_0;
 with ETCS_Track_Packets.P2;
 with ETCS_Track_Packets.P245_V2_3;
@@ -24,6 +25,7 @@ with ETCS_Track_Packets.P73;
 with ETCS_Train_Packets.P0;
 with ETCS_Train_Packets.P4;
 with ETCS_Variables;
+with EVC_Air_Gap;
 with EVC_Bytes;
 with EVC_Core;
 with EVC_Ports;
@@ -1822,6 +1824,46 @@ package body EVC_Test_Language is
          Tel.Finish (W, Tel.Long_Bits, OK);
          return Telegram_Status (W);
       end Status_Of;
+
+      --  a long telegram of 1.0 holding Old (Is_Text) or Speed, and
+      --  whether the reader of the packet takes it (EVC_Air_Gap)
+      procedure Old_Status (Is_Text : Boolean;
+                            Status  : out Tel.Status_T;
+                            Taken   : out Boolean)
+      is
+         Done : Boolean;
+         R    : ETCS_Bits.Reader (ETCS_Bits.Max_Bytes);
+         P27  : ETCS_Track_Packets.P27.Packet_T;
+         P73  : T73.Packet_T;
+      begin
+         ETCS_Bits.Clear (W);
+         if Is_Text then
+            T72.Encode (Old, W, Done);
+         else
+            T27.Encode (Speed, W, Done);
+         end if;
+         ETCS_Bits.Load (R, ETCS_Bits.Data (W), ETCS_Bits.Position (W));
+         if Is_Text then
+            EVC_Air_Gap.Decode_73 (R, Cat.Track_P72_V1_0, False, P73, Taken);
+         else
+            EVC_Air_Gap.Decode_27 (R, Cat.Track_P27_V1_0, 0, P27, Taken);
+         end if;
+         ETCS_Bits.Clear (W);
+         Tel.Write_Header (W, Header (16));
+         if Is_Text then
+            T72.Encode (Old, W, Done);
+         else
+            T27.Encode (Speed, W, Done);
+         end if;
+         Check (Done, "version tables: the packet of 1.0 encoded, text "
+                & Is_Text'Image & Old.M_LEVELTEXTDISPLAY'Image
+                & Speed.NC_DIFF_List (1).NC_DIFF'Image);
+         Tel.Finish (W, Tel.Long_Bits, OK);
+         Status := Telegram_Status (W);
+      end Old_Status;
+
+      Status : Tel.Status_T;
+      Taken  : Boolean;
    begin
       Text.Q_DIR := 1;
       Text.M_LEVELTEXTDISPLAY := 5;
@@ -1874,12 +1916,67 @@ package body EVC_Test_Language is
       Old.M_LEVELTEXTDISPLAY := 5;
       Check (T72.Valid (Old),
              "packet 72 of 1.0, M_LEVELTEXTDISPLAY 5 (6.5.1.5.27.4)");
+
+      --  3.16.1.1.1 for a translated layout of an older version: the scan
+      --  judges it by the tables of its version, and its reader takes
+      --  every value they define
+      for V in M_LEVELTEXTDISPLAY_T loop
+         Old.M_LEVELTEXTDISPLAY := V;
+         --  1 (NTC) is followed by its NID_NTC in the layout
+         Old.Has_NID_NTC := V = 1;
+         Old_Status (True, Status, Taken);
+         Check ((Status = Tel.Accepted) = (V <= 5) and then Taken = (V <= 5)
+                and then (V <= 5 or else Status = Tel.Invalid_Value),
+                "telegram of 1.0, packet 72 with M_LEVELTEXTDISPLAY" & V'Image
+                & " (6.5.1.5.27.4): accepted and read, or Invalid_Value, got "
+                & Status'Image & Taken'Image);
+      end loop;
+      Old.M_LEVELTEXTDISPLAY := 0;
+      Old.Has_NID_NTC := False;
+      for V in NC_DIFF_T loop
+         Speed.N_ITER := 1;
+         Speed.NC_DIFF_List (1).NC_DIFF := V;
+         Old_Status (False, Status, Taken);
+         Check ((Status = Tel.Accepted) = (V <= 13) and then Taken = (V <= 13)
+                and then (V <= 13 or else Status = Tel.Invalid_Value),
+                "telegram of 1.0, packet 27 with NC_DIFF" & V'Image
+                & " (6.5.1.5.34): accepted and read, or Invalid_Value, got "
+                & Status'Image & Taken'Image);
+      end loop;
+      Speed.N_ITER := 0;
       for V in M_MODETEXTDISPLAY_T loop
          Check (Is_Valid (V, 16) = (V not in 3 | 5 | 9 .. 13)
                 and then Is_Valid (V, 33) = (V not in 3 | 5 | 9 .. 11 | 13)
                 and then Is_Valid (V, 48) = (V not in 9 .. 11 | 13),
                 "M_MODETEXTDISPLAY" & V'Image
                 & " by 6.5.1.5.29, 6.5.2.3.1.1.4 and 7.5.1.73");
+         --  the table of an RBC of 2.2 (6.5.2.3.6.2), a balise of 2.2
+         --  and an RBC of 2.3 keeping 7.5.1.73
+         Check (Is_Valid (V, 34, From_RBC) = (V not in 5 | 9 .. 11 | 13)
+                and then Is_Valid (V, 34) = Is_Valid (V)
+                and then Is_Valid (V, 35, From_RBC) = Is_Valid (V),
+                "M_MODETEXTDISPLAY" & V'Image & " of an RBC of 2.2 by "
+                & "6.5.2.3.6.2");
+      end loop;
+      Text.M_LEVELTEXTDISPLAY := 0;
+      Text.M_MODETEXTDISPLAY := 5;
+      Check (Status_Of (34, True) = Tel.Accepted,
+             "packet 73 of a telegram of 2.2, M_MODETEXTDISPLAY 5 (7.5.1.73)");
+      for S in Cat.Sender_T loop
+         declare
+            R     : ETCS_Bits.Reader (ETCS_Bits.Max_Bytes);
+            Done  : Boolean;
+            Valid : Boolean;
+         begin
+            ETCS_Bits.Clear (W);
+            T73.Encode (Text, W, Done);
+            ETCS_Bits.Load (R, ETCS_Bits.Data (W), ETCS_Bits.Position (W));
+            Cat.Check (Cat.Track_P73, 34, R, Done, Valid, S);
+            Check (Done and then Valid = Cat."/=" (S, Cat.RBC),
+                   "packet 73 of 2.2 from " & S'Image
+                   & ", M_MODETEXTDISPLAY 5: spare for an RBC only "
+                   & "(6.5.2.3.6.2)");
+         end;
       end loop;
    end Scenario_Version_Tables;
 

@@ -52,7 +52,7 @@ is
          begin
             Seek (Probe, Start);
             Check (E.Kind, Judged_Version (E.Kind, Version, Sender),
-                   Probe, OK, Valid);
+                   Probe, OK, Valid, Sender);
             if OK
               and then Position (Probe) > Start
               and then Position (Probe) <= Limit (R)
@@ -109,7 +109,7 @@ is
             pragma Warnings (GNATprove, Off, "*set by ""Check"" but not used",
                              Reason => "only whether the packet decodes");
             Check (E.Kind, Judged_Version (E.Kind, Version, Sender),
-                   Probe, OK, Valid);
+                   Probe, OK, Valid, Sender);
             pragma Warnings (GNATprove, On, "*set by ""Check"" but not used");
          end;
          if not OK then
@@ -121,7 +121,7 @@ is
             return;
          end if;
       elsif E.Layout in Old_Layout_T then
-         --  its structure alone (the decision of the heading)
+         --  by its layout and the tables of its version (3.16.1.1.1)
          declare
             Probe : Reader := R;
          begin
@@ -134,6 +134,15 @@ is
          end;
          if not OK then
             Result := Undecodable;
+            return;
+         end if;
+         --  what the on-board sends is read back only by the tests and
+         --  the runner: the tables chapter 6 gives the older versions for
+         --  it (M_LEVEL, NC_TRAIN, M_AXLELOAD ...: 6.5.1.5.27 and
+         --  following) are not language data yet, so a train-to-track
+         --  packet of an older layout is judged for its structure alone
+         if not Valid and then Direction = Track_To_Train then
+            Result := Invalid_Value;
             return;
          end if;
       end if;

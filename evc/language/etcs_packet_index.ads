@@ -24,11 +24,11 @@
 --  (6.5.1.5, 6.5.2.3: the packet lists and the tables that replace
 --  those of chapter 7): a packet the version does not list is unknown;
 --  one in a layout of an older version decodes in exactly its L_PACKET
---  bits by that layout. Decision: its values are not judged against
---  the tables of 7.5 here, a variable of an older version keeping the
---  width of 4.0.0 with another table (6.5.1.5.27.4: M_LEVELTEXTDISPLAY
---  5 in packet 72 of X = 1); they are judged by the translation, which
---  no packet of an older layout reaches yet.
+--  bits by that layout and holds values of the tables of its version
+--  (the Valid of the layout: a variable keeps the width of 4.0.0 with
+--  another table, 6.5.1.5.27.4: M_LEVELTEXTDISPLAY 5 in packet 72 of
+--  X = 1), or the message is inconsistent (3.16.1.1.1), as with a
+--  spare value in the layout of 4.0.0.
 
 pragma Unevaluated_Use_Of_Old (Allow);
 
@@ -89,7 +89,9 @@ is
       Truncated,     -- the header or the packet goes past the limit
       Bad_Length,    -- L_PACKET shorter than the header
       Undecodable,   -- a known packet that does not decode in L_PACKET
-      Invalid_Value);  -- a known packet with a spare value (3.16.1.1.1)
+      --  a known packet, or one in an older layout, with a value its
+      --  version does not define (3.16.1.1.1)
+      Invalid_Value);
 
    --  The level coding of the text packets 73 and 74 before 4.0.0
    --  (6.5.1.5.27.4: 4 level 2 formerly level 3, 5 no level) from a
@@ -145,10 +147,5 @@ is
                    then not Failed (R)
                         and then E.Length > 0
                         and then E.Offset + E.Length = Position (R));
-
-   --  8.4.1.4: two packets of the same type are for the same direction
-   --  when their Q_DIR are equal or one of them is "both directions"
-   function Same_Direction (A, B : Q_DIR_T) return Boolean is
-     (A = B or else A = 2 or else B = 2);  -- 2: both (7.5.1.103)
 
 end ETCS_Packet_Index;
