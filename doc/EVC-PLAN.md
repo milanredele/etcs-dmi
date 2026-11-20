@@ -32127,3 +32127,105 @@ Backlog: B5324 and B5363 done, B4703 a sentence appended. Edits outside
 the brief's units: none (the call of the scenario in `evc_test.adb`;
 `Marker_NID` is a new expression function of the spec of
 `ETCS_Telegram`, beside `Parse`).
+
+### The end of mission with system version 1; the start of mission report to an RBC of 2.2 (e7/eom-x1) (2026-11-20)
+
+**The end of mission by version** (`clause.py 6.6.2.3`, `5.5.3.1`,
+the 05_procedures lines 590 to 600 for 5.5.4.1, `--page 5:29` for its
+layout, A.3.1 lines 5 to 14; 6.6.2 is "when operating with X = 1",
+6.6.4.3.2 "in communication with an RBC whose system version number is
+2.0, 2.1 or 2.2"):
+
+| Step | 4.0.0 (5.5.3.1.3, 5.5.3.1.4, 5.5.4.1.1) | X = 1 (6.6.2.3.3 to .5) | By |
+|---|---|---|---|
+| 2: the 150 | when a session with an RBC exists | the same | - |
+| 3, 4: the RBC's request awaited, the on-board terminates at it | only for SH or SB with a desk open (5.5.3.1.4); at a desk closure the end of the procedure after the 150 | whatever the mode entered and the desk (6.6.2.3.3; 5.5.3.1.4 does not apply, 6.6.2.3.4) | X = 1 operated: `Rules_T.EoM_Awaits_Termination`; with X = 2 the 150's session by its RBC's version (6.6.4.3.2), `EoM_Old_RBC` |
+| the 150 repeated every 15 s | SH or SB with a desk open, any level | level 2 only ("Level 2:" of 6.6.2.3.5), also after a desk closure | as above |
+| no request after the last repetition: the on-board terminates | after 3 repetitions (the second paragraph of 5.5.4.1.1) | kept (decision below) | - |
+
+Decision: 6.6.2.3.5 replaces 5.5.4.1.1 by its first paragraph's words;
+the second paragraph ("After a defined number of repetitions ... shall
+terminate"), printed on page 29 as an unnumbered paragraph of 5.5.4.1.1,
+could be read as replaced too (repeated without end). The corpus reads
+it as kept: the five sequences that repeat the 150 (`grep -il
+'repetition of end of mission'`: 6060200_07 SV30, 6060400_08 SV30,
+5050400_02 in three forms) all say "the third and last repetition", and
+6060200_07 (an RBC of 1.0, a desk closure in level 2) expects
+SA-DISCONNECT 15 s after it (steps 71 to 83). Built so: three
+repetitions, then the on-board terminates. Out of level 2 with the older
+rules the 150 is sent once and the RBC's request awaited without
+repetition (not in the scenario: a session to an RBC in level 1 with
+X = 1 operated has no helper).
+
+**The premises, at the source.** (1) The inventory's row (e7/behaviour)
+"after the 150 the RBC's termination is awaited and the 150 repeated
+every 15 s also at a desk closure to SB": confirmed, plus the level 2
+condition it did not name; its two readings of 6.6.2.3.5 and the
+corpus's: confirmed (the count above). (2) `Rules_T.EoM_Awaits_Termination`
+(X = 1) existed, read by nothing (`outline --refs`: its declaration and
+`Rules_Of`); 6.6.4.3.2 is by the session, as its comment says. (3) The
+source: `EVC_Sessions.Mission.Evaluate_EoM` ended the awaiting at a
+desk closure (`Active_Cab = No_Cab`) and repeated in any level; the
+150's sending (`Mode_Changed`, `Produce`, `Send_EoM`) needed no change,
+so no line of e7/message-150's was touched. (4) The scenario's helper:
+`SoM_L2_At_S20` of `EVC_Test_Sessions` takes the RBC's version now; with
+an RBC of X = 1 it acknowledges the second 129 that the train running
+number entry sends (6.6.3.4.2), which its last check needs.
+
+**Built.** `EVC_Sessions.Mission.Evaluate_EoM (Ctx, X1, Req)` with
+`Old = X1 or EoM_Old_RBC (EoM_S)`: the desk closure ends the awaiting
+only without `Old`; with `Old` out of level 2 the awaiting ends without
+repetition. `Mission.Evaluate` takes `X1_EoM`, passed by
+`EVC_Sessions.Apply_Mission` from `Rules.EoM_Awaits_Termination`.
+
+**Scenario.** `EVC_Test_Sessions.Scenario_EoM_Older_RBC`: the level 2
+start of mission with an RBC of 1.0, 2.1 and 3.0 to SR, the desk
+closed: SB and one 150 (the operated X checked: 1, 2, 3); 15 s later a
+second 150 with 1.0 and 2.1, none with 3.0, the session kept; without
+an answer three repetitions and the on-board's 156 15 s after the last
+(1.0, 2.1), with 3.0 one 150 and the session kept; with the RBC's order
+(packet 42 Q_RBC 0) after the first repetition the 156 and no 150 after
+it (1.0, 3.0). Run before the change: 8 checks failed (1.0 and 2.1: "got
+1 0", one 150 and no repetition); after: 0 of 15282.
+
+**Rows done**: 6.6.2.3.3, 6.6.2.3.4, 6.6.2.3.5, 6.6.4.3.2.
+
+**Runner.** 1282 passed, 1048 failed, 860 blocked, as the baseline: 0
+regressions, 0 improvements. The sequences of the end of mission with an
+older RBC stop before it: 6060200_06 (three forms) and 6060200_07 SV30
+at step 63 under S03ce8d05 (the 129 to an RBC of X = 1, e7/train-data-x1's),
+6060400_08 SV30 at step 71 under Sd0d83753 (the 150 to an RBC of 1.0 ..
+2.2, e7/message-150's): what they do after that is seen at the merge.
+
+**Proof** (`evc/prove.sh -u`, margin, checks of 16 VCs or more):
+evc_sessions-mission 173 steps, 0 (largest 2 VCs); evc_sessions 896
+steps, 0 (largest 9). No Global of a child of `EVC_Core` widened
+(`Evaluate_EoM` reads `EVC_Levels.State`, already in `Mission.Evaluate`'s).
+
+**Second item: 6.6.5.5.4 and the packet 10 of the 157.** Read at the
+clauses (`clause.py 6.6.5.5.4`, `6.6.5.5.6`: the 157 "U [3]", "[3]
+Exception: the packet 10, if any, shall be deleted"; 5.4.3.2 A33, A34 of
+4.0.0: "and, if available while no valid Train Data is stored on-board,
+with safe consist length information", the words 6.6.5.5.4 leaves out;
+6.6.3.4.5 [7] "the packet 10 and/or the packet 11, if any, shall be
+deleted", which 6.6.5.3.7 [4] (2.0) and 6.6.5.4.6 [3] (2.1) refer to).
+The premise of the review of round 82 (the packet 10 still in the 157 to
+an RBC of 2.2): confirmed at the source (`Send_Report`: the packet 10
+when `not Old`, `Old` being X = 1, 2.0, 2.1) and by the scenario before
+the change ("got 2 ACCEPTED TRUE FALSE TRUE" for 2.2: the packet 10
+sent). The Train Data and the train running number to 2.2 were already
+sent (packets 11 and 5, Scenario_Session_TRN_Older_RBC). Built:
+`EVC_Sessions.Mission.Consist_Deleted (S)`, the session's RBC below 2.3
+(`EVC_System_Version.Below (V, 2, 3)`), in place of `Old` at the packet
+10; the `P11.Encode` lines untouched. Scenario
+`EVC_Test_Sessions.Scenario_SoM_Report_Consist_Older_RBC`: no Train Data,
+the safe consist length from the train interface, the number entered,
+RBCs of 1.0, 2.0, 2.1, 2.2, 2.3, 3.0: the packet 10 from 2.3 on only,
+no packet 11, the packet 5 but to X = 1; before the change 1 check
+failed (2.2), after 0 of 15300. Rows done: 6.6.5.5.4, 6.6.5.5.6
+Table-footnote [3], and the three footnotes the first package built
+without its row (6.6.3.4.5 [7], 6.6.5.3.7 [4], 6.6.5.4.6 [3]). Runner:
+1282, 1048, 860, no movement.
+Proof: evc_sessions-mission 335 steps, no check of 16 VCs or more
+(largest 2). No message writer changed (a packet left out of the 157):
+the stack not measured.

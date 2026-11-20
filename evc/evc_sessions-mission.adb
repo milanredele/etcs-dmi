@@ -579,22 +579,51 @@ is
       end loop;
    end Evaluate_TD;
 
-   --  5. The end of mission (5.5.3.1.3, 5.5.3.1.4, 5.5.4.1.1)
+   --  The RBC of S, its version known, is below 2.3: the packet 10 is
+   --  deleted from its SoM position report (6.6.3.4.5 [7] for X = 1, 2.0
+   --  and 2.1 by 6.6.5.3.7 [4] and 6.6.5.4.6 [3], 6.6.5.5.6 [3] for 2.2)
+   function Consist_Deleted (S : R.Session_T) return Boolean is
+     (R.Info (S).Version_Known
+      and then EVC_System_Version.Below (R.Info (S).Version, 2, 3))
+     with Global => R.State;
 
-   procedure Evaluate_EoM (Ctx : R.Context_T; Req : in out Request_T)
+   --  The RBC of S, its version known, is one of 2.0, 2.1 or 2.2: the end
+   --  of mission of 6.6.2.3.3 to 6.6.2.3.5 (6.6.4.3.2)
+   function EoM_Old_RBC (S : R.Session_T) return Boolean is
+     (EVC_System_Version.RBC_2_0_To_2_2
+        (R.Info (S).Version_Known, R.Info (S).Version))
+     with Global => R.State;
+
+   --  5. The end of mission (5.5.3.1.3, 5.5.3.1.4, 5.5.4.1.1). X1: the
+   --  rules of X = 1 operated (EVC_System_Version.Rules_T); with them, or
+   --  with the session's RBC of 2.0 .. 2.2, the RBC's request to
+   --  terminate is awaited also after a desk closure and the 150 repeated
+   --  in level 2 only. Decision: the termination after the last
+   --  repetition (the second paragraph of 5.5.4.1.1) is kept, the words
+   --  of 6.6.2.3.5 replacing its first: the five sequences of the
+   --  repetition (6060200_07, 6060400_08, 5050400_02) end on it
+   --  @req 6.6.2.3.3, 6.6.2.3.4, 6.6.2.3.5, 6.6.4.3.2
+   procedure Evaluate_EoM (Ctx : R.Context_T; X1 : Boolean;
+                           Req : in out Request_T)
      with Global => (In_Out => (EoM_Awaited, EoM_Due, EoM_Repeats),
                      Input  => (EoM_Since, EoM_S, R.State,
-                                EVC_Position.State))
+                                EVC_Position.State, EVC_Levels.State))
    is
+      Old : constant Boolean := X1 or else EoM_Old_RBC (EoM_S);
    begin
       if not EoM_Awaited then
          return;
       end if;
       if not Up (EoM_S)
-        or else EVC_Position.Active_Cab = EVC_Position.No_Cab
+        or else (not Old
+                 and then EVC_Position.Active_Cab = EVC_Position.No_Cab)
+        or else (Old
+                 and then not (EVC_Levels.Valid
+                               and then EVC_Levels.Level = L2))
       then
-         --  terminated (5.5.3.1.4 steps 3, 4), or the desk closed: the
-         --  end of the procedure (5.5.3.1.3)
+         --  terminated (5.5.3.1.4 steps 3, 4), the desk closed: the end
+         --  of the procedure (5.5.3.1.3); out of level 2 with the older
+         --  rules, the RBC's request awaited without repetition
          EoM_Awaited := False;
       elsif Elapsed (EoM_Since, Ctx.Now_Ms) >= Repeat_Ms then
          if EoM_Repeats < Max_Repeats then
@@ -647,13 +676,14 @@ is
    procedure Evaluate (Ctx        : EVC_Radio.Context_T;
                        Queued     : Boolean;
                        Queued_RBC : EVC_Radio.RBC_Id_T;
+                       X1_EoM     : Boolean;
                        Req        : out Request_T) is
    begin
       Req := (others => <>);
       Evaluate_Entry (Ctx, Queued, Queued_RBC);
       Evaluate_SoM (Ctx, Queued, Queued_RBC, Req);
       Evaluate_TD (Ctx);
-      Evaluate_EoM (Ctx, Req);
+      Evaluate_EoM (Ctx, X1_EoM, Req);
    end Evaluate;
 
    --  5.5.2.1, 5.5.2.3: the modes entered that end a mission (from PT:
@@ -829,9 +859,12 @@ is
    --  when the Train Data are valid (decision 2), packet 10 when not
    --  but the safe consist length is available; to an RBC of X = 1, 2.0
    --  or 2.1 neither (their Train Data follow it, Produce), to one of
-   --  X = 1 no packet 5
+   --  X = 1 no packet 5; to an RBC of 2.2 the packet 11 but not the
+   --  packet 10
    --  @req 5.4.3.2 A33, 5.4.3.2 A34
-   --  @req 6.6.3.4.3.1, 6.6.5.3.5, 6.6.5.4.4
+   --  @req 6.6.3.4.3.1, 6.6.5.3.5, 6.6.5.4.4, 6.6.5.5.4
+   --  @req 6.6.5.5.6 Table-footnote [3], 6.6.3.4.5 Table-footnote [7]
+   --  @req 6.6.5.3.7 Table-footnote [4], 6.6.5.4.6 Table-footnote [3]
    procedure Send_Report (S : R.Session_T; Ctx : R.Context_T; T : T_TRAIN_T)
      with Global => (In_Out => (R.State, R.Queue, N_TD, N_Rep, TD_Awaited,
                                 TD_Stamp, TD_Since),
@@ -866,8 +899,10 @@ is
              others => <>), W, OK);
       end if;
       --  A33, A34: the safe consist length information when available
-      --  while no valid Train Data is stored
-      if OK and then not EVC_Train_Data.Valid and then not Old
+      --  while no valid Train Data is stored; never to an RBC below 2.3
+      --  (6.6.3.4.5 [7], 6.6.5.5.6 [3])
+      if OK and then not EVC_Train_Data.Valid
+        and then not Consist_Deleted (S)
         and then EVC_Train_Data.Consist_Available
       then
          ETCS_Train_Packets.P10.Encode (Manoeuvre.Consist_Packet, W, OK);

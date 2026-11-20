@@ -2,6 +2,7 @@
 --  Phase E5, the session and link half (see the specification).
 
 with ETCS_Message;
+with EVC_System_Version;
 with ETCS_Message_Catalogue;
 with ETCS_Track_Packets.P15;
 with ETCS_Track_Packets.P42;
@@ -1119,9 +1120,11 @@ package body EVC_Test_Sessions is
    --  e5/mode-proposal: the level 2 start of mission of
    --  Scenario_SoM_L2_SR_Proposal up to S20 (Train Data acknowledged,
    --  train running number entered), the train standing at 10 m, past the
-   --  group 10 at 5 m (its position valid, the LRBG known to the RBC)
-   procedure SoM_L2_At_S20 is
-      N : Natural;
+   --  group 10 at 5 m (its position valid, the LRBG known to the RBC);
+   --  V the system version of the RBC (M_VERSION of its message 32)
+   procedure SoM_L2_At_S20 (V : Unsigned_64 := 48) is
+      N    : Natural;
+      N129 : Natural;
    begin
       EVC_Config.Set_Radio_For_Test
         ((Sessions => 1, Engine_Id => 76_000, others => <>));
@@ -1134,7 +1137,7 @@ package body EVC_Test_Sessions is
       Send (RBC_Entry (0, 5 * 16_384 + 300, "0077"));
       --  A33: the position reported valid, S10 without an answer of
       --  the RBC (a message 41, A23, would delete it: D34, A24)
-      Establish (1);
+      Establish (1, V);
       Stand;
       Send (Train_Entry);
       N := Output_Of (129);
@@ -1142,6 +1145,7 @@ package body EVC_Test_Sessions is
          Ack_Train_Data (N);
       end if;
       Send (Text_Entry (1, "5678"));
+      N129 := Output_Of (129);
       Check (EVC_Position."=" (EVC_Position.Status, EVC_Position.Valid),
              "mode proposal: the position valid in SB");
       --  5.4.3.2 D2: MSG_ONBOARD train bit5 the position's status alone,
@@ -1165,9 +1169,15 @@ package body EVC_Test_Sessions is
              & "number 5678 (3.18.6.1), got"
              & DMI_Byte (EVC_DMI_Port.MSG_STORED_VALUES, 6)'Image
              & DMI_Byte (EVC_DMI_Port.MSG_STORED_VALUES, 23)'Image);
+      --  6.6.3.4.2: to an RBC of X = 1 the number goes as the Train Data
+      if V < 32 and then N129 > 0 then
+         Ack_Train_Data (N129);
+      end if;
       Check (N > 0 and then R.Train_Data_Acknowledged
              and then EVC_Core.Mode = EVC_Modes.M_SB,
-             "mode proposal: the level 2 start of mission at S20");
+             "mode proposal: the level 2 start of mission at S20, got"
+             & N'Image & R.Train_Data_Acknowledged'Image & " "
+             & EVC_Modes.Mode_T'Image (EVC_Core.Mode));
    end SoM_L2_At_S20;
 
    --  5.4.3.2 S21, E27 -> S25, E33: 'Start' in level 2, an MA with a
@@ -4195,5 +4205,154 @@ package body EVC_Test_Sessions is
       Run (32);
       Run (48);
    end Scenario_Text_Ack_Older_RBC;
+
+   procedure Scenario_EoM_Older_RBC is
+      use type EVC_Core.Time_Ms_T;
+
+      --  stand for Ms, counting the messages 150 and 156 sent
+      procedure Watch (Ms : EVC_Core.Time_Ms_T; N150, N156 : in out Natural)
+      is
+         Start : constant EVC_Core.Time_Ms_T := EVC_Core.Time_Ms;
+      begin
+         while EVC_Core.Time_Ms - Start < Ms loop
+            Stand;
+            for J in 1 .. Radio_Outputs loop
+               if Is_Message (J, 150) then
+                  N150 := N150 + 1;
+               end if;
+               if Is_Message (J, 156) then
+                  N156 := N156 + 1;
+               end if;
+            end loop;
+         end loop;
+      end Watch;
+
+      --  The level 2 start of mission with an RBC of version V to SR,
+      --  then the desk closed (SB, 5.5.2.1.1); Order: the RBC's order to
+      --  terminate after the first repetition, else no answer
+      procedure Run (V : Unsigned_64; Order : Boolean) is
+         Tag  : constant String :=
+           " (RBC version" & V'Image & ", order " & Order'Image & ")";
+         Old  : constant Boolean := V < 35;
+         X    : constant Natural := Natural (V / 16);
+         N150 : Natural := 0;
+         N156 : Natural := 0;
+      begin
+         SoM_L2_At_S20 (V);
+         Send (Action (5));
+         Give_Radio_Message (1, SR_Authorisation (500));
+         Stand;
+         Send (Frame (EVC_DMI_Port.MSG_DRIVER_ACTION, (2, 1, 0, 0, 0)));
+         Stand;
+         Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 0));
+         Watch (1_000, N150, N156);
+         Check (EVC_Core.Mode = EVC_Modes.M_SB
+                and then Natural (EVC_System_Version.Operated) = X
+                and then N150 = 1 and then N156 = 0,
+                "EoM older RBC: the desk closed in SR, SB, the 150 "
+                & "(5.5.3.1.3 step 2)" & Tag & ", got"
+                & EVC_System_Version.Operated'Image & N150'Image
+                & N156'Image);
+         Watch (15_000, N150, N156);
+         Check ((if Old then N150 = 2 else N150 = 1) and then N156 = 0
+                and then R.Info (1).State = R.Established,
+                "EoM older RBC: after the desk closure the 150 repeated "
+                & "after 15 s with X = 1 or an RBC of 2.0 .. 2.2 (6.6.2.3.3, "
+                & "6.6.2.3.5, 6.6.4.3.2), not with 3.0 (5.5.3.1.3 end of "
+                & "procedure), the session kept" & Tag & ", got"
+                & N150'Image & N156'Image);
+         if Order then
+            Give_Radio_Message (1, Terminate_Order (10));
+            Watch (1_000, N150, N156);
+            Check (N156 = 1 and then R.Info (1).State = R.Terminating,
+                   "EoM older RBC: the RBC's request, the session "
+                   & "terminated (step 3, step 4)" & Tag & ", got"
+                   & N156'Image);
+            Watch (45_000, N150, N156);
+            Check ((if Old then N150 = 2 else N150 = 1),
+                   "EoM older RBC: no 150 after the RBC's request" & Tag
+                   & ", got" & N150'Image);
+         else
+            Watch (30_000, N150, N156);
+            Check ((if Old then N150 = 4 else N150 = 1) and then N156 = 0,
+                   "EoM older RBC: three repetitions 15 s apart (A.3.1) "
+                   & Tag & ", got" & N150'Image & N156'Image);
+            Watch (15_000, N150, N156);
+            Check ((if Old then N156 = 1 and then N150 = 4
+                    else N156 = 0 and then N150 = 1
+                         and then R.Info (1).State = R.Established),
+                   "EoM older RBC: no request 15 s after the last "
+                   & "repetition, the session terminated by the on-board "
+                   & "(5.5.4.1.1, kept by 6.6.2.3.5: decision), with 3.0 "
+                   & "the session kept" & Tag & ", got" & N150'Image
+                   & N156'Image);
+         end if;
+      end Run;
+   begin
+      Run (16, False);
+      Run (16, True);
+      Run (33, False);
+      Run (48, False);
+      Run (48, True);
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+   end Scenario_EoM_Older_RBC;
+
+   procedure Scenario_SoM_Report_Consist_Older_RBC is
+      --  A level 2 start of mission without Train Data, the safe consist
+      --  length available from the train interface and the train running
+      --  number entered before the RBC contact, a session with an RBC of
+      --  version V: the packets of the 157
+      procedure Run (V : Unsigned_64) is
+         Tag : constant String := " (RBC version" & V'Image & ")";
+         M   : ETCS_Message.Message_T;
+         St  : ETCS_Message.Status_T := ETCS_Message.Truncated;
+         N   : Natural;
+         P10 : Boolean := False;
+         P11 : Boolean := False;
+         P5  : Boolean := False;
+      begin
+         EVC_Config.Set_Radio_For_Test
+           ((Sessions => 1, Engine_Id => 76_000, others => <>));
+         EVC_Test_Modes.Start_E4;
+         Send (Text_Entry (0, "1234"));
+         EVC_Core.Handle_Input (TIU, Consist_Frame (20, 19, 21, 400, 398, 402));
+         Stand;
+         Send (Text_Entry (1, "5678"));
+         Send (Action (11, 5));
+         Send (RBC_Entry (0, 5 * 16_384 + 300, "0077"));
+         Give_Radio_Event (1, Connection_Set_Up);
+         Stand;
+         Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, V));
+         Stand;
+         N := Output_Of (157);
+         if N > 0 then
+            Decode_Radio_Message (N, M, St, Natural (V));
+            for I in 1 .. M.Count loop
+               P10 := P10 or else M.Index (I).NID = 10;
+               P11 := P11 or else M.Index (I).NID = 11;
+               P5 := P5 or else M.Index (I).NID = 5;
+            end loop;
+         end if;
+         Check (not EVC_Train_Data.Valid
+                and then EVC_Train_Data.Consist_Available
+                and then N > 0 and then St = ETCS_Message.Accepted
+                and then P10 = (V >= 35) and then not P11
+                and then P5 = (V >= 32),
+                "SoM report older RBC: the safe consist length (packet 10) "
+                & "from 2.3 on (A33, A34), deleted to 2.2 (6.6.5.5.4, "
+                & "6.6.5.5.6 [3]), 2.1, 2.0 and X = 1 (6.6.3.4.5 [7]); the "
+                & "train running number (packet 5) but to X = 1" & Tag
+                & ", got" & N'Image & " " & St'Image & P10'Image
+                & P11'Image & P5'Image);
+      end Run;
+   begin
+      Run (16);
+      Run (32);
+      Run (33);
+      Run (34);
+      Run (35);
+      Run (48);
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+   end Scenario_SoM_Report_Consist_Older_RBC;
 
 end EVC_Test_Sessions;

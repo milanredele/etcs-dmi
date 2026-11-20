@@ -1316,8 +1316,8 @@ is
    --  The requests of the level 2 start and end of mission and of the
    --  Train Data (EVC_Sessions.Mission): A31 (the three attempts of
    --  A.3.1), A40 and 5.5.4.1.1 (the termination), A40 "Train is
-   --  rejected" (DMI entry 20)
-   procedure Apply_Mission (Ctx : EVC_Radio.Context_T)
+   --  rejected" (DMI entry 20); X1_EoM: the end of mission of X = 1
+   procedure Apply_Mission (Ctx : EVC_Radio.Context_T; X1_EoM : Boolean)
      with Global => (In_Out => (Mission.State, Links, Pending, R.State,
                                 Ind, Requesting, Timer_On, Status_List,
                                 Status_N),
@@ -1327,7 +1327,7 @@ is
    is
       Req : Mission.Request_T;
    begin
-      Mission.Evaluate (Ctx, Pending.Active, Pending.RBC, Req);
+      Mission.Evaluate (Ctx, Pending.Active, Pending.RBC, X1_EoM, Req);
       if Req.Stop and then R.Usable (Req.Session)
         and then R.Info (Req.Session).State /= R.Idle
       then
@@ -1598,7 +1598,7 @@ is
          end if;
       end;
       Apply_Handover (Ctx.Now_Ms, Ctx.Mode);
-      Apply_Mission (Ctx);
+      Apply_Mission (Ctx, Rules.EoM_Awaits_Termination);
       declare
          SM_Status : Natural;
       begin

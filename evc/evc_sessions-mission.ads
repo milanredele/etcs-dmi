@@ -82,10 +82,12 @@ is
 
    --  5. The steps of the cycle
    --  Queued: a session with Queued_RBC waits for a free session
-   --  (3.5.3.5.2: the one it replaces is being terminated)
+   --  (3.5.3.5.2: the one it replaces is being terminated); X1_EoM: the
+   --  end of mission of X = 1 operated (EVC_System_Version.Rules_T)
    procedure Evaluate (Ctx        : EVC_Radio.Context_T;
                        Queued     : Boolean;
                        Queued_RBC : EVC_Radio.RBC_Id_T;
+                       X1_EoM     : Boolean;
                        Req        : out Request_T)
      with Global => (In_Out => (State, EVC_Radio.State),
                      Input  => (EVC_Mission.State, EVC_Levels.State,
