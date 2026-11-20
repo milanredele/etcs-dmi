@@ -33697,3 +33697,38 @@ rows of 6.6.3.2.3); the 147 to an RBC of X = 1 and the message fields
 judged by version (B5303, B5623); the runner's way to the radio
 network type button (B5223); B5163, B5283, B5403. Then radio infill
 and Euroloop (some 55 of the 85 clauses).
+
+### An order that names only national systems this on-board does not have; the way to the radio network type button (e7/runner-ntc) (2026-11-20)
+
+**B5684, an order of NTC 2 alone (9990500_19 SV21, SV22).** The
+premise checked in the run with the runner's block lifted and two
+probes (the order and level state, the LRBG with its orientation, per
+step). BG4d at 1600 m (step 82) is a single balise group (N_TOTAL 0,
+Q_LINK 1) with a packet 41 valid for the nominal direction only
+(Q_DIR 01, D_LEVELTR 200, M_LEVELTR 1, NID_NTC 2, N_ITER 0). The only
+linking held is the packet 5 of the message 24 of step 69, from BG2 to
+BG3, passed at 1550 m: no co-ordinate system is assigned to BG4
+(3.4.2.3.2.2, 3.4.2.3.3). Ours takes BG4 as LRBG with its orientation
+unknown and rejects the order by 3.6.3.1.4 (`EVC_Position.Valid_For`;
+3.6.3.1.4.1 is for data forwarded to a National System, not a level
+order): no order stored, no announcement; at 1800 m ours stays in FS
+level 2, the driver keeps the level 2 symbol, no acknowledgement is
+asked, no brake. Neither the author's reading (5.10.2.4.1 b)) nor the
+reviewer's (5.10.2.7) is what stops ours. On a copy of the sequence
+with the packet valid for both directions (Q_DIR 10) ours stores the
+order and goes at 1800 m to level NTC 2 in SN, as 5.10.2.7 and 4.6.3
+say (`EVC_Levels.Selected` returns the last entry): no defect of ours.
+The sequence expects level 1 from step 86 (step 87 "M_LEVEL=0/1/2",
+its 136 of step 95 M_LEVEL level 1 from LRBG BG4 nominal), which
+neither 3.6.3.1.4 nor 5.10.2.7 gives: S825952e5 triaged s076. The
+runner's rule `S076_Run.Last_Order_NTC_Only` (with `Order_Levels`) is
+removed: its premise, that no level is available after an order of NTC
+levels only, is the one 5.10.2.7 refutes, and the step it blocked
+needs no national system (its level symbol, the JRU 21 bits 1 to 3,
+M_LEVEL); the NTC reason stays where a step names the national system
+itself (SN, an STM), by the rules that held 66 of the 68 baseline lines
+blocked by it. B5684 done.
+
+| Sequences | Old step | New step | Cause |
+|---|---|---|---|
+| 9990500_19 SV21, SV22 | blocked 85 NTC | failed 85 (S825952e5, s076) | the order of BG4d rejected by 3.6.3.1.4 (single group without orientation); the sequence expects level 1 |
