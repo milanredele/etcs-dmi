@@ -797,7 +797,7 @@ is
    end Start_Repos_Watch;
 
    --  3.4.4.4.6: stop supervising the window of the expected group
-   --  @req 3.4.4.4.6, 3.4.4.4.6 a), 3.4.4.4.6 b)
+   --  @req 3.4.4.4.6, 3.4.4.4.6 a), 3.4.4.4.6 b), 3.4.4.4.6 c)
    procedure Next_Window
      with Post => Links.Count = Links.Count'Old
                   and then Links.Stored = Links.Stored'Old

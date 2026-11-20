@@ -33697,3 +33697,31 @@ rows of 6.6.3.2.3); the 147 to an RBC of X = 1 and the message fields
 judged by version (B5303, B5623); the runner's way to the radio
 network type button (B5223); B5163, B5283, B5403. Then radio infill
 and Euroloop (some 55 of the 85 clauses).
+
+### The rows of chapter 6 and of infill re-read: what was built, what is left (e7/rows-6) (2026-11-20)
+
+Each row read at its clause (`clause.py`, `--page` for the tables of 6.6.3.2.3 and 6.6.5.6.3), at the code (outline, the `@req` tags) and at a scenario of evc_test run; only `@req` comment lines changed in evc/. First, B5583: the row 4.8.4.2 Table held an escaped quote without its opening pair and two stray quotes, so the csv reader split its note into five fields; a count over the file found eight more rows with a field count other than ten (4.4.21.1.12, 4.8.4.2 Table-footnote [1], 5.4.5.3, 5.16.2.1, 6.6.3.4.1.2, 6.6.5.3.3, 6.6.5.4.2, 6.6.5.5.2). All nine re-quoted by an exact text replacement of the line; every row now has ten fields.
+
+| clause | before | after | unit and scenario, or what is missing |
+|---|---|---|---|
+| 6.6.3.1.1 | partial | partial | its list of what is left named: the layouts of X = 1 44, 45, 51, 70 with 207, 79, 206 and the values of 68, 140 (B5783; 68, 79, 206 are e7/tc-x1's this round) |
+| 6.6.3.1.2 | todo | partial | EVC_Air_Gap (package tag): the twelve footnotes of 6.6.3.2.3 built; the same list left, B5783 |
+| 6.6.3.2.2 | todo | done | EVC_Stored_Information.Balise_Buffer.Add_Packet (the layout kept), the release by the Mode_Context_T of its cycle; Scenario_L1_Buffer_Old_Layout (new, EVC_Test_Levels), Scenario_Version_Radio_Text |
+| 6.6.3.2.3 Table | todo | partial | done [1a], [1b], [2], [3], [6], [7], [13], [15], [16], [19], [21], [22]; left [4], [5], [8] to [12], [14], [17], [18], [20], [23] (B5783; [8], [9], [14], [17] e7/tc-x1's) |
+| 6.6.5.1.1 | todo | done | ETCS_Telegram.Parse (tag), ETCS_Message.Parse, ETCS_Packet_Index.Scan by version; Scenario_Telegram_Versions, Scenario_Message_Versions |
+| 6.6.5.1.2 | todo | done | EVC_Air_Gap: every rule of 6.6.5.2 built (its seven rows done); Scenario_Version_Level_Transition, _Route_Suitability, _Level_Text, _Network |
+| 6.6.5.6.3 Table-footnote [2] | todo | n/a | no row of the table of 6.6.5.6.3 refers to [2] (PDF pages 80, 81: the 150 to 2.3 is U); the 150 with Q_DESK to 2.3: Scenario_Version_End_Of_Mission |
+| 3.8.4.6.4 | todo | done | EVC_Stored_Information.Infill_Origin (no origin when the linking does not hold the named group), Take_Group; Scenario_Infill_MA_Unlinked (new, EVC_Test_Profiles) |
+| 3.8.4.6.5 | todo | done | EVC_Movement_Authority.Accept_MA (Infill, Join); decision: the head of its media rows; Scenario_Infill_Modes |
+| 3.8.4.6.5 b) | todo | todo | the loop: work package B3 of the infill inventory |
+| 3.8.4.6.5 c) | todo | todo | the radio infill unit: work package C4 of the infill inventory |
+| 3.11.6.2 | todo | partial | the infill exception not built: Take_MA_Packet gives an infill V_MAIN other than zero to Take_V_Main at its reception: B5784 |
+| 3.11.6.5 | todo | done | EVC_Stored_Information.Take_MA_Packet; Scenario_Infill_Rejected |
+| 3.12.4.3.1 c) | partial | partial | the packet 49 of an infill MA whose profiles are ignored still taken by EVC_Procedures.Take_Packets: B5785 |
+| 3.4.4.4.6 c) | partial | done | EVC_Position.React_Inconsistent calls Next_Window (tag on Next_Window); Scenario_Inconsistent_Next_Window (new, EVC_Test_Consistency) |
+| 4.11.1.1 | partial | partial | the EOLM information (Euroloop, work package B2) and the non-volatile store (E8) left: B5786 |
+| 4.11.1.3 | partial | done | EVC_Retained, EVC_Core.Revalidate_Kept, EVC_Radio.Revalidate_Contact: nothing made valid after a cold movement; decision: no EOLM information is kept, so none can become valid; Scenario_Cold_Movement, Scenario_Kept_Unlinked, Radio_Joint |
+| 5.11.4.3 | partial | partial | still no scenario of a level 2 to level 0 transition in PT: B4664 |
+| 3.13.2.2.9.1.2 | partial | partial | still one set of Kdry_rst / Kwet_rst (EVC_Config's gamma train): B4666 |
+
+Not built where a note or a backlog line said built: none; B4744's sizing of 3.11.6.2 and of the packet 49 held at the source. B4744 dropped into B5784 and B5785 (its two parts left), B4665 and B5583 done. The three new scenarios pass on the code as it was (no code changed, so none was run against a failing build); the first draft of Scenario_Inconsistent_Next_Window checked at 608 m and failed: a probe metre by metre showed the inconsistency of the group 20 found at 619 m, the window moving in that cycle with no group missed, and the check now judges that cycle. The matrix by status, before: todo 70, partial 15 (85 clauses left); after: todo 60, partial 16, n/a 30 (76 left). The full runner: 1424 passed, 967 failed, 799 blocked, 0 regressions, no sequence moved.

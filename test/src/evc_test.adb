@@ -299,6 +299,7 @@ begin
    Scenario_Consistency_NL;
    Scenario_Consistency_Undecoded;
    Scenario_Error_Report_Version;
+   Scenario_Inconsistent_Next_Window;
 
    Scenario_E4_Tables;
    Scenario_E4_SoM_Level_1;
