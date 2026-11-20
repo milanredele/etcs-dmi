@@ -83,6 +83,25 @@ is
    function Session_Acknowledged (V : M_VERSION_T) return Boolean is
      (not Below (V, 2, 3));
 
+   --  An RBC of X = 1 learns the train running number from the Train
+   --  Data (6.6.3.4.5 [3a]: NID_OPERATIONAL in its packet 11): they are
+   --  sent following an entry of the number (6.6.3.4.2 replaces
+   --  3.18.4.5.4), not when it came from the RBC (6.6.3.4.3 replaces
+   --  3.18.4.5.4.1), and the packet 5 is not sent (6.6.3.4.5, XXX5 not
+   --  relevant)
+   --  @req 6.6.3.4.2, 6.6.3.4.3
+   function TRN_By_Train_Data (V : M_VERSION_T) return Boolean is
+     (Below (V, 2, 0));
+
+   --  A33, A34 replaced for an RBC of X = 1 (6.6.3.4.3.1), 2.0
+   --  (6.6.5.3.5) and 2.1 (6.6.5.4.4): the SoM position report carries
+   --  neither Train Data nor safe consist length (6.6.3.4.5 [7]: the
+   --  packets 10 and 11 deleted), valid Train Data are sent immediately
+   --  after it
+   --  @req 6.6.3.4.3.1, 6.6.5.3.5, 6.6.5.4.4
+   function Train_Data_After_Report (V : M_VERSION_T) return Boolean is
+     (Below (V, 2, 2));
+
    --  3.17.2.1.1: the Y operated within X
    --  @req 3.17.2.1.1
    function Operated_Y (X : Major_T) return Natural is

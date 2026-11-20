@@ -9,6 +9,7 @@ with ETCS_Track_Packets.P45;
 with ETCS_Track_Packets.P58;
 with ETCS_Track_Packets.P74;
 with ETCS_Track_Packets.P131;
+with ETCS_Track_Packets.P140;
 with ETCS_Train_Packets.P5;
 with ETCS_Train_Packets.P11;
 with ETCS_Bits;
@@ -4057,5 +4058,141 @@ package body EVC_Test_Sessions is
              & "(3.5.3.4 b))");
       EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
    end Scenario_Order_Not_Executable;
+
+   procedure Scenario_Session_TRN_Older_RBC is
+      --  A level 2 start of mission with the Train Data and the train
+      --  running number entered before the RBC contact, a session with
+      --  an RBC of version V, the train accepted (41); then the driver
+      --  enters a new number, then the RBC sends one (packet 140)
+      procedure Run (V : Unsigned_64) is
+         Tag  : constant String := " (RBC version" & V'Image & ")";
+         X1   : constant Boolean := V < 32;
+         Old  : constant Boolean := V < 34;
+         M    : ETCS_Message.Message_T;
+         St   : ETCS_Message.Status_T := ETCS_Message.Accepted;
+         N    : Natural;
+         N129 : Natural;
+         P11  : Boolean := False;
+         P5   : Boolean := False;
+         W    : Writer_T;
+         Vals : ETCS_Message.Value_Array := (others => 0);
+         OK   : Boolean;
+      begin
+         EVC_Config.Set_Radio_For_Test
+           ((Sessions => 1, Engine_Id => 76_000, others => <>));
+         EVC_Test_Modes.Start_E4;
+         Send (Text_Entry (0, "1234"));
+         Send (Train_Entry);
+         Send (Text_Entry (1, "5678"));
+         Send (Action (11, 5));
+         Send (RBC_Entry (0, 5 * 16_384 + 300, "0077"));
+         Give_Radio_Event (1, Connection_Set_Up);
+         Stand;
+         Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, V));
+         Stand;
+         N := Output_Of (157);
+         N129 := Output_Of (129);
+         if N > 0 then
+            Decode_Radio_Message (N, M, St);
+            for I in 1 .. M.Count loop
+               P11 := P11 or else M.Index (I).NID = 11;
+               P5 := P5 or else M.Index (I).NID = 5;
+            end loop;
+         end if;
+         Check (EVC_Train_Data.Valid
+                and then EVC_Mission."=" (EVC_Mission.TRN_Status,
+                                          EVC_Mission.Valid)
+                and then N > 0 and then St = ETCS_Message.Accepted
+                and then P11 = not Old and then P5 = not X1
+                and then (if Old then N129 > N else N129 = 0),
+                "TRN older RBC: the SoM position report with the Train "
+                & "Data (packet 11) from 2.2, else a 129 after it "
+                & "(6.6.3.4.3.1, 6.6.5.3.5, 6.6.5.4.4), the packet 5 but "
+                & "to X = 1 (6.6.3.4.5 XXX5)" & Tag & ", got" & N'Image
+                & N129'Image & P11'Image & P5'Image);
+         if not Old then
+            Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
+            Stand;
+         end if;
+         Give_Radio_Message (1, Msg (MCat.Track_M41, Now_T));
+         Stand;
+         Send (Text_Entry (1, "777"));
+         N129 := Output_Of (129);
+         Check ((if X1 then N129 > 0 and then TRN_In (136) = 0
+                 else N129 = 0 and then TRN_In (136) = 16#777F_FFFF#),
+                "TRN older RBC: the number entered sent as the Train Data "
+                & "to X = 1 (6.6.3.4.2), as a packet 5 to the others "
+                & "(3.18.4.5.4)" & Tag & ", got" & N129'Image
+                & TRN_In (136)'Image);
+         Vals (3) := Now_T;
+         Vals (5) := 123;
+         Vals (6) := 10;
+         Start_Message (W, MCat.Track_M24, Vals);
+         ETCS_Track_Packets.P140.Encode
+           ((NID_PACKET => 140, Q_DIR => 2, L_PACKET => 0,
+             NID_OPERATIONAL => 16#1234_FFFF#), W, OK);
+         Give_Radio_Message (1, Message_Bytes (W));
+         Stand;
+         Check (OK and then EVC_Mission.TRN_From_RBC
+                and then Output_Of (129) = 0 and then TRN_In (136) = 0,
+                "TRN older RBC: the RBC's number sends no Train Data and "
+                & "no packet 5 (6.6.3.4.3, 3.18.4.5.4.1)" & Tag);
+      end Run;
+   begin
+      Run (16);
+      Run (17);
+      Run (32);
+      Run (33);
+      Run (34);
+      Run (48);
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+   end Scenario_Session_TRN_Older_RBC;
+
+   procedure Scenario_Text_Ack_Older_RBC is
+      --  In level 1 a session with RBC 300 of version V ordered by the
+      --  group 10; the group 20 at 300 m (of 3.0) gives a fixed text whose
+      --  acknowledgement is to be reported to RBC 300; the driver
+      --  acknowledges it
+      procedure Run (V : Unsigned_64) is
+         Tag : constant String := " (RBC version" & V'Image & ")";
+         C   : Sim_Telegrams.Text_Conditions_T;
+         P   : ETCS_Track_Packets.P74.Packet_T;
+         W   : Writer_T;
+         OK  : Boolean;
+      begin
+         Start_X;
+         EVC_Core.Set_Mode_For_Test (Legacy_Mode, EVC_Modes.L1);
+         Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
+         C.L_M := 1000;
+         P := Sim_Telegrams.Fixed_Text (0, C);
+         P.Q_TEXTCONFIRM := 1;
+         P.Has_Q_CONFTEXTDISPLAY := True;
+         P.Q_TEXTREPORT := 1;
+         P.Has_NID_TEXTMESSAGE := True;
+         P.NID_TEXTMESSAGE := 7;
+         P.NID_C := 5;
+         P.NID_RBC := 300;
+         Add_Group (Group (20, 300));
+         ETCS_Track_Packets.P74.Encode (P, W, OK);
+         Finish_Carry (Track_N, 0, W, OK);
+         Run_X (15_000);
+         Establish (1, V);
+         Run_X (35_000);
+         Check (OK and then R.Info (1).State = R.Established
+                and then EVC_Text_Messages.Displayed = 1,
+                "text report older RBC: the session established, the text "
+                & "shown" & Tag);
+         Ack_Text (1);
+         Check ((Output_Of (158) > 0) = (V >= 32),
+                "text report older RBC: the acknowledgement reported to an "
+                & "RBC from 2.0 on (3.12.3.5.2), not to one of X = 1 "
+                & "(6.6.3.4.1.5)" & Tag);
+      end Run;
+   begin
+      Run (16);
+      Run (17);
+      Run (32);
+      Run (48);
+   end Scenario_Text_Ack_Older_RBC;
 
 end EVC_Test_Sessions;

@@ -30894,3 +30894,103 @@ version of the blocking telegram read in the var blocks, the block of
 of 1.0), 6060500_01 and 6060500_02 (BG2d of 2.0), three forms each,
 step 39; 5100300_03 and _11 are by telegrams of their own form's
 version (2.1, 2.2, 3.0) and 5100100_02 by the level of its start.
+
+### The Train Data and the reports to an RBC of system version 1 (e7/rbc-x1-clauses) (2026-11-20)
+
+**The clauses by the RBC's version** (the session's own RBC: 6.6.3.4.1
+"transmitted to an RBC or an RIU certified to X = 1", 6.6.5.3.1 to
+6.6.5.6.1 the same per X.Y; the tables of 6.6.3.4.5 and 6.6.5.3.6 to
+6.6.5.6 at the rows XXX5, 12911, 157):
+
+| Clause | 1.x | 2.0 | 2.1 | 2.2 | 2.3, 3.0 | What it changes |
+|---|---|---|---|---|---|---|
+| 6.6.3.4.2 (3.18.4.5.4) | yes | no | no | no | no | the Train Data sent following an entry or modification of the train running number in a session (with valid Train Data) |
+| 6.6.3.4.3 (3.18.4.5.4.1) | yes | no | no | no | no | not when the number came from the RBC |
+| XXX5 packet 5 | NR | U | U | U | U | the packet 5 not sent to an RBC of X = 1 (its packet 11 carries NID_OPERATIONAL, [3a]) |
+| 6.6.3.4.3.1 (A33, A34) | yes | yes (6.6.5.3.5) | yes (6.6.5.4.4) | no (6.6.5.5.4: TD and TRN in the 157) | no | the 157 without Train Data, valid Train Data "immediately after" it |
+| 157 footnote | [7] 10, 11 deleted | [4] = [7] | [3] = [7] | U [3] | U | |
+
+**The premises, at the source.** (1) The clause texts as the brief
+reads them: confirmed (chapter 6 lines 2409 to 2416; 3.18.4.5.4 of
+4.0.0 sends "the train running number", 6.6.3.4.2 "the Train Data").
+(2) "What 4.0.0 does instead (the packet 5 in a message 136) and
+whether it still goes to an RBC of X = 1": it did
+(`EVC_Sessions.Reports.Evaluate` set TRN_Due for any supervising
+session; `Send_136` wrote the packet 5); XXX5 is NR for X = 1, so it no
+longer does; for 2.0 to 2.3 the row is U and the 136 is kept. The 157
+also carried the packet 5 to an RBC of X = 1 (`Send_Report`); 2.0 and
+2.1 keep it (6.5.2.3.5.2 b), 6.5.2.3.6.3 b): the 157 of X = 2 "may
+include" the packet 5). (3) The trigger "decided by the session's
+version (`Below` or a function beside it)": two functions beside
+`Session_Acknowledged`, `TRN_By_Train_Data (V)` = `Below (V, 2, 0)` and
+`Train_Data_After_Report (V)` = `Below (V, 2, 2)`; the acknowledgement
+rules (3.18.3.4.1, 3.18.3.4.2, A.3.1 repetitions, per session)
+unchanged: the new trigger only makes the set due, as a validation
+does. (4) The triage: one line named 6.6.3.4.2,
+S13f5df67@6060302_05 (three forms, step 138): confirmed, no other
+sequence waits there (`grep -c '6\.6\.3\.4\.2' test/s076/triage.csv`
+before: 1). (5) The scenario's home: the start of mission in level 2
+and the train running number's helpers (`SoM_To_S3`, `TRN_In`) are in
+`EVC_Test_Sessions`, not `EVC_Test_Version`: the case went there.
+
+**Built.** `EVC_Sessions.Mission.Evaluate_TD`: a set due to a session
+whose RBC is of X = 1 when the driver entered a valid train running
+number in the cycle (`EVC_Mission.TRN_Entered`) and it is not the RBC's
+(`TRN_From_RBC`). `EVC_Sessions.Reports.Evaluate`: no TRN_Due (no 136
+for the number, no packet 5) with a supervising RBC of X = 1.
+`EVC_Sessions.Mission.Send_Report`: to an RBC of X = 1, 2.0 or 2.1 the
+157 carries neither the packet 11 nor the packet 10, to one of X = 1 no
+packet 5; `Produce` sends the 129 right after the 157 in the same cycle
+when the Train Data are valid (`Send_TD`, so awaited and repeated as
+any 129). Not built here: the layout of the packet 11 sent to X = 1
+(NID_OPERATIONAL first, [3a] to [3d]) is the encoding of e7/to-rbc-x1;
+6.6.5.5.4 (2.2: the packet 10 deleted from the 157) is not in this
+package's list.
+
+**Scenario.** `EVC_Test_Sessions.Scenario_Session_TRN_Older_RBC`, for
+RBCs of 1.0, 1.1, 2.0, 2.1, 2.2 and 3.0: the Train Data and the number
+entered before the RBC contact, the 157 then checked (packet 11 from
+2.2 on, else a 129 after it; packet 5 except to X = 1); after the
+train accepted, the driver's new number (to X = 1 a 129 and no packet
+5, to the others a 136 with the packet 5 and no 129); the RBC's number
+(packet 140): no 129, no packet 5. Run before the change: 6 checks
+failed (the 157 for 1.0, 1.1, 2.0, 2.1: "got 2 0 TRUE TRUE", the
+packet 11 in it and no 129; the entry for 1.0 and 1.1: no 129, the
+packet 5 sent); after: 0 of 15096.
+
+**Rows done**: 6.6.3.4.2, 6.6.3.4.3, 6.6.3.4.3.1, 6.6.5.3.5, 6.6.5.4.4.
+
+**Proof** (`evc/prove.sh -u`, margin, checks of 16 VCs or more):
+evc_system_version 2 steps, 0 (largest 5 VCs); evc_sessions-mission
+173 steps, 0 (largest 2); evc_sessions-reports 1038 steps, 0 (largest
+8). No Global widened.
+
+**Runner.** 1290 passed, 950 failed, 950 blocked (master 1290, 952,
+948; 3 improvements, 0 regressions). 6060302_05: SV30 failed 138
+(S13f5df67) to failed 155 (S86bf37aa, s076: the JRU header expected at
+2.2 with the session of the RBC of 1.0 established in level 2, where
+3.17.2.8 b) operates 1.1); SV21 and SV22 failed 138 to blocked 158
+(E7-version, a telegram of 2.1). The line S13f5df67@6060302_05 is
+replaced by S86bf37aa@6060302_05_SV30.
+
+**Second item: 6.6.3.4.1.1, .1.4, .1.5 and 6.6.5.3.2.** Read at the
+clauses (3.5.3.7 d), 3.8.2.1.7, 3.12.3.5.2; the footnotes [4] and [6] of
+6.6.3.4.5) and at the source:
+
+| Clause | 3.0 text replaced | What ours did with an RBC of 1.0 | Change | Row |
+|---|---|---|---|---|
+| 6.6.3.4.1.1 (2.0: 6.6.5.3.2) | 3.5.3.7 d) 1st bullet | sends the 159 when a version is compatible, with the packet 2 | none in behaviour; the packet 3 of the on-board's telephone numbers ([6]) is the 159's content: no number in `EVC_Config`, the 159 of one layout | partial, B5343 |
+| 6.6.3.4.1.4 | 3.8.2.1.7 | the 132 with the packet 9 of 4.0.0 | none in behaviour: the triggers (3.8.2.2) stay; "only track description deletion" is the coding [4] (Q_TRACKDEL from Q_MARQSTREASON x1xxx) of the 132 sent, the encoding to an RBC of X = 1 | todo, the note says so |
+| 6.6.3.4.1.5 | 3.12.3.5.2 | no 158 already: `EVC_Sessions.Reports.Produce_Text_Acks` sends it only to a session of Major version 2 or more (since the 158 was built, untested) | none; the scenario and the `@req` | done |
+
+The inventory's "M, layout air-gap's" for 6.6.3.4.1.1 holds: no
+behaviour to build here. Its "S" for 6.6.3.4.1.5 was older than the
+code: built with the 158. Scenario
+`EVC_Test_Sessions.Scenario_Text_Ack_Older_RBC` (level 1, the session
+with RBC 300 ordered by a group, a fixed text of a group of 3.0 whose
+acknowledgement is to be reported to RBC 300): 1.0 and 1.1 no 158, 2.0
+and 3.0 a 158. It could not fail before a change, there being none to
+make: it passed at its first run. Proof of evc_sessions-reports after
+the `@req` line (a comment): 1038 steps, no check of 16 VCs or more
+(largest 8). No sequence moved (the runner as after the first item:
+1290, 950, 950).

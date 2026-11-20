@@ -228,12 +228,14 @@ is
    --  Train Data of 3.15.1.3.3, which EVC_Sessions.Produce sends first)
    --  @req 3.6.3.1.3
    --  @req 3.6.5.1.4 h), 3.15.1.3.4
+   --  @req 6.6.3.4.2
    procedure Evaluate (SoM : Boolean; Mode : EVC_Modes.Mode_T) is
       T     : constant EVC_Position.Triggers_T :=
         EVC_Position.Report_Triggers;
       Level : constant EVC_Modes.Level_T := EVC_Levels.Level;
       Up    : constant Boolean := R.In_Communication;
       Acc   : constant R.Session_Ref_T := R.Accepting;
+      Sv    : constant R.Session_Ref_T := R.Supervising;
       --  h) per session: the Accepting RBC's session established too
       Acc_Now : constant Boolean :=
         Acc /= R.No_Session
@@ -279,8 +281,15 @@ is
       --  3.18.4.5.4: the train running number after the driver's entry
       --  with the session established, or after its establishment
       --  outside the start of mission (whose message 157 carries it);
-      --  3.18.4.5.4.1: not the one received from the RBC
-      if not Up or else EVC_Mission.TRN_From_RBC then
+      --  3.18.4.5.4.1: not the one received from the RBC; to a
+      --  supervising RBC of X = 1 never: its Train Data carry it
+      --  (6.6.3.4.2, the packet 5 not relevant, 6.6.3.4.5)
+      if not Up or else EVC_Mission.TRN_From_RBC
+        or else (Sv /= R.No_Session
+                 and then R.Info (R.Session_T (Sv)).Version_Known
+                 and then EVC_System_Version.TRN_By_Train_Data
+                            (R.Info (R.Session_T (Sv)).Version))
+      then
          TRN_Due := False;
       elsif EVC_Mission.TRN_Status = EVC_Mission.Valid
         and then (EVC_Mission.TRN_Entered
