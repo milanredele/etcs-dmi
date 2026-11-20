@@ -31613,3 +31613,69 @@ telegram (B5324, B5363); the next layouts of X = 1 (39 with 239, 206
 with 68, 45, 70 with 207); the end of mission with X = 1 (6.6.2.3.3 to
 .5) and the 157 to an RBC of 2.2 (6.6.5.5.4). Then radio infill and
 Euroloop.
+
+### The later of two packets at three readers; the origin of a level reported to an RBC of X = 1 (e7/first-readers) (2026-11-20)
+
+Items: (1) B5204, (2) B5263.
+
+**Item 1: B5204, the three readers.** The decision of B5184 (8.4.1.4
+not judged, the trackside's rule by 9.4.8; the packets of a message
+taken in their order, the later of two of one type for one direction
+replacing the earlier) checked at the readers named by e7/composition:
+
+- (a) `EVC_Stored_Information.Immediate_Set_Lists` (3.17.2.6: "the
+  country or region identifier(s) of a set of national values
+  applicable immediately" in the group message): it took the first
+  immediate packet 3 (`not Found`), while `Take_National_Packet`
+  applies every immediate set in order, so the set in use is the last.
+  Now the last immediate set valid for the direction decides `Listed`.
+  Scenario `EVC_Test_Version.Scenario_Version_Country_Set_Twice`: after
+  the set of 123 of a group of 3.0, a group of 2.1 of country 77 with,
+  in one telegram, an immediate set of 5 and 77 then one of 5 alone:
+  the later in use (Countries (1) = 5, no 77), a mismatch, X = 2.
+  Before: X = 3 (the first set listed 77), failing.
+- (b) `EVC_Procedures.Orders_L12_Now` (4.8.3 [13]: "rejected if not
+  received together with an immediate level transition order to level
+  1 or 2"): it answered True for any packet 41 of the group with an
+  immediate order to level 1 or 2. Now the last packet 41 valid for the
+  direction decides, as `EVC_Levels.Take_Order` keeps the later order
+  (the decision "level 1 or 2 anywhere in the order's list" kept).
+  Scenario in `EVC_Test_Procedures.Scenario_Shunting_Trips` (its
+  helpers are there): SH, level 0, one telegram with a danger for SH
+  (stop) and an immediate order to level 1 then one to level 0: SH
+  kept, the danger rejected. Before: TR, failing.
+- (c) the packet 136. 8.4.1.4.4: one packet 136 per telegram per
+  direction, "each packet 136 indicates which part of that telegram is
+  to be considered as part of the infill information", and the packets
+  136 of a group "shall have identical content per direction" (a
+  trackside rule); 8.4.1.3.1: the packets following a packet 136 are
+  referred to the group it indicates. The part of each telegram is
+  marked by its own 136 (`Infill_Packet`, unchanged: the packets after
+  the first 136 of their telegram). The group: the on-board keeps one
+  group per message for its infill information (one origin,
+  `Infill_Origin`; one named group per set of the transition buffer;
+  one infill linking). Decision: with two packets 136 for one
+  direction, in one telegram or in two, the later names that group,
+  the composition not judged; a group per packet 136 (the packets after
+  each referred to it) would need an origin per 136 and a named group
+  per packet in `Balise_Buffer` and `EVC_Core.Stored.
+  Release_Unit_Packets`, and is not built. `EVC_Stored_Information.
+  Infill_Named` (it exited at the first 136) and `EVC_Position.
+  Take_Packets` (`Seen_136`, the first) now take the last 136 valid
+  for the direction (in `Take_Packets` a first pass over the telegrams
+  before the packets are read). Scenario
+  `EVC_Test_Profiles.Scenario_Infill_Named_Twice`: the track of
+  `Scenario_Infill_Origin`, the group 15 with a 136 naming 22 (not in
+  the linking) and a TSR 2 in its first telegram, then a 136 naming 20,
+  a TSR 3 and a linking from 20 to 25 in the same telegram, or in the
+  second: both TSRs from the group 20 (600 m, 650 m), the linking to 25
+  spliced (3.7.3.1 n)). Before: the first 136 named 22, nothing taken
+  (-1, -1, no 25), both cases failing.
+
+Run before: the six test files changed, the evc code at master's: 4
+failures (the two infill cases, the [13] case, the country case);
+after: 0 of 15203. Rows: notes of 3.17.2.6, 4.8.3.1.1 Table-footnote
+[13] and 3.7.3.1 n) name the later and the scenarios. Runner 1282 /
+1048 / 860 before and after, 0 regressions, 0 improvements, 0
+untriaged (no sequence of SV30 has two of these packets for one
+direction in a group, e7/composition's count). B5204 closed.

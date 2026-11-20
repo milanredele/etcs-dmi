@@ -3012,6 +3012,72 @@ package body EVC_Test_Profiles is
              & "(3.6.4.2.5 a)), got" & Start_Of (2)'Image);
    end Scenario_Infill_Origin;
 
+   --  8.4.1.4.4, 8.4.1.4 not judged (trackside rules, 9.4.8): the track
+   --  of Scenario_Infill_Origin, the group 15 carrying a packet 136 naming
+   --  the group 22 (not in the linking) and a TSR 2 at 100 m in its first
+   --  telegram, then a packet 136 naming the group 20, a TSR 3 at 150 m
+   --  and a linking from it to the group 25 (+300 m) in the telegram
+   --  Second (the same, or the other one): the later packet 136 names
+   --  the group of the message's infill information, both TSRs located
+   --  from the group 20 (600 m, 650 m) and the infill linking spliced from
+   --  it (3.7.3.1 n)); each telegram's infill part after its own 136
+   procedure Scenario_Infill_Named_Twice is
+      procedure Run (Second : Natural) is
+         W  : Writer_T;
+         OK : Boolean;
+      begin
+         Start_X;
+         Add_Group (With_Links (Group (10, 100),
+                                Link_To ((200, 200), (15, 20),
+                                         Locacc => 12)));
+         Add_Group (Group (15, 300));
+         Add_Group (Group (20, 500));
+         Carry (1, 0, SSP ((1 => (0, 100, False))));
+         Carry (1, 0, Grad ((1 => (0, 0))));
+         Carry (1, 1, MA_Of ((1 => 3000)));
+         Carry_136 (2, 0, 22);
+         Carry (2, 0, TSR_Packet (2, 100, 20, 40));
+         Carry_136 (2, Second, 20);
+         Carry (2, Second, TSR_Packet (3, 150, 20, 40));
+         T5.Encode (Link_To ((1 => 300), (1 => 25), Locacc => 12), W, OK);
+         Finish_Carry (2, Second, W, OK);
+         Run_X (40_000);
+      end Run;
+
+      function Start_Of (Id : Natural) return Integer_64 is
+      begin
+         for I in 1 .. TD.TSR.Count loop
+            if TD.TSR.List (I).Id = Id then
+               return Est (TD.TSR.List (I).Start);
+            end if;
+         end loop;
+         return -1;
+      end Start_Of;
+
+      function Links_25 return Boolean is
+         L : constant EVC_Linking.Linking_T := Pos.Linking;
+      begin
+         for I in 1 .. L.Count loop
+            if Natural (L.Links (I).Id.NID_BG) = 25 then
+               return True;
+            end if;
+         end loop;
+         return False;
+      end Links_25;
+   begin
+      for Second in 0 .. 1 loop
+         Run (Second);
+         Check (Start_Of (2) = 60_000 and then Start_Of (3) = 65_000
+                and then Links_25,
+                "infill named twice: packets 136 naming 22 then 20 in "
+                & (if Second = 0 then "one telegram" else "two telegrams")
+                & ": the later names the group, the TSRs at 600 m and "
+                & "650 m, the linking to 25 taken (8.4.1.4 not judged), got"
+                & Start_Of (2)'Image & Start_Of (3)'Image & " "
+                & Links_25'Image);
+      end loop;
+   end Scenario_Infill_Named_Twice;
+
    --  3.8.5.1 b), 3.8.5.1.2: the group 10 at 100 m gives an MA of two
    --  sections, to 500 m and to the EOA at 1000 m, and links the infill
    --  group 15 at 800 m and the next main signal's group 20 at 1000 m;

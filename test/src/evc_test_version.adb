@@ -1967,4 +1967,43 @@ package body EVC_Test_Version is
       EVC_Core.Initialise;
    end Scenario_Version_Position_Report;
 
+   --  8.4.1.4 not judged (a trackside rule, 9.4.8): a group of 2.1 of the
+   --  country 77, after the set of 123 of a group of 3.0, carries in one
+   --  telegram two sets of national values applicable now, the first of
+   --  the countries 5 and 77, the later of 5 alone: the later is the set
+   --  in use and decides 3.17.2.6: 77 not listed, a mismatch, X = 2
+   procedure Scenario_Version_Country_Set_Twice is
+      use type ETCS_Variables.NID_C_T;
+      P : ETCS_Track_Packets.P3.Packet_T;
+   begin
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      Stand_X (100);
+      P.Q_DIR := 2;
+      P.Q_SCALE := 1;
+      P.D_VALIDNV := 32_767;
+      P.NID_C := 123;
+      Add_Version_Group (1, 50, 16#30#);
+      Carry (Track_N, 0, P);
+      Add_Version_Group (2, 150, 16#21#);
+      Country (Track_N) := 77;
+      P.NID_C := 5;
+      P.N_ITER := 1;
+      P.NID_C_List (1) := 77;
+      Carry (Track_N, 0, P);
+      P.N_ITER := 0;
+      Carry (Track_N, 0, P);
+      Run_X (10_000);
+      Check (SV.Operated = 3, "country set twice: the set of 123, X = 3");
+      Run_X (20_000);
+      Check (SV.Operated = 2
+             and then EVC_National_Values.Current.Countries (1) = 5
+             and then EVC_National_Values.Current.Countries (2) /= 77,
+             "country set twice: the later of two immediate sets (5 alone) "
+             & "in use and judged by 3.17.2.6: 77 not listed, the group's "
+             & "X operated (8.4.1.4 not judged), got X =" & SV.Operated'Image
+             & EVC_National_Values.Current.Countries (2)'Image);
+      EVC_Core.Initialise;
+   end Scenario_Version_Country_Set_Twice;
+
 end EVC_Test_Version;

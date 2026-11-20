@@ -112,4 +112,8 @@ package EVC_Test_Version is
    --  ([1b]), the standstill as 0 km/h ([1c]) also to 2.2; 2.3 and 3.0 as
    --  elaborated
    procedure Scenario_Version_Position_Report;
+
+   --  8.4.1.4 not judged: two sets of national values applicable now in
+   --  one telegram, the later one decides the country check of 3.17.2.6
+   procedure Scenario_Version_Country_Set_Twice;
 end EVC_Test_Version;

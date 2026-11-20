@@ -1209,13 +1209,27 @@ is
       Has_41 : Boolean := False;
       After_136 : Boolean;
       --  the linking received as infill and the group it is referred to,
-      --  named by the first packet 136 of the message
+      --  named by the last packet 136 of the message (8.4.1.4 not judged:
+      --  the later replaces the earlier, as EVC_Stored_Information.
+      --  Infill_Named for the other infill information)
       Infill_L  : EVC_Linking.Linking_T;
       Infill_Found : Boolean := False;
-      Seen_136  : Boolean := False;
       Named     : Identity_T := A.Id;
       Named_OK  : Boolean := False;
    begin
+      for I in 1 .. Passage.Count loop
+         pragma Loop_Invariant (True);
+         for J in 1 .. Passage.Telegrams (I).Count loop
+            pragma Loop_Invariant (True);
+            if Passage.Telegrams (I).Index (J).Kind
+                 = ETCS_Catalogue.Track_P136
+              and then Valid_For (Passage.Telegrams (I).Index (J).Q_DIR,
+                                  A.Orientation, T)
+            then
+               Named_Group (I, J, A.Id, Named, Named_OK);
+            end if;
+         end loop;
+      end loop;
       for I in 1 .. Passage.Count loop
          --  the packets after a packet 136 of the telegram are infill
          --  information (as EVC_Stored_Information.Infill_Packet)
@@ -1231,10 +1245,6 @@ is
                   end if;
                   if E.Kind = ETCS_Catalogue.Track_P136 then
                      After_136 := True;
-                     if not Seen_136 then
-                        Seen_136 := True;
-                        Named_Group (I, J, A.Id, Named, Named_OK);
-                     end if;
                   end if;
                   if E.Kind = ETCS_Catalogue.Track_P5
                     and then (if After_136 then Accept_Infill_Linking

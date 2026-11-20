@@ -1115,6 +1115,18 @@ package body EVC_Test_Procedures is
              "4.8.4 [7]: the immediate order kept in SH is executed, the "
              & "trip acknowledged outside level 0: PT (4.6.3 [7])");
 
+      Begin_Scenario (M_SH, L0);
+      Group (5, 50);
+      Add (ST.Danger_For_Shunting (Stop => True));
+      Add (ST.Level_Order (2, 0, 0, Now => True));
+      Add (ST.Level_Order (0, 0, 0, Now => True));
+      Close;
+      Run_Front (80, 15);
+      Check (Mode_Byte = Code_SH,
+             "4.8.3 [13], 8.4.1.4 not judged: an immediate order to level 1 "
+             & "then a later one to level 0 in the telegram: the later "
+             & "decides, the danger for SH information rejected");
+
       Begin_Scenario (M_SH, L1);
       Group (5, 50);
       Add (ST.Danger_For_Shunting (Stop => False));
