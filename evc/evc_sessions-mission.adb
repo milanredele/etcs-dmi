@@ -146,6 +146,21 @@ is
       and then R.Info (S).Version_Known)
      with Global => R.State;
 
+   --  The RBC of S, its version known, is one of X = 1, 2.0 or 2.1: its
+   --  Train Data follow the SoM position report (6.6.3.4.3.1)
+   function Train_Data_After_Report (S : R.Session_T) return Boolean is
+     (R.Info (S).Version_Known
+      and then EVC_System_Version.Train_Data_After_Report
+                 (R.Info (S).Version))
+     with Global => R.State;
+
+   --  The RBC of S, its version known, is one of X = 1: the train
+   --  running number goes to it in the Train Data (6.6.3.4.2)
+   function TRN_By_Train_Data (S : R.Session_T) return Boolean is
+     (R.Info (S).Version_Known
+      and then EVC_System_Version.TRN_By_Train_Data (R.Info (S).Version))
+     with Global => R.State;
+
    procedure Clear is
    begin
       Step := Idle;
@@ -500,8 +515,10 @@ is
    --  set of the Accepting RBC is sent by EVC_Sessions.Handover after
    --  its 32; a session in neither role (the Handing Over RBC after the
    --  switch) is sent nothing and its awaited set is forgotten, as with
-   --  the session
+   --  the session. To an RBC of X = 1 also when the driver enters the
+   --  train running number (it is in their packet 11)
    --  @req A.3.1 Table, 3.18.3.4, 3.15.1.3.3
+   --  @req 6.6.3.4.2, 6.6.3.4.3
    procedure Evaluate_TD (Ctx : R.Context_T)
      with Global => (In_Out => (TD_Due, TD_Awaited, Was_Up, TD_Repeats,
                                 R.State),
@@ -541,7 +558,12 @@ is
                       and then (TD_Awaited (S)
                                 or else not R.Train_Data_Acknowledged))
                      or else EVC_Mission.Train_Data_Validated
-                     or else EVC_Train_Data.Set_By_Interface;
+                     or else EVC_Train_Data.Set_By_Interface
+                     --  6.6.3.4.2, 6.6.3.4.3: an entry of the train
+                     --  running number by the driver, to an RBC of X = 1
+                     or else (EVC_Mission.TRN_Entered
+                              and then not EVC_Mission.TRN_From_RBC
+                              and then TRN_By_Train_Data (S));
             if EVC_Train_Data.Valid and then Step not in Opening | Report_Due
               and then (First
                         or else (TD_Awaited (S)
@@ -788,8 +810,11 @@ is
 
    --  A33, A34: the SoM position report with Q_STATUS, and packet 11
    --  when the Train Data are valid (decision 2), packet 10 when not
-   --  but the safe consist length is available
+   --  but the safe consist length is available; to an RBC of X = 1, 2.0
+   --  or 2.1 neither (their Train Data follow it, Produce), to one of
+   --  X = 1 no packet 5
    --  @req 5.4.3.2 A33, 5.4.3.2 A34
+   --  @req 6.6.3.4.3.1, 6.6.5.3.5, 6.6.5.4.4
    procedure Send_Report (S : R.Session_T; Ctx : R.Context_T; T : T_TRAIN_T)
      with Global => (In_Out => (R.State, R.Queue, N_TD, N_Rep, TD_Awaited,
                                 TD_Stamp, TD_Since),
@@ -803,9 +828,10 @@ is
          elsif EVC_Position.Status = EVC_Position.Valid then Q_Valid
          elsif EVC_Position.Status = EVC_Position.Invalid then Q_Invalid
          else Q_Unknown);
-      TD : constant Boolean := EVC_Train_Data.Valid;
-      W  : Writer_T;
-      OK : Boolean;
+      Old : constant Boolean := Train_Data_After_Report (S);
+      TD  : constant Boolean := EVC_Train_Data.Valid and then not Old;
+      W   : Writer_T;
+      OK  : Boolean;
    begin
       Report_Valid := Q = Q_Valid;
       Start (W, Train_M157, T, Q, Ctx.Mode, OK);
@@ -813,7 +839,9 @@ is
          ETCS_Train_Packets.P11.Encode (Train_Packet, W, OK);
       end if;
       --  5.4.3.2 A33, 3.18.4.5.4: the train running number when valid
-      if OK and then EVC_Mission.TRN_Status = EVC_Mission.Valid then
+      if OK and then EVC_Mission.TRN_Status = EVC_Mission.Valid
+        and then not TRN_By_Train_Data (S)
+      then
          ETCS_Train_Packets.P5.Encode
            ((NID_OPERATIONAL =>
                NID_OPERATIONAL_T (EVC_JRU_Records.TRN_Code (EVC_Mission.TRN)),
@@ -821,7 +849,9 @@ is
       end if;
       --  A33, A34: the safe consist length information when available
       --  while no valid Train Data is stored
-      if OK and then not TD and then EVC_Train_Data.Consist_Available then
+      if OK and then not EVC_Train_Data.Valid and then not Old
+        and then EVC_Train_Data.Consist_Available
+      then
          ETCS_Train_Packets.P10.Encode (Manoeuvre.Consist_Packet, W, OK);
       end if;
       Finish_And_Send (W, S, OK);
@@ -895,6 +925,11 @@ is
       if Step = Report_Due then
          if Up (SoM_S) then
             Send_Report (SoM_S, Ctx, T);
+            --  6.6.3.4.3.1: valid Train Data immediately after the report
+            if Train_Data_After_Report (SoM_S) and then EVC_Train_Data.Valid
+            then
+               Send_TD (SoM_S, Ctx, T);
+            end if;
          end if;
          Step := Reported;
       end if;

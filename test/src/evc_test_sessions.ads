@@ -170,4 +170,11 @@ package EVC_Test_Sessions is
    --  changes to GSM-R; the next order opens the session
    procedure Scenario_Order_Not_Executable;
 
+   --  6.6.3.4.2, 6.6.3.4.3 (an RBC of X = 1), 6.6.3.4.3.1 (X = 1, 2.0
+   --  by 6.6.5.3.5, 2.1 by 6.6.5.4.4): the SoM position report without
+   --  the Train Data, which follow as a 129; a train running number
+   --  entered sent to an RBC of X = 1 as the Train Data, never as a
+   --  packet 5; the number of the RBC (packet 140) sends nothing
+   procedure Scenario_Session_TRN_Older_RBC;
+
 end EVC_Test_Sessions;

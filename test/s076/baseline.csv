@@ -2767,9 +2767,9 @@ Subset-076-6-3_6060302_03_v400_SV30,blocked,48,E7-version
 Subset-076-6-3_6060302_04_v400_SV21,failed,64,Sf895fc52
 Subset-076-6-3_6060302_04_v400_SV22,failed,64,Sf895fc52
 Subset-076-6-3_6060302_04_v400_SV30,failed,59,Sfbc6ab9e
-Subset-076-6-3_6060302_05_v400_SV21,failed,138,S13f5df67
-Subset-076-6-3_6060302_05_v400_SV22,failed,138,S13f5df67
-Subset-076-6-3_6060302_05_v400_SV30,failed,138,S13f5df67
+Subset-076-6-3_6060302_05_v400_SV21,blocked,158,E7-version
+Subset-076-6-3_6060302_05_v400_SV22,blocked,158,E7-version
+Subset-076-6-3_6060302_05_v400_SV30,failed,155,S86bf37aa
 Subset-076-6-3_6060302_06_v400_SV21,failed,53,Sf895fc52
 Subset-076-6-3_6060302_06_v400_SV22,failed,53,Sf895fc52
 Subset-076-6-3_6060302_06_v400_SV30,failed,48,Sfbc6ab9e
