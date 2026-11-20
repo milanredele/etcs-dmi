@@ -33766,3 +33766,36 @@ in both telegrams (case (c), unchanged): none moves. Runner 1426 / 965 /
 799 (from 1424 / 967 / 799), 0 regressions, 0 untriaged. Proof
 `-u evc_balise_groups`: no unproved check, margin at most 439 of 100000
 steps, no check of 16 VCs or more.
+
+**B5163, the hold of a group's own linking (removed).** 4.8.3, the row
+Linking (non-infill): R [1] in levels 0, NTC and 2, A in level 1; [1]
+"stored onboard if an order to switch to level 1 at a further location
+has been received". The hold (`EVC_Position.Take_Packets` with
+`Defer_Ordered`, `Held`, `Take_Held_Linking`) needed a linking accepted
+in the context of the cycle (`EVC_Core.Stored.Update_Position`:
+`Accepted` and not `Stored`, that is level 1, as level 0, NTC and 2
+accept a linking only with level 1 announced, where they store it) and
+stored in the context of the group's own order (`Ordered_Context`:
+level 0, NTC or 2): never both. The probe (a `raise Program_Error` at
+`Held := True` in a scratch build, reverted): evc_test 15666 checks,
+0 failures; the full runner, 3190 sequences run to their end; evc_fuzz,
+raised 0 in its four phases: never reached. Removed: the four state
+variables and the parameter `Defer_On_Order` of
+`EVC_Position.Set_Linking_Context`, `EVC_Position.Take_Held_Linking`,
+`EVC_Core.Stored.Take_Held_Linking` and its step in `EVC_Core.Tick`'s
+body (the post of Tick unchanged). What does the work for a group read
+in level 0, NTC or 2 that carries its own order to level 1 at a further
+location and a linking: the rejection at the passage, then the stores
+keep the packet 5 with the group's set (Keep_Unit_Packets) and release
+it at the transition (`EVC_Core.Stored.Release_Unit_Packets`):
+`Scenario_L1_Order_Own_Group_Linking`, which passed through that path
+before and after, its heading rewritten; the row 4.8.3.1.1
+Table-footnote [1] rewritten (done). `EVC_Core.Inputs.Ordered_Context`
+has no caller left (B5704: not a unit of this package). No sequence
+moves.
+
+Proof `-u evc_position evc_core-stored evc_core` (ran 292 s, waited
+0): no unproved check, margin at most 10372 of 100000 steps
+(evc_core.ads:332), wide checks evc_core.ads:332 (21 VCs) and
+evc_position.ads:495 (19), two of master's four. Runner 1426 / 965 /
+799, unchanged.

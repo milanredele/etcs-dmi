@@ -78,11 +78,7 @@ package body EVC_Position
                                    Crossed_Link,
                                    Crossed_Ms,
                                    Crossed_Wait_Ms,
-                                   Defer_Ordered,
-                                   Ignore_Groups,
-                                   Held,
-                                   Held_A,
-                                   Held_Link))
+                                   Ignore_Groups))
 is
 
    use type ETCS_Catalogue.Packet_Kind_T;
@@ -199,16 +195,9 @@ is
    --  packet 79 of a balise group is
    --  accepted (4.8.4.2, e.g. rejected in SH)
    Accept_Geo         : Boolean := True;
-   --  4.8.3 [1]: the linking of a
-   --  group with its own packet 41 is held for EVC_Core's second verdict
-   --  (Take_Held_Linking): the group Held_A, its linking Held_Link
-   Defer_Ordered      : Boolean := False;
    --  3.14.3.6: the information of the
    --  groups read is ignored
    Ignore_Groups      : Boolean := False;
-   Held               : Boolean := False;
-   Held_A             : Anchor_T := (others => <>);
-   Held_Link          : EVC_Linking.Linking_T;
 
    Orient             : Sense_T := Plus;
    Orient_Known       : Boolean := False;
@@ -1190,15 +1179,6 @@ is
 
    --  The packets 5 and 79 of the accepted group A valid for T; the
    --  sense of their distances is S. The last valid one of each counts.
-   --  4.8.3 [1]: with Defer_Ordered, the
-   --  linking of a group that carries a packet 41 valid for T is held
-   --  (Take_Held_Linking): its order is evaluated by the stores after
-   --  this Update, and an order to level 1 at a further location makes
-   --  the linking "stored" in the balise transition buffer instead.
-   --  Decision: the position waits for that evaluation (a second
-   --  verdict in the same cycle) rather than reading packet 41 itself,
-   --  so that the order, its level priorities and its location are
-   --  judged in one place (EVC_Levels through the stores)
    --  @req 3.4.4.4.5.1, 3.6.4.2.2.2, 3.7.3.1
    procedure Take_Packets (A : Anchor_T; T : Direction_T; S : Sense_T)
    is
@@ -1206,7 +1186,6 @@ is
       OK     : Boolean;
       New_L  : EVC_Linking.Linking_T;
       Found  : Boolean := False;
-      Has_41 : Boolean := False;
       After_136 : Boolean;
       --  the linking received as infill and the group it is referred to,
       --  named by the last packet 136 of the message (8.4.1.4 not judged:
@@ -1240,9 +1219,6 @@ is
                  Passage.Telegrams (I).Index (J);
             begin
                if Valid_For (E.Q_DIR, A.Orientation, T) then
-                  if E.Kind = ETCS_Catalogue.Track_P41 then
-                     Has_41 := True;
-                  end if;
                   if E.Kind = ETCS_Catalogue.Track_P136 then
                      After_136 := True;
                   end if;
@@ -1283,16 +1259,11 @@ is
             end;
          end loop;
       end loop;
-      if Found and then Defer_Ordered and then Has_41 then
-         Held := True;
-         Held_A := A;
-         Held_Link := New_L;
-      elsif Found then
+      if Found then
          Commit_Linking (A, New_L);
       end if;
       --  4.8.3: the infill linking is accepted at the passage in level 1
-      --  only, where no linking is held (Defer_Ordered needs a level 0,
-      --  NTC or 2 to leave); in level 2 with level 1 announced it is kept
+      --  only; in level 2 with level 1 announced it is kept
       --  in the transition buffer (R [1]) and released by
       --  Take_Released_Infill_Linking
       if Infill_Found then
@@ -1977,11 +1948,7 @@ is
       Crossed_Link := 0;
       Crossed_Ms := 0;
       Crossed_Wait_Ms := 0;
-      Defer_Ordered := False;
       Ignore_Groups := False;
-      Held := False;
-      Held_A := No_Anchor;
-      Held_Link := (others => <>);
       Passage := (others => <>);
       Passage.Open := False;
       Pending := (others => ETCS_Telegram.No_Telegram);
@@ -2289,7 +2256,6 @@ is
       Taken_N := 0;
       Taken_Tel_N := 0;
       Linking_New := False;
-      Held := False;
       Event_N := 0;
       Reaction_Flag := False;
       Reaction_Value := 2;
@@ -2742,27 +2708,15 @@ is
 
    procedure Set_Linking_Context (Accept_Info, Check : Boolean;
                                   Accept_P79 : Boolean := True;
-                                  Defer_On_Order : Boolean := False;
                                   Ignore_Info : Boolean := False;
                                   Accept_Infill : Boolean := False) is
    begin
       Accept_Linking := Accept_Info;
       Accept_Infill_Linking := Accept_Infill;
       Accept_Geo := Accept_P79;
-      Defer_Ordered := Defer_On_Order;
       Ignore_Groups := Ignore_Info;
       Check_Linking := Check;
    end Set_Linking_Context;
-
-   procedure Take_Held_Linking (Accept_Info : Boolean) is
-   begin
-      if Held then
-         Held := False;
-         if Accept_Info then
-            Commit_Linking (Held_A, Held_Link);
-         end if;
-      end if;
-   end Take_Held_Linking;
 
    procedure Take_Released_Linking (R     : in out ETCS_Bits.Reader;
                                     Group : Identity_T;
