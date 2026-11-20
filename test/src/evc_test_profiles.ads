@@ -89,5 +89,8 @@ package EVC_Test_Profiles is
    --  balise transition buffer, released referred to the next main
    --  signal's group
    procedure Scenario_Infill_Buffer;
+   --  3.8.4.6.4: an infill MA whose next main signal's group the linking
+   --  does not hold is not evaluated
+   procedure Scenario_Infill_MA_Unlinked;
 
 end EVC_Test_Profiles;

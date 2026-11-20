@@ -1086,7 +1086,7 @@ is
                   X.D_MAMODE_List (I).M_MAMODE
                              = ETCS_Variables.M_MAMODE_Limited_Supervision));
 
-   --  @req 4.4.19.1.4.8, 4.8.3.1.1 Table
+   --  @req 4.4.19.1.4.8, 4.8.3.1.1 Table, 3.11.6.5
    procedure Take_MA_Packet (K           : MA_Kind_T;
                              R           : in out Reader_T;
                              M           : Message_T;
@@ -2044,7 +2044,7 @@ is
    --  0 without a named group, when the linking does not locate the named
    --  group ahead of that reference in the message's sense, or when the
    --  table is full
-   --  @req 8.4.1.3.1
+   --  @req 8.4.1.3.1, 3.8.4.6.4
    procedure Infill_Origin (Named : Balise_Buffer.Named_T;
                             M     : Message_T;
                             T     : in out Origin_Table_T;
