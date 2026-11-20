@@ -34155,3 +34155,175 @@ waited 0 s, ran 46 s. **Stack**: 27400 B, margin 5368 B (as after item
 1). **Edits outside the named units**: `EVC_Position.Take_Packets` and
 `Take_Radio_Geo` (the decode by `Decode_79`) and the `with` of
 `EVC_Air_Gap` in its body.
+
+### Review of the eighty-fifth round: nine items re-derived blind (e7/review-85) (2026-11-20)
+
+I wrote each verdict below from the clause, the data and the trace
+before reading the authors' record. All nine items were taken, two
+traces run (9990500_19 SV21, 6060302_02 SV30). No code, no triage line
+and no line of the authors was changed. The premises of the
+integration after the eighty-fourth round are taken as given (B5683:
+the packet 254 of a duplicated pair stays in the message).
+
+1. A duplicated pair and the default balise information (packet 254,
+   7.4.2.38). (a) Only one of the pair has the 254, read first or
+   second: 3.16.2.4.8.1 applies and the order does not matter. The
+   other telegram composes the message, the 5 and the 72 of the
+   default telegram are ignored, its 254 stays, and the driver is
+   informed (3.16.2.4.9, A.3.3.3). (c) Both have it: 3.16.2.4.8.2, the
+   last received alone. (e) A 145 in the default telegram is "other
+   information": not used. (f) Once per group message. (b) The
+   duplicate not read: 3.16.2.4.8.1 speaks of a pair "received by the
+   onboard" and does not apply by its words; nothing then ignores the
+   5 and the 72 of the lone default telegram. (d) A differing M_MCOUNT
+   of the default telegram: 3.16.2.4.7 leaves out the telegrams "not
+   used by the onboard to compose the message". Under 3.16.2.4.8.1
+   that is the default telegram, whatever the order, so there is no
+   inconsistency. Author (e7/dup-default, `EVC_Balise_Groups.Add`,
+   `Keep_Default`, `Superseded`,
+   `EVC_Core.Outputs.Show_Trackside_Malfunction`,
+   `Scenario_Duplicated_Default`): (a), (c), (e) and (f) the same. (b)
+   The lone default telegram keeps only its 254 (the cautious reading).
+   (d) By decision the counter of the last received of a pair is
+   compared and the first left out. So the default telegram read
+   second with another counter makes the message inconsistent, and
+   read first it does not. Disagree on (d): the consistency of a
+   message should not depend on the order in which the pair is read.
+   (b) undecided (B5803).
+
+2. A group's own linking and its own level order. Linking is R [1] in
+   levels 0, NTC and 2 and A in level 1 (4.8.3); 4.8.1.3 evaluates the
+   rest of a message with its level transition information. (a) The
+   order at a further location: the linking is stored with the group's
+   set ([1]) and used from the border (4.8.5.5). (b) The order at once:
+   4.8.1.3.1 stores it, then extracts it at once and accepts it in
+   level 1. No level and order give "accepted by the cycle, stored by
+   the order": storage needs R [1], and where the linking is accepted
+   (level 1) no order changes that. The order must be seen before a
+   linking is rejected, never before it is accepted. Author: no hold
+   built (no `Take_Held_Linking` or `Defer_Ordered` on master),
+   `EVC_Core.Stored.Release_Unit_Packets` takes the buffered linking at
+   the transition, `Scenario_L1_Order_Own_Group_Linking` (level 0, the
+   group's own order at 150 m). Agree.
+
+3. The 147 to an RBC of version 1 (6.6.3.4.5 [5]; 2.x rows U). Rejected
+   (3.10.2.2 a)): 1 to 1.0 and 1.1, 3 to 2.0 .. 3.0; accepted with the
+   EOA/LOA updated: 0 everywhere; accepted with it kept: 0 to 1.x, 1
+   otherwise; unconditional: 2 everywhere. An RBC of X = 1 loses
+   whether the EOA was updated. A 147 with 3 is a spare value by 1.0
+   (6.5.1.5.34.4), valid by 2.0 and 3.0. Of the fifteen variables with
+   a table of chapter 6 in `etcs_language.toml`, only Q_EMERGENCYSTOP
+   is a field of a message (the 147). Author (`EVC_Air_Gap.Old_Stop`,
+   the generated `Valid_Code` by version used by `ETCS_Message`,
+   `Scenario_Emergency_Stop_Version`): the same. Agree.
+
+4. The track conditions of version 1. The row 68 is U [8] [9] and the
+   206 T [17] in both columns (X = 1 operated, X = 2 or 3). (a) From a
+   group of 1.0 with no 206: M_TRACKCOND 1 and 2 (bridge, other
+   reasons) become 0 in the first element and in every iterated one
+   ([8] names the variable); 3 is unchanged; 10 is spare in X = 1
+   (6.5.1.5.31), so the message is inconsistent. (b) With a 206: the 68
+   is ignored ([9]), the 206 is used as a 68, nothing is rejected.
+   (c) From a group of 2.0: the 4.0.0 table, no [8]; from an RBC of
+   1.1: the same rules as a group of 1.0. (d) Released under 2.0:
+   6.6.3.2.2 takes the column of the version operated, which is the
+   same rule here. (e) By the sender's version, the column by the
+   version operated at use. Author (`EVC_Air_Gap.Decode_68`, X1 the
+   sender, `Set_Info_T.X1`, `EVC_Radio_Info.X1_Sender`, the values by
+   `Values_Translated`, `Scenario_Version_Track_Conditions`): the same.
+   Agree.
+
+5. (a) A packet 79 of 1.0 has the layout of 6.5.1.5.17. 1000 stays
+   1000, and 1 048 575 ("no more geographical position calculation
+   after this reference location") becomes 16 777 215, which means the
+   same in 4.0.0: no position is shown past it, not 1048.575 km. Author
+   (`Decode_79`, `Position_Of`): the same. Agree. (b) 3170300_04 SV30
+   (blocked 61 E7-version): BG4d (770 m, the train moving backwards
+   after step 60) is 1.1 with two balises and M_MCOUNT 255, and the
+   first balise carries a packet 0 with NID_VBCMK. The marker of X = 1
+   is the packet 200 with Q_DIR and L_PACKET (6.5.1.5.2; 6.6.3.2.3
+   [15] makes it a packet 0). A packet 0 in a telegram of 1.1 is a
+   spare NID_PACKET (6.6.3.1.1, 3.16.1.1). The comment of step 64 says
+   this is on purpose: steps 62 to 64 (record 6, no record 12, no
+   brake) test 3.14.3.6, the telegram ignored during a movement
+   opposite to the authorised direction. The sequence does not expect
+   the telegram to be used; if it did, the error would be the
+   sequence's. Author (e7/tc-x1: the parse refuses the packet as
+   Truncated, B5723 onboard, a trace): agree. The refusal is right.
+   The trace has to show whether ours ignores the telegram (3.14.3.6)
+   before the consistency reaction. If the runner cannot give the
+   telegram, the reason "E7-version" on the block is not accurate.
+
+6. Five rows. (a) 6.6.3.2.2: in 6.6.3.2.3 the two columns differ only
+   for the packet 3 ([1a] / [1b]), and `Release_Transition_Buffer` gives
+   `X1_Operated` from the version operated at the release. Built.
+   (b) 6.6.5.6.3: no row of the 2.3 table refers to [2]; the footnotes
+   at the top of page 80 belong to 6.6.5.5.6 (2.2, the 150's Q_DESK). To
+   2.3 the 150 keeps Q_DESK. (c) 3.4.4.4.6 c): a message consistency
+   error of the expected group moves the window on; ours requests the
+   reaction and calls `Next_Window` (`EVC_Position`,
+   `Scenario_Inconsistent_Next_Window`). Built. (d) 4.11.1.3: without a
+   cold movement the position, the level, the table of trackside
+   levels, the RBC contact and the EOLM (End Of Loop Marker, 3.4.5) are
+   valid again; after a cold movement, or without the information,
+   nothing is made valid this way. The EOLM part is empty while there
+   is no Euroloop. (e) 3.8.4.6.5: a) is built; b) loop and c) radio
+   infill are not. Author (the rows' notes): (a) done with
+   `Scenario_L1_Buffer_Old_Layout`; (b) n/a, the same reading of page
+   80, `Scenario_Version_End_Of_Mission`; (c) done; (d) done, with the
+   decision that the EOLM is not kept; (e) done for the head, b) and c)
+   in their own rows as todo. Agree on all five. Beside the item: the
+   row "4.11.1.1 Table" is n/a because "nothing is kept over No Power",
+   and the notes of 4.11.1.1 and 4.11.1.3 (`EVC_Retained`) contradict
+   it (B5804).
+
+7. 4080430_01 SV30 step 59. All the steps from 36 to 60 are at 50 m;
+   the workbook's speed chart (0 m at standstill, 50 m to 1250 m at
+   29.4 km/h) puts the train in motion at the press. ERA's PDF rows 59
+   and 60 name no standstill. The Main window's Radio data button (DMI
+   11.2.1.6, Table 33, button 10) and the Radio network type button
+   (11.2.5.6, Table 37, button 5) are both enabled only at standstill.
+   Verdict: the sequence (a driver input at speed that the DMI does not
+   allow). Author (`S076_Run.Open_Window` presses button 10 only when
+   it is enabled; triage `S11c1489f@4080430_01`, s076): the same.
+   Agree.
+
+8. Trace 9990500_19 SV21, step 85. The only linking held is the RBC's
+   packet 5 of step 69 (LRBG BG2d), which names BG3d alone (1000 m,
+   nominal, no reaction). BG3d is read inside its window at 1550 m and
+   the supervision ends (3.4.4.4.6 a)). BG4d at 1600 m is one balise
+   (N_TOTAL 0), marked linked, not announced, M_MCOUNT 255 (fits all),
+   and its packet 41 is for the nominal direction only (Q_DIR 01,
+   D_LEVELTR 200, NTC 2 alone). Nothing assigns a co-ordinate system to
+   it (3.4.2.3.2.2), so 3.6.3.1.4 rejects the order (3.6.3.1.4.2 names
+   this case; .4.1 covers data for a national system only). No order
+   arrives, so 5.10.2.4 and 5.10.2.7 never apply. Ours records nothing
+   for BG4d and stays in FS level 2 past 1800 m, with Level 2 shown.
+   That is right, by 3.6.3.1.4. Steps 85 to 87 expect a transition:
+   the sequence's data. This also answers B5684's premise: ours keeps
+   level 2 because of the orientation, not because no NTC is
+   available. Author (triage `S825952e5@9990500_19_SV21+9990500_19_SV22`,
+   s076): the same. Agree.
+
+9. Trace 6060302_02 SV30, step 76. These steps run in level 1 (FS,
+   then OS), and no radio message is given. BG4d (500 m, 1.1, packets
+   200 and 72): ours writes two records 6 and no text (steps 72 to 74
+   pass). BG5d (600 m, packets 12 and 80 with the mode profile at the
+   current location): two records 6, then OS. Step 76 expects record 9
+   (message from RBC) for a balise group; that is the record of the
+   level 2 branch (step 78, "Only if L2"), and ERA's PDF has the same
+   rows. Verdict: the sequence's data (the joined case 5090200 4).
+   Author (triage `S63b7a729@6060302_02`, s076): the same. Agree.
+
+Counts: nine items, eight agreed, one disagreed (item 1 (d), with (b)
+undecided), none undecided as a whole; backlog lines B5803 and B5804
+(B5804 a stale matrix row found beside item 6).
+
+My calls:
+- Item 1 (d): the default telegram of 3.16.2.4.8.1 should be left out
+  of the counter comparison whatever the order. This is a one-line
+  change in `Superseded` / `Counted` with a scenario of the pair read
+  in both orders. (b) is the user's reading of "received"; the cautious
+  build can stay until then.
+- Item 8 closes B5684's question: 5.10.2.7 is not reached in
+  9990500_19, and the runner's removed NTC rule was right to go.
