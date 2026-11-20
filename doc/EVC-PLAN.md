@@ -31312,3 +31312,160 @@ margin 5400 B, unchanged.
 157 [4]; to 2.1 packet 4 [2], 150 [4], 157 [3]; to 2.2 150 [2], 157
 [3]; the messages 132, 150, 159 need a writer by message layout in
 `ETCS_Message` (none today).
+
+### Review of the eighty-second round: nine items re-derived blind (e7/review-82) (2026-11-20)
+
+I wrote each verdict below from the clause, the data and the trace
+before reading the authors' record. All nine items were taken, two
+traces run (3131050_24 SV30, 3050500_02 SV21). No code, no triage line
+and no line of the authors was changed. The premise (the user's
+decision on B5184: no trackside composition rule judged, the later of
+two packets of one type for one direction replacing the earlier) is
+taken as given.
+
+1. Two packets of one type for one direction. By the premise: (a) the
+   2.1 order counts, X = 2 (3.17.2.5); (b) the second linking; (c) the
+   second gradient; (d) level 2 now; (e) the second set of national
+   values; (f) the packets after each 136 referred to its group
+   (8.4.1.3.1), the second replacing the first; (g) no premise case:
+   8.4.1.5 binds the on-board's own composition. At the source:
+   `EVC_Stored_Information.Take_Version` takes the later; ETCS_Message
+   refuses a second instance only train to track; three readers take
+   the first or any: `Immediate_Set_Lists` (the country check of
+   3.17.2.6 against the first immediate packet 3 while
+   `Take_National_Packet` leaves the last in use),
+   `EVC_Procedures.Orders_L12_Now` (any 41 ordering level 1 or 2 now
+   meets 4.8.3 [13], also when a later 41 replaces it) and
+   `EVC_Position.Take_Packets` (`Seen_136`: the first 136 names the
+   group of the infill linking). Each shows only with two such packets
+   for one direction in one group, none known in the corpus. Author
+   (e7/composition): the same table of readers, the same three left
+   with B5204. Agree.
+
+2. The level of a text of an RBC of 2.2. (a) RBC of 2.2: 6.5.2.3.9.2
+   applies 6.5.1.5.27.4: 4 is level 2 (formerly 3), 5 not limited, both
+   valid, translated by analogy with [22]; RBC of 3.0 and RIU of 2.2
+   (6.5.2.3.11.1 names only 27.3 and 27.5): 7.5.1.66, 4 not limited,
+   5 spare. (b) By the coding of the sender at the reception, kept with
+   the buffered message: `Sl.Old_Level_Coding` set at acceptance from
+   `EVC_Received.Last_Old_Level_Coding`. (c) 4080414_01 SV22, step 93:
+   a 74 with start and end level 4, Q_TEXTDISPLAY 0, D_TEXTDISPLAY 250
+   from BG3d (900 m), T_TEXTDISPLAY 5; level 2 from 850 m. My first
+   reading put the start at 900 m by either coding; Q_TEXTDISPLAY 0 is
+   "as soon as / until one of the sub-conditions" (7.5.1), so by the
+   old coding the text starts at the level 2 entry (850 m) and ends 5 s
+   later: step 102 (start at 900 m) reads 4 as "not limited", the
+   coding of 4.0.0. s076. Author (e7/scan-sender, `S30d22b77@4080414_01_SV22`):
+   the same. Agree.
+
+3. A level transition order of an older trackside. (a) M_LEVELTR 4:
+   level 2 (3 of 7.5.1.67) in a telegram of 1.0 ([21]), of 2.1
+   (6.5.2.3.10.1, 6.6.5.2.1), from an RBC or RIU of 2.2 (6.5.2.3.9.2,
+   6.5.2.3.11.1); spare and refused in a telegram of 3.0. (b) A
+   translation in `EVC_Air_Gap.Decode_41`/`Decode_46` with the scan
+   refusing a 4 of 3.0 is equivalent while every 41 and 46 reaches them
+   after the scan: their only callers are the stores and
+   `Orders_L12_Now`, both over scanned entries. It differs where the
+   received code is needed after the reader: (c) {1} reports M_LEVEL 4
+   to an RBC of X = 1 when the stored table of levels came from an
+   order with a 4 above a 3; the decoder's translation loses that.
+   File: 5100300_11 SV21's message 24 at step 69 has NID_LRBG 1048579
+   (BG3d, read at step 73), the train having passed BG0d, BG1d, BG2d:
+   not a reported LRBG (3.6.2.2.2 c)), not usable: s076. Author
+   (e7/leveltr-x2, `Sc36bdd59@5100300_11_SV21+5100300_11_SV22`; {1} as
+   the partial row 6.6.3.4.5 [1b]): the same. Agree.
+
+4. Buffered sets with infill linking; a translated packet in a message.
+   (a) Released in the order received (4.8.5.5), each by the rules of
+   new information: 15's linking, its infill linking from 20 (3.7.3.1
+   n)), then 17's linking replacing all from 17 (3.7.3.1 a)): 15's up
+   to 17, 17's from 17 through 20 and beyond. `EVC_Core.Stored.
+   Release_Unit_Packets` (one pass set by set) and the fourth run of
+   `Scenario_Infill_Buffer`: the same. (b) A message 24 of an RBC of
+   2.1: a 72 allowed (6.5.2.3.1.2.1) and read as a 73 (6.5.2.3.1.1.2,
+   6.6.5.2.3); a 73 not in the version's table (6.5.2.3.1.1.1): refused;
+   a 67 in the table of 2.1 but not in its list of common optional
+   packets: refused. `ETCS_Message.Parse` matches by the list of
+   4.0.0 (`Matches` maps 72 and 76 to 73 and 74), so the 67 is taken.
+   Author (e7/buffer-order): the same, the 67 named and left (B5283).
+   Agree.
+
+5. The position packets to an older RBC. 1.0, 1.1: M_MODE in 4 bits,
+   15 as 3, 16 as 0, 17 no row; V_TRAIN 127 as 0; M_LEVEL with {1}.
+   2.0, 2.1: 4 bits, 15 kept, 16 as 0, 17 no row; V_TRAIN 127 as 0.
+   2.2: 5 bits, no mode translation, V_TRAIN 127 as 0. 2.3: as
+   elaborated. M_LEVEL with {1} for all by analogy. SM with an RBC of
+   2.1: 6.6.5.4.3 applies 6.6.3.4.1.3, the session ends right after the
+   159, so no position report is due. `EVC_Air_Gap` (`Four_Bit_Mode`,
+   `Old_Mode`, `Mode_Sendable`, `Old_Speed`, `Encode_0`) and
+   `Scenario_Version_Position_Report`: the same, {1} stated as not
+   taken (row 6.6.3.4.5 [1b] partial). Agree.
+
+6. The Train Data and the train running number with an older RBC.
+   1.x: an entered number goes as the Train Data (129) when they are
+   valid, never a packet 5 (6.6.3.4.2, XXX5 NR); the 157 without 5, 10,
+   11, the 129 right after it (6.6.3.4.3.1); a number from the RBC
+   sends nothing (6.6.3.4.3). 2.0, 2.1: a 136 with the packet 5; the
+   157 with 5, without 10, 11 (6.5.2.3.5.2, [7] by 6.6.5.3.7 [4],
+   6.6.5.4.6 [3]), the 129 after it. 2.2: the 157 with 11 and/or 5
+   (6.6.5.5.4), the packet 10 deleted (6.6.5.5.6 [3]). 2.3, 3.0: as
+   4.0.0. `TRN_By_Train_Data`, `Train_Data_After_Report` and
+   `EVC_Sessions.Mission.Send_Report` agree for all but 2.2, to which
+   the 157 still carries a packet 10 when the consist length is
+   available without valid Train Data. Author (e7/rbc-x1-clauses): the
+   same, "6.6.5.5.4 (2.2: the packet 10 deleted from the 157) is not in
+   this package's list". Agree.
+
+7. The plain text packet of version 1. [6] on the PDF's page 59 reads
+   "Q_TEXTCONFIRM ≠ 0". (a) A 72 of 1.0 becomes a 73: every field kept;
+   with Q_TEXTCONFIRM 1, Q_CONFTEXTDISPLAY and Q_TEXTREPORT present and
+   0, no NID_TEXTMESSAGE, NID_C, NID_RBC; with 0, neither. (b) [22]: 4
+   as 3, 5 as 4. (c) A 76 of 1.1: no consistency error, ignored
+   (6.6.3.1.1.1). (d) 6.5.1.6.4 replaces 8.4.2.3: the 200 is the first
+   packet of its telegram; one that is not breaks the telegram's
+   structure as a packet 0 not first does (`ETCS_Telegram.Parse`
+   refuses that one); several in a group's message are allowed
+   (6.5.1.6.2), one per telegram, each a packet 0 ([15]). `To_Current`
+   (its postcondition) and `Scenario_Version_Text_X1`: (a) to (c) the
+   same. Author (e7/text-x1, B5324): the 200 not translated, a telegram
+   of 1.1 with one rejected whole unless its group is covered, and
+   `EVC_VBC.Covered` reading "the first packet 200 at any place". There
+   I differ: a 200 that is not first is a structure error by 6.5.1.6.4,
+   so a cover by it should not hide the telegram (a silent ignoring in
+   place of the consistency reaction). Disagree in part: B5363.
+
+8. Trace 3131050_24 SV30, step 50. BG1d (3.0, 50 m) orders level 2 at
+   630 m (its 41: D_LEVELTR 580, M_LEVELTR 3); BG2d (1.0 as in ERA's
+   PDF, 250 m) orders level 2 at 1350 m (M_LEVELTR 3, level 2 in both
+   codings). At 285 m in level 1 FS ours shows the level announcement;
+   step 50 expects it not shown, step 51 no new record 21. The
+   announcement is due since BG1d whatever BG2d says: not ours, not the
+   translations of 1.0; the step's "NOT displayed" can only mean "not
+   newly displayed". Author (`Sb12d0fcd`, s076, as 3131050_23): the
+   same cause. Agree.
+
+9. Trace 3050500_02 SV21, step 66. The RBC is of 2.1 (message 32,
+   M_VERSION 0100001). Ours sends at 91.8 s a 150 of 24 bytes; the
+   runner: "150 does not decode (OLD_LAYOUT)". 6.6.5.4.6: 150 T [4], by
+   [8] of 6.6.3.4.5 Q_DESK deleted; ours writes Q_DESK always
+   (`EVC_Sessions.Mission`, 5.5.3.1.3). My first reading blamed the
+   runner for the packet 0's 4-bit layout, which is right in ours; the
+   message's Q_DESK is the defect, unbuilt. The runner reads by the
+   session's version, which is right, but its decoder stops at the
+   message's older layout: once the 150 is written without Q_DESK the
+   runner must decode that layout too, or the 75 lines of `Sd0d83753`
+   (35 SV21, 35 SV22, 5 SV30 or others) stay failed. Author
+   (e7/to-rbc-x1, `Sd0d83753`, E7: "the message 150 to an RBC of 1.0 ..
+   2.2 goes in the layout of 3.0"; the writer by message layout named
+   as missing): the same. Agree.
+
+Counts: nine items, eight agreed (1 to 6, 8, 9), one disagreed in part
+(7, B5363), none undecided. Two of my first readings were wrong and
+corrected at the comparison, both found by re-reading the data rather
+than the author's text: item 2 (c) missed Q_TEXTDISPLAY 0, item 9
+blamed the packet 0 where the message's Q_DESK is the cause. My calls:
+B5363 with B5324 (the packet 200 is one build: its translation, its
+place, the cover); B5204's three first-taken readers are the only
+breaks of the premise, all invisible to the corpus; for the E7 build of
+the messages to an older RBC, the runner's decoding of an older
+train-to-track layout belongs in the same package (item 9).
