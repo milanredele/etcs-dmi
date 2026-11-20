@@ -6,6 +6,7 @@ with ETCS_Message_Catalogue;
 with ETCS_Track_Packets.P12;
 with ETCS_Track_Packets.P138;
 with ETCS_Track_Packets.P139;
+with ETCS_Track_Packets.P27_V1_0;
 with EVC_Core;
 with EVC_DMI_Port;
 with EVC_Level_Sessions;
@@ -19,6 +20,8 @@ with EVC_Radio;
 with EVC_Radio_Authority;
 with EVC_Sessions;
 with EVC_Stored_Information;
+with EVC_Track_Description;
+with EVC_Train_Data;
 with EVC_Test_Authority;
 with EVC_Test_Support;       use EVC_Test_Support;
 with Interfaces;             use Interfaces;
@@ -892,5 +895,59 @@ package body EVC_Test_Levels is
       Cold_Byte := 0;
       Cold_Distance := 0;
    end Scenario_SH_Order_Power_Up;
+
+   --  Level 0 in UN, a train of the cant deficiency category 150 mm and
+   --  the passenger category; the group 10 at 50 m announces level 1 at
+   --  250 m, the group 20 of 1.0 at 100 m gives an MA, a gradient and an
+   --  SSP of 100 km/h with a passenger SSP of 130 km/h (NC_DIFF 11) in
+   --  the layout of X = 1, the group 30 at 150 m orders level 1 now. Read
+   --  as the layout of 4.0.0 the SSP would not be the one of [3]
+   procedure Scenario_L1_Buffer_Old_Layout is
+      Cat : EVC_Train_Data.Categories_T;
+      P   : ETCS_Track_Packets.P27_V1_0.Packet_T;
+      W   : Writer_T;
+      OK  : Boolean;
+   begin
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_UN, L0);
+      Cat := EVC_Train_Data.Categories;
+      Cat.Cant_Deficiency := 3;
+      Cat.Other := 4;
+      EVC_Train_Data.Set (EVC_Train_Data.Data, Cat);
+      Add_Group (Group (10, 50));
+      Carry (Track_N, 0, Order (ETCS_Variables.M_LEVELTR_Level_1, 250));
+      Add_Group (Group (20, 100));
+      Version (Track_N) := 16#10#;
+      Carry (Track_N, 0, MA_Of ((1500, 200)));
+      Carry (Track_N, 1, Grad ((1 => (0, 0), 2 => (2500, End_Mark))));
+      P.Q_DIR := 1;
+      P.Q_SCALE := 1;
+      P.D_STATIC := 0;
+      P.V_STATIC := 20;
+      P.Q_FRONT := 1;
+      P.N_ITER := 1;
+      P.NC_DIFF_List (1) := (NC_DIFF => 11, V_DIFF => 26);
+      P.N_ITER_2 := 1;
+      P.D_STATIC_List (1).D_STATIC := 2500;
+      P.D_STATIC_List (1).V_STATIC := 127;
+      ETCS_Track_Packets.P27_V1_0.Encode (P, W, OK);
+      Finish_Carry (Track_N, 1, W, OK);
+      Add_Group (Group (30, 150));
+      Carry (Track_N, 0, Order (ETCS_Variables.M_LEVELTR_Level_1, -1));
+      Run_X (12_000);
+      Check (SI.Balise_Buffered = 1
+             and then EVC_Track_Description.SSP.Count = 0,
+             "levels: the group of 1.0 kept in the transition buffer, its "
+             & "packet 27 of X = 1 not used (4.8.3 [1])");
+      Run_X (20_000);
+      Check (EVC_Levels.Level = L1
+             and then EVC_Track_Description.SSP.Count = 1
+             and then EVC_Track_Description.SSP.List (1).Value in 3_600
+                                                             .. 3_620,
+             "levels: at the release the packet 27 of X = 1 read by its "
+             & "layout and translated, the passenger SSP 130 km/h "
+             & "(6.6.3.2.2, 6.6.3.2.3 [3])");
+      EVC_Core.Initialise;
+   end Scenario_L1_Buffer_Old_Layout;
 
 end EVC_Test_Levels;

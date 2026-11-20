@@ -113,6 +113,7 @@ is
    --  the layout L of its sender's version (6.6.3.2.2: the bits kept
    --  with their version), appended to the last set (nothing when it
    --  does not fit)
+   --  @req 6.6.3.2.2
    procedure Add_Packet (K : ETCS_Catalogue.Packet_Kind_T;
                          R : in out ETCS_Bits.Reader;
                          L : ETCS_Catalogue.Layout_T :=

@@ -51,5 +51,8 @@ package EVC_Test_Levels is
    procedure Scenario_SH_Order_At_Zero;
    --  4.11.1.4: the order kept in SH evaluated at the power-up
    procedure Scenario_SH_Order_Power_Up;
+   --  6.6.3.2.2: a packet of an older layout kept in the transition
+   --  buffer, translated at its release
+   procedure Scenario_L1_Buffer_Old_Layout;
 
 end EVC_Test_Levels;

@@ -588,6 +588,7 @@ begin
    Scenario_Radio_Level_Orders;
    Scenario_SH_Order_At_Zero;
    Scenario_SH_Order_Power_Up;
+   Scenario_L1_Buffer_Old_Layout;
 
    Put_Line ("checks:" & Natural'Image (Checks)
              & "  failures:" & Natural'Image (Failures));

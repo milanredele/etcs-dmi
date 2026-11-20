@@ -151,7 +151,7 @@ is
    --  or a packet 203 without its packet 3 (6.5.1.7.5) are indexed in
    --  their order and taken by the readers, the later of two replacing the
    --  earlier.
-   --  @req 3.17.3.5 c), 6.6.3.1.1, 6.6.3.1.1.1
+   --  @req 3.17.3.5 c), 6.6.3.1.1, 6.6.3.1.1.1, 6.6.5.1.1
    procedure Parse (Data   : Byte_Array;
                     Bits   : Natural;
                     T      : out Telegram_T;
