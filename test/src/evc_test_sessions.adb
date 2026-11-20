@@ -4044,7 +4044,7 @@ package body EVC_Test_Sessions is
         ((Sessions => 1, Engine_Id => 76_000,
           Systems => EVC_Config.Both_Systems,
           Default_Type => EVC_Config.FRMCS_GSMR,
-          Default_MN => 16#262FFF#));
+          Default_MN => 16#262FFF#, Phones => <>));
       Start_X;
       Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
       Order_Group (12, 400, Q_RBC => 1, NID_RBC => 300);

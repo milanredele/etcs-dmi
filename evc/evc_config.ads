@@ -360,6 +360,20 @@ is
    type Network_Type_T is (FRMCS, FRMCS_GSMR, GSMR);
    subtype Network_Id_T is Natural range 0 .. 2**24 - 1;
 
+   --  The telephone numbers of the on-board's mobiles,
+   --  NID_RADIO as coded (7.5.1.95), that the session established report
+   --  to an RBC or RIU of 1.0, 1.1 or 2.0 carries in its packet 3
+   --  (6.6.3.4.1.1, 6.6.3.4.5 [6], 6.6.5.3.7 [2]). Decision: up to
+   --  four, one per mobile, the first Count of Numbers; none (N_ITER 0)
+   --  until a format version of the image carries them
+   Max_Phones : constant := 4;
+   subtype Phone_Count_T is Natural range 0 .. Max_Phones;
+   type Phone_List_T is array (1 .. Max_Phones) of NID_RADIO_T;
+   type Phones_T is record
+      Count   : Phone_Count_T := 0;
+      Numbers : Phone_List_T := (others => 0);
+   end record;
+
    --  @req 3.5.2.4, 3.5.6.3, 3.5.6.4
    type Radio_Config_T is record
       Sessions     : Radio_Sessions_T := EVC_Ports.RTM_Max_Sessions;
@@ -367,6 +381,7 @@ is
       Systems      : Radio_Systems_T := Both_Systems;
       Default_Type : Network_Type_T := GSMR;
       Default_MN   : Network_Id_T := 0;
+      Phones       : Phones_T := (others => <>);
    end record;
 
    Default_Radio : constant Radio_Config_T := (others => <>);

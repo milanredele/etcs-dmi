@@ -34,6 +34,7 @@ with ETCS_Train_Packets.P1;
 with ETCS_Train_Packets.P2;
 with ETCS_Train_Packets.P11;
 with ETCS_Train_Packets.P11_V1_0;
+with ETCS_Train_Packets.P3_V1_0;
 with EVC_Air_Gap;
 with ETCS_Variables;
 with EVC_Config;
@@ -2570,5 +2571,113 @@ package body EVC_Test_Version is
       end loop;
       EVC_Core.Initialise;
    end Scenario_Version_End_Of_Mission;
+
+   --  The session with an RBC of the M_VERSION code V opened with two
+   --  telephone numbers configured, P1 and P2: the 159 sent, its status
+   --  parsed by V (St), the NID_PACKET after its header (Nid), the packet
+   --  read to the message's end but the padding (Whole), and of a packet
+   --  3 its N_ITER and its numbers (Count, N1, N2)
+   procedure Established_Run (V     : ETCS_Variables.M_VERSION_T;
+                              P1    : ETCS_Variables.NID_RADIO_T;
+                              P2    : ETCS_Variables.NID_RADIO_T;
+                              St    : out ETCS_Message.Status_T;
+                              Nid   : out Natural;
+                              Whole : out Boolean;
+                              Count : out Natural;
+                              N1    : out ETCS_Variables.NID_RADIO_T;
+                              N2    : out ETCS_Variables.NID_RADIO_T)
+   is
+      M      : ETCS_Message.Message_T;
+      N      : Natural;
+      Rd     : ETCS_Bits.Reader (ETCS_Message.Max_Bytes);
+      X      : Unsigned_64;
+      OK     : Boolean := False;
+      Header : constant := 8 + 10 + 32 + 24;  --  8.6.17 in every version
+      Phones : EVC_Config.Phones_T;
+   begin
+      St := ETCS_Message.Unknown_Message;
+      Nid := 999;
+      Whole := False;
+      Count := 99;
+      N1 := 0;
+      N2 := 0;
+      Phones.Count := 2;
+      Phones.Numbers (1) := P1;
+      Phones.Numbers (2) := P2;
+      EVC_Config.Set_Radio_For_Test
+        ((Sessions => 1, Engine_Id => 76_000, Phones => Phones,
+          others => <>));
+      EVC_Test_Modes.Start_E4;
+      Send (Text_Entry (0, "1234"));
+      Send (Action (11, 5));
+      Send (RBC_Entry (5 * 16_384 + 300, "0077"));
+      Give_Radio_Event (1, Connection_Set_Up);
+      Stand;
+      Give_Radio_Message (1, Msg (MCat.Track_M32, 7, Unsigned_64 (V)));
+      Stand;
+      N := Output_Of (159);
+      if N = 0 then
+         return;
+      end if;
+      Decode_Radio_Message (N, M, St, Natural (V));
+      ETCS_Bits.Load (Rd, M.Data (1 .. M.Length), 8 * M.Length);
+      ETCS_Bits.Skip (Rd, Header);
+      ETCS_Bits.Read (Rd, 8, X);
+      Nid := Natural (X);
+      ETCS_Bits.Seek (Rd, Header);
+      if Nid = 3 then
+         declare
+            P : ETCS_Train_Packets.P3_V1_0.Packet_T;
+         begin
+            ETCS_Train_Packets.P3_V1_0.Decode (Rd, P, OK);
+            Count := Natural (P.N_ITER);
+            N1 := P.NID_RADIO_List (1);
+            N2 := P.NID_RADIO_List (2);
+         end;
+      elsif Nid = 2 then
+         declare
+            P : ETCS_Train_Packets.P2.Packet_T;
+         begin
+            ETCS_Train_Packets.P2.Decode (Rd, P, OK);
+         end;
+      end if;
+      Whole := OK and then 8 * M.Length - ETCS_Bits.Position (Rd) < 8;
+   end Established_Run;
+
+   procedure Scenario_Version_Session_Established is
+      use ETCS_Variables;
+      type Versions_T is array (1 .. 7) of M_VERSION_T;
+      Versions : constant Versions_T := (16, 17, 32, 33, 34, 35, 48);
+      P1       : constant NID_RADIO_T := 16#4917_1234_5678_FFFF#;
+      P2       : constant NID_RADIO_T := 16#4917_8765_4321_0FFF#;
+      St       : ETCS_Message.Status_T;
+      Nid      : Natural;
+      Whole    : Boolean;
+      Count    : Natural;
+      N1, N2   : NID_RADIO_T;
+   begin
+      for V of Versions loop
+         Established_Run (V, P1, P2, St, Nid, Whole, Count, N1, N2);
+         if V in 16 | 17 | 32 then
+            Check (St in ETCS_Message.Accepted | ETCS_Message.Old_Layout
+                   and then Nid = 3 and then Whole and then Count = 2
+                   and then N1 = P1 and then N2 = P2,
+                   "to old RBC: the 159 to an RBC of" & V'Image
+                   & " with the packet 3 of the two numbers configured "
+                   & "(6.6.3.4.1.1, 6.6.3.4.5 [6], 6.6.5.3.7 [2]), got "
+                   & St'Image & Nid'Image & Whole'Image & Count'Image);
+         else
+            Check (St in ETCS_Message.Accepted | ETCS_Message.Old_Layout
+                   and then Nid = 2 and then Whole,
+                   "to old RBC: the 159 to an RBC of" & V'Image
+                   & " with the packet 2 of the supported versions "
+                   & "(6.6.5.4.6, 6.6.5.5.6, 6.6.5.6.3: unchanged), got "
+                   & St'Image & Nid'Image & Whole'Image);
+         end if;
+      end loop;
+      EVC_Config.Set_Radio_For_Test ((Sessions => 1, Engine_Id => 76_000,
+                                      others => <>));
+      EVC_Core.Initialise;
+   end Scenario_Version_Session_Established;
 
 end EVC_Test_Version;

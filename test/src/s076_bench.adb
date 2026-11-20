@@ -1121,7 +1121,7 @@ package body S076_Bench is
          EVC_Config.Set_Radio_For_Test
            ((Sessions => EVC_Config.Current.Radio.Sessions,
              Engine_Id => 76_000, Systems => Radio_Systems,
-             Default_Type => Network_Type, Default_MN => Default_MN));
+             Default_Type => Network_Type, Default_MN => Default_MN, Phones => <>));
          EVC_Config.Set_Voltages_For_Test (Voltages);
       end Set_Test_Data;
    begin

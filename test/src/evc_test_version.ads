@@ -145,4 +145,11 @@ package EVC_Test_Version is
    --  tables after it), to 2.3 and 3.0 with it; its packet 0 in the
    --  layout of the version
    procedure Scenario_Version_End_Of_Mission;
+
+   --  6.6.3.4.1.1, 6.6.3.4.5 [6], 6.6.5.3.2, 6.6.5.3.7 [2]: the session
+   --  established report (159) to an RBC of 1.0, 1.1, 2.0 with the packet
+   --  3 of the on-board's telephone numbers of the configuration, to 2.1,
+   --  2.2, 2.3, 3.0 with the packet 2 of the supported versions; the
+   --  fields of 3.0, the message read in the layout of the RBC's version
+   procedure Scenario_Version_Session_Established;
 end EVC_Test_Version;

@@ -281,7 +281,7 @@ package body EVC_Test_Network is
         ((Sessions => 1, Engine_Id => 76_000,
           Systems => EVC_Config.Both_Systems,
           Default_Type => EVC_Config.FRMCS_GSMR,
-          Default_MN => 16#262FFF#));
+          Default_MN => 16#262FFF#, Phones => <>));
       EVC_Test_Modes.Start_E4;
       Give_Radio_Event (1, FRMCS_Not_Registered);
       Start := EVC_Core.Time_Ms;
@@ -333,7 +333,7 @@ package body EVC_Test_Network is
         ((Sessions => 1, Engine_Id => 76_000,
           Systems => EVC_Config.Both_Systems,
           Default_Type => EVC_Config.FRMCS_GSMR,
-          Default_MN => 16#262FFF#));
+          Default_MN => 16#262FFF#, Phones => <>));
       EVC_Test_Modes.Start_E4;
       Give_Radio_Event (1, FRMCS_Registered);
       Start := EVC_Core.Time_Ms;
@@ -367,7 +367,7 @@ package body EVC_Test_Network is
         ((Sessions => 1, Engine_Id => 76_000,
           Systems => EVC_Config.GSMR_Only,
           Default_Type => EVC_Config.FRMCS_GSMR,
-          Default_MN => 16#262FFF#));
+          Default_MN => 16#262FFF#, Phones => <>));
       EVC_Test_Modes.Start_E4;
       Give_Radio_Event (1, FRMCS_Registered);
       Stand;
@@ -391,7 +391,7 @@ package body EVC_Test_Network is
       begin
          EVC_Config.Set_Radio_For_Test
            ((Sessions => 1, Engine_Id => 76_000, Systems => Systems,
-             Default_Type => T, Default_MN => 16#262FFF#));
+             Default_Type => T, Default_MN => 16#262FFF#, Phones => <>));
          EVC_Test_Modes.Start_E4;
          if EVC_Config."/=" (Systems, EVC_Config.GSMR_Only) then
             Give_Radio_Event (1, FRMCS_Not_Registered);
@@ -477,7 +477,7 @@ package body EVC_Test_Network is
       EVC_Config.Set_Radio_For_Test
         ((Sessions => 1, Engine_Id => 76_000,
           Systems => EVC_Config.Both_Systems,
-          Default_Type => EVC_Config.FRMCS_GSMR, Default_MN => 16#262FFF#));
+          Default_Type => EVC_Config.FRMCS_GSMR, Default_MN => 16#262FFF#, Phones => <>));
       EVC_Test_Modes.Start_E4;
       Give_Radio_Event (1, FRMCS_Not_Registered);
       Start := EVC_Core.Time_Ms;
@@ -545,7 +545,7 @@ package body EVC_Test_Network is
            ((Sessions => 1, Engine_Id => 76_000,
              Systems => EVC_Config.Both_Systems,
              Default_Type => EVC_Config.FRMCS_GSMR,
-             Default_MN => 16#262FFF#));
+             Default_MN => 16#262FFF#, Phones => <>));
          EVC_Test_Modes.Start_E4;
          Give_Radio_Event (1, FRMCS_Not_Registered);
          Start := EVC_Core.Time_Ms;
@@ -605,7 +605,7 @@ package body EVC_Test_Network is
         ((Sessions => 1, Engine_Id => 76_000,
           Systems => EVC_Config.Both_Systems,
           Default_Type => EVC_Config.FRMCS_GSMR,
-          Default_MN => 16#262FFF#));
+          Default_MN => 16#262FFF#, Phones => <>));
       EVC_Test_Modes.Start_E4;
       Start := EVC_Core.Time_Ms;
       Send (Text_Entry (0, "1234"));
@@ -778,7 +778,7 @@ package body EVC_Test_Network is
            ((Sessions => 1, Engine_Id => 76_000,
              Systems => EVC_Config.Both_Systems,
              Default_Type => EVC_Config.FRMCS_GSMR,
-             Default_MN => 16#262FFF#));
+             Default_MN => 16#262FFF#, Phones => <>));
          EVC_Test_Modes.Start_E4;
          Give_Radio_Event (1, FRMCS_Not_Registered);
          Start := EVC_Core.Time_Ms;
