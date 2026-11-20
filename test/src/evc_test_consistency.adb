@@ -119,14 +119,15 @@ package body EVC_Test_Consistency is
              "duplicated pair 3.16.2.4.8.1: the first with default balise"
              & " information, its default information kept");
       --  the telegram with default balise information carries packet 5
-      --  too: of it only the packet 254 is kept, whether its duplicate
-      --  is read after it, before it or not at all
+      --  too: whole while its duplicate is not read, of it only the
+      --  packet 254 kept once its duplicate is read, before it or after
       P := (others => <>);
       Read (P, Plus (With_Packet (Tel (0, 1, M_DUP => 1), 254), 5));
-      Check (P.Telegrams (1).Count = 1
-             and then P.Telegrams (1).Index (1).NID = 254,
-             "duplicated pair 3.16.2.4.8.1: the default telegram read alone,"
-             & " its other information ignored");
+      Check (P.Telegrams (1).Count = 2
+             and then P.Telegrams (1).Index (1).NID = 254
+             and then P.Telegrams (1).Index (2).NID = 5,
+             "duplicated pair 3.16.2.4.8.1: the default telegram read alone"
+             & " so far, kept as received (decision)");
       Read (P, With_Packet (Tel (1, 1, M_DUP => 2), 5));
       Check (P.Telegrams (1).Count = 1
              and then P.Telegrams (1).Index (1).NID = 254
@@ -1453,5 +1454,144 @@ package body EVC_Test_Consistency is
              "duplicated default: the pair both read, the default"
              & " information kept and shown once (3.16.2.4.8.1, 3.16.2.4.9)");
    end Scenario_Duplicated_Default;
+
+   --  Balise N_PIG of a group of three (N_TOTAL 2) with the counter M and
+   --  the duplicate flag Dup: the packet 254 (Q_DIR 2) first when
+   --  Default, then a packet N of Q_DIR D
+   function Dup_Tel (N_PIG, M, Dup : Natural; Default : Boolean;
+                     N : Natural := 5; D : Q_DIR_T := 2)
+     return ETCS_Telegram.Telegram_T
+   is
+      T : ETCS_Telegram.Telegram_T :=
+        Tel (N_PIG, 2, M_MCOUNT => M, M_DUP => Dup);
+   begin
+      T.Count := 0;
+      if Default then
+         T.Count := 1;
+         T.Index (1).NID := 254;
+         T.Index (1).Q_DIR := 2;
+      end if;
+      T.Count := T.Count + 1;
+      T.Index (T.Count).NID := NID_PACKET_T (N);
+      T.Index (T.Count).Q_DIR := D;
+      return T;
+   end Dup_Tel;
+
+   --  3.16.2.4.8.1, 3.16.2.4.7, 3.16.2.4.9 as decided: of a duplicated
+   --  pair, a default telegram read alone (its duplicate missed) is used
+   --  as received and its counter compared like any other; of a pair
+   --  read whole the default telegram keeps its packet 254 only and its
+   --  counter is left out of the comparison whichever is read first;
+   --  both or none default, the first read is left out (3.16.2.4.8.2)
+   procedure Scenario_Default_Telegram_Used is
+      P  : Passage_T;
+      G2 : Group_Def := Group (20, 300);
+      L  : T5.Packet_T := Link_To ((1 => 200), (1 => 30));
+
+      --  the pair 0 / 1 read whole, the default telegram (packet 5, the
+      --  counter M_Default) first or second, the other with packet 3,
+      --  then balise 2 with the counter 1
+      procedure Whole (Default_First : Boolean; M_Default : Natural) is
+      begin
+         P := (others => <>);
+         if Default_First then
+            Read (P, Dup_Tel (0, M_Default, 1, True));
+            Read (P, Dup_Tel (1, 1, 2, False, N => 3));
+         else
+            Read (P, Dup_Tel (0, 1, 1, False, N => 3));
+            Read (P, Dup_Tel (1, M_Default, 2, True));
+         end if;
+         Read (P, Dup_Tel (2, 1, 0, False));
+      end Whole;
+   begin
+      --  (1) the default telegram read alone, balise 1 missed
+      P := (others => <>);
+      Read (P, Dup_Tel (0, 1, 1, True));
+      Read (P, Dup_Tel (2, 1, 0, False));
+      Check (Complete (P) and then P.Telegrams (1).Count = 2
+               and then Has_Default (P.Telegrams (1))
+               and then P.Telegrams (1).Index (2).NID = 5
+               and then Consistent (P, Oriented => False),
+             "default alone: the default telegram used as received, its"
+             & " packet 5 with it (3.16.2.4.8.1 as decided)");
+      P := (others => <>);
+      Read (P, Dup_Tel (0, 1, 1, True, D => 1));
+      Read (P, Dup_Tel (2, 1, 0, False));
+      Check (not Consistent (P, Oriented => False)
+               and then Consistent (P, Oriented => True),
+             "default alone: its directional information while the"
+             & " orientation cannot be evaluated, the message inconsistent"
+             & " (3.16.2.4.4.1 a) 1st bullet)");
+      P := (others => <>);
+      Read (P, Dup_Tel (0, 3, 1, True));
+      Read (P, Dup_Tel (2, 1, 0, False));
+      Check (not Consistent (P, Oriented => True),
+             "default alone: its counter 3 against the group's 1, the"
+             & " message inconsistent (3.16.2.4.4 d), 3.16.2.4.7)");
+
+      --  (2) the pair read whole: the other telegram composes it
+      for First in Boolean loop
+         Whole (First, 1);
+         Check (P.Telegrams (if First then 1 else 2).Count = 1
+                  and then P.Telegrams (if First then 1 else 2).Index (1).NID
+                           = 254
+                  and then P.Telegrams (if First then 2 else 1).Count = 1
+                  and then P.Telegrams (if First then 2 else 1).Index (1).NID
+                           = 3
+                  and then Consistent (P, Oriented => True),
+                "default of a pair read whole, read "
+                & (if First then "first" else "second")
+                & ": its packet 254 only, the other telegram's packets used"
+                & " (3.16.2.4.8.1)");
+      end loop;
+
+      --  (3) its counter left out whatever the order
+      for First in Boolean loop
+         Whole (First, 3);
+         Check (Consistent (P, Oriented => True),
+                "default of a pair read whole, read "
+                & (if First then "first" else "second")
+                & ", its counter 3 against the group's 1: left out of the"
+                & " comparison, no inconsistency (3.16.2.4.7)");
+      end loop;
+
+      --  both or none default: the first read left out, the last compared
+      for Both in Boolean loop
+         for First_Differs in Boolean loop
+            P := (others => <>);
+            Read (P, Dup_Tel (0, (if First_Differs then 3 else 1), 1, Both));
+            Read (P, Dup_Tel (1, (if First_Differs then 1 else 3), 2, Both));
+            Read (P, Dup_Tel (2, 1, 0, False));
+            Check (Consistent (P, Oriented => True) = First_Differs,
+                   "pair "
+                   & (if Both then "both default" else "without default")
+                   & ", the counter 3 in the "
+                   & (if First_Differs then "first" else "second")
+                   & " read: "
+                   & (if First_Differs then "left out" else "inconsistent")
+                   & " (3.16.2.4.7, 3.16.2.4.8.2)");
+         end loop;
+      end loop;
+
+      --  through EVC_Core: group 2's default telegram read alone carries
+      --  a linking (Q_DIR 2) to group 3: the linking taken, the driver
+      --  told (3.16.2.4.9)
+      Start_X;
+      SS_Seen := (others => 0);
+      L.Q_DIR := 2;
+      G2 := With_Links (G2, L);
+      G2.Dup_1_2 := True;
+      G2.Skip := 2;
+      Add_Group (Group (10, 100));
+      Add_Group (G2);
+      Add_Group (Group (30, 500));
+      Carry_Default (2, 0, 2);
+      Run_X (40_000);
+      Check (EVC_Position.Linking.Stored
+               and then EVC_Position.Linking.Ref_Id.NID_BG = 20
+               and then SS_Seen (EVC_DMI_Port.SS_Trackside_Malfunction) = 1,
+             "default alone through EVC_Core: its linking taken, Trackside"
+             & " malfunction shown (3.16.2.4.8.1 as decided, 3.16.2.4.9)");
+   end Scenario_Default_Telegram_Used;
 
 end EVC_Test_Consistency;

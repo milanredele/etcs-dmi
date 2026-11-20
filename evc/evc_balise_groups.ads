@@ -75,6 +75,7 @@ is
    subtype Slot_T is Positive range 1 .. Max_Balises;
    type Readings_T is array (Slot_T) of Reading_T;
    type Telegrams_T is array (Slot_T) of ETCS_Telegram.Telegram_T;
+   type Flags_T is array (Slot_T) of Boolean;
    No_Reading : constant Reading_T := (others => <>);
 
    --  (every component has a default expression, the arrays a named
@@ -88,6 +89,10 @@ is
       Count     : Count_T := 0;
       Readings  : Readings_T := (others => No_Reading);
       Telegrams : Telegrams_T := (others => ETCS_Telegram.No_Telegram);
+      --  the telegram of the slot was decoded with default balise
+      --  information (Has_Default as received, before Add sets a part
+      --  of it aside: Superseded)
+      Default   : Flags_T := (others => False);
       --  3.16.2.5.1 b): the balises detected without a decoded telegram
       --  (EVC_Ports, BTM), and the frame position of the last of them
       Detected   : Count_T := 0;
@@ -172,20 +177,21 @@ is
                   and then Natural (P.Readings (I).N_PIG) + 1
                            = Natural (P.Readings (J).N_PIG))));
 
-   --  3.16.2.4.7.1: the counter of the telegram of slot I is left out
-   --  of the comparison: its duplicate (M_DUP) was read and decoded
-   --  after it (its packets are left out by Add, 3.16.2.4.8.2)
+   --  3.16.2.4.7: the counter of the telegram of slot I is left out of
+   --  the comparison, as it does not compose the message: its duplicate
+   --  was read and decoded too, and either only I has default balise
+   --  information (3.16.2.4.8.1: whichever of the two came first) or
+   --  both or none have it and I was read first (3.16.2.4.8.2). A
+   --  default telegram whose duplicate was not read is compared
+   --  @req 3.16.2.4.7
    function Superseded (P : Passage_T; I : Slot_T) return Boolean is
      (I <= P.Count
-      and then P.Readings (I).M_DUP in 1 .. 2
-      and then (for some J in I + 1 .. P.Count =>
+      and then (for some J in 1 .. P.Count =>
                   P.Readings (J).Decoded
-                  and then
-                    (if P.Readings (I).M_DUP = 1
-                     then Natural (P.Readings (J).N_PIG)
-                          = Natural (P.Readings (I).N_PIG) + 1
-                     else Natural (P.Readings (J).N_PIG) + 1
-                          = Natural (P.Readings (I).N_PIG))));
+                  and then Paired (P, I, J)
+                  and then (if P.Default (I) /= P.Default (J)
+                            then P.Default (I)
+                            else J > I)));
 
    --  3.16.2.4.7: the message counter of slot I takes part in the
    --  comparison: decoded, used, not "fits all" (255, 3.16.2.4.6)
@@ -258,14 +264,15 @@ is
    --  One more telegram of the same group, of a balise not yet read.
    --  Of a duplicated pair both decoded, both or none with default
    --  balise information, the first received keeps its header and loses
-   --  its packets (3.16.2.4.8.2); when only one of the pair read has it
-   --  (its duplicate read before it, after it or not at all), that one
-   --  keeps its packets 254 only and the other all of its packets
+   --  its packets (3.16.2.4.8.2); when only one of the two has it, that
+   --  one keeps its packets 254 only and the other all of its packets
    --  (3.16.2.4.8.1: "any other information" is ignored, the default
-   --  information stays in the message, 3.16.2.4.9; Start does the
-   --  same for the first telegram of the passage). Decision: of a pair
-   --  read whole, the message counter of the last received is compared
-   --  and the first left out (Superseded) under 3.16.2.4.8.1 too
+   --  information stays in the message, 3.16.2.4.9), whichever came
+   --  first. Decision (the user's: the default telegram is the most
+   --  restrictive one): the rule is applied at the arrival of the
+   --  duplicate, so a default telegram whose duplicate is not read
+   --  keeps all of its information; no reader sees the telegrams before
+   --  the passage is closed (EVC_Position.Evaluate)
    --  @req 3.16.2.4.8.1, 3.16.2.4.8.2
    procedure Add (P : in out Passage_T;
                   T : ETCS_Telegram.Telegram_T;
