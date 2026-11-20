@@ -495,6 +495,7 @@ begin
    Scenario_Version_Train_Data;
    Scenario_Version_Country_Set_Twice;
    Scenario_Version_Level_Origin;
+   Scenario_Version_Traction;
    EVC_Test_VBC.Scenario_VBC_Store;
    EVC_Test_VBC.Scenario_VBC_Driver;
    EVC_Test_VBC.Scenario_VBC_Rooms;

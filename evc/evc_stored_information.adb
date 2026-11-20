@@ -921,11 +921,15 @@ is
    --  3.12.1, 5.18, 5.20: the track conditions (68), the change of
    --  traction system (39), the big metal masses (67), the station
    --  platforms (69), the allowed current consumption (40), to
-   --  EVC_Track_Conditions
-   procedure Take_Condition_Packet (K : Condition_Kind_T;
-                                    R : in out Reader_T;
-                                    M : Message_T;
-                                    T : Origin_Table_T)
+   --  EVC_Track_Conditions; the packet 39 in the layout L of its sender's
+   --  version (EVC_Air_Gap.Decode_39, With_239 a packet 239 of X = 1 in
+   --  its message)
+   procedure Take_Condition_Packet (K        : Condition_Kind_T;
+                                    R        : in out Reader_T;
+                                    M        : Message_T;
+                                    T        : Origin_Table_T;
+                                    L        : ETCS_Catalogue.Layout_T;
+                                    With_239 : Boolean)
      with Global => (In_Out => (EVC_Track_Conditions.State,
                                 Events, Event_N))
    is
@@ -946,7 +950,7 @@ is
             declare
                X : ETCS_Track_Packets.P39.Packet_T;
             begin
-               ETCS_Track_Packets.P39.Decode (R, X, OK);
+               EVC_Air_Gap.Decode_39 (R, L, With_239, X, OK);
                if OK then
                   EVC_Track_Conditions.Take_Traction (X, M);
                   Record_Event (Info_Traction, Change_Stored, M.Msg);
@@ -1425,7 +1429,8 @@ is
                        Layout      : ETCS_Catalogue.Layout_T :=
                          ETCS_Catalogue.Current;
                        Network     : ETCS_Variables.Q_NETWORKTYPE_T :=
-                         EVC_Air_Gap.No_245_Network_Type)
+                         EVC_Air_Gap.No_245_Network_Type;
+                       With_239    : Boolean := False)
      with Global => (In_Out => (EVC_Track_Description.State,
                                 EVC_Movement_Authority.State,
                                 EVC_Track_Conditions.State,
@@ -1449,7 +1454,7 @@ is
          when K21 | K141 | K70 | K71 =>
             Take_Description_Packet (K, R, M, T, Layout);
          when K68 | K39 | K67 | K69 | K40 =>
-            Take_Condition_Packet (K, R, M, T);
+            Take_Condition_Packet (K, R, M, T, Layout, With_239);
          when K12 | K15 | K80 | K16 =>
             Take_MA_Packet (K, R, M, T, Train, A, MA_Accepted,
                             From_Balise, Layout);
@@ -1520,6 +1525,15 @@ is
       end loop;
    end Taken_Network_Type;
 
+   --  6.6.3.2.3 [13]: whether a packet 239 of X = 1 is in the radio
+   --  message I
+   function Radio_Has_239 (I : EVC_Radio_Info.Index_T) return Boolean is
+     (for some P in 1 .. EVC_Radio_Info.Packet_Count (I) =>
+        EVC_Radio_Info.Packet_Entry (I, P).Layout
+          = ETCS_Catalogue.Track_P239_V1_0)
+     with Global => EVC_Radio_Info.State,
+          Pre    => I <= EVC_Radio_Info.Count;
+
    --  6.6.5.2.6: the same for the packets 45 of X = 2 of the radio
    --  message I
    procedure Radio_Network_Type (I : EVC_Radio_Info.Index_T;
@@ -1565,6 +1579,35 @@ is
          end if;
       end loop;
    end Set_Network_Type;
+
+   --  6.6.3.2.3 [13]: whether a packet 239 of X = 1 is among the
+   --  telegrams of the group of taken telegram J (its message)
+   function Taken_Has_239 (J : Positive) return Boolean
+     with Global => EVC_Position.State
+   is
+   begin
+      for I in 1 .. EVC_Position.Taken_Count loop
+         pragma Loop_Invariant (True);
+         declare
+            Tk : constant EVC_Position.Taken_T := EVC_Position.Taken (I);
+         begin
+            if J in Tk.First .. Tk.First + Tk.Count - 1 then
+               for Q in Tk.First .. Tk.First + Tk.Count - 1 loop
+                  pragma Loop_Invariant (True);
+                  for P in 1 .. EVC_Position.Taken_Packet_Count (Q) loop
+                     pragma Loop_Invariant (True);
+                     if EVC_Position.Taken_Entry (Q, P).Layout
+                       = ETCS_Catalogue.Track_P239_V1_0
+                     then
+                        return True;
+                     end if;
+                  end loop;
+               end loop;
+            end if;
+         end;
+      end loop;
+      return False;
+   end Taken_Has_239;
 
    --  4.8: the filters, then the packet to its store; M the message the
    --  packet is located by (its infill message for infill information),
@@ -1667,7 +1710,8 @@ is
       Dispatch (K, R, M, T, Train, A, MA_Accepted, Ctx, Now_Ms,
                 Inhibited => EVC_Radio_Info.TSR_Inhibited,
                 Layout    => EVC_Position.Taken_Entry (J, P).Layout,
-                Network   => Network);
+                Network   => Network,
+                With_239  => K = K39 and then Taken_Has_239 (J));
    end Take_Packet;
 
    --  4.8.3 [1]: the packets a unit takes itself
@@ -2244,6 +2288,10 @@ is
       R           : Reader_T;
       MA_Accepted : Boolean := False;
       Network     : ETCS_Variables.Q_NETWORKTYPE_T;
+      --  6.6.3.2.3 [13]: a packet 239 of X = 1 in the group's message
+      With_239    : constant Boolean :=
+        (for some P in 1 .. I.Count =>
+           Balise_Buffer.Layout (S, P) = ETCS_Catalogue.Track_P239_V1_0);
    begin
       Set_Network_Type (S, Network);
       if Msg_Count < Natural'Last - 1 then
@@ -2280,8 +2328,9 @@ is
                   else
                      Dispatch (K, R, M, T, Train, A, MA_Accepted, Ctx,
                                Now_Ms,
-                               Layout  => Balise_Buffer.Layout (S, P),
-                               Network => Network);
+                               Layout   => Balise_Buffer.Layout (S, P),
+                               Network  => Network,
+                               With_239 => With_239);
                   end if;
                elsif K /= K80 then
                   Record_Event (Info_Group, Change_Filtered, NID_Of (K));
@@ -2507,14 +2556,13 @@ is
            EVC_Radio_Info.Packet_Entry (I, P).Kind
              in ETCS_Catalogue.Track_P41 | ETCS_Catalogue.Track_P46);
       Network     : ETCS_Variables.Q_NETWORKTYPE_T;
+      With_239    : constant Boolean := Radio_Has_239 (I);
    begin
       Radio_Network_Type (I, Network);
       if Msg_Count < Natural'Last - 1 then
          Msg_Count := Msg_Count + 1;
       end if;
-      M := (Origin   => Sl.Origin,
-            Sense    => Sl.S,
-            Msg      => Msg_Count,
+      M := (Origin => Sl.Origin, Sense => Sl.S, Msg => Msg_Count,
             Start_Ms => Sl.Start_Ms);
       if Sl.Origin = 0 then
          Record_Event (Info_Group, Change_No_Origin, 0);
@@ -2570,7 +2618,8 @@ is
                      EVC_Radio_Info.Open_Packet (I, P, R);
                      --  not from a balise, not inhibited
                      Dispatch (K, R, M, T, Train, A, MA_Accepted, Ctx,
-                               Now_Ms, False, False, E.Layout, Network);
+                               Now_Ms, False, False, E.Layout, Network,
+                               With_239);
                   end if;
                end if;
             end;

@@ -75,6 +75,8 @@ is
          when Track_P72_V2_0 => Track_P73,
          when Track_P76_V2_0 => Track_P74,
          when Track_P72_V1_0 => Track_P73,
+         --  M_TRACTION by 6.6.3.2.3 [13]; the 239 read as a 39 ([19])
+         when Track_P39_V1_0 | Track_P239_V1_0 => Track_P39,
          when others         => Unknown);
 
    type Scan_Result_T is

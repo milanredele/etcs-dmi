@@ -31908,3 +31908,112 @@ Table-footnote [1b], 6.6.5.3.7 [1b], 6.6.5.5.6 [1a] and 6.6.5.6.3
 packets 0 and 1 by [1], everything else U); their notes had cited
 B5263 alone. B5263 is closed. Stack: 27368 B of 32768 B, margin
 5400 B, as on master.
+
+### The change of traction system of system version 1 (e7/traction-x1) (2026-11-20)
+
+Work package of B4703 for X = 1: the packets 39 and 239 of X = 1, one
+item.
+
+**The clauses** (SUBSET-026-6 pages 12, 21, 29 and 60). The layouts of
+6.5.1.5.7 (packet 39 of X = 1: Q_DIR, L_PACKET, Q_SCALE, D_TRACTION,
+M_TRACTION of 8 bits) and 6.5.1.5.25 (packet 239: D_TRACTION, M_VOLTAGE
+of 4 bits, NID_CTRACTION of 10 bits only if M_VOLTAGE is not 0, as the
+packet 39 of 4.0.0 in 7.4.2.8 and the toml) agree with
+`ETCS_Track_Packets.P39_V1_0`, `.P239_V1_0` and `.P39`. Both rows of
+6.6.3.2.3 say T [13] (39) and T [19] (239) in the two columns (X = 1
+operated, X = 2 or 3 operated): the translation does not depend on the
+version operated. [19]: NID_PACKET set to 39, nothing else (the
+variables are those of the packet 39 of 4.0.0). [13]: the 39 is ignored
+if a 239 is received in the same message or if its M_TRACTION is not in
+the table; else M_VOLTAGE and NID_CTRACTION by the table. The table,
+read cell by cell from page 60 in layout mode (the markdown joins the
+rows 45 and 46 in one cell; the page has them apart: 45 as 2 and 8, 46
+as 2 and 9), 22 rows:
+
+| M_TRACTION | 0 | 1 | 2 | 3 | 5 | 6 | 7 | 8 | 11 | 12 | 13 | 15 | 26 | 31 | 32 | 33 | 34 | 41 | 42 | 43 | 44 | 45 | 46 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| M_VOLTAGE | 0 | 3 | 1 | 1 | 4 | 4 | 1 | 1 | 2 | 2 | 2 | 2 | 1 | 1 | 3 | 3 | 1 | 2 | 2 | 2 | 2 | 2 | 2 |
+| NID_CTRACTION | - | 10 | 12 | 13 | 14 | 1 | 2 | 3 | 19 | 20 | 21 | 22 | 11 | 18 | 15 | 16 | 17 | 4 | 5 | 6 | 7 | 8 | 9 |
+
+M_TRACTION 0 gives M_VOLTAGE 0 with no NID_CTRACTION, which is the
+layout of 4.0.0 (NID_CTRACTION only if M_VOLTAGE is not 0). The values:
+6.5.1.5.33 gives every value of M_TRACTION a meaning (4, 9, 10, 14, 16
+.. 25, 27 .. 30, 35 .. 40, 47 .. 255 "non interoperable value (this is
+not a spare value)"): no value is invalid, a value the table does not
+list makes the packet ignored, not the message inconsistent; M_VOLTAGE
+and NID_CTRACTION keep the tables of 4.0.0 (6.5.1.5.26 to .35 do not
+replace them), so `P39.Valid` of the translation judges them, and the
+scan accepts both layouts (their values valid by the generated tables
+of 1.0 and 1.1).
+
+**The rule**: `EVC_Air_Gap.Traction_Table` (the table of [13] as one
+constant, indexed by M_TRACTION, `Listed` false for the rows it does
+not have) and `EVC_Air_Gap.Decode_39 (R, L, With_239, P, OK)`, written
+in place: the current layout as it is; the layout of X = 1 with
+M_VOLTAGE and NID_CTRACTION from the table, `OK` false when the value
+is not listed or `With_239`; the 239 copied into the packet 39 field by
+field. "Ignored": `OK` false at the site, which then stores nothing and
+records no event; the message's other packets are taken as they come
+(no rejection: the scan accepts the layout, `Translated_Kind` giving it
+the kind of a packet 39). `ETCS_Packet_Index.Translated_Kind`
+(`Track_P39_V1_0 | Track_P239_V1_0 => Track_P39`). The site
+`EVC_Stored_Information.Take_Condition_Packet` takes the layout `L`
+and `With_239` from `Dispatch` (two parameters with defaults there).
+"The same message", as the 245 of e7/air-gap-x2-rest sees it
+(`Taken_Network_Type`, `Radio_Network_Type`, `Set_Network_Type`), by
+the layouts of the message's index entries, without decoding: for a
+balise group the telegrams of its group together
+(`EVC_Stored_Information.Taken_Has_239 (J)`, computed in `Take_Packet`
+for a packet 39 only), for a radio message its packets (`With_239` in
+`Take_Radio`), for a set of the transition buffer its packets (in
+`Take_Balise_Set`, the set holding one group's message with each
+packet's layout). A scan and not the message number of the packet 203
+(e7/nv-x1): a 39 before its 239 in the message would otherwise be
+stored first and a 39 after it would replace it (`Take_Traction`
+replaces every stored change, 3.7.3.1 e)), the packets of one kind
+being taken in their order. Rows 6.6.3.2.3 Table-footnote [13] and
+[19] done.
+
+**Scenario** `Scenario_Version_Traction` (`EVC_Test_Version`,
+`Traction_Run`): a group at 100 m with an MA and, in its second balise,
+a packet 39 for 500 m; of 3.0 with M_VOLTAGE 1 and NID_CTRACTION 12 the
+reference (passed before the change too); of 1.0 with M_TRACTION 2 the
+same store of changes of traction system; M_TRACTION 4 of 1.0: none
+stored, the MA taken; of 1.1, a 239 (M_VOLTAGE 2, NID_CTRACTION 19) in
+the first balise and a 39 of M_TRACTION 2 in the second: the store of
+the 3.0 packet with 2 and 19; a 239 alone with M_VOLTAGE 0: the store
+of the 3.0 packet with M_VOLTAGE 0. Before the change 4 of its 5 checks
+failed (the group's message unusable, B4783), after 0.
+
+**The corpus**: the SV30 sequences whose var blocks carry a packet 39
+or 239 after an M_VERSION of 1.x (a command over the files: 3070300_01,
+4080445_01, _02, _05, 4080500_02, 6060302_01, 6060302_02; only the last
+two carry them inside a telegram of 1.x, the other five have their 39
+in radio messages that follow such a telegram in the file, and none of
+them moves). The full runner before the commit:
+0 regressions, 3 improvements, 0 untriaged:
+
+| sequence | baseline | now | cause at the new step |
+|---|---|---|---|
+| 6060302_01 SV21, SV22 | blocked 94 E7-version | blocked 103 E7-version | BG3d (step 94, a 39 of 1.0 with M_TRACTION 0) and BG4d (step 98, M_TRACTION 2) taken: step 96 (the not fitted line announcement not shown) and step 100 (AC 25 kV 50 Hz shown, M_VOLTAGE 1) pass with 101 and 102; BG5d (step 103) a 72 of 1.0 with level text 5, the runner's level text block (B5323, runner, e7/runner-leveltext this round) |
+| 6060302_01 SV30 | blocked 94 E7-version | blocked 103 S076-defect | the same, the block's SV30 category |
+| 6060302_02 SV21, SV22, SV30 | blocked 61 E7-version | the same | BG2d (step 61, a 206 and a 68 of X = 1) before its 239 |
+
+Blocked sequences take no triage line; the baseline is re-recorded.
+
+**Proof** (`evc/prove.sh -u`, after the scenario passed, one
+background run): `evc_air_gap` margin 378 of 100000 steps
+(evc_air_gap.adb:172), 0 checks of 16 VCs or more; `etcs_packet_index`
+41 steps, 0 wide; `evc_stored_information` 2253 steps
+(evc_stored_information.ads:438, proved again after `Radio_Has_239`),
+0 wide; `evc/prove.sh --wide` listed nothing after each.
+**Stack** (`ports/tms570/stack.sh`): 27384 B of 32768 B, margin 5384 B
+(16 B above master: the 39 of 1.x decoded beside the packet of 4.0.0).
+
+**Edits outside the named subprograms**: `EVC_Stored_Information.
+Dispatch` (the parameter `With_239`), `Take_Packet`, `Take_Radio` and
+`Take_Balise_Set` (their computing of `With_239` and their calls of
+`Dispatch`), `Taken_Has_239` and `Radio_Has_239` (new); in
+`Take_Radio` the aggregate of its message written on two lines instead
+of four, so that the body stays at 100 code lines
+(`subprogram_size.py`).

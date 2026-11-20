@@ -127,4 +127,11 @@ package EVC_Test_Version is
    --  6.6.3.4.5 [1b] {1}: the level 2 reported to an RBC of 1.0 to 2.3
    --  as 4 when its table of levels was ordered with M_LEVELTR 4 above 3
    procedure Scenario_Version_Level_Origin;
+
+   --  6.6.3.2.3 [13], [19]: a packet 39 of X = 1 stored as the packet 39
+   --  of 4.0.0 with M_VOLTAGE and NID_CTRACTION by the table of [13],
+   --  ignored for an M_TRACTION the table does not list (the rest of the
+   --  group's message used) or beside a packet 239 in the group's
+   --  message; a packet 239 stored as a packet 39
+   procedure Scenario_Version_Traction;
 end EVC_Test_Version;

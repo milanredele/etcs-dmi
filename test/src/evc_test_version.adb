@@ -12,7 +12,11 @@ with ETCS_Track_Packets.P27;
 with ETCS_Track_Packets.P27_V1_0;
 with ETCS_Track_Packets.P80;
 with ETCS_Track_Packets.P80_V1_0;
+with ETCS_Track_Packets.P39;
+with ETCS_Track_Packets.P39_V1_0;
+with ETCS_Track_Packets.P239_V1_0;
 with EVC_Movement_Authority;
+with EVC_Track_Conditions;
 with EVC_Profiles;
 with ETCS_Track_Packets.P206_V1_0;
 with ETCS_Telegram;
@@ -2321,5 +2325,103 @@ package body EVC_Test_Version is
              & "RBC of 3.0 the level 2 is M_LEVEL 3 (the code of 4.0.0), got"
              & Found'Image & Level'Image);
    end Scenario_Version_Level_Origin;
+
+   --  A group of Tel at 100 m with an SSP, a gradient and an MA to 3000
+   --  m; in its second balise a packet 39 for 500 m: of 4.0.0 with
+   --  M_VOLTAGE V and NID_CTRACTION N when Tel is 3.0, else of X = 1 with
+   --  M_TRACTION Traction (none when Traction is negative); in its first
+   --  balise, when With_239, a packet 239 of X = 1 with V and N; S the
+   --  changes of traction system stored, MA whether the MA is
+   procedure Traction_Run (Tel      : ETCS_Variables.M_VERSION_T;
+                           Traction : Integer;
+                           With_239 : Boolean;
+                           V        : ETCS_Variables.M_VOLTAGE_T;
+                           N        : ETCS_Variables.NID_CTRACTION_T;
+                           S        : out EVC_Profiles.Store_T;
+                           MA       : out Boolean)
+   is
+      use type ETCS_Variables.M_VOLTAGE_T;
+      W, W2 : Writer_T;
+      OK    : Boolean := True;
+      OK2   : Boolean := True;
+   begin
+      Start_X;
+      Add_Version_Group (10, 100, Tel);
+      Carry (1, 0, SSP ((1 => (0, 100, False))));
+      Carry (1, 0, Grad ((1 => (0, 0))));
+      Carry (1, 1, MA_Of ((1 => 3000)));
+      if With_239 then
+         declare
+            P : ETCS_Track_Packets.P239_V1_0.Packet_T;
+         begin
+            P.Q_DIR := 1;
+            P.Q_SCALE := 1;
+            P.D_TRACTION := 400;
+            P.M_VOLTAGE := V;
+            P.Has_NID_CTRACTION := V /= 0;
+            P.NID_CTRACTION := N;
+            ETCS_Track_Packets.P239_V1_0.Encode (P, W2, OK2);
+         end;
+         Finish_Carry (1, 0, W2, OK2);
+      end if;
+      if Tel = 16#30# then
+         declare
+            P : ETCS_Track_Packets.P39.Packet_T;
+         begin
+            P.Q_DIR := 1;
+            P.Q_SCALE := 1;
+            P.D_TRACTION := 400;
+            P.M_VOLTAGE := V;
+            P.Has_NID_CTRACTION := V /= 0;
+            P.NID_CTRACTION := N;
+            Carry (1, 1, P);
+         end;
+      elsif Traction >= 0 then
+         declare
+            P : ETCS_Track_Packets.P39_V1_0.Packet_T;
+         begin
+            P.Q_DIR := 1;
+            P.Q_SCALE := 1;
+            P.D_TRACTION := 400;
+            P.M_TRACTION := ETCS_Variables.M_TRACTION_T (Traction);
+            ETCS_Track_Packets.P39_V1_0.Encode (P, W, OK);
+         end;
+         Finish_Carry (1, 1, W, OK);
+      end if;
+      Run_X (20_000);
+      S := EVC_Track_Conditions.Traction_Changes;
+      MA := EVC_Movement_Authority.MA_Present;
+   end Traction_Run;
+
+   procedure Scenario_Version_Traction is
+      use type EVC_Profiles.Store_T;
+      S3, S1 : EVC_Profiles.Store_T;
+      MA3, MA1 : Boolean;
+   begin
+      Traction_Run (16#30#, -1, False, 1, 12, S3, MA3);
+      Check (S3.Count = 1 and then MA3,
+             "version traction: X = 3, the change of traction system to "
+             & "M_VOLTAGE 1, NID_CTRACTION 12 stored with the MA");
+      Traction_Run (16#10#, 2, False, 0, 0, S1, MA1);
+      Check (S1 = S3 and then MA1,
+             "version traction: a packet 39 of 1.0 with M_TRACTION 2 stored "
+             & "as M_VOLTAGE 1, NID_CTRACTION 12 (6.6.3.2.3 [13])");
+      Traction_Run (16#10#, 4, False, 0, 0, S1, MA1);
+      Check (S1.Count = 0 and then MA1,
+             "version traction: a packet 39 of 1.0 with M_TRACTION 4, not in "
+             & "the table of [13], ignored, the group's MA taken");
+      Traction_Run (16#30#, -1, False, 2, 19, S3, MA3);
+      Traction_Run (16#11#, 2, True, 2, 19, S1, MA1);
+      Check (S3.Count = 1 and then S1 = S3 and then MA1,
+             "version traction: a packet 39 of 1.1 after a packet 239 in "
+             & "the group's message ignored ([13]), the 239 stored as a "
+             & "packet 39 ([19])");
+      Traction_Run (16#30#, -1, False, 0, 0, S3, MA3);
+      Traction_Run (16#11#, -1, True, 0, 0, S1, MA1);
+      Check (S3.Count = 1 and then S1 = S3 and then MA1,
+             "version traction: a packet 239 of 1.1 alone with M_VOLTAGE 0 "
+             & "stored as a packet 39 ([19])");
+      EVC_Core.Initialise;
+   end Scenario_Version_Traction;
 
 end EVC_Test_Version;
