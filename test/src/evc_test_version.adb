@@ -26,6 +26,7 @@ with ETCS_Track_Packets.P70;
 with ETCS_Track_Packets.P70_V2_0;
 with ETCS_Train_Packets.P0;
 with ETCS_Train_Packets.P0_V1_0;
+with ETCS_Train_Packets.P1;
 with ETCS_Train_Packets.P2;
 with EVC_Air_Gap;
 with ETCS_Variables;
@@ -2005,5 +2006,168 @@ package body EVC_Test_Version is
              & EVC_National_Values.Current.Countries (2)'Image);
       EVC_Core.Initialise;
    end Scenario_Version_Country_Set_Twice;
+
+   --  The M_LEVEL of the first position report (message 136) sent to an
+   --  RBC of the version V after a train in SR, level 1, with a session
+   --  to it, its LRBG a group of 3.0 at 50 m, is ordered to level 2 now
+   --  by a packet 41 whose table is the code First then the code Then
+   --  (Then 0: First alone), by a message 24 of that RBC (Tel 0) or by a
+   --  group of the version Tel at 150 m; Found false without a report;
+   --  with Keep the on-board is left as it is
+   procedure Level_Report_Run (V      : Unsigned_64;
+                               Tel    : ETCS_Variables.M_VERSION_T;
+                               First  : ETCS_Variables.M_LEVELTR_T;
+                               Then_L : ETCS_Variables.M_LEVELTR_T;
+                               Level  : out Natural;
+                               Found  : out Boolean;
+                               Keep   : Boolean := False)
+   is
+      W      : Writer_T;
+      Values : ETCS_Message.Value_Array := (others => 0);
+      P      : ETCS_Track_Packets.P41.Packet_T := Level_Now (First);
+      M      : ETCS_Message.Message_T;
+      St     : ETCS_Message.Status_T;
+      N      : Natural := 0;
+      OK     : Boolean := False;
+      use type ETCS_Variables.M_LEVELTR_T;
+   begin
+      Level := 99;
+      Found := False;
+      if Then_L /= 0 then
+         P.N_ITER := 1;
+         P.M_LEVELTR_List (1) :=
+           (M_LEVELTR => Then_L, Has_NID_NTC => False, NID_NTC => 0,
+            L_ACKLEVELTR => 0);
+      end if;
+      Open_With (V);
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      Stand_X (100);
+      Add_Version_Group (1, 50, 16#30#);
+      if Tel /= 0 then
+         Add_Version_Group (2, 150, Tel);
+         Carry (Track_N, 0, P);
+      end if;
+      Run_X (10_000);
+      if Tel = 0 then
+         Values (3) := Now_T;
+         Values (5) := 123;
+         Values (6) := 1;
+         Start_Message (W, MCat.Track_M24, Values);
+         ETCS_Track_Packets.P41.Encode (P, W, OK);
+         Give_Radio_Message (1, Message_Bytes (W));
+         for I in 1 .. 10 loop
+            Stand;
+            N := Output_Of (136);
+            exit when N > 0 and then EVC_Core.Level = L2;
+         end loop;
+      else
+         for I in 1 .. 20 loop
+            Step_X (1_000);
+            N := Output_Of (136);
+            exit when N > 0 and then EVC_Core.Level = L2;
+         end loop;
+      end if;
+      if N = 0 or else EVC_Core.Level /= L2 then
+         EVC_Core.Initialise;
+         return;
+      end if;
+      Decode_Radio_Message (N, M, St, Natural (V));
+      if St = ETCS_Message.Accepted and then M.Count >= 1 then
+         declare
+            Rd : ETCS_Bits.Reader (ETCS_Message.Max_Bytes);
+         begin
+            ETCS_Message.Open_Packet (M, 1, Rd);
+            if Natural (M.Index (1).NID) = 0
+              and then EVC_Air_Gap.Four_Bit_Mode (ETCS_Variables.M_VERSION_T (V))
+            then
+               declare
+                  O : ETCS_Train_Packets.P0_V1_0.Packet_T;
+               begin
+                  ETCS_Train_Packets.P0_V1_0.Decode (Rd, O, OK);
+                  Level := Natural (O.M_LEVEL);
+               end;
+            elsif Natural (M.Index (1).NID) = 0 then
+               declare
+                  O : ETCS_Train_Packets.P0.Packet_T;
+               begin
+                  ETCS_Train_Packets.P0.Decode (Rd, O, OK);
+                  Level := Natural (O.M_LEVEL);
+               end;
+            else
+               OK := False;
+               Level := 100 + Natural (M.Index (1).NID);
+            end if;
+            Found := OK;
+         end;
+      end if;
+      if not Keep then
+         EVC_Core.Initialise;
+      end if;
+   end Level_Report_Run;
+
+   --  6.6.3.4.5 [1b] {1}, by analogy 6.6.5.3.7 [1b], 6.6.5.5.6 [1a],
+   --  6.6.5.6.3 [1a]: M_LEVEL of the position report to an RBC of 1.0 to
+   --  2.3 is 4 for the level 2 when the stored table of priority comes
+   --  from an order with M_LEVELTR 4 above M_LEVELTR 3, else 3; to an
+   --  RBC of 3.0 the code of 4.0.0, 3
+   procedure Scenario_Version_Level_Origin is
+      type Versions_T is array (1 .. 3) of ETCS_Variables.M_VERSION_T;
+      Encode_Versions : constant Versions_T := (16#22#, 16#23#, 16#30#);
+      Level : Natural;
+      Found : Boolean;
+   begin
+      Level_Report_Run (16#10#, 0, 4, 0, Level, Found);
+      Check (Found and then Level = 4,
+             "level origin: an RBC of 1.0 orders M_LEVELTR 4 now, the "
+             & "position report to it has M_LEVEL 4 (6.6.3.4.5 {1}), got"
+             & Found'Image & Level'Image);
+      Level_Report_Run (16#10#, 0, 4, 3, Level, Found);
+      Check (Found and then Level = 4,
+             "level origin: 4 above 3 in the table: M_LEVEL 4 ({1}), got"
+             & Found'Image & Level'Image);
+      Level_Report_Run (16#10#, 0, 3, 4, Level, Found);
+      Check (Found and then Level = 3,
+             "level origin: 3 above 4 in the table: M_LEVEL 3 ({1}), got"
+             & Found'Image & Level'Image);
+      Level_Report_Run (16#10#, 0, 3, 0, Level, Found);
+      Check (Found and then Level = 3,
+             "level origin: an RBC of 1.0 orders M_LEVELTR 3 now: M_LEVEL "
+             & "3 ({1} otherwise), got" & Found'Image & Level'Image);
+      --  The layout of 3.0 for 2.2 and 2.3: the encoder alone, the table
+      --  of the order of 1.0 kept (the reader of a message by version
+      --  judges M_LEVEL by the table of 4.0.0, without 4)
+      Level_Report_Run (16#10#, 0, 4, 0, Level, Found, Keep => True);
+      for V of Encode_Versions loop
+         declare
+            P  : ETCS_Train_Packets.P0.Packet_T;
+            P1 : ETCS_Train_Packets.P1.Packet_T;
+            W  : Writer_T;
+            W1 : Writer_T;
+            Rd : Reader_T;
+            OK : Boolean;
+         begin
+            P.M_LEVEL := 3;
+            P1.M_LEVEL := 3;
+            EVC_Air_Gap.Encode_0 (P, True, V, W, OK);
+            EVC_Air_Gap.Encode_1 (P1, True, V, W1, OK);
+            ETCS_Bits.Load (Rd, ETCS_Bits.Data (W1), ETCS_Bits.Position (W1));
+            ETCS_Train_Packets.P1.Decode (Rd, P1, OK);
+            ETCS_Bits.Load (Rd, ETCS_Bits.Data (W), ETCS_Bits.Position (W));
+            ETCS_Train_Packets.P0.Decode (Rd, P, OK);
+            Check (OK and then Natural (P.M_LEVEL) = (if V < 48 then 4 else 3)
+                   and then Natural (P1.M_LEVEL) = Natural (P.M_LEVEL),
+                   "level origin: the packets 0 and 1 to an RBC of" & V'Image
+                   & ": M_LEVEL " & (if V < 48 then "4 (6.6.5.5.6 [1a], "
+                   & "6.6.5.6.3 [1a])" else "3, the code of 4.0.0") & ", got"
+                   & P.M_LEVEL'Image & P1.M_LEVEL'Image);
+         end;
+      end loop;
+      EVC_Core.Initialise;
+      Level_Report_Run (16#30#, 16#21#, 4, 0, Level, Found);
+      Check (Found and then Level = 3,
+             "level origin: a group of 2.1 orders M_LEVELTR 4 now, to an "
+             & "RBC of 3.0 the level 2 is M_LEVEL 3 (the code of 4.0.0), got"
+             & Found'Image & Level'Image);
+   end Scenario_Version_Level_Origin;
 
 end EVC_Test_Version;

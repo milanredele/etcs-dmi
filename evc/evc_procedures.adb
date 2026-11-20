@@ -791,10 +791,14 @@ is
       L12 : constant array (ETCS_Variables.M_LEVELTR_T) of Boolean :=
         (ETCS_Variables.M_LEVELTR_Level_1
          | ETCS_Variables.M_LEVELTR_Level_2 => True, others => False);
-      R   : Reader_T;
-      X   : ETCS_Track_Packets.P41.Packet_T;
-      OK  : Boolean;
-      Now : Boolean := False;
+      pragma Warnings
+        (GNATprove, Off, """Above_3"" is set by ""*"" but not used after*",
+         Reason => "the origin of a level 2 is not needed for 4.8.3 [13]");
+      R       : Reader_T;
+      X       : ETCS_Track_Packets.P41.Packet_T;
+      Above_3 : Boolean;
+      OK      : Boolean;
+      Now     : Boolean := False;
    begin
       for J in Tk.First .. Tk.First + Tk.Count - 1 loop
          pragma Loop_Invariant (True);
@@ -806,7 +810,7 @@ is
                           Tk.Group.Orientation, Tk.T)
             then
                EVC_Position.Open_Taken_Packet (J, P, R);
-               EVC_Air_Gap.Decode_41 (R, X, OK);
+               EVC_Air_Gap.Decode_41 (R, X, Above_3, OK);
                Now := OK
                  and then X.D_LEVELTR
                             in 0 | D_LEVELTR_Now_The_Level_Transition

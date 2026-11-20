@@ -98,9 +98,15 @@ is
    --  National Systems, beyond any table a line has
    Max_Priorities : constant := 8;
    type Priority_List_T is array (1 .. Max_Priorities) of Priority_Entry_T;
+   --  Above_3: the table comes from an order of a sender of 1.0 to 2.3
+   --  with M_LEVELTR 4 ("level 2 (formerly level 3)", 6.5.1.5.27.5) given
+   --  with a priority higher than M_LEVELTR 3, if any (6.6.3.4.5 {1}: the
+   --  level 2 then reported as 4 to an RBC of those versions); kept with
+   --  the table, over No Power too (EVC_Retained holds the table)
    type Priority_Table_T is record
-      Count : Natural range 0 .. Max_Priorities := 0;
-      List  : Priority_List_T;
+      Count   : Natural range 0 .. Max_Priorities := 0;
+      List    : Priority_List_T;
+      Above_3 : Boolean := False;
    end record;
 
    --  5.10.2.4.1. a) Level 2 (a decision of e5/levels in the plan): the
@@ -240,19 +246,23 @@ is
                   and then Level = Level'Old and then Status = Status'Old;
 
    --  Packet 41 of the group message M (accepted by 4.8), in the context
-   --  C; an immediate order is carried out at once
+   --  C; an immediate order is carried out at once; Above_3 of its
+   --  table as EVC_Air_Gap.Decode_41 found it
    --  @req 4.8.1.3, 4.8.1.3.1, 4.8.1.3.1 1), 4.8.1.3.1 2)
    --  @req 4.8.4.2 Table-footnote [5], 4.8.4.2 Table-footnote [7]
-   procedure Take_Order (P : ETCS_Track_Packets.P41.Packet_T;
-                         M : Message_T;
-                         C : Context_T)
+   procedure Take_Order (P       : ETCS_Track_Packets.P41.Packet_T;
+                         M       : Message_T;
+                         C       : Context_T;
+                         Above_3 : Boolean := False)
      with Global => (In_Out => State);
 
-   --  Packet 46 (accepted by 4.8)
+   --  Packet 46 (accepted by 4.8); Above_3 of its table as
+   --  EVC_Air_Gap.Decode_46 found it
    --  @req 5.10.3.14.1, 5.10.3.14.2, 5.10.3.14.3, 5.10.3.14.4
    --  @req 4.8.4.2 Table-footnote [5]
-   procedure Take_Conditional (P : ETCS_Track_Packets.P46.Packet_T;
-                               C : Context_T)
+   procedure Take_Conditional (P       : ETCS_Track_Packets.P46.Packet_T;
+                               C       : Context_T;
+                               Above_3 : Boolean := False)
      with Global => (In_Out => State);
 
    --  One cycle: the driver's level (Driver_Level, the level code of the

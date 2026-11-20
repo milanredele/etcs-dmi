@@ -493,6 +493,7 @@ begin
    Scenario_Version_Order_Twice;
    Scenario_Version_Position_Report;
    Scenario_Version_Country_Set_Twice;
+   Scenario_Version_Level_Origin;
    EVC_Test_VBC.Scenario_VBC_Store;
    EVC_Test_VBC.Scenario_VBC_Driver;
    EVC_Test_VBC.Scenario_VBC_Rooms;
