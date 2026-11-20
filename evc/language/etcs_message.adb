@@ -11,7 +11,14 @@ is
 
    function Value (M : Message_T; Var : Variable_T) return Unsigned_64 is
    begin
-      if M.Kind /= Unknown then
+      if M.Layout in Old_Message_T then
+         for I in 1 .. Layout_Field_Count (M.Layout) loop
+            pragma Loop_Invariant (True);  --  nothing needed after the loop
+            if Layout_Fields (M.Layout) (I) = Var then
+               return M.Values (I);
+            end if;
+         end loop;
+      elsif M.Kind /= Unknown then
          for I in 1 .. Field_Count (M.Kind) loop
             pragma Loop_Invariant (True);  --  nothing needed after the loop
             if Fields (M.Kind) (I) = Var then
@@ -59,9 +66,19 @@ is
       Optionals : Boolean := False;
       Repeat    : Boolean;
       ML        : Message_Layout_T;
+      --  a train to track message in a layout of an older version
+      Own       : Boolean;
+
+      --  Rule J of the message, in its own layout when Own
+      function Rule (J : Positive) return Rule_T is
+        (if Own
+         then (if J <= Total_Layout_Rules then Layout_Rules (J)
+               else Layout_Rules (1))
+         else (if J <= Total_Rules then Rules (J) else Rules (1)));
    begin
       M := (Direction => Direction,
             Kind      => Unknown,
+            Layout    => Current,
             Values    => (others => 0),
             Index     => (others => (others => <>)),
             Data      => (others => 0),
@@ -97,38 +114,41 @@ is
       if ML = Not_In_Version then
          Status := Unknown_Message;
          return;
-      elsif ML in Old_Message_T
-        and then ML not in Track_M15_V1_0 | Track_M34_V1_0
+      end if;
+      Own := ML in Old_Message_T
+               and then ML not in Track_M15_V1_0 | Track_M34_V1_0;
+      M.Kind := K;
+      if Own then
+         M.Layout := ML;
+      end if;
+      --  8.5.3 "Transmitted by" (8.5.2 "Transmitted to")
+      if not (if Own then Layout_Sent_By (ML) (Sender)
+              else Sent_By (K) (Sender))
       then
-         --  read to its end in its own layout (Layout_Fields), its
-         --  translation not built: the message rejected
+         Status := Wrong_Sender;
+         return;
+      end if;
+
+      --  the other variables of the message, header included: in its own
+      --  layout when Own (Layout_Fields); messages 15 and 34 of X = 1 are
+      --  those of 4.0.0 without D_REF (6.6.3.3.2 [1]: D_REF set to 0)
+      if Own then
          for I in 3 .. Layout_Field_Count (ML) loop
             pragma Loop_Invariant (Limit (R) = 8 * Data'Length);
             Read (R, Bits (Layout_Fields (ML) (I)), V);
             M.Values (I) := V;
          end loop;
-         Status := (if Failed (R) then Truncated else Old_Layout);
-         return;
+      else
+         for I in 3 .. Field_Count (K) loop
+            pragma Loop_Invariant (Limit (R) = 8 * Data'Length);
+            if ML /= Current and then Fields (K) (I) = D_REF then
+               M.Values (I) := 0;
+            else
+               Read (R, Bits (Fields (K) (I)), V);
+               M.Values (I) := V;
+            end if;
+         end loop;
       end if;
-      M.Kind := K;
-      --  8.5.3 "Transmitted by" (8.5.2 "Transmitted to")
-      if not Sent_By (K) (Sender) then
-         Status := Wrong_Sender;
-         return;
-      end if;
-
-      --  the other variables of the message, header included; messages 15
-      --  and 34 of X = 1 are those of 4.0.0 without D_REF (6.6.3.3.2 [1]:
-      --  D_REF set to 0)
-      for I in 3 .. Field_Count (K) loop
-         pragma Loop_Invariant (Limit (R) = 8 * Data'Length);
-         if ML /= Current and then Fields (K) (I) = D_REF then
-            M.Values (I) := 0;
-         else
-            Read (R, Bits (Fields (K) (I)), V);
-            M.Values (I) := V;
-         end if;
-      end loop;
       --  6.6.3.3.2 [2]: messages 40 and 41 of X = 1 taken as received with
       --  NID_LRBG = 16777215 (NID_C 1023, NID_BG 16383)
       if Version / 16 = 1 and then K in Track_M40 | Track_M41 then
@@ -140,19 +160,35 @@ is
          return;
       end if;
       --  3.16.1.1.1: no spare value
-      for I in 1 .. Field_Count (K) loop
-         pragma Loop_Invariant (True);  --  nothing needed after the loop
-         if not Valid_Code (Fields (K) (I), M.Values (I)) then
-            Status := Invalid_Value;
-            return;
-         end if;
-      end loop;
+      if Own then
+         for I in 1 .. Layout_Field_Count (ML) loop
+            pragma Loop_Invariant (True);  --  nothing needed after the loop
+            if not Valid_Code (Layout_Fields (ML) (I), M.Values (I)) then
+               Status := Invalid_Value;
+               return;
+            end if;
+         end loop;
+      else
+         for I in 1 .. Field_Count (K) loop
+            pragma Loop_Invariant (True);  --  nothing needed after the loop
+            if not Valid_Code (Fields (K) (I), M.Values (I)) then
+               Status := Invalid_Value;
+               return;
+            end if;
+         end loop;
+      end if;
 
-      --  the rules of its packets
-      First := First_Rule (K);
-      Last := Natural'Min (First + Rule_Count (K) - 1, Total_Rules);
+      --  the rules of its packets, of its own layout when Own
+      if Own then
+         First := Layout_First_Rule (ML);
+         Last := Natural'Min (First + Layout_Rule_Count (ML) - 1,
+                              Total_Layout_Rules);
+      else
+         First := First_Rule (K);
+         Last := Natural'Min (First + Rule_Count (K) - 1, Total_Rules);
+      end if;
       for J in First .. Last loop
-         if Rules (J).Optional then
+         if Rule (J).Optional then
             Optionals := True;
          end if;
       end loop;
@@ -171,11 +207,12 @@ is
               and then M.Index (I).Offset + M.Index (I).Length
                        <= Position (R));
          Expect :=
-           (if Mandatory <= Last and then not Rules (Mandatory).Optional
+           (if Mandatory <= Last and then not Rule (Mandatory).Optional
             then Mandatory else 0);
          --  what is left is the padding (8.4.4.5)
          if Remaining (R) < 8 then
-            Status := (if Expect /= 0 then Missing_Packet else Accepted);
+            Status := (if Expect /= 0 then Missing_Packet
+                      elsif Own then Old_Layout else Accepted);
             return;
          end if;
          Scan (Direction, Version, R, E, Result, Sender => Sender);
@@ -203,25 +240,25 @@ is
                end if;
                if Expect /= 0 then
                   --  8.4.1.2: the mandatory packets in their order
-                  if not Matches (Rules (Expect), E) then
+                  if not Matches (Rule (Expect), E) then
                      Status := Missing_Packet;
                      return;
                   end if;
-                  Repeat := Rules (Expect).Repeat;
+                  Repeat := Rule (Expect).Repeat;
                   Mandatory := Mandatory + 1;
                else
                   Found := 0;
                   for J in First .. Last loop
-                     if Rules (J).Optional
-                       and then Matches (Rules (J), E)
-                       and then Rules (J).From (Sender)
+                     if Rule (J).Optional
+                       and then Matches (Rule (J), E)
+                       and then Rule (J).From (Sender)
                      then
                         Found := J;
                         exit;
                      end if;
                   end loop;
                   if Found /= 0 then
-                     Repeat := Rules (Found).Repeat;
+                     Repeat := Rule (Found).Repeat;
                   elsif E.Kind = Unknown and then Optionals then
                      Repeat := True;
                   else
@@ -293,6 +330,41 @@ is
       for I in 3 .. Field_Count (Kind) loop
          pragma Loop_Invariant (True);  --  nothing needed after the loop
          Write (W, Bits (Fields (Kind) (I)), Values (I));
+      end loop;
+      OK := not Failed (W);
+   end Write_Fields;
+
+   procedure Write_Fields (W       : in out Writer;
+                           Kind    : Known_Message_T;
+                           Values  : Value_Array;
+                           Version : Natural;
+                           Own     : Value_Array;
+                           OK      : out Boolean)
+   is
+      ML : constant Message_Layout_T :=
+        Message_Layout (Train_To_Track, ETCS_Message_Catalogue.NID_Of (Kind),
+                        Version);
+      Var : Variable_T;
+      Val : Unsigned_64;
+   begin
+      if ML not in Old_Message_T then
+         Write_Fields (W, Kind, Values, OK);
+         return;
+      end if;
+      Write (W, 8, Unsigned_64 (Layout_NID (ML)));
+      Write (W, 10, 0);
+      for I in 3 .. Layout_Field_Count (ML) loop
+         pragma Loop_Invariant (True);  --  nothing needed after the loop
+         Var := Layout_Fields (ML) (I);
+         Val := Own (I);
+         for J in 3 .. Field_Count (Kind) loop
+            pragma Loop_Invariant (True);  --  nothing needed after the loop
+            if Fields (Kind) (J) = Var then
+               Val := Values (J);
+               exit;
+            end if;
+         end loop;
+         Write (W, Bits (Var), Val);
       end loop;
       OK := not Failed (W);
    end Write_Fields;

@@ -321,7 +321,10 @@ function Radio_Expect (St : Step_T) return Judgement_T is
                                 ETCS_Catalogue.RBC, M, Status);
          end if;
       end;
-      if Status /= ETCS_Message.Accepted then
+      --  a message read whole in the layout of the RBC's version (Old_Layout:
+      --  132, 150, 159 of an older one) is judged by that layout's fields
+      --  (ETCS_Message.Value) and its packets
+      if Status not in ETCS_Message.Accepted | ETCS_Message.Old_Layout then
          return Fail (Nid & " does not decode ("
                       & ETCS_Message.Status_T'Image (Status) & ")");
       end if;

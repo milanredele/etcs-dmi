@@ -112,4 +112,10 @@ package EVC_Test_Version is
    --  ([1b]), the standstill as 0 km/h ([1c]) also to 2.2; 2.3 and 3.0 as
    --  elaborated
    procedure Scenario_Version_Position_Report;
+
+   --  the end of mission to an RBC of 1.0, 2.0, 2.1, 2.2 in the layout of
+   --  the 150 without Q_DESK (6.6.3.4.5 [8] and the footnotes of the
+   --  tables after it), to 2.3 and 3.0 with it; its packet 0 in the
+   --  layout of the version
+   procedure Scenario_Version_End_Of_Mission;
 end EVC_Test_Version;
