@@ -32799,3 +32799,136 @@ want of an NTC is better blocked by the NTC reason than failed under
 an NTC triage line; the packet-by-packet reading of 8.4.1.3.1 (item 4)
 stays a decision of the premise, invisible to a trackside that keeps
 8.4.1.4.4.
+
+### E7 integration after the eighty-third round, the eighth of E7 (2026-11-20)
+
+Merged, nine packages and a trace package: e7/message-150 (the writer
+of a message by its layout: `ETCS_Message.Write_Fields` with the
+session's version writes `Layout_Fields` by variable; `Parse` reads a
+train-to-track message of an older layout whole, `Message_T.Layout`;
+the 150 without Q_DESK to an RBC of 1.0 to 2.2; the runner judges such
+a message by its layout's fields; the 132 not taken), e7/message-159
+(the session established report with the packet 3 of the on-board's
+telephone numbers to an RBC of 1.x and 2.0, the packet 2 otherwise:
+`EVC_Sessions.Send_159`, `EVC_Config.Phones_T`, none by default; the
+runner's re-read of the 159 by 3.0 removed; B5403 for the image),
+e7/train-data-x1 (the packet 11 to an RBC of X = 1:
+`EVC_Air_Gap.Encode_11`, [3] to [3e] done: NC_TRAIN by bits, M_AXLELOAD
+from the category, no loading gauge, no traction system, the running
+number in the packet; a spare axle load category not sent),
+e7/runner-leveltext (B5065 with B5323: the level text value 5 by the
+telegram's own version: the sequence's defect in a telegram of 3.x,
+given in 2.x, by `Refused_Old` in 1.x; three steps kept blocked by
+name, B5443; no sound rule for the six SV22 sequences that carry
+4.0.0's coding), e7/scan-values (B4903: `Scan` returns `Invalid_Value`
+for a value outside the tables of a translated older layout; B5083:
+the key `senders` of a table, M_MODETEXTDISPLAY of an RBC of 2.2;
+`Same_Direction` removed; B5463), e7/first-readers (B5204: the later
+of two packets at `Immediate_Set_Lists`, `Orders_L12_Now` and for the
+packet 136; B5263: `EVC_Levels.Priority_Table_T.Above_3`, M_LEVEL 4
+reported to an RBC of 1.0 to 2.3 when the table came from an order
+with M_LEVELTR 4 before 3; the footnotes [1b] / [1a] of four tables
+done), e7/vbc-x1 (the packet 200 of X = 1: `ETCS_Telegram.Marker_NID`,
+one rule of the marker's place for `Parse` and `EVC_VBC.Covered`; [15]
+done; B5324, B5363 closed), e7/traction-x1 (the packets 39 and 239 of
+X = 1: `EVC_Air_Gap.Decode_39`, the table of [13], the 39 ignored
+beside a 239 of its message; [13], [19] done), e7/eom-x1 (6.6.2.3.3 to
+.5 with 6.6.4.3.2: the end of mission awaits the RBC's request and
+repeats the 150 in level 2 whatever the desk, by
+`Rules_T.EoM_Awaits_Termination` or the session's RBC of 2.0 to 2.2;
+6.6.5.5.4: no packet 10 in the 157 to an RBC of 2.2; nine rows done),
+e7/merge-traces-83 (below).
+
+**Decided in the run** (each written with its clause in its package's
+subsection, each re-derived by the review): a packet 200 that is not
+the first packet of its telegram is a structure error, as a packet 0
+not first (6.5.1.6.4; the first-packet place is how the on-board finds
+the marker, 8.4.2.4, not a composition rule of the kind the user's
+decision set aside), and a 200 in a telegram of 1.0 covers nothing; of
+two packets 136 the later names the infill group for the whole message
+(the premise of B5184 extended; a group per packet 136 would need the
+transition buffer to keep several); the on-board's termination of the
+session after the last repetition of the End of Mission is kept with
+the rules of X = 1 (the corpus: five sequences say "the third and last
+repetition", one expects the disconnection after it); a spare axle
+load category makes the packet 11 not sent to an RBC of X = 1; the
+packet 2 goes to an RBC of 2.1 (its layout allows 2 or 3).
+
+**At the merge.** The verdict of B4903 met the direction opened in
+round 82: the generated `Valid` of the older train-to-track layouts
+judges by the tables of 4.0.0 and refused what the on-board rightly
+sends (M_LEVEL 4, the NC_TRAIN bits and M_AXLELOAD of X = 1): four
+checks of `evc_test` and 24 sequences; the verdict is limited to the
+track-to-train direction in `ETCS_Packet_Index.Scan` until those
+tables are language data (B5483, rewritten). `EVC_Air_Gap` kept from
+four sides, `EVC_Test_Version` from six (two interleaved hunks
+rebuilt); the baseline re-recorded after each merge once the movements
+matched the packages' lists; ten triage lines that no sequence takes
+any more removed (Sd0d83753, Sad6def43, Se8b495e5, S03ce8d05,
+S82838a5a, S86bf37aa@6060302_05). e7/message-159 was merged after
+e7/message-150, whose reader of an older message layout its strict
+runner needs.
+
+**The sequences that reached a new step at the merge** (eight, three
+signatures untriaged: the whole check red until traced) went to a trace
+package, which found two defects of the on-board, both open and first
+for the next round: **B5404**: a level transition order at distance 0
+is executed (`EVC_Levels.Evaluate` in `EVC_Core.Modes`) after the check
+of 3.17.2.8.2 at the end of `EVC_Stored_Information.Take_Group`, which
+still sees level 2: the group's own version is not taken when level 2
+is left at that group (3170200_01 and 3170200_04, three forms each:
+1.1 or 2.3 kept where 2.0 or 1.0 must be operated at once); **B5406**:
+the mode filter of 4.8.4 (`EVC_Acceptance.Third_Filter`) is not asked
+for a text received by radio, so a fixed text is shown in SH where the
+table rejects it (4080414_01 SV21). Seven first failures are filed
+onboard for them.
+
+**Sequences.** The runner: 1383 / 1014 / 793 (from 1282 / 1048 / 860):
+101 more pass: 47 by the level text block, 44 at the End of Mission,
+the rest at the 159, the packet 11 and B4903. 26 sequences of the 6060
+family stop at the 159 to their RBC of 1.0, whose step lists the
+packet 2 against its own comment ("P#3 replaces P#2 when X=1"): the
+sequence's text; they stood at the 150 and the 132 before, so the six
+sequences of the 132 are hidden behind it: B5405 (the runner to step
+over that packet number). The first failures by triage: model 214,
+s076 574, E7 122, curves 80, onboard 7, runner 6, E8 6, NTC 5.
+
+The review (e7/review-83, the thirty-first): nine items, all agreed,
+none undecided; one of its own first readings corrected at the compare
+step (the table of levels over No Power). It marks three of the
+round's choices as decisions rather than the text's words (the later
+packet 136 for the whole message; the termination after the last
+repetition; the 200 not first), each defensible; and two runner notes
+(B5407). Thirty-one rounds of reviews: 264 items, 215 agreed, 50
+disagreed, 10 undecided; 70 lines, of which 27 became fixes and one
+was refuted at the source; 222.8 USD.
+
+Verification of the merged tree: the full chain: the full proof 16051
+checks, none unproved, margin 47726 steps, the wide checks 4 of 6;
+cross build 1147 kB of text; the stack 27384 B of 32768 B, margin
+5384 B; wasm and both smokes 0 failures; the whole check green after
+the trace package (0 regressions, 0 untriaged).
+
+Costs (doc/ROUNDS.csv): 104.2 USD (90.6 for the nine packages, 4.2 the
+trace package, 9.5 the review), 12 of 12 package items done (the 132,
+an optional second item, not taken), 5 of 42 premises wrong, one agent
+over budget (167 of 160). Lessons: one item a package held: every item
+was closed; nine packages queued for the one proof slot, up to fifteen
+minutes each: the limit of the machine is reached at nine; two
+packages that tighten a reader and widen what is written meet only at
+the merge (the scan's verdict and the older layouts sent): the merge
+needs its own run of the scenarios before the corpus; sequences that
+reach new steps by the combination of packages get a trace package of
+their own at once: it found the round's two defects for 4 USD.
+
+The matrix: done 2270, todo 75, partial 15, deferred 9, n/a 29: 90
+clauses left. Open items: doc/BACKLOG.csv (32 open). No decision is
+pending. Next (round 84): the two defects (B5404, B5406); the 132 to
+an RBC of X = 1 with the runner's step over the 159's packet number
+(B5303, B5405); the tables of the older versions for what the on-board
+sends as language data (B5483) and what is left of the tables of
+6.6.3.4.5 to 6.6.5.5.6 (the packet 4, the 147); the next layouts of
+X = 1 (206 with 68, 45, 70 with 207, 51, 44, 79, 140); the runner's
+three blocked steps and its notes (B5443, B5444, B5407, B5223); B5163,
+B5283, B5403. Then radio infill and Euroloop (some 55 of the 90
+clauses).
