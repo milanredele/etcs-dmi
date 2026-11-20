@@ -27,6 +27,8 @@ with ETCS_Track_Packets.P70_V2_0;
 with ETCS_Train_Packets.P0;
 with ETCS_Train_Packets.P0_V1_0;
 with ETCS_Train_Packets.P2;
+with ETCS_Train_Packets.P11;
+with ETCS_Train_Packets.P11_V1_0;
 with EVC_Air_Gap;
 with ETCS_Variables;
 with EVC_Config;
@@ -1966,5 +1968,155 @@ package body EVC_Test_Version is
       end loop;
       EVC_Core.Initialise;
    end Scenario_Version_Position_Report;
+
+   --  A level 2 start of mission with the Train Data of the categories C
+   --  and the train running number 5678 entered before the RBC contact,
+   --  then the session with an RBC of the M_VERSION code V: the packet 11
+   --  sent (in the 129 after the 157 to 1.0 .. 2.1, in the 157 from 2.2
+   --  on) read by the layout of V, into O for 1.0 and 1.1, into P else
+   --  (Found: sent and read)
+   procedure Train_Data_Run (V     : ETCS_Variables.M_VERSION_T;
+                             C     : EVC_Train_Data.Categories_T;
+                             O     : out ETCS_Train_Packets.P11_V1_0.Packet_T;
+                             P     : out ETCS_Train_Packets.P11.Packet_T;
+                             Found : out Boolean)
+   is
+      M  : ETCS_Message.Message_T;
+      St : ETCS_Message.Status_T;
+      N  : Natural;
+      OK : Boolean := False;
+   begin
+      O := (others => <>);
+      P := (others => <>);
+      Found := False;
+      EVC_Config.Set_Radio_For_Test
+        ((Sessions => 1, Engine_Id => 76_000, others => <>));
+      EVC_Test_Modes.Start_E4;
+      Send (Text_Entry (0, "1234"));
+      EVC_Train_Data.Set (EVC_Train_Data.Data, C);
+      Send (Text_Entry (1, "5678"));
+      Send (Action (11, 5));
+      Send (RBC_Entry (5 * 16_384 + 300, "0077"));
+      Give_Radio_Event (1, Connection_Set_Up);
+      Stand;
+      Give_Radio_Message (1, Msg (MCat.Track_M32, 7, Unsigned_64 (V)));
+      Stand;
+      N := Output_Of (129);
+      if N = 0 then
+         N := Output_Of (157);
+      end if;
+      if N = 0 then
+         return;
+      end if;
+      Decode_Radio_Message (N, M, St, Natural (V));
+      if St /= ETCS_Message.Accepted then
+         return;
+      end if;
+      for I in 1 .. M.Count loop
+         if Natural (M.Index (I).NID) = 11 then
+            declare
+               Rd : ETCS_Bits.Reader (ETCS_Message.Max_Bytes);
+            begin
+               ETCS_Message.Open_Packet (M, I, Rd);
+               if V in 16 | 17 then
+                  ETCS_Train_Packets.P11_V1_0.Decode (Rd, O, OK);
+               else
+                  ETCS_Train_Packets.P11.Decode (Rd, P, OK);
+               end if;
+               Found := OK;
+            end;
+         end if;
+      end loop;
+   end Train_Data_Run;
+
+   procedure Scenario_Version_Train_Data is
+      use ETCS_Variables;
+      type Newer is array (1 .. 2) of M_VERSION_T;
+      --  the cant deficiency 275 mm, freight braked in P and in G, D4XL,
+      --  a loading gauge, two traction systems
+      C1 : constant EVC_Train_Data.Categories_T :=
+        (Cant_Deficiency => 9, Other => 3, Axle_Load => 10,
+         Loading_Gauge => 3, Voltages => 2#1010#, Airtight => 1,
+         N_Axle => 6);
+      --  the cant deficiency 210 mm, passenger, HS17, one traction system
+      C2 : constant EVC_Train_Data.Categories_T :=
+        (Cant_Deficiency => 6, Other => 4, Axle_Load => 1,
+         Loading_Gauge => 1, Voltages => 2#100#, Airtight => 0,
+         N_Axle => 4);
+      O     : ETCS_Train_Packets.P11_V1_0.Packet_T;
+      P     : ETCS_Train_Packets.P11.Packet_T;
+      Found : Boolean;
+      L     : L_TRAIN_T := 0;
+      S     : V_MAXTRAIN_T := 0;
+      type CD_Bits_T is array (NC_CDTRAIN_T range 0 .. 10) of NC_TRAIN_T;
+      CD_Bits : constant CD_Bits_T :=
+        (2**1, 2**2, 2**3, 2**4, 2**5, 2**6, 2**13, 2**7, 2**12, 2**0, 2**8);
+      type Loads_T is array (M_AXLELOADCAT_T range 0 .. 12) of M_AXLELOAD_T;
+      --  0.5 t: 16, 17, 18, 18, 20, 20, 20, 22.5 (four), 25, 25 t
+      Loads : constant Loads_T :=
+        (32, 34, 36, 36, 40, 40, 40, 45, 45, 45, 45, 50, 50);
+      Rule_OK : Boolean := True;
+   begin
+      --  [3b] and [3d] row by row
+      for CD in CD_Bits'Range loop
+         Rule_OK := Rule_OK
+           and then EVC_Air_Gap.Old_Categories (CD, 0) = CD_Bits (CD)
+           and then EVC_Air_Gap.Old_Categories (CD, 2#111_1111_1111_1000#)
+                      = CD_Bits (CD);
+      end loop;
+      for C in Loads'Range loop
+         Rule_OK := Rule_OK and then EVC_Air_Gap.Axle_Sendable (C)
+           and then EVC_Air_Gap.Old_Axle_Load (C) = Loads (C);
+      end loop;
+      Check (Rule_OK
+             and then EVC_Air_Gap.Old_Categories (11, 0) = 0
+             and then EVC_Air_Gap.Old_Categories (15, 1) = 2**9
+             and then EVC_Air_Gap.Old_Categories (15, 2) = 2**10
+             and then EVC_Air_Gap.Old_Categories (15, 4) = 2**11
+             and then EVC_Air_Gap.Old_Categories (9, 7) = 2#1110_0000_0001#
+             and then not EVC_Air_Gap.Axle_Sendable (13),
+             "to old RBC: NC_TRAIN of X = 1 by [3b] (the cant deficiency "
+             & "bits, freight P, G, passenger as bits 9 .. 11, spare bits "
+             & "none) and M_AXLELOAD by [3d], a spare category not sent "
+             & "(6.6.3.4.5)");
+      for V of Newer'(32, 48) loop
+         Train_Data_Run (V, C1, O, P, Found);
+         Check (Found and then P.NC_CDTRAIN = 9 and then P.NC_TRAIN = 3
+                and then P.M_AXLELOADCAT = 10 and then P.M_LOADINGGAUGE = 3
+                and then P.M_AIRTIGHT = 1 and then P.N_AXLE = 6
+                and then P.N_ITER = 2 and then P.L_TRAIN > 0
+                and then P.V_MAXTRAIN > 0,
+                "to old RBC: the packet 11 to an RBC of" & V'Image
+                & " as of 4.0.0 (12911 unchanged, 6.6.5.3.6), got"
+                & Found'Image & P.NC_CDTRAIN'Image & P.NC_TRAIN'Image
+                & P.M_AXLELOADCAT'Image & P.N_ITER'Image);
+         L := P.L_TRAIN;
+         S := P.V_MAXTRAIN;
+      end loop;
+      Train_Data_Run (16, C1, O, P, Found);
+      Check (Found and then O.NID_OPERATIONAL = 16#5678_FFFF#
+             and then O.NC_TRAIN = 2**0 + 2**9 + 2**10
+             and then O.L_TRAIN = L and then O.V_MAXTRAIN = S
+             and then O.M_LOADINGGAUGE = 0 and then O.M_AXLELOAD = 45
+             and then O.M_AIRTIGHT = 1 and then O.N_ITER = 0
+             and then O.N_ITER_2 = 0,
+             "to old RBC: the packet 11 to an RBC of 1.0 in its layout, "
+             & "the running number, CD 275 and freight P, G as bits 0, 9, "
+             & "10, D4XL as 22.5 t, no loading gauge, no traction system "
+             & "(6.6.3.4.5 [3], [3a] .. [3e]), got" & Found'Image
+             & O.NID_OPERATIONAL'Image & O.NC_TRAIN'Image
+             & O.M_LOADINGGAUGE'Image & O.M_AXLELOAD'Image
+             & O.N_ITER'Image);
+      Train_Data_Run (17, C2, O, P, Found);
+      Check (Found and then O.NID_OPERATIONAL = 16#5678_FFFF#
+             and then O.NC_TRAIN = 2**13 + 2**11
+             and then O.M_LOADINGGAUGE = 0 and then O.M_AXLELOAD = 34
+             and then O.M_AIRTIGHT = 0 and then O.N_ITER = 0,
+             "to old RBC: the packet 11 to an RBC of 1.1 in its layout, "
+             & "CD 210 and passenger as bits 13, 11, HS17 as 17 t "
+             & "(6.6.3.4.5 [3b], [3d]), got" & Found'Image
+             & O.NC_TRAIN'Image & O.M_AXLELOAD'Image & O.N_ITER'Image);
+      EVC_Core.Initialise;
+   end Scenario_Version_Train_Data;
 
 end EVC_Test_Version;

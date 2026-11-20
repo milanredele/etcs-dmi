@@ -35,6 +35,7 @@ with ETCS_Train_Packets.P0;
 with ETCS_Train_Packets.P0_V1_0;
 with ETCS_Train_Packets.P1;
 with ETCS_Train_Packets.P1_V1_0;
+with ETCS_Train_Packets.P11_V1_0;
 with ETCS_Train_Packets.P4;
 with ETCS_Train_Packets.P10;
 with ETCS_Variables;
@@ -201,8 +202,9 @@ function Radio_Expect (St : Step_T) return Judgement_T is
 
    --  A field of a packet of M by name: the position report (0, 1) and
    --  the error report (4) of the train to track messages, the packets
-   --  the sequences name with a field (M_ERROR, V_TRAIN, M_LEVEL), and
-   --  the safe consist length of messages 131 and 133 (10);
+   --  the sequences name with a field (M_ERROR, V_TRAIN, M_LEVEL), the
+   --  Train Data (11) in the layout of X = 1, and the safe consist
+   --  length of messages 131 and 133 (10);
    --  Found False for another field or packet
    procedure Packet_Field (M     : ETCS_Message.Message_T;
                            Name  : String;
@@ -213,6 +215,7 @@ function Radio_Expect (St : Step_T) return Judgement_T is
       P1 : ETCS_Train_Packets.P1.Packet_T;
       O0 : ETCS_Train_Packets.P0_V1_0.Packet_T;
       O1 : ETCS_Train_Packets.P1_V1_0.Packet_T;
+      O11 : ETCS_Train_Packets.P11_V1_0.Packet_T;
       P4 : ETCS_Train_Packets.P4.Packet_T;
       P10 : ETCS_Train_Packets.P10.Packet_T;
       OK : Boolean;
@@ -265,6 +268,27 @@ function Radio_Expect (St : Step_T) return Judgement_T is
                      Take (Unsigned_64 (P1.M_LEVEL));
                   elsif Same (Name, "M_MODE") then
                      Take (Unsigned_64 (P1.M_MODE));
+                  end if;
+               when 11 =>
+                  if M.Index (I).Layout in ETCS_Catalogue.Train_P11_V1_0 then
+                     ETCS_Train_Packets.P11_V1_0.Decode (Rd, O11, OK);
+                     if not OK then
+                        null;
+                     elsif Same (Name, "NID_OPERATIONAL") then
+                        Take (Unsigned_64 (O11.NID_OPERATIONAL));
+                     elsif Same (Name, "NC_TRAIN") then
+                        Take (Unsigned_64 (O11.NC_TRAIN));
+                     elsif Same (Name, "L_TRAIN") then
+                        Take (Unsigned_64 (O11.L_TRAIN));
+                     elsif Same (Name, "V_MAXTRAIN") then
+                        Take (Unsigned_64 (O11.V_MAXTRAIN));
+                     elsif Same (Name, "M_LOADINGGAUGE") then
+                        Take (Unsigned_64 (O11.M_LOADINGGAUGE));
+                     elsif Same (Name, "M_AXLELOAD") then
+                        Take (Unsigned_64 (O11.M_AXLELOAD));
+                     elsif Same (Name, "M_AIRTIGHT") then
+                        Take (Unsigned_64 (O11.M_AIRTIGHT));
+                     end if;
                   end if;
                when 4 =>
                   ETCS_Train_Packets.P4.Decode (Rd, P4, OK);

@@ -9,6 +9,7 @@ with ETCS_Track_Packets.P76_V2_0;
 with ETCS_Track_Packets.P203_V1_0;
 with ETCS_Train_Packets.P0_V1_0;
 with ETCS_Train_Packets.P1_V1_0;
+with ETCS_Train_Packets.P11_V1_0;
 
 package body EVC_Air_Gap
   with SPARK_Mode => On
@@ -816,5 +817,54 @@ is
          T1.Encode (P, W, OK);
       end if;
    end Encode_1;
+
+   --  to an RBC of X = 1, packet 11
+
+   package T11 renames ETCS_Train_Packets.P11;
+   package Q11 renames ETCS_Train_Packets.P11_V1_0;
+
+   --  The packet 11 of X = 1 for P and the train running number TRN,
+   --  written in place
+   procedure To_Old (P   : T11.Packet_T;
+                     TRN : ETCS_Variables.NID_OPERATIONAL_T;
+                     O   : out Q11.Packet_T)
+     with Pre => Axle_Sendable (P.M_AXLELOADCAT)
+   is
+   begin
+      O := (others => <>);
+      O.L_PACKET := P.L_PACKET;
+      O.NID_OPERATIONAL := TRN;
+      O.NC_TRAIN := Old_Categories (P.NC_CDTRAIN, P.NC_TRAIN);
+      O.L_TRAIN := P.L_TRAIN;
+      O.V_MAXTRAIN := P.V_MAXTRAIN;
+      O.M_LOADINGGAUGE := 0;
+      O.M_AXLELOAD := Old_Axle_Load (P.M_AXLELOADCAT);
+      O.M_AIRTIGHT := P.M_AIRTIGHT;
+      O.N_ITER := 0;
+      O.N_ITER_2 := P.N_ITER_2;
+      O.NID_NTC_List := Q11.NID_NTC_Array (P.NID_NTC_List);
+   end To_Old;
+
+   procedure Encode_11 (P       : ETCS_Train_Packets.P11.Packet_T;
+                        Known   : Boolean;
+                        Version : ETCS_Variables.M_VERSION_T;
+                        TRN     : ETCS_Variables.NID_OPERATIONAL_T;
+                        W       : in out ETCS_Bits.Writer;
+                        OK      : out Boolean)
+   is
+   begin
+      if not Known or else not Old_Train_Data (Version) then
+         T11.Encode (P, W, OK);
+      elsif Axle_Sendable (P.M_AXLELOADCAT) then
+         declare
+            O : Q11.Packet_T;
+         begin
+            To_Old (P, TRN, O);
+            Q11.Encode (O, W, OK);
+         end;
+      else
+         OK := False;
+      end if;
+   end Encode_11;
 
 end EVC_Air_Gap;

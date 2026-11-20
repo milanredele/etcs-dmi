@@ -736,6 +736,20 @@ is
       return P;
    end Train_Packet;
 
+   --  NID_OPERATIONAL for the packet 11 to an RBC of X = 1 (6.6.3.4.5
+   --  [3a], "the value stored on-board"): the train running number when
+   --  valid, else FFFF FFFF ("Unknown" in 6.5.1.5.34.3)
+   function Running_Number return NID_OPERATIONAL_T
+     with Global => EVC_Mission.State
+   is
+   begin
+      if EVC_Mission.TRN_Status = EVC_Mission.Valid then
+         return NID_OPERATIONAL_T (EVC_JRU_Records.TRN_Code (EVC_Mission.TRN));
+      else
+         return 16#FFFF_FFFF#;
+      end if;
+   end Running_Number;
+
    --  The header of Kind (8.4.4.7.1) with T, NID_ENGINE and V5, then
    --  packet 0 (EVC_Position.Position_Report, 3.6.5.1.2) for the version
    --  of the session S (EVC_Air_Gap.Encode_0)
@@ -839,7 +853,8 @@ is
       Report_Valid := Q = Q_Valid;
       Start (W, S, Train_M157, T, Q, Ctx.Mode, OK);
       if OK and then TD then
-         ETCS_Train_Packets.P11.Encode (Train_Packet, W, OK);
+         EVC_Air_Gap.Encode_11 (Train_Packet, R.Info (S).Version_Known,
+                                R.Info (S).Version, Running_Number, W, OK);
       end if;
       --  5.4.3.2 A33, 3.18.4.5.4: the train running number when valid
       if OK and then EVC_Mission.TRN_Status = EVC_Mission.Valid
@@ -871,14 +886,16 @@ is
      with Global => (In_Out => (R.State, R.Queue, N_TD, TD_Awaited, TD_Stamp,
                                 TD_Since),
                      Input  => (EVC_Position.State, EVC_Odometry.State,
-                                EVC_Levels.State, EVC_Train_Data.State))
+                                EVC_Levels.State, EVC_Train_Data.State,
+                                EVC_Mission.State))
    is
       W  : Writer_T;
       OK : Boolean;
    begin
       Start (W, S, Train_M129, T, 0, Ctx.Mode, OK);
       if OK then
-         ETCS_Train_Packets.P11.Encode (Train_Packet, W, OK);
+         EVC_Air_Gap.Encode_11 (Train_Packet, R.Info (S).Version_Known,
+                                R.Info (S).Version, Running_Number, W, OK);
       end if;
       Finish_And_Send (W, S, OK);
       --  a message that could not be built is not awaited: tried again

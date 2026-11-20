@@ -120,7 +120,8 @@ is
                               Ctx : EVC_Radio.Context_T)
      with Global => (In_Out => (State, EVC_Radio.State, EVC_Radio.Queue),
                      Input  => (EVC_Position.State, EVC_Odometry.State,
-                                EVC_Levels.State, EVC_Train_Data.State));
+                                EVC_Levels.State, EVC_Train_Data.State,
+                                EVC_Mission.State));
 
    --  8. The messages of the cycle: 157, 129, 150
    procedure Produce (Ctx : EVC_Radio.Context_T)

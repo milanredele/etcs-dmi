@@ -31613,3 +31613,97 @@ telegram (B5324, B5363); the next layouts of X = 1 (39 with 239, 206
 with 68, 45, 70 with 207); the end of mission with X = 1 (6.6.2.3.3 to
 .5) and the 157 to an RBC of 2.2 (6.6.5.5.4). Then radio infill and
 Euroloop.
+
+### The Train Data packet to an RBC of system version 1 (e7/train-data-x1) (2026-11-20)
+
+The packet 11 sent to an RBC of X = 1 in its own layout, 6.6.3.4.5 [3]
+with [3a] to [3e] (PDF pages 68 and 69 of chapter 6, read in layout
+mode). Done: that item.
+
+**The table as built**, the packet of X = 1 (6.5.1.5.25.4, the layout
+printed under [3]; `Train_P11_V1_0`) against that of 4.0.0 (7.4.3.5):
+
+| X = 1 field | from 4.0.0 | rule |
+|---|---|---|
+| NID_OPERATIONAL (32) | not in the packet (packet 5 there) | [3a]: the stored train running number (`EVC_JRU_Records.TRN_Code` of `EVC_Mission.TRN` when its status is valid), else FFFF FFFF, "Unknown" in the X = 1 table 6.5.1.5.34.3 (spare in 4.0.0) |
+| NC_TRAIN (15) | NC_CDTRAIN (4) and NC_TRAIN (15) | [3b]: NC_CDTRAIN 0 .. 5 (80 .. 180 mm) the bits 1 .. 6, 6 (210) bit 13, 7 (225) bit 7, 8 (245) bit 12, 9 (275) bit 0, 10 (300) bit 8 (each the bit of the same cant deficiency in 6.5.1.5.34.1), a spare one none; NC_TRAIN bit 0 (freight P) as bit 9, bit 1 (freight G) as bit 10, bit 2 (passenger) as bit 11, its spare bits none ("Other values: no bit is set"); the two summed (no common bit) |
+| L_TRAIN, V_MAXTRAIN, M_AIRTIGHT | the same | copied (no translation named) |
+| M_LOADINGGAUGE (8) | M_LOADINGGAUGE | [3c]: 0 ("no loading gauge defined", 6.5.1.5.27.2) |
+| M_AXLELOAD (7, 0.5 t, 6.5.1.5.27) | M_AXLELOADCAT (7.5.1.62) | [3d]: A 32 (16 t), HS17 34, B1 and B2 36, C2 .. C4 40, D2 .. D4XL 45 (22.5 t), E4 and E5 50; a spare category (13 .. 127) has no row: decision, not sent, the packet and its message fail (B4604 (2), as `Mode_Sendable`) |
+| N_ITER + M_TRACTION (k) | N_ITER + M_VOLTAGE, NID_CTRACTION (k) | [3e]: N_ITER 0, no traction system |
+| N_ITER + NID_NTC (k) | the same | copied |
+| (none) | N_AXLE | not in the layout of X = 1 |
+
+To 2.0 .. 3.0 the packet of 4.0.0 (the rows 12911 of 6.6.5.3.6,
+6.6.5.4.5, 6.6.5.5.5, 6.6.5.6.2: U), and while the version is not
+known.
+
+**Built.** `EVC_Air_Gap.Encode_11 (P, Known, Version, TRN, W, OK)` at
+the end of the unit under "to an RBC of X = 1, packet 11", the pattern
+of `Encode_0`: for 1.0 and 1.1 (`Old_Train_Data`) a packet of the old
+layout written in place (`To_Old (P, TRN, O)`, `O := (others => <>)`
+first), else the packet as it is; the rules `CD_Bit`, `Old_Categories`,
+`Axle_Sendable`, `Old_Axle_Load` are expression functions of the spec.
+The two sites of `EVC_Sessions.Mission`, `Send_Report` (157) and
+`Send_TD` (129), call it with `R.Info (S).Version_Known`, `.Version`
+of their session and `Running_Number` (a new function of the body,
+`Global => EVC_Mission.State`); `Send_TD` and `Send_Train_Data` (spec)
+read `EVC_Mission.State` now (their callers already did). What the 157
+and the 129 carry and when is unchanged: the 157 carries no packet 11
+to an RBC below 2.2 (e7/rbc-x1-clauses), so to X = 1 the packet goes
+in the 129. The runner's `Packet_Field` decodes a packet 11 of the
+layout `Train_P11_V1_0` for the fields NID_OPERATIONAL, NC_TRAIN,
+L_TRAIN, V_MAXTRAIN, M_LOADINGGAUGE, M_AXLELOAD, M_AIRTIGHT (no step of
+the corpus names one to an RBC of X = 1 today: the 12 steps naming
+NC_TRAIN in a 129 are of 4080421_03, 5190200_03, 9990400_44, _46, RBCs
+of 3.0).
+
+**Claims.** The brief's table: the traction systems "from M_VOLTAGE
+and NID_CTRACTION" do not hold: [3e] sets the N_ITER of the M_TRACTION
+loop to 0, no traction system is sent; NID_OPERATIONAL "the train
+running number": holds, with FFFF FFFF defined ("Unknown") in X = 1
+for none; M_AXLELOAD from the axle load category: holds (0.5 t units).
+The two `P11.Encode` sites at lines 842 and 881: held. The rows 12911
+of 2.0 .. 2.3: U, held. The 23 sequences of S03ce8d05: held, all
+moved.
+
+**Scenario** `EVC_Test_Version.Scenario_Version_Train_Data`: [3b] and
+[3d] row by row by value (every NC_CDTRAIN 0 .. 10 alone and with the
+spare NC_TRAIN bits, the three NC_TRAIN bits, a spare CD, every axle
+load category, a spare one not sendable); then a level 2 start of
+mission with the categories set (`EVC_Train_Data.Set`) and the running
+number 5678 entered, the session with an RBC of 2.0 and 3.0: the
+packet of 4.0.0 with the values as set; of 1.0 (CD 275, freight P and
+G, D4XL, a loading gauge, two traction systems): the 129's packet 11
+read by `Train_P11_V1_0`, NID_OPERATIONAL 16#5678_FFFF#, NC_TRAIN bits
+0, 9, 10, L_TRAIN and V_MAXTRAIN as for 3.0, M_LOADINGGAUGE 0,
+M_AXLELOAD 45, no traction, no NTC; of 1.1 (CD 210, passenger, HS17):
+bits 13, 11, M_AXLELOAD 34. Before the change the two message checks
+failed (the packet did not decode by the layout of 1.0: "got FALSE"),
+the 2.0 / 3.0 ones passed; the value checks were added with the rules
+(they name functions that did not exist).
+
+**Rows done**: 6.6.3.4.5 Table-footnote [3], [3a], [3b], [3c], [3d],
+[3e]; 6.6.3.4.4 and 6.6.3.4.5 Table stay partial (B5303), their notes
+name the packet 11.
+
+**Sequences**: the 23 of S03ce8d05 (all moved, the line removed):
+Sd0d83753 (E7, the 150 with Q_DESK to the RBC of 1.0, [8]) 6060200_06
+(SV21, SV22, SV30), 6060200_07 SV30, 6060304_02 (three) from 63 to 71;
+6060304_06, 6060500_11, 6060504_03, 6060505_03 SV30 from 59 to 67
+(traced at 6060200_06 SV30 step 71 and 6060500_11 SV30 step 67);
+Sad6def43 (new, E7, the 132 with Q_MARQSTREASON to the RBC of 1.0,
+[4], OLD_LAYOUT) 6060302_05 (three) from 61 to 144, 6060304_01 (three)
+from 63 to 73 (traced at both SV30); blocked: 6060303_01 (three) at 92
+(E5-radio, the driver's track ahead free confirmation), 6060304_05
+SV21 at 67 (E7-version); passed: 6060304_05 SV22, SV30. The runner
+1282 / 1048 / 860 before, 1284 passed, 1042 failed, 864 blocked after;
+0 regressions, 23 improvements, 0 untriaged, the baseline re-recorded.
+
+**Proof and stack**: `evc/prove.sh -u evc_air_gap
+evc_sessions-mission`: 290 checks, none unproved, margin at most 378
+of 100000 steps (evc_air_gap.adb:171), 0 checks of 16 VCs or more
+(largest 8, evc_air_gap.ads:342). No Global of a child of `EVC_Core`
+widened (`Send_TD`, `Send_Train_Data` read `EVC_Mission.State`, which
+`EVC_Sessions.Produce` already read). The worst-case stack 27368 B of
+32768 B, margin 5400 B, unchanged.

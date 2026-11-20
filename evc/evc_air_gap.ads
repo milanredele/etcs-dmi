@@ -47,6 +47,7 @@ with ETCS_Track_Packets.P73;
 with ETCS_Track_Packets.P74;
 with ETCS_Train_Packets.P0;
 with ETCS_Train_Packets.P1;
+with ETCS_Train_Packets.P11;
 with ETCS_Variables;
 with EVC_National_Values;
 
@@ -461,6 +462,87 @@ is
                        Version : ETCS_Variables.M_VERSION_T;
                        W       : in out ETCS_Bits.Writer;
                        OK      : out Boolean)
+     with Post => (if OK then not ETCS_Bits.Failed (W));
+
+   --  to an RBC of X = 1, packet 11
+
+   use type ETCS_Variables.NC_TRAIN_T;
+
+   --  The versions whose packet 11 has the layout of X = 1: 1.0, 1.1
+   --  (6.6.3.4.5 [3]; the rows 12911 of 6.6.5.3.6 .. 6.6.5.6.2: U)
+   function Old_Train_Data (Version : ETCS_Variables.M_VERSION_T)
+     return Boolean is (Version in 16 | 17);
+
+   --  The bit of NC_TRAIN of X = 1 (6.5.1.5.34.1) for the cant deficiency
+   --  category CD of 4.0.0 (7.5.1.82.2), [3b]: 80 .. 180 mm (0 .. 5) the
+   --  bits 1 .. 6, 210 mm (6) bit 13, 225 mm (7) bit 7, 245 mm (8) bit
+   --  12, 275 mm (9) bit 0, 300 mm (10) bit 8; a spare one none
+   function CD_Bit (CD : ETCS_Variables.NC_CDTRAIN_T)
+     return ETCS_Variables.NC_TRAIN_T
+   is (case CD is
+          when 0 => 2#10#,
+          when 1 => 2#100#,
+          when 2 => 2#1000#,
+          when 3 => 2#1_0000#,
+          when 4 => 2#10_0000#,
+          when 5 => 2#100_0000#,
+          when 6 => 2#10_0000_0000_0000#,
+          when 7 => 2#1000_0000#,
+          when 8 => 2#1_0000_0000_0000#,
+          when 9 => 2#1#,
+          when 10 => 2#1_0000_0000#,
+          when others => 0);
+
+   --  NC_TRAIN to an RBC of X = 1, [3b]: the bit of the cant deficiency
+   --  category CD, and of the other international categories Other
+   --  (7.5.1.84) the freight train braked in P, in G and the passenger
+   --  train (bits 0, 1, 2) as the bits 9, 10, 11; its spare bits none
+   --  ("Other values": no bit set)
+   --  @req 6.6.3.4.5 Table-footnote [3b]
+   function Old_Categories (CD    : ETCS_Variables.NC_CDTRAIN_T;
+                            Other : ETCS_Variables.NC_TRAIN_T)
+     return ETCS_Variables.NC_TRAIN_T
+   is (CD_Bit (CD) + (Other mod 8) * 2#10_0000_0000#);
+
+   --  Whether the axle load category C has a value in the table [3d]
+   --  (0 .. 12 of 7.5.1.62). Decision: a spare category is not
+   --  sent (a value the older table does not define is not sent: the
+   --  packet fails)
+   function Axle_Sendable (C : ETCS_Variables.M_AXLELOADCAT_T)
+     return Boolean is (C <= 12);
+
+   --  M_AXLELOAD of X = 1 (6.5.1.5.27, 0.5 t) for the axle load category
+   --  C, [3d]: A 16 t, HS17 17 t, B1 and B2 18 t, C2 .. C4 20 t, D2 ..
+   --  D4XL 22.5 t, the two E categories (11, 12) 25 t
+   --  @req 6.6.3.4.5 Table-footnote [3d]
+   function Old_Axle_Load (C : ETCS_Variables.M_AXLELOADCAT_T)
+     return ETCS_Variables.M_AXLELOAD_T
+   is (case C is
+          when 0 => 32,
+          when 1 => 34,
+          when 2 | 3 => 36,
+          when 4 .. 6 => 40,
+          when 7 .. 10 => 45,
+          when others => 50)
+     with Pre => Axle_Sendable (C);
+
+   --  Packet 11 to a session of the M_VERSION code Version: to 1.0 and
+   --  1.1 by the layout of X = 1 (6.6.3.4.5 [3]): NID_OPERATIONAL the
+   --  train running number TRN ([3a]: the caller gives FFFF FFFF,
+   --  "Unknown" in 6.5.1.5.34.3, when none is stored), NC_TRAIN by
+   --  Old_Categories ([3b]), M_LOADINGGAUGE 0 ([3c]), M_AXLELOAD by
+   --  Old_Axle_Load ([3d]), no traction system ([3e]), N_AXLE not in
+   --  that layout, the rest copied; to 2.0 .. 3.0, and while the version
+   --  is not known, as it is. OK false when the writer fails or the axle
+   --  load category has no value in [3d] (Axle_Sendable)
+   --  @req 6.6.3.4.5 Table-footnote [3], 6.6.3.4.5 Table-footnote [3a]
+   --  @req 6.6.3.4.5 Table-footnote [3c], 6.6.3.4.5 Table-footnote [3e]
+   procedure Encode_11 (P       : ETCS_Train_Packets.P11.Packet_T;
+                        Known   : Boolean;
+                        Version : ETCS_Variables.M_VERSION_T;
+                        TRN     : ETCS_Variables.NID_OPERATIONAL_T;
+                        W       : in out ETCS_Bits.Writer;
+                        OK      : out Boolean)
      with Post => (if OK then not ETCS_Bits.Failed (W));
 
 end EVC_Air_Gap;

@@ -1946,19 +1946,19 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.3.4.2,6,x,,,,,E7,done,"EVC_System_Version.TRN_By_Train_Data (an RBC of X = 1); EVC_Sessions.Mission (Evaluate_TD: the Train Data due to that RBC at the driver's entry of the train running number while the session is established; after the establishment as by 3.18.3.4); EVC_Sessions.Reports (Evaluate: no packet 5 to a supervising RBC of X = 1, 6.6.3.4.5 XXX5 not relevant); the NID_OPERATIONAL of its packet 11 (6.6.3.4.5 [3a]) is the encoding of the packets sent; evc_test Scenario_Session_TRN_Older_RBC"
 6.6.3.4.3,6,x,,,,,E7,done,"EVC_System_Version.TRN_By_Train_Data; EVC_Sessions.Mission (Evaluate_TD: not for a number received from the RBC, EVC_Mission.TRN_From_RBC); evc_test Scenario_Session_TRN_Older_RBC (packet 140: no 129)"
 6.6.3.4.3.1,6,x,,,,,E7,done,"EVC_System_Version.Train_Data_After_Report (an RBC of X = 1, 2.0, 2.1); EVC_Sessions.Mission (Send_Report: the 157 without the packets 10 and 11 (6.6.3.4.5 [7]) and, to X = 1, without the packet 5; Produce: a 129 in the same cycle right after it when the Train Data are valid); evc_test Scenario_Session_TRN_Older_RBC"
-6.6.3.4.4,6,x,,,,,E7,partial,"the position packets built (EVC_Air_Gap.Encode_0, Encode_1, Scenario_Version_Position_Report); the rest of the table (packets 2/3, 4, 11 and the messages 132, 147, 150, 157 by version) missing (B5303)"
-6.6.3.4.5 Table,6,x,,,,,E7,partial,"the position packets built (EVC_Air_Gap.Encode_0, Encode_1, Scenario_Version_Position_Report); the rest of the table (packets 2/3, 4, 11 and the messages 132, 147, 150, 157 by version) missing (B5303)"
+6.6.3.4.4,6,x,,,,,E7,partial,"the position packets and the packet 11 built (EVC_Air_Gap.Encode_0, Encode_1, Encode_11, Scenario_Version_Position_Report, Scenario_Version_Train_Data); the rest of the table (packets 2/3, 4 and the messages 132, 147, 150, 157 by version) missing (B5303)"
+6.6.3.4.5 Table,6,x,,,,,E7,partial,"the position packets and the packet 11 built (EVC_Air_Gap.Encode_0, Encode_1, Encode_11, Scenario_Version_Position_Report, Scenario_Version_Train_Data); the rest of the table (packets 2/3, 4 and the messages 132, 147, 150, 157 by version) missing (B5303)"
 6.6.3.4.5 Table-footnote [1],6,x,,,,,E7,done,"packets 0 and 1 to an RBC of X = 1 in the layout of 1.0 .. 2.1 (Train_P0_V1_0, Train_P1_V1_0, M_MODE in 4 bits) by EVC_Air_Gap.Encode_0, Encode_1 at every site that sends them, by the version of the session; Scenario_Version_Position_Report"
 6.6.3.4.5 Table-footnote [1a],6,x,,,,,E7,done,"M_MODE to X = 1: 15 as 3, 16 as 0, 17 (SM) not sent (EVC_Air_Gap.Old_Mode, Mode_Sendable); Scenario_Version_Position_Report"
 6.6.3.4.5 Table-footnote [1b],6,x,,,,,E7,partial,"M_LEVEL sent as elaborated (EVC_Air_Gap.Encode_0, Encode_1): level 2 as 3; {1} (4 for a table of levels ordered with level 3 of X = 1 above level 2) missing, the origin of a stored level not kept (B5263); Scenario_Version_Position_Report"
 6.6.3.4.5 Table-footnote [1c],6,x,,,,,E7,done,V_TRAIN 127 sent as 0 (EVC_Air_Gap.Old_Speed); Scenario_Version_Position_Report
 6.6.3.4.5 Table-footnote [2],6,x,,,,,E7,todo,
-6.6.3.4.5 Table-footnote [3],6,x,,,,,E7,todo,
-6.6.3.4.5 Table-footnote [3a],6,x,,,,,E7,todo,
-6.6.3.4.5 Table-footnote [3b],6,x,,,,,E7,todo,
-6.6.3.4.5 Table-footnote [3c],6,x,,,,,E7,todo,
-6.6.3.4.5 Table-footnote [3d],6,x,,,,,E7,todo,
-6.6.3.4.5 Table-footnote [3e],6,x,,,,,E7,todo,
+6.6.3.4.5 Table-footnote [3],6,x,,,,,E7,done,"packet 11 to an RBC of 1.0, 1.1 in the layout of X = 1 (Train_P11_V1_0) by EVC_Air_Gap.Encode_11 in the messages 129 and 157 (EVC_Sessions.Mission), by the version of the session; Scenario_Version_Train_Data"
+6.6.3.4.5 Table-footnote [3a],6,x,,,,,E7,done,"NID_OPERATIONAL the stored train running number, FFFF FFFF (unknown, 6.5.1.5.34.3) when none is valid (EVC_Air_Gap.Encode_11, EVC_Sessions.Mission.Running_Number); Scenario_Version_Train_Data"
+6.6.3.4.5 Table-footnote [3b],6,x,,,,,E7,done,"NC_TRAIN of X = 1 from NC_CDTRAIN and NC_TRAIN (EVC_Air_Gap.Old_Categories, CD_Bit); Scenario_Version_Train_Data, every row"
+6.6.3.4.5 Table-footnote [3c],6,x,,,,,E7,done,M_LOADINGGAUGE 0 (EVC_Air_Gap.Encode_11); Scenario_Version_Train_Data
+6.6.3.4.5 Table-footnote [3d],6,x,,,,,E7,done,"M_AXLELOAD from the axle load category, a spare category not sent (EVC_Air_Gap.Old_Axle_Load, Axle_Sendable); Scenario_Version_Train_Data, every row"
+6.6.3.4.5 Table-footnote [3e],6,x,,,,,E7,done,"N_ITER of the traction systems 0 (EVC_Air_Gap.Encode_11); Scenario_Version_Train_Data"
 6.6.3.4.5 Table-footnote [4],6,x,,,,,E7,todo,
 6.6.3.4.5 Table-footnote [5],6,x,,,,,E7,todo,
 6.6.3.4.5 Table-footnote [6],6,x,,,,,E7,todo,

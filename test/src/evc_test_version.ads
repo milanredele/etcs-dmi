@@ -112,4 +112,11 @@ package EVC_Test_Version is
    --  ([1b]), the standstill as 0 km/h ([1c]) also to 2.2; 2.3 and 3.0 as
    --  elaborated
    procedure Scenario_Version_Position_Report;
+
+   --  6.6.3.4.5 [3], [3a] .. [3e]: the packet 11 to an RBC of 1.0 and 1.1
+   --  in the layout of X = 1, the train running number in it, NC_TRAIN
+   --  of both category sets, M_AXLELOAD of the axle load category, no
+   --  loading gauge and no traction system; to 2.0 and 3.0 the packet of
+   --  4.0.0 (the rows 12911 of 6.6.5.3.6 .. 6.6.5.6.2: unchanged)
+   procedure Scenario_Version_Train_Data;
 end EVC_Test_Version;
