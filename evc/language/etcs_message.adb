@@ -1,8 +1,6 @@
 --  ETCS on-board (EVC)
 --  The Euroradio message, implementation.
 
-with ETCS_Telegram;
-
 package body ETCS_Message
   with SPARK_Mode => On
 is
@@ -231,14 +229,14 @@ is
                      return;
                   end if;
                end if;
-               --  8.4.1.4, 8.4.1.5: one instance (per direction), unless
-               --  the rule allows several
-               if not Repeat then
+               --  8.4.1.5: one instance in a train to track message,
+               --  unless the rule allows several. Decision: in a track
+               --  to train message a second instance is indexed and taken
+               --  by the readers in its order (8.4.1.4 is a trackside
+               --  requirement, 9.4.8, and no criterion of 3.16.1.1)
+               if not Repeat and then Direction = Train_To_Track then
                   for I in 1 .. M.Count loop
-                     --  6.5.2.4.5: a 245 of 2.3 of type 0 is a 45
-                     if ETCS_Telegram.Same_Type (Data, M.Index (I), E)
-                       and then Same_Direction (M.Index (I).Q_DIR, E.Q_DIR)
-                     then
+                     if M.Index (I).NID = E.NID then
                         Status := Duplicate_Packet;
                         return;
                      end if;

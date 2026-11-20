@@ -243,14 +243,13 @@ package body EVC_Test_Consistency is
    end From_Hex;
 
    --  8.4.1.4 (one instance of a packet type for one direction in a
-   --  track to train message) is a trackside rule (9.4.8); the on-board
-   --  judges it within one telegram (ETCS_Telegram.Parse refuses a second
-   --  instance, Duplicate_Packet, which makes the group's message
-   --  inconsistent by 3.16.1.1) and not across the telegrams of a group:
-   --  a packet of one type for the same direction in two telegrams, of
-   --  the same or another content, leaves the message consistent and the
-   --  packets are taken in balise order (EVC_Position.Take_Packets, the
-   --  later one replacing the earlier where the reader keeps one)
+   --  track to train message) is a trackside rule (9.4.8) and no
+   --  criterion of 3.16.1.1 or 3.16.2.4.1: the on-board judges it neither
+   --  within one telegram nor across the telegrams of a group: a packet
+   --  of one type for the same direction twice, of the same or another
+   --  content, leaves the message consistent and the packets are taken in
+   --  their order (EVC_Position.Take_Packets, the later one replacing the
+   --  earlier where the reader keeps one)
    procedure Scenario_Message_Duplicates is
       use type ETCS_Telegram.Status_T;
       P : Passage_T;
@@ -291,9 +290,9 @@ package body EVC_Test_Consistency is
       ETCS_Telegram.Parse
         (From_Hex ("B012002C0001415022A0190001E2800A811500C8000F140FFFFFF"),
          ETCS_Telegram.Short_Bits, T, Status);
-      Check (Status = ETCS_Telegram.Duplicate_Packet,
+      Check (Status = ETCS_Telegram.Accepted and then T.Count = 2,
              "duplicates 8.4.1.4: a packet 5 nominal twice in one telegram "
-             & "refused, " & Status'Image);
+             & "indexed, " & Status'Image);
       ETCS_Telegram.Parse
         (From_Hex ("B012002C0001415022A0190001E281FE00000000000000000000"
                    & "00"),

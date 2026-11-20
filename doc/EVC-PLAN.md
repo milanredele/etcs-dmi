@@ -31103,3 +31103,104 @@ premise was checked and written into B4903's line: the generated
 and `Decode_70`, `Decode_45`, `Decode_3` and `Decode_203` call the same
 `Valid` as `Check_Layout`. Left: the one line in `Scan` after
 `Check_Layout` and its scenario.
+
+### No trackside composition rule judged: a packet type twice for one direction (e7/composition) (2026-11-20)
+
+**The clauses.** 8.4.1.4 (at most one instance of a packet type for one
+direction in a track to train message, exceptions 8.4.1.4.1 to .9) is
+classified a trackside requirement only (9.4.8, PDF page 144 of
+chapter 9: 8.4.1.4 to 8.4.1.4.9 "trackside", 8.4.1.5 and 8.4.1.5.1
+"on-board"); 3.16.2.4.1 lists 3.16.1.1 and a), b), d) and no duplicate;
+6.5.1.7.5 (a 203 with its packet 3) and 6.5.2.4.5 (no packet 45 beside
+a 245 of type 0) are written to the balise group, RBC or RIU message,
+the trackside. No clause of the on-board makes such a message
+inconsistent: the user's decision of B5184 (2026-11-20) holds at the
+source. 8.4.1.5 (a train to track message) is an on-board requirement
+and is kept: `ETCS_Message.Parse` judges a second instance for
+`Train_To_Track` only (the on-board's own messages, read back by the
+tests and the bench's RBC; matrix row 8.4.1.5 unchanged).
+
+**The corpus** (SV30, counted by a script over the var blocks of the
+telegrams and radio messages of the 1144 sequences: a NID_PACKET with
+the same NID and Q_DIR equal or 2 "both" as an earlier one, the
+exceptions 0, 6, 44, 65, 66, 88, 145, 254 and one 136 per telegram
+left out). Within one telegram: 3130700_01 (BG1d 1/2 at step 39, two
+packets 5 nominal), 3130700_04 (BG5d and BG6d 1/2, steps 86 and 90, two
+packets 27), 4080414_01 (BG6d and BG7d, steps 166 and 187, a packet 41
+nominal and one both). Across the telegrams of a group: 3131040_23, _24,
+_25, _35 (BG2d, step 49, packet 5), 4080404_02 (BG1d, step 39, packet
+5), 3160200_18 (packet 73, six groups), 4080409_01 (packet 73, BG3d and
+BG4d), 6060302_02 (packet 200 of X = 1, allowed). In a radio message:
+3060300_02 (message 3, step 95, two packets 21), 4080421_01 (message 9,
+step 90, packets 15, 49, 80, 49), 4080425_01 (message 33, steps 107 and
+130, packets 15, 21, 27 twice), 4080431_02 (message 4, step 73, packet
+131 seven times), 4080455_07 (message 4, step 85, packets 15, 21, 27
+twice). What their steps expect: 3130700_01 the group used (FS at step
+42, ERA's PDF checked by the coordinator for B5184); 3130700_04 and
+4080414_01 stop before their duplicates (steps 65 and 149, triaged
+S8727c744 and S7d250784, unchanged); 3060300_02, 4080425_01 and
+4080455_07 stop before theirs (steps 19, 88, 78); 4080431_02 passes
+before and after; 4080421_01 expects the 138 of a rejected shortening
+(below). No sequence expects a message refused for a duplicate.
+
+**The codec** (first commit). `ETCS_Telegram.Parse` no longer judges a
+second instance: the test of 8.4.1.4 with `May_Repeat`, `Same_Type` and
+`Network_Type_0` (the pair rule of B5043) is removed with its status
+`Duplicate_Packet` (no other use: `outline --refs`); the decision is in
+the heading of `Parse` with the clause numbers. `ETCS_Message.Parse`
+judges a second instance in a train to track message only (8.4.1.5,
+one NID_PACKET; the 45/245 pair is a track to train rule); a track to
+train message's second instance is indexed. `ETCS_Packet_Index.
+Same_Direction` is no longer used (not my unit: left, B5203).
+Scenarios rewritten, each failing on master's codec (run before, 6
+failures): `EVC_Test_Language.Scenario_Telegram` (packet 21 twice
+nominal, nominal and both: accepted, both indexed),
+`EVC_Test_Language.Scenario_Message` (message 24 with packet 21 twice:
+accepted; the 136 with packet 4 twice stays `Duplicate_Packet`, 8.4.1.5),
+`EVC_Test_Consistency.Scenario_Message_Duplicates` (the same packet 5
+twice in one telegram: accepted, two entries),
+`EVC_Test_Version.Scenario_Version_Network` (a 45 and a 245 of type 0
+in one telegram of 2.3: the later, the 245, decides: FRMCS; before:
+neither taken). B5123 closed (its question is gone with the rule;
+`EVC_Test_Version.Scenario_Version_National_Values` passes).
+
+**Sequences moved.** 3130700_01 SV21, SV22, SV30: failed 42 (S1ebd7f2d)
+-> passed (BG1d's message used, the later packet 5 the linking stored).
+4080421_01 (SV21, SV22, SV30, step 92, S0a9d65f5) does not move but its
+cause changed, re-traced at SV30: the message 9 is no longer refused;
+in L2 SH the table of 4.8.4 does not accept a request to shorten MA
+(`EVC_Radio_Acceptance`: FS, AD, LS, OS), so there is no request for
+3.8.6.1 b) and no 138 (`EVC_Radio_Authority.Judge_Shortening`, as for
+4080421_03): its triage line rewritten, s076. Runner 1293 / 949 / 948,
+0 regressions, 3 improvements, 0 untriaged.
+
+**The readers** (second commit): what each does with two packets of one
+kind for one direction, read at the source (`EVC_Stored_Information.
+Take_Group` takes, for each kind in `Order_Kind_T`, every packet of the
+group in balise and packet order and dispatches each; `Take_Radio` the
+same over a message; so a store that keeps one item per kind keeps the
+later):
+
+| Packet(s) | Reader | One telegram / two telegrams / one radio message |
+|---|---|---|
+| 5 linking | `EVC_Position.Take_Packets` (`New_L := L` per packet), `Take_Radio_Linking` (commit per packet), `Keep_Unit_Packets` (each to the buffer) | later replaces |
+| 12, 15 MA; 80 mode profile | `Take_MA_Packet` (`Store_MA` per packet), K80 with `MA_Accepted` | later replaces |
+| 21, 27, 3 (and 203 appended to its 3, [16]), 39, 40, 41, 42, 45/245, 46, 49, 51, 52, 57, 58, 63, 67, 68, 69, 70, 71, 79, 131, 132, 133, 134, 135, 137, 138, 139, 140, 180, 181 | `Dispatch` by kind; `Take_Level_Packet` (41, `EVC_Levels.Take_Order` per packet), `Take_National_Packet` (3: the last set in use), `Taken_Network_Type` (45/245: the later decides), `Take_Radio_SH_List` (49: the list reset per packet), `Take_Proposal` (15 of message 9: per packet), `EVC_Procedures.Take_Packet` (132, 135, 49, 137, 12, 138, 139: per packet), `EVC_Position` (79: per packet) | each dispatched in its order: a store that keeps one item per kind keeps the later (the loop read, not every store) |
+| 72, 73, 74 texts | `EVC_Text_Messages` (each a text of its own, 3.12.3) | each taken |
+| 44, 65, 66, 88, 6, 0, 254, 145 | their own clause (8.4.1.4.1 to .9) | accumulated |
+| 136 | `EVC_Position.Take_Packets` (`Seen_136`), `Infill_Named` (`Find_136`): the first names the group; 8.4.1.4.4 one per telegram, identical across them | first names (B5204) |
+| 2 system version order | `Take_Version`: was the first (`not Ordered`) | **changed: the later** |
+| 3 immediate set, for 3.17.2.6 | `Immediate_Set_Lists`: the first immediate set (`not Found`), while `Take_National_Packet` keeps the last | first (B5204) |
+| 41, for 4.8.3 [13] | `EVC_Procedures.Orders_L12_Now`: any packet 41 with an immediate order to level 1 or 2 | any (B5204) |
+
+Changed: `EVC_Stored_Information.Take_Version`, the later packet 2 of
+the group (decision in its heading). Scenario
+`EVC_Test_Version.Scenario_Version_Order_Twice` (a group of 3.0, one
+telegram with a packet 2 to 1.0 then one to 2.1: X = 2; before: X = 1,
+failing). Left with B5204 (no sequence of SV30 has two of them for one
+direction): `Immediate_Set_Lists`, `EVC_Procedures.Orders_L12_Now`, the
+packet 136. Runner unchanged by this commit (1293 / 949 / 948, 0
+regressions, 0 improvements, 0 untriaged). Not reached: 3130700_04
+stops at step 65 (S8727c744) before its packets 27 at steps 86 and 90,
+4080414_01 at step 149 (S7d250784) before its packets 41 at 166 and 187.
+B5184 closed.

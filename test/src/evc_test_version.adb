@@ -953,15 +953,15 @@ package body EVC_Test_Version is
              & "alone taken as a packet 45 of type 0 (6.6.5.2.5), got "
              & N0.Net_Type'Image);
       --  6.5.2.4.5, 8.4.1.4: a packet 45 beside a packet 245 of type 0 in
-      --  one telegram are two packets 45 for one direction: the telegram
-      --  refused (ETCS_Telegram.Same_Type), the group's message
-      --  inconsistent (3.16.1.1), neither taken
+      --  one telegram are two packets 45 for one direction, a composition
+      --  rule of the trackside the on-board does not judge: both taken in
+      --  their order, the later (the 245, a packet 45 of type 0 by
+      --  6.6.5.2.5) decides the network
       Network_Run (16#23#, True, 0, N0);
-      Check (N0.NID_MN /= 16#123456#
-             and then N0.Net_Type /= EVC_Config.FRMCS,
+      Check (N0.Net_Type = EVC_Config.FRMCS,
              "version network: a packet 45 and a packet 245 of type 0 in "
-             & "one telegram refused (6.5.2.4.5), got " & N0.Net_Type'Image
-             & N0.NID_MN'Image);
+             & "one telegram, the later taken (6.5.2.4.5 not judged), got "
+             & N0.Net_Type'Image & N0.NID_MN'Image);
    end Scenario_Version_Network;
 
    --  A group of 3.0 at 30 m gives a set of national values for the
@@ -1844,5 +1844,31 @@ package body EVC_Test_Version is
              & "M_LEVELTR 4 executed as 3 of an RBC of 3.0, level 2 "
              & "(6.5.2.3.9.2, [21]), got " & L3'Image & " " & L2'Image);
    end Scenario_Version_Level_Transition;
+
+   --  8.4.1.4 not judged (a trackside rule, 9.4.8): a group of 3.0 with
+   --  two system version orders (packet 2) for both directions in one
+   --  telegram, to 1.0 then to 2.1: the message used, the later order
+   --  taken (3.17.2.5)
+   procedure Scenario_Version_Order_Twice is
+      P  : ETCS_Track_Packets.P2.Packet_T;
+      W  : Writer_T;
+      OK : Boolean;
+   begin
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      Stand_X (100);
+      Add_Version_Group (1, 50, 16#30#, True, 16#10#);
+      P.Q_DIR := 2;
+      P.L_PACKET := 0;
+      P.M_VERSION := 16#21#;
+      ETCS_Track_Packets.P2.Encode (P, W, OK);
+      Finish_Carry (Track_N, 0, W, OK);
+      Run_X (10_000);
+      Check (OK and then SV.Operated = 2,
+             "version order twice: a packet 2 to 1.0 and a later one to "
+             & "2.1 in one telegram, the later taken (8.4.1.4 not judged, "
+             & "3.17.2.5), got X =" & SV.Operated'Image);
+      EVC_Core.Initialise;
+   end Scenario_Version_Order_Twice;
 
 end EVC_Test_Version;

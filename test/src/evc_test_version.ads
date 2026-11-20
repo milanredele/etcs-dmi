@@ -102,4 +102,7 @@ package EVC_Test_Version is
    --  (6.5.1.5.27.5) in the packets 41 and 46 of a group of 2.1 and of an
    --  RBC of 2.2 executed as 3 of 3.0; in a group of 3.0 refused
    procedure Scenario_Version_Level_Transition;
+
+   --  8.4.1.4 not judged: two packets 2 in one telegram, the later taken
+   procedure Scenario_Version_Order_Twice;
 end EVC_Test_Version;
