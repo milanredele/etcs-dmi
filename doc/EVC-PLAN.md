@@ -33005,3 +33005,66 @@ of 6060302_05 to passed, its SV30 to failed 155, 6060304_01 to failed 73.
 (evc_radio_authority.adb:1735), 0 checks of 16 VCs or more (largest 4,
 evc_radio_authority.ads:202). The worst-case stack 27384 B of 32768 B,
 margin 5384 B, unchanged.
+
+**The packet 4** (the rows XXX4, read on the pages: 6.6.3.4.5 "U [2]",
+[2] "if M_ERROR (X=3) = 6, then M_ERROR (X=1) = 7; if M_ERROR (X=3) =
+7, 8, 9 or 10 then the packet shall be deleted"; 6.6.5.3.7 "U [3]", [3]
+"if M_ERROR (X=3) = 9 or 10, then the packet shall be deleted";
+6.6.5.4.6 "U [2]", [2] "See exception [3] referred to in 6.6.5.3.7";
+6.6.5.5.6 and 6.6.5.6.3: U). 6.5.1.5.27.1 gives X = 1 the codes 0 .. 7,
+6 "Non safety critical failure", 7 "Safety critical failure": 4.0.0's
+6 (safety critical fault) is X = 1's 7, which the rule says.
+
+| RBC | M_ERROR sent as it is | translated | not reported |
+|---|---|---|---|
+| 1.0, 1.1 | 0 .. 5 | 6 as 7 | 7 .. 10 |
+| 2.0, 2.1 | 0 .. 8 | none | 9, 10 |
+| 2.2, 2.3, 3.0 | 0 .. 10 | none | none |
+
+Decision: "the packet shall be deleted" deletes the packet: the message
+136 that would carry it goes without it (a position report, counted and
+with its integrity as any other), not the message; the error is then not
+reported to that RBC. Codes this on-board reports (`Request_Error`,
+`Request_Balise_Errors`): 0, 1, 2, 3, 4, 5, 7, 8, 9, 10; 6 is not
+requested anywhere (the fault report waits for E8), so its translation
+is reached by value only.
+
+As built: `EVC_Air_Gap.Error_Sendable (E, Known, Version)` and
+`Old_Error (E, Known, Version)` (pre: sendable), at the end of the unit
+under "to an older RBC, packet 4", expression functions without state;
+`EVC_Sessions.Reports.Send_136` writes the packet 4 only when sendable,
+with `Old_Error`, both by `EVC_Radio.Info (S).Version_Known` and
+`.Version` (while unknown as to 3.0).
+
+**Claims.** The brief's premises held: the three footnotes as quoted;
+the site (`Send_136`, the encode of P4 at its lines 408-411); the
+packet 4's layout is the same in every version (8 bits), only its values
+differ. The brief's scenario home `EVC_Test_Version` was changed for
+`EVC_Test_Consistency`, where the double linking error is provoked
+(`Order_Session_Group`, `Radio_Linked_MA`, `Link_To` of
+`Scenario_Consistency_Error_Report`).
+
+**Scenario** `Scenario_Error_Report_Version` (`EVC_Test_Consistency`,
+helper `Version_Errors`): the rule by value for every code 0 .. 10 to
+1.0, 1.1, 2.0, 2.1, 2.2, 2.3, 3.0 and not known (77 checks); then the
+linking by radio of the error report scenario with an RBC of 1.0, 2.0,
+3.0, the 136 read by that version: a missed linked group gives M_ERROR
+0 to all three, two in a row the double linking error 7 to 2.0 and
+3.0, and to 1.0 a 136 without packet 4. Before the change its one check
+of the deletion failed (1.0: "got 1 1 7"), after 0.
+
+**Sequences** (the packet 4): none moves (3190: 1383 / 1014 / 793, 0
+regressions, 0 improvements, 0 untriaged); no step of the corpus that
+is reached expects a packet 4 to an RBC of 1.0 .. 2.1 with a code the
+tables change.
+
+**Rows** done: 6.6.3.4.5 Table-footnote [2], 6.6.5.3.7 Table-footnote
+[3], 6.6.5.4.6 Table-footnote [2] (`@req` above `Error_Sendable`). B5303
+rewritten to what is left (the 147 [5], the 157 [7] / [4] / [3]), B4604
+told that M_ERROR is built.
+
+**Proof and stack** (the packet 4): `evc/prove.sh -u evc_air_gap
+evc_sessions-reports`: 709 checks, none unproved, margin at most 1038 of
+100000 steps (evc_sessions-reports.ads:78), 0 checks of 16 VCs or more
+(largest 8, evc_air_gap.ads:343). The worst-case stack 27384 B, margin
+5384 B, unchanged.
