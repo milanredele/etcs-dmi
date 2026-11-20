@@ -39,6 +39,7 @@ with ETCS_Track_Packets.P39;
 with ETCS_Track_Packets.P41;
 with ETCS_Track_Packets.P46;
 with ETCS_Track_Packets.P68;
+with ETCS_Track_Packets.P79;
 with ETCS_Track_Packets.P45;
 with ETCS_Track_Packets.P70;
 with ETCS_Track_Packets.P80;
@@ -663,5 +664,30 @@ is
                         With_206 : Boolean;
                         P        : out ETCS_Track_Packets.P68.Packet_T;
                         OK       : out Boolean);
+
+   --  X = 1, packet 79
+
+   --  M_POSITION C of X = 1 (20 bits, 6.5.1.5.30) in the field of 4.0.0
+   --  (24 bits, 7.5.1.76): 1048575, "no more geographical position
+   --  calculation after this reference", as 16777215, the same special
+   --  value of 4.0.0 ([14]); every other value unchanged
+   function Position_Of (C : ETCS_Variables.M_POSITION_V1_0_T)
+     return ETCS_Variables.M_POSITION_T is
+     (if ETCS_Variables."="
+           (C, ETCS_Variables.M_POSITION_V1_0_No_More_Geographical_Position)
+      then ETCS_Variables.M_POSITION_No_More_Geographical_Position
+      else ETCS_Variables.M_POSITION_T (C));
+
+   --  The packet 79 that R reads in the layout L of its index entry: the
+   --  current layout as it is; that of X = 1 (6.5.1.5.17, the variables
+   --  of 4.0.0 with M_POSITION in 20 bits) with each M_POSITION by
+   --  Position_Of ([14]); OK false for another layout. The values: the
+   --  scan judged them by the tables of X = 1, and every value of
+   --  6.5.1.5.30 is one of 7.5.1.76 after Position_Of
+   --  @req 6.6.3.2.3 Table-footnote [14]
+   procedure Decode_79 (R  : in out ETCS_Bits.Reader;
+                        L  : ETCS_Catalogue.Layout_T;
+                        P  : out ETCS_Track_Packets.P79.Packet_T;
+                        OK : out Boolean);
 
 end EVC_Air_Gap;

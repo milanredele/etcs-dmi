@@ -33808,3 +33808,58 @@ needs): `EVC_Radio_Info.Slot_T` (the component `X1_Sender`),
 `Take_Condition_Packet`, `Dispatch`, `Take_Packet`, `Keep_Unit_Packets`,
 `Take_Radio`, `Take_Balise_Set`, `Taken_Has` and `Radio_Has`, and
 `Balise_Buffer.Set_Info_T` (the component `X1`).
+
+**Item 2: the packet 79 of X = 1** (6.6.3.2.3 [14], taken at call 115
+of 160, inside the bound). The claims checked: the row of the packet 79
+says U [14] in both columns; 6.5.1.5.17 replaces the table 7.4.2.25
+with the same variables and M_POSITION in 20 bits (the generated
+`P79_V1_0` and `P79` differ only in the type of M_POSITION, in the
+packet and in its iteration); 6.5.1.5.30: 0 .. 1048574 m, 1048575 "no
+more geographical position calculation after this reference location";
+7.5.1.76: 0 .. 9999999 m, 10000000 .. 16777214 spare, 16777215 the same
+special value. Every value of X = 1 is one of 4.0.0 in the wider field,
+so no line of `Values_Translated` is needed (the scan judges the layout
+of X = 1 by its own table). The brief named three decode sites; there
+are two, both in `EVC_Position`: `Take_Packets` (a group) and
+`Take_Radio_Geo` (every slot of `EVC_Radio_Info`, which holds a radio
+message released from the transition buffer too); a balise group's
+packet 79 does not go into the balise transition buffer (no kind of
+`EVC_Stored_Information.Order_Kind_T`).
+
+**The rule**: `EVC_Air_Gap.Position_Of` (1048575 as 16777215, the
+others unchanged) and `EVC_Air_Gap.Decode_79 (R, L, P, OK)` written in
+place, under "X = 1, packet 79": the current layout as it is, that of
+X = 1 copied field by field with each M_POSITION by `Position_Of`,
+`P79.Valid` of the result; `Translated_Kind (Track_P79_V1_0) =
+Track_P79`; the two sites decode by `Decode_79` with the entry's
+layout. Row 6.6.3.2.3 Table-footnote [14] done.
+
+**Scenario** `EVC_Test_Version.Scenario_Version_Geo_Position`
+(`Geo_Run`: a group at 100 m with an MA and, in its second balise, a
+packet 79 whose reference is the group itself, D_POSOFF 0): of 1.0 with
+M_POSITION 1000 the position of 3.0 with 1000 (1103 m after 20 s); of
+1.0 with 1048575 the position of 3.0 with 16777215 (not known: the
+calculation stops), the MA taken in both. Before the change both checks
+failed (the group's message refused, B4783), after 0.
+
+**The corpus**: the SV30 sequences with a packet 79 after an M_VERSION
+of 1.x in their var blocks (the same command): 3060600_01, 4080415_01,
+_03, 5120200_01, 6060302_01, 9990400_29; inside a telegram of 1.0 only
+in 6060302_01 (BG7d at 550 m with 1000, BG8d at 600 m with 1048575).
+The full runner: 1424 / 970 / 796 before and after, 0 regressions, 0
+improvements, 0 untriaged; inside 6060302_01 SV21, SV22, SV30 (failed
+at step 119 before and after, S122decbf) the steps after the failure go
+further: steps 136 to 145 pass (step 142 the geographical position
+shown from BG7d's 1000, step 145 removed after BG8d's 1048575), then
+BG9d (step 146) carries a packet 51 of 1.0, not translated (B4703): 27
+steps more passed, 3 more not judged, 30 fewer not run. The baseline
+does not change.
+
+**Proof** (after the scenario passed, one background run of
+`evc_air_gap`, `etcs_packet_index`, `evc_position`): none unproved,
+margin at most 1419 of 100000 steps (evc_position.adb:503), 1 check of
+16 VCs or more, evc_position.ads:495 (19 VCs), one of master's four;
+waited 0 s, ran 46 s. **Stack**: 27400 B, margin 5368 B (as after item
+1). **Edits outside the named units**: `EVC_Position.Take_Packets` and
+`Take_Radio_Geo` (the decode by `Decode_79`) and the `with` of
+`EVC_Air_Gap` in its body.

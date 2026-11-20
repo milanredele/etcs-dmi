@@ -22,6 +22,9 @@ with EVC_Profiles;
 with ETCS_Track_Packets.P206_V1_0;
 with ETCS_Track_Packets.P68;
 with ETCS_Track_Packets.P51_V1_0;
+with ETCS_Track_Packets.P79;
+with ETCS_Track_Packets.P79_V1_0;
+with EVC_Position;
 with ETCS_Telegram;
 with ETCS_Track_Packets.P41;
 with ETCS_Track_Packets.P45;
@@ -47,7 +50,6 @@ with EVC_Distances;
 with EVC_Modes;           use EVC_Modes;
 with EVC_National_Values;
 with EVC_Ports;           use EVC_Ports;
-with EVC_Position;
 with EVC_Radio;
 with EVC_Received;
 with EVC_Stored_Information;
@@ -2981,5 +2983,74 @@ package body EVC_Test_Version is
              & "inconsistent, nothing taken (3.16.1.1.1)");
       EVC_Core.Initialise;
    end Scenario_Version_Track_Conditions;
+
+   --  A group of Tel (NID_BG 10) at 100 m with an SSP, a gradient and an
+   --  MA to 3000 m; in its second balise a packet 79 whose reference is
+   --  the group itself (D_POSOFF 0, Q_MPOSITION 1) with M_POSITION Pos:
+   --  of 4.0.0 when Tel is 3.0, else of X = 1; Known and Metres the
+   --  geographical position after 20 s, MA whether the MA is
+   procedure Geo_Run (Tel    : ETCS_Variables.M_VERSION_T;
+                      Pos    : Natural;
+                      Known  : out Boolean;
+                      Metres : out Natural;
+                      MA     : out Boolean)
+   is
+      W  : Writer_T;
+      OK : Boolean := True;
+   begin
+      Start_X;
+      Add_Version_Group (10, 100, Tel);
+      Carry (1, 0, SSP ((1 => (0, 100, False))));
+      Carry (1, 0, Grad ((1 => (0, 0))));
+      Carry (1, 1, MA_Of ((1 => 3000)));
+      if Tel = 16#30# then
+         declare
+            P : ETCS_Track_Packets.P79.Packet_T;
+         begin
+            P.Q_DIR := 1;
+            P.Q_SCALE := 1;
+            P.NID_BG := 10;
+            P.Q_MPOSITION := 1;
+            P.M_POSITION := ETCS_Variables.M_POSITION_T (Pos);
+            ETCS_Track_Packets.P79.Encode (P, W, OK);
+         end;
+      else
+         declare
+            P : ETCS_Track_Packets.P79_V1_0.Packet_T;
+         begin
+            P.Q_DIR := 1;
+            P.Q_SCALE := 1;
+            P.NID_BG := 10;
+            P.Q_MPOSITION := 1;
+            P.M_POSITION := ETCS_Variables.M_POSITION_V1_0_T (Pos);
+            ETCS_Track_Packets.P79_V1_0.Encode (P, W, OK);
+         end;
+      end if;
+      Finish_Carry (1, 1, W, OK);
+      Run_X (20_000);
+      Known := EVC_Position.Geo_Known;
+      Metres := EVC_Position.Geo_Metres;
+      MA := EVC_Movement_Authority.MA_Present;
+   end Geo_Run;
+
+   procedure Scenario_Version_Geo_Position is
+      K3, K1, MA3, MA1 : Boolean;
+      M3, M1 : Natural;
+   begin
+      Geo_Run (16#30#, 1000, K3, M3, MA3);
+      Geo_Run (16#10#, 1000, K1, M1, MA1);
+      Check (K3 and then K1 and then M1 = M3 and then MA1,
+             "version geographical position: a packet 79 of 1.0 with "
+             & "M_POSITION 1000 gives the position of 3.0 (6.6.3.2.3 [14]),"
+             & Natural'Image (M3) & Natural'Image (M1));
+      Geo_Run (16#30#, 16_777_215, K3, M3, MA3);
+      Geo_Run (16#10#, 1_048_575, K1, M1, MA1);
+      Check (K1 = K3 and then (not K3 or else M1 = M3) and then MA1,
+             "version geographical position: M_POSITION 1048575 of 1.0 "
+             & "read as 16777215 of 3.0 (no more geographical position "
+             & "calculation, [14]), known " & Boolean'Image (K3)
+             & Boolean'Image (K1));
+      EVC_Core.Initialise;
+   end Scenario_Version_Geo_Position;
 
 end EVC_Test_Version;

@@ -4,6 +4,7 @@
 pragma Unevaluated_Use_Of_Old (Allow);
 
 with ETCS_Catalogue;
+with EVC_Air_Gap;
 with ETCS_Track_Packets.P5;
 with ETCS_Track_Packets.P136;
 with ETCS_Track_Packets.P79;
@@ -1070,7 +1071,7 @@ is
                  and then Valid_For (E.Q_DIR, Sl.G, Sl.T)
                then
                   EVC_Radio_Info.Open_Packet (I, J, R);
-                  ETCS_Track_Packets.P79.Decode (R, P, OK);
+                  EVC_Air_Gap.Decode_79 (R, E.Layout, P, OK);
                   if OK then
                      Take_Radio_Packet (P, Sl.S);
                   end if;
@@ -1273,7 +1274,7 @@ is
                      begin
                         ETCS_Telegram.Open_Packet
                           (Passage.Telegrams (I), J, R);
-                        ETCS_Track_Packets.P79.Decode (R, P, OK);
+                        EVC_Air_Gap.Decode_79 (R, E.Layout, P, OK);
                         if OK then
                            Take_Geo (P, A, S);
                         end if;

@@ -84,6 +84,8 @@ is
          --  the track condition of 1.0 and 1.1 read as a packet 68
          --  (6.6.3.2.3 [17])
          when Track_P206_V1_0 => Track_P68,
+         --  M_POSITION in 20 bits (6.6.3.2.3 [14])
+         when Track_P79_V1_0 => Track_P79,
          when others         => Unknown);
 
    type Scan_Result_T is

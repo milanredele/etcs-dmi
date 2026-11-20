@@ -10,6 +10,7 @@ with ETCS_Track_Packets.P203_V1_0;
 with ETCS_Track_Packets.P39_V1_0;
 with ETCS_Track_Packets.P239_V1_0;
 with ETCS_Track_Packets.P206_V1_0;
+with ETCS_Track_Packets.P79_V1_0;
 with ETCS_Train_Packets.P0_V1_0;
 with ETCS_Train_Packets.P1_V1_0;
 with ETCS_Train_Packets.P11_V1_0;
@@ -1025,5 +1026,53 @@ is
             OK := False;
       end case;
    end Decode_68;
+
+   --  X = 1, packet 79
+
+   procedure Decode_79 (R  : in out ETCS_Bits.Reader;
+                        L  : ETCS_Catalogue.Layout_T;
+                        P  : out ETCS_Track_Packets.P79.Packet_T;
+                        OK : out Boolean)
+   is
+   begin
+      case L is
+         when ETCS_Catalogue.Current =>
+            ETCS_Track_Packets.P79.Decode (R, P, OK);
+         when ETCS_Catalogue.Track_P79_V1_0 =>
+            declare
+               O : ETCS_Track_Packets.P79_V1_0.Packet_T;
+            begin
+               ETCS_Track_Packets.P79_V1_0.Decode (R, O, OK);
+               P := (others => <>);
+               P.Q_DIR := O.Q_DIR;
+               P.L_PACKET := O.L_PACKET;
+               P.Q_SCALE := O.Q_SCALE;
+               P.Q_NEWCOUNTRY := O.Q_NEWCOUNTRY;
+               P.Has_NID_C := O.Has_NID_C;
+               P.NID_C := O.NID_C;
+               P.NID_BG := O.NID_BG;
+               P.D_POSOFF := O.D_POSOFF;
+               P.Q_MPOSITION := O.Q_MPOSITION;
+               P.M_POSITION := Position_Of (O.M_POSITION);
+               P.N_ITER := O.N_ITER;
+               for K in P.Q_NEWCOUNTRY_List'Range loop
+                  pragma Loop_Invariant (True);
+                  P.Q_NEWCOUNTRY_List (K) :=
+                    (Q_NEWCOUNTRY => O.Q_NEWCOUNTRY_List (K).Q_NEWCOUNTRY,
+                     Has_NID_C    => O.Q_NEWCOUNTRY_List (K).Has_NID_C,
+                     NID_C        => O.Q_NEWCOUNTRY_List (K).NID_C,
+                     NID_BG       => O.Q_NEWCOUNTRY_List (K).NID_BG,
+                     D_POSOFF     => O.Q_NEWCOUNTRY_List (K).D_POSOFF,
+                     Q_MPOSITION  => O.Q_NEWCOUNTRY_List (K).Q_MPOSITION,
+                     M_POSITION   =>
+                       Position_Of (O.Q_NEWCOUNTRY_List (K).M_POSITION));
+               end loop;
+               OK := OK and then ETCS_Track_Packets.P79.Valid (P);
+            end;
+         when others =>
+            P := (others => <>);
+            OK := False;
+      end case;
+   end Decode_79;
 
 end EVC_Air_Gap;
