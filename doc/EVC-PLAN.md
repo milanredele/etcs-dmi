@@ -34459,3 +34459,248 @@ used, the driver told; (3) the message counter in case (2): the default
 telegram is left out of the comparison of 3.16.2.4.7 whatever the
 order of reading (built: the first read of the pair left out; to
 change). The build is the first item of round 86.
+
+### The corpus of radio infill: what the sequences need, in which order; the runner's bench; the packages (e7/riu-corpus) (2026-11-20)
+
+A reading, no code. A script (obj/riu.py, not committed) read the
+three forms of the sibling's sequences (sv21, sv22, sv30) and kept
+every sequence with a packet 133, a packet 143, a message 37 or a
+message 153 in its var blocks. It classified each step from the first
+order on, by its input/expect line and its var block: an RTM set-up is
+"to the RIU" when a 133 or 143 with Q_RIU 1 came before it. It took
+where each sequence stops from test/s076/baseline.csv. The runner was
+run once on master: 1426 passed, 970 failed, 794 blocked, 0
+regressions, 0 untriaged.
+
+**The sequences.** 126 sequences, 42 cases in three forms. What they
+carry: 133 alone 18, 133 + 153 48, 133 + 153 + 37 45, 133 + 143 + 153
+9, 133 + 37 6. Where they stop today: 117 failed under Sa8a3ba1a (39
+cases), each at its first "expect RTM connect" after a 133 with Q_RIU
+1; 6 passed (3050600_04, 3090300_04, three forms each); 3 blocked
+E7-version at step 76 (9990400_30). The report counts 117 sequences
+under the line Sa8a3ba1a,E7, and they are exactly these 117. The note
+of that line ("111 are radio infill ... 4 a packet 42 held under
+3.5.6.7 b)") is older than the baseline: none of the 117 is a packet
+42 case. No sequence is blocked for radio infill (the baseline has no
+reason E7-infill). Not judged today: 935 steps for radio infill (the
+report: JRU 5 475, JRU 8 247, message 153 165, message 37 48).
+
+The kinds of step, in the order a sequence meets them (the median
+position of their first occurrence; all forms; "seq." counts
+sequences, "steps" counts steps):
+
+| kind | seq. | steps | judged today |
+|---|---|---|---|
+| 133 Q_RIU 1 given (D_INFILL 0: 108, D_INFILL > 0: 69) | 126 | 177 | input |
+| expect RTM connect (to the RIU) | 117 | 147 | yes: the stop |
+| DMI "Safe radio connection - Connection Up" | 105 | 141 | yes |
+| expect 155 | 114 | 138 | yes |
+| JRU 5 (message to RIU) | 114 | 498 | NJ R_Radio_Infill |
+| input 32 from the RIU | 114 | 138 | input |
+| JRU 8 (message from RIU) | 114 | 348 | NJ |
+| expect 159 with packet 2 | 105 | 126 | yes |
+| expect 153 / not 153 | 102 / 12 | 177 / 21 | NJ |
+| input 38 | 36 | 44 | input |
+| input 37 | 48 | 72 | NJ |
+| input 143 Q_RIU 1 (in a message 24) | 9 | 18 | input |
+| expect no connect (RIU) | 21 | 39 | yes |
+| 133 Q_RIU 0 given | 42 | 45 | input |
+| expect 156 to the RIU / not 156 | 60 / 9 | 66 / 9 | yes |
+| input 39, expect disconnect | 57, 60 | 63, 66 | yes |
+
+The RIU's version in its message 32: 2.1 in sv21 (39), 2.2 in sv22
+(39), 3.0 in sv30 (39). 3170200_09 has 2.0 in all three forms.
+3050600_04 and 3090300_04 have no 32. So 87 sequences have an RIU of
+an older version. The 153 in sv30 (59 steps): 43 at the area's entry
+(3.9.3.10 a)), 13 at the NMBG read (b)), 3 at neither. Per sequence:
+none 8, one 16, two 12, three 5, four 1. Every 153 of the corpus has
+Q_INFILL, NID_C, NID_BG of the NMBG and packet 0 (or "0/1"). The 37 of
+sv30 always has a packet 12 after its 136 (12 alone 12, with 21 and 27
+8, with 27 1, with 51 1, with 52 1, with 68 2). The 37 of sv21 and
+sv22 never has one: 136 alone 12, 136 21 27 8, and so on. ERA's PDF
+of 3090300_05 SV21 is the same (step 62 says "containing packet 136,
+packet 12", its block holds only the 136, L_MESSAGE 15). 8.7.15 makes
+the packet 12 mandatory in 4.0.0, and our codec has it so
+(etcs_language.toml, message 37). I did not read the 2.x layout of
+message 37. When those 32 sequences reach a 37, its rejection is the
+first thing to trace (s076 by 8.7.15 unless chapter 6 says otherwise).
+
+The termination steps of sv30 (21 messages 156 to an RIU), by their
+trigger:
+
+| trigger | count | example |
+|---|---|---|
+| 133 Q_RIU 0, at its D_INFILL (3.9.3.16, 3.5.4.3 third bullet) | 11 | 4080429_01 steps 87 to 96 |
+| a second 133 Q_RIU 1 naming another RIU (3.9.3.5 a)) | 3 | 3090300_03 s65, 3090300_11 s67, 9990500_07 s72 |
+| a 143 with two RIU sessions ongoing (3.9.3.6 b)) | 1 | 3090300_01 s79 |
+| level 1 left (3.5.3.8 h), 3.9.3.16) | 2 | 3050500_01 s76 (to L0), 9990500_22 s73 (to L2) |
+| end of mission (5.5.3.1.2) | 2 | 5050300_01 s63 (desk closed), s138 (SH entered, no 150, s137) |
+| no compatible version (3.5.3.7 d)) | 1 | 3090300_02 s76 (154 at s70, "Trackside not compatible") |
+| not read | 1 | 4080416_02 s74 (after BG4d) |
+
+**What the sequences meet first once the session is established.**
+Suppose the next package gives the on-board the peer and the order
+that establishes the session (C1 with the first order of C2,
+e7/riu-peer). Then each of the 120 sequences that do not pass gets
+past the set-up (connect, symbol, 155, 32, 159, 38; the 153, 37 and
+JRU steps are not judged). The next step specific to radio infill that
+each one meets is:
+
+| next kind | seq. | cases |
+|---|---|---|
+| none (the RIU part passes) | 12 | 3040300_01, 3040400_09, 3160300_02, 3170200_09 |
+| only a 37 (not judged), then other steps | 24 | 3070300_06, 3090300_05 to _10, 9990500_04 |
+| 133 Q_RIU 0 (12 after a 37) | 33 | 3050400_02, 3050700_01, 4080404_02, 4080406_02, 4080425_02, 4080429_01, 4080445_04, 4080454_04, 4100103_01, 9990400_36, 9990500_25 |
+| a second 133 Q_RIU 1 (9 after a 37) | 21 | 3070300_04, 3090300_03, 3090300_11, 3110600_02, 9990400_26, 9990500_06, 9990500_07 |
+| a 156 by level, end of mission or version (3 after a 37) | 18 | 3050500_01, 3090300_02, 4080416_02, 5050300_01, 9990400_30, 9990500_22 |
+| a 143 | 9 | 3090300_01, 3090300_12, 4080300_01 |
+| a step "no connect" | 3 | 3050300_03 |
+
+So after the peer and the first order, the orders and the termination
+(C2) unblock most: 84 sequences meet one of them next. The 37 (C4)
+comes next: it is in 48 sequences, and for 24 of them it is the only
+step left. The 153 (C3) and the records (C5) do not unblock anything.
+They make 102 and 114 sequences stricter, with 177 and 846 steps
+judged.
+
+**Three sequences read whole** (the scn file and ERA's PDF of the SV30
+form).
+
+3090300_01 (feature 3090300, the largest family: 13 cases). BG2d at
+100 m carries a 133: Q_RIU 1, NID_C 352, NID_RIU 1616, NID_RADIO
+00326534210 2FFFF, D_INFILL 0, NMBG NID_C 64 NID_BG 3. At 100 m the
+sequence expects the set-up (step 48, 3.9.3.5 b) at the location
+reached, 3.9.3.4 by 3.5.3.7 a)), then the connection symbol (step 50),
+the 155 (52), the 32 at 3.0 with NID_LRBG unknown (54), the 159 with
+packet 2 (56), and the 153 with Q_INFILL 0, NID_BG 3 and packet 0
+(58: 3.9.3.10 a), 3.9.3.11). Step 63: a message 24 from that RIU
+carries a 143 (Q_RIU 1, NID_C 352, NID_RIU 1515). One RIU session is
+ongoing, so a second one is established (3.9.3.6 a), steps 65 to 73)
+and the first is kept (no 156, no disconnect: steps 75, 76). Step 77:
+a second 143 (NID_C 64, NID_RIU 1515, NID_RADIO ...3FFFF) arrives
+with two RIU sessions ongoing. The sequence expects the 156 to the
+second RIU (79), its 39 and the disconnect (81, 83), then a set-up to
+the third (107) with its 155, 32 and 153 (111 to 117), the session of
+the current area kept (3.9.3.6 b)). An RIU's identity is NID_C with
+NID_RIU: the two 1515 are two RIUs. The comment of step 77 ("RIU3")
+agrees with this.
+
+3090300_10 (a 37 that changes the MA). BG2d at 100 m carries a 133
+with D_INFILL 50 and NMBG 3. The set-up comes at 150 m: the location
+reached (3.9.3.5), not the group. The 153 at 150 m holds Q_INFILL 0,
+NID_C 64, NID_BG 3, and packet 0 with M_LEVEL 2 (level 1). Step 62
+(400 m): a 37 with T_TRAIN 0, NID_LRBG BG2, a 136 naming BG3 and a 12
+with L_ENDSECTION 150 and V_MAIN 16. The on-board evaluates it in FS
+(3.8.4.6.2) with the linking to BG3 (3.8.4.6.4), places it at BG3
+(3.8.5.1.2, as for a balise group's infill, built), and starts the
+section timers at the time stamp (3.8.4.6.5 c)). The DMI shows the
+new speed and distance (step 64). Step 66: a second 37 "with older
+time stamp" ([ttrain-1]) is rejected (3.9.3.14 with 3.16.3.3.3), and
+step 68 expects the display unchanged. The runner stamps every message
+above the previous one and reads an older stamp only from the phrase
+"smaller than the time stamp" (S076_Run.Radio_Input). This step says
+"with older time stamp", so the runner would give it as newer: B5910.
+
+4080429_01 (acceptance and termination). Step 48: a 133 with a packet
+45 of type FRMCS+GSM-R that the GSM-R terminal cannot register to.
+The order is rejected (4.8.3 [15]): no set-up at D_INFILL (steps 50,
+51), and none after the registration either (54, 55). Step 60: a 133
+in level 2 is rejected (4.8.3: R in level 2), so no connect (62). Step
+67: a 133 in level 2 with level 1 announced at 850 m is kept (4.8.3
+[1]). The set-up comes at 900 m in level 1 (step 73, the stop today),
+then the establishment and the 153 at the area's entry (83). Step 87:
+BG5d, the NMBG, carries a 133 with Q_RIU 0. The sequence expects the
+153 at the NMBG read (89, 3.9.3.10 b)), then the 156 at its D_INFILL
+(91, 92: 3.9.3.16, 3.5.4.3 third bullet), its 39 and the disconnect
+(94, 96). Step 111: a 133 in SH is rejected (4.8.4.2: R in SH), so no
+connect (113). Steps 48 to 62 pass today only because the on-board
+never connects. Once an order is executed they test 4.8.3 [15], the
+level column and the mode column.
+
+**The behaviours, by clause** (each clause read with clause.py; built
+as found by `outline --refs`: Q_RIU and P133 appear only in the codec,
+evc/language).
+
+| behaviour | clause | state |
+|---|---|---|
+| a session's peer an RIU (NID_C, NID_RIU, NID_RADIO); the 37 and 143 only from an RIU | 8.4.4.4.1, 8.5.3, 3.9.3.4 | e7/riu-peer (C1) |
+| the 133 Q_RIU 1 executed at its D_INFILL: other RIU sessions terminated, the new one established when a session can be handled | 3.9.3.5 a), b) | b): e7/riu-peer; a): missing |
+| no set-up without a registered GSM-R terminal | 3.5.6.8 | missing (3050600_04 passes by no connect) |
+| the 133 by level (A in L1 with [15], R in L2 with [1], R in L0 and NTC) and by mode (A in FS, AD, LS, SR, OS) | 4.8.3, 4.8.4.2 | missing (the inventory did not name it: B5904) |
+| the 143 via an RIU: a second session, or the other one terminated | 3.9.3.6 a), b), 3.9.3.6.1 | missing |
+| the 153 at the entry and at the NMBG read or missed, with ETCS-ID, position, NMBG, stamp | 3.9.3.10, 3.9.3.11 | missing (no writer of 153) |
+| the 37: the infill MA by the machinery of the balise group's infill, timers at T_TRAIN, consistency of 3.16.3.1 and 3.16.3.3 per session | 3.8.4.6.5 c), 3.9.3.14, 3.9.3.15 | the placement built (EVC_Movement_Authority, EVC_Stored_Information.Infill_Packet); the radio path missing |
+| terminated by order, at the location, when level 1 is left, at the end of mission | 3.9.3.16, 3.5.4.3 third bullet, 3.5.3.8 h), 5.5.3.1.2 | missing |
+| not executed again after reverse movement or relocation | A.3.5.1 fifth bullet | missing |
+| the connection shown is the current area's | 3.5.7.7 | missing |
+| the stored area information deleted (row "Radio Infill Area information": D[1], D[10], D) | A.3.4.1.3 | missing (no store; 9990400_30 step 84; B5906) |
+| a session with an RIU of 2.0 to 2.2: the messages to and from it by its version, as for an RBC | 6.6.3.4.1, 6.6.5.3.1 to 6.6.5.6.1 ("an RBC or an RIU"), 6.5.2.3.11 | the machinery is per session (EVC_Radio.Info (S).Version); it must hold for an RIU session (B5905) |
+| only the RIU's messages sent to an RIU (no 129, 132, cyclic 136, 150, 157) | 8.5.3 "Transmitted to" | missing (B5905) |
+
+**The runner's bench for an RIU.** The bench routes a set-up, a
+connect and a disconnect by the order of events, per session slot
+(S076_Run.Radio_Input.Route). A connect goes to the slot that asked
+for a set-up and has no connection; a 39 goes to the slot that sent
+the 156; any other message goes to the session set up last. This
+already works for a second kind of peer. The number called is checked
+only where a step names NID_RADIO (S076_Run.Radio_Expect). The version
+of the session is read from the 32 given in it, as for an RBC. The
+gaps:
+
+| gap | unit | size | seq. |
+|---|---|---|---|
+| the 37 given (today NJ "RTM message 37 from an RIU") | S076_Run.Radio_Input | 5 lines | 48 (B5907) |
+| the 153 judged (today NJ in Message): Q_INFILL, NID_BG, packet 0 or 1 | S076_Run.Radio_Expect | 10 to 15 | 102 + 12 "not 153" (B5908) |
+| the JRU records 5 and 8 judged (today NJ in the record judgement) | S076_Run, S076_Tables | 10 to 20 | 114, 846 steps (B5909) |
+| "with older time stamp" read as an older stamp | S076_Run.Radio_Input | 3 | 3 (3090300_10) (B5910) |
+
+Each gap goes with the on-board package it serves, in the same
+commit. A gap closed earlier makes a step stricter before the
+behaviour exists, and the sequence regresses. So none is fixed here.
+
+**The decision of round 76, counted** (Q2: an order to contact an RIU
+ignored while both sessions are in use). The script followed the
+sessions through each sv30 sequence (opened at a set-up, closed at a
+disconnect) and looked at the RIU orders given while an RBC session
+or two sessions were open. Two cases: (1) 9990400_30 step 67, a 133
+(D_INFILL 1500) beside a packet 41 to level 2 at 450 m, with an RBC
+session open. Its area starts beyond the level 2 border (500 m), and
+the sequence expects no connect to the RIU (it is blocked at step 76
+before any). (2) 3090300_01 step 77, a 143 with two RIU sessions
+open. The sequence expects 3.9.3.6 b): the other session terminated,
+then a new one. So the corpus never tests "ignored". The clauses
+around it: 3.9.3.6.1 ignores the order only for an on-board that "can
+handle only one communication session". Ours handles two. 3.9.3.5 a)
+first terminates the RIU sessions the order does not name, and 3.9.3.5
+b) establishes the new one "as soon as a new communication session
+can be handled": a wait, not a refusal. An order by a balise group can
+meet both sessions in use only during an RBC/RBC handover in level 1
+(the Accepting RBC called before the level 2 border). With these
+words, the decision of round 76 holds only for an order that cannot
+be held. The question goes back to the coordinator as B5903. It was
+sent to the coordinator in the run for e7/riu-peer.
+
+**The cut.** The packages after e7/riu-peer, in the order that
+unblocks the most. Each proves its units.
+
+| package | clauses (matrix rows todo) | units | needs | size | reach their next kind |
+|---|---|---|---|---|---|
+| C2b orders and termination | 3.9.3.5 a), 3.9.3.6 a), b), 3.9.3.6.1, 3.9.3.16, 3.5.4.3 3rd bullet, 3.5.3.8 h), 5.5.3.1.2, A.3.5.1 5th bullet | EVC_Sessions (the order kept with its location and NMBG), EVC_Core.Modes (end of mission), EVC_Core.Stored | C1, C2a, B5903 | two items | 84 (33 Q_RIU 0, 21 second 133, 18 level/EoM/version, 9 143, 3 no connect) |
+| C2c acceptance of the order | 3.5.6.8, 3.9.3.3 b), 4.8.3 rows of 133 and 143 ([1], [15]), 4.8.4.2 rows, A.3.4.1.3 row | EVC_Acceptance, EVC_Core.Stored | C2a | one item | none moved; it keeps 4080429_01 steps 50 to 62 and 111 to 113 and 3050600_04 passing once an order is executed |
+| C4 the infill MA by radio, runner B5907 and B5910 | 3.8.4.6.5 c), 3.9.3.14, 3.9.3.15 | EVC_Received, EVC_Radio_Authority, EVC_Core.Stored (the placement of the balise group's infill) | C2a | one item | 48 (24 with nothing else left); sv21 and sv22 first meet the missing packet 12 (32) |
+| C3 message 153, runner B5908 | 3.9.3.10 a), b), 3.9.3.11 a) to d) | EVC_Sessions.Reports, a writer of 153 (measure the stack) | C2a; the NMBG missed by EVC_Linking | one item | stricter: 102 sequences, 177 steps |
+| C5 records and symbol, runner B5909 | 3.5.7.7; SUBSET-027 records 5, 8 | EVC_JRU_Records, EVC_Core.Records, EVC_Core.Outputs | C2a | one item | stricter: 114 sequences, 846 steps |
+
+C2a goes before C2c: the acceptance can only be judged once an order
+is executed. C2c goes in the same round as C2a or right after it,
+because every executed order without it would set up a session that
+the sequences 4080429_01 (steps 50, 54, 62, 113) and 3050600_04 (step
+46) expect not to exist: up to 6 sequences regress. Rows not in the
+cut: 3.9.3.3, 3.9.3.9 (the level unchanged: a note, nothing to build),
+and 8.4.4.4.1 and 8.5.3 (e7/riu-peer). The Euroloop rows 3.9.1.3 and
+3.9.2.11 are out of this cut.
+
+Not read: SUBSET-027's records 5 and 8 (their names are taken from the
+steps), the 2.x layout of message 37, chapter 5's end of mission on
+entering SH (5050300_01 step 138 terminates without a 150), and the
+step of 4080416_02 before its 156.
