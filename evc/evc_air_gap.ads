@@ -21,10 +21,10 @@
 --  A message that carries a packet in an older layout that is not
 --  translated cannot be used in part: the whole message is rejected
 --  (3.17.3.5 b), 3.16.1.1), by the units that receive it (Translated).
---  Decision: a packet of a translated layout holding a value its
---  version does not define is not taken by its reader (OK false): the
---  scan checks an older layout for its structure only, its values
---  being those of its own version's tables.
+--  A packet of a translated layout holding a value its version does
+--  not define makes its message inconsistent (3.16.1.1.1): the scan
+--  judges an older layout by the tables of its version, so no reader
+--  gets one; the OK false of a Decode for such a value is a defence.
 --
 --  No state: functions of a layout and of the bits received.
 

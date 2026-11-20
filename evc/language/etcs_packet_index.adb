@@ -121,7 +121,7 @@ is
             return;
          end if;
       elsif E.Layout in Old_Layout_T then
-         --  its structure alone (the decision of the heading)
+         --  by its layout and the tables of its version (3.16.1.1.1)
          declare
             Probe : Reader := R;
          begin
@@ -134,6 +134,10 @@ is
          end;
          if not OK then
             Result := Undecodable;
+            return;
+         end if;
+         if not Valid then
+            Result := Invalid_Value;
             return;
          end if;
       end if;

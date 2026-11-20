@@ -31613,3 +31613,60 @@ telegram (B5324, B5363); the next layouts of X = 1 (39 with 239, 206
 with 68, 45, 70 with 207); the end of mission with X = 1 (6.6.2.3.3 to
 .5) and the 157 to an RBC of 2.2 (6.6.5.5.4). Then radio infill and
 Euroloop.
+
+### The values of a translated older layout at the scan; a table by sender (e7/scan-values) (2026-11-20)
+
+Items: (1) B4903; (2) B5083 with B5203.
+
+**Item 1: B4903.** The claims checked at the source. `Scan` called
+`Check_Layout` for a layout of an older version and used `OK` only:
+true. The generated `Valid` of the translated layouts (70, 45, 245, 72,
+76 of X = 2; 3, 27, 80, 203, 72 of X = 1) judges by the tables of its
+version (P72_V2_0 and P76_V2_0 take `Is_Valid_V2_0` for
+M_MODETEXTDISPLAY and `Is_Valid_V1_0` for M_LEVELTEXTDISPLAY, P27_V1_0
+`Is_Valid_V1_0` for NC_DIFF): true. Probed in
+`EVC_Test_Language.Scenario_Version_Tables` for two layouts: a telegram
+of 1.0 with a packet 72 of M_LEVELTEXTDISPLAY 0 .. 5 (6.5.1.5.27.4) and
+one with a packet 27 of NC_DIFF 0 .. 13 (6.5.1.5.34) are accepted and
+their readers take them (`EVC_Air_Gap.Decode_73`, `Decode_27`); 6, 7
+and 14, 15 are Invalid_Value after the change, accepted before (4
+failures before, 0 after). e7/leveltr-x2's last claim ("Decode_27 also
+refuses an NC_DIFF its table defines when Category_Of has no category
+for it") is refuted: `EVC_Air_Gap.Category_Of` defines all of 0 .. 13.
+
+**The change.** `ETCS_Packet_Index.Scan`: after `Check_Layout`, `Valid`
+false gives Invalid_Value, so the message is inconsistent (3.16.1.1.1)
+and the reactions of 3.16.2 follow as for a spare value in the layout
+of 4.0.0 (the decision of the coordinator for B4903). An untranslated
+layout was rejected as a whole already (B4783); it is now rejected at
+the scan when it holds such a value. The heading of `ETCS_Packet_Index`
+and that of `EVC_Air_Gap` said the reverse (the packet left out by its
+reader); both rewritten: the `OK` false of a `Decode_<n>` for such a
+value stays as a defence.
+
+**Scenario** `EVC_Test_Version.Scenario_Version_Spare_Value` (helper
+`Spare_Value_Run`): a train in SR, level 1, passes a group of 2.1 that
+links the next one and carries a packet 70 in the layout of X = 2. With
+M_AXLELOADCAT 2 the linking and the route suitability are taken; with
+13 (spare in 7.5.1.62, 0 .. 12, a table 6.5.2.3 does not replace)
+neither is. Before the change: 1 failure (the linking taken, the
+packet left out); after: 0.
+
+**Corpus.** The runner: 1282 / 1048 / 860, 0 regressions, 0
+improvements, 0 untriaged; `obj/evc_s076_check`: 0 failures, 3409
+rejected. The packets 72 with Q_SCALE 3 (spare) of 3150900_01,
+3160200_34 and 3160400_01 SV21 are at the steps 50, 44 and 112, where
+the three sequences are blocked (E7-version, the runner's level text
+block of a telegram of 2.x with M_LEVELTEXTDISPLAY 5): nothing moves.
+3160400_01 SV21 steps 114 to 116 expect what this item builds: the
+group's message rejected ("BG message is rejected"), no text shown, the
+record 12 with M_ERROR 1. Row 3.16.1.1.1: its note extended (unit and
+scenarios).
+
+**Proof** (`evc/prove.sh -u etcs_packet_index`, after the scenario
+passed): no unproved check, no warning, margin at most 1523 of 100000
+steps (etcs_packet_index.ads:135), 0 checks of 16 VCs or more
+(`--wide` lists none). `EVC_Air_Gap` changed in its header comment
+only: not proved again. No decode or encode changed: the stack not
+measured. Edits outside the units of the brief: the header of
+`EVC_Air_Gap` (the decision it held is reversed by B4903).
