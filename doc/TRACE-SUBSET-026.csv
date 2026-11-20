@@ -1925,7 +1925,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.3.2.3 Table-footnote [12],6,x,,,,,E7,todo,
 6.6.3.2.3 Table-footnote [13],6,x,,,,,E7,todo,
 6.6.3.2.3 Table-footnote [14],6,x,,,,,E7,todo,
-6.6.3.2.3 Table-footnote [15],6,x,,,,,E7,todo,
+6.6.3.2.3 Table-footnote [15],6,x,,,,,E7,done,"the packet 200 of 1.0, 1.1 as the packet 0 (ETCS_Packet_Index.Translated_Kind of Track_P200_V1_0 the kind Track_P0, no reader decodes it); its place by ETCS_Telegram.Marker_NID (the first packet, 8.4.2.3 replaced by 6.5.1.6.4), read by ETCS_Telegram.Parse (one elsewhere a structure error) and EVC_VBC.Covered (the first packet of a telegram of 1.1, NID_VBCMK after Q_DIR and L_PACKET; none in 1.0, 8.4.2.4); several in a group's message allowed (6.5.1.6.2); evc_test Scenario_VBC_Cover_X1"
 6.6.3.2.3 Table-footnote [16],6,x,,,,,E7,done,"a packet 203 of X = 1 (6.5.1.5.22) is indexed as a packet 3 (ETCS_Packet_Index.Translated_Kind), decoded by EVC_Air_Gap.Decode_203 (its variables judged by the tables of 4.0.0: chapter 6 replaces none of them) and appended by EVC_National_Values.Append_Braking to the set of the packet 3 of the same message (EVC_Stored_Information.Take_National_Packet, by the message's number; read before its packet 3, kept for it), whose D_VALIDNV and countries then apply; decision: a 203 in a message without a packet 3 is not used; evc_test Scenario_Version_National_Values (a packet 3 and a 203 of 1.0 as the packet 3 of 3.0 with the same braking values; a 203 alone not used, its group's linking taken)"
 6.6.3.2.3 Table-footnote [17],6,x,,,,,E7,todo,
 6.6.3.2.3 Table-footnote [18],6,x,,,,,E7,todo,

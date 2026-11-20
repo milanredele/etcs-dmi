@@ -3,6 +3,7 @@
 
 with ETCS_Track_Packets.P0;
 with ETCS_Track_Packets.P6;
+with ETCS_Track_Packets.P200_V1_0;
 with ETCS_Variables;      use ETCS_Variables;
 with EVC_Core;
 with EVC_DMI_Port;
@@ -245,6 +246,102 @@ package body EVC_Test_VBC is
              & "received (4.8.2.3)");
       V.Clear;
    end Scenario_VBC_Cover;
+
+   --  Group G's balises carry the VBC marker M of system version 1
+   --  (packet 200, 6.5.1.5.21): first, appended to the header
+   --  (6.5.1.6.4), or after a packet 6 ordering the cover (123, 6) when
+   --  Second
+   procedure Mark_200 (G : Positive; M : NID_VBCMK_T;
+                       Second : Boolean := False)
+   is
+      P  : ETCS_Track_Packets.P200_V1_0.Packet_T;
+      O  : ETCS_Track_Packets.P6.Packet_T;
+      OK : Boolean;
+   begin
+      P.Q_DIR := 2;
+      P.NID_VBCMK := M;
+      O.Q_DIR := 2;
+      O.Q_VBCO := 1;
+      O.NID_VBCMK := 6;
+      O.NID_C := 123;
+      O.Has_T_VBC := True;
+      O.T_VBC := 2;
+      for K in 0 .. 1 loop
+         if Second then
+            declare
+               W : Writer_T;
+            begin
+               ETCS_Track_Packets.P6.Encode (O, W, OK);
+               Finish_Carry (G, K, W, OK);
+            end;
+         end if;
+         declare
+            W : Writer_T;
+         begin
+            ETCS_Track_Packets.P200_V1_0.Encode (P, W, OK);
+            Finish_Carry (G, K, W, OK);
+         end;
+      end loop;
+   end Mark_200;
+
+   procedure Scenario_VBC_Cover_X1 is
+      Brakes : Natural;
+      SB     : Boolean := False;
+   begin
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      Stand_X (100);
+      V.Set (123, 5, 10);
+      Add_Group (Group (1, 50));
+      Version (1) := 17;
+      Mark_200 (1, 5);
+      Add_Group (Group (2, 150));
+      Version (2) := 17;
+      Mark_200 (2, 9);
+      Order (2, True, 123, 7, 2);
+      Add_Group (Group (3, 250));
+      Version (3) := 16;
+      Mark_200 (3, 5);
+      Order (3, True, 123, 8, 2);
+      Add_Group (Group (4, 350));
+      Version (4) := 17;
+      Mark_200 (4, 5, Second => True);
+      Run_X (10_000);
+      Check (not EVC_Position.LRBG.Valid,
+             "vbc X = 1: a group of 1.1 whose first packet is a 200 with "
+             & "the marker of a stored cover is not received (3.15.9.3 a), "
+             & "8.4.2.4, 6.6.3.2.3 [15])");
+      Run_X (20_000);
+      Check (EVC_Position.LRBG.Valid
+             and then EVC_Position.LRBG.Id.NID_BG = 2
+             and then V.Covers (123, 7),
+             "vbc X = 1: a group of 1.1 with a 200 no cover holds is read "
+             & "and its packet 6 taken (the 200 a packet 0, [15])");
+      Run_X (30_000);
+      Check (EVC_Position.LRBG.Valid
+             and then EVC_Position.LRBG.Id.NID_BG = 3
+             and then V.Covers (123, 8),
+             "vbc X = 1: a group of 1.0 with a 200 of a stored cover is "
+             & "read, 1.0 has no marker (8.4.2.4), its packet 6 taken");
+      Brakes := SS_Seen (EVC_DMI_Port.SS_Balise_Read_Error_Brake);
+      while Train_Cm < 40_000 loop
+         Step_X (1_000);
+         if TIU_Out /= 16#FFFF# and then TIU_Out mod 256 / 2 mod 2 = 1 then
+            SB := True;
+         end if;
+      end loop;
+      Check (SB
+             and then SS_Seen (EVC_DMI_Port.SS_Balise_Read_Error_Brake)
+                      > Brakes
+             and then EVC_Position.LRBG.Id.NID_BG = 3
+             and then not V.Covers (123, 6)
+             and then V.Covers (123, 5),
+             "vbc X = 1: a 200 of a stored cover that is not the first "
+             & "packet covers nothing and breaks the telegram's structure "
+             & "(6.5.1.6.4): the group's message inconsistent, the service "
+             & "brake (3.16.2.5.1), its packet 6 not taken");
+      V.Clear;
+   end Scenario_VBC_Cover_X1;
 
    procedure Scenario_VBC_Clock is
       --  2026-01-01 00:00:00 UTC, seconds since 2000-01-01

@@ -31613,3 +31613,113 @@ telegram (B5324, B5363); the next layouts of X = 1 (39 with 239, 206
 with 68, 45, 70 with 207); the end of mission with X = 1 (6.6.2.3.3 to
 .5) and the 157 to an RBC of 2.2 (6.6.5.5.4). Then radio infill and
 Euroloop.
+
+### The virtual balise cover marker of system version 1 (e7/vbc-x1) (2026-11-20)
+
+Item: the packet 200 of X = 1 (6.6.3.2.3 [15]; B5324, B5363).
+
+**The clauses** (SUBSET-026-6 pages 17, 33, 37, 59 to 62; SUBSET-026-8
+page 12; SUBSET-026-9 pages 144 and the table of chapter 6). [15]: the
+row of 200 is "T [15]" in both columns, NID_PACKET becomes 0, Q_DIR and
+L_PACKET are deleted. The layout (6.5.1.5.21): NID_PACKET 8, Q_DIR 2,
+L_PACKET 13, NID_VBCMK 6, 29 bits, the size the telegram table of
+6.5.1.6.3 gives the optional "Packet 200" between the header and the
+information. Its place: 6.5.1.6.4 replaces 8.4.2.3 with "the packet
+200 shall be transmitted as the first packet of the telegram (i.e. it
+is appended to the header)"; 6.5.1.6.2 replaces 8.4.1.4.8: a group's
+message may contain several packets 200. 8.4.2.4 (a note): to find a
+marker the on-board checks M_VERSION: 0.Y ignored, 1.0 no marker, 1.1 a
+packet 200, every other version a packet 0, and the size and place of
+"the packet 0 appended to" the header stay invariant in every future
+version. In X = 1 the packet 0 does not apply (6.5.1.5.3).
+
+**In which versions.** The brief's premise "1.1 only" does not hold as
+an unknown packet: 6.5.1.5.21 adds the packet 200 to the language of
+X = 1 (1.0 and 1.1 alike, 6.5.1.1.2), so it is not a packet identifier
+outside the list (7.3.3.4), and 3.17.3.11 is about a higher Y of the
+highest X the on-board supports (3.Y here), not 1.0 against 1.1.
+6.5.1.7.1 ("any balise telegram which includes ... the packet 200 ...
+shall be marked with the system version number 1.1", the same list
+naming the packets 2, 6, 135, 145, 203, 206, 207, 239) is a trackside
+requirement (9.4, the table of chapter 6: 6.5.1.7.1 "trackside"); by
+the user's decision of B5184 the on-board judges no such rule, and the
+catalogue already gives these packets one list for 16 and 17
+(`ETCS_Catalogue.Layout`, the toml `versions = ["1.0", "1.1"]`: a packet
+6 in a telegram of 1.0 is executed). So a 200 in a telegram of 1.0 is
+read as a packet 0 that covers nothing (8.4.2.4: 1.0 has no marker),
+the telegram is read and its other packets taken.
+
+**The place: decision.** The marker is the first packet; one elsewhere
+covers nothing and breaks the telegram's structure, as a packet 0 not
+first does (the review's reading, B5363). 6.5.1.6.4 and 8.4.2.3 are
+classified trackside like 8.4.1.4, but the text bears a difference:
+8.4.2.4 says how the on-board finds the marker, at the place appended
+to the header, the one place that stays invariant in all versions (it
+must find the marker of a telegram whose later layout it cannot read,
+3.15.9.3.1); 3.15.9.3 a) "includes a VBC marker" is read with it. A
+marker anywhere would be found only by reading every packet of a
+layout the on-board knows, which 8.4.2.4 does not ask. B5184 named the
+composition rules (a packet type twice, 6.5.1.7.5, 6.5.2.4.5) and left
+`ETCS_Telegram.Parse` judging 8.4.2.3 for the packet 0 (e7/composition);
+the 200 takes the same rule by its version. The decision is in the
+heading of `ETCS_Telegram.Marker_NID`. Several packets 200 in a group's
+message: one per telegram, each first, nothing judged (6.5.1.6.2 as
+8.4.1.4.8 for the packet 0; Parse judges no second instance since
+B5184).
+
+**The source, checked.** `EVC_VBC.Covered` read a telegram of 1.1 by
+its bits and took the first packet 200 at any place (a loop over the
+packets by L_PACKET), a packet 0 of 2.x, 3.x first only, 1.0 never;
+`Translated_Kind (Track_P200_V1_0)` was Unknown, so a telegram of 1.1
+with a 200 not covered was rejected whole (B4783). No reader decodes a
+`Track_P0` entry (`outline --refs Track_P0`: only the catalogue and the
+place test of Parse), so the translation needs no decode: the kind
+alone. `EVC_Air_Gap.Translated` follows `Translated_Kind`, no line.
+
+**As built.** `ETCS_Telegram.Marker_NID (Version)`: 200 for X = 1, 0
+otherwise, the one rule of the marker's place, read by its two readers:
+`ETCS_Telegram.Parse` (a packet with that NID not first:
+`Packet_Structure`, for the packet 0 as before) and `EVC_VBC.Covered`
+(the first packet's NID against it, then for 1.1 Q_DIR and L_PACKET
+skipped before NID_VBCMK; the loop removed). `ETCS_Packet_Index.
+Translated_Kind (Track_P200_V1_0) = Track_P0`. Row 6.6.3.2.3
+Table-footnote [15] done (`@req` above `Marker_NID`).
+
+Scenario `EVC_Test_VBC.Scenario_VBC_Cover_X1` (SR, level 1, the cover
+(123, 5) stored): a group of 1.1 whose first packet is a 200 with
+marker 5: not received; a group of 1.1 with a 200 of marker 9 and a
+packet 6 ordering (123, 7): received, the cover set; a group of 1.0
+with a 200 of marker 5 and a packet 6 ordering (123, 8): received (no
+marker in 1.0), the cover set; a group of 1.1 whose 200 of marker 5
+follows a packet 6 ordering (123, 6): not covered, the message
+inconsistent, the service brake and the balise read error (3.16.2.5.1),
+the cover (123, 6) not set. Before the change 3 of its 4 checks failed
+(the first passed: the marker first was already found), after 0.
+
+**The corpus.** Every packet 200 of the three corpora, by a scan of the
+var blocks (the NID_PACKET lines after each `telegram` line): 12
+telegrams, all of 1.1, all with the 200 as their first packet:
+3170200_06 (BG5d 3/3, step 59), 3170300_07 (BG3d 2/2, step 81),
+6060302_02 (BG4d 1/2 and 2/2, step 71), in SV21, SV22, SV30 alike; the
+decision on the place touches nothing the corpus sends. None moves to a
+new step: 3170200_06 stays blocked at 59, its reason now S076-defect
+(the runner's known list: two balises of the group with N_PIG 1, BG5d
+3/3 carrying N_PIG 1 and N_TOTAL 1, read from its bits) where it was
+E7-version (the 200 of that telegram not translated), baseline
+re-recorded for its three lines; 3170300_07 stays blocked at 17 (RBC
+data, E5-radio); 6060302_02 stays blocked at 61 (BG2d of 1.1, the
+packet 206 of 1.1 not translated), before its 200 at 71. Runner 1282 /
+1048 / 860, 0 regressions, 0 improvements, 0 untriaged.
+
+**Proof** (`evc/prove.sh -u`, after the scenario passed; no unproved
+check, no warning): `etcs_telegram` margin 341 of 100000 steps
+(etcs_telegram.ads:178), 0 checks of 16 VCs or more (the largest 6);
+`etcs_packet_index` 12 steps (etcs_packet_index.ads:137), 0 wide (the
+largest 8); `evc_vbc` 2 steps (evc_vbc.adb:165), 0 wide (the largest
+4). No decode, encode or message writer changed: no stack measure.
+`test/check.sh` ok.
+
+Backlog: B5324 and B5363 done, B4703 a sentence appended. Edits outside
+the brief's units: none (the call of the scenario in `evc_test.adb`;
+`Marker_NID` is a new expression function of the spec of
+`ETCS_Telegram`, beside `Parse`).

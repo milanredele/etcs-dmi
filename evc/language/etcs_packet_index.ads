@@ -75,6 +75,10 @@ is
          when Track_P72_V2_0 => Track_P73,
          when Track_P76_V2_0 => Track_P74,
          when Track_P72_V1_0 => Track_P73,
+         --  the Virtual Balise Cover marker (6.6.3.2.3 [15]: NID_PACKET
+         --  0, Q_DIR and L_PACKET deleted): no reader decodes it,
+         --  EVC_VBC.Covered reads its bits before the telegram is parsed
+         when Track_P200_V1_0 => Track_P0,
          when others         => Unknown);
 
    type Scan_Result_T is

@@ -128,6 +128,20 @@ is
    function Supported (Version : M_VERSION_T) return Boolean is
      (Version in 16 | 17 | 32 .. 35 | 48 .. 63);
 
+   --  The NID_PACKET of the Virtual Balise Cover marker in a telegram of
+   --  Version: 200 for X = 1 (6.5.1.5.21, packet 0 not applying there,
+   --  6.5.1.5.3), 0 otherwise (7.4.2.0). The one rule of its place, read
+   --  by Parse and EVC_VBC.Covered: the marker is the first packet,
+   --  appended to the header (8.4.2.3, for X = 1 6.5.1.6.4; 8.4.2.4: the
+   --  on-board finds it there). Decision: unlike the composition rules
+   --  of the trackside, the place is how the on-board recognises the
+   --  marker (8.4.2.4, the header and the packet appended to it
+   --  invariant): a marker elsewhere covers nothing and breaks the
+   --  telegram's structure, as a packet 0 not first does
+   --  @req 6.6.3.2.3 Table-footnote [15]
+   function Marker_NID (Version : M_VERSION_T) return Natural is
+     (if Major (Version) = 1 then 200 else 0);
+
    --  The telegram of Bits bits held in Data from its first byte on. The
    --  header is in T whenever it could be read; the index when Status is
    --  Accepted. Decision: no composition rule of the trackside is judged

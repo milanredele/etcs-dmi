@@ -24,6 +24,11 @@ package EVC_Test_VBC is
    --  3.15.9.5 d) a group of another country deletes it
    procedure Scenario_VBC_Cover;
 
+   --  6.6.3.2.3 [15], 6.5.1.6.4, 8.4.2.4: the packet 200 of system
+   --  version 1 read as a packet 0: the marker of a telegram of 1.1 when
+   --  first, none in 1.0, one not first a structure error
+   procedure Scenario_VBC_Cover_X1;
+
    --  3.15.9.5 b), 3.18.5.1: the validity period is calendar time on the
    --  on-board's clock; a cover of one day set with UTC known is deleted
    --  at the power-up two days later; without the clock after the
