@@ -32967,3 +32967,42 @@ step 32 (S3f6059ba), its outcome unchanged. Runner: 26 improvements,
 
 S51e9168d is taken by no sequence any more: its triage line is
 replaced by the line of S8f6c7c5d (E7) for the six.
+
+**B5407, a level step with several levels.** Premise checked:
+9990500_19 SV21 step 85 (`expect DMI level-symbol displayed
+Level-0/1/NTC`, columns L2 FS / L2 FS) passed on "level L2 (code5)
+shown": `S076_Run.Level_Symbol` judged a positive list short of every
+level by the variant of the step's column (L2). Built: a list short of
+every level that does not name the level so derived (the column, or
+the level selected before, or the one already displayed) is judged as
+one of the levels it names, seen in the window or shown at its end;
+the items of a list are read by `Names` (between the slashes, the
+dashes, "Level" and a prefix L dropped: 0/1/NTC, L0/L1/LNTC, 1-/-2),
+which the negative lists use too (there `L0-/-NTC-/-L1-/-L2` named only
+the NTC before; 4100103_14 step 63, "removed" in NP, its verdict
+unchanged). Counted with a temporary print: 17 steps take the new
+branch, 12 pass as before (4080300_04 step 175, 5100315_01 and
+5100315_02 step 64, 9990500_05 step 75, each in three forms); 9990500_22
+(three forms) step 69 "Level L0/L2/LNTC" with ours in level 1 now
+fails, after its first failure at step 46 (Sa8a3ba1a), its outcome
+unchanged; 9990500_19 SV21, SV22 step 85 fails.
+
+Step 85 and 86 there: BG4d's packet 41 orders NTC 2 alone (N_ITER 0);
+without that NTC no level of the order is available (5.10.2.4.1 b)),
+ours stays in level 2. Built: a failed output step that is a level
+step (its line names an NTC in a list short of every level, or its two
+columns differ in level) after a balise group whose last level
+transition order lists NTC levels only (every M_LEVELTR 1,
+`S076_Run.Last_Order_NTC_Only`, the packet walked as `NTC_First`) is
+not judged and blocks the sequence by the NTC reason. A first form of
+the rule (any line naming an NTC) also caught 9990500_15 step 73
+("Acknowledge-Level-0/1/2/NTC-announcement", triaged S5c9019aa, the
+radio linking): narrowed, it catches 2 steps, 9990500_19 SV21, SV22 step
+85.
+
+| Sequences | Old step | New step | Cause |
+|---|---|---|---|
+| 9990500_19 SV21, SV22 | failed 86 (Sc2b6809a, NTC) | blocked 85 NTC | step 85 judged on the levels it names (level 2 shown), then the order of NTC 2 alone: blocked; the triage line, taken by no sequence, removed |
+
+The two are reported as regressions (an earlier step), understood and
+recorded.
