@@ -84,6 +84,9 @@ is
       --  4.0.0 (a message of an RBC of 2.0 to 2.3, also when released
       --  from the transition buffer: read again by its session's version)
       Old_Level_Coding   : Boolean := False;
+      --  6.6.3.2.3: a message of an RBC of X = 1 (its packets 68 read by
+      --  [8], [9], also when released from the transition buffer)
+      X1_Sender          : Boolean := False;
    end record;
 
    function Count return Count_T

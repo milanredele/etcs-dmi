@@ -155,6 +155,11 @@ is
    function Last_Old_Level_Coding return Boolean
      with Global => Store;
 
+   --  The M_VERSION code by which the last message accepted was read (its
+   --  sender's version)
+   function Last_Version return Natural
+     with Global => Store;
+
    --  The header of the last telegram accepted
    function Last_Telegram_Header return ETCS_Telegram.Header_T
      with Global => Store;

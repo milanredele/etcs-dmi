@@ -20,6 +20,11 @@ with EVC_Movement_Authority;
 with EVC_Track_Conditions;
 with EVC_Profiles;
 with ETCS_Track_Packets.P206_V1_0;
+with ETCS_Track_Packets.P68;
+with ETCS_Track_Packets.P51_V1_0;
+with ETCS_Track_Packets.P79;
+with ETCS_Track_Packets.P79_V1_0;
+with EVC_Position;
 with ETCS_Telegram;
 with ETCS_Track_Packets.P41;
 with ETCS_Track_Packets.P45;
@@ -45,7 +50,6 @@ with EVC_Distances;
 with EVC_Modes;           use EVC_Modes;
 with EVC_National_Values;
 with EVC_Ports;           use EVC_Ports;
-with EVC_Position;
 with EVC_Radio;
 with EVC_Received;
 with EVC_Stored_Information;
@@ -842,7 +846,7 @@ package body EVC_Test_Version is
 
       W      : Writer_T;
       V      : ETCS_Message.Value_Array := (others => 0);
-      P      : ETCS_Track_Packets.P206_V1_0.Packet_T;
+      P      : ETCS_Track_Packets.P51_V1_0.Packet_T;
       OK     : Boolean;
       From   : Natural;
       Count  : Natural;
@@ -862,8 +866,8 @@ package body EVC_Test_Version is
       V (3) := Now_T;
       Start_Message (W, MCat.Track_M24, V);
       P.Q_DIR := 2;
-      P.Has_D_TRACKCOND := True;
-      ETCS_Track_Packets.P206_V1_0.Encode (P, W, OK);
+      P.Has_D_AXLELOAD := True;
+      ETCS_Track_Packets.P51_V1_0.Encode (P, W, OK);
       Give_Radio_Message (1, Message_Bytes (W));
       Stand;
       Balise_Error_Reports (From, Count, Error);
@@ -875,7 +879,7 @@ package body EVC_Test_Version is
              and then MCat."=" (EVC_Received.Last_Kind, MCat.Track_M24)
              and then EVC_Received.Last_Message_Unusable (16),
              "version rejections: message 24 of an RBC of 1.0 with a packet "
-             & "206 of X = 1, its translation not built: unusable as a whole "
+             & "51 of X = 1, its translation not built: unusable as a whole "
              & "(3.17.3.5 b), 3.16.1.1), reports" & Natural'Image (Count)
              & Natural'Image (Error));
       EVC_Core.Initialise;
@@ -2880,5 +2884,173 @@ package body EVC_Test_Version is
              & "read back" & Sent'Image & ", refused" & Refused'Image
              & ", not written" & Unsent'Image);
    end Scenario_Version_Sent_Values;
+
+   --  A group of Tel at 100 m with an SSP, a gradient and an MA to 3000
+   --  m; in its second balise, when C1 is not negative, a packet 68 from
+   --  400 m: its first element M_TRACKCOND C1 (100 m), one more element
+   --  200 m further with C2; in its first balise, when B1 is not negative,
+   --  a packet 206 of X = 1 with the same distances and M_TRACKCONDBC B1,
+   --  B2; S the track conditions stored, MA whether the MA is
+   procedure Condition_Run (Tel    : ETCS_Variables.M_VERSION_T;
+                            C1, C2 : Integer;
+                            B1, B2 : Integer;
+                            S      : out EVC_Profiles.Store_T;
+                            MA     : out Boolean)
+   is
+      W  : Writer_T;
+      OK : Boolean := True;
+   begin
+      Start_X;
+      Add_Version_Group (10, 100, Tel);
+      Carry (1, 0, SSP ((1 => (0, 100, False))));
+      Carry (1, 0, Grad ((1 => (0, 0))));
+      Carry (1, 1, MA_Of ((1 => 3000)));
+      if B1 >= 0 then
+         declare
+            P : ETCS_Track_Packets.P206_V1_0.Packet_T;
+         begin
+            P.Q_DIR := 1;
+            P.Q_SCALE := 1;
+            P.Has_D_TRACKCOND := True;
+            P.D_TRACKCOND := 300;
+            P.L_TRACKCOND := 100;
+            P.M_TRACKCONDBC := ETCS_Variables.M_TRACKCONDBC_T (B1);
+            P.N_ITER := 1;
+            P.D_TRACKCOND_List (1) :=
+              (200, 100, ETCS_Variables.M_TRACKCONDBC_T (B2));
+            ETCS_Track_Packets.P206_V1_0.Encode (P, W, OK);
+         end;
+         Finish_Carry (1, 0, W, OK);
+      end if;
+      if C1 >= 0 then
+         declare
+            P : ETCS_Track_Packets.P68.Packet_T;
+         begin
+            P.Q_DIR := 1;
+            P.Q_SCALE := 1;
+            P.Has_D_TRACKCOND := True;
+            P.D_TRACKCOND := 300;
+            P.L_TRACKCOND := 100;
+            P.M_TRACKCOND := ETCS_Variables.M_TRACKCOND_T (C1);
+            P.N_ITER := 1;
+            P.D_TRACKCOND_List (1) :=
+              (200, 100, ETCS_Variables.M_TRACKCOND_T (C2));
+            Carry (1, 1, P);
+         end;
+      end if;
+      Run_X (20_000);
+      S := EVC_Track_Conditions.Conditions;
+      MA := EVC_Movement_Authority.MA_Present;
+   end Condition_Run;
+
+   procedure Scenario_Version_Track_Conditions is
+      use type EVC_Profiles.Store_T;
+      S3, S1 : EVC_Profiles.Store_T;
+      MA3, MA1 : Boolean;
+   begin
+      Condition_Run (16#30#, 0, 0, -1, -1, S3, MA3);
+      Condition_Run (16#10#, 1, 2, -1, -1, S1, MA1);
+      Check (S3.Count = 2 and then S1 = S3 and then MA1,
+             "version track conditions: a packet 68 of 1.0 with M_TRACKCOND "
+             & "1 and 2 (bridge, other reasons) stored as from 3.0 with 0 "
+             & "(non stopping area), in its first element and its iteration "
+             & "(6.6.3.2.3 [8])");
+      Condition_Run (16#30#, 3, 0, -1, -1, S3, MA3);
+      Condition_Run (16#10#, 3, 1, -1, -1, S1, MA1);
+      Check (S3.Count = 2 and then S1 = S3 and then MA1,
+             "version track conditions: a packet 68 of 1.0 with M_TRACKCOND "
+             & "3 kept, its second element's 1 set to 0 ([8])");
+      Condition_Run (16#30#, 1, 2, -1, -1, S3, MA3);
+      Condition_Run (16#11#, 0, 0, 1, 2, S1, MA1);
+      Check (S3.Count = 2 and then S1 = S3 and then MA1,
+             "version track conditions: a group of 1.1 with a packet 68 and "
+             & "a packet 206: the 68 ignored ([9]), the 206 stored as a "
+             & "packet 68 with its values ([17])");
+      Condition_Run (16#30#, 5, 6, -1, -1, S3, MA3);
+      Condition_Run (16#11#, -1, -1, 5, 6, S1, MA1);
+      Check (S3.Count = 2 and then S1 = S3 and then MA1,
+             "version track conditions: a packet 206 of 1.1 alone stored as "
+             & "a packet 68 ([17])");
+      Condition_Run (16#30#, 1, 2, -1, -1, S3, MA3);
+      Condition_Run (16#20#, 1, 2, -1, -1, S1, MA1);
+      Check (S3.Count = 2 and then S1 = S3 and then MA1,
+             "version track conditions: a packet 68 of 2.0 with M_TRACKCOND "
+             & "1 and 2 unchanged (the rule is of X = 1)");
+      Condition_Run (16#10#, 10, 0, -1, -1, S1, MA1);
+      Check (S1.Count = 0 and then not MA1,
+             "version track conditions: a packet 68 of 1.0 with M_TRACKCOND "
+             & "10, spare in X = 1 (6.5.1.5.31): the group's message "
+             & "inconsistent, nothing taken (3.16.1.1.1)");
+      EVC_Core.Initialise;
+   end Scenario_Version_Track_Conditions;
+
+   --  A group of Tel (NID_BG 10) at 100 m with an SSP, a gradient and an
+   --  MA to 3000 m; in its second balise a packet 79 whose reference is
+   --  the group itself (D_POSOFF 0, Q_MPOSITION 1) with M_POSITION Pos:
+   --  of 4.0.0 when Tel is 3.0, else of X = 1; Known and Metres the
+   --  geographical position after 20 s, MA whether the MA is
+   procedure Geo_Run (Tel    : ETCS_Variables.M_VERSION_T;
+                      Pos    : Natural;
+                      Known  : out Boolean;
+                      Metres : out Natural;
+                      MA     : out Boolean)
+   is
+      W  : Writer_T;
+      OK : Boolean := True;
+   begin
+      Start_X;
+      Add_Version_Group (10, 100, Tel);
+      Carry (1, 0, SSP ((1 => (0, 100, False))));
+      Carry (1, 0, Grad ((1 => (0, 0))));
+      Carry (1, 1, MA_Of ((1 => 3000)));
+      if Tel = 16#30# then
+         declare
+            P : ETCS_Track_Packets.P79.Packet_T;
+         begin
+            P.Q_DIR := 1;
+            P.Q_SCALE := 1;
+            P.NID_BG := 10;
+            P.Q_MPOSITION := 1;
+            P.M_POSITION := ETCS_Variables.M_POSITION_T (Pos);
+            ETCS_Track_Packets.P79.Encode (P, W, OK);
+         end;
+      else
+         declare
+            P : ETCS_Track_Packets.P79_V1_0.Packet_T;
+         begin
+            P.Q_DIR := 1;
+            P.Q_SCALE := 1;
+            P.NID_BG := 10;
+            P.Q_MPOSITION := 1;
+            P.M_POSITION := ETCS_Variables.M_POSITION_V1_0_T (Pos);
+            ETCS_Track_Packets.P79_V1_0.Encode (P, W, OK);
+         end;
+      end if;
+      Finish_Carry (1, 1, W, OK);
+      Run_X (20_000);
+      Known := EVC_Position.Geo_Known;
+      Metres := EVC_Position.Geo_Metres;
+      MA := EVC_Movement_Authority.MA_Present;
+   end Geo_Run;
+
+   procedure Scenario_Version_Geo_Position is
+      K3, K1, MA3, MA1 : Boolean;
+      M3, M1 : Natural;
+   begin
+      Geo_Run (16#30#, 1000, K3, M3, MA3);
+      Geo_Run (16#10#, 1000, K1, M1, MA1);
+      Check (K3 and then K1 and then M1 = M3 and then MA1,
+             "version geographical position: a packet 79 of 1.0 with "
+             & "M_POSITION 1000 gives the position of 3.0 (6.6.3.2.3 [14]),"
+             & Natural'Image (M3) & Natural'Image (M1));
+      Geo_Run (16#30#, 16_777_215, K3, M3, MA3);
+      Geo_Run (16#10#, 1_048_575, K1, M1, MA1);
+      Check (K1 = K3 and then (not K3 or else M1 = M3) and then MA1,
+             "version geographical position: M_POSITION 1048575 of 1.0 "
+             & "read as 16777215 of 3.0 (no more geographical position "
+             & "calculation, [14]), known " & Boolean'Image (K3)
+             & Boolean'Image (K1));
+      EVC_Core.Initialise;
+   end Scenario_Version_Geo_Position;
 
 end EVC_Test_Version;

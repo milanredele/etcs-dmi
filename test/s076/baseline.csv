@@ -1463,7 +1463,7 @@ Subset-076-6-3_3170300_03_v400_SV22,blocked,50,E7-version
 Subset-076-6-3_3170300_03_v400_SV30,blocked,50,E7-version
 Subset-076-6-3_3170300_04_v400_SV21,blocked,44,envelope
 Subset-076-6-3_3170300_04_v400_SV22,blocked,44,envelope
-Subset-076-6-3_3170300_04_v400_SV30,blocked,52,E7-version
+Subset-076-6-3_3170300_04_v400_SV30,blocked,61,E7-version
 Subset-076-6-3_3170300_05_v400_SV21,blocked,17,E5-radio
 Subset-076-6-3_3170300_05_v400_SV22,blocked,17,E5-radio
 Subset-076-6-3_3170300_05_v400_SV30,blocked,17,E5-radio
@@ -2758,9 +2758,9 @@ Subset-076-6-3_6060200_07_v400_SV30,blocked,73,E5-radio
 Subset-076-6-3_6060302_01_v400_SV21,failed,119,S122decbf
 Subset-076-6-3_6060302_01_v400_SV22,failed,119,S122decbf
 Subset-076-6-3_6060302_01_v400_SV30,failed,119,S122decbf
-Subset-076-6-3_6060302_02_v400_SV21,blocked,61,E7-version
-Subset-076-6-3_6060302_02_v400_SV22,blocked,61,E7-version
-Subset-076-6-3_6060302_02_v400_SV30,blocked,61,E7-version
+Subset-076-6-3_6060302_02_v400_SV21,failed,76,S63b7a729
+Subset-076-6-3_6060302_02_v400_SV22,failed,76,S63b7a729
+Subset-076-6-3_6060302_02_v400_SV30,failed,76,S63b7a729
 Subset-076-6-3_6060302_03_v400_SV21,blocked,50,E7-euroloop
 Subset-076-6-3_6060302_03_v400_SV22,blocked,50,E7-euroloop
 Subset-076-6-3_6060302_03_v400_SV30,blocked,50,E7-euroloop
