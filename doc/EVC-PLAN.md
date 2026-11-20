@@ -32561,3 +32561,54 @@ evc_core-inputs`: 1296 checks, none unproved, margin at most 3983 of
 **Backlog**: B5343 done; B5303 says the 159 part is built; B5403
 (tooling: the radio configuration in the image), B5404 (onboard, a
 trace: 3170200_04).
+
+### The sequences that reached a new step at the merge of round 83 (e7/merge-traces-83) (2026-11-20)
+
+Three failure signatures were untriaged on master after the merge of
+the nine packages of round 83; with the line of 3170200_04 they come to
+two defects of the on-board, filed and not fixed here.
+
+**Sfe114d4a, 3170200_01 SV21 and SV22, step 179** (onboard, B5404).
+BG13d of step 175 (2000 m; both telegrams 2.0; packet 41 with
+D_LEVELTR 0, M_LEVELTR 2) is read in level 2 SR with a session to the
+RBC of 1.1. By 3.17.2.8 d) and 3.17.2.8.2 the switch out of level 2
+ordered by the group lets the group's X be judged at once by 3.17.2.3:
+X 2, 2.3 for ours (3.17.2.1.1). The step's "2.Y" is any Y of X 2 (the
+runner judges it so; "2.1" in its comment is the highest version of the
+sequence's on-board), so no runner fix is due. Ours keeps 1.1:
+`EVC_Levels.Take_Order` stores an order at distance 0 and
+`EVC_Levels.Evaluate` executes it in `EVC_Core.Modes`, after the check of
+3.17.2.8.2 at the end of `EVC_Stored_Information.Take_Group`, which still
+sees level 2. So `EVC_System_Version.Release` and the second
+`Take_Version` are not called; the next cycle `Follow` ends the RBC's
+precedence without judging the group, and `MSG_SYSTEM_VERSION` is not
+sent again. Only an order with D_LEVELTR 32767 switches inside
+`Take_Group`.
+
+**S86bf37aa, 3170200_01 SV30, step 183** (onboard, B5404). This is the
+same defect (BG13d at step 178; the JRU header gives 17, 1.1). It is not
+the cause of the line this id had for 6060302_05 SV30, where the RBC of
+1.0 governs in level 2 (3.17.2.8 b)). Once the defect is fixed, ours
+operates 2.3 where the step keeps the 2.2 of the SV22 form: that becomes
+a SUBSET-076 value (step 182 is already not judged).
+
+**S8c6e8ec1, 4080414_01 SV21, step 154** (onboard, B5406). The message 24
+of step 152 (level 2 SH, the RBC of 2.1; the step's comment is "The
+packet is REJECTED") carries a packet 76 of 2.1 with no mode or level
+condition (M_MODETEXTDISPLAY 15, M_LEVELTEXTDISPLAY 5 by 6.5.1.5.27.4).
+Fixed Text Information is R in SH in the table of 4.8.4. Ours shows the
+text: `EVC_Text_Messages.Take_Radio` is called by `EVC_Core.Stored` with
+the level filter of 4.8.3 only. `EVC_Acceptance.Third_Filter` with
+Text_Message, the mode filter, is never asked for a radio text.
+
+**S83cf7ee2@3170200_04, step 149** (from E7 to onboard, B5404 rewritten).
+BG3d of step 146 (2.0; packet 2 M_VERSION 1.0, packet 41 D_LEVELTR 0,
+packet 137) is read in level 2 SR with the RBC of 2.3. 3.17.2.8.2
+executes the order (3.17.2.5: 1.1) and evaluates the group again by 1.1,
+whose "stop if in SR" trips whatever the list of balises (6.6.2.2.1).
+3.17.3.5 does not apply: 2.0 is inside the envelope. The defect is the
+same as in 3170200_01: ours keeps 2.3 and does not trip.
+
+**Records**: no code changed; triage lines for the four signatures;
+B5404 rewritten to the cause and its fix, B5406 new. The runner's
+baseline is unchanged.
