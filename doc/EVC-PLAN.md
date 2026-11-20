@@ -31469,3 +31469,147 @@ place, the cover); B5204's three first-taken readers are the only
 breaks of the premise, all invisible to the corpus; for the E7 build of
 the messages to an older RBC, the runner's decoding of an older
 train-to-track layout belongs in the same package (item 9).
+
+### E7 integration after the eighty-second round, the seventh of E7 (2026-11-20)
+
+Merged, eight packages: e7/composition (B5184, the user's decision
+built: `ETCS_Telegram.Parse` and a track-to-train `ETCS_Message.Parse`
+refuse no second instance of a packet type; 8.4.1.5 kept for what the
+on-board sends; `Same_Type`, `Network_Type_0`, `May_Repeat` removed;
+`EVC_Stored_Information.Take_Version` takes the later packet 2; the
+corpus counted: three telegrams, seven groups and five radio messages
+with a type twice for one direction, none expected refused; B5204: three
+readers that still take the first), e7/runner-x1 (B5103:
+`S076_Run.Refused_Old` gives a telegram of 1.x that the on-board reads
+and blocks one it would refuse; 79 of the 96 sequences blocked there
+moved, every family traced; B5065 left with a measurement), e7/scan-sender
+(B5066 with B5064: `Scan`, `Values_Translated` and `Judged_Version` by
+the sender, `ETCS_Packet_Index.Old_Level_Coding`; the coding of an RBC
+of 2.0 to 2.3 carried to `EVC_Text_Messages.Take_Radio` in the radio
+slot, `EVC_Received.Last_Old_Level_Coding`; a message released from the
+transition buffer is parsed again by its session's version; B5083 not
+opened), e7/leveltr-x2 (M_LEVELTR 4 of the older versions:
+`EVC_Air_Gap.Level_Tr_Of`, `Decode_41`, `Decode_46`, applied at the
+reader whatever the version, the scan letting a 4 through for 1.0 to
+2.3 only; rows 6.6.5.2.1 and [21] done; the runner's level 3 block
+narrowed to telegrams of 3.0; B4903 left with its premise checked: no
+translated layout has to be left out; B5263), e7/buffer-order (B5185:
+the buffered sets released in one pass, set by set in the order
+received; B5186 with B5063: `ETCS_Message.Parse` matched a packet with
+the rules of its message by the number received, so a translated packet
+72 of an RBC of 2.1 was not allowed: `Matches` by the packet of 4.0.0 it
+becomes; B5283), e7/to-rbc-x1 (the other direction opened:
+`EVC_Air_Gap.Encode_0`, `Encode_1` write the position packets in the
+layout and with the values of the session's version at the six sites
+that send them: M_MODE in 4 bits to 1.0 .. 2.1, `Old_Mode`, `Old_Speed`,
+Supervised Manoeuvre not sent; the footnotes [1], [1a], [1c] of the five
+tables done, [1b] partial under B5263; the packet 11 not taken, B5303),
+e7/text-x1 (the packet 72 of X = 1: `To_Current` in place, `Decode_73`
+by the layout, [6] done; the packet 200 read and not built, B5324;
+B5323), e7/rbc-x1-clauses (6.6.3.4.2, 6.6.3.4.3, 6.6.3.4.3.1 with
+6.6.5.3.5 and 6.6.5.4.4: `EVC_System_Version.TRN_By_Train_Data` below
+2.0, `Train_Data_After_Report` below 2.2, no packet 5 to an RBC of
+X = 1; 6.6.3.4.1.5 found built, now tested; 6.6.3.4.1.1 and .1.4 are the
+encoding side, B5343; the end of mission rows not taken).
+
+**In the run.** Five findings went between the packages through the
+coordinator: the origin of a level 2 lost at the reader for {1} of
+6.6.3.4.5 (B5263); the runner's level text block standing before its
+1.x block (B5323, with B5065); the runner reading every message the
+on-board sends by 3.0 (below); the parameter `Sender` in place of
+`Radio` for the lines of the packets 41 and 46; the Train Data packet as
+the only carrier of the train running number to an RBC of X = 1. The
+candidate cause the brief gave for B5186 was tested by a probe before
+it was built on, and held.
+
+**The runner reads what the on-board sends by the version of the RBC**
+(e7/to-rbc-x1, about 20 lines in `S076_Bench` and
+`S076_Run.Radio_Expect`): until this round it read every message by
+3.0 and could not see whether an older RBC could decode it. With the
+position packets in their older layout this had to change, and it
+shows what is not translated yet: the message 150 to an RBC of 1.0 to
+2.2 still carries Q_DESK (73 sequences stop there, Sd0d83753) and the
+packet 11 goes to an RBC of X = 1 in the layout of 3.0 (23 sequences,
+S03ce8d05): 96 sequences stop earlier than before the round, 59 of
+which passed; filed E7 by name, none a new defect. One leniency is
+left and recorded (B5303): a message 159 in an older layout is read
+again by 3.0, its fields being those of 3.0 and only its packet
+differing (the packet 3 for X = 1 and 2.0 where ours sends the packet
+2); read strictly, 332 more sequences would stop at the 159. The
+writer of a message by its layout (150, 159, 132) is the first item of
+the next round, with the runner made strict in the same package.
+
+**At the merge.** The row [22] of 6.6.3.2.3 set done (its two halves
+came from e7/text-x1 and e7/scan-sender); `EVC_Air_Gap` and
+`EVC_Test_Version` kept from three and seven sides, one interleaved
+hunk rebuilt; `Scenario_Session_TRN_Older_RBC` reads the messages it
+checks by the version of its RBC (`TRN_In` with a version), its six
+checks failing on the merged tree because the position packet of the
+157 is now in the older layout; the baseline re-recorded after each
+merge once the movements matched the packages' lists. After
+e7/runner-x1 met e7/text-x1 and e7/leveltr-x2 on master, 6060302_13
+(the packet 72 of 1.0) and 6060302_09, _10 (M_LEVELTR 4 of 1.0) pass in
+their three forms, as the packages had traced.
+
+**Sequences.** The runner: 1282 / 1048 / 860 (from 1290 / 952 / 948):
+88 sequences fewer blocked; passing more: the nine families of
+e7/runner-x1 (27), 6060302_13, _09, _10 (9), 6060500_01, _02 (6),
+3130700_01 (3), four of an RBC of 2.1 with a packet 72, 6060302_05
+SV21 and SV22; passing fewer: the 59 above. The first failures by
+triage: model 205, s076 517, E7 234, curves 80, E8 6, NTC 3, runner 3,
+none filed onboard.
+
+The review (e7/review-82, the thirtieth): nine items, eight agreed, one
+disagreed in part, none undecided. B5363: a packet 200 of 1.1 that is
+not the first packet of its telegram is a structure error (6.5.1.6.4)
+and must not cover the telegram, where `EVC_VBC.Covered` reads the
+marker anywhere; settled with the build of the packet 200 (B5324). The
+review agreed with the three readers left under B5204, the coding of an
+RBC of 2.2 with 4080414_01 SV22, the translation of M_LEVELTR at the
+reader (safe while every packet passes the scan first) with 5100300_11,
+the release order and the match of a translated packet, the position
+packets (Supervised Manoeuvre not reported to an RBC of 2.1 is right by
+6.6.3.4.1.3), the Train Data rules by version (the packet 10 still in
+the 157 to an RBC of 2.2 is the gap the package stated, 6.6.5.5.4), and
+both traces (3131050_24 step 50 not ours; 3050500_02 SV21 step 66 ours,
+not built: Q_DESK in the 150). It notes that the runner must decode the
+150's older layout once Q_DESK is dropped. Two of its own first
+readings it corrected at the compare step. Thirty rounds of reviews:
+255 items, 206 agreed, 50 disagreed, 10 undecided; 70 lines, of which
+26 became fixes and one was refuted at the source; 213.3 USD.
+
+Verification of the merged tree: the whole check green; the full
+chain: the full proof 15964 checks, none unproved, margin 47726 steps,
+the wide checks 4 of 6; cross build 1136 kB of text; the stack 27368 B
+of 32768 B, margin 5400 B (unchanged: every translation of the round
+writes in place and each package measured); wasm and both smokes 0
+failures; 0 regressions against the merged baseline, 0 untriaged.
+
+Costs (doc/ROUNDS.csv): 89.0 USD with the review (79.1 for the eight
+packages, 9.9 the review), 10 of 13 package items done, 3 left (B5065,
+B5083, B4903: each the second item of its package, left at the bound),
+4 of 31 premises wrong, no agent over budget. Lessons: eight packages
+ran side by side without waiting on each other (the proof once per
+item in the background held; one agent committed before its proof had
+its turn and reported so); a second item was reached by two of five
+packages that had one: a package gets one item, and a second only
+where both are small; the lift of a runner block in an agent's tree,
+not committed, gave the merge its traces before it needed them; a
+runner that reads the on-board's output by a fixed version hides the
+whole direction: the reader of a check goes by the version of the one
+checked.
+
+The matrix: done 2238, todo 99, partial 23, deferred 9, n/a 29: 122
+clauses left. Open items: doc/BACKLOG.csv (33 open). No decision is
+pending. Next (round 83): the writer of a message by its layout (the
+150 without Q_DESK, the 159 with its packet by version, the 132) with
+the runner strict on the 159 (B5303); the packet 11 to an RBC of X = 1
+([3]); the runner's level text block by the telegram's own version
+(B5065 with B5323: 82 sequences measured); the scan's verdict on a
+translated older layout (B4903) and the table by sender (B5083); the
+three readers that take the first of two packets (B5204); the origin of
+a level for {1} (B5263); the packet 200 of X = 1 with its place in the
+telegram (B5324, B5363); the next layouts of X = 1 (39 with 239, 206
+with 68, 45, 70 with 207); the end of mission with X = 1 (6.6.2.3.3 to
+.5) and the 157 to an RBC of 2.2 (6.6.5.5.4). Then radio infill and
+Euroloop.
