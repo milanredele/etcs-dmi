@@ -357,6 +357,20 @@ function Radio_Expect (St : Step_T) return Judgement_T is
                   Any  : Boolean := False;
                   From : Positive := Alts'First;
                begin
+                  --  a defect of SUBSET-076: the 6060 family's step of the
+                  --  159 to an RBC of 1.0, 1.1 or 2.0 lists the packet 2
+                  --  of the 3.0 wording of 3.5.3.7 d) where 6.6.3.4.1.1,
+                  --  6.6.3.4.5 [6] and 6.6.5.3.7 [2] put the packet 3, and
+                  --  the step's own comment says "P#3 replaces P#2":
+                  --  that packet number is not judged, the rest is
+                  if Nid = "159" and then Alts = "2"
+                    and then B.Radio (Found).Version in 16 | 17 | 32
+                  then
+                     Note_Gap ("159 packet 2 to an RBC of M_VERSION"
+                               & Natural'Image (B.Radio (Found).Version)
+                               & " (SUBSET-076 defect, 6.6.3.4.5 [6])");
+                     Any := True;
+                  end if;
                   for P in Alts'First .. Alts'Last + 1 loop
                      if P > Alts'Last or else Alts (P) = '/' then
                         if P > From

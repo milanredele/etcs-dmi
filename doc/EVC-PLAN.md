@@ -33238,3 +33238,95 @@ evc_sessions-reports`: 709 checks, none unproved, margin at most 1038 of
 100000 steps (evc_sessions-reports.ads:78), 0 checks of 16 VCs or more
 (largest 8, evc_air_gap.ads:343). The worst-case stack 27384 B, margin
 5384 B, unchanged.
+
+### The runner: the 159's packet number, a level step, an optional text step (e7/runner-159) (2026-11-20)
+
+Runner only (test/src/s076_run*.adb, triage, baseline); no unit of
+evc/, so no proof.
+
+**B5405, the 159's packet number.** Premise checked: `grep -c
+S51e9168d test/s076/baseline.csv` 26, the triage line naming them;
+6060302_05 SV30 step 56 reads "including packet 2", its comment "P#3
+replaces P#2 wen X=1", `expect RTM message 159 packets 2`, the 32 of
+step 54 with M_VERSION 001 0000 (1.0); 6.6.3.4.5 row 1592 T [6] and
+6.6.5.3.7 [2] put the packet 3 for 1.0, 1.1 and 2.0. Rule as built
+(`S076_Run.Radio_Expect.One`): an expected 159 whose listed packet is
+2, sent to a session of M_VERSION 16, 17 or 32, has that packet number
+not judged (a field note "159 packet 2 to an RBC of M_VERSION n
+(SUBSET-076 defect, 6.6.3.4.5 [6])", counted in the report with the
+field notes), the rest of the step judged. Counted (a temporary print
+at the rule, removed): 34 steps, 27 to 1.0 and 7 to 2.0: the 26 at
+their stop step; five later steps of the same sequences (6060302_05
+step 113, comment "X=1, P#2 replaced by P#3"; 6060304_06 and
+6060500_11 SV30 step 107, "Packet 3 is sent instead of packet 2
+according to Subset-026 6.5.1.6.6.5"); 5170200_03 in three forms step
+66 (no comment, the RBC of 2.0 of step 64), after its first failure at
+step 32 (S3f6059ba), its outcome unchanged. Runner: 26 improvements,
+0 regressions.
+
+| Sequences | Old step | New step | Cause |
+|---|---|---|---|
+| 6060200_06, 6060304_02, 6060304_05, 6060500_16 (three forms), 6060304_06, 6060500_11, 6060504_03, 6060505_03 SV30 | failed 54, 58 (S51e9168d) | passed | - |
+| 6060302_05, 6060304_01 (three forms) | failed 56, 58 | failed 144, 73 (S8f6c7c5d, E7) | the 132 to the RBC of 1.0 does not decode by its layout (PACKET_STRUCTURE): sent in the layout of 3.0 with Q_MARQSTREASON where 6.6.3.4.5 [4] puts Q_TRACKDEL; e7/message-132 builds it |
+| 6060303_01 (three forms) | failed 70 | blocked 92 E5-radio | the driver's "Track ahead is free" confirmation, not modelled by the runner |
+| 6060200_07 SV30 | failed 58 | blocked 73 E5-radio | "A timer expires" (the repetition of a radio message), not modelled |
+
+S51e9168d is taken by no sequence any more: its triage line is
+replaced by the line of S8f6c7c5d (E7) for the six.
+
+**B5407, a level step with several levels.** Premise checked:
+9990500_19 SV21 step 85 (`expect DMI level-symbol displayed
+Level-0/1/NTC`, columns L2 FS / L2 FS) passed on "level L2 (code5)
+shown": `S076_Run.Level_Symbol` judged a positive list short of every
+level by the variant of the step's column (L2). Built: a list short of
+every level that does not name the level so derived (the column, or
+the level selected before, or the one already displayed) is judged as
+one of the levels it names, seen in the window or shown at its end;
+the items of a list are read by `Names` (between the slashes, the
+dashes, "Level" and a prefix L dropped: 0/1/NTC, L0/L1/LNTC, 1-/-2),
+which the negative lists use too (there `L0-/-NTC-/-L1-/-L2` named only
+the NTC before; 4100103_14 step 63, "removed" in NP, its verdict
+unchanged). Counted with a temporary print: 17 steps take the new
+branch, 12 pass as before (4080300_04 step 175, 5100315_01 and
+5100315_02 step 64, 9990500_05 step 75, each in three forms); 9990500_22
+(three forms) step 69 "Level L0/L2/LNTC" with ours in level 1 now
+fails, after its first failure at step 46 (Sa8a3ba1a), its outcome
+unchanged; 9990500_19 SV21, SV22 step 85 fails.
+
+Step 85 and 86 there: BG4d's packet 41 orders NTC 2 alone (N_ITER 0);
+without that NTC no level of the order is available (5.10.2.4.1 b)),
+ours stays in level 2. Built: a failed output step that is a level
+step (its line names an NTC in a list short of every level, or its two
+columns differ in level) after a balise group whose last level
+transition order lists NTC levels only (every M_LEVELTR 1,
+`S076_Run.Last_Order_NTC_Only`, the packet walked as `NTC_First`) is
+not judged and blocks the sequence by the NTC reason. A first form of
+the rule (any line naming an NTC) also caught 9990500_15 step 73
+("Acknowledge-Level-0/1/2/NTC-announcement", triaged S5c9019aa, the
+radio linking): narrowed, it catches 2 steps, 9990500_19 SV21, SV22 step
+85.
+
+| Sequences | Old step | New step | Cause |
+|---|---|---|---|
+| 9990500_19 SV21, SV22 | failed 86 (Sc2b6809a, NTC) | blocked 85 NTC | step 85 judged on the levels it names (level 2 shown), then the order of NTC 2 alone: blocked; the triage line, taken by no sequence, removed |
+
+The two are reported as regressions (an earlier step), understood and
+recorded.
+
+**B5444, an optional text step.** Premise checked: 9990500_03 SV21
+step 65 "The fixed text message is displayed", comment "Info: optional
+step, only if a Fixed text information packet has been received
+before"; the telegrams carry the packet 72 (BG70d, BG2d), none a 74 or
+76. Built: `S076_Run.Text_Condition_Unmet`, a failed step whose comment
+is "only if a Plain text (Fixed text) information packet has been
+received before" (48 steps of each form in the corpus) is not judged
+as optional when no telegram or message of the steps before it carries
+the packet 72 or 73 (74 or 76). Steps 65 and 66 are then not judged.
+
+| Sequences | Old step | New step | Cause |
+|---|---|---|---|
+| 9990500_03 SV21, SV22 | failed 65 (S30d22b77, runner) | blocked 68 runner | "A timer expires (T_TEXTDISPLAY)": the packet 72 of BG2d (telegram 43, the text shown at step 63) has T_TEXTDISPLAY 1023, no time limit, so the runner has no time to run; the triage line removed |
+
+Runner at the end: 1399 passed, 990 failed, 801 blocked of 3190 (the
+baseline of master listed 1384, 1015, 794, 3193 lines); against it 26
++ 2 improvements, 2 regressions understood (9990500_19).

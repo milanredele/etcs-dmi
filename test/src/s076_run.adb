@@ -925,6 +925,35 @@ package body S076_Run is
                  when L1 => K_L1, when L2 => K_L2);
    end Our_Level;
 
+   --  An optional step whose condition is a text packet received
+   --  before ("optional step, only if a Plain text information packet
+   --  has been received before", the Fixed text twin, 48 steps each)
+   --  when no telegram or message of the steps before St carries one:
+   --  the packets 72, 73 for a plain text, 74, 76 for a fixed text (the
+   --  numbers of 4.0.0 and of the older versions, 6.5.1.5.16,
+   --  6.5.2.3.1.1.1); 9990500_03 step 65, no fixed text given
+   function Text_Condition_Unmet (St : Step_T) return Boolean is
+      C : constant String := Image (St.Comment);
+      Plain : constant Boolean :=
+        Has (C, "only if a Plain text information packet has been received");
+      Fixed : constant Boolean :=
+        Has (C, "only if a Fixed text information packet has been received");
+      function Wanted (P : Unsigned_8) return Boolean is
+        ((Plain and then P in 72 | 73) or else (Fixed and then P in 74 | 76));
+   begin
+      return (Plain or else Fixed)
+        and then not (for some I in 1 .. Seq.Telegram_Count =>
+                        Seq.Telegrams (I).Step < St.Number
+                        and then (for some K in 1 .. Seq.Telegrams (I)
+                                                        .Packet_Count =>
+                                    Wanted (Seq.Telegrams (I).Packets (K))))
+        and then not (for some I in 1 .. Seq.Message_Count =>
+                        Seq.Messages (I).Step < St.Number
+                        and then (for some K in 1 .. Seq.Messages (I)
+                                                        .Packet_Count =>
+                                    Wanted (Seq.Messages (I).Packets (K))));
+   end Text_Condition_Unmet;
+
    --  A step whose comment restricts it to level 2 ("Only if in L2",
    --  "only in L2", 44 sequences of sv30, e.g. 4080442_01 step 51: a 136
    --  in level 1 On Sight; "Only if L2", 6060302_04 step 42, a JRU 9 in
@@ -3792,6 +3821,86 @@ package body S076_Run is
                                 (1 .. Seq.Telegrams (I).Tag_Len) = W (K))
                   and then NTC_First (Seq.Telegrams (I))));
 
+   --  The levels of the level transition order (packet 41) of telegram
+   --  T: 0 none, 1 a level that is not an NTC among them, 2 NTC levels
+   --  only (M_LEVELTR 1 in every item); the packets walked as NTC_First
+   function Order_Levels (T : Telegram_T) return Natural is
+      function Bits (At_Bit, Width : Natural) return Natural is
+         V : Natural := 0;
+      begin
+         for K in At_Bit .. At_Bit + Width - 1 loop
+            V := V * 2;
+            if K / 8 < T.Data'Length
+              and then (Natural (T.Data (T.Data'First + K / 8))
+                        / 2 ** (7 - K mod 8)) mod 2 = 1
+            then
+               V := V + 1;
+            end if;
+         end loop;
+         return V;
+      end Bits;
+      P : Natural := 50;
+   begin
+      while P + 23 <= T.Bits loop
+         declare
+            Nid : constant Natural := Bits (P, 8);
+            Len : constant Natural := Bits (P + 10, 13);
+         begin
+            if Nid = 255 or else Len < 23 then
+               return 0;
+            elsif Nid = 41 then
+               --  M_LEVELTR (3), NID_NTC (8) if 1, L_ACKLEVELTR (15),
+               --  then N_ITER (5) items of the same
+               declare
+                  Q : Natural := P + 40;
+                  N : Natural := 0;
+               begin
+                  for Item in 0 .. 31 loop
+                     exit when Item > N or else Q + 3 > P + Len;
+                     if Bits (Q, 3) /= 1 then
+                        return 1;
+                     end if;
+                     Q := Q + 3 + 8 + 15;
+                     if Item = 0 then
+                        N := Bits (Q, 5);
+                        Q := Q + 5;
+                     end if;
+                  end loop;
+                  return 2;
+               end;
+            end if;
+            P := P + Len;
+         end;
+      end loop;
+      return 0;
+   end Order_Levels;
+
+   --  Whether the last level transition order the balise groups of the
+   --  steps before St gave lists NTC levels only: the on-board without
+   --  NTC has none of its levels available (5.10.2.4, 5.10.2.4.1 b))
+   function Last_Order_NTC_Only (St : Step_T) return Boolean is
+      Last : Natural := 0;
+      Only : Boolean := False;
+   begin
+      for I in 1 .. Seq.Telegram_Count loop
+         declare
+            T : Telegram_T renames Seq.Telegrams (I);
+            L : Natural;
+         begin
+            if T.Step < St.Number and then T.Step >= Last
+              and then T.Has_Bits and then not T.Loop_Tag
+            then
+               L := Order_Levels (T);
+               if L > 0 then
+                  Last := T.Step;
+                  Only := L = 2;
+               end if;
+            end if;
+         end;
+      end loop;
+      return Only;
+   end Last_Order_NTC_Only;
+
    --  The telegrams of a balise group input: placed on the track and
    --  passed by the antenna, but those the step names undecodable
    function BTM_Input (St : Step_T) return Judgement_T is
@@ -4368,7 +4477,49 @@ package body S076_Run is
       Seen : constant B.Seen_T := B.Seen;
       Ann  : constant Boolean := Has (Name, "announcement");
       Ack  : constant Boolean := Has (Name, "Acknowledge");
+      U    : constant String := Up (Name);
+      Tags : constant array (1 .. 4) of Level_Kind_T :=
+        (K_L0, K_L1, K_L2, K_NTC);
       K    : Level_Kind_T;
+
+      --  L is an item of the list ("Level-0/1/NTC", "Level-L0/L1/LNTC",
+      --  "Level-1-/-2"): the items between the slashes, their dashes,
+      --  the word "Level" and the prefix L dropped
+      function Names (L : Level_Kind_T) return Boolean is
+         Want : constant String :=
+           (case L is
+               when K_L0  => "0",
+               when K_L1  => "1",
+               when K_L2  => "2",
+               when K_NTC => "NTC",
+               when others => "?");
+         From : Positive := U'First;
+      begin
+         for P in U'First .. U'Last + 1 loop
+            if P > U'Last or else U (P) = '/' then
+               declare
+                  T : String (1 .. P - From);
+                  N : Natural := 0;
+                  F : Positive := 1;
+               begin
+                  for C of U (From .. P - 1) loop
+                     if C /= '-' then
+                        N := N + 1;
+                        T (N) := C;
+                     end if;
+                  end loop;
+                  if N >= 5 and then T (1 .. 5) = "LEVEL" then
+                     F := 6;
+                  end if;
+                  if T (F .. N) = Want or else T (F .. N) = "L" & Want then
+                     return True;
+                  end if;
+               end;
+               From := P + 1;
+            end if;
+         end loop;
+         return False;
+      end Names;
    begin
       if Ann then
          --  the level announced: any
@@ -4394,20 +4545,10 @@ package body S076_Run is
          --  a negative list short of every level ("NOT Level 0/1/NTC"):
          --  none of the levels it names shown at the end of the window
          declare
-            U    : constant String := Up (Name);
             Now  : Boolean := False;
-            Tags : constant array (1 .. 4) of Level_Kind_T :=
-              (K_L0, K_L1, K_L2, K_NTC);
-            function Named (L : Level_Kind_T) return Boolean is
-              (case L is
-                  when K_L0  => Has (U, "-0") or else Has (U, "/0"),
-                  when K_L1  => Has (U, "-1") or else Has (U, "/1"),
-                  when K_L2  => Has (U, "-2") or else Has (U, "/2"),
-                  when K_NTC => Has (U, "NTC"),
-                  when others => False);
          begin
             for L of Tags loop
-               if Named (L) and then S.Level = Level_Code (L) then
+               if Names (L) and then S.Level = Level_Code (L) then
                   Now := True;
                end if;
             end loop;
@@ -4443,6 +4584,26 @@ package body S076_Run is
       elsif K = K_None then
          --  "Level-0/1/2/NTC": the variant of the step's column
          K := Level_Of (Trim (St.Lvl_After));
+      end if;
+      if Has (Name, "/") and then not Has (Name, "0/1/2/NTC")
+        and then K not in K_None | K_L3 and then not Names (K)
+      then
+         --  a list short of every level that does not name the level of
+         --  the step's column ("Level-0/1/NTC" at the border of a
+         --  transition from level 2, 9990500_19 step 85): one of the
+         --  levels it names, in the window or at its end
+         declare
+            In_W, Now : Boolean := False;
+         begin
+            for L of Tags loop
+               if Names (L) then
+                  In_W := In_W or else Seen.Level (Level_Code (L));
+                  Now := Now or else S.Level = Level_Code (L);
+               end if;
+            end loop;
+            return Shown (St_W, In_W, Now, "one of " & Name & " (code"
+                          & Img (S.Level) & ")");
+         end;
       end if;
       if K = K_None or else K = K_L3 then
          return NJ (R_Runner, "level symbol " & Name);
@@ -8955,7 +9116,8 @@ package body S076_Run is
                                  or else Has (Image (St.Comment),
                                               "only if USE_FT")
                                  or else Backward_Follows (I)
-                                 or else Only_In_L2_Elsewhere (St))
+                                 or else Only_In_L2_Elsewhere (St)
+                                 or else Text_Condition_Unmet (St))
                      then
                         Record_Result (I, NJ (R_Optional, Image (J.Sig)));
                      elsif J.Reason in R_Gamma | R_Old_Tool | R_Placement
@@ -8975,6 +9137,25 @@ package body S076_Run is
                         Record_Result
                           (I, NJ (R_Envelope, "JRU header SYSTEM_VERSION"
                                   & " of X 2: " & Image (J.Sig)));
+                     elsif J.Verdict = Failed
+                       and then ((Has (Up (Image (St.Line)), "NTC")
+                                  and then not Has (Up (Image (St.Line)),
+                                                    "0/1/2/NTC"))
+                                 or else Trim (St.Lvl_Before)
+                                         /= Trim (St.Lvl_After))
+                       and then Last_Order_NTC_Only (St)
+                     then
+                        --  a level step (a list short of every level that
+                        --  names an NTC, or a change of level between the
+                        --  step's columns) after an order whose only
+                        --  levels are NTCs (9990500_19 step 85, BG4d: NTC
+                        --  2 alone): only an on-board with that NTC passes
+                        --  it; not judged, the sequence blocked
+                        J := NJ (R_NTC, "an order of NTC levels only"
+                                 & " (packet 41, 5.10.2.4): "
+                                 & Image (J.Sig));
+                        Record_Result (I, J);
+                        Block (I, J);
                      elsif J.Verdict = Failed then
                         Record_Result (I, J);
                      elsif C.Verdict = Failed then
