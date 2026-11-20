@@ -32932,3 +32932,38 @@ X = 1 (206 with 68, 45, 70 with 207, 51, 44, 79, 140); the runner's
 three blocked steps and its notes (B5443, B5444, B5407, B5223); B5163,
 B5283, B5403. Then radio infill and Euroloop (some 55 of the 90
 clauses).
+
+### The runner: the 159's packet number, a level step, an optional text step (e7/runner-159) (2026-11-20)
+
+Runner only (test/src/s076_run*.adb, triage, baseline); no unit of
+evc/, so no proof.
+
+**B5405, the 159's packet number.** Premise checked: `grep -c
+S51e9168d test/s076/baseline.csv` 26, the triage line naming them;
+6060302_05 SV30 step 56 reads "including packet 2", its comment "P#3
+replaces P#2 wen X=1", `expect RTM message 159 packets 2`, the 32 of
+step 54 with M_VERSION 001 0000 (1.0); 6.6.3.4.5 row 1592 T [6] and
+6.6.5.3.7 [2] put the packet 3 for 1.0, 1.1 and 2.0. Rule as built
+(`S076_Run.Radio_Expect.One`): an expected 159 whose listed packet is
+2, sent to a session of M_VERSION 16, 17 or 32, has that packet number
+not judged (a field note "159 packet 2 to an RBC of M_VERSION n
+(SUBSET-076 defect, 6.6.3.4.5 [6])", counted in the report with the
+field notes), the rest of the step judged. Counted (a temporary print
+at the rule, removed): 34 steps, 27 to 1.0 and 7 to 2.0: the 26 at
+their stop step; five later steps of the same sequences (6060302_05
+step 113, comment "X=1, P#2 replaced by P#3"; 6060304_06 and
+6060500_11 SV30 step 107, "Packet 3 is sent instead of packet 2
+according to Subset-026 6.5.1.6.6.5"); 5170200_03 in three forms step
+66 (no comment, the RBC of 2.0 of step 64), after its first failure at
+step 32 (S3f6059ba), its outcome unchanged. Runner: 26 improvements,
+0 regressions.
+
+| Sequences | Old step | New step | Cause |
+|---|---|---|---|
+| 6060200_06, 6060304_02, 6060304_05, 6060500_16 (three forms), 6060304_06, 6060500_11, 6060504_03, 6060505_03 SV30 | failed 54, 58 (S51e9168d) | passed | - |
+| 6060302_05, 6060304_01 (three forms) | failed 56, 58 | failed 144, 73 (S8f6c7c5d, E7) | the 132 to the RBC of 1.0 does not decode by its layout (PACKET_STRUCTURE): sent in the layout of 3.0 with Q_MARQSTREASON where 6.6.3.4.5 [4] puts Q_TRACKDEL; e7/message-132 builds it |
+| 6060303_01 (three forms) | failed 70 | blocked 92 E5-radio | the driver's "Track ahead is free" confirmation, not modelled by the runner |
+| 6060200_07 SV30 | failed 58 | blocked 73 E5-radio | "A timer expires" (the repetition of a radio message), not modelled |
+
+S51e9168d is taken by no sequence any more: its triage line is
+replaced by the line of S8f6c7c5d (E7) for the six.
