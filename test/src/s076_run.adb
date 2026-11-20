@@ -24,6 +24,8 @@ with DMI_Observe;
 with DMI_Windows;             use DMI_Windows;
 with ETCS_Catalogue;
 with ETCS_Message;
+with ETCS_Telegram;
+with EVC_Air_Gap;
 with EVC_Core;
 with EVC_Distances;
 with EVC_Odometry;
@@ -164,6 +166,44 @@ package body S076_Run is
       end if;
       return 0;
    end Unknown_Above_Y;
+
+   --  Why the on-board refuses the telegram T of an older system version,
+   --  read as the BTM gives it (ETCS_Telegram.Parse by its version): the
+   --  parse's status when it is not Accepted (a value of an older table in
+   --  a layout of 4.0.0 that no reader translates is Invalid_Value,
+   --  ETCS_Packet_Index.Values_Translated), else the packets in an older
+   --  layout whose translation is not built (EVC_Air_Gap.Translated false:
+   --  the telegram is rejected, 3.17.3.5 b)); "" when the on-board takes
+   --  it, every packet of an unchanged or a translated layout
+   function Refused_Old (T : Telegram_T) return String is
+      use type ETCS_Telegram.Status_T;
+      use type ETCS_Catalogue.Layout_T;
+      P      : ETCS_Telegram.Telegram_T;
+      Status : ETCS_Telegram.Status_T;
+      Names  : Unbounded_String;
+      Data   : S076_Bench.Byte_Array (T.Data'Range);
+   begin
+      for J in Data'Range loop
+         Data (J) := T.Data (J);
+      end loop;
+      ETCS_Telegram.Parse (Data, T.Bits, P, Status);
+      if Status /= ETCS_Telegram.Accepted then
+         return "refused by its parse ("
+           & ETCS_Telegram.Status_T'Image (Status) & ")";
+      end if;
+      for J in 1 .. P.Count loop
+         if P.Index (J).Layout /= ETCS_Catalogue.Not_In_Version
+           and then not EVC_Air_Gap.Translated (P.Index (J).Layout)
+         then
+            Append (Names, Natural'Image (Natural (P.Index (J).NID)));
+         end if;
+      end loop;
+      if Length (Names) > 0 then
+         return "packet" & To_String (Names)
+           & " in a layout of its version not translated (3.17.3.5 b))";
+      end if;
+      return "";
+   end Refused_Old;
 
    function Trim (C : Column_T) return String is
      (Ada.Strings.Fixed.Trim (C, Ada.Strings.Both));
@@ -3837,11 +3877,15 @@ package body S076_Run is
                                    & Natural'Image (Unknown_Above_Y (T))
                                    & " not in its list (3.17.3.11 a))");
                      end if;
-                     if T.M_Version in 16 .. 31 then
+                     if T.M_Version in 16 .. 31
+                       and then not Undecodable (St, T)
+                       and then Refused_Old (T) /= ""
+                     then
                         return NJ (R_Version, "telegram " & Tag
                                    & " of system version"
                                    & Integer'Image (T.M_Version / 16) & "."
-                                   & Img (T.M_Version mod 16));
+                                   & Img (T.M_Version mod 16) & ": "
+                                   & Refused_Old (T));
                      end if;
                      declare
                         At_Cm : constant Integer_64 :=

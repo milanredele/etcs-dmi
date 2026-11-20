@@ -30526,3 +30526,82 @@ and the rest of its message taken, as built (B5183 closed). A build
 item of round 82 (e7/composition), with the readers checked for "the
 later replaces the earlier" and the sequences 3130700_01, 3130700_04
 and 4080414_01 traced past their steps.
+
+### The runner: a telegram of an older version given when the on-board reads it (e7/runner-x1) (2026-11-20)
+
+**1. The block of the telegrams of 1.x narrowed (B5103).** Before:
+`S076_Run.BTM_Input` gave every telegram of M_VERSION 16 .. 31 the
+reason E7-version before the on-board saw it; 187 sequences blocked
+E7-version (`grep -c 'E7-version' test/s076/baseline.csv`), 96 of them
+at a telegram of 1.x (the report's block list: BG0d to BG8d "of system
+version 1.0 / 1.1 / 1.2"), 85 at a level text 5 and 6 others. The rule
+as built (`S076_Run.Refused_Old`): the telegram's bytes, as the runner
+gives them to the BTM, are read by `ETCS_Telegram.Parse` by its own
+version; it is blocked only when the parse refuses it (the reason
+names the status: a value of an older table in a layout of 4.0.0 that
+no reader translates is `Invalid_Value`, as
+`ETCS_Packet_Index.Values_Translated` decides; a version the on-board
+does not know, 1.2, `Unsupported_Version`) or when an entry has an
+older layout whose translation is not built (`EVC_Air_Gap.Translated`
+false: the on-board rejects the telegram, 3.17.3.5 b), B4783; the
+packets named), which is the on-board's own judgement
+(`EVC_Received.Last_Telegram_Unusable`); a telegram the step names
+undecodable is not read (placed with no telegram, as before). The
+radio side has no block by version: a message of an RBC of 1.x is
+given to the on-board and judged there (6060302_05 reached step 138
+that way last round); nothing to narrow. The order of the blocks is
+unchanged (header lost, `T.Level_3`, `T.Old_Level_Text`, envelope,
+`Unknown_Above_Y`, then this one).
+
+After: 79 sequences moved (none earlier; 0 regressions), 26 left
+blocked at a telegram of 1.x (`obj/blk.sh`-style list of every
+E7-version block line from VERBOSE runs): packet 39 of 1.0 (6060302_01,
+three forms, now at step 94 instead of 51), 45 of 1.0 (6060302_11 x3,
+6060302_12 SV30), 72 of 1.0 (6060302_13 x3), 200 of 1.1 (3170200_06
+x3, now at 59 instead of 45), 206 of 1.1 (6060302_02 x3, 3170300_04
+SV30), the parse's BAD_HEADER (3040400_06 x3, BG4d of 1.0), TRUNCATED
+(3170300_03 x3, BG16d of 1.0, now at 50 instead of 39) and
+UNSUPPORTED_VERSION (9990400_30 x3, BG4d of 1.2). Runner 1290 / 952 /
+948 to 1317 / 985 / 888; steps passed 215165 to 217756.
+
+Moved, traced at their new step (VERBOSE=1 DEBUG=1, SV30 for a family
+of three forms with one step and signature):
+
+| sequences | old | new | cause |
+|---|---|---|---|
+| 3131040_53, _60, _64, 3170300_06, 4080444_01, 5080400_09, 6060200_01, 6060302_07, 9990600_01 (x3) | blocked 43 to 79 | passed | the group of 1.x taken (packets 27 of 1.0 and unchanged layouts) |
+| 3131040_65 (x3), 3131040_84 SV30 | blocked 45, 49 | blocked 61, 56 placement | the sequence's location off its workbook (16 m, 100 m) |
+| 3131040_66 (x3) | blocked 45 | failed 56 Sbcd9b0e7 | s076: BG2d of 1.0 has V_LOA 12 (60 km/h, ERA's PDF the same), its workbook a target of 20 km/h at 60 km/h initial speed: no Warning (new line) |
+| 3131040_74 SV30 | blocked 50 | failed 69 Sc5aa94e9 | model (the curves line): steps 65 and 67 both at 2415 m, the target location passed at 2443 m; BG3d of 1.0 carries packet 255 only |
+| 3131040_87 (x3) | blocked 49 | failed 62 Sd388e03a | curves (B100, the gamma train line); BG2d of 1.0 with 12, 21, 27, 5 |
+| 3131050_24 (x3) | blocked 48 | failed 50 Sb12d0fcd | s076: level 2 announced by BG1d and by BG2d of 1.0 (M_LEVELTR 3, level 2 in both versions) where case 5100100 5 expects none, as 3131050_23 (new line) |
+| 3170200_01 (x3), _04 (x3) | blocked 42 / 45, 72 | failed 59 / 62, 104 Se18f3f0a | E7 (its line): the 159 to an RBC of X = 1 with packet 3 (6.6.3.4.5) |
+| 3170200_05 (x3) | blocked 42 | failed 53 Sf832bf24 | E8: SIM fault in SR, ours falls silent by Enter_Failure's decision, no JRU M_MODE 9 (new line) |
+| 3170200_06 (x3) | blocked 45 | blocked 59 E7-version | BG5d of 1.1 with packet 200 |
+| 3170200_07 (x3), 6060302_03 (x3) | blocked 50, 48 | blocked 54, 50 E7-euroloop | a loop |
+| 3170200_09 (x3) | blocked 47 / 50 | failed 54 / 57 Sa8a3ba1a | E7 (its line): BG4d's packet 133 Q_RIU 1, the session with an RIU |
+| 3170300_03 (x3) | blocked 39 | blocked 50 E7-version | BG16d of 1.0 refused by the parse (TRUNCATED) |
+| 4080430_01 (x3) | blocked 40 | failed 59 Sf899f4c2 | runner: W_RADIO_DATA not opened over the default window for 'Radio network type' (new line, B5223) |
+| 4080430_02 SV30 | blocked 40 | failed 101 Sce3c7004 | model (its line): case 3050600 5 joined at its step 3, NOT SA-CONNECT |
+| 4100103_42 SV30 | blocked 43 | failed 95 S5967fccc | s076 as SV21, SV22 (FS by 4.6.3 [31] after the override; new named line) |
+| 6060302_01 (x3) | blocked 51 | blocked 94 E7-version | BG3d of 1.0 with packet 39 |
+| 9990500_05 (x3) | blocked 53 | failed 63 Sa03cccdc | s076: BG2d with the level 2 order at 1400 m outside its expectation window (3.4.4.4.3.2), as 4080455 (new line) |
+| 9990500_28 (x3) | blocked 82 | failed 87 Sfdbcfbea | s076: BG0d's two packets 88 both NID_LX 0 (the text: different), the second replaces the first (new line) |
+
+No finding about the translations of the packets 3, 27, 80, 203 of
+X = 1 and no rule of X = 1 found missing at a moved step: the steps
+reached past a telegram of 1.x pass where its packets 12, 21, 27, 5
+and 41 are read (3131040 passes its curve steps where its data agree
+with its workbook). No backlog line of kind onboard.
+
+**For the merge** (this round's translations unblock through
+`Translated` and `Values_Translated`, not in this tree): the sequences
+whose first blocking telegram of 1.x carries, of the untranslated
+layouts, only 72 and / or 200: 6060302_13 SV21, SV22, SV30 (BG2d of
+1.0, packet 72, step 39) and 3170200_06 SV21, SV22, SV30 (BG5d of
+1.1, packet 200, step 59). Blocked `L3` by an older telegram (the
+version of the blocking telegram read in the var blocks, the block of
+`T.Level_3` untouched): 6060302_09 (BG2d of 1.0) and 6060302_10 (BG1d
+of 1.0), 6060500_01 and 6060500_02 (BG2d of 2.0), three forms each,
+step 39; 5100300_03 and _11 are by telegrams of their own form's
+version (2.1, 2.2, 3.0) and 5100100_02 by the level of its start.
