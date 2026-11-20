@@ -986,8 +986,8 @@ is
    --  4.8.3 [1], 4.8.5.5, 3.7.3.1 n): the linking (packet 5 in R) received
    --  as infill information, referred to the group Named its packet 136
    --  names, its distances along S, kept in the balise transition buffer
-   --  and released at the transition to level 1 (EVC_Core) after the
-   --  linkings of the groups themselves: spliced into the stored linking
+   --  and released at the transition to level 1 (EVC_Core) in the order
+   --  received with the groups' own linkings: spliced into the stored linking
    --  from that group on, the SOLR kept, as at the passage of the infill
    --  group (Commit_Infill_Linking)
    --  @req 3.7.3.1 n)

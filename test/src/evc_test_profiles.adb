@@ -3488,7 +3488,8 @@ package body EVC_Test_Profiles is
            & L.Count'Image & ", SOLR" & L.Solr'Image & ":" & Rest (1);
       end Link_Image;
 
-      procedure Run (To_L1 : Natural; Infill_Link : Boolean := False) is
+      procedure Run (To_L1 : Natural; Infill_Link : Boolean := False;
+                     Later_Set : Boolean := False) is
          W  : Writer_T;
          OK : Boolean;
       begin
@@ -3496,9 +3497,15 @@ package body EVC_Test_Profiles is
          EVC_Core.Set_Mode_For_Test (M_FS, L2);
          Add_Group (Group (10, 100));
          Carry (1, 0, Order (To_L1 - 100));
-         Add_Group (With_Links (Group (12, 200),
-                                Link_To ((100, 300), (15, 20),
-                                         Locacc => 12)));
+         if Later_Set then
+            Add_Group (With_Links (Group (12, 200),
+                                   Link_To ((100, 150, 150), (15, 17, 20),
+                                            Locacc => 12)));
+         else
+            Add_Group (With_Links (Group (12, 200),
+                                   Link_To ((100, 300), (15, 20),
+                                            Locacc => 12)));
+         end if;
          Carry (2, 0, MA_Of ((1 => 3000)));
          Carry (2, 1, Grad ((1 => (0, 0), 2 => (3500, End_Mark))));
          Carry (2, 1, SSP ((1 => (0, 100, False),
@@ -3513,6 +3520,11 @@ package body EVC_Test_Profiles is
          if Infill_Link then
             T5.Encode (Link_To ((400, 500), (30, 40), Locacc => 12), W, OK);
             Finish_Carry (3, 0, W, OK);
+         end if;
+         if Later_Set then
+            Add_Group (With_Links (Group (17, 450),
+                                   Link_To ((150, 500), (20, 50),
+                                            Locacc => 12)));
          end if;
          Add_Group (Group (20, 600));
          EVC_Test_Authority.Establish_Session;
@@ -3549,6 +3561,19 @@ package body EVC_Test_Profiles is
              & "with its own order released referred to the group 20, the "
              & "group 12's linking kept up to it (4.8.3 [1], 3.7.3.1 n)), "
              & Link_Image);
+      --  The group 17 at 450 m, between 15 and 20, read after the group 15,
+      --  gives its own linking through 20 (20 at +150 m, 50 at +650 m):
+      --  re-evaluated in the order received (4.8.5.5, 4.8.5.6 a)), the
+      --  group 15's infill linking from 20 is taken before it and the group
+      --  17's linking, the later information, stands
+      Run (500, Infill_Link => True, Later_Set => True);
+      Check (Natural (Pos.Linking.Ref_Id.NID_BG) = 17
+             and then Pos.Linking.Count = 2
+             and then Is_Link (1, 20, 15_000)
+             and then Is_Link (2, 50, 65_000),
+             "infill buffer: the sets released in the order received, the "
+             & "group 17's own linking after the group 15's infill linking "
+             & "(4.8.5.5, 4.8.5.6 a)), " & Link_Image);
    end Scenario_Infill_Buffer;
 
 

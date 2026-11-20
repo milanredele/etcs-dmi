@@ -134,11 +134,13 @@ is
    --  4.8.3 [1], 4.8.5.5: at the transition to
    --  level 1, the packets of the balise transition buffer the units take
    --  themselves, before the stores' release deletes the sets: the
-   --  linking to EVC_Position (it replaces the RBC's now), the reversing
-   --  packets 138, 139 to EVC_Procedures, in the order received; the
+   --  linking to EVC_Position (it replaces the RBC's now; one received as
+   --  infill spliced from the group the set's packet 136 names), the
+   --  reversing packets 138, 139 to EVC_Procedures, in one pass in the
+   --  order received, set by set and within a set packet by packet; the
    --  first Sets sets (the oldest one when the balise and radio sets are
    --  released one by one in the order received, 4.8.5.5)
-   --  @req 4.8.3.1.1 Table-footnote [1]
+   --  @req 4.8.3.1.1 Table-footnote [1], 4.8.5.5
    procedure Release_Unit_Packets (Sets : Natural)
      with Global => (Input  => (EVC_Stored_Information.State,
                                 EVC_Origins.State, EVC_Odometry.State),

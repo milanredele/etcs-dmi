@@ -42,6 +42,9 @@ with EVC_Track_Description;
 with EVC_Train_Data;
 with EVC_Test_Modes;
 with EVC_Text_Messages;
+with ETCS_Catalogue;
+with EVC_Levels;
+with EVC_Radio_Authority;
 with ETCS_Track_Packets.P72_V2_0;
 with ETCS_Track_Packets.P72_V1_0;
 with ETCS_Track_Packets.P73;
@@ -1679,5 +1682,72 @@ package body EVC_Test_Version is
              & "M_LEVELTEXTDISPLAY 4 (no level): shown and ended by its "
              & "time, got" & I'Image & S'Image & E'Image);
    end Scenario_Version_Radio_Level_Text;
+
+   --  Level 1 in FS, the session with an RBC of 2.1 established, the group
+   --  10 at 100 m announcing level 2 at 400 m; at 150 m the RBC's message
+   --  24 with a packet 72 of 2.1 (start in level 2, end with no level
+   --  condition, M_LEVELTEXTDISPLAY 3 and 5 of the coding before 4.0.0),
+   --  as the RBC of 4080100_05 SV21 sends it
+   procedure Scenario_Version_Radio_Text is
+      O  : ETCS_Track_Packets.P41.Packet_T;
+      C  : Sim_Telegrams.Text_Conditions_T;
+      P  : ETCS_Track_Packets.P73.Packet_T;
+      W  : Writer_T;
+      V  : ETCS_Message.Value_Array := (others => 0);
+      OK : Boolean;
+      M  : ETCS_Message.Message_T;
+      S  : ETCS_Message.Status_T;
+   begin
+      O.Q_DIR := 1;
+      O.Q_SCALE := 1;
+      O.D_LEVELTR := 300;
+      O.M_LEVELTR := ETCS_Variables.M_LEVELTR_Level_2;
+      O.Has_NID_NTC := False;
+      O.L_ACKLEVELTR := 0;
+      O.N_ITER := 0;
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_FS, L1);
+      Add_Group (Group (10, 100));
+      Carry (Track_N, 0, O);
+      R.Set_Peer (1, (NID_C => 123, NID_RBC => 1), 0);
+      R.Set_State (1, R.Established);
+      R.Set_Version (1, 16#21#);
+      R.Set_Roles (1, R.No_Session);
+      Run_X (15_000);
+      Check (EVC_Levels.Announced and then EVC_Levels.Announced_Level = L2,
+             "version radio text: level 2 announced at 400 m");
+      C.L_M := 1000;
+      P := Sim_Telegrams.Plain_Text ("Note", C);
+      P.M_LEVELTEXTDISPLAY := 3;
+      P.M_LEVELTEXTDISPLAY_2 := 5;
+      V (3) := Unsigned_64
+        (EVC_Radio.T_Train_At (Unsigned_64 (EVC_Core.Time_Ms)));
+      V (5) := 123;
+      V (6) := 10;
+      Start_Message (W, MCat.Track_M24, V);
+      ETCS_Track_Packets.P72_V2_0.Encode (To_72 (P), W, OK);
+      Check (OK, "version radio text: the packet 72 of 2.1 encoded");
+      declare
+         Bytes : constant Byte_Array := Message_Bytes (W);
+      begin
+         ETCS_Message.Parse (Bytes, ETCS_Catalogue.Track_To_Train,
+                             ETCS_Catalogue.RBC, M, S, 16#21#);
+         Check (S = ETCS_Message.Accepted,
+                "version radio text: a message 24 of 2.1 with a packet 72 "
+                & "read (6.5.2.3.1.1.2, 6.5.2.3.1.2.1), got " & S'Image);
+         Give_Radio_Message (1, Bytes);
+      end;
+      Stand_X (200);
+      Check (EVC_Radio_Authority.Buffered = 1
+             and then EVC_Text_Messages.Displayed = 0,
+             "version radio text: the message kept in the transition buffer"
+             & " (4.8.3 [2]), got" & EVC_Radio_Authority.Buffered'Image);
+      Run_X (45_000);
+      Check (EVC_Levels.Level = L2 and then EVC_Text_Messages.Displayed = 1,
+             "version radio text: at the level 2 entry the text released "
+             & "and shown (4.8.5.5), got " & EVC_Levels.Level'Image
+             & EVC_Text_Messages.Displayed'Image);
+      EVC_Core.Initialise;
+   end Scenario_Version_Radio_Text;
 
 end EVC_Test_Version;

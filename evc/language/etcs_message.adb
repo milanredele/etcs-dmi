@@ -24,10 +24,18 @@ is
       return 0;
    end Value;
 
-   --  The packet NID_PACKET = NID is the one of Rule
-   function Matches (Rule : Rule_T; NID : NID_PACKET_T) return Boolean is
-     (Natural (Rule.First) = Natural (NID)
-      or else Natural (Rule.Second) = Natural (NID));
+   --  The packet E is the one of Rule. A packet in a translated layout of
+   --  an older version by the packet of 4.0.0 it is read as: 6.5.2.3.1.1.2
+   --  and .3 give the packets 73 and 74 the numbers 72 and 76 for 2.0 and
+   --  2.1, whose list of the common optional packets (6.5.2.3.1.2.1) names
+   --  72 and 76 where 8.4.4.4.1.1 names 73 and 74; any other packet by the
+   --  number received
+   function Matches (Rule : Rule_T; E : Entry_T) return Boolean is
+     (if E.Layout in Old_Layout_T and then E.Kind /= Unknown
+      then Natural (Rule.First) = ETCS_Catalogue.NID_Of (E.Kind)
+           or else Natural (Rule.Second) = ETCS_Catalogue.NID_Of (E.Kind)
+      else Natural (Rule.First) = Natural (E.NID)
+           or else Natural (Rule.Second) = Natural (E.NID));
 
    -----------
    -- Parse --
@@ -197,7 +205,7 @@ is
                end if;
                if Expect /= 0 then
                   --  8.4.1.2: the mandatory packets in their order
-                  if not Matches (Rules (Expect), E.NID) then
+                  if not Matches (Rules (Expect), E) then
                      Status := Missing_Packet;
                      return;
                   end if;
@@ -207,7 +215,7 @@ is
                   Found := 0;
                   for J in First .. Last loop
                      if Rules (J).Optional
-                       and then Matches (Rules (J), E.NID)
+                       and then Matches (Rules (J), E)
                        and then Rules (J).From (Sender)
                      then
                         Found := J;

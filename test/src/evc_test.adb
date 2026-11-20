@@ -485,6 +485,7 @@ begin
    Scenario_Version_Level_Text;
    Scenario_Version_Text_X1;
    Scenario_Version_Radio_Level_Text;
+   Scenario_Version_Radio_Text;
    EVC_Test_VBC.Scenario_VBC_Store;
    EVC_Test_VBC.Scenario_VBC_Driver;
    EVC_Test_VBC.Scenario_VBC_Rooms;

@@ -91,4 +91,10 @@ package EVC_Test_Version is
    --  of an RBC of 2.2 read with its levels in the coding before 4.0.0
    --  (6.5.1.5.27.4), that of an RBC of 3.0 by 7.5.1.66
    procedure Scenario_Version_Radio_Level_Text;
+
+   --  6.5.2.3.1.1.2, 6.5.2.3.1.2.1: a message 24 of an RBC of 2.1 with its
+   --  plain text packet 72 received in level 1 with level 2 announced:
+   --  kept in the transition buffer (4.8.3 [2]) and its text shown at the
+   --  level 2 entry (4.8.5.5)
+   procedure Scenario_Version_Radio_Text;
 end EVC_Test_Version;
