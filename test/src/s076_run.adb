@@ -168,14 +168,18 @@ package body S076_Run is
       return 0;
    end Unknown_Above_Y;
 
-   --  Why the on-board refuses the telegram T of an older system version,
-   --  read as the BTM gives it (ETCS_Telegram.Parse by its version): the
-   --  parse's status when it is not Accepted (a value of an older table in
-   --  a layout of 4.0.0 that no reader translates is Invalid_Value,
+   --  Why the on-board refuses the telegram T of an older system version
+   --  for a translation not built, read as the BTM gives it
+   --  (ETCS_Telegram.Parse by its version): Invalid_Value (a value of an
+   --  older table in a layout of 4.0.0 that no reader translates,
    --  ETCS_Packet_Index.Values_Translated), else the packets in an older
    --  layout whose translation is not built (EVC_Air_Gap.Translated false:
    --  the telegram is rejected, 3.17.3.5 b)); "" when the on-board takes
-   --  it, every packet of an unchanged or a translated layout
+   --  it, every packet of an unchanged or a translated layout, and when
+   --  the parse refuses its structure (a packet number the list of its
+   --  version does not have, read without its length): an inconsistent
+   --  telegram of its version, whose reaction the sequence judges
+   --  (3.16.1.1, 7.3.3.4), not a translation left
    function Refused_Old (T : Telegram_T) return String is
       use type ETCS_Telegram.Status_T;
       use type ETCS_Catalogue.Layout_T;
@@ -188,9 +192,10 @@ package body S076_Run is
          Data (J) := T.Data (J);
       end loop;
       ETCS_Telegram.Parse (Data, T.Bits, P, Status);
-      if Status /= ETCS_Telegram.Accepted then
-         return "refused by its parse ("
-           & ETCS_Telegram.Status_T'Image (Status) & ")";
+      if Status = ETCS_Telegram.Invalid_Value then
+         return "refused by its parse (INVALID_VALUE)";
+      elsif Status /= ETCS_Telegram.Accepted then
+         return "";
       end if;
       for J in 1 .. P.Count loop
          if P.Index (J).Layout /= ETCS_Catalogue.Not_In_Version

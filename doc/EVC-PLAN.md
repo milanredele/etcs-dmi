@@ -34459,3 +34459,53 @@ used, the driver told; (3) the message counter in case (2): the default
 telegram is left out of the comparison of 3.16.2.4.7 whatever the
 order of reading (built: the first read of the pair left out; to
 change). The build is the first item of round 86.
+
+### A packet 0 in a telegram of 1.1; the row of the data kept over No Power; the last three packets of X = 1 read (e7/x1-trace) (2026-11-20)
+
+**1. A packet 0 in a telegram of 1.1 (B5723).** 3170300_04 SV30 was
+blocked at step 61 ("E7-version", `S076_Run.Refused_Old`: "refused by
+its parse (TRUNCATED)"). BG4d (770 m, M_VERSION 001 0001, unlinked,
+NID_C 64, NID_BG 4, two balises, M_MCOUNT 255) has a first telegram
+with NID_PACKET 0, NID_VBCMK 15 (6 bits) and the packet 255. The
+clauses: in X = 1 the packet 0 does not apply (6.5.1.5.3) and the list
+of 6.5.1.5.2 does not have it, so it is an invalid value (7.3.3.4; the
+one exception of X = 1 is the packet 76, 6.6.3.1.1.1; 3.17.3.11 is
+about a higher Y of 3.Y, not 1.1); 8.4.2.4 looks for the marker of 1.1
+in a packet 200, not a packet 0. Without an L_PACKET the scan reads
+NID_VBCMK and the 255 as Q_DIR and L_PACKET and runs past the end:
+Truncated, an inconsistent message (3.16.1.1.1). The sister sequence
+3170300_03 (step 50, the same telegram read forwards) expects the
+record 12 with M_ERROR 2 and the service brake (3.16.2.5.1); ours gives
+them. In 3170300_04 the train moves backwards after step 60, and
+3.14.3.6 ignores the information. 3.17.3.3 ("Except for the balises
+whose telegram is ignored as per clause 3.14.3.6 or 3.15.9.3 a)" the
+version check comes "prior to any further checks (data consistency,
+...)") exempts such a telegram from the consistency checks too, and
+steps 63 to 66 expect no record 12, no service brake and no
+intervention symbol. With the block lifted, `EVC_Position.React_Inconsistent`
+records Inconsistent_Unlinked for BG4 and requests the service brake
+(Cause_Inconsistent) at the passage end: JRU 20 with 18 (SBC, the
+procedure reason) and 23 6 0 1 in the window of step 67. `Ignore_Groups`
+(3.14.3.6) guards only `Take_Packets` and `Record_Taken` in `Take_Group`.
+The parse is right; the defect is the reaction: B5723 is rewritten to
+it (onboard, `EVC_Position.React_Inconsistent` and the version check of
+the group; the coordinator told). The steps 63 to 66 pass today because
+their window ends before the passage end (B5883, runner). The block was
+inexact: `Refused_Old` blocked every telegram of 1.x whose parse refused
+it, so an inconsistent telegram of its version, whose reaction the
+sequence judges, was counted as a translation not built. Its first
+branch now blocks only Invalid_Value (a value of an older table no
+reader translates); any other refusal goes to the on-board. Moved
+(each traced, the new step at SV30 with DEBUG, SV21 and SV22 run):
+
+| sequence | before | after | cause |
+|---|---|---|---|
+| 3170300_04 SV30 | blocked 61 E7-version | blocked 69 S076-defect | steps 61 to 68 pass (the brake of B5723 in step 67's window); BG5d marked down-link (known list) |
+| 3170300_03 SV30 | blocked 50 E7-version | passed | BG16d's packet 0 of 1.1 forwards: record 12, service brake, as expected |
+| 3170300_03 SV21 / SV22 | blocked 50 E7-version | blocked 101 S076-defect / envelope | BG5d of 3.0 (M_LEVELTEXTDISPLAY 5 / the envelope of 6.4.2) |
+| 3040400_06 SV21, SV22, SV30 | blocked 56 E7-version | failed 66 Sf5f9f637 | BGa and BGb have M_DUP 11 (spare, 7.5.1.63; ERA's PDF the same): rejected (3.16.1.1.1), no relocation to BGa, the geographical position not shown; the probe with M_DUP 00 passes: s076 |
+| 9990400_30 SV21, SV22, SV30 | blocked 76 E7-version (BG4d of 1.2) | failed 76 Seb6766c6 | the radio MA of step 62 comes in level 1 before any order to level 2 (packet 41 at step 67): rejected (4.8.3 Table R [2]); the L1 MA ends at 550 m; trip at 603 m: s076 (ERA's PDF the same order) |
+
+The three regressions (9990400_30, blocked to failed at the same step)
+are these, traced and triaged. The SV21 and SV22 forms of 3170300_04
+still block at step 44 (envelope) and do not reach BG4d.
