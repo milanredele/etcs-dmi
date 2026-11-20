@@ -142,9 +142,4 @@ is
                         and then E.Length > 0
                         and then E.Offset + E.Length = Position (R));
 
-   --  8.4.1.4: two packets of the same type are for the same direction
-   --  when their Q_DIR are equal or one of them is "both directions"
-   function Same_Direction (A, B : Q_DIR_T) return Boolean is
-     (A = B or else A = 2 or else B = 2);  -- 2: both (7.5.1.103)
-
 end ETCS_Packet_Index;

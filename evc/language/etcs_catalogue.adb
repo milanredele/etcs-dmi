@@ -6,6 +6,7 @@
 --  python3 evc/language/gen_language.py (--check verifies).
 
 with Interfaces;
+with ETCS_Variables;
 with ETCS_Track_Packets.P0;
 with ETCS_Track_Packets.P2;
 with ETCS_Track_Packets.P3;
@@ -1006,6 +1007,7 @@ is
 
    procedure Check_Track_P73
      (Version : Natural;
+      Sender  : ETCS_Variables.Sender_Kind_T;
       R       : in out Reader;
       OK      : out Boolean;
       Valid   : out Boolean)
@@ -1015,11 +1017,12 @@ is
       P : ETCS_Track_Packets.P73.Packet_T;
    begin
       ETCS_Track_Packets.P73.Decode (R, P, OK);
-      Valid := OK and then ETCS_Track_Packets.P73.Valid (P, Version);
+      Valid := OK and then ETCS_Track_Packets.P73.Valid (P, Version, Sender);
    end Check_Track_P73;
 
    procedure Check_Track_P74
      (Version : Natural;
+      Sender  : ETCS_Variables.Sender_Kind_T;
       R       : in out Reader;
       OK      : out Boolean;
       Valid   : out Boolean)
@@ -1029,7 +1032,7 @@ is
       P : ETCS_Track_Packets.P74.Packet_T;
    begin
       ETCS_Track_Packets.P74.Decode (R, P, OK);
-      Valid := OK and then ETCS_Track_Packets.P74.Valid (P, Version);
+      Valid := OK and then ETCS_Track_Packets.P74.Valid (P, Version, Sender);
    end Check_Track_P74;
 
    procedure Check_Track_P79
@@ -1376,6 +1379,15 @@ is
       Valid := OK and then ETCS_Train_Packets.P44.Valid (P);
    end Check_Train_P44;
 
+   --  The sender as the tables of chapter 6 by sender name it
+   function Sender_Kind (S : Sender_T)
+     return ETCS_Variables.Sender_Kind_T is
+     (case S is
+         when Balise   => ETCS_Variables.From_Balise,
+         when Euroloop => ETCS_Variables.From_Euroloop,
+         when RBC      => ETCS_Variables.From_RBC,
+         when RIU      => ETCS_Variables.From_RIU);
+
    -----------
    -- Check --
    -----------
@@ -1384,7 +1396,8 @@ is
                     Version : Natural;
                     R       : in out Reader;
                     OK      : out Boolean;
-                    Valid   : out Boolean)
+                    Valid   : out Boolean;
+                    Sender  : Sender_T := Balise)
    is
    begin
       case Kind is
@@ -1422,8 +1435,12 @@ is
          when Track_P69 => Check_Track_P69 (R, OK, Valid);
          when Track_P70 => Check_Track_P70 (R, OK, Valid);
          when Track_P71 => Check_Track_P71 (R, OK, Valid);
-         when Track_P73 => Check_Track_P73 (Version, R, OK, Valid);
-         when Track_P74 => Check_Track_P74 (Version, R, OK, Valid);
+         when Track_P73 =>
+            Check_Track_P73
+              (Version, Sender_Kind (Sender), R, OK, Valid);
+         when Track_P74 =>
+            Check_Track_P74
+              (Version, Sender_Kind (Sender), R, OK, Valid);
          when Track_P79 => Check_Track_P79 (R, OK, Valid);
          when Track_P80 => Check_Track_P80 (R, OK, Valid);
          when Track_P88 => Check_Track_P88 (R, OK, Valid);

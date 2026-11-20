@@ -31670,3 +31670,53 @@ steps (etcs_packet_index.ads:135), 0 checks of 16 VCs or more
 only: not proved again. No decode or encode changed: the stack not
 measured. Edits outside the units of the brief: the header of
 `EVC_Air_Gap` (the decision it held is reversed by B4903).
+
+**Item 2: B5083 with B5203.** The clauses: 6.5.2.3.6 (PDF page 43)
+holds for an RBC of 2.2, and for an RBC of 2.3 only with an on-board
+whose highest version is 2.2 (not this one: 3.0); 6.5.2.3.6.2 (page 44)
+gives M_MODETEXTDISPLAY 3 Automatic Driving, 5 spare, 9 .. 11 and 13
+spare: the codes of 7.5.1.73 with 5 (Supervised Manoeuvre in 4.0.0)
+spare, the others meaning the same, so the reader needs no
+translation and the gate of `Values_Translated` holds (a packet 73 or
+74 of an RBC of 2.2 is judged by its version already, `Old_Level_Coding`).
+An RIU of 2.x keeps 7.5.1.66 for M_LEVELTEXTDISPLAY (6.5.2.3.11.1): the
+scan judged it so already (`Judged_Version` 48 for an RIU); a layout of
+2.0 from an RIU is not told apart (B5463, no RIU session exists).
+
+**The table by sender as built.** The key `senders` of
+`[[variables.X.tables]]` (SCHEMA.md; balise, loop, rbc, riu; absent: all
+senders); a layout of an older version takes no table by sender
+(`table_of`). Generated: `ETCS_Variables.Sender_Kind_T`;
+`Is_Valid (X, Version, Sender := From_Balise)` for a variable with such
+a table (M_MODETEXTDISPLAY: `Is_Valid_V2_2` for 34 from an RBC);
+`P73.Valid` and `P74.Valid (P, Version, Sender := From_Balise)`;
+`ETCS_Catalogue.Check (Kind, Version, R, OK, Valid, Sender := Balise)`
+(its private `Sender_Kind`). Every other caller is unchanged by the
+defaults. `Scan` passes its `Sender`. `check_catalogue.py`: the entry
+6.5.2.3.6.2 of `KNOWN_TABLES6` removed (the table compared: PASS), the
+key `senders` accepted. Generated text: 7 files (catalogue, variables,
+P73, P74). B5203: `Same_Direction` had no use; removed.
+
+**Scenario** `EVC_Test_Language.Scenario_Version_Tables`: for every code,
+`Is_Valid (V, 34, From_RBC)` by 6.5.2.3.6.2, `Is_Valid (V, 34)` and
+`Is_Valid (V, 35, From_RBC)` by 7.5.1.73; a telegram of 2.2 with a
+packet 73 of M_MODETEXTDISPLAY 5 accepted; `Check` of that packet in
+2.2 valid from a balise, a loop and an RIU, not from an RBC. It calls
+the generated functions, so it could not run before the change; after:
+0 failures (15272 checks).
+
+**Corpus.** The runner 1282 / 1048 / 860 as before, 0 regressions, 0
+improvements, 0 untriaged; `obj/evc_s076_check` 3409 rejected as
+before: no RBC message of 2.2 in the corpus holds a 73 or 74 with
+M_MODETEXTDISPLAY 5 that is read.
+
+**Not taken (past the bound):** the table of M_LEVEL by version for
+2.0 to 2.3 (6.5.1.5.27.3 by 6.5.2.3.9.2), asked by the coordinator for
+B5483: B5483 stays for the next round. B5283 not read.
+
+**Proof** (`evc/prove.sh -u`, after the scenario passed; no unproved
+check, no warning, 0 checks of 16 VCs or more in each): `etcs_packet_index`
+margin 1568 steps, `etcs_catalogue` 115, `etcs_variables` 4182,
+`etcs_track_packets-p73` 154, `etcs_track_packets-p74` 39. No decode or
+encode changed: the stack not measured. `python3 evc/language/gen_language.py
+--check` up to date; `check_catalogue.py` PASS; `test/check.sh` ok.

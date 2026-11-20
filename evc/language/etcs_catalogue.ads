@@ -327,12 +327,15 @@ is
    --  variable holds a value of 7.5, not a spare one (the Valid of
    --  its package, SUBSET-026 3.16.1.1.1), in the version of the
    --  M_VERSION code Version (7.5.1.79): of the table chapter 6
-   --  gives a variable in that version where it replaces 7.5
+   --  gives a variable in that version where it replaces 7.5, of
+   --  the table of the Sender's kind where it holds for some kinds
+   --  only (a balise by default)
    procedure Check (Kind    : Known_Kind_T;
                     Version : Natural;
                     R       : in out Reader;
                     OK      : out Boolean;
-                    Valid   : out Boolean)
+                    Valid   : out Boolean;
+                    Sender  : Sender_T := Balise)
      with Post => (if OK then not Failed (R))
                   and then (if Valid then OK);
 

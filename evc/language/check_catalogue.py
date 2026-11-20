@@ -183,6 +183,8 @@ def check_variables(variables):
             R.err(w, "not a table")
             continue
         for k in v:
+            if k == "senders" and "_V" in name and set(v[k]) <= SENDERS:
+                continue  # a table by sender (SCHEMA.md)
             if k not in VAR_KEYS:
                 R.err(w, f"unknown key {k!r}")
         bits = v.get("bits")
@@ -818,8 +820,6 @@ KNOWN_TABLES6 = {
     "6.5.1.5.35.2": "train to track (packets 0, 1), the encoder's rule (B4604 (2))",
     "6.5.2.3.5.1": "train to track, and for an on-board of 2.0 or 2.1 only, not this one",
     "6.5.2.3.6.1": "train to track (packets 0, 1), the encoder's rule (B4604 (2))",
-    "6.5.2.3.6.2": "an RBC of 2.2 only (6.5.2.3.6), a telegram of 2.2 keeps 7.5.1.73:"
-                   " the sender's kind is not in the version (B5083)",
 }
 
 

@@ -24,6 +24,12 @@ is
    pragma Warnings (GNATprove, Off, "unused variable ""X""",
                     Reason => "Is_Valid without spare codes");
 
+   --  The trackside device that sent a variable (7.3.3.10), for a
+   --  table of chapter 6 that holds for some kinds of sender only
+   --  (ETCS_Catalogue.Sender_Kind of its Sender_T)
+   type Sender_Kind_T is
+     (From_Balise, From_Euroloop, From_RBC, From_RIU);
+
    type Variable_T is
      (A_NVMAXREDADH1,
       A_NVMAXREDADH2,
@@ -2182,11 +2188,18 @@ is
    --  Is_Valid by the table of 6.5.2.3.1.1.4 (2.0, 2.1)
    function Is_Valid_V2_0 (X : M_MODETEXTDISPLAY_T) return Boolean is
      (X not in 3 | 5 | 9 .. 11 | 13);
-   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
-   function Is_Valid (X : M_MODETEXTDISPLAY_T; Version : Natural)
+   --  Is_Valid by the table of 6.5.2.3.6.2 (2.2; from a sender rbc)
+   function Is_Valid_V2_2 (X : M_MODETEXTDISPLAY_T) return Boolean is
+     (X not in 5 | 9 .. 11 | 13);
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79) from a
+   --  Sender (a balise by default)
+   function Is_Valid (X       : M_MODETEXTDISPLAY_T;
+                      Version : Natural;
+                      Sender  : Sender_Kind_T := From_Balise)
      return Boolean
    is (if Version in 16 | 17 then Is_Valid_V1_0 (X)
        elsif Version in 32 | 33 then Is_Valid_V2_0 (X)
+       elsif Version in 34 and then Sender in From_RBC then Is_Valid_V2_2 (X)
        else Is_Valid (X));
 
    --  M_NVAVADH, 7.5.1.73.1: 5 bits, 0 .. 20, 0.05 (0 .. 1.00; 1.05 .. 1.55

@@ -1950,6 +1950,33 @@ package body EVC_Test_Language is
                 and then Is_Valid (V, 48) = (V not in 9 .. 11 | 13),
                 "M_MODETEXTDISPLAY" & V'Image
                 & " by 6.5.1.5.29, 6.5.2.3.1.1.4 and 7.5.1.73");
+         --  the table of an RBC of 2.2 (6.5.2.3.6.2), a balise of 2.2
+         --  and an RBC of 2.3 keeping 7.5.1.73
+         Check (Is_Valid (V, 34, From_RBC) = (V not in 5 | 9 .. 11 | 13)
+                and then Is_Valid (V, 34) = Is_Valid (V)
+                and then Is_Valid (V, 35, From_RBC) = Is_Valid (V),
+                "M_MODETEXTDISPLAY" & V'Image & " of an RBC of 2.2 by "
+                & "6.5.2.3.6.2");
+      end loop;
+      Text.M_LEVELTEXTDISPLAY := 0;
+      Text.M_MODETEXTDISPLAY := 5;
+      Check (Status_Of (34, True) = Tel.Accepted,
+             "packet 73 of a telegram of 2.2, M_MODETEXTDISPLAY 5 (7.5.1.73)");
+      for S in Cat.Sender_T loop
+         declare
+            R     : ETCS_Bits.Reader (ETCS_Bits.Max_Bytes);
+            Done  : Boolean;
+            Valid : Boolean;
+         begin
+            ETCS_Bits.Clear (W);
+            T73.Encode (Text, W, Done);
+            ETCS_Bits.Load (R, ETCS_Bits.Data (W), ETCS_Bits.Position (W));
+            Cat.Check (Cat.Track_P73, 34, R, Done, Valid, S);
+            Check (Done and then Valid = Cat."/=" (S, Cat.RBC),
+                   "packet 73 of 2.2 from " & S'Image
+                   & ", M_MODETEXTDISPLAY 5: spare for an RBC only "
+                   & "(6.5.2.3.6.2)");
+         end;
       end loop;
    end Scenario_Version_Tables;
 

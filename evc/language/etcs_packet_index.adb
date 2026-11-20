@@ -52,7 +52,7 @@ is
          begin
             Seek (Probe, Start);
             Check (E.Kind, Judged_Version (E.Kind, Version, Sender),
-                   Probe, OK, Valid);
+                   Probe, OK, Valid, Sender);
             if OK
               and then Position (Probe) > Start
               and then Position (Probe) <= Limit (R)
@@ -109,7 +109,7 @@ is
             pragma Warnings (GNATprove, Off, "*set by ""Check"" but not used",
                              Reason => "only whether the packet decodes");
             Check (E.Kind, Judged_Version (E.Kind, Version, Sender),
-                   Probe, OK, Valid);
+                   Probe, OK, Valid, Sender);
             pragma Warnings (GNATprove, On, "*set by ""Check"" but not used");
          end;
          if not OK then

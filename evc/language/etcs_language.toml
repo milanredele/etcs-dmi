@@ -4290,7 +4290,7 @@ spare = [3, 5, "9..13"]
 
 # telegrams and RBCs of 2.0, 2.1 (6.5.2.3.1.1); the table of an RBC of
 # 2.2 (6.5.2.3.6.2, Automatic Driving 3, 5 spare) is not by version alone:
-# a telegram of 2.2 keeps 7.5.1.73
+# a telegram of 2.2 keeps 7.5.1.73 (its table below, by sender)
 [[variables.M_MODETEXTDISPLAY.tables]]  # p. 40
 versions = ["2.0", "2.1"]
 clause = "6.5.2.3.1.1.4"
@@ -4300,6 +4300,28 @@ spare = [3, 5, "9..11", 13]
 0 = "Full Supervision"
 1 = "On Sight"
 2 = "Staff Responsible"
+4 = "Unfitted"
+6 = "Stand By"
+7 = "Trip"
+8 = "Post Trip"
+12 = "Limited Supervision"
+14 = "Reversing"
+15 = "No mode sub-condition specified for the start/end condition of the display of the text"
+
+# an RBC of 2.2 (6.5.2.3.6; an RBC of 2.3 only with an on-board whose
+# highest version is 2.2, not this one): the codes of 7.5.1.73 with 5
+# spare, the others meaning the same
+[[variables.M_MODETEXTDISPLAY.tables]]  # p. 44
+versions = ["2.2"]
+senders = ["rbc"]
+clause = "6.5.2.3.6.2"
+max = 15
+spare = [5, "9..11", 13]
+[variables.M_MODETEXTDISPLAY.tables.special]
+0 = "Full Supervision"
+1 = "On Sight"
+2 = "Staff Responsible"
+3 = "Automatic Driving"
 4 = "Unfitted"
 6 = "Stand By"
 7 = "Trip"
