@@ -34509,3 +34509,23 @@ reader translates); any other refusal goes to the on-board. Moved
 The three regressions (9990400_30, blocked to failed at the same step)
 are these, traced and triaged. The SV21 and SV22 forms of 3170300_04
 still block at step 44 (envelope) and do not reach BG4d.
+
+**2. The row "4.11.1.1 Table" (B5804).** The table on PDF page 89 has
+five columns of information set to invalid at No Power (the EOLM
+information, the train position, the level, the table of trackside
+supported levels, the RBC contact information). No cold movement: an
+arrow from invalid to valid in all five. A cold movement detected or
+the information not available: an arrow from invalid to unknown for the
+EOLM and for the table of trackside supported levels; the other three
+have no mark and stay invalid until validated otherwise (4.11.1.3). The
+row's old note ("nothing is kept over No Power") was wrong:
+`EVC_Retained.Kept_T` keeps the level, the table of priority, the
+position and the RBC contact, and `EVC_Core.Modes.Revalidate_Kept`
+applies the two rows once `EVC_Odometry.Cold` is known
+(`EVC_Levels.Revalidate`, `EVC_Position.Revalidate`,
+`EVC_Radio.Revalidate_Contact` without a cold movement,
+`EVC_Levels.Delete_Table` otherwise). Each column built has its
+scenario already (`Scenario_Cold_Movement`, `Scenario_SH_Order_Power_Up`,
+`Scenario_Kept_Unlinked`, `Scenario_Radio_Joint`), so none was added.
+The row is partial: the EOLM column (no Euroloop) and the non-volatile
+store on the target are left under B5786. B5804 closed.
