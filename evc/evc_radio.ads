@@ -41,6 +41,7 @@
 
 pragma Unevaluated_Use_Of_Old (Allow);
 
+with ETCS_Catalogue;
 with EVC_Bytes;
 with EVC_Config;
 with EVC_Modes;      use EVC_Modes;
@@ -130,11 +131,22 @@ is
                         --  (156) sent, its acknowledgement (39) awaited;
                         --  3.5.5.6: the other messages are ignored
 
+   --  The peer of a session, as the sender of its messages (8.5.3
+   --  "Transmitted by", 8.5.2 "Transmitted to"): an RBC, or a radio
+   --  infill unit (3.9.3.4: a session by the protocols of level 2)
+   --  @req 3.9.3.4
+   subtype Peer_T is ETCS_Catalogue.Sender_T
+     range ETCS_Catalogue.RBC .. ETCS_Catalogue.RIU;
+   use type ETCS_Catalogue.Sender_T;
+
    --  One session (3.5, 3.16.3, 3.17)
    type Session_Info_T is record
       State         : Session_State_T := Idle;
-      --  the RBC of the session and the number it was called on
+      --  the peer of the session and the number it was called on; an
+      --  RIU's identity (NID_C, NID_RIU of 7.4.2.29, NID_RIU of 14 bits
+      --  as NID_RBC) is held in RBC, Peer telling it from an RBC's
       RBC           : RBC_Id_T;
+      Peer          : Peer_T := ETCS_Catalogue.RBC;
       Radio         : NID_RADIO_T := 0;
       --  the system version agreed (3.5.3.7 d, 3.17.3): M_VERSION of
       --  message 32
@@ -169,6 +181,7 @@ is
    No_Info : constant Session_Info_T :=
      (State         => Idle,
       RBC           => No_RBC,
+      Peer          => ETCS_Catalogue.RBC,
       Radio         => 0,
       Version_Known => False,
       Version       => 0,
@@ -398,10 +411,15 @@ is
                   and then Accepting = Accepting'Old
                   and then Contact = Contact'Old;
 
-   --  The RBC of the session and the number it is called on
-   procedure Set_Peer (S : Session_T; RBC : RBC_Id_T; Radio : NID_RADIO_T)
+   --  The peer of the session (an RBC, or an RIU), its identity and the
+   --  number it is called on
+   procedure Set_Peer (S     : Session_T;
+                       RBC   : RBC_Id_T;
+                       Radio : NID_RADIO_T;
+                       Peer  : Peer_T := ETCS_Catalogue.RBC)
      with Global => (In_Out => State),
           Post => Info (S).RBC = RBC
+                  and then Info (S).Peer = Peer
                   and then Info (S).Radio = Radio
                   and then Info (S).State = Info (S).State'Old
                   and then Sessions = Sessions'Old

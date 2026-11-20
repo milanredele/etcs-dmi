@@ -50,6 +50,7 @@ is
    use type R.Session_Ref_T;
    use type R.RBC_Id_T;
    use type ETCS_Catalogue.Packet_Kind_T;
+   use type ETCS_Catalogue.Sender_T;
 
    subtype Session_T is R.Session_T;
    subtype Time_Ms_T is R.Time_Ms_T;
@@ -769,7 +770,12 @@ is
          Links (S).Ack_Awaited := EVC_System_Version.Session_Acknowledged (V);
          Links (S).Since := Now;
          Links (S).Repeats := 0;
-         if R.Supervising = R.No_Session and then R.Accepting = R.No_Session
+         if R.Info (S).Peer /= ETCS_Catalogue.RBC then
+            --  3.9.3.9: a session with an RIU changes no level and takes
+            --  no role of 3.15.1 (an RBC's)
+            null;
+         elsif R.Supervising = R.No_Session
+           and then R.Accepting = R.No_Session
          then
             R.Set_Roles (R.Session_Ref_T (S), R.No_Session);
          elsif R.Supervising = R.No_Session and then R.Roles_Consistent

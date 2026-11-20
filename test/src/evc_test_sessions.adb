@@ -42,6 +42,10 @@ with EVC_Test_Authority;
 with EVC_Test_Support;    use EVC_Test_Support;
 with Interfaces;          use Interfaces;
 with Sim_Telegrams;
+with ETCS_Catalogue;
+with ETCS_Language_Random;
+with ETCS_Track_Packets.P72_V2_0;
+with EVC_Received;
 
 package body EVC_Test_Sessions is
 
@@ -4354,5 +4358,118 @@ package body EVC_Test_Sessions is
       Run (48);
       EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
    end Scenario_SoM_Report_Consist_Older_RBC;
+
+   procedure Scenario_Session_RIU_Peer is
+      package Cat renames ETCS_Catalogue;
+      use type Cat.Packet_Kind_T;
+      use type Cat.Sender_T;
+      T : Unsigned_64;
+
+      --  Message K of time stamp T with the packets P1 and P2 (random
+      --  valid ones; P2 none when it is P1) on session 1, one cycle;
+      --  the status the codec gave it (by EVC_Received's counts)
+      function Given (K      : MCat.Known_Message_T;
+                      P1, P2 : Cat.Known_Kind_T) return ETCS_Message.Status_T
+      is
+         W  : Writer_T;
+         V  : ETCS_Message.Value_Array := (others => 0);
+         OK : Boolean;
+         A  : constant Natural :=
+           EVC_Received.Message_Count (ETCS_Message.Accepted);
+         S  : constant Natural :=
+           EVC_Received.Message_Count (ETCS_Message.Wrong_Sender);
+      begin
+         T := T + 10;
+         V (3) := T;
+         Start_Message (W, K, V);
+         ETCS_Language_Random.Write_Random
+           (P1, ETCS_Language_Random.Min_Values,
+            ETCS_Language_Random.One_Item, W, OK);
+         if P2 /= P1 then
+            ETCS_Language_Random.Write_Random
+              (P2, ETCS_Language_Random.Min_Values,
+               ETCS_Language_Random.One_Item, W, OK);
+         end if;
+         Give_Radio_Message (1, Message_Bytes (W));
+         Stand;
+         return
+           (if EVC_Received.Message_Count (ETCS_Message.Accepted) > A
+            then ETCS_Message.Accepted
+            elsif EVC_Received.Message_Count (ETCS_Message.Wrong_Sender) > S
+            then ETCS_Message.Wrong_Sender
+            else ETCS_Message.Invalid_Value);
+      end Given;
+
+      --  A message 24 with a packet 72 of 2.0, 2.1 whose two levels are
+      --  M_LEVELTEXTDISPLAY 5 (6.5.1.5.27.4 "no level"; 7.5.1.66 spare)
+      function Given_72 return ETCS_Message.Status_T is
+         W  : Writer_T;
+         V  : ETCS_Message.Value_Array := (others => 0);
+         P  : ETCS_Track_Packets.P72_V2_0.Packet_T;
+         OK : Boolean;
+         A  : constant Natural :=
+           EVC_Received.Message_Count (ETCS_Message.Accepted);
+      begin
+         T := T + 10;
+         V (3) := T;
+         Start_Message (W, MCat.Track_M24, V);
+         P.M_LEVELTEXTDISPLAY := 5;
+         P.M_LEVELTEXTDISPLAY_2 := 5;
+         P.L_TEXT := 1;
+         P.X_TEXT_List (P.X_TEXT_List'First) := 65;
+         ETCS_Track_Packets.P72_V2_0.Encode (P, W, OK);
+         Give_Radio_Message (1, Message_Bytes (W));
+         Stand;
+         return
+           (if EVC_Received.Message_Count (ETCS_Message.Accepted) > A
+            then ETCS_Message.Accepted else ETCS_Message.Wrong_Sender);
+      end Given_72;
+
+      St : ETCS_Message.Status_T;
+   begin
+      Start_X;
+      Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
+      Run_X (15_000);
+      --  the session being set up made an RIU's (the order of a packet
+      --  133 is not taken yet), then established
+      R.Set_Peer (1, R.Info (1).RBC, R.Info (1).Radio, Cat.RIU);
+      Establish (1);
+      T := Now_T (100);
+      Check (R.Established (1) and then R.Info (1).Peer = Cat.RIU
+             and then R.Supervising = R.No_Session,
+             "RIU peer: the session with the RIU established, no role of "
+             & "3.15.1 (it supervises nothing, 3.9.3.9)");
+      St := Given (MCat.Track_M37, Cat.Track_P136, Cat.Track_P12);
+      Check (St = ETCS_Message.Accepted,
+             "RIU peer: message 37 (infill MA, 8.5.3 RIU) from the RIU "
+             & "accepted by the codec, got " & St'Image);
+      St := Given (MCat.Track_M3, Cat.Track_P15, Cat.Track_P15);
+      Check (St = ETCS_Message.Wrong_Sender,
+             "RIU peer: message 3 (8.5.3 RBC) from the RIU refused as "
+             & "Wrong_Sender, got " & St'Image);
+      St := Given (MCat.Track_M24, Cat.Track_P143, Cat.Track_P143);
+      Check (St = ETCS_Message.Accepted,
+             "RIU peer: packet 143 (7.4.2.37.1 RIU) in a message 24 from "
+             & "the RIU accepted, got " & St'Image);
+      --  an RIU of 2.1 (6.5.2.3.11.1)
+      R.Set_Version (1, 33);
+      St := Given_72;
+      Check (St /= ETCS_Message.Accepted,
+             "RIU peer: packet 72 of 2.1 with M_LEVELTEXTDISPLAY 5 from an "
+             & "RIU of 2.1 refused (packet 72 by balise and RBC; no reader "
+             & "of the old level coding for an RIU, 6.5.2.3.11.1), got "
+             & St'Image);
+      R.Set_Version (1, 48);
+      --  the same session an RBC's
+      R.Set_Peer (1, R.Info (1).RBC, R.Info (1).Radio, Cat.RBC);
+      St := Given (MCat.Track_M37, Cat.Track_P136, Cat.Track_P12);
+      Check (St = ETCS_Message.Wrong_Sender,
+             "RIU peer: message 37 from an RBC refused as Wrong_Sender, got "
+             & St'Image);
+      St := Given (MCat.Track_M24, Cat.Track_P143, Cat.Track_P143);
+      Check (St = ETCS_Message.Wrong_Sender,
+             "RIU peer: packet 143 from an RBC refused as Wrong_Sender, got "
+             & St'Image);
+   end Scenario_Session_RIU_Peer;
 
 end EVC_Test_Sessions;

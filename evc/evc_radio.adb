@@ -94,10 +94,14 @@ is
       Table (S).Reported := RBC;
    end Set_Reported;
 
-   procedure Set_Peer (S : Session_T; RBC : RBC_Id_T; Radio : NID_RADIO_T)
+   procedure Set_Peer (S     : Session_T;
+                       RBC   : RBC_Id_T;
+                       Radio : NID_RADIO_T;
+                       Peer  : Peer_T := ETCS_Catalogue.RBC)
    is
    begin
       Table (S).RBC := RBC;
+      Table (S).Peer := Peer;
       Table (S).Radio := Radio;
    end Set_Peer;
 
