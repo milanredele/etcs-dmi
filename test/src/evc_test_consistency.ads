@@ -36,4 +36,8 @@ package EVC_Test_Consistency is
    --  inconsistent no longer supervised, the next one's supervised
    procedure Scenario_Inconsistent_Next_Window;
 
+   --  3.16.2.4.8.1, 3.16.2.4.9: the default balise information of a
+   --  duplicated pair kept, the driver informed once per group
+   procedure Scenario_Duplicated_Default;
+
 end EVC_Test_Consistency;

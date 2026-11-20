@@ -108,29 +108,6 @@ is
                   and then EVC_Position.Doubt_Under
                              = EVC_Position.Doubt_Under'Old;
 
-   --  3a. 4.8.3 [1]: the linking held by
-   --  Update_Position (its group carries its own level transition order)
-   --  judged again now that the stores evaluated that order: taken when
-   --  accepted and not kept in the balise transition buffer (the
-   --  verdict Keep_Unit_Packets gave it), else dropped
-   --  @req 4.8.3.1.1 Table-footnote [1]
-   procedure Take_Held_Linking
-     with Global => (Input  => (Current_Mode, EVC_Levels.State,
-                                EVC_Train_Inputs.State, EVC_Train_Data.State,
-                                EVC_Mission.State, EVC_Odometry.State),
-                     In_Out => (EVC_Position.State, EVC_Origins.State)),
-          Post => EVC_Position.Orientation
-                    = EVC_Position.Orientation'Old
-                  and then EVC_Position.Manoeuvre_Orientation
-                             = EVC_Position.Manoeuvre_Orientation'Old
-                  and then EVC_Position.Active_Cab
-                             = EVC_Position.Active_Cab'Old
-                  and then EVC_Position.LRBG = EVC_Position.LRBG'Old
-                  and then EVC_Position.Doubt_Over
-                             = EVC_Position.Doubt_Over'Old
-                  and then EVC_Position.Doubt_Under
-                             = EVC_Position.Doubt_Under'Old;
-
    --  4.8.3 [1], 4.8.5.5: at the transition to
    --  level 1, the packets of the balise transition buffer the units take
    --  themselves, before the stores' release deletes the sets: the

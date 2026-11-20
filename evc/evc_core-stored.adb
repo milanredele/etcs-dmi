@@ -51,12 +51,6 @@ is
          Accept_P79  => EVC_Acceptance.Accepted
                           (EVC_Acceptance.Geographical_Position,
                            Acceptance_Context),
-         --  4.8.3 [1]: a group's own order
-         --  to level 1 at a further location would make its linking
-         --  stored: held until the stores evaluated the order
-         --  (Take_Held_Linking)
-         Defer_On_Order => EVC_Acceptance.Stored
-                             (EVC_Acceptance.Linking, Ordered_Context),
          --  3.14.3.6: the information of the
          --  groups read during a movement opposite to the authorised
          --  direction is ignored. Decision: that movement is the one the
@@ -319,16 +313,6 @@ is
          end if;
       end if;
    end Evaluate_Stored_Information;
-
-   procedure Take_Held_Linking is
-   begin
-      EVC_Position.Take_Held_Linking
-        (Accept_Info => EVC_Acceptance.Accepted
-                          (EVC_Acceptance.Linking, Acceptance_Context)
-                        and then not EVC_Acceptance.Stored
-                                       (EVC_Acceptance.Linking,
-                                        Acceptance_Context));
-   end Take_Held_Linking;
 
    procedure Release_Unit_Packets (Sets : Natural) is
       pragma Warnings

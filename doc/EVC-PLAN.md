@@ -33887,3 +33887,105 @@ Each row read at its clause (`clause.py`, `--page` for the tables of 6.6.3.2.3 a
 | 3.13.2.2.9.1.2 | partial | partial | still one set of Kdry_rst / Kwet_rst (EVC_Config's gamma train): B4666 |
 
 Not built where a note or a backlog line said built: none; B4744's sizing of 3.11.6.2 and of the packet 49 held at the source. B4744 dropped into B5784 and B5785 (its two parts left), B4665 and B5583 done. The three new scenarios pass on the code as it was (no code changed, so none was run against a failing build); the first draft of Scenario_Inconsistent_Next_Window checked at 608 m and failed: a probe metre by metre showed the inconsistency of the group 20 found at 619 m, the window moving in that cycle with no group missed, and the check now judges that cycle. The matrix by status, before: todo 70, partial 15 (85 clauses left); after: todo 60, partial 16, n/a 30 (76 left). The full runner: 1424 passed, 967 failed, 799 blocked, 0 regressions, no sequence moved.
+
+### The default balise information of a duplicated pair; the hold of a group's own linking (e7/dup-default) (2026-11-20)
+
+**B5683, the packet 254 of a duplicated pair (built, as decided).**
+3.16.2.4.8.1: "If one (and only one) out of a pair of duplicated balise
+telegrams received by the onboard includes the information 'default
+balise information', the on-board shall ignore any other information
+included in this telegram and shall consider information from the
+telegram not containing" it; 3.16.2.4.8.2 composes from the last
+received of the pair when both or none have it; 3.16.2.4.9 informs the
+driver of a message containing the default information; A.3.3.3
+excludes the telegrams "ignored because of duplication" (the first of
+3.16.2.4.8.2). The four cases as stated before the build, and built:
+
+- (a) both telegrams read, one with the 254: the message takes every
+  packet of the other and the packets 254 of the default one, whichever
+  came first; the driver is informed (3.16.2.4.9: the message contains
+  the default information).
+- (b) only the default telegram of the pair read (its duplicate missed):
+  one and only one of the pair received has the default information,
+  so 3.16.2.4.8.1 applies: its other information is ignored, its 254
+  kept, the driver informed; the missed duplicate is judged by
+  3.16.2.4.4.1 a) on what the message holds of it (the 254 and its
+  Q_DIR). The decision has to be taken at the telegram's arrival in any
+  case: a duplicate read after it changes (a) into (c).
+- (c) both carry the 254: 3.16.2.4.8.2, the last received whole (its
+  254 with it), the first's packets dropped; the driver informed
+  (unchanged).
+- (d) the other readers of the kept 254 (`grep -n 254 evc/*.ad?`: the
+  only reader of the packet is `EVC_Core.Outputs.Show_Trackside_Malfunction`;
+  `EVC_Balise_Groups.Has_Default` is the pair rule's own): the linking
+  reaction and the missed balise of 3.16.2.4.4.1 a)
+  (`EVC_Balise_Groups.Duplicated`, `Directional`) see the 254 with its
+  Q_DIR where they saw the whole telegram (b) or nothing (a): less
+  directional information than before, no new reaction; the counters
+  of 3.16.2.4.7 (`Superseded`, `Counted`) are unchanged, the first of a
+  pair read whole left out (decision, B5703: 3.16.2.4.7 names 3.16.2.4.8.2
+  only); an inhibition (packet 145) in a default telegram is "other
+  information", ignored; the acceptance (4.8.3) and the mode filter
+  (4.8.4) are those the 254 of a group without duplicates passes.
+  `Show_Trackside_Malfunction` looks at the groups taken in the cycle
+  (`EVC_Position.Taken`), so the driver is told once per group; it is
+  unchanged.
+
+Where: `EVC_Balise_Groups.Add` (a pair rule by `Has_Default` of both:
+equal, the first dropped; else the default one alone keeps its 254s),
+`EVC_Balise_Groups.Start` (the first telegram of a passage) and the new
+`EVC_Balise_Groups.Keep_Default` (the packets 254 of the telegram, with
+a postcondition keeping its header). Scenarios: `Scenario_Duplicated_Pair`
+(the cases (a) to (c) at the passage, a default telegram with a packet 5
+read alone, before and after its duplicate) and `Scenario_Duplicated_Default`
+(through `EVC_Core`: group 2 a pair with its duplicate missed, group 3 a
+pair both read, the 254 in balise 0 of each: Trackside malfunction
+once per group); before the change six checks failed, after none.
+Rows 3.16.2.4.8.1 and 3.16.2.4.9 rewritten (done).
+
+Sequences: 4080409_01 SV21 and SV22, failed 49, now pass (traced at
+SV21: step 49 finds the Trackside malfunction of BG3d at 420 m, and step
+50, the text of BG3d's second balise, is found in its window: it had
+failed only because step 49's search ran past the text's end); the
+triage line `S79ea000a@4080409_01` removed, no sequence takes it.
+4080409_01 SV30 stays blocked 47 (S076-defect). The other sequences
+with a 254 in a duplicated balise (a count over the three versions by a
+script reading the telegrams' M_DUP and packets: 15 telegrams in six
+sequences) are 4080409_01 BG4d and 3160200_16 BG2d, both with the 254
+in both telegrams (case (c), unchanged): none moves. Runner 1426 / 965 /
+799 (from 1424 / 967 / 799), 0 regressions, 0 untriaged. Proof
+`-u evc_balise_groups`: no unproved check, margin at most 439 of 100000
+steps, no check of 16 VCs or more.
+
+**B5163, the hold of a group's own linking (removed).** 4.8.3, the row
+Linking (non-infill): R [1] in levels 0, NTC and 2, A in level 1; [1]
+"stored onboard if an order to switch to level 1 at a further location
+has been received". The hold (`EVC_Position.Take_Packets` with
+`Defer_Ordered`, `Held`, `Take_Held_Linking`) needed a linking accepted
+in the context of the cycle (`EVC_Core.Stored.Update_Position`:
+`Accepted` and not `Stored`, that is level 1, as level 0, NTC and 2
+accept a linking only with level 1 announced, where they store it) and
+stored in the context of the group's own order (`Ordered_Context`:
+level 0, NTC or 2): never both. The probe (a `raise Program_Error` at
+`Held := True` in a scratch build, reverted): evc_test 15666 checks,
+0 failures; the full runner, 3190 sequences run to their end; evc_fuzz,
+raised 0 in its four phases: never reached. Removed: the four state
+variables and the parameter `Defer_On_Order` of
+`EVC_Position.Set_Linking_Context`, `EVC_Position.Take_Held_Linking`,
+`EVC_Core.Stored.Take_Held_Linking` and its step in `EVC_Core.Tick`'s
+body (the post of Tick unchanged). What does the work for a group read
+in level 0, NTC or 2 that carries its own order to level 1 at a further
+location and a linking: the rejection at the passage, then the stores
+keep the packet 5 with the group's set (Keep_Unit_Packets) and release
+it at the transition (`EVC_Core.Stored.Release_Unit_Packets`):
+`Scenario_L1_Order_Own_Group_Linking`, which passed through that path
+before and after, its heading rewritten; the row 4.8.3.1.1
+Table-footnote [1] rewritten (done). `EVC_Core.Inputs.Ordered_Context`
+has no caller left (B5704: not a unit of this package). No sequence
+moves.
+
+Proof `-u evc_position evc_core-stored evc_core` (ran 292 s, waited
+0): no unproved check, margin at most 10372 of 100000 steps
+(evc_core.ads:332), wide checks evc_core.ads:332 (21 VCs) and
+evc_position.ads:495 (19), two of master's four. Runner 1426 / 965 /
+799, unchanged.

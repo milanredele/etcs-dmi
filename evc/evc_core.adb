@@ -470,7 +470,6 @@ is
       Revalidate_Kept;
       Take_Radio_Linking;
       Evaluate_Stored_Information;
-      Take_Held_Linking;
       Monitor_Speed_And_Distance (Dt_Ms);
       Evaluate_Modes_And_Levels;
       Release_Transition_Buffer;

@@ -233,11 +233,13 @@ package body EVC_Test_Levels is
              & "reversing area taken (4.8.5.5)");
    end Scenario_L1_Balise_Buffer_Units;
 
-   --  e5/acceptance-gates (B212), 4.8.3 [1]: the group 20 at 100 m
-   --  carries its own order to level 1 at 150 m further and a linking:
-   --  the order is evaluated first, the linking kept in the transition
-   --  buffer with the group's set, not taken by EVC_Position at the
-   --  passage; taken once, at the immediate order of the group 30
+   --  4.8.3 [1]: the group 20 at 100 m, read in level 0, carries its
+   --  own order to level 1 at 150 m further and a linking: EVC_Position
+   --  does not take the linking at the passage (level 0: rejected,
+   --  EVC_Acceptance.Level_Accepts), the stores keep its packet 5 in
+   --  the transition buffer with the group's set once they evaluated
+   --  the order (Keep_Unit_Packets), and it is taken once, at the
+   --  immediate order of the group 30 (EVC_Core.Stored.Release_Unit_Packets)
    procedure Scenario_L1_Order_Own_Group_Linking is
    begin
       Start_X;
