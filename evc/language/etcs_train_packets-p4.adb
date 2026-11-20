@@ -18,6 +18,11 @@ is
       and then Is_Valid (P.L_PACKET)
       and then Is_Valid (P.M_ERROR));
 
+   function Valid (P : Packet_T; Version : Natural) return Boolean is
+     (Is_Valid (P.NID_PACKET)
+      and then Is_Valid (P.L_PACKET)
+      and then Is_Valid (P.M_ERROR, Version));
+
    ------------
    -- Decode --
    ------------

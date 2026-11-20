@@ -160,4 +160,12 @@ package EVC_Test_Version is
    --  without an order its X 2 operated at once (3.17.2.3) under an RBC
    --  of 1.1, the DMI told in that cycle
    procedure Scenario_Version_Leave_Level_2;
+
+   --  6.5.1.5.27.3, 6.5.1.5.27.2, 6.5.1.5.34.1, 6.5.1.5.35.2, 6.5.2.3.6.1,
+   --  6.5.2.3.8.2, 6.5.2.3.9.2: the packets 0, 1 and 11 the on-board
+   --  writes for an RBC of each version (EVC_Air_Gap.Encode_0, Encode_1,
+   --  Encode_11), every mode, level and speed and the train categories,
+   --  read back from that RBC's version by the tables of that version
+   --  (ETCS_Packet_Index.Scan): never a value its version does not define
+   procedure Scenario_Version_Sent_Values;
 end EVC_Test_Version;

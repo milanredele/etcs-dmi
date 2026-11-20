@@ -4383,6 +4383,112 @@ max = 2
 1 = "Continue display until confirmed"
 2 = "Apply service brake if not confirmed when end conditions reached"
 
+# The tables of what the on-board sends (train to track): judged by the
+# version of the RBC or RIU it is sent to; "senders" names that
+# receiver's kind. X = 1 by 6.5.1.5; X = 2 where 6.5.2.3 names the clause
+# for the receivers of a version (for 2.3, or 2.2, only where the clause
+# holds whatever the on-board's highest version: this one's is 3.0).
+# What a code means in the older version is the encoder's rule
+# (EVC_Air_Gap), not this file's.
+[[variables.M_ERROR.tables]]            # p. 25
+versions = ["1.0", "1.1"]
+clause = "6.5.1.5.27.1"
+max = 7
+[variables.M_ERROR.tables.special]
+0 = "Balise group: linking consistency error (ref. 3.16.2.3)"
+1 = "Linked balise group: message consistency error (ref. 3.16.2.4.1/4)"
+2 = "Unlinked balise group: message consistency error (ref. 3.16.2.5)"
+3 = "Radio: message consistency error (ref. 3.16.3.1.1a,c)"
+4 = "Radio: sequence error (ref. 3.16.3.1.1b)"
+5 = "Radio: safe radio connection error (ref. 3.16.3.4, to be sent when communication links re-established)"
+6 = "Non safety critical failure"
+7 = "Safety critical failure (ref 4.4.6.1.6 , 4.4.15.1.5)"
+
+# the RBCs of 2.0 and 2.1 (6.5.2.3.5; for 2.2 and 2.3 only with an
+# on-board whose highest version is 2.0 or 2.1)
+[[variables.M_ERROR.tables]]            # p. 43
+versions = ["2.0", "2.1"]
+clause = "6.5.2.3.5.1"
+max = 8
+[variables.M_ERROR.tables.special]
+0 = "Balise group: linking consistency error (ref. 3.16.2.3)"
+1 = "Linked balise group: message consistency error (ref. 3.16.2.4.1/4)"
+2 = "Unlinked balise group: message consistency error (ref. 3.16.2.5)"
+3 = "Radio: message consistency error (ref. 3.16.3.1.1 except 3.16.3.1.1 b)"
+4 = "Radio: sequence error (ref. 3.16.3.1.1b)"
+5 = "Radio: safe radio connection error (ref. 3.16.3.4, to be sent when communication links re-established)"
+6 = "Safety critical fault (ref 4.4.6.1.6 , 4.4.15.1.5)"
+7 = "Double linking error (3.16.2.7.1)"
+8 = "Double repositioning error (3.16.2.7.2)"
+
+[[variables.M_LOADINGGAUGE.tables]]     # p. 25
+versions = ["1.0", "1.1"]
+clause = "6.5.1.5.27.2"
+max = 255
+[variables.M_LOADINGGAUGE.tables.special]
+0 = "No loading gauge is defined for the train"
+
+# X = 1, and every RBC (6.5.2.3.9.2) and RIU (6.5.2.3.11.1) of X = 2
+[[variables.M_LEVEL.tables]]            # p. 25
+versions = ["1.0", "1.1", "2.0", "2.1", "2.2", "2.3"]
+clause = "6.5.1.5.27.3"
+max = 4
+[variables.M_LEVEL.tables.special]
+0 = "Level 0"
+1 = "Level NTC specified by NID_NTC"
+2 = "Level 1"
+3 = "Level 2 (formerly level 2 trackside)"
+4 = "Level 2, train position and integrity used for occupation (formerly level 3)"
+
+# an RBC of 2.2 (6.5.2.3.6; an RBC of 2.3 only with an on-board whose
+# highest version is 2.2): an RIU of 2.2 keeps 7.5.1.72. The 4 bits of
+# 1.0 .. 2.1 are a layout (M_MODE above)
+[[variables.M_MODE.tables]]             # p. 43, 44
+versions = ["2.2"]
+senders = ["rbc"]
+clause = "6.5.2.3.6.1"
+max = 16
+[variables.M_MODE.tables.special]
+0 = "Full Supervision"
+1 = "On Sight"
+2 = "Staff Responsible"
+3 = "Shunting"
+4 = "Unfitted"
+5 = "Sleeping"
+6 = "Stand By"
+7 = "Trip"
+8 = "Post Trip"
+9 = "System Failure"
+10 = "Isolation"
+11 = "Non Leading"
+12 = "Limited Supervision"
+13 = "National System"
+14 = "Reversing"
+15 = "Passive Shunting"
+16 = "Automatic Driving"
+
+# a bitset: the bits 0 .. 13 the categories of 6.5.1.5.34.1, bit 14 spare
+[[variables.NC_TRAIN.tables]]           # p. 30
+versions = ["1.0", "1.1"]
+clause = "6.5.1.5.34.1"
+spare = ["16384..32767"]
+
+[[variables.Q_EMERGENCYSTOP.tables]]    # p. 31
+versions = ["1.0", "1.1"]
+clause = "6.5.1.5.34.4"
+max = 2
+[variables.Q_EMERGENCYSTOP.tables.special]
+0 = "Conditional Emergency Stop accepted"
+1 = "Conditional Emergency Stop rejected"
+2 = "Not Relevant (Unconditional Emergency Stop)"
+
+# X = 1, and the RBCs and RIUs of 2.0, 2.1 and 2.2 (6.5.2.3.8.2; 2.3 only
+# with an on-board whose highest version is 2.0 .. 2.2): no standstill
+[[variables.V_TRAIN.tables]]            # p. 32
+versions = ["1.0", "1.1", "2.0", "2.1", "2.2"]
+clause = "6.5.1.5.35.2"
+max = 120
+
 # The variables of X = 1 that 4.0.0 does not have
 [variables.M_AXLELOAD]                  # p. 24
 versions = ["1.0", "1.1"]

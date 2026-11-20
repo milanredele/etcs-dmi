@@ -251,7 +251,11 @@ senders = ["rbc"]            # optional: the senders it holds for (balise,
                              # Valid (P, Version, Sender) and
                              # ETCS_Catalogue.Check (..., Sender) take
                              # the sender, a balise by default; a layout
-                             # of an older version takes no table by sender
+                             # of an older version takes no table by sender;
+                             # for a variable the on-board sends (train to
+                             # track) the kind is that of the receiver, the
+                             # RBC or RIU it is sent to (M_MODE of 2.2,
+                             # 6.5.2.3.6: an RBC only)
 clause = "6.5.2.3.6.2"
 max = 15
 spare = [5, "9..11", 13]
@@ -300,11 +304,13 @@ nids = [2, 3, 5, ...]
   `Valid`) and a packet of 4.0.0 read in an older version (its `Valid
   (P, Version)`) alike; the tables of one variable hold disjoint
   versions, and one table holds all the versions of a layout or none.
-  A table is by version only: one that chapter 6 gives to one kind of
-  sender (an RBC of 2.2, 6.5.2.3.6.2) is not written, nor the tables of
-  the train-to-track variables (`check_catalogue.py` lists both). What
-  a value means in the older version is a rule of the reader, not of
-  this file.
+  A table that chapter 6 gives to some kinds of sender only (an RBC of
+  2.2, 6.5.2.3.6.2) names them (`senders`). The tables of what the
+  on-board sends (M_ERROR, M_LEVEL, M_LOADINGGAUGE, M_MODE, NC_TRAIN,
+  Q_EMERGENCYSTOP, V_TRAIN) are written the same way, by the version of
+  the receiver (and its kind where the clause names one): they judge
+  what is read back. What a value means in the older version is a rule
+  of the reader or of the encoder (`EVC_Air_Gap`), not of this file.
 - A layout of a variable carries the table of its clause; where two
   versions share a width and their tables differ, one layout serves
   both and its comment says which table it carries (M_MODE of 4 bits:

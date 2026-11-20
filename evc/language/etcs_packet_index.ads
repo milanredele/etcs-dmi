@@ -120,6 +120,14 @@ is
          --  and 2.0 to 2.3, from any sender (6.5.2.3.9.2, 6.5.2.3.10.1,
          --  6.5.2.3.11.1)
          when Track_P41 | Track_P46 => Version in 16 .. 35,
+         --  what the on-board sends, read back from an RBC of 2.2 or 2.3
+         --  (the layout of 4.0.0): M_LEVEL (6.5.2.3.9.2), V_TRAIN
+         --  (6.5.2.3.8.2) and M_MODE (6.5.2.3.6.1) by EVC_Air_Gap.Encode_0
+         --  and Encode_1
+         when Train_P0 | Train_P1   => Version in 16 .. 35,
+         --  the error report to an RBC or RIU of 1.0 to 2.1: M_ERROR
+         --  (6.5.1.5.27.1, 6.5.2.3.5.1) by EVC_Air_Gap.Old_Error
+         when Train_P4              => Version in 16 .. 33,
          when others                => False);
 
    --  The version by whose tables Scan judges a packet of 4.0.0's layout:
