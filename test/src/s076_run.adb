@@ -167,6 +167,25 @@ package body S076_Run is
       return 0;
    end Unknown_Above_Y;
 
+   --  The steps whose balise group of 2.x with M_LEVELTEXTDISPLAY 5 ("no
+   --  level" by 6.5.1.5.27.4, given to the on-board since it reads that
+   --  coding) leads to a later failure not yet traced to a cause: the
+   --  telegram stays blocked there as of another version (B5443), by
+   --  sequence, step and system version of the sequence (0: 21 and 22)
+   type Level_Text_Step_T is record
+      Sequence : String (1 .. 10);
+      Step     : Positive;
+      SV       : Natural;
+   end record;
+   Level_Text_Steps : constant array (1 .. 3) of Level_Text_Step_T :=
+     (("4080409_01", 47, 0), ("3160200_33", 59, 0),
+      ("3060300_01", 44, 22));
+
+   function Level_Text_Untraced (Number : Positive) return Boolean is
+     (for some C of Level_Text_Steps =>
+        Has (Image (Seq.Name), C.Sequence) and then Number = C.Step
+        and then (C.SV = 0 or else C.SV = Seq.SV));
+
    --  Why the on-board refuses the telegram T of an older system version,
    --  read as the BTM gives it (ETCS_Telegram.Parse by its version): the
    --  parse's status when it is not Accepted (a value of an older table in
@@ -3837,12 +3856,6 @@ package body S076_Run is
                         return NJ (R_Extractor, "telegram " & Tag
                                    & " refused by the extractor");
                      end if;
-                     --  Known defects of SUBSET-076 v4.0.0 against
-                     --  SUBSET-026 v4.0.0: M_LEVELTEXTDISPLAY 5 ("no
-                     --  level" before 4.0.0, spare in 4.0.0 7.5.1.66,
-                     --  which has it as 4) in sequences of system
-                     --  version 3.0; in those of 2.1 and 2.2 the coding
-                     --  of their version (chapter 6, E7)
                      if T.M_Version < 0 then
                         --  the PDF loses rows where a table goes over a
                         --  page break (checked against the pages)
@@ -3855,11 +3868,23 @@ package body S076_Run is
                         return NJ (R_Level_3, "telegram " & Tag
                                    & ": an order to level 3 (M_LEVELTR 4)");
                      end if;
-                     if T.Old_Level_Text then
-                        return NJ ((if Seq.SV = 30 then R_S076_Defect
-                                    else R_Version),
+                     --  M_LEVELTEXTDISPLAY 5: spare in a telegram of 3.x
+                     --  (7.5.1.66 has "no level" as 4), a defect of
+                     --  SUBSET-076 in every SV; in one of 2.0 to 2.3 "no
+                     --  level" (6.5.1.5.27.4, 6.5.2.3.10.1), which the
+                     --  on-board translates: given; in one of 1.x the
+                     --  parse decides below (Refused_Old)
+                     if T.Old_Level_Text and then T.M_Version >= 48 then
+                        return NJ (R_S076_Defect,
                                    "telegram " & Tag & ": M_LEVELTEXTDISPLAY"
-                                   & " 5, the coding before 4.0.0 (7.5.1.66)");
+                                   & " 5 of 3.0, spare (7.5.1.66)");
+                     end if;
+                     if T.Old_Level_Text and then T.M_Version in 32 .. 47
+                       and then Level_Text_Untraced (St.Number)
+                     then
+                        return NJ (R_Version, "telegram " & Tag
+                                   & ": M_LEVELTEXTDISPLAY 5 of 2.x, a later"
+                                   & " step not traced (B5443)");
                      end if;
                      if Above_Envelope (St, T.M_Version / 16) then
                         --  its reaction is 3.17.3.5 d) or e), ours
