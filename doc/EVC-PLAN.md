@@ -33795,3 +33795,67 @@ evc_radio_authority evc_air_gap`: 2041 checks, none unproved, margin at
 most 23733 of 100000 steps (etcs_variables.ads:876), 0 checks of 16 VCs
 or more (the largest 8, evc_air_gap.ads:343); waited 0 s, ran 252 s.
 The worst-case stack 27376 B of 32768 B, margin 5392 B, unchanged.
+
+### An order that names only national systems this on-board does not have; the way to the radio network type button (e7/runner-ntc) (2026-11-20)
+
+**B5684, an order of NTC 2 alone (9990500_19 SV21, SV22).** The
+premise checked in the run with the runner's block lifted and two
+probes (the order and level state, the LRBG with its orientation, per
+step). BG4d at 1600 m (step 82) is a single balise group (N_TOTAL 0,
+Q_LINK 1) with a packet 41 valid for the nominal direction only
+(Q_DIR 01, D_LEVELTR 200, M_LEVELTR 1, NID_NTC 2, N_ITER 0). The only
+linking held is the packet 5 of the message 24 of step 69, from BG2 to
+BG3, passed at 1550 m: no co-ordinate system is assigned to BG4
+(3.4.2.3.2.2, 3.4.2.3.3). Ours takes BG4 as LRBG with its orientation
+unknown and rejects the order by 3.6.3.1.4 (`EVC_Position.Valid_For`;
+3.6.3.1.4.1 is for data forwarded to a National System, not a level
+order): no order stored, no announcement; at 1800 m ours stays in FS
+level 2, the driver keeps the level 2 symbol, no acknowledgement is
+asked, no brake. Neither the author's reading (5.10.2.4.1 b)) nor the
+reviewer's (5.10.2.7) is what stops ours. On a copy of the sequence
+with the packet valid for both directions (Q_DIR 10) ours stores the
+order and goes at 1800 m to level NTC 2 in SN, as 5.10.2.7 and 4.6.3
+say (`EVC_Levels.Selected` returns the last entry): no defect of ours.
+The sequence expects level 1 from step 86 (step 87 "M_LEVEL=0/1/2",
+its 136 of step 95 M_LEVEL level 1 from LRBG BG4 nominal), which
+neither 3.6.3.1.4 nor 5.10.2.7 gives: S825952e5 triaged s076. The
+runner's rule `S076_Run.Last_Order_NTC_Only` (with `Order_Levels`) is
+removed: its premise, that no level is available after an order of NTC
+levels only, is the one 5.10.2.7 refutes, and the step it blocked
+needs no national system (its level symbol, the JRU 21 bits 1 to 3,
+M_LEVEL); the NTC reason stays where a step names the national system
+itself (SN, an STM), by the rules that held 66 of the 68 baseline lines
+blocked by it. B5684 done.
+
+| Sequences | Old step | New step | Cause |
+|---|---|---|---|
+| 9990500_19 SV21, SV22 | blocked 85 NTC | failed 85 (S825952e5, s076) | the order of BG4d rejected by 3.6.3.1.4 (single group without orientation); the sequence expects level 1 |
+
+**B5223, the way to the Radio network type button (4080430_01, three
+forms).** The sequence read first: steps 36 to 60 are all at 50 m,
+step 64 at 200 m; its speed chart runs at 29.4 km/h from 50 m to
+1250 m; no step, comment or line of ERA's PDF names a standstill. The
+way from the default window is the Main window (F1), its button 10
+Radio data (ERA_ERTMS_015560 11.2.1.6), then the button 5 of the Radio
+data window (11.2.5.6); both are enabled only "(train is at
+standstill) AND (Driver ID is valid) AND (mode is ...)". Built:
+`S076_Run.Open_Window` brings `W_Radio_Data` up through the Main
+window's button 10 when it is enabled (every `Press_Menu` of the Radio
+data window takes it). No stop is built, the sequence having none: at
+step 59 ours is in SR level 2 at 75 m and 29 km/h, the runner opens
+Main and finds Radio data disabled, so no on-board with this DMI can
+perform the step: S11c1489f (was Sf899f4c2, runner) triaged s076. After
+it, not run: step 67 expects the registration to the network of the
+packet 45 by a second mobile terminal not in use (step 64's comment),
+which this on-board, with one radio, does not have. The other
+sequences with a Radio network type press (13 files by `grep -l -E
+'^input DMI .*(Radio-network-type|Radio-data)'`): 3050600_05 SV30 and
+5040300_24 SV30 pass as before (the press at standstill), 3180400_03
+(fails at 49), 3050600_01 SV30 (fails at 23), 9990400_43 (blocked at
+61) and 5040500_05 SV30 (blocked at 17) stop before their press. The
+full runner: no sequence moved; 12 steps after a first failure pass
+now. B5223 done.
+
+| Sequences | Old step | New step | Cause |
+|---|---|---|---|
+| 4080430_01 SV21, SV22, SV30 | failed 59 (Sf899f4c2, runner) | failed 59 (S11c1489f, s076) | Radio data enabled at standstill only, the sequence's train at 29.4 km/h |

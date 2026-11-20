@@ -1238,6 +1238,14 @@ package body S076_Run is
          when W_Data_View => Press_Area (Display.Get_Area (Display.F3));
          when W_Special   => Press_Area (Display.Get_Area (Display.F4));
          when W_Settings  => Press_Area (Display.Get_Area (Display.F5));
+         when W_Radio_Data =>
+            --  through the Main window, its button 10 (DMI 11.2.1.6),
+            --  enabled at standstill only: a moving train leaves the Main
+            --  window on top
+            Press_Area (Display.Get_Area (Display.F1));
+            if Top_Is (W_Main) and then DMI_Windows.Button_Enabled (10) then
+               Press_Area (DMI_Windows.Button_Area (10));
+            end if;
          when others      => null;
       end case;
       return Top_Is (Wid);
@@ -3820,86 +3828,6 @@ package body S076_Run is
                               Seq.Telegrams (I).Tag
                                 (1 .. Seq.Telegrams (I).Tag_Len) = W (K))
                   and then NTC_First (Seq.Telegrams (I))));
-
-   --  The levels of the level transition order (packet 41) of telegram
-   --  T: 0 none, 1 a level that is not an NTC among them, 2 NTC levels
-   --  only (M_LEVELTR 1 in every item); the packets walked as NTC_First
-   function Order_Levels (T : Telegram_T) return Natural is
-      function Bits (At_Bit, Width : Natural) return Natural is
-         V : Natural := 0;
-      begin
-         for K in At_Bit .. At_Bit + Width - 1 loop
-            V := V * 2;
-            if K / 8 < T.Data'Length
-              and then (Natural (T.Data (T.Data'First + K / 8))
-                        / 2 ** (7 - K mod 8)) mod 2 = 1
-            then
-               V := V + 1;
-            end if;
-         end loop;
-         return V;
-      end Bits;
-      P : Natural := 50;
-   begin
-      while P + 23 <= T.Bits loop
-         declare
-            Nid : constant Natural := Bits (P, 8);
-            Len : constant Natural := Bits (P + 10, 13);
-         begin
-            if Nid = 255 or else Len < 23 then
-               return 0;
-            elsif Nid = 41 then
-               --  M_LEVELTR (3), NID_NTC (8) if 1, L_ACKLEVELTR (15),
-               --  then N_ITER (5) items of the same
-               declare
-                  Q : Natural := P + 40;
-                  N : Natural := 0;
-               begin
-                  for Item in 0 .. 31 loop
-                     exit when Item > N or else Q + 3 > P + Len;
-                     if Bits (Q, 3) /= 1 then
-                        return 1;
-                     end if;
-                     Q := Q + 3 + 8 + 15;
-                     if Item = 0 then
-                        N := Bits (Q, 5);
-                        Q := Q + 5;
-                     end if;
-                  end loop;
-                  return 2;
-               end;
-            end if;
-            P := P + Len;
-         end;
-      end loop;
-      return 0;
-   end Order_Levels;
-
-   --  Whether the last level transition order the balise groups of the
-   --  steps before St gave lists NTC levels only: the on-board without
-   --  NTC has none of its levels available (5.10.2.4, 5.10.2.4.1 b))
-   function Last_Order_NTC_Only (St : Step_T) return Boolean is
-      Last : Natural := 0;
-      Only : Boolean := False;
-   begin
-      for I in 1 .. Seq.Telegram_Count loop
-         declare
-            T : Telegram_T renames Seq.Telegrams (I);
-            L : Natural;
-         begin
-            if T.Step < St.Number and then T.Step >= Last
-              and then T.Has_Bits and then not T.Loop_Tag
-            then
-               L := Order_Levels (T);
-               if L > 0 then
-                  Last := T.Step;
-                  Only := L = 2;
-               end if;
-            end if;
-         end;
-      end loop;
-      return Only;
-   end Last_Order_NTC_Only;
 
    --  The telegrams of a balise group input: placed on the track and
    --  passed by the antenna, but those the step names undecodable
@@ -9137,25 +9065,6 @@ package body S076_Run is
                         Record_Result
                           (I, NJ (R_Envelope, "JRU header SYSTEM_VERSION"
                                   & " of X 2: " & Image (J.Sig)));
-                     elsif J.Verdict = Failed
-                       and then ((Has (Up (Image (St.Line)), "NTC")
-                                  and then not Has (Up (Image (St.Line)),
-                                                    "0/1/2/NTC"))
-                                 or else Trim (St.Lvl_Before)
-                                         /= Trim (St.Lvl_After))
-                       and then Last_Order_NTC_Only (St)
-                     then
-                        --  a level step (a list short of every level that
-                        --  names an NTC, or a change of level between the
-                        --  step's columns) after an order whose only
-                        --  levels are NTCs (9990500_19 step 85, BG4d: NTC
-                        --  2 alone): only an on-board with that NTC passes
-                        --  it; not judged, the sequence blocked
-                        J := NJ (R_NTC, "an order of NTC levels only"
-                                 & " (packet 41, 5.10.2.4): "
-                                 & Image (J.Sig));
-                        Record_Result (I, J);
-                        Block (I, J);
                      elsif J.Verdict = Failed then
                         Record_Result (I, J);
                      elsif C.Verdict = Failed then
