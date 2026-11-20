@@ -10,6 +10,7 @@ with ETCS_Track_Packets.P45;
 with ETCS_Track_Packets.P58;
 with ETCS_Track_Packets.P74;
 with ETCS_Track_Packets.P131;
+with ETCS_Track_Packets.P133;
 with ETCS_Track_Packets.P140;
 with ETCS_Train_Packets.P5;
 with ETCS_Train_Packets.P11;
@@ -38,6 +39,7 @@ with EVC_Text_Messages;
 with EVC_Track_Conditions;
 with EVC_VBC;
 with EVC_Test_Modes;
+with EVC_Test_Levels;
 with EVC_Test_Authority;
 with EVC_Test_Support;    use EVC_Test_Support;
 with Interfaces;          use Interfaces;
@@ -4471,5 +4473,182 @@ package body EVC_Test_Sessions is
              "RIU peer: packet 143 from an RBC refused as Wrong_Sender, got "
              & St'Image);
    end Scenario_Session_RIU_Peer;
+
+   --  A group NID at At_M metres with a packet 133 (Q_RIU 1) for the RIU
+   --  NID_RIU of country 5 on the number 16#0088# at D_M metres, after a
+   --  packet 45 to the GSM-R network MN when Network
+   procedure RIU_Group (NID     : Natural;
+                        At_M    : Integer_64;
+                        NID_RIU : Natural;
+                        D_M     : Natural := 0;
+                        Network : Boolean := False;
+                        MN      : ETCS_Variables.NID_MN_T := 0)
+   is
+      W   : Writer_T;
+      Got : Boolean := True;
+      P   : ETCS_Track_Packets.P133.Packet_T;
+      N   : ETCS_Track_Packets.P45.Packet_T;
+   begin
+      Add_Group (Group (NID, At_M));
+      if Network then
+         N.Q_DIR := 2;
+         N.Q_NETWORKTYPE := 2;
+         N.Has_NID_MN := True;
+         N.NID_MN := MN;
+         ETCS_Track_Packets.P45.Encode (N, W, Got);
+         Check (Got, "RIU order: packet 45 encoded");
+      end if;
+      P.Q_DIR := 2;
+      P.Q_SCALE := 1;
+      P.Q_RIU := 1;
+      P.NID_C := 5;
+      P.NID_RIU := ETCS_Variables.NID_RIU_T (NID_RIU);
+      P.NID_RADIO := 16#0088#;
+      P.D_INFILL := ETCS_Variables.D_INFILL_T (D_M);
+      P.NID_C_2 := 123;
+      P.NID_BG := 99;
+      ETCS_Track_Packets.P133.Encode (P, W, Got);
+      Check (Got, "RIU order: packet 133 encoded");
+      Finish_Carry (Track_N, 0, W, Got);
+   end RIU_Group;
+
+   --  Session S is set up with the RIU NID_RIU on 16#0088#
+   function RIU_Connecting (S : R.Session_T; NID_RIU : Natural)
+     return Boolean
+   is (R.Info (S).State = R.Connecting
+       and then ETCS_Catalogue."=" (R.Info (S).Peer, ETCS_Catalogue.RIU)
+       and then R.Info (S).RBC
+                  = (NID_C => 5, NID_RBC => ETCS_Variables.NID_RBC_T (NID_RIU))
+       and then R.Info (S).Radio = 16#0088#);
+
+   function No_Session return Boolean is
+     (for all S in R.Session_T => R.Info (S).State = R.Idle);
+
+   procedure Scenario_Session_RIU_Order is
+      use type ETCS_Catalogue.Sender_T;
+      use type EVC_Modes.Level_T;
+      MN : ETCS_Variables.NID_MN_T;
+   begin
+      --  level 1 FS: the group at 100 m, the location at 150 m
+      Start_X;
+      RIU_Group (10, 100, 1616, D_M => 50);
+      Run_X (14_000);
+      Check (No_Session,
+             "RIU order: no set-up before the location (3.9.3.5)");
+      Run_X (17_000);
+      Check (RIU_Connecting (1, 1616) and then R.Info (2).State = R.Idle,
+             "RIU order: at the location the set-up to the RIU on its "
+             & "number (3.9.3.5 b), 3.9.3.4)");
+      Give_Radio_Event (1, Connection_Set_Up);
+      Stand;
+      Check (Radio_Outputs = 1 and then Is_Message (1, 155)
+             and then R.Info (1).State = R.Initiating,
+             "RIU order: connection set up, message 155 (3.5.3.7 b)");
+      Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+      Stand;
+      Check (Radio_Outputs = 1 and then Is_Message (1, 159)
+             and then R.Info (1).State = R.Established
+             and then R.Supervising = R.No_Session,
+             "RIU order: the 32 answered by the 159 alone, no role, no "
+             & "Train Data, no report (3.5.3.7 d), 8.5.3)");
+      Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
+      Stand;
+
+      --  a second order naming another RIU: the first one's session
+      --  terminated (a)), the second's set up in the free session (b))
+      RIU_Group (20, 300, 1717);
+      Run_X (31_000);
+      Check (R.Info (1).State = R.Terminating
+             and then RIU_Connecting (2, 1717),
+             "RIU order: a second order, the session with the first RIU "
+             & "terminated, the second requested (3.9.3.5 a), b))");
+
+      --  no free session: the order held until one is
+      Give_Radio_Event (2, Connection_Set_Up);
+      Stand;
+      Give_Radio_Message (2, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+      Stand;
+      Give_Radio_Message (2, Msg (MCat.Track_M38, Now_T));
+      Stand;
+      RIU_Group (30, 400, 1818);
+      Run_X (41_000);
+      Check (R.Info (1).State = R.Terminating
+             and then R.Info (2).State = R.Terminating
+             and then R.Info (2).Peer = ETCS_Catalogue.RIU,
+             "RIU order: a third order with both sessions in use: the "
+             & "second RIU's session terminated, nothing set up");
+      Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T (1)));
+      Stand;
+      Check (RIU_Connecting (1, 1818),
+             "RIU order: held, the session with the third RIU set up as "
+             & "soon as a session is free (3.9.3.5 b))");
+
+      --  level 2: rejected (4.8.3)
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L2);
+      RIU_Group (10, 100, 1616);
+      Run_X (15_000);
+      Check (No_Session, "RIU order: rejected in level 2 (4.8.3)");
+
+      --  level 2 with level 1 announced at 600 m: kept (4.8.3 [1]),
+      --  executed at the transition
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L2);
+      Add_Group (Group (10, 100));
+      Carry (Track_N, 0,
+             EVC_Test_Levels.Order (ETCS_Variables.M_LEVELTR_Level_1, 500));
+      RIU_Group (20, 200, 1616);
+      Run_X (50_000);
+      Check (No_Session and then EVC_Levels.Level = EVC_Modes.L2,
+             "RIU order: in level 2 with level 1 announced, no set-up "
+             & "before the transition (4.8.3 [1])");
+      Run_X (65_000);
+      Check (EVC_Levels.Level = EVC_Modes.L1
+             and then RIU_Connecting (1, 1616),
+             "RIU order: kept in the transition buffer, the set-up in "
+             & "level 1 (4.8.3 [1], 4.8.5)");
+      Run_X (90_000);
+      Check (RIU_Connecting (1, 1616),
+             "RIU order: the min safe rear end past the level 2 border does "
+             & "not abort the RIU's session (3.5.3.8 d): an RBC's)");
+
+      --  SH: rejected (4.8.4)
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_SH, EVC_Modes.L1);
+      RIU_Group (10, 100, 1616);
+      Run_X (15_000);
+      Check (No_Session, "RIU order: rejected in SH (4.8.4)");
+
+      --  no mobile registered: no request, then or later (3.5.6.8)
+      Start_X;
+      Give_Radio_Event (1, Registration_Failed);
+      Give_Radio_Event (2, Registration_Failed);
+      Stand;
+      RIU_Group (10, 100, 1616);
+      Run_X (15_000);
+      Check (No_Session,
+             "RIU order: no request without a registered mobile (3.5.6.8)");
+      Give_Radio_Event (1, Registered);
+      Stand;
+      Check (No_Session,
+             "RIU order: and none after the registration (3.5.6.8)");
+
+      --  with a packet 45 to a network not registered to: rejected
+      --  (4.8.3 [15]); to the one registered to: taken
+      Start_X;
+      RIU_Group (10, 100, 1616, Network => True, MN => 16#999FFF#);
+      Run_X (15_000);
+      Check (No_Session,
+             "RIU order: with a Radio Network transition order to a network "
+             & "not registered to, rejected (4.8.3 [15])");
+      Start_X;
+      Stand;
+      MN := R.Network.NID_MN;
+      RIU_Group (10, 100, 1616, Network => True, MN => MN);
+      Run_X (15_000);
+      Check (RIU_Connecting (1, 1616),
+             "RIU order: with one to the network registered to, taken "
+             & "(4.8.3 [15])");
+   end Scenario_Session_RIU_Order;
 
 end EVC_Test_Sessions;

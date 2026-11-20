@@ -263,10 +263,15 @@ is
      (Info (S).State in Connecting | Initiating)
      with Global => State;
 
-   --  3.5.3.4.1: a session with R is established or being established
-   function In_Session_With (R : RBC_Id_T) return Boolean is
+   --  3.5.3.4.1: a session with the peer R of the kind Peer (an RBC, or
+   --  an RIU of the same identity, another peer) is established or being
+   --  established
+   function In_Session_With (R    : RBC_Id_T;
+                             Peer : Peer_T := ETCS_Catalogue.RBC)
+                             return Boolean is
      (for some S in Session_T =>
-        Info (S).State /= Idle and then Info (S).RBC = R)
+        Info (S).State /= Idle and then Info (S).RBC = R
+        and then Info (S).Peer = Peer)
      with Global => State;
 
    --  The roles are consistent: a role names a session the on-board

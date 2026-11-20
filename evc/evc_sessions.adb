@@ -29,7 +29,7 @@ package body EVC_Sessions
        Refined_State => (State => (Events, Messages, Rejected_N,
                                    Held_Back, Held,
                                    Mode_Changes, Cycles, Links, Order,
-                                   Pending, Acks, Ack_N, NV, Ind,
+                                   Pending, RIU_Order, Acks, Ack_N, NV, Ind,
                                    Requesting, Timer_On, Timer_Since,
                                    Shown, SB_Shown, Status_List, Status_N,
                                    Noted, Noted_Code, Phones, Mode_Session,
@@ -127,6 +127,20 @@ is
       Radio  : NID_RADIO_T := 0;
    end record;
 
+   --  The order of a packet 133 to establish a session with an RIU
+   --  (3.9.3.5): placed at its location until it is reached, then held
+   --  until a session can be handled; Fresh: taken in this cycle, for
+   --  4.8.3 [15]
+   type RIU_Order_T is record
+      Placed  : Boolean := False;
+      Reached : Boolean := False;
+      Fresh   : Boolean := False;
+      RIU     : R.RBC_Id_T := R.No_RBC;
+      Radio   : NID_RADIO_T := 0;
+      At_Loc  : EVC_Profiles.Location_T := (others => <>);
+      Sense   : EVC_Distances.Sense_T := EVC_Distances.Plus;
+   end record;
+
    --  3.16.3.5: the acknowledgements owed (T_TRAIN of the message)
    Max_Acks : constant := 8;
    type Ack_T is record
@@ -159,6 +173,7 @@ is
    Links        : Links_T := (others => (others => <>));
    Order        : Order_T;
    Pending      : Pending_T;
+   RIU_Order    : RIU_Order_T;
 
    --  3.5.3.4 c), e), g): a mode change to report, the engine out of
    --  an announced radio hole or a start of mission completed was taken,
@@ -440,10 +455,11 @@ is
 
    --  3.5.3.8: abort the establishment of every session being
    --  established (from the first set-up request to the system version,
-   --  R.Being_Established), but those with a role when Keep_Roles, and
-   --  release its safe radio connection (Close: the indication to "No
-   --  Connection", Table 2 [3])
-   procedure Abort_Being_Established (Keep_Roles : Boolean)
+   --  R.Being_Established), but those with a role when Keep_Roles, those
+   --  with an RIU when RBC_Only, and release its safe radio connection
+   --  (Close: the indication to "No Connection", Table 2 [3])
+   procedure Abort_Being_Established (Keep_Roles : Boolean;
+                                      RBC_Only   : Boolean := False)
      with Global => (In_Out => (Links, R.State, Ind, Requesting, Timer_On)),
           Post => R.Sessions = R.Sessions'Old
    is
@@ -452,6 +468,8 @@ is
       for S in Session_T loop
          pragma Loop_Invariant (R.Sessions = N);
          if R.Usable (S) and then R.Being_Established (S)
+           and then not (RBC_Only
+                         and then R.Info (S).Peer /= ETCS_Catalogue.RBC)
            and then not (Keep_Roles
                          and then (R.Supervising = R.Session_Ref_T (S)
                                    or else R.Accepting = R.Session_Ref_T (S)))
@@ -480,7 +498,9 @@ is
    begin
       for S in Session_T loop
          pragma Loop_Invariant (R.Sessions = N);
-         if R.Info (S).State /= R.Idle and then R.Info (S).RBC = RBC then
+         if R.Info (S).State /= R.Idle and then R.Info (S).RBC = RBC
+           and then R.Info (S).Peer = ETCS_Catalogue.RBC
+         then
             if R.Info (S).State /= R.Terminating then
                return;
             end if;
@@ -489,7 +509,9 @@ is
       end loop;
       for S in Session_T loop
          pragma Loop_Invariant (R.Sessions = N);
-         if R.Info (S).State /= R.Idle and then R.Info (S).RBC /= RBC then
+         if R.Info (S).State /= R.Idle and then R.Info (S).RBC /= RBC
+           and then R.Info (S).Peer = ETCS_Catalogue.RBC
+         then
             Terminate_Session (S, Now);
          end if;
       end loop;
@@ -509,6 +531,40 @@ is
    begin
       Handover.Take_Order (RBC, Radio, Ref, D);
    end Take_Transition;
+
+   procedure Take_RIU_Order (RIU    : EVC_Radio.RBC_Id_T;
+                             Radio  : ETCS_Variables.NID_RADIO_T;
+                             At_Loc : EVC_Profiles.Location_T;
+                             Sense  : EVC_Distances.Sense_T)
+   is
+   begin
+      RIU_Order := (Placed  => True,
+                    Reached => False,
+                    Fresh   => True,
+                    RIU     => RIU,
+                    Radio   => Radio,
+                    At_Loc  => At_Loc,
+                    Sense   => Sense);
+   end Take_RIU_Order;
+
+   function RIU_Order_Placed return Boolean is
+     (RIU_Order.Placed and then not RIU_Order.Reached)
+     with Refined_Global => RIU_Order;
+
+   function RIU_Order_At return EVC_Profiles.Location_T is
+     (RIU_Order.At_Loc)
+     with Refined_Global => RIU_Order;
+
+   function RIU_Order_Sense return EVC_Distances.Sense_T is
+     (RIU_Order.Sense)
+     with Refined_Global => RIU_Order;
+
+   procedure RIU_Order_Reached is
+   begin
+      if RIU_Order.Placed then
+         RIU_Order.Reached := True;
+      end if;
+   end RIU_Order_Reached;
 
    procedure Take_Radio_Data (Found : out Boolean;
                               RBC   : out EVC_Radio.RBC_Id_T;
@@ -602,6 +658,7 @@ is
       Ref_On := False;
       Ref_Ms := 0;
       Pending := (others => <>);
+      RIU_Order := (others => <>);
       Acks := (others => (S => 1, T => 0));
       Ack_N := 0;
       NV := (others => <>);
@@ -1219,7 +1276,8 @@ is
                     Now => Now);
       else
          --  the session with the RBC of the order when there
-         --  is one (3.15.1.3.5: the Handing Over RBC's), else all
+         --  is one (3.15.1.3.5: the Handing Over RBC's), else all those
+         --  with an RBC (an RIU's is ended by its own orders, 3.9.3.16)
          declare
             Named : constant Boolean := R.In_Session_With (Order.RBC);
          begin
@@ -1228,7 +1286,9 @@ is
             end if;
             for S in Session_T loop
                pragma Loop_Invariant (R.Sessions = N);
-               if not Named or else R.Info (S).RBC = Order.RBC then
+               if R.Info (S).Peer = ETCS_Catalogue.RBC
+                 and then (not Named or else R.Info (S).RBC = Order.RBC)
+               then
                   Terminate_Session (S, Now);
                end if;
             end loop;
@@ -1236,6 +1296,68 @@ is
       end if;
       Order := (others => <>);
    end Apply_Order;
+
+   --  3.9.3.5: the order of a packet 133 once its location is reached:
+   --  a) the sessions with RIUs it does not name terminated; b) the
+   --  session with its RIU established as soon as a new session can be
+   --  handled: a free session, the order held until one is (with a
+   --  session with this RIU terminating, until it is over, 3.5.3.4.2;
+   --  with one being established or established, nothing, 3.5.3.4.1).
+   --  4.8.3 [15]: received with a Radio Network transition order to a
+   --  network not registered to: rejected. 3.5.6.8: no request without a
+   --  registered mobile; decision: judged when the location is reached,
+   --  the order then dropped (no request later), as an RBC's trackside
+   --  order under 3.5.6.7 in Apply_Order
+   --  @req 3.9.3.5 a), 3.9.3.5 b), 3.5.6.8
+   procedure Apply_RIU_Order (Now : Time_Ms_T)
+     with Global => (In_Out => (RIU_Order, Links, R.State, Ind, Requesting,
+                                Timer_On),
+                     Input  => Network.State),
+          Post => R.Sessions = R.Sessions'Old
+   is
+      N : constant R.Session_Count_T := R.Sessions;
+      O : constant RIU_Order_T := RIU_Order;
+   begin
+      RIU_Order.Fresh := False;
+      if O.Fresh and then Network.Order_Unregistered then
+         RIU_Order := (others => <>);
+      elsif not (O.Placed and then O.Reached) then
+         null;
+      elsif not Network.Ready then
+         RIU_Order := (others => <>);
+      else
+         for S in Session_T loop
+            pragma Loop_Invariant (R.Sessions = N);
+            if R.Info (S).State not in R.Idle | R.Terminating
+              and then R.Info (S).Peer = ETCS_Catalogue.RIU
+              and then R.Info (S).RBC /= O.RIU
+            then
+               Terminate_Session (S, Now);
+            end if;
+         end loop;
+         if (for some S in Session_T =>
+               R.Info (S).State not in R.Idle | R.Terminating
+               and then R.Info (S).Peer = ETCS_Catalogue.RIU
+               and then R.Info (S).RBC = O.RIU)
+         then
+            RIU_Order := (others => <>);
+         elsif not R.In_Session_With (O.RIU, ETCS_Catalogue.RIU) then
+            for S in Session_T loop
+               pragma Loop_Invariant (R.Sessions = N);
+               if R.Usable (S) and then R.Info (S).State = R.Idle then
+                  R.Reset_Session (S);
+                  R.Set_Peer (S, O.RIU, O.Radio, ETCS_Catalogue.RIU);
+                  R.Set_State (S, R.Connecting);
+                  Links (S) := (Request_Due => True,
+                                Release_Due => Links (S).Release_Due,
+                                others      => <>);
+                  RIU_Order := (others => <>);
+                  return;
+               end if;
+            end loop;
+         end if;
+      end if;
+   end Apply_RIU_Order;
 
    --  3.16.3.4.1: the age of the time stamp T at the on-board time Now
    --  (the on-board clock of EVC_Radio.Time_Of_Stamp)
@@ -1576,6 +1698,7 @@ is
       Apply_Desk (Ctx.Now_Ms);
       Mode_Session_Order;
       Apply_Order (Ctx.Now_Ms, Ctx.Mode);
+      Apply_RIU_Order (Ctx.Now_Ms);
       for S in Session_T loop
          pragma Loop_Invariant (R.Sessions = N);
          if R.Usable (S) then
@@ -2007,7 +2130,7 @@ is
 
    procedure Abort_Establishment is
    begin
-      Abort_Being_Established (Keep_Roles => False);
+      Abort_Being_Established (Keep_Roles => False, RBC_Only => True);
    end Abort_Establishment;
 
 end EVC_Sessions;

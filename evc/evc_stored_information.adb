@@ -11,6 +11,7 @@ with ETCS_Track_Packets.P15;
 with ETCS_Track_Packets.P16;
 with ETCS_Track_Packets.P41;
 with ETCS_Track_Packets.P42;
+with ETCS_Track_Packets.P133;
 with ETCS_Track_Packets.P45;
 with ETCS_Track_Packets.P180;
 with ETCS_Track_Packets.P131;
@@ -483,8 +484,10 @@ is
       --  the station platforms, the allowed current
       --  consumption (track conditions, 5.18, 5.20)
       K69, K40,
-      --  the session management order (3.5.2.6.1)
-      K42, K45,
+      --  the session management order (3.5.2.6.1); the order of the
+      --  radio infill area information after the network order of its
+      --  message (4.8.3 [15])
+      K42, K45, K133,
       --  the RBC transition order (3.15.1.3)
       K131,
       --  the LSSMA display toggle order and the generic LS
@@ -520,6 +523,7 @@ is
          when K40  => ETCS_Catalogue.Track_P40,
          when K42  => ETCS_Catalogue.Track_P42,
          when K45  => ETCS_Catalogue.Track_P45,
+         when K133 => ETCS_Catalogue.Track_P133,
          when K131 => ETCS_Catalogue.Track_P131,
          when K180 => ETCS_Catalogue.Track_P180,
          when K181 => ETCS_Catalogue.Track_P181,
@@ -552,6 +556,7 @@ is
          when K42 => EVC_Acceptance.Session_Management,
          --  4.8.3 / 4.8.4: its own rows
          when K45 => EVC_Acceptance.Network_Order,
+         when K133 => EVC_Acceptance.Radio_Infill_Area,
          when K131 => EVC_Acceptance.RBC_Transition_Order,
          when K180 => EVC_Acceptance.LSSMA_Toggle,
          when K181 => EVC_Acceptance.Generic_LS_Marker,
@@ -566,7 +571,7 @@ is
          when K67 => 67, when K70 => 70, when K71 => 71, when K88 => 88,
          when K12 => 12, when K15 => 15, when K80 => 80, when K16 => 16,
          when K69 => 69,
-         when K40 => 40, when K42 => 42, when K45 => 45,
+         when K40 => 40, when K42 => 42, when K45 => 45, when K133 => 133,
          when K131 => 131, when K180 => 180, when K181 => 181,
          when K90 => 90);
 
@@ -1227,6 +1232,32 @@ is
       end if;
    end Take_Session_Packet;
 
+   --  3.9.3.5: the order of packet 133 to establish a session with an
+   --  RIU (Q_RIU 1, a balise group's: 7.4.2.29) to the session half,
+   --  placed at reception at D_INFILL from the group (7.5.1.8) along the
+   --  sense of its message. Q_RIU 0, the order to terminate, is not taken
+   procedure Take_RIU_Packet (R           : in out Reader_T;
+                              M           : Message_T;
+                              From_Balise : Boolean)
+     with Global => (In_Out => EVC_Sessions.State)
+   is
+      X  : ETCS_Track_Packets.P133.Packet_T;
+      OK : Boolean;
+   begin
+      ETCS_Track_Packets.P133.Decode (R, X, OK);
+      if OK and then From_Balise and then X.Q_RIU = 1 and then M.Origin /= 0
+        and then Valid_Scale (Natural (X.Q_SCALE))
+      then
+         EVC_Sessions.Take_RIU_Order
+           (RIU    => (NID_C   => X.NID_C,
+                       NID_RBC => ETCS_Variables.NID_RBC_T (X.NID_RIU)),
+            Radio  => X.NID_RADIO,
+            At_Loc => At_Offset (M, Scaled (Natural (X.D_INFILL),
+                                            Natural (X.Q_SCALE))),
+            Sense  => M.Sense);
+      end if;
+   end Take_RIU_Packet;
+
    --  3.5.6.1 c), 3.5.6.5: the Radio Network
    --  transition order of packet 45 to the session half, read in its
    --  layout L with the network type T of the packet 245 of its message
@@ -1474,6 +1505,8 @@ is
             Take_Session_Packet (R);
          when K45 =>
             Take_Network_Packet (R, Layout, Network);
+         when K133 =>
+            Take_RIU_Packet (R, M, From_Balise);
          when K131 =>
             Take_Transition_Packet (R);
          when K180 | K181 =>
@@ -3811,6 +3844,33 @@ is
       end if;
    end Delete_Behind_Former;
 
+   --  3.9.3.5: the location of the order of a packet 133 placed, reached
+   --  by the estimated front end (decision: as the level transition
+   --  location of 5.10.3); the origin it refers to kept while it waits
+   --  @req 3.9.3.5
+   procedure Reach_RIU_Order (T     : Origin_Table_T;
+                              Train : Train_Frame_T;
+                              Marks : in out Origin_Marks_T)
+     with Global => (In_Out => EVC_Sessions.State)
+   is
+   begin
+      if EVC_Sessions.RIU_Order_Placed then
+         declare
+            L : constant Location_T := EVC_Sessions.RIU_Order_At;
+            S : constant Sense_T := EVC_Sessions.RIU_Order_Sense;
+         begin
+            if Train.Valid
+              and then A (S, Train.Est_Front)
+                       >= A (S, Frame (T, L, Estimated_Item))
+            then
+               EVC_Sessions.RIU_Order_Reached;
+            else
+               Mark (L, Marks);
+            end if;
+         end;
+      end if;
+   end Reach_RIU_Order;
+
    procedure Evaluate (Now_Ms         : Unsigned_64;
                        Mode_Speed     : Speed_Cms_T;
                        Work           : in out EVC_Profile.Profile_T;
@@ -3896,6 +3956,8 @@ is
             end if;
          end;
       end if;
+
+      Reach_RIU_Order (T, Train, Marks);
 
       --  5. A.3.1: behind the train; the origins no longer used
       Delete_Behind_Former (T, Train);

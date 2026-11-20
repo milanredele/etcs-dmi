@@ -35219,3 +35219,71 @@ end judged by the last step at its location) is unchanged.
 **Proof** `evc/prove.sh -u evc_position`: no unproved check, margin at
 most 1433 of 100000 steps (evc_position.adb:498), one check of 16 VCs or
 more (evc_position.ads:495, 19 VCs, one of master's four).
+
+### Radio infill, the second step: the order that establishes the session with a radio infill unit, with its acceptance (e7/riu-order) (2026-11-20)
+
+**The acceptance as built.** A packet 133 is the kind
+`EVC_Acceptance.Radio_Infill_Area` (K133 of `EVC_Stored_Information`,
+after the packet 45 of its group). By level (4.8.3, read on the page):
+R in levels 0 and NTC, A in level 1, R in level 2 but kept in the
+transition buffer when an order to level 1 at a further location is
+stored (note [1]; `Level_Stores`), released and judged again at the
+transition. By mode (4.8.4, the row "Radio Infill Area information"):
+A in FS, AD, LS, SR, OS; R in SB, PS, SH, SM, SL, NL, UN, TR, PT, SN,
+RV. Note [15] (a session order with a packet 45 to a network the
+on-board is not registered to) is judged in the cycle of reception by
+`EVC_Sessions.Apply_RIU_Order` with `Network.Order_Unregistered`, before
+the network order is applied. 3.5.6.8 (no request without a registered
+GSM-R mobile) is judged when the location is reached: the order is then
+dropped, no request later (decision, as an RBC's trackside order under
+3.5.6.7; 3050600_04 step 44 says "REJECTED").
+
+**Where the order is placed and executed.** At reception
+(`EVC_Stored_Information.Take_RIU_Packet`): Q_RIU 1, the RIU's identity
+(NID_C, NID_RIU), NID_RADIO, the location D_INFILL (7.5.1.8, by Q_SCALE)
+from the group that carries the packet, along the sense of its message
+(an origin of the stored information, so the location relocates with
+the group). Each cycle `Reach_RIU_Order` compares it with the estimated
+front end (decision, as the level transition location; 3.9.3.5 says
+"once the location indicated in the order is reached") and keeps its
+origin marked while it waits. The next `EVC_Sessions.Evaluate`
+(`Apply_RIU_Order`, after `Apply_Order`): a) every session with an RIU
+not named is terminated (156); b) the session is opened in a free
+session with `EVC_Radio.Set_Peer (..., RIU)`; a session with this RIU
+being established or established: nothing (3.5.3.4.1); one terminating:
+wait (3.5.3.4.2). The peer is now compared where the RBC identity alone
+was: `EVC_Sessions.Establish` (an RBC's order terminates the sessions
+with other RBCs, not an RIU's: 3.5.3.5.2), the termination by a packet
+42, `EVC_Radio.In_Session_With (R, Peer)`. Found by the runner (4080429_01
+step 75): `EVC_Sessions.Abort_Establishment` (3.5.3.8 d), the min safe
+rear end past a level 2 border) aborted the RIU session set up just
+after the transition to level 1; d) names the level 2 area, so it now
+aborts sessions with an RBC only (3.5.3.8 h) is the RIU's). The RIU
+session's establishment sends 155, then 159 for the 32 and nothing
+else (no Train Data, no position report: no role).
+
+**The hold.** The order reached while no session is free stays until
+one is (3.9.3.5 b), B5903 as decided); measured with an RBC session and
+a second RIU's session terminating (a third order): the set-up comes at
+the 39 that frees the session.
+
+**Scenario.** `EVC_Test_Sessions.Scenario_Session_RIU_Order`, 16 checks;
+run on master's evc/ before the change: 8 failed (the negative checks
+pass there by no order at all); the check of 3.5.3.8 d) failed with the
+abort restored.
+
+**The sequences that moved** (114, all from Sa8a3ba1a at the connect
+after a 133; 0 regressions): 20 pass; 45 blocked E7-infill (the 37 and
+153 steps of the runner); 6 blocked S076-defect; 3 blocked extractor; 21
+failed S185bee31 (3050500_01 76, 3090300_03 87, 4080406_02 71,
+4080429_01 92, 4100103_01 71, 5050300_01, 9990500_07: the 156 of the
+terminations, C2b, E7); 6 Sffc229a2 (3050300_03 53, 3050400_02 71: the
+symbol of the RIU session removed when the train stops trying, C2b,
+E7); 3 Sa8a3ba1a at 3090300_01 step 65 (the 143, C2b, E7); 3 Sf4c005e3
+(3090300_02 step 71: 154 expected, the 32 gives 3.0 / 2.2 / 2.1,
+versions this on-board handles: s076); 3 Sd56a8154 (9990500_25 step
+63), 3 Sd3781b01 (9990500_22 step 69), 1 S86bf37aa (3170200_09 SV30
+step 65): onboard, not traced to a cause within the package (B5944).
+4080429_01 steps 50 to 62 and 3050600_04 step 46 still pass in the three
+forms; 9990400_30 stays blocked at 76. Left: Q_RIU 0, the terminations
+and the 143 (B5943).
