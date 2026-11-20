@@ -30513,3 +30513,16 @@ the release order of the buffered sets (B5185) and the message 24 of an
 RBC of 2.1 (B5186 with B5063); the next layouts of X = 1 by the count
 in B4703 (72, 200, 39, 45, 70, 206); the Train Data to an RBC of 1.0
 (6.6.3.4.2). Then the messages to an older RBC, radio infill, Euroloop.
+
+**B5184 with B5183, decided by the user (2026-11-20)**, as recommended:
+the on-board judges no trackside composition rule (8.4.1.4 a packet
+type twice for one direction, 6.5.1.7.5 a packet 203 without its packet
+3, 6.5.2.4.5 a packet 245 of type 0 beside a packet 45). The message is
+used and its packets are taken in their order, the later of two for one
+direction replacing the earlier; the refusal of a second instance
+within a telegram and within a track-to-train radio message goes, with
+the pair rule of B5043; a packet 203 without its packet 3 stays unused
+and the rest of its message taken, as built (B5183 closed). A build
+item of round 82 (e7/composition), with the readers checked for "the
+later replaces the earlier" and the sequences 3130700_01, 3130700_04
+and 4080414_01 traced past their steps.
