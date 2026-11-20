@@ -34446,3 +34446,16 @@ decided; and the first package of radio infill, the RIU as a peer of
 the session (the work package C1 of the infill inventory: 8.4.4.4.1,
 8.5.3, 3.9.3.4), which the 111 sequences waiting at the connect need
 first. B5403 (the radio configuration in the image) after it.
+
+**B5803 with B5703, decided by the user (2026-11-20).** The user's
+rule: "the default telegram shall not be ignored as it is the most
+restrictive one". Three cases of a pair of duplicated balises of which
+one sends its default telegram: (1) only the default telegram is read,
+its duplicate missed: it is used as received, its other information
+with it (built otherwise in round 85: stripped to its packet 254; to
+change); (2) both read: as 3.16.2.4.8.1 has it and as built: the other
+information of the default telegram set aside, the other telegram
+used, the driver told; (3) the message counter in case (2): the default
+telegram is left out of the comparison of 3.16.2.4.7 whatever the
+order of reading (built: the first read of the pair left out; to
+change). The build is the first item of round 86.
