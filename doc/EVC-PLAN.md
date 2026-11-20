@@ -32612,3 +32612,190 @@ same as in 3170200_01: ours keeps 2.3 and does not trip.
 **Records**: no code changed; triage lines for the four signatures;
 B5404 rewritten to the cause and its fix, B5406 new. The runner's
 baseline is unchanged.
+
+### Review of the eighty-third round: nine items re-derived blind (e7/review-83) (2026-11-20)
+
+I wrote each verdict below from the clause, the data and the trace
+before reading the authors' record. All nine items were taken, two
+traces run (3140100_05 SV21, 9990500_19 SV21). No code, no triage line
+and no line of the authors was changed. The premises of the
+integration after the eighty-second round (no trackside composition
+rule judged, the later of two packets of one type for one direction
+replacing the earlier; a message to an older RBC translated where it
+is written) are taken as given.
+
+1. The End of Mission and the session established report to an older
+   RBC. By the RBC's version: the 150 without Q_DESK to 1.0, 1.1
+   (6.6.3.4.5 [8]), 2.0 (6.6.5.3.7 [5]), 2.1 (6.6.5.4.6 [4]), 2.2
+   (6.6.5.5.6 [2]), with it to 2.3 (row 150 U) and 3.0; the 159 with
+   the packet 3 of the telephone numbers to 1.0, 1.1 (row 1592 T [6],
+   6.6.3.4.1.1, the layout of 6.5.1.6.6.5) and 2.0 (6.6.5.3.7 [2],
+   6.6.5.3.2), the packet 2 to 2.1 .. 3.0. For 2.1 the layout of
+   6.5.2.3.3.3 allows "Packet 2 or 3" because a 2.1 RBC also serves an
+   on-board whose highest version is 2.0 (note {1} of 6.5.2.3.3.1); the
+   row 1592 of 6.6.5.4.6 is U and 6.6.5.4 does not apply 6.6.3.4.1.1,
+   so this on-board sends the packet 2. No number configured: the
+   packet 3 with N_ITER 0, valid by its layout (N_ITER, NID_RADIO (k));
+   6.6.3.4.1.1 presumes a number, so its absence is a configuration
+   matter, not a sending error. The files: 4080421_01 SV21 (failed 81,
+   `S7e250917`) step 81 expects Q_DESK=1 from an RBC of 2.1 (its 32:
+   M_VERSION 010 0001), while its own message 81 is 188 bits, without
+   Q_DESK; 6060302_05 SV30 (failed 56, `S51e9168d`) step 56 expects the
+   packet 2 from an RBC of 1.0 (001 0000), its comment saying "P#3
+   replaces P#2 wen X=1", its message 56 of 74 bits carrying no packet:
+   both the sequences' text. Authors (e7/message-150, e7/message-159:
+   `Write_Fields` by version, `Send_159` with the packet 3 to 16, 17,
+   32 from `Phones`, both signatures triaged s076): the same. Agree.
+
+2. The Train Data packet to an RBC of version 1. By [3] and the layout
+   of 6.5.1.5.25.4: NID_OPERATIONAL inserted, the stored running number
+   ([3a]; FFFF FFFF "Unknown" of 6.5.1.5.34.3 without one); NC_CDTRAIN
+   and NC_TRAIN merged into the NC_TRAIN of X = 1 ([3b], bit by bit:
+   275 mm P and G 000 0110 0000 0001, 210 mm passenger 010 1000 0000
+   0000); L_TRAIN, V_MAXTRAIN, M_AIRTIGHT and the NTC list copied;
+   M_LOADINGGAUGE 0 ([3c]); M_AXLELOAD of the category ([3d], 0.5 t:
+   A 32, HS17 34, C3 40, D4XL 45, E5 50); N_AXLE deleted; the traction
+   systems none (N_ITER 0, [3e]). A spare category has no row in [3d]
+   and is no valid Train Data of 4.0.0: nothing correct can be sent,
+   the packet not sent is the safe choice. Authors (e7/train-data-x1:
+   `Old_Categories`, `Old_Axle_Load`, `Axle_Sendable` false above 12
+   and `Encode_11` failing the packet): the same. Agree.
+
+3. A value outside its table in a packet of an older layout. (a) A
+   spare value of the telegram's own version makes the message
+   inconsistent (3.16.1.1.1), not the packet left out: the linking
+   reaction for a linked group (3.16.2.4.1), the service brake for an
+   unlinked one (3.16.2.5.1). (b) NC_DIFF 13 of X = 1 is 210 mm, valid;
+   14 is spare. (c) 6.5.2.3.6 is for RBCs of 2.2: a telegram of 2.2
+   keeps 7.5.1.73 (5 Supervised Manoeuvre, valid), a message of an RBC
+   of 2.2 has 5 spare (6.5.2.3.6.2), inconsistent. (d) For what the
+   on-board sends in an older layout, judging by the tables of 4.0.0
+   would refuse correct translations (the NC_TRAIN bits 9 to 13 of
+   X = 1, M_LEVEL 4, both spare in 4.0.0); the structure alone until
+   the older tables are language data, the loss being a translation
+   to a value spare in the older table going unseen. Authors
+   (e7/scan-values: `ETCS_Packet_Index` judges an older layout by its
+   version's tables track to train and by its structure alone train to
+   track; the M_MODETEXTDISPLAY table of 2.2 by sender, `rbc`): the
+   same. Agree.
+
+4. Which of two packets counts, at three readers. By the premise: (a)
+   the second packet 3 is the set in use; not listing the group's
+   country it is a mismatch of 3.17.2.6; (b) the order to level 0 now
+   counts, the earlier order to level 1 neither for the level nor for
+   4.8.3 [13]: in level 0 the danger for SH information is rejected;
+   (c), (d) the later packet 136 names the group for the message. That
+   is the premise extended to the packet 136, not the words of 8.4.1.3.1
+   ("the packets following packet 136" referred to its group) and
+   8.4.1.4.4 (each 136 marks the part of "that telegram"): read packet
+   by packet, the TSR after the 136 of group 22 would be referred to 22
+   and the one after the 136 of group 20 to 20, which needs a reference
+   group per infill packet, stored and linked per group; a trackside
+   that keeps 8.4.1.4.4 (identical content) never shows the
+   difference. Authors (e7/first-readers: `Immediate_Set_Lists` the
+   last set decides, `Orders_L12_Now` the last 41, `Infill_Named` and
+   `EVC_Position.Take_Packets` the last 136, all headed "Decision" and
+   "8.4.1.4 not judged"): the same, said as a decision. Agree. The
+   brief's `Seen_136` and `Last_136` do not exist in
+   evc/evc_position.adb; the rule is the comment of `Infill_L` and
+   `Named_Group` there.
+
+5. The level reported to an older RBC. Note {1} of 6.6.3.4.5 [1b]:
+   "M_LEVEL = 4 if a table of trackside supported levels is stored
+   on-board and it is originated from a level transition order with
+   M_LEVELTR = 4 given with a priority higher than M_LEVELTR = 3, if
+   any. Otherwise, M_LEVEL = 3." (a) To 1.0, 1.1, 2.0 (6.6.5.3.7 [1b]),
+   2.1 (6.6.5.4.6 [1]), 2.2 and 2.3 ([1a] of 6.6.5.5.6, 6.6.5.6.3); not
+   3.0. (b) 4 alone 4; 4 then 3 4; 3 then 4 3; 3 alone 3, and 3 with no
+   table. (c) A flag with the stored table, recomputed with every new
+   table; the driver's selection is limited by the table (3.18.4.2.5)
+   and does not change it. My first reading had the table deleted over
+   a power cycle: wrong, the table is kept "Invalid" over No Power and
+   deleted only in the case of 4.11.1.4 d); the flag goes with it. (d)
+   M_LEVEL 4 is level 3 in the tables of 3.0 and X = 2 ("formerly level
+   3" in 6.5.1.5.27.3), valid for 2.2 as [1a] orders it; only the table
+   of 4.0.0 calls it spare (item 3 (d)). Authors (e7/first-readers:
+   `Old_Level` to 16, 17, 32 .. 35, `Priority_Table_T.Above_3` from
+   `Decode_41`, the first of the codes 3 and 4 in the table as received,
+   kept with the table over No Power): the same. Agree.
+
+6. The cover marker and the change of traction system of version 1.
+   (i) A packet 200 first in a telegram of 1.1 naming a stored cover:
+   the telegram as not received (3.15.9.3 a), 8.4.2.4, 6.5.1.6.4). Not
+   first: no marker where 8.4.2.4 says the on-board looks, so no cover;
+   6.5.1.6.4 is a rule of the telegram's format, not one of 8.4.1.4
+   that the premise names, so the message inconsistent (3.16.1.1) is a
+   reading as good as the packet ignored, and the one consistent with a
+   packet 0 not first. Marked 1.0: no marker (8.4.2.4), nothing
+   covered. Two in one group: allowed (6.5.1.6.2), each telegram by its
+   own first packet. (ii) M_TRACTION 2 gives M_VOLTAGE 1 and
+   NID_CTRACTION 12, 45 gives 2 and 8, 46 gives 2 and 9; 4 (not
+   interoperable, not spare) is not in the table of [13]: the packet 39
+   ignored. A 39 and a 239 in two telegrams of one group are in "the
+   same message": the 39 ignored, the 239 used as a 39 ([19]).
+   "Ignored" is that packet alone, the rest of the message used.
+   Authors (e7/vbc-x1: `Marker_NID` "a marker elsewhere covers nothing
+   and breaks the telegram's structure", `Covered` none for 1.0;
+   e7/traction-x1: `Decode_39`, `Traction_Table` in evc_air_gap.ads):
+   the same. Agree.
+
+7. The end of mission with an older version; the start of mission
+   report to an RBC of 2.2. (a) With X = 1 and a session, at a desk
+   closure: the 150, the RBC requests the termination, the on-board
+   terminates (6.6.2.3.3; 5.5.3.1.4 not applicable, 6.6.2.3.4); in
+   level 2 the 150 repeated after the fixed waiting time (6.6.2.3.5),
+   in level 1 sent once. (b) On the PDF page the termination after the
+   last repetition is an unnumbered paragraph of 5.5.4.1.1, which
+   6.6.2.3.5 replaces: by the words, no bound. The corpus decides the
+   other way: 6060200_07 SV30 (RBC of 1.0, a desk closure) has the third
+   and last repetition at step 80 and the disconnect at step 83, as
+   6060400_08 does; I keep the termination, a decision. (c) With X = 2
+   by the RBC's version: 2.0, 2.1, 2.2 (6.6.4.3.2); 2.3 and 3.0 the rule
+   of 4.0.0. (d) To 2.2: the packets 11 and 5 inside the 157 when
+   stored (6.6.5.5.4), the packet 10 deleted ([3]); to X = 1, 2.0, 2.1
+   the Train Data after the 157 (6.6.3.4.3.1), the packets 10 and 11
+   deleted ([7]). Authors (e7/eom-x1: `Evaluate_EoM` with the same
+   decision citing the same sequences, `EoM_Old_RBC`,
+   `Consist_Deleted` below 2.3, `Send_Report`): the same. Agree.
+
+8. Trace: 3140100_05 SV21, step 56 (failed, `Saf042fa6`, SV22 the
+   same, SV30 blocked at 44 S076-defect). BG3d at 150 m, a telegram of
+   2.1: the packet 80 with M_MAMODE 10 (LS), D_MAMODE 0, V_MAMODE 40
+   km/h, L_MAMODE 0, L_ACKMAMODE 0, Q_MAMODE 0; ERA's PDF of the
+   sequence prints L_MAMODE 0 too, so not the extractor. Ours enters LS
+   at 153 m (the max safe front at the start, 3.12.4.5), the
+   acknowledgement not shown behind the pending text (step 54 passes),
+   and is back in FS at 159 m (the min safe front past the end of an
+   area of length zero, 3.12.4.6), so the 5 s of 5.19.2.4 run in no LS
+   and step 56's service brake does not come; the sequence keeps LS
+   through step 61. The sequence's data, ours right; the SV30 form
+   carries the same packet 80. Author (e7/runner-leveltext,
+   `Saf042fa6@3140100_05_SV21+3140100_05_SV22`, s076: "an LS area of
+   length zero"): the same. Agree.
+
+9. Trace: 9990500_19 SV21, step 86 (failed, `Sc2b6809a`, SV22 the
+   same, SV30 blocked at 67). BG4d at 1600 m, a telegram of 2.1: the
+   packet 41 with D_LEVELTR 200, M_LEVELTR 1 (NTC), NID_NTC 2, N_ITER 0,
+   a table of one level. NTC 2 is not available for use (5.10.2.4.1
+   b)), levels 0 and 1 are always available but not in the table, and
+   5.10.2.4 says nothing of a table with no available level (5.10.2.2.1
+   makes the trackside list every supported level). Ours keeps level 2
+   and its MA at 1800 m, a safe reading where the text is silent; the
+   step's alternatives (level 0 UN, level 1, NTC SN) are those of an
+   on-board fitted with that national system: this on-board cannot
+   pass the step. Author (e7/runner-leveltext, `Sc2b6809a@9990500_19`,
+   NTC: "no level ... is available for use and ours stays in level 2"):
+   the same. Agree. A runner finding on the way: step 85 ("Level
+   0/1/NTC" displayed) passes on "level L2 (code5) shown", none of the
+   three.
+
+Counts: nine items, nine agreed, none disagreed, none undecided, so no
+backlog line. One of my first readings was wrong and corrected at the
+comparison by the clause, not by the author's text: item 5 (c), the
+table of priority over No Power. My calls: the runner's judgement of a
+level symbol with alternatives (item 9, step 85 passing on level 2)
+wants a look in `S076_Run`, and a sequence the runner cannot pass for
+want of an NTC is better blocked by the NTC reason than failed under
+an NTC triage line; the packet-by-packet reading of 8.4.1.3.1 (item 4)
+stays a decision of the premise, invisible to a trackside that keeps
+8.4.1.4.4.
