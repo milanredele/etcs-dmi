@@ -860,14 +860,15 @@ is
 
    --  The rest of the track description: the gradients (21, 3.11.12),
    --  the default gradient for TSR (141, 3.11.12.5), the route
-   --  suitability (70, 3.12.2; of X = 2 by EVC_Air_Gap), the adhesion
-   --  (71, 3.18.4.6), to EVC_Track_Description; L the layout of the
-   --  packet
-   procedure Take_Description_Packet (K : Description_Kind_T;
-                                      R : in out Reader_T;
-                                      M : Message_T;
-                                      T : Origin_Table_T;
-                                      L : ETCS_Catalogue.Layout_T)
+   --  suitability (70, 3.12.2; of X = 2 and X = 1 by EVC_Air_Gap,
+   --  With_207 a packet 207 of X = 1 in its message), the adhesion (71,
+   --  3.18.4.6), to EVC_Track_Description; L the layout of the packet
+   procedure Take_Description_Packet (K        : Description_Kind_T;
+                                      R        : in out Reader_T;
+                                      M        : Message_T;
+                                      T        : Origin_Table_T;
+                                      L        : ETCS_Catalogue.Layout_T;
+                                      With_207 : Boolean)
      with Global => (In_Out => (EVC_Track_Description.State,
                                 Events, Event_N))
    is
@@ -898,7 +899,11 @@ is
             declare
                X : ETCS_Track_Packets.P70.Packet_T;
             begin
-               EVC_Air_Gap.Decode_70 (R, L, X, OK);
+               if EVC_Air_Gap.Suitability_X1 (L) then
+                  EVC_Air_Gap.Decode_70_X1 (R, L, With_207, X, OK);
+               else
+                  EVC_Air_Gap.Decode_70 (R, L, X, OK);
+               end if;
                if OK then
                   EVC_Track_Description.Take_Suitability (X, M, T);
                   Record_Event (Info_Route_Suitability, Change_Stored,
@@ -1435,7 +1440,8 @@ is
                          EVC_Air_Gap.No_245_Network_Type;
                        With_239    : Boolean := False;
                        X1          : Boolean := False;
-                       With_206    : Boolean := False)
+                       With_206    : Boolean := False;
+                       With_207    : Boolean := False)
      with Global => (In_Out => (EVC_Track_Description.State,
                                 EVC_Movement_Authority.State,
                                 EVC_Track_Conditions.State,
@@ -1457,7 +1463,7 @@ is
             Take_Speed_Packet (K, R, M, T, A, Inhibited,
                                Ctx.ASP_Lower_Categories, Layout);
          when K21 | K141 | K70 | K71 =>
-            Take_Description_Packet (K, R, M, T, Layout);
+            Take_Description_Packet (K, R, M, T, Layout, With_207);
          when K68 | K39 | K67 | K69 | K40 =>
             Take_Condition_Packet (K, R, M, T, Layout, With_239, X1,
                                    With_206);
@@ -1540,14 +1546,15 @@ is
      with Global => EVC_Radio_Info.State,
           Pre    => I <= EVC_Radio_Info.Count;
 
-   --  Which of the packets 206 and 239 of X = 1 the radio message I
+   --  Which of the packets 206, 207 and 239 of X = 1 the radio message I
    --  carries
    type Old_Present_T is record
-      P206, P239 : Boolean := False;
+      P206, P207, P239 : Boolean := False;
    end record;
 
    function Radio_Old (I : EVC_Radio_Info.Index_T) return Old_Present_T is
      ((P206 => Radio_Has (I, ETCS_Catalogue.Track_P206_V1_0),
+       P207 => Radio_Has (I, ETCS_Catalogue.Track_P207_V1_0),
        P239 => Radio_Has (I, ETCS_Catalogue.Track_P239_V1_0)))
      with Global => EVC_Radio_Info.State,
           Pre    => I <= EVC_Radio_Info.Count;
@@ -1736,7 +1743,9 @@ is
                   and then Taken_Has (J, ETCS_Catalogue.Track_P239_V1_0),
                 X1        => EVC_Position.Taken_Version (J) in 16 .. 17,
                 With_206  => K = K68
-                  and then Taken_Has (J, ETCS_Catalogue.Track_P206_V1_0));
+                  and then Taken_Has (J, ETCS_Catalogue.Track_P206_V1_0),
+                With_207  => K = K70
+                  and then Taken_Has (J, ETCS_Catalogue.Track_P207_V1_0));
    end Take_Packet;
 
    --  4.8.3 [1]: the packets a unit takes itself
@@ -2348,6 +2357,9 @@ is
       With_206    : constant Boolean :=
         (for some P in 1 .. I.Count =>
            Balise_Buffer.Layout (S, P) = ETCS_Catalogue.Track_P206_V1_0);
+      With_207    : constant Boolean :=
+        (for some P in 1 .. I.Count =>
+           Balise_Buffer.Layout (S, P) = ETCS_Catalogue.Track_P207_V1_0);
    begin
       Set_Network_Type (S, Network);
       if Msg_Count < Natural'Last - 1 then
@@ -2388,7 +2400,8 @@ is
                                Network  => Network,
                                With_239 => With_239,
                                X1       => I.X1,
-                               With_206 => With_206);
+                               With_206 => With_206,
+                               With_207 => With_207);
                   end if;
                elsif K /= K80 then
                   Record_Event (Info_Group, Change_Filtered, NID_Of (K));
@@ -2677,7 +2690,7 @@ is
                      --  not from a balise, not inhibited
                      Dispatch (K, R, M, T, Train, A, MA_Accepted, Ctx,
                                Now_Ms, False, False, E.Layout, Network,
-                               Old.P239, Sl.X1_Sender, Old.P206);
+                               Old.P239, Sl.X1_Sender, Old.P206, Old.P207);
                   end if;
                end if;
             end;

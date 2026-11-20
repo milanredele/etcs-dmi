@@ -86,6 +86,9 @@ is
          when Track_P206_V1_0 => Track_P68,
          --  M_POSITION in 20 bits (6.6.3.2.3 [14])
          when Track_P79_V1_0 => Track_P79,
+         --  the route suitability of 1.0 and 1.1: the packet 70 by
+         --  6.6.3.2.3 [11], [12], the 207 read as a 70 ([18])
+         when Track_P70_V1_0 | Track_P207_V1_0 => Track_P70,
          when others         => Unknown);
 
    type Scan_Result_T is

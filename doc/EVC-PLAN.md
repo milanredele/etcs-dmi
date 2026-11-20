@@ -34459,3 +34459,100 @@ used, the driver told; (3) the message counter in case (2): the default
 telegram is left out of the comparison of 3.16.2.4.7 whatever the
 order of reading (built: the first read of the pair left out; to
 change). The build is the first item of round 86.
+
+### The route suitability and the axle load speed profile of system version 1 (e7/suit-x1) (2026-11-20)
+
+Work package of B4703 / B5783 for X = 1: (1) the packets 70 and 207 of
+X = 1 (6.6.3.2.3 [11], [12], [18]), (2) the packet 51 of X = 1 ([4],
+[5]).
+
+**Item 1: the claims checked at the clauses** (SUBSET-026-6 pages 57,
+58, 59, 61; 6.5.1.5.14, .24, 6.5.1.7 on pages 14, 21, 37). The row of
+the packet 70 says R [11] [12] in both columns, the row of the 207 T
+[18] in both: the rules go by the layout received, not by the version
+operated. The brief's premise of a "loading gauge suitability" in a
+packet 70 of X = 1 does not hold: its layout (6.5.1.5.14) has no
+M_LINEGAUGE, an element is an axle load (Q_SUITABILITY 1, M_AXLELOAD, 7
+bits of 0.5 t) or a traction system (2, M_TRACTION), and 6.5.1.7.6
+forbids the value 0 in the packet 70; the scenario takes an axle load
+in its place. The packet 207 (6.5.1.5.24, in the list of 1.0 and 1.1;
+6.5.1.7.1 marks a telegram that carries it 1.1) has the layout of the
+packet 70 of X = 2 (the generated `P207_V1_0` and `P70_V2_0` differ in
+NID only), and the table of [18] is, cell by cell, that of
+`EVC_Air_Gap.Line_Categories` (A 1, HS17 3, B1 7, B2 15, C2 31, C3 63,
+C4 127, D2 255, D3 511, D4 1023, D4XL 2047, E4 4095, E5 8191), shared
+through `Line_Of`; the table of [13] is `Traction_Table`, shared.
+**"Rejected"** (the action b) of 6.6.3.2.3, "data is rejected"): the
+packet's data is not used; no clause makes it a consistency error of
+the message (6.6.3.1.1 names the exceptions to chapters 7 and 8 for
+the consistency check, the rejection is not one), so the rest of the
+message is used and neither the driver nor the RBC is told, as for an
+ignored packet (last round's 39 with 239, 68 with 206). A packet 70
+beside a 207 is rejected by the row itself, [11] and [12] being
+exceptions only "if the packet 207 is not received in the same
+message".
+
+**The rule**: `EVC_Air_Gap.Decode_70_X1 (R, L, With_207, P, OK)` under
+"X = 1, packets 70 and 207", chosen at the site by
+`EVC_Air_Gap.Suitability_X1 (L)` (the decode of X = 2, `Decode_70`, is
+unchanged): the layout `Track_P70_V1_0` OK false when `With_207`; with
+Q_TRACKINIT 1 the packet as it is ([11], D_TRACKINIT); otherwise the
+elements of the traction system whose M_TRACTION `Traction_Table`
+lists, with M_VOLTAGE and NID_CTRACTION by that table ([12]), the
+others (the axle loads, an unlisted traction system) left out, their
+D_SUITABILITY added to the next element taken (the distances of the
+packet are incremental, `EVC_Track_Description.Take_Suitability`); OK
+false when none is taken. Decisions: a traction element [13] does not
+list is "other route suitability information" left out, as [13]
+ignores the packet 39 that carries one; a distance so added that
+exceeds D_SUITABILITY (32767) makes the packet not taken (a defence).
+The layout `Track_P207_V1_0` as a packet 70 field by field, M_AXLELOADCAT
+by `Line_Of` ([18]). Both translations are procedures writing in
+place. `ETCS_Packet_Index.Translated_Kind (Track_P70_V1_0 |
+Track_P207_V1_0) = Track_P70`. No line of `Values_Translated`: both
+layouts are older layouts, which the scan judges by the tables of their
+version (the M_AXLELOAD of 6.5.1.5.27, 0 .. 80 and 126; Q_SUITABILITY),
+and their results by `P70.Valid`. **"The same message"** as last
+round: `With_207` from `Taken_Has (J, Track_P207_V1_0)` for a group,
+`Old_Present_T.P207` of `Radio_Old (I)` for a radio message, the set's
+layouts in `Take_Balise_Set`; `Dispatch` passes it to
+`Take_Description_Packet` (a parameter with a default). Rows
+6.6.3.2.3 Table-footnote [11], [12], [18] done.
+
+**Scenario** `EVC_Test_Version.Scenario_Version_Suitability_X1`
+(`Suit_X1_Run`: a train of axle load category C2 passes a group of 3.0
+at 100 m and the group 20 at 200 m of the case's version, which carries
+an SSP, a gradient and an MA and, in its first balise, the case's
+packets): Q_TRACKINIT 1 with D_TRACKINIT 150 m after the first group
+stored the axle load up to B1 at 300 m and up to B2 at 400 m: only the
+first kept; a packet 70 of 1.0 of an axle load (200 m), M_TRACTION 2
+(50 m further) and an axle load (30 m further) stores what a packet 70
+of 3.0 with M_VOLTAGE 1, NID_CTRACTION 12 at 250 m stores; of axle
+loads only: nothing stored, the MA taken; of 1.1 a 70 (M_TRACTION 2)
+beside a 207 (B1): what a 70 of 3.0 with A, HS17, B1 at 200 m stores,
+unsuitable for C2 (3.12.2.3 c)); a 207 alone the same. Before the change
+the 5 checks failed (the group's message refused whole, B4783), after
+0.
+
+**The corpus.** The SV30 telegrams of 1.x with a packet 70 or 207 (a
+command over the var blocks, the M_VERSION of the telegram before the
+packet): 6060302_01 BG12d, BG14d, BG13d (packet 70, steps 158 to 166,
+after its packet 51 of step 146: item 2) and 6060302_03 (a 207 and a 70
+in a loop message, blocked at step 50 by E7-euroloop before it); the
+radio messages the same command lists follow the last telegram's
+M_VERSION, not their RBC's. The full runner: 1426 / 970 / 794 before
+and after, 0 regressions, 0 improvements, 0 untriaged.
+
+**Proof** (after the scenario passed, one background run of
+`evc_air_gap`, `etcs_packet_index`, `evc_stored_information`): 981
+checks, none unproved, margin at most 2257 of 100000 steps
+(evc_stored_information.ads:438), 0 checks of 16 VCs or more (the
+largest 15, evc_stored_information.ads:438); waited 85 s, ran 93 s.
+`subprogram_size.py --check` ok before it. **Stack**: 27408 B of 32768
+B, margin 5360 B (8 B above master).
+
+**Edits outside `EVC_Air_Gap`'s section** (the sites, as far as the
+layout needs): in `EVC_Stored_Information` `Take_Description_Packet`
+(the parameter `With_207`, the choice of the decode), `Dispatch` (the
+parameter `With_207`), `Take_Packet`, `Take_Balise_Set`, `Old_Present_T`,
+`Radio_Old` and the call of `Dispatch` in `Take_Radio`.

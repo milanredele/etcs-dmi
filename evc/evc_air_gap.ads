@@ -713,4 +713,39 @@ is
                         P  : out ETCS_Track_Packets.P79.Packet_T;
                         OK : out Boolean);
 
+   --  X = 1, packets 70 and 207
+
+   --  Whether L is a layout of the route suitability of X = 1 that
+   --  Decode_70_X1 reads (6.5.1.5.14, 6.5.1.5.24)
+   function Suitability_X1 (L : ETCS_Catalogue.Layout_T) return Boolean is
+     (L = ETCS_Catalogue.Track_P70_V1_0
+      or else L = ETCS_Catalogue.Track_P207_V1_0);
+
+   --  The packet 70 that R reads in the layout L of X = 1 of its index
+   --  entry. A packet 70 of X = 1 (6.5.1.5.14: an axle load or a
+   --  traction system by element) is rejected (the action R of
+   --  6.6.3.2.3 b): OK false, its data not used, the rest of its message
+   --  used; no clause asks to tell the driver or the RBC) when With_207,
+   --  a packet 207 of X = 1 being in the same message, and otherwise but
+   --  for two exceptions: Q_TRACKINIT 1 taken as it is ([11]); its
+   --  elements of the traction system whose M_TRACTION the table of [13]
+   --  lists, taken with M_VOLTAGE and NID_CTRACTION by Traction_Table
+   --  ([12]), the others (the axle loads, a traction system [13] does not
+   --  list) left out, their distances added to the next element taken;
+   --  OK false when none is taken. Decision: a traction element [13] does
+   --  not list is "other route suitability information" left out, as
+   --  [13] ignores the packet 39 that carries one; OK false (a defence)
+   --  when a distance so added exceeds D_SUITABILITY. A packet 207 of
+   --  X = 1 (6.5.1.5.24, the layout of the packet 70 of X = 2) as a
+   --  packet 70, M_AXLELOADCAT by Line_Of ([18]); OK false for another
+   --  layout. The values: the scan judged those of X = 1 by the tables
+   --  of its version, the result by P70.Valid
+   --  @req 6.6.3.2.3 Table-footnote [11], 6.6.3.2.3 Table-footnote [12]
+   --  @req 6.6.3.2.3 Table-footnote [18]
+   procedure Decode_70_X1 (R        : in out ETCS_Bits.Reader;
+                           L        : ETCS_Catalogue.Layout_T;
+                           With_207 : Boolean;
+                           P        : out ETCS_Track_Packets.P70.Packet_T;
+                           OK       : out Boolean);
+
 end EVC_Air_Gap;

@@ -34,6 +34,8 @@ with ETCS_Track_Packets.P245_V2_3;
 with ETCS_Track_Packets.P65;
 with ETCS_Track_Packets.P70;
 with ETCS_Track_Packets.P70_V2_0;
+with ETCS_Track_Packets.P70_V1_0;
+with ETCS_Track_Packets.P207_V1_0;
 with ETCS_Train_Packets.P0;
 with ETCS_Train_Packets.P0_V1_0;
 with ETCS_Train_Packets.P1;
@@ -3052,5 +3054,197 @@ package body EVC_Test_Version is
              & Boolean'Image (K1));
       EVC_Core.Initialise;
    end Scenario_Version_Geo_Position;
+
+   --  What the second group carries in its first balise in Suit_X1_Run
+   type Suit_Case_T is (Init, Traction, Axle_Only, With_207, Alone_207,
+                        Ref_Traction, Ref_Axle);
+
+   --  One element of a packet 70 of X = 1 (6.5.1.5.14): an axle load
+   --  (Q_SUITABILITY 1, M_AXLELOAD Load) when Traction is negative, else
+   --  a traction system (Q_SUITABILITY 2, M_TRACTION Traction)
+   procedure Old_Element (P        : in out ETCS_Track_Packets.P70_V1_0.Packet_T;
+                          K        : Natural;
+                          D        : Natural;
+                          Load     : Natural;
+                          Traction : Integer)
+   is
+      use ETCS_Variables;
+      Q : constant Q_SUITABILITY_T := (if Traction < 0 then 1 else 2);
+   begin
+      if K = 0 then
+         P.Has_D_SUITABILITY := True;
+         P.D_SUITABILITY := D_SUITABILITY_T (D);
+         P.Q_SUITABILITY := Q;
+         P.Has_M_AXLELOAD := Q = 1;
+         P.M_AXLELOAD := (if Q = 1 then M_AXLELOAD_T (Load) else 0);
+         P.Has_M_TRACTION := Q = 2;
+         P.M_TRACTION := (if Q = 2 then M_TRACTION_T (Traction) else 0);
+      else
+         P.D_SUITABILITY_List (K) :=
+           (D_SUITABILITY  => D_SUITABILITY_T (D),
+            Q_SUITABILITY  => Q,
+            Has_M_AXLELOAD => Q = 1,
+            M_AXLELOAD     => (if Q = 1 then M_AXLELOAD_T (Load) else 0),
+            Has_M_TRACTION => Q = 2,
+            M_TRACTION     =>
+              (if Q = 2 then M_TRACTION_T (Traction) else 0));
+         P.N_ITER := N_ITER_T (K);
+      end if;
+   end Old_Element;
+
+   --  A train of axle load category C2 (4) passes the group 10 at 100 m
+   --  (of 3.0) and the group 20 at 200 m of Tel, whose second balise
+   --  carries an SSP, a gradient and an MA to 3000 m and whose first
+   --  carries what C names: Init a packet 70 of X = 1 with Q_TRACKINIT 1
+   --  and D_TRACKINIT 150 m, the first group giving by a packet 70 of
+   --  4.0.0 the axle load up to B1 at 300 m and up to B2 at 400 m;
+   --  Traction a packet 70 of X = 1 of an axle load (200 m, 18 t), a
+   --  traction system (50 m further, M_TRACTION 2) and an axle load (30
+   --  m further, 22.5 t); Axle_Only the same with an axle load of 20 t
+   --  in place of the traction system; With_207 a packet 70 of X = 1 of
+   --  the traction system M_TRACTION 2 at 200 m, then a packet 207 of
+   --  the axle load category B1 at 200 m; Alone_207 that packet 207
+   --  alone; Ref_Traction a packet 70 of 4.0.0 of the traction system
+   --  M_VOLTAGE 1, NID_CTRACTION 12 at 250 m; Ref_Axle one of the axle
+   --  load up to B1 (A, HS17, B1) at 200 m. S the route suitability
+   --  stored, Unsuitable whether its first element is unsuitable for
+   --  the train, MA whether the MA is
+   procedure Suit_X1_Run
+     (C          : Suit_Case_T;
+      Tel        : ETCS_Variables.M_VERSION_T;
+      S          : out EVC_Track_Description.Suitability_Array_T;
+      Unsuitable : out Boolean;
+      MA         : out Boolean)
+   is
+      Cat : EVC_Train_Data.Categories_T;
+      W, W2 : Writer_T;
+      OK  : Boolean := True;
+      O   : ETCS_Track_Packets.P70_V1_0.Packet_T;
+      N   : ETCS_Track_Packets.P207_V1_0.Packet_T;
+      P   : ETCS_Track_Packets.P70.Packet_T;
+   begin
+      Start_X;
+      Cat := EVC_Train_Data.Categories;
+      Cat.Axle_Load := 4;
+      EVC_Train_Data.Set (EVC_Train_Data.Data, Cat);
+      Add_Version_Group (10, 100, 16#30#);
+      if C = Init then
+         P.Q_DIR := 1;
+         P.Q_SCALE := 1;
+         P.Has_D_SUITABILITY := True;
+         P.D_SUITABILITY := 200;
+         P.Q_SUITABILITY := 1;
+         P.Has_M_LINEAXLELOADCAT := True;
+         P.M_LINEAXLELOADCAT := 7;
+         P.N_ITER := 1;
+         P.D_SUITABILITY_List (1) :=
+           (D_SUITABILITY => 100, Q_SUITABILITY => 1,
+            Has_M_LINEAXLELOADCAT => True, M_LINEAXLELOADCAT => 15,
+            others => <>);
+         ETCS_Track_Packets.P70.Encode (P, W, OK);
+         Finish_Carry (1, 0, W, OK);
+         P := (others => <>);
+      end if;
+      Add_Version_Group (20, 200, Tel);
+      Carry (2, 1, SSP ((1 => (0, 100, False))));
+      Carry (2, 1, Grad ((1 => (0, 0))));
+      Carry (2, 1, MA_Of ((1 => 3000)));
+      O.Q_DIR := 1;
+      O.Q_SCALE := 1;
+      N.Q_DIR := 1;
+      N.Q_SCALE := 1;
+      N.Has_D_SUITABILITY := True;
+      N.D_SUITABILITY := 200;
+      N.Q_SUITABILITY := 1;
+      N.Has_M_AXLELOADCAT := True;
+      N.M_AXLELOADCAT := 2;
+      P.Q_DIR := 1;
+      P.Q_SCALE := 1;
+      P.Has_D_SUITABILITY := True;
+      case C is
+         when Init =>
+            O.Q_TRACKINIT := 1;
+            O.Has_D_TRACKINIT := True;
+            O.D_TRACKINIT := 150;
+            ETCS_Track_Packets.P70_V1_0.Encode (O, W2, OK);
+         when Traction | Axle_Only =>
+            Old_Element (O, 0, 200, 36, -1);
+            Old_Element (O, 1, 50, 40, (if C = Traction then 2 else -1));
+            Old_Element (O, 2, 30, 45, -1);
+            ETCS_Track_Packets.P70_V1_0.Encode (O, W2, OK);
+         when With_207 =>
+            Old_Element (O, 0, 200, 0, 2);
+            ETCS_Track_Packets.P70_V1_0.Encode (O, W2, OK);
+            ETCS_Track_Packets.P207_V1_0.Encode (N, W2, OK);
+         when Alone_207 =>
+            ETCS_Track_Packets.P207_V1_0.Encode (N, W2, OK);
+         when Ref_Traction =>
+            P.D_SUITABILITY := 250;
+            P.Q_SUITABILITY := 2;
+            P.Has_M_VOLTAGE := True;
+            P.M_VOLTAGE := 1;
+            P.Has_NID_CTRACTION := True;
+            P.NID_CTRACTION := 12;
+            ETCS_Track_Packets.P70.Encode (P, W2, OK);
+         when Ref_Axle =>
+            P.D_SUITABILITY := 200;
+            P.Q_SUITABILITY := 1;
+            P.Has_M_LINEAXLELOADCAT := True;
+            P.M_LINEAXLELOADCAT := 7;
+            ETCS_Track_Packets.P70.Encode (P, W2, OK);
+      end case;
+      Finish_Carry (2, 0, W2, OK);
+      Run_X (25_000);
+      S := EVC_Track_Description.Suitability;
+      Unsuitable := EVC_Track_Description.Unsuitable (S (1), Cat);
+      MA := EVC_Movement_Authority.MA_Present;
+   end Suit_X1_Run;
+
+   procedure Scenario_Version_Suitability_X1 is
+      use type EVC_Track_Description.Suitability_Array_T;
+      S3, S1   : EVC_Track_Description.Suitability_Array_T;
+      U3, U1   : Boolean;
+      MA3, MA1 : Boolean;
+      Used     : Natural := 0;
+   begin
+      Suit_X1_Run (Init, 16#10#, S1, U1, MA1);
+      for I in S1'Range loop
+         if S1 (I).Used then
+            Used := Used + 1;
+         end if;
+      end loop;
+      Check (Used = 1 and then S1 (1).Used and then S1 (1).Value = 7
+             and then MA1,
+             "version suitability X = 1: a packet 70 of 1.0 with "
+             & "Q_TRACKINIT 1 taken, the axle load from 350 m on deleted "
+             & "(6.6.3.2.3 [11], 3.7.3.2 d)), the MA taken, stored"
+             & Natural'Image (Used));
+      Suit_X1_Run (Ref_Traction, 16#30#, S3, U3, MA3);
+      Suit_X1_Run (Traction, 16#10#, S1, U1, MA1);
+      Check (S3 (1).Used and then S3 (1).Kind = 2 and then S1 = S3
+             and then MA1,
+             "version suitability X = 1: a packet 70 of 1.0, M_TRACTION 2 "
+             & "between two axle loads, stored as the traction system "
+             & "M_VOLTAGE 1, NID_CTRACTION 12 at 250 m, the axle loads "
+             & "ignored (6.6.3.2.3 [12], [13])");
+      Suit_X1_Run (Axle_Only, 16#10#, S1, U1, MA1);
+      Check (not S1 (1).Used and then MA1,
+             "version suitability X = 1: a packet 70 of 1.0 of axle loads "
+             & "only rejected, nothing stored, the rest of the group's "
+             & "message used (6.6.3.2.3 R, [12])");
+      Suit_X1_Run (Ref_Axle, 16#30#, S3, U3, MA3);
+      Suit_X1_Run (With_207, 16#11#, S1, U1, MA1);
+      Check (S3 (1).Used and then S3 (1).Value = 7 and then U3
+             and then S1 = S3 and then U1 and then MA1,
+             "version suitability X = 1: a packet 70 of 1.1 beside a "
+             & "packet 207 rejected, the 207 taken as a packet 70, B1 as A, "
+             & "HS17, B1, the route unsuitable for C2 (6.6.3.2.3 [11], "
+             & "[12], [18], 3.12.2.3 c))");
+      Suit_X1_Run (Alone_207, 16#11#, S1, U1, MA1);
+      Check (S1 = S3 and then U1 and then MA1,
+             "version suitability X = 1: a packet 207 of 1.1 alone taken as "
+             & "a packet 70 (6.6.3.2.3 [18])");
+      EVC_Core.Initialise;
+   end Scenario_Version_Suitability_X1;
 
 end EVC_Test_Version;
