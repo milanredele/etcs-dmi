@@ -2117,6 +2117,37 @@ is
       Infill_Origin (Named, M, T, Infill_M.Origin);
    end Infill_Message;
 
+   --  3.17.2.8.2: the level transition orders of the group message Tk,
+   --  taken first (4.8.1.3), take the on-board out of level 2 at once
+   --  (an order "now", at null distance or conditional): the RBC's X no
+   --  longer governs, the group's own X and order are judged (3.17.2.3,
+   --  3.17.2.5, 3.17.2.6) and Ctx_G becomes the context of the X then
+   --  operated for the group's other packets, taken after this.
+   --  Decision: the level packets are read by the version of their
+   --  telegram (EVC_Air_Gap.Decode_41, Decode_46), not by the operated
+   --  one, so their evaluation stands; what the new X changes in the
+   --  other packets' evaluation is in Ctx_G and in the version rules of
+   --  the cycle's later steps (the packet 137 by EVC_Procedures)
+   --  @req 3.17.2.8.2
+   procedure Leave_Level_2 (Tk       : EVC_Position.Taken_T;
+                            Prior    : Prior_T;
+                            Mismatch : Boolean;
+                            Ctx      : Mode_Context_T;
+                            Ctx_G    : in out Mode_Context_T)
+     with Global => (In_Out => EVC_System_Version.State,
+                     Input  => (EVC_Position.State, EVC_Levels.State))
+   is
+   begin
+      if Prior.Valid
+        and then EVC_Modes."=" (Prior.Level, EVC_Modes.L2)
+        and then EVC_Levels.Leaves_At_Once (EVC_Modes.L2)
+        and then EVC_System_Version.By_RBC
+      then
+         EVC_System_Version.Release;
+         Take_Version_Context (Tk, Mismatch, Ctx, Ctx_G);
+      end if;
+   end Leave_Level_2;
+
    --  Group G of the position's last Update, as message number Msg_Count
    --  (No_Inline: GCC inlines a subprogram called once, and the decoded
    --  packets of the parts below, up to 6 KB, would stay in the frame of
@@ -2227,19 +2258,12 @@ is
                end;
             end loop;
          end loop;
+         if K = K46 then
+            Leave_Level_2 (Tk, Prior, Reverted and then not Listed, Ctx,
+                           Ctx_G);
+         end if;
       end loop;
       Keep_Unit_Packets (Tk, M, Ctx_G, Has_41, Set_Open, Named);
-      --  3.17.2.8.2: an order of this message took the on-board out of
-      --  level 2: the RBC's X no longer governs, the group's version is
-      --  judged at once
-      if Prior.Valid
-        and then EVC_Modes."=" (Prior.Level, EVC_Modes.L2)
-        and then EVC_Modes."/=" (EVC_Levels.Level, EVC_Modes.L2)
-        and then EVC_System_Version.By_RBC
-      then
-         EVC_System_Version.Release;
-         Take_Version (Tk, Reverted and then not Listed);
-      end if;
    end Take_Group;
 
    --  4.8.5.6 b): the set S of the balise transition

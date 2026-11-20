@@ -247,10 +247,13 @@ is
    --  is judged at once by Take_Balise_Group (3.17.2.3, .5, .6), not at
    --  the next group. 3.17.2.8.1, the converse: Follow, later in the
    --  same cycle, operates the RBC's X once the order took the on-board
-   --  to level 2. Decision: with the one telegram layout of 4.0.0 the
-   --  checks and the evaluation of the group's content do not depend on
-   --  the version, so the substitution of both clauses is the operated
-   --  version itself; the layouts of chapter 6 are not interpreted
+   --  to level 2. Called by EVC_Stored_Information after the group's
+   --  level transition orders (taken first, 4.8.1.3) and before its
+   --  other packets, so these are taken by the X then operated; an order
+   --  at null distance counts as one "now" (SUBSET-023, an immediate
+   --  level transition order). Decision: the telegrams are read by their
+   --  own version (3.17.3.3), so the substitution of both clauses is the
+   --  rules of the operated X for the group's other packets
    --  @req 3.17.2.8.1, 3.17.2.8.2
    procedure Release
      with Global => (In_Out => State),

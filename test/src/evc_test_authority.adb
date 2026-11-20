@@ -3695,4 +3695,29 @@ package body EVC_Test_Authority is
       EVC_Core.Initialise;
    end Scenario_SR_Stop_Version;
 
+   procedure Scenario_Radio_Text_Mode is
+      type Mode_List is array (Positive range <>) of Mode_T;
+   begin
+      for M of Mode_List'(M_SH, M_FS) loop
+         Start_L2;
+         Run_X (11_000);
+         EVC_Core.Set_Mode_For_Test (M, L2);
+         Give_Radio_Message (1, Text_At_Message (10, 0));
+         Run_X (13_000);
+         Check (EVC_Text_Messages.Displayed = (if M = M_SH then 0 else 1),
+                "radio text mode: a fixed text of a message 24 in level 2 "
+                & M'Image & ": "
+                & (if M = M_SH then "rejected, not stored (4.8.4, R in SH)"
+                   else "accepted and shown (4.8.4, A in FS)")
+                & ", got" & EVC_Text_Messages.Displayed'Image);
+         Run_X (14_000);
+         EVC_Core.Set_Mode_For_Test (M_FS, L2);
+         Run_X (15_000);
+         Check (EVC_Text_Messages.Displayed = (if M = M_SH then 0 else 1),
+                "radio text mode: the text rejected in SH not kept for a "
+                & "later mode (4.8.4), " & M'Image);
+      end loop;
+      EVC_Core.Initialise;
+   end Scenario_Radio_Text_Mode;
+
 end EVC_Test_Authority;

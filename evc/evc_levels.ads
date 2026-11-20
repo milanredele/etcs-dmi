@@ -169,6 +169,15 @@ is
      (Announced and then Announced_Level = L1)
      with Global => State;
 
+   --  3.17.2.8.2: the level transition orders of a message just taken
+   --  leave the level From at once: the level switched (an order "now",
+   --  a conditional order) or an order at null distance stored in this
+   --  cycle to another level, executed by Evaluate later in the cycle
+   --  (SUBSET-023: an immediate level transition order is ordered "now"
+   --  or at null distance)
+   function Leaves_At_Once (From : Level_T) return Boolean
+     with Global => State;
+
    --  5.10.4: the driver is asked to acknowledge the transition to
    --  Ack_Level (before or after it), and 5.10.4.2 the service brake
    function Ack_Asked return Boolean

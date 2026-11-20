@@ -61,6 +61,7 @@ with ETCS_Track_Packets.P72_V2_0;
 with ETCS_Track_Packets.P72_V1_0;
 with ETCS_Track_Packets.P73;
 with ETCS_Track_Packets.P74;
+with ETCS_Track_Packets.P137;
 with ETCS_Track_Packets.P76_V2_0;
 with Sim_Telegrams;
 with EVC_Test_Support;    use EVC_Test_Support;
@@ -2679,5 +2680,79 @@ package body EVC_Test_Version is
                                       others => <>));
       EVC_Core.Initialise;
    end Scenario_Version_Session_Established;
+
+   --  In level 2 SR with a session to an RBC of version V, a group of 2.0
+   --  at 50 m with a packet 41 to level 1 ("now" when Now, else at
+   --  distance 0); with Order_1 a packet 2 ordering 1.0 before it and a
+   --  packet 137 (Q_SRSTOP 0) after it. X the operated X at 100 m, Mode
+   --  the mode, Told the X last sent to the DMI (0 if none)
+   procedure Leave_Run (V       : Unsigned_64;
+                        Now     : Boolean;
+                        Order_1 : Boolean;
+                        X       : out Natural;
+                        Mode    : out Mode_T;
+                        Told    : out Natural)
+   is
+      P  : ETCS_Track_Packets.P41.Packet_T :=
+        Level_Now (ETCS_Variables.M_LEVELTR_Level_1);
+      S  : ETCS_Track_Packets.P137.Packet_T;
+      W  : Writer_T;
+      OK : Boolean;
+      I  : Natural;
+   begin
+      Open_With (V);
+      EVC_Core.Set_Mode_For_Test (M_SR, L2);
+      Stand_X (100);
+      Add_Version_Group (1, 50, 16#20#, Order_1, 16#10#);
+      if not Now then
+         P.D_LEVELTR := 0;
+      end if;
+      Carry (Track_N, 0, P);
+      if Order_1 then
+         S.Q_DIR := 2;
+         S.Q_SRSTOP := 0;
+         ETCS_Track_Packets.P137.Encode (S, W, OK);
+         Carry_Writer (Track_N, 0, W);
+      end if;
+      Told := 0;
+      while Train_Cm < 10_000 loop
+         Step_X (500);
+         I := Find_DMI (EVC_DMI_Port.MSG_SYSTEM_VERSION);
+         if I > 0 then
+            Told := Byte_At (I, 6);
+         end if;
+      end loop;
+      X := SV.Operated;
+      Mode := EVC_Core.Mode;
+      EVC_Core.Initialise;
+   end Leave_Run;
+
+   procedure Scenario_Version_Leave_Level_2 is
+      X    : Natural;
+      Mode : Mode_T;
+      Told : Natural;
+   begin
+      for Now in Boolean loop
+         Leave_Run (16#23#, Now, True, X, Mode, Told);
+         Check (X = 1 and then Mode = M_TR and then Told = 1,
+                "version: in level 2 under an RBC of 2.3, a group of 2.0 "
+                & "ordering 1.0 and level 1 "
+                & (if Now then "now" else "at distance 0")
+                & ": 1.1 operated (3.17.2.8.2, 3.17.2.5), its 137 trips "
+                & "by the rules of X = 1 (6.6.2.2.1), got X" & X'Image
+                & " " & Mode'Image & " told" & Told'Image);
+         Leave_Run (16#11#, Now, False, X, Mode, Told);
+         Check (X = 2 and then Mode = M_SR and then Told = 2,
+                "version: in level 2 under an RBC of 1.1, a group of 2.0 "
+                & "ordering level 1 "
+                & (if Now then "now" else "at distance 0")
+                & ": X 2 operated at once and the DMI told (3.17.2.8.2, "
+                & "3.17.2.3), got X" & X'Image & " " & Mode'Image
+                & " told" & Told'Image);
+      end loop;
+      EVC_Config.Set_Radio_For_Test ((Sessions => 1, Engine_Id => 76_000,
+                                      others => <>));
+      EVC_Core.Initialise;
+   end Scenario_Version_Leave_Level_2;
 
 end EVC_Test_Version;

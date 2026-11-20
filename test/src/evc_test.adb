@@ -501,6 +501,7 @@ begin
    Scenario_Version_Spare_Value;
    Scenario_Version_End_Of_Mission;
    Scenario_Version_Session_Established;
+   Scenario_Version_Leave_Level_2;
    EVC_Test_VBC.Scenario_VBC_Store;
    EVC_Test_VBC.Scenario_VBC_Driver;
    EVC_Test_VBC.Scenario_VBC_Rooms;
@@ -558,6 +559,7 @@ begin
    Scenario_Train_Data_Per_Packet;
    Scenario_Train_Data_Changed;
    Scenario_SR_Stop_Version;
+   Scenario_Radio_Text_Mode;
    --  e5/levels: the level transitions to and from level 2
    Scenario_L2_Buffer_Same_Cycle;
    Scenario_L2_Order_With_L1_MA;

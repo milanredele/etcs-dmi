@@ -149,4 +149,9 @@ package EVC_Test_Authority is
    --  the RBC's list
    procedure Scenario_SR_Stop_Version;
 
+   --  4.8.4, the row Fixed Text Information: a text of a message 24 in
+   --  level 2 is rejected in SH (R) and not kept for a later mode, taken
+   --  and shown in FS (A)
+   procedure Scenario_Radio_Text_Mode;
+
 end EVC_Test_Authority;
