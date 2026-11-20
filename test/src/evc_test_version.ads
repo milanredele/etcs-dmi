@@ -105,4 +105,11 @@ package EVC_Test_Version is
 
    --  8.4.1.4 not judged: two packets 2 in one telegram, the later taken
    procedure Scenario_Version_Order_Twice;
+
+   --  6.6.3.4.4, 6.6.3.4.5 [1], 6.6.5.3.6, 6.6.5.3.7 [1], 6.6.5.5.6 [1]:
+   --  the position report to an RBC of 1.0, 1.1, 2.0, 2.1 in the layout of
+   --  M_MODE in 4 bits, its mode translated ([1a]), the level 2 as 3
+   --  ([1b]), the standstill as 0 km/h ([1c]) also to 2.2; 2.3 and 3.0 as
+   --  elaborated
+   procedure Scenario_Version_Position_Report;
 end EVC_Test_Version;

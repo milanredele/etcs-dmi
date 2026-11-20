@@ -3,7 +3,7 @@
 
 with ETCS_Bits;
 with ETCS_Message;
-with ETCS_Train_Packets.P0;
+with EVC_Air_Gap;
 with ETCS_Train_Packets.P12;
 with EVC_Bytes;
 with EVC_DMI_Port;
@@ -336,11 +336,12 @@ is
       ETCS_Message.Write_Fields (W, Train_M131, V, OK);
       if OK then
          --  A045: the front end from the safe consist length
-         ETCS_Train_Packets.P0.Encode
+         EVC_Air_Gap.Encode_0
            ((if EVC_Train_Data.Consist_Available
              then EVC_Position.Consist_Report
                     (Ctx.Mode, EVC_Levels.Level, EVC_Train_Data.Consist)
              else EVC_Position.Position_Report (Ctx.Mode, EVC_Levels.Level)),
+            R.Info (Req.Session).Version_Known, R.Info (Req.Session).Version,
             W, OK);
       end if;
       if OK then
@@ -390,8 +391,10 @@ is
       V (4) := Unsigned_64 (R.Engine_Id);
       ETCS_Message.Write_Fields (W, Train_M133, V, OK);
       if OK then
-         ETCS_Train_Packets.P0.Encode
-           (EVC_Position.Position_Report (Ctx.Mode, EVC_Levels.Level), W, OK);
+         EVC_Air_Gap.Encode_0
+           (EVC_Position.Position_Report (Ctx.Mode, EVC_Levels.Level),
+            R.Info (SCL.Session).Version_Known, R.Info (SCL.Session).Version,
+            W, OK);
       end if;
       if OK then
          ETCS_Train_Packets.P10.Encode (Consist_Packet, W, OK);

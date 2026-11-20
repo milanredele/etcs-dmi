@@ -912,10 +912,11 @@ package EVC_Test_Support is
       function Radio_Output (N : Positive) return Radio_Output_T;
 
    --  The message of the N-th RTM output parsed as a train to track
-   --  message (ETCS_Message.Parse)
-      procedure Decode_Radio_Message (N      : Positive;
-                                      M      : out ETCS_Message.Message_T;
-                                      Status : out ETCS_Message.Status_T);
+   --  message (ETCS_Message.Parse) to an RBC of the M_VERSION code Version
+      procedure Decode_Radio_Message (N       : Positive;
+                                      M       : out ETCS_Message.Message_T;
+                                      Status  : out ETCS_Message.Status_T;
+                                      Version : Natural := 48);
 
    --  Byte K (1 = the first after the request code) of the N-th RTM
    --  output, a request (EVC_Ports: the fields of a set-up, ...)

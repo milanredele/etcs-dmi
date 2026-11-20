@@ -32,7 +32,9 @@ with ETCS_Bits;
 with ETCS_Catalogue;
 with ETCS_Message;
 with ETCS_Train_Packets.P0;
+with ETCS_Train_Packets.P0_V1_0;
 with ETCS_Train_Packets.P1;
+with ETCS_Train_Packets.P1_V1_0;
 with ETCS_Train_Packets.P4;
 with ETCS_Train_Packets.P10;
 with ETCS_Variables;
@@ -209,6 +211,8 @@ function Radio_Expect (St : Step_T) return Judgement_T is
    is
       P0 : ETCS_Train_Packets.P0.Packet_T;
       P1 : ETCS_Train_Packets.P1.Packet_T;
+      O0 : ETCS_Train_Packets.P0_V1_0.Packet_T;
+      O1 : ETCS_Train_Packets.P1_V1_0.Packet_T;
       P4 : ETCS_Train_Packets.P4.Packet_T;
       P10 : ETCS_Train_Packets.P10.Packet_T;
       OK : Boolean;
@@ -227,7 +231,14 @@ function Radio_Expect (St : Step_T) return Judgement_T is
             ETCS_Message.Open_Packet (M, I, Rd);
             case M.Index (I).NID is
                when 0 =>
-                  ETCS_Train_Packets.P0.Decode (Rd, P0, OK);
+                  if M.Index (I).Layout in ETCS_Catalogue.Train_P0_V1_0 then
+                     ETCS_Train_Packets.P0_V1_0.Decode (Rd, O0, OK);
+                     P0 := (V_TRAIN => O0.V_TRAIN, M_LEVEL => O0.M_LEVEL,
+                            M_MODE => ETCS_Variables.M_MODE_T (O0.M_MODE),
+                            others => <>);
+                  else
+                     ETCS_Train_Packets.P0.Decode (Rd, P0, OK);
+                  end if;
                   if not OK then
                      null;
                   elsif Same (Name, "V_TRAIN") then
@@ -238,7 +249,14 @@ function Radio_Expect (St : Step_T) return Judgement_T is
                      Take (Unsigned_64 (P0.M_MODE));
                   end if;
                when 1 =>
-                  ETCS_Train_Packets.P1.Decode (Rd, P1, OK);
+                  if M.Index (I).Layout in ETCS_Catalogue.Train_P1_V1_0 then
+                     ETCS_Train_Packets.P1_V1_0.Decode (Rd, O1, OK);
+                     P1 := (V_TRAIN => O1.V_TRAIN, M_LEVEL => O1.M_LEVEL,
+                            M_MODE => ETCS_Variables.M_MODE_T (O1.M_MODE),
+                            others => <>);
+                  else
+                     ETCS_Train_Packets.P1.Decode (Rd, P1, OK);
+                  end if;
                   if not OK then
                      null;
                   elsif Same (Name, "V_TRAIN") then
@@ -292,7 +310,16 @@ function Radio_Expect (St : Step_T) return Judgement_T is
       begin
          ETCS_Message.Parse (D.Data (1 .. D.Length),
                              ETCS_Catalogue.Train_To_Track,
-                             ETCS_Catalogue.RBC, M, Status);
+                             ETCS_Catalogue.RBC, M, Status, D.Version);
+         --  decision: the message 159 of an older version has the fields
+         --  of 3.0 and differs in its packet (6.5.1.6.6.5, 6.5.2.3.3.3:
+         --  packet 3 for 2): read by 3.0, the packets the step names
+         --  judge it; any other message in a layout of its own fails
+         if Status = ETCS_Message.Old_Layout and then D.Code = 159 then
+            ETCS_Message.Parse (D.Data (1 .. D.Length),
+                                ETCS_Catalogue.Train_To_Track,
+                                ETCS_Catalogue.RBC, M, Status);
+         end if;
       end;
       if Status /= ETCS_Message.Accepted then
          return Fail (Nid & " does not decode ("

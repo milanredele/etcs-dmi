@@ -24,7 +24,10 @@ with ETCS_Track_Packets.P245_V2_3;
 with ETCS_Track_Packets.P65;
 with ETCS_Track_Packets.P70;
 with ETCS_Track_Packets.P70_V2_0;
+with ETCS_Train_Packets.P0;
+with ETCS_Train_Packets.P0_V1_0;
 with ETCS_Train_Packets.P2;
+with EVC_Air_Gap;
 with ETCS_Variables;
 with EVC_Config;
 with EVC_Core;
@@ -1870,5 +1873,98 @@ package body EVC_Test_Version is
              & "3.17.2.5), got X =" & SV.Operated'Image);
       EVC_Core.Initialise;
    end Scenario_Version_Order_Twice;
+
+   --  The session with an RBC of the M_VERSION code V opened, the train
+   --  standing in Stand By, level 2: the packet 0 of the SoM position
+   --  report (157) sent, read by the layout of V (Found: sent and read)
+   procedure Report_Run (V     : ETCS_Variables.M_VERSION_T;
+                         Mode  : out Natural;
+                         Level : out Natural;
+                         Speed : out Natural;
+                         Found : out Boolean)
+   is
+      M  : ETCS_Message.Message_T;
+      St : ETCS_Message.Status_T;
+      N  : Natural := 0;
+      OK : Boolean := False;
+   begin
+      Mode := 99;
+      Level := 99;
+      Speed := 999;
+      Found := False;
+      Open_With (Unsigned_64 (V));
+      for I in 1 .. 10 loop
+         N := Output_Of (157);
+         exit when N > 0;
+         Stand;
+      end loop;
+      if N = 0 then
+         return;
+      end if;
+      Decode_Radio_Message (N, M, St, Natural (V));
+      if St /= ETCS_Message.Accepted or else M.Count < 1
+        or else Natural (M.Index (1).NID) /= 0
+      then
+         return;
+      end if;
+      declare
+         Rd : ETCS_Bits.Reader (ETCS_Message.Max_Bytes);
+      begin
+         ETCS_Message.Open_Packet (M, 1, Rd);
+         if EVC_Air_Gap.Four_Bit_Mode (V) then
+            declare
+               O : ETCS_Train_Packets.P0_V1_0.Packet_T;
+            begin
+               ETCS_Train_Packets.P0_V1_0.Decode (Rd, O, OK);
+               Mode := Natural (O.M_MODE);
+               Level := Natural (O.M_LEVEL);
+               Speed := Natural (O.V_TRAIN);
+            end;
+         else
+            declare
+               P : ETCS_Train_Packets.P0.Packet_T;
+            begin
+               ETCS_Train_Packets.P0.Decode (Rd, P, OK);
+               Mode := Natural (P.M_MODE);
+               Level := Natural (P.M_LEVEL);
+               Speed := Natural (P.V_TRAIN);
+            end;
+         end if;
+      end;
+      Found := OK;
+   end Report_Run;
+
+   procedure Scenario_Version_Position_Report is
+      use ETCS_Variables;
+      type Versions_T is array (1 .. 7) of M_VERSION_T;
+      Versions           : constant Versions_T := (16, 17, 32, 33, 34, 35, 48);
+      Mode, Level, Speed : Natural;
+      Found              : Boolean;
+   begin
+      --  [1a] of 6.6.3.4.5 and 6.6.5.3.7 by value
+      Check (EVC_Air_Gap.Old_Mode (M_MODE_Passive_Shunting, 16) = 3
+             and then EVC_Air_Gap.Old_Mode (M_MODE_Passive_Shunting, 33) = 15
+             and then EVC_Air_Gap.Old_Mode (M_MODE_Automatic_Driving, 17) = 0
+             and then EVC_Air_Gap.Old_Mode (M_MODE_Automatic_Driving, 32) = 0
+             and then EVC_Air_Gap.Old_Mode (M_MODE_Limited_Supervision, 16)
+                        = 12
+             and then EVC_Air_Gap.Old_Mode (M_MODE_Stand_By, 32) = 6
+             and then not EVC_Air_Gap.Mode_Sendable
+                            (M_MODE_Supervised_Manoeuvre),
+             "to old RBC: M_MODE in 4 bits, PS as SH to X = 1 and kept to "
+             & "2.0, 2.1, AD as FS, SM not sent (6.6.3.4.5 [1a], 6.6.5.3.7 "
+             & "[1a], 6.6.3.4.1.3)");
+      for V of Versions loop
+         Report_Run (V, Mode, Level, Speed, Found);
+         Check (Found and then Mode = 6 and then Level = 3
+                and then Speed = (if V <= 34 then 0 else 127),
+                "to old RBC: the 157 to an RBC of" & V'Image & " in its "
+                & "layout, SB, level 2 as 3, the standstill as "
+                & (if V <= 34 then "0 km/h" else "127")
+                & " (6.6.3.4.5 [1], 6.6.5.3.7 [1], 6.6.5.5.6 [1]), got"
+                & Found'Image & Mode'Image & Level'Image & Speed'Image);
+      end loop;
+      EVC_Core.Initialise;
+   end Scenario_Version_Position_Report;
 
 end EVC_Test_Version;

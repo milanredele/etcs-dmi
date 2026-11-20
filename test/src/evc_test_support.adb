@@ -1868,9 +1868,10 @@ package body EVC_Test_Support is
       return (others => <>);
    end Radio_Output;
 
-   procedure Decode_Radio_Message (N      : Positive;
-                                   M      : out ETCS_Message.Message_T;
-                                   Status : out ETCS_Message.Status_T)
+   procedure Decode_Radio_Message (N       : Positive;
+                                   M       : out ETCS_Message.Message_T;
+                                   Status  : out ETCS_Message.Status_T;
+                                   Version : Natural := 48)
    is
       O : constant Radio_Output_T := Radio_Output (N);
    begin
@@ -1881,7 +1882,8 @@ package body EVC_Test_Support is
       end if;
       ETCS_Message.Parse
         (Out_Buf (Recs (O.Rec).First + 2 .. Recs (O.Rec).Last),
-         ETCS_Catalogue.Train_To_Track, ETCS_Catalogue.RBC, M, Status);
+         ETCS_Catalogue.Train_To_Track, ETCS_Catalogue.RBC, M, Status,
+         Version);
    end Decode_Radio_Message;
 
    function Request_Byte (N : Positive; K : Positive) return Natural is

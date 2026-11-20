@@ -842,7 +842,8 @@ package body EVC_Test_Sessions is
 
    --  The NID_OPERATIONAL of packet 5 in the first RTM output that is the
    --  message NID (0: no such message or no packet 5 in it)
-   function TRN_In (NID : Natural) return Unsigned_64 is
+   function TRN_In (NID     : Natural;
+                    Version : Natural := 48) return Unsigned_64 is
       N  : constant Natural := Output_Of (NID);
       M  : ETCS_Message.Message_T;
       St : ETCS_Message.Status_T;
@@ -852,7 +853,7 @@ package body EVC_Test_Sessions is
       if N = 0 then
          return 0;
       end if;
-      Decode_Radio_Message (N, M, St);
+      Decode_Radio_Message (N, M, St, Version);
       for I in 1 .. M.Count loop
          if St = ETCS_Message.Accepted and then M.Index (I).NID = 5 then
             declare
@@ -4093,7 +4094,7 @@ package body EVC_Test_Sessions is
          N := Output_Of (157);
          N129 := Output_Of (129);
          if N > 0 then
-            Decode_Radio_Message (N, M, St);
+            Decode_Radio_Message (N, M, St, Natural (V));
             for I in 1 .. M.Count loop
                P11 := P11 or else M.Index (I).NID = 11;
                P5 := P5 or else M.Index (I).NID = 5;
@@ -4118,12 +4119,12 @@ package body EVC_Test_Sessions is
          Stand;
          Send (Text_Entry (1, "777"));
          N129 := Output_Of (129);
-         Check ((if X1 then N129 > 0 and then TRN_In (136) = 0
-                 else N129 = 0 and then TRN_In (136) = 16#777F_FFFF#),
+         Check ((if X1 then N129 > 0 and then TRN_In (136, Natural (V)) = 0
+                 else N129 = 0 and then TRN_In (136, Natural (V)) = 16#777F_FFFF#),
                 "TRN older RBC: the number entered sent as the Train Data "
                 & "to X = 1 (6.6.3.4.2), as a packet 5 to the others "
                 & "(3.18.4.5.4)" & Tag & ", got" & N129'Image
-                & TRN_In (136)'Image);
+                & TRN_In (136, Natural (V))'Image);
          Vals (3) := Now_T;
          Vals (5) := 123;
          Vals (6) := 10;
@@ -4134,7 +4135,7 @@ package body EVC_Test_Sessions is
          Give_Radio_Message (1, Message_Bytes (W));
          Stand;
          Check (OK and then EVC_Mission.TRN_From_RBC
-                and then Output_Of (129) = 0 and then TRN_In (136) = 0,
+                and then Output_Of (129) = 0 and then TRN_In (136, Natural (V)) = 0,
                 "TRN older RBC: the RBC's number sends no Train Data and "
                 & "no packet 5 (6.6.3.4.3, 3.18.4.5.4.1)" & Tag);
       end Run;

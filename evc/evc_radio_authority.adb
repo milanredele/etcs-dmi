@@ -10,7 +10,7 @@ with ETCS_Track_Packets.P15;
 with ETCS_Track_Packets.P57;
 with ETCS_Track_Packets.P63;
 with ETCS_Track_Packets.P64;
-with ETCS_Train_Packets.P0;
+with EVC_Air_Gap;
 with ETCS_Train_Packets.P9;
 with ETCS_Variables;          use ETCS_Variables;
 with EVC_DMI_Port;
@@ -1849,8 +1849,9 @@ is
       ETCS_Bits.Clear (W);
       ETCS_Message.Write_Fields (W, Kind, Values, OK);
       if OK then
-         ETCS_Train_Packets.P0.Encode
+         EVC_Air_Gap.Encode_0
            (EVC_Position.Position_Report (Ctx.Mode, EVC_Levels.Level),
+            EVC_Radio.Info (S).Version_Known, EVC_Radio.Info (S).Version,
             W, OK);
       end if;
       if OK and then LTR then

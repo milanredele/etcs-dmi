@@ -490,6 +490,7 @@ begin
    Scenario_Version_Radio_Text;
    Scenario_Version_Level_Transition;
    Scenario_Version_Order_Twice;
+   Scenario_Version_Position_Report;
    EVC_Test_VBC.Scenario_VBC_Store;
    EVC_Test_VBC.Scenario_VBC_Driver;
    EVC_Test_VBC.Scenario_VBC_Rooms;

@@ -4,7 +4,7 @@
 
 with ETCS_Bits;
 with ETCS_Message;
-with ETCS_Train_Packets.P0;
+with EVC_Air_Gap;
 with ETCS_Train_Packets.P5;
 with ETCS_Train_Packets.P10;
 with ETCS_Train_Packets.P11;
@@ -737,8 +737,10 @@ is
    end Train_Packet;
 
    --  The header of Kind (8.4.4.7.1) with T, NID_ENGINE and V5, then
-   --  packet 0 (EVC_Position.Position_Report, 3.6.5.1.2)
+   --  packet 0 (EVC_Position.Position_Report, 3.6.5.1.2) for the version
+   --  of the session S (EVC_Air_Gap.Encode_0)
    procedure Start (W    : in out Writer_T;
+                    S    : R.Session_T;
                     Kind : Known_Message_T;
                     T    : T_TRAIN_T;
                     V5   : Unsigned_64;
@@ -755,8 +757,9 @@ is
       V (5) := V5;
       ETCS_Message.Write_Fields (W, Kind, V, OK);
       if OK then
-         ETCS_Train_Packets.P0.Encode
-           (EVC_Position.Position_Report (Mode, EVC_Levels.Level), W, OK);
+         EVC_Air_Gap.Encode_0
+           (EVC_Position.Position_Report (Mode, EVC_Levels.Level),
+            R.Info (S).Version_Known, R.Info (S).Version, W, OK);
       end if;
    end Start;
 
@@ -834,7 +837,7 @@ is
       OK  : Boolean;
    begin
       Report_Valid := Q = Q_Valid;
-      Start (W, Train_M157, T, Q, Ctx.Mode, OK);
+      Start (W, S, Train_M157, T, Q, Ctx.Mode, OK);
       if OK and then TD then
          ETCS_Train_Packets.P11.Encode (Train_Packet, W, OK);
       end if;
@@ -873,7 +876,7 @@ is
       W  : Writer_T;
       OK : Boolean;
    begin
-      Start (W, Train_M129, T, 0, Ctx.Mode, OK);
+      Start (W, S, Train_M129, T, 0, Ctx.Mode, OK);
       if OK then
          ETCS_Train_Packets.P11.Encode (Train_Packet, W, OK);
       end if;
@@ -895,7 +898,7 @@ is
       W  : Writer_T;
       OK : Boolean;
    begin
-      Start (W, Train_M150, T,
+      Start (W, S, Train_M150, T,
              (if EVC_Position.Active_Cab = EVC_Position.No_Cab then 0
               else 1),
              Ctx.Mode, OK);
