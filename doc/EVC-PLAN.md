@@ -30526,3 +30526,31 @@ and the rest of its message taken, as built (B5183 closed). A build
 item of round 82 (e7/composition), with the readers checked for "the
 later replaces the earlier" and the sequences 3130700_01, 3130700_04
 and 4080414_01 traced past their steps.
+
+### The buffered sets released in the order received; a translated packet in a message of an older RBC (e7/buffer-order) (2026-11-20)
+
+**B5185, the release order of the balise sets with infill linking.**
+4.8.5.5: the sets of the transition buffer are "released and
+re-evaluated in the sequence they have been received"; 4.8.5.6 a), b):
+by sequential updates from the information in use, each with the rules
+of new information. At the source the premise held:
+EVC_Core.Stored.Release_Unit_Packets took in a first loop every set's
+own packet 5 (Take_Released_Linking) and the reversing packets, then in
+a second loop every set's packet 5 received as infill
+(Take_Released_Infill_Linking). The scenario first, a fourth run of
+evc_test Scenario_Infill_Buffer (EVC_Test_Profiles): the group 12 links
+15 at +100 m, 17 at +250 m, 20 at +400 m; the group 15 (at 300 m, with
+its own order to level 1 at 500 m) carries after its packet 136 naming
+20 a linking from 20 (30 at +400 m, 40 at +900 m); the group 17 at
+450 m, read after it, gives its own linking (20 at +150 m, 50 at
++650 m); the transition at 500 m. Before the change the check failed as
+the review said: "reference 17, links 3, SOLR 0: 20@ 15000 30@ 55000
+40@ 105000" (17's own linking taken, then 15's older infill spliced over
+it from 20). Built: one pass, set by set in the order received and
+within a set packet by packet (a group's own packet 5 precedes its
+packet 136, so its own linking comes before its infill linking, 3.7.3.1
+n)); a set without a named group still keeps its infill linking out.
+After: the reference 17, 20 at 150 m, 50 at 650 m (15's infill spliced
+into 12's linking first, then replaced by 17's own linking, the later
+information). The other three runs unchanged. Matrix: 4.8.5.5 (done)
+extended in its note, `@req 4.8.5.5` above Release_Unit_Packets.
