@@ -136,12 +136,7 @@ is
             Result := Undecodable;
             return;
          end if;
-         --  what the on-board sends is read back only by the tests and
-         --  the runner: the tables chapter 6 gives the older versions for
-         --  it (M_LEVEL, NC_TRAIN, M_AXLELOAD ...: 6.5.1.5.27 and
-         --  following) are not language data yet, so a train-to-track
-         --  packet of an older layout is judged for its structure alone
-         if not Valid and then Direction = Track_To_Train then
+         if not Valid then
             Result := Invalid_Value;
             return;
          end if;

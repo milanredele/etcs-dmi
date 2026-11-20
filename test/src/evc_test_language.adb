@@ -1980,4 +1980,101 @@ package body EVC_Test_Language is
       end loop;
    end Scenario_Version_Tables;
 
+   procedure Scenario_Version_Send_Tables is
+      use ETCS_Variables;
+      type Versions_T is array (1 .. 7) of Natural;
+      Versions : constant Versions_T := (16, 17, 32, 33, 34, 35, 48);
+      Wrong    : Natural := 0;
+
+      procedure Expect (Got, Want : Boolean; What : String) is
+      begin
+         if Got /= Want then
+            Wrong := Wrong + 1;
+            if Wrong <= 4 then
+               Check (False, "send tables: " & What & " valid " & Got'Image);
+            end if;
+         end if;
+      end Expect;
+   begin
+      for V of Versions loop
+         for X in M_ERROR_T loop
+            Expect (Is_Valid (X, V),
+                    X <= (if V <= 17 then 7 elsif V <= 33 then 8 else 10),
+                    "M_ERROR" & X'Image & " in" & V'Image
+                    & " (6.5.1.5.27.1, 6.5.2.3.5.1, 7.5.1.64)");
+         end loop;
+         for X in M_LEVEL_T loop
+            Expect (Is_Valid (X, V), X <= (if V <= 35 then 4 else 3),
+                    "M_LEVEL" & X'Image & " in" & V'Image
+                    & " (6.5.1.5.27.3, 6.5.2.3.9.2, 7.5.1.65)");
+         end loop;
+         for X in M_LOADINGGAUGE_T loop
+            Expect (Is_Valid (X, V), V <= 17 or else X <= 4,
+                    "M_LOADINGGAUGE" & X'Image & " in" & V'Image
+                    & " (6.5.1.5.27.2, 7.5.1.68)");
+         end loop;
+         for X in M_MODE_T loop
+            for S in Sender_Kind_T loop
+               Expect (Is_Valid (X, V, S),
+                       X <= (if V = 34 and then S = From_RBC then 16 else 17),
+                       "M_MODE" & X'Image & " in" & V'Image & " for "
+                       & S'Image & " (6.5.2.3.6.1, 7.5.1.72)");
+            end loop;
+         end loop;
+         for X in NC_TRAIN_T loop
+            Expect (Is_Valid (X, V), X < (if V <= 17 then 16384 else 8),
+                    "NC_TRAIN" & X'Image & " in" & V'Image
+                    & " (6.5.1.5.34.1, 7.5.1.84)");
+         end loop;
+         for X in Q_EMERGENCYSTOP_T loop
+            Expect (Is_Valid (X, V), V > 17 or else X <= 2,
+                    "Q_EMERGENCYSTOP" & X'Image & " in" & V'Image
+                    & " (6.5.1.5.34.4, 7.5.1.107)");
+         end loop;
+         for X in V_TRAIN_T loop
+            Expect (Is_Valid (X, V),
+                    X <= 120 or else (V > 34 and then X = 127),
+                    "V_TRAIN" & X'Image & " in" & V'Image
+                    & " (6.5.1.5.35.2, 6.5.2.3.8.2, 7.5.1.172)");
+         end loop;
+      end loop;
+      Check (Wrong = 0, "send tables: M_ERROR, M_LEVEL, M_LOADINGGAUGE, "
+             & "M_MODE, NC_TRAIN, Q_EMERGENCYSTOP, V_TRAIN by the version "
+             & "of the receiver, code by code, wrong" & Wrong'Image);
+      declare
+         P  : ETCS_Train_Packets.P0.Packet_T;
+         P4 : ETCS_Train_Packets.P4.Packet_T;
+      begin
+         P.M_LEVEL := 4;
+         Check (ETCS_Train_Packets.P0.Valid (P, 34, From_RBC)
+                and then ETCS_Train_Packets.P0.Valid (P, 35, From_RBC)
+                and then not ETCS_Train_Packets.P0.Valid (P, 48, From_RBC),
+                "send tables: packet 0 with M_LEVEL 4 valid for an RBC of "
+                & "2.2 and 2.3 (6.5.2.3.9.2), not of 3.0");
+         P.M_LEVEL := 3;
+         P.M_MODE := M_MODE_Supervised_Manoeuvre;
+         Check (not ETCS_Train_Packets.P0.Valid (P, 34, From_RBC)
+                and then ETCS_Train_Packets.P0.Valid (P, 34, From_RIU)
+                and then ETCS_Train_Packets.P0.Valid (P, 35, From_RBC),
+                "send tables: packet 0 with M_MODE 17 spare for an RBC of "
+                & "2.2 only (6.5.2.3.6.1)");
+         P.M_MODE := M_MODE_Full_Supervision;
+         P.V_TRAIN := V_TRAIN_Standstill;
+         Check (not ETCS_Train_Packets.P0.Valid (P, 34, From_RBC)
+                and then ETCS_Train_Packets.P0.Valid (P, 35, From_RBC),
+                "send tables: packet 0 with V_TRAIN 127 spare for 2.2 "
+                & "(6.5.2.3.8.2), the standstill for 2.3");
+         P4.M_ERROR := 8;
+         Check (not ETCS_Train_Packets.P4.Valid (P4, 16)
+                and then ETCS_Train_Packets.P4.Valid (P4, 33),
+                "send tables: packet 4 with M_ERROR 8 spare for 1.0 "
+                & "(6.5.1.5.27.1), valid for 2.1 (6.5.2.3.5.1)");
+         P4.M_ERROR := 9;
+         Check (not ETCS_Train_Packets.P4.Valid (P4, 32)
+                and then ETCS_Train_Packets.P4.Valid (P4, 34),
+                "send tables: packet 4 with M_ERROR 9 spare for 2.0, valid "
+                & "for 2.2 (7.5.1.64)");
+      end;
+   end Scenario_Version_Send_Tables;
+
 end EVC_Test_Language;

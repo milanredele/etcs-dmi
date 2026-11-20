@@ -1867,6 +1867,18 @@ is
      with Post => Fits (Code'Result, 8);
    function Is_Valid (X : M_ERROR_T) return Boolean is
      (X <= 10);
+   --  Is_Valid by the table of 6.5.1.5.27.1 (1.0, 1.1)
+   function Is_Valid_V1_0 (X : M_ERROR_T) return Boolean is
+     (X <= 7);
+   --  Is_Valid by the table of 6.5.2.3.5.1 (2.0, 2.1)
+   function Is_Valid_V2_0 (X : M_ERROR_T) return Boolean is
+     (X <= 8);
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
+   function Is_Valid (X : M_ERROR_T; Version : Natural)
+     return Boolean
+   is (if Version in 16 | 17 then Is_Valid_V1_0 (X)
+       elsif Version in 32 | 33 then Is_Valid_V2_0 (X)
+       else Is_Valid (X));
 
    --  M_LEVEL, 7.5.1.65: 3 bits, 0 .. 3
    type M_LEVEL_T is range 0 .. 7;
@@ -1886,6 +1898,14 @@ is
      with Post => Fits (Code'Result, 3);
    function Is_Valid (X : M_LEVEL_T) return Boolean is
      (X <= 3);
+   --  Is_Valid by the table of 6.5.1.5.27.3 (1.0, 1.1, 2.0, 2.1, 2.2, 2.3)
+   function Is_Valid_V1_0 (X : M_LEVEL_T) return Boolean is
+     (X <= 4);
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
+   function Is_Valid (X : M_LEVEL_T; Version : Natural)
+     return Boolean
+   is (if Version in 16 | 17 | 32 | 33 | 34 | 35 then Is_Valid_V1_0 (X)
+       else Is_Valid (X));
 
    --  M_LEVELTEXTDISPLAY, 7.5.1.66: 3 bits, 0 .. 4
    type M_LEVELTEXTDISPLAY_T is range 0 .. 7;
@@ -1995,6 +2015,14 @@ is
      with Post => Fits (Code'Result, 8);
    function Is_Valid (X : M_LOADINGGAUGE_T) return Boolean is
      (X <= 4);
+   --  Is_Valid by the table of 6.5.1.5.27.2 (1.0, 1.1)
+   function Is_Valid_V1_0 (X : M_LOADINGGAUGE_T) return Boolean is
+     (True);
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
+   function Is_Valid (X : M_LOADINGGAUGE_T; Version : Natural)
+     return Boolean
+   is (if Version in 16 | 17 then Is_Valid_V1_0 (X)
+       else Is_Valid (X));
 
    --  M_LOC, 7.5.1.69: 3 bits, 0 .. 2
    type M_LOC_T is range 0 .. 7;
@@ -2100,6 +2128,17 @@ is
      with Post => Fits (Code'Result, 5);
    function Is_Valid (X : M_MODE_T) return Boolean is
      (X <= 17);
+   --  Is_Valid by the table of 6.5.2.3.6.1 (2.2; from a sender rbc)
+   function Is_Valid_V2_2 (X : M_MODE_T) return Boolean is
+     (X <= 16);
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79) from a
+   --  Sender (a balise by default)
+   function Is_Valid (X       : M_MODE_T;
+                      Version : Natural;
+                      Sender  : Sender_Kind_T := From_Balise)
+     return Boolean
+   is (if Version in 34 and then Sender in From_RBC then Is_Valid_V2_2 (X)
+       else Is_Valid (X));
 
    --  M_MODE_V1_0, 6.5.2.3.2.4: 4 bits, 0 .. 15
    type M_MODE_V1_0_T is range 0 .. 15;
@@ -2627,6 +2666,14 @@ is
      with Post => Fits (Code'Result, 15);
    function Is_Valid (X : NC_TRAIN_T) return Boolean is
      (X not in 8 .. 32767);
+   --  Is_Valid by the table of 6.5.1.5.34.1 (1.0, 1.1)
+   function Is_Valid_V1_0 (X : NC_TRAIN_T) return Boolean is
+     (X not in 16384 .. 32767);
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
+   function Is_Valid (X : NC_TRAIN_T; Version : Natural)
+     return Boolean
+   is (if Version in 16 | 17 then Is_Valid_V1_0 (X)
+       else Is_Valid (X));
 
    --  NID_BG, 7.5.1.85: 14 bits, 0 .. 16382
    type NID_BG_T is range 0 .. 16383;
@@ -3087,6 +3134,14 @@ is
      with Post => Fits (Code'Result, 2);
    function Is_Valid (X : Q_EMERGENCYSTOP_T) return Boolean is
      (True);
+   --  Is_Valid by the table of 6.5.1.5.34.4 (1.0, 1.1)
+   function Is_Valid_V1_0 (X : Q_EMERGENCYSTOP_T) return Boolean is
+     (X <= 2);
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
+   function Is_Valid (X : Q_EMERGENCYSTOP_T; Version : Natural)
+     return Boolean
+   is (if Version in 16 | 17 then Is_Valid_V1_0 (X)
+       else Is_Valid (X));
 
    --  Q_ENDTIMER, 7.5.1.108: 1 bits, 0 .. 1
    type Q_ENDTIMER_T is range 0 .. 1;
@@ -4341,6 +4396,14 @@ is
      with Post => Fits (Code'Result, 7);
    function Is_Valid (X : V_TRAIN_T) return Boolean is
      ((X <= 120 or else X = 127));
+   --  Is_Valid by the table of 6.5.1.5.35.2 (1.0, 1.1, 2.0, 2.1, 2.2)
+   function Is_Valid_V1_0 (X : V_TRAIN_T) return Boolean is
+     (X <= 120);
+   --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
+   function Is_Valid (X : V_TRAIN_T; Version : Natural)
+     return Boolean
+   is (if Version in 16 | 17 | 32 | 33 | 34 then Is_Valid_V1_0 (X)
+       else Is_Valid (X));
 
    --  V_TSR, 7.5.1.173: 7 bits, 0 .. 120, 5 km/h
    type V_TSR_T is range 0 .. 127;

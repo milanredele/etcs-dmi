@@ -32932,3 +32932,105 @@ X = 1 (206 with 68, 45, 70 with 207, 51, 44, 79, 140); the runner's
 three blocked steps and its notes (B5443, B5444, B5407, B5223); B5163,
 B5283, B5403. Then radio infill and Euroloop (some 55 of the 90
 clauses).
+
+### The value tables of the older versions for what the on-board sends (e7/send-tables) (2026-11-20)
+
+B5483 done. Item: the tables of the train-to-track variables by version,
+then the condition on the direction removed from `ETCS_Packet_Index.Scan`.
+
+**The tables, read on their pages** (SUBSET-026-6, layout mode; X = 1
+is 6.5.1.5, X = 2 the clauses of 6.5.2.3 that name a receiver; a clause
+"for 2.2 / 2.3 in communication with an on-board whose highest version
+is only 2.x" does not hold for this one, whose highest is 3.0):
+
+| variable | 1.0, 1.1 | 2.0, 2.1 | 2.2 | 2.3 | 3.0 (7.5) |
+|---|---|---|---|---|---|
+| M_ERROR | 0 .. 7, 6 non safety critical failure, 7 safety critical (27.1, p. 25) | 0 .. 8, 6 safety critical, 7 double linking, 8 double repositioning (6.5.2.3.5.1, p. 43, RBCs of 2.0, 2.1) | 0 .. 10 | 0 .. 10 | 0 .. 10 |
+| M_LOADINGGAUGE | 0 none, 1 .. 255 non interoperable, not spare (27.2, p. 25) | 0 .. 4 | 0 .. 4 | 0 .. 4 | 0 .. 4 |
+| M_LEVEL | 0 .. 4, 4 the level 2 formerly 3 (27.3, p. 25) | as 1.0 (6.5.2.3.9.2 RBCs, 6.5.2.3.11.1 RIUs) | as 1.0 | as 1.0 | 0 .. 3 |
+| M_MODE | 4 bits, 15 spare (28.1, p. 26: the layout `M_MODE_V1_0`) | 4 bits, 15 Passive Shunting (6.5.2.3.2.4, 6.5.2.3.3.4) | 0 .. 16 for an RBC (6.5.2.3.6.1, pp. 43, 44); an RIU 0 .. 17 | 0 .. 17 | 0 .. 17 |
+| NC_TRAIN | bits 0 .. 13 the categories, bit 14 spare (34.1, p. 30) | bits 0 .. 2 | bits 0 .. 2 | bits 0 .. 2 | bits 0 .. 2 |
+| Q_EMERGENCYSTOP | 0 accepted, 1 rejected, 2 not relevant, 3 spare (34.4, p. 31) | 0 .. 3 | 0 .. 3 | 0 .. 3 | 0 .. 3 |
+| V_TRAIN | 0 .. 120, 121 .. 127 spare (35.2, p. 32) | as 1.0 (6.5.2.3.8.2, RBCs and RIUs) | as 1.0 | 0 .. 120, 127 standstill | 0 .. 120, 127 |
+
+**How they attach.** Each is a `[[variables.X.tables]]` of
+`etcs_language.toml` by version, as for the readers. One table holds all
+the versions of a layout: M_LEVEL (1.0 .. 2.3) and V_TRAIN (1.0 .. 2.2)
+hold the 1.0 .. 2.1 of `Train_P0_V1_0` and `Train_P1_V1_0`; NC_TRAIN and
+M_LOADINGGAUGE (1.0, 1.1) hold `Train_P11_V1_0`. The same tables judge
+the packets of 4.0.0's layout read in 2.2 and 2.3 (`Valid (P, Version)`
+of P0, P1, P4). The key `senders` is reused for one table only: M_MODE of
+2.2, because 6.5.2.3.6 names RBCs and the packets 0 and 1 also go to an
+RIU (`sent_by`), which keeps 7.5.1.72. For a train-to-track variable the
+key names the receiver; `ETCS_Message.Parse` passes RBC for a
+train-to-track message (SCHEMA.md says so, and the generated heading of
+a train packet's `Valid` with a Sender says "receiver"). Every other
+table holds for each receiver of its versions, so it takes the version
+alone: M_LEVEL for RBCs (6.5.2.3.9.2) and RIUs (6.5.2.3.11.1); V_TRAIN
+for RBCs and RIUs (6.5.2.3.8); M_ERROR for RBCs only, and the packet 4
+goes to RBCs only. The 15 of M_MODE in 1.0 and 1.1 stays a rule of the
+value inside the 4-bit layout, the layout's comment says why (a table
+cannot have another width than its variable), and `EVC_Air_Gap.Old_Mode`
+sends it as 3. Generator: one heading made direction-aware, nothing
+else. Generated text: 14 files.
+
+**The scan.** In `Scan`, `not Valid and then Direction = Track_To_Train`
+became `not Valid`: an older train-to-track layout is now judged by the
+tables of its version. `Values_Translated` adds `Train_P0 | Train_P1`
+(16 .. 35): the packets 0 and 1 in 4.0.0's layout for an RBC of 2.2 or
+2.3 are judged by that version, since `Encode_0` and `Encode_1`
+translate them (M_LEVEL [1b], V_TRAIN [1c] to 2.2, M_MODE up to 16).
+This is B5483's case: the 4 to an RBC of 2.2 had been judged by 3.0.
+Packet 4 is still judged by 7.5.1.64, waiting for the M_ERROR rule of
+e7/message-132 (B5624, sent to the coordinator). `check_catalogue.py`:
+the seven entries of `KNOWN_TABLES6` compared and removed, so the dict
+is empty: PASS.
+
+**The claims.** The brief's list of tables held (seven variables, with
+NC_TRAIN 34.1 not in KNOWN_TABLES6 because `md6_codes` does not read a
+bitset). e7/old-values' "6.5.2.3.5.1 only for an on-board of 2.0 or
+2.1" was wrong: 6.5.2.3.5 holds for every RBC of 2.0 and 2.1, and for
+2.2 and 2.3 only with such an on-board. The merge note "M_AXLELOAD of
+X = 1 refused" did not hold at the source: M_AXLELOAD is a variable of
+X = 1 with its own table (max 80, `Old_Axle_Load` at most 50). The
+refusals in the layouts of 1.0 were M_LEVEL 4 and the NC_TRAIN bits 9
+.. 13; in 2.2 and 2.3 it was M_LEVEL 4. Q_EMERGENCYSTOP: its table is
+data (`Is_Valid (X, Version)`), but a message field is judged by 7.5
+whatever its version (`ETCS_Message` `Valid_Code`): B5623.
+
+**Scenarios.** `EVC_Test_Version.Scenario_Version_Sent_Values` (there
+because its helper `Level_Report_Run` makes the table of priority from
+an order with M_LEVELTR 4) is the probe. It encodes the packets 0 and 1
+by `Encode_0` and `Encode_1` (modes 0 .. 16, levels 0, 1, 2, speeds 0,
+24, 120, 127, with and without the M_LEVELTR 4 origin) and the packet
+11 by `Encode_11` (every valid NC_CDTRAIN, NC_TRAIN 0 .. 7, axle load
+categories 0 .. 12, loading gauge 0 .. 4) for 1.0, 1.1, 2.0, 2.1, 2.2,
+2.3 and 3.0, then reads each back by `Scan` from an RBC of that version.
+Run with the direction condition removed and before the generator run:
+11866 of 45752 packets refused, plus the four checks of round 83's
+`Scenario_Version_Train_Data` and `_Level_Origin` failing (10 failures
+in all). After: 0 refused, 0 failures. The NTC level is left out: the
+encoder fails it with the default record, and NTC is out of scope.
+`EVC_Test_Language.Scenario_Version_Send_Tables` checks every code of
+the seven variables in the seven versions (M_MODE for every kind of
+receiver), and the packets 0 and 4 judged by them. It calls the
+generated functions, so it could not run before the change; after: 0
+failures. `evc_test` 15482 checks, 0 failures.
+
+**Sequences.** The runner: 1383 / 1014 / 793 before and after, 0
+regressions, 1 improvement, 0 untriaged. 5100300_11 SV22 went from
+failed 56 (S982a98cc) to failed 71 (Sc36bdd59). The 129 to the RBC of
+2.2 with M_LEVEL 4 is read valid. Step 71 (the level 1 announcement)
+fails as in SV21 at the same step with the same signature, whose line
+already names both forms (s076: the message 24 refers to BG3, which is
+read only at step 73). The line S982a98cc@5100300_11_SV22, which no
+sequence takes any more, was removed.
+
+**Proof** (one run, after the scenarios passed, `evc/prove.sh -u
+etcs_packet_index etcs_catalogue etcs_variables etcs_train_packets-p0
+etcs_train_packets-p0_v1_0 etcs_train_packets-p1
+etcs_train_packets-p1_v1_0 etcs_train_packets-p11_v1_0
+etcs_train_packets-p4`): 1949 checks, none unproved, no warning, margin
+at most 4182 of 100000 steps (etcs_variables.ads:1153), 0 checks of 16
+VCs or more (the largest 8, etcs_packet_index.ads:146; `--wide` lists
+none). No encoder or decoder changed: the stack was not measured.

@@ -1270,25 +1270,33 @@ is
    end Check_Track_P255;
 
    procedure Check_Train_P0
-     (R : in out Reader; OK : out Boolean; Valid : out Boolean)
+     (Version : Natural;
+      Sender  : ETCS_Variables.Sender_Kind_T;
+      R       : in out Reader;
+      OK      : out Boolean;
+      Valid   : out Boolean)
      with Post => (if OK then not Failed (R))
                   and then (if Valid then OK)
    is
       P : ETCS_Train_Packets.P0.Packet_T;
    begin
       ETCS_Train_Packets.P0.Decode (R, P, OK);
-      Valid := OK and then ETCS_Train_Packets.P0.Valid (P);
+      Valid := OK and then ETCS_Train_Packets.P0.Valid (P, Version, Sender);
    end Check_Train_P0;
 
    procedure Check_Train_P1
-     (R : in out Reader; OK : out Boolean; Valid : out Boolean)
+     (Version : Natural;
+      Sender  : ETCS_Variables.Sender_Kind_T;
+      R       : in out Reader;
+      OK      : out Boolean;
+      Valid   : out Boolean)
      with Post => (if OK then not Failed (R))
                   and then (if Valid then OK)
    is
       P : ETCS_Train_Packets.P1.Packet_T;
    begin
       ETCS_Train_Packets.P1.Decode (R, P, OK);
-      Valid := OK and then ETCS_Train_Packets.P1.Valid (P);
+      Valid := OK and then ETCS_Train_Packets.P1.Valid (P, Version, Sender);
    end Check_Train_P1;
 
    procedure Check_Train_P2
@@ -1303,14 +1311,17 @@ is
    end Check_Train_P2;
 
    procedure Check_Train_P4
-     (R : in out Reader; OK : out Boolean; Valid : out Boolean)
+     (Version : Natural;
+      R       : in out Reader;
+      OK      : out Boolean;
+      Valid   : out Boolean)
      with Post => (if OK then not Failed (R))
                   and then (if Valid then OK)
    is
       P : ETCS_Train_Packets.P4.Packet_T;
    begin
       ETCS_Train_Packets.P4.Decode (R, P, OK);
-      Valid := OK and then ETCS_Train_Packets.P4.Valid (P);
+      Valid := OK and then ETCS_Train_Packets.P4.Valid (P, Version);
    end Check_Train_P4;
 
    procedure Check_Train_P5
@@ -1462,10 +1473,14 @@ is
          when Track_P181 => Check_Track_P181 (R, OK, Valid);
          when Track_P254 => Check_Track_P254 (R, OK, Valid);
          when Track_P255 => Check_Track_P255 (R, OK, Valid);
-         when Train_P0 => Check_Train_P0 (R, OK, Valid);
-         when Train_P1 => Check_Train_P1 (R, OK, Valid);
+         when Train_P0 =>
+            Check_Train_P0
+              (Version, Sender_Kind (Sender), R, OK, Valid);
+         when Train_P1 =>
+            Check_Train_P1
+              (Version, Sender_Kind (Sender), R, OK, Valid);
          when Train_P2 => Check_Train_P2 (R, OK, Valid);
-         when Train_P4 => Check_Train_P4 (R, OK, Valid);
+         when Train_P4 => Check_Train_P4 (Version, R, OK, Valid);
          when Train_P5 => Check_Train_P5 (R, OK, Valid);
          when Train_P9 => Check_Train_P9 (R, OK, Valid);
          when Train_P10 => Check_Train_P10 (R, OK, Valid);

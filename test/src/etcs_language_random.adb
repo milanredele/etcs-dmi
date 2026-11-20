@@ -864,6 +864,19 @@ package body ETCS_Language_Random is
       end case;
    end Pick;
 
+   --  A valid code of M_LEVEL by the table of 6.5.1.5.27.3
+   function Pick_M_LEVEL_V1_0 return Unsigned_64 is
+      X : Unsigned_64;
+   begin
+      for Try in 1 .. 100 loop
+         X := Choose (0, 4, (1 .. 0 => 0));
+         if Is_Valid_V1_0 (To_M_LEVEL (X)) then
+            return X;
+         end if;
+      end loop;
+      return 0;
+   end Pick_M_LEVEL_V1_0;
+
    --  A valid code of M_LEVELTEXTDISPLAY by the table of 6.5.1.5.27.4
    function Pick_M_LEVELTEXTDISPLAY_V1_0 return Unsigned_64 is
       X : Unsigned_64;
@@ -876,6 +889,19 @@ package body ETCS_Language_Random is
       end loop;
       return 0;
    end Pick_M_LEVELTEXTDISPLAY_V1_0;
+
+   --  A valid code of M_LOADINGGAUGE by the table of 6.5.1.5.27.2
+   function Pick_M_LOADINGGAUGE_V1_0 return Unsigned_64 is
+      X : Unsigned_64;
+   begin
+      for Try in 1 .. 100 loop
+         X := Choose (0, 255, (1 .. 0 => 0));
+         if Is_Valid_V1_0 (To_M_LOADINGGAUGE (X)) then
+            return X;
+         end if;
+      end loop;
+      return 0;
+   end Pick_M_LOADINGGAUGE_V1_0;
 
    --  A valid code of M_MAMODE by the table of 6.5.1.5.28
    function Pick_M_MAMODE_V1_0 return Unsigned_64 is
@@ -929,6 +955,19 @@ package body ETCS_Language_Random is
       return 0;
    end Pick_NC_DIFF_V1_0;
 
+   --  A valid code of NC_TRAIN by the table of 6.5.1.5.34.1
+   function Pick_NC_TRAIN_V1_0 return Unsigned_64 is
+      X : Unsigned_64;
+   begin
+      for Try in 1 .. 100 loop
+         X := Choose (0, 16383, (1 .. 0 => 0));
+         if Is_Valid_V1_0 (To_NC_TRAIN (X)) then
+            return X;
+         end if;
+      end loop;
+      return 0;
+   end Pick_NC_TRAIN_V1_0;
+
    --  A valid code of NID_OPERATIONAL by the table of 6.5.1.5.34.3
    function Pick_NID_OPERATIONAL_V1_0 return Unsigned_64 is
    begin
@@ -947,6 +986,19 @@ package body ETCS_Language_Random is
       end loop;
       return 0;
    end Pick_Q_TEXTCONFIRM_V1_0;
+
+   --  A valid code of V_TRAIN by the table of 6.5.1.5.35.2
+   function Pick_V_TRAIN_V1_0 return Unsigned_64 is
+      X : Unsigned_64;
+   begin
+      for Try in 1 .. 100 loop
+         X := Choose (0, 120, (1 .. 0 => 0));
+         if Is_Valid_V1_0 (To_V_TRAIN (X)) then
+            return X;
+         end if;
+      end loop;
+      return 0;
+   end Pick_V_TRAIN_V1_0;
 
    procedure Fill_Track_P0 (P : out Track_P0_Pkg.Packet_T) is
    begin
@@ -3155,10 +3207,10 @@ package body ETCS_Language_Random is
       if P.Has_L_TRAININT then
          P.L_TRAININT := To_L_TRAININT (Pick (L_TRAININT));
       end if;
-      P.V_TRAIN := To_V_TRAIN (Pick (V_TRAIN));
+      P.V_TRAIN := To_V_TRAIN (Pick_V_TRAIN_V1_0);
       P.Q_DIRTRAIN := To_Q_DIRTRAIN (Pick (Q_DIRTRAIN));
       P.M_MODE := To_M_MODE_V1_0 (Pick (M_MODE_V1_0));
-      P.M_LEVEL := To_M_LEVEL (Pick (M_LEVEL));
+      P.M_LEVEL := To_M_LEVEL (Pick_M_LEVEL_V1_0);
       P.Has_NID_NTC := P.M_LEVEL = 1;
       Cover (126, P.Has_NID_NTC);
       if P.Has_NID_NTC then
@@ -3186,10 +3238,10 @@ package body ETCS_Language_Random is
       if P.Has_L_TRAININT then
          P.L_TRAININT := To_L_TRAININT (Pick (L_TRAININT));
       end if;
-      P.V_TRAIN := To_V_TRAIN (Pick (V_TRAIN));
+      P.V_TRAIN := To_V_TRAIN (Pick_V_TRAIN_V1_0);
       P.Q_DIRTRAIN := To_Q_DIRTRAIN (Pick (Q_DIRTRAIN));
       P.M_MODE := To_M_MODE_V1_0 (Pick (M_MODE_V1_0));
-      P.M_LEVEL := To_M_LEVEL (Pick (M_LEVEL));
+      P.M_LEVEL := To_M_LEVEL (Pick_M_LEVEL_V1_0);
       P.Has_NID_NTC := P.M_LEVEL = 1;
       Cover (128, P.Has_NID_NTC);
       if P.Has_NID_NTC then
@@ -3212,10 +3264,10 @@ package body ETCS_Language_Random is
       P := (others => <>);
       P.NID_PACKET := To_NID_PACKET (Train_P11_V1_0_Pkg.NID);
       P.NID_OPERATIONAL := To_NID_OPERATIONAL (Pick_NID_OPERATIONAL_V1_0);
-      P.NC_TRAIN := To_NC_TRAIN (Pick (NC_TRAIN));
+      P.NC_TRAIN := To_NC_TRAIN (Pick_NC_TRAIN_V1_0);
       P.L_TRAIN := To_L_TRAIN (Pick (L_TRAIN));
       P.V_MAXTRAIN := To_V_MAXTRAIN (Pick (V_MAXTRAIN));
-      P.M_LOADINGGAUGE := To_M_LOADINGGAUGE (Pick (M_LOADINGGAUGE));
+      P.M_LOADINGGAUGE := To_M_LOADINGGAUGE (Pick_M_LOADINGGAUGE_V1_0);
       P.M_AXLELOAD := To_M_AXLELOAD (Pick (M_AXLELOAD));
       P.M_AIRTIGHT := To_M_AIRTIGHT (Pick (M_AIRTIGHT));
       P.N_ITER := To_N_ITER (Count (31, 1, 53));

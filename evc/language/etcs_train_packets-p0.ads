@@ -57,6 +57,15 @@ is
    --  its loops. Decode does not check it.
    function Valid (P : Packet_T) return Boolean;
 
+   --  Valid in the version of the M_VERSION code Version
+   --  (7.5.1.79): a variable whose table chapter 6 replaces in
+   --  that version judged by that table (3.16.1.1.1)
+   --  for the receiver of the kind Sender (an RBC or an RIU)
+   --  where the table holds for some kinds of receiver only
+   function Valid (P       : Packet_T;
+                   Version : Natural;
+                   Sender  : Sender_Kind_T := From_Balise) return Boolean;
+
    procedure Decode (R  : in out Reader;
                      P  : out Packet_T;
                      OK : out Boolean)

@@ -19,4 +19,10 @@ package EVC_Test_Language is
       procedure Scenario_Received;
    procedure Scenario_Version_Tables;
 
+   --  6.5.1.5.27.1 .. 3, 6.5.1.5.34.1, 6.5.1.5.34.4, 6.5.1.5.35.2,
+   --  6.5.2.3.5.1, 6.5.2.3.6.1, 6.5.2.3.8.2, 6.5.2.3.9.2: the tables of
+   --  what the on-board sends by the version of its receiver, code by
+   --  code, and the packets 0 and 4 judged by them
+   procedure Scenario_Version_Send_Tables;
+
 end EVC_Test_Language;

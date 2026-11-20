@@ -36,7 +36,7 @@ Standard library only; needs Python 3.11 or newer (tomllib).
    decimal) are judged as the catalogue judges them in its versions: by
    the variable's `tables` entry, layout or variable of older versions
    under that clause, else by the variable of 4.0.0 (KNOWN_TABLES6 for a
-   table left to the encoder or to the sender's kind).
+   table judged by 4.0.0 on purpose; none today).
 
 Exit status 0 only when everything passes.
 """
@@ -812,15 +812,7 @@ KNOWN6 = {}
 
 # The variable tables of chapter 6 whose codes the catalogue judges by
 # 4.0.0 on purpose, by clause, with the reason.
-KNOWN_TABLES6 = {
-    "6.5.1.5.27.1": "train to track (packet 4), the encoder's rule (B4604 (2))",
-    "6.5.1.5.27.2": "train to track (packet 11), the encoder's rule (B4604 (2))",
-    "6.5.1.5.27.3": "train to track (packets 0, 1), the encoder's rule (B4604 (2))",
-    "6.5.1.5.34.4": "train to track (message 147), the encoder's rule (B4604 (2))",
-    "6.5.1.5.35.2": "train to track (packets 0, 1), the encoder's rule (B4604 (2))",
-    "6.5.2.3.5.1": "train to track, and for an on-board of 2.0 or 2.1 only, not this one",
-    "6.5.2.3.6.1": "train to track (packets 0, 1), the encoder's rule (B4604 (2))",
-}
+KNOWN_TABLES6 = {}
 
 
 def md6_sections(text):

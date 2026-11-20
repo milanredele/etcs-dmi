@@ -4,6 +4,7 @@
 with ETCS_Bits;
 with ETCS_Message;
 with ETCS_Message_Catalogue;
+with ETCS_Packet_Index;
 with ETCS_Track_Packets.P2;
 with ETCS_Track_Packets.P3;
 with ETCS_Track_Packets.P3_V1_0;
@@ -2679,5 +2680,130 @@ package body EVC_Test_Version is
                                       others => <>));
       EVC_Core.Initialise;
    end Scenario_Version_Session_Established;
+
+   procedure Scenario_Version_Sent_Values is
+      use ETCS_Variables;
+      type Versions_T is array (1 .. 7) of M_VERSION_T;
+      Versions : constant Versions_T := (16, 17, 32, 33, 34, 35, 48);
+      type Speeds_T is array (1 .. 4) of V_TRAIN_T;
+      Speeds   : constant Speeds_T := (0, 24, 120, V_TRAIN_Standstill);
+      --  the levels 0, 1 and 2 (NTC is not taken)
+      type Levels_T is array (1 .. 3) of M_LEVEL_T;
+      Levels   : constant Levels_T := (0, 2, 3);
+      Level    : Natural;
+      Found    : Boolean;
+      Sent     : Natural := 0;
+      Refused  : Natural := 0;
+      Unsent   : Natural := 0;
+
+      --  the packet of W read back from an RBC of the version V
+      procedure Read_Back (W : Writer_T; V : M_VERSION_T; What : String) is
+         Rd     : Reader_T;
+         E      : ETCS_Packet_Index.Entry_T;
+         Result : ETCS_Packet_Index.Scan_Result_T;
+         use type ETCS_Packet_Index.Scan_Result_T;
+      begin
+         ETCS_Bits.Load (Rd, ETCS_Bits.Data (W), ETCS_Bits.Position (W));
+         ETCS_Packet_Index.Scan (ETCS_Catalogue.Train_To_Track, Natural (V),
+                                 Rd, E, Result, ETCS_Catalogue.RBC);
+         Sent := Sent + 1;
+         if Result /= ETCS_Packet_Index.Scanned then
+            Refused := Refused + 1;
+            if Refused <= 4 then
+               Check (False, "sent values: " & What & " to an RBC of"
+                      & V'Image & " read back by its tables: "
+                      & Result'Image);
+            end if;
+         end if;
+      end Read_Back;
+   begin
+      for Above in Boolean loop
+         if Above then
+            Level_Report_Run (16#10#, 0, 4, 0, Level, Found, Keep => True);
+            Check (Found and then Level = 4,
+                   "sent values: the table of priority of an order with "
+                   & "M_LEVELTR 4 (6.6.3.4.5 {1}), got" & Level'Image);
+         else
+            EVC_Core.Initialise;
+         end if;
+         for V of Versions loop
+            for M in M_MODE_T range 0 .. M_MODE_Automatic_Driving loop
+               for L of Levels loop
+                  for S of Speeds loop
+                     declare
+                        P   : ETCS_Train_Packets.P0.Packet_T;
+                        P1  : ETCS_Train_Packets.P1.Packet_T;
+                        W   : Writer_T;
+                        W1  : Writer_T;
+                        OK  : Boolean;
+                        OK1 : Boolean;
+                     begin
+                        P.M_MODE := M;
+                        P.M_LEVEL := L;
+                        P.V_TRAIN := S;
+                        P1.M_MODE := M;
+                        P1.M_LEVEL := L;
+                        P1.V_TRAIN := S;
+                        EVC_Air_Gap.Encode_0 (P, True, V, W, OK);
+                        EVC_Air_Gap.Encode_1 (P1, True, V, W1, OK1);
+                        if OK and then OK1 then
+                           Read_Back (W, V, "packet 0, M_MODE" & M'Image
+                                      & " M_LEVEL" & L'Image & " V_TRAIN"
+                                      & S'Image);
+                           Read_Back (W1, V, "packet 1, M_MODE" & M'Image
+                                      & " M_LEVEL" & L'Image & " V_TRAIN"
+                                      & S'Image);
+                        else
+                           Unsent := Unsent + 1;
+                        end if;
+                     end;
+                  end loop;
+               end loop;
+            end loop;
+         end loop;
+      end loop;
+      EVC_Core.Initialise;
+      for V of Versions loop
+         for CD in NC_CDTRAIN_T loop
+            for Other in NC_TRAIN_T range 0 .. 7 loop
+               for C in M_AXLELOADCAT_T range 0 .. 12 loop
+                  for G in M_LOADINGGAUGE_T range 0 .. 4 loop
+                     declare
+                        P  : ETCS_Train_Packets.P11.Packet_T;
+                        W  : Writer_T;
+                        OK : Boolean;
+                     begin
+                        P.NC_CDTRAIN := CD;
+                        P.NC_TRAIN := Other;
+                        P.M_AXLELOADCAT := C;
+                        P.M_LOADINGGAUGE := G;
+                        P.L_TRAIN := 400;
+                        P.V_MAXTRAIN := 32;
+                        if Is_Valid (CD) then
+                           EVC_Air_Gap.Encode_11 (P, True, V, 16#FFFF_FFFF#,
+                                                  W, OK);
+                           if OK then
+                              Read_Back (W, V, "packet 11, NC_CDTRAIN"
+                                         & CD'Image & " NC_TRAIN"
+                                         & Other'Image & " M_AXLELOADCAT"
+                                         & C'Image & " M_LOADINGGAUGE"
+                                         & G'Image);
+                           else
+                              Unsent := Unsent + 1;
+                           end if;
+                        end if;
+                     end;
+                  end loop;
+               end loop;
+            end loop;
+         end loop;
+      end loop;
+      Check (Refused = 0 and then Unsent = 0 and then Sent > 0,
+             "sent values: the packets 0, 1 and 11 written for an RBC of "
+             & "1.0 .. 3.0 are valid by the tables of its version "
+             & "(6.5.1.5.27.3, 6.5.1.5.34.1, 6.5.2.3.9.2, 6.5.2.3.8.2), "
+             & "read back" & Sent'Image & ", refused" & Refused'Image
+             & ", not written" & Unsent'Image);
+   end Scenario_Version_Sent_Values;
 
 end EVC_Test_Version;

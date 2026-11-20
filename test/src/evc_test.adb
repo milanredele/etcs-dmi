@@ -146,6 +146,7 @@ begin
    Scenario_Senders;
    Scenario_Received;
    Scenario_Version_Tables;
+   Scenario_Version_Send_Tables;
    Scenario_Position_First_Group;
    Scenario_Linking;
    Scenario_Linking_Errors;
@@ -501,6 +502,7 @@ begin
    Scenario_Version_Spare_Value;
    Scenario_Version_End_Of_Mission;
    Scenario_Version_Session_Established;
+   Scenario_Version_Sent_Values;
    EVC_Test_VBC.Scenario_VBC_Store;
    EVC_Test_VBC.Scenario_VBC_Driver;
    EVC_Test_VBC.Scenario_VBC_Rooms;

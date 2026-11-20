@@ -1573,9 +1573,13 @@ def gen_packet_spec(p):
             "   --  Valid in the version of the M_VERSION code Version",
             "   --  (7.5.1.79): a variable whose table chapter 6 replaces in",
             "   --  that version judged by that table (3.16.1.1.1)",
-        ] + ([
+        ] + (([
             "   --  from a Sender (a balise by default) where the table holds",
             "   --  for some kinds of sender only",
+        ] if p.direction == "track_to_train" else [
+            "   --  for the receiver of the kind Sender (an RBC or an RIU)",
+            "   --  where the table holds for some kinds of receiver only",
+        ]) + [
             "   function Valid (P       : Packet_T;",
             "                   Version : Natural;",
             "                   Sender  : Sender_Kind_T := From_Balise)"

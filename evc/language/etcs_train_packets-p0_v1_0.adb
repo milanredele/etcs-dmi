@@ -26,10 +26,10 @@ is
       and then Is_Valid (P.L_DOUBTUNDER)
       and then Is_Valid (P.Q_INTEGRITY)
       and then (if P.Has_L_TRAININT then Is_Valid (P.L_TRAININT))
-      and then Is_Valid (P.V_TRAIN)
+      and then Is_Valid_V1_0 (P.V_TRAIN)
       and then Is_Valid (P.Q_DIRTRAIN)
       and then Is_Valid (P.M_MODE)
-      and then Is_Valid (P.M_LEVEL)
+      and then Is_Valid_V1_0 (P.M_LEVEL)
       and then (if P.Has_NID_NTC then Is_Valid (P.NID_NTC)));
 
    ------------
