@@ -32932,3 +32932,76 @@ X = 1 (206 with 68, 45, 70 with 207, 51, 44, 79, 140); the runner's
 three blocked steps and its notes (B5443, B5444, B5407, B5223); B5163,
 B5283, B5403. Then radio infill and Euroloop (some 55 of the 90
 clauses).
+
+### The three steps of the level text block traced; the radio network type button (e7/runner-steps) (2026-11-20)
+
+**3160200_33 SV21, SV22 (blocked 59, now failed 69, s076,
+`S7e87699f@3160200_33`).** The brief's premise (the brake at BG4d's
+reception) did not hold: a copy of the sequence with brake checks
+every few metres puts the service brake between 262 and 268 m, where
+the passage over BG3d (247 m, Q_LINK 1, N_TOTAL 1, its second balise
+left out as step 52 says it cannot be decoded) ends 15 m
+(`EVC_Position.Group_End_Cm`) after its balise read. No expectation
+window is supervised then: case 3160200 72 (steps 46 to 51) has the
+windows of BG3d and BG4d (packet 5 of BG1d at 50 m, D_LINK 70 and
+60 m, Q_LOCACC 12 m, no linking reaction) pass at 197 m with neither
+group read, so the missed balise of a linked group brakes by
+3.16.2.4.4 a), b); 3.16.2.4.4.4 is for the last group announced whose
+window was ended by its detection (3.4.4.4.6 a)). Steps 57 and 58 (no
+brake at 247 m) pass because their window ends at 255 m; step 52's
+comment ("linking consistency was checked") contradicts its case 72.
+The JRU 4 change of step 69 is in step 59's window. The SV30 form is
+blocked at 59 as S076-defect (a 5 in a telegram of 3.0), not passed
+as the brief had it.
+
+**4080409_01 SV21, SV22 (blocked 47, now failed 49, s076,
+`S79ea000a@4080409_01`).** BG3d is a pair of duplicated balises: the
+first (M_DUP 01) carries packets 254 and 72, the second (M_DUP 10)
+packet 72 only (not "254 and 72 in both", as the backlog line had it).
+3.16.2.4.8.1 ignores the telegram with the default balise information,
+and A.3.3.3 informs the driver of a 254 only from a telegram not
+ignored: no Trackside malfunction; BG2d's (37000 ms) ended after its
+30 s (ERA_ERTMS_015560 15.1.1.5) before BG3d at 69000 ms. BG4d has the
+254 in both balises (3.16.2.4.8.2): shown, steps 54 and 55 pass. The
+on-board sends no system status at BG3d (no record 122 or 123 in the
+window) and the text of the second balise (record 18 at 69000 ms).
+Step 50 ("sent, not shown") fails only because step 49's search runs
+the window to 469 m, past the end of that text (L_TEXTDISPLAY 50 m):
+a copy without step 49 passes to the end. Neither the on-board nor the
+DMI is at fault.
+
+**3060300_01 SV22 (blocked 44, now passed; the runner, fixed).** Step
+108 expects the announcement of the change of traction system to AC
+25 kV 50 Hz (packet 39 of BG8d, M_VOLTAGE 1) removed at 1229 m, where
+ours shows the symbol of the new traction system, TC25. The runner
+judged the announcement by the pair TC25, TC26, and TC25 is both the
+announcement of an automatic order (8.2.3.5.23) and the new traction
+system (8.2.3.5.24); the on-board orders the driver
+(`EVC_Track_Conditions.Automatic` False), so its announcement is the
+second of the pair. `S076_Run` (the track condition judgement) now
+judges a removed or not displayed announcement of a pair by its
+second symbol while `Automatic` is False. The fix also moves
+3070300_01 (three SV, failed 84 under the broad `~track condition`
+model line, the same removal at the change location) to step 125,
+traced: s076 (`Se2ee621f@3070300_01`): the non stopping area of
+message 112 (1350 to 1700 m) is expected removed at message 123
+(1550 m), whose air tightness starts at 1650 m; 3.7.3.1 g) replaces
+the listed types from 1650 m on, so the area is cut to 1650 m and the
+train is still in it. 5180300_03, 5180400_02 and 5180700_05 to _07
+(three SV each, failed 51 to 60) pass; 5180600_03 (three SV) moves
+from failed 57 to blocked 73 (the runner's speed increase to V_STEP);
+4080454_02 (three SV) moves from 106 to 119, the air conditioning
+announcement that no packet 68 of the sequence carries (M_TRACKCOND
+0000 and 0011 only), its twin 4080454_01 under `S3372f797`, s076.
+
+`S076_Run.Level_Text_Steps` is removed with its test. This branch:
+1399 / 1000 / 791 (passed / failed / blocked), 29 improvements over
+master's baseline, 0 regressions, 0 untriaged; baseline re-recorded. B5443 done.
+
+**B5223 (left: the bound reached, read only).** The way to Radio
+network type is the Main window, its button 10 Radio data
+(11.2.1.6), then the button 5 of the Radio data window (11.2.5.6);
+both are enabled only at standstill. `S076_Run.Open_Window` knows no
+way to W_RADIO_DATA, and the runner's train passes 50 m at 29 km/h
+(74 m at step 59) where the sequence keeps steps 40 to 60 at 50 m
+with no standstill comment. The line is rewritten to both parts.

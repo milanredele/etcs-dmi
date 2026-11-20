@@ -39,6 +39,7 @@ with EVC_Modes;               use EVC_Modes;
 with EVC_Movement_Authority;
 with EVC_National_Values;
 with EVC_Supervision_Input;
+with EVC_Track_Conditions;
 with EVC_JRU_Messages;
 with EVC_VBC;
 with S076_Bench;
@@ -166,25 +167,6 @@ package body S076_Run is
       end if;
       return 0;
    end Unknown_Above_Y;
-
-   --  The steps whose balise group of 2.x with M_LEVELTEXTDISPLAY 5 ("no
-   --  level" by 6.5.1.5.27.4, given to the on-board since it reads that
-   --  coding) leads to a later failure not yet traced to a cause: the
-   --  telegram stays blocked there as of another version (B5443), by
-   --  sequence, step and system version of the sequence (0: 21 and 22)
-   type Level_Text_Step_T is record
-      Sequence : String (1 .. 10);
-      Step     : Positive;
-      SV       : Natural;
-   end record;
-   Level_Text_Steps : constant array (1 .. 3) of Level_Text_Step_T :=
-     (("4080409_01", 47, 0), ("3160200_33", 59, 0),
-      ("3060300_01", 44, 22));
-
-   function Level_Text_Untraced (Number : Positive) return Boolean is
-     (for some C of Level_Text_Steps =>
-        Has (Image (Seq.Name), C.Sequence) and then Number = C.Step
-        and then (C.SV = 0 or else C.SV = Seq.SV));
 
    --  Why the on-board refuses the telegram T of an older system version,
    --  read as the BTM gives it (ETCS_Telegram.Parse by its version): the
@@ -3879,13 +3861,6 @@ package body S076_Run is
                                    "telegram " & Tag & ": M_LEVELTEXTDISPLAY"
                                    & " 5 of 3.0, spare (7.5.1.66)");
                      end if;
-                     if T.Old_Level_Text and then T.M_Version in 32 .. 47
-                       and then Level_Text_Untraced (St.Number)
-                     then
-                        return NJ (R_Version, "telegram " & Tag
-                                   & ": M_LEVELTEXTDISPLAY 5 of 2.x, a later"
-                                   & " step not traced (B5443)");
-                     end if;
                      if Above_Envelope (St, T.M_Version / 16) then
                         --  its reaction is 3.17.3.5 d) or e), ours
                         --  interprets the group (c)
@@ -4829,9 +4804,21 @@ package body S076_Run is
             if N.Count = 0 then
                return NJ (R_Runner, "track condition " & Name);
             end if;
+            --  an announcement's pair is the symbol of an automatic order
+            --  and that of an order to the driver; the first is also the
+            --  symbol of the condition reached (DMI 8.2.3.5.23, 24: TC25):
+            --  the on-board orders the driver (EVC_Track_Conditions.
+            --  Automatic False), so its announcement is gone when the
+            --  second is (3060300_01 SV22 step 108, 3070300_01 step 84)
             for I in 1 .. N.Count loop
-               In_W := In_W or else Seen.TC (N.List (I));
-               Now := Now or else S.TC (N.List (I));
+               if I > 1 or else N.Count = 1
+                 or else St_W in Displayed | Not_Removed
+                 or else EVC_Track_Conditions.Automatic
+                 or else not Has (Name, "announcement")
+               then
+                  In_W := In_W or else Seen.TC (N.List (I));
+                  Now := Now or else S.TC (N.List (I));
+               end if;
             end loop;
             return Shown (St_W, In_W, Now, "track condition " & Name);
          end;
