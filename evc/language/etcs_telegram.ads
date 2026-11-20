@@ -82,7 +82,6 @@ is
       Bad_Header,
       Unsupported_Version,
       Packet_Structure,
-      Duplicate_Packet,
       Too_Many_Packets,
       No_End,               -- no packet 255
       Invalid_Value,        -- a spare value (3.16.1.1.1)
@@ -131,7 +130,13 @@ is
 
    --  The telegram of Bits bits held in Data from its first byte on. The
    --  header is in T whenever it could be read; the index when Status is
-   --  Accepted.
+   --  Accepted. Decision: no composition rule of the trackside is judged
+   --  here: a packet type twice for one direction (8.4.1.4, a trackside
+   --  requirement by 9.4.8, not among the criteria of 3.16.1.1 and
+   --  3.16.2.4.1), a packet 245 of type 0 beside a packet 45 (6.5.2.4.5)
+   --  or a packet 203 without its packet 3 (6.5.1.7.5) are indexed in
+   --  their order and taken by the readers, the later of two replacing the
+   --  earlier.
    --  @req 3.17.3.5 c), 6.6.3.1.1, 6.6.3.1.1.1
    procedure Parse (Data   : Byte_Array;
                     Bits   : Natural;
@@ -150,23 +155,6 @@ is
    --  A reader on packet I of T, at its first bit, limited to its end
    procedure Open_Packet (T : Telegram_T; I : Positive; R : in out Reader)
      with Pre => I <= T.Count;
-
-   --  6.5.2.4.5, 6.6.5.2.5: the packet E of the bits Data (from its first
-   --  byte) is a packet 245 of 2.3 whose Q_NETWORKTYPE, the 2 bits after
-   --  L_PACKET, is 0: a packet 45 of its own; a 245 of type 1 or 2 gives
-   --  its type to the packet 45 of its message (6.6.5.2.6) and is none
-   function Network_Type_0 (Data : Byte_Array; E : Entry_T) return Boolean;
-
-   --  8.4.1.4, 6.5.2.4.5: the packets A and B of the bits Data are two
-   --  instances of one packet type: one NID_PACKET, or a packet 45 and a
-   --  packet 245 of 2.3 of Q_NETWORKTYPE 0. Decision: judged within one
-   --  telegram here and within one radio message (ETCS_Message.Parse);
-   --  across the telegrams of a group the packets are taken in balise
-   --  order (8.4.1.4 is a trackside rule, 9.4.8)
-   function Same_Type (Data : Byte_Array; A, B : Entry_T) return Boolean is
-     (A.NID = B.NID
-      or else (A.NID = 45 and then Network_Type_0 (Data, B))
-      or else (B.NID = 45 and then Network_Type_0 (Data, A)));
 
    ---------------------------------------------------------------------
    --  Building a telegram (tests, the bench)

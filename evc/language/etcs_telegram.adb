@@ -8,12 +8,6 @@ package body ETCS_Telegram
   with SPARK_Mode => On
 is
 
-   --  8.4.1.4.1 to 8.4.1.4.9: the packets a balise group message may
-   --  carry more than once for one direction (44, 65, 66, 88, 254, 145,
-   --  6; packet 0 is first or nowhere, 8.4.2.3)
-   function May_Repeat (NID : NID_PACKET_T) return Boolean is
-     (NID in 6 | 44 | 65 | 66 | 88 | 145 | 254);
-
    -----------
    -- Parse --
    -----------
@@ -130,19 +124,6 @@ is
                   Status := Packet_Structure;
                   return;
                end if;
-               --  8.4.1.4: one instance per packet type and direction,
-               --  in an older layout too
-               if E.Layout /= Not_In_Version and then not May_Repeat (E.NID)
-               then
-                  for I in 1 .. T.Count loop
-                     if Same_Type (Data, T.Index (I), E)
-                       and then Same_Direction (T.Index (I).Q_DIR, E.Q_DIR)
-                     then
-                        Status := Duplicate_Packet;
-                        return;
-                     end if;
-                  end loop;
-               end if;
                if T.Count = Max_Packets then
                   Status := Too_Many_Packets;
                   return;
@@ -178,30 +159,6 @@ is
       Seek (R, E.Offset);
       Set_Limit (R, E.Offset + E.Length);
    end Open_Packet;
-
-   --------------------
-   -- Network_Type_0 --
-   --------------------
-
-   function Network_Type_0 (Data : Byte_Array; E : Entry_T) return Boolean
-   is
-      --  after NID_PACKET (8), Q_DIR (2) and L_PACKET (13)
-      Off : constant Natural := E.Offset + 23;
-   begin
-      if E.Layout /= Track_P245_V2_3 then
-         return False;
-      end if;
-      for K in Off .. Off + 1 loop
-         pragma Loop_Invariant (True);
-         if K / 8 >= Data'Length
-           or else (Data (Data'First + K / 8)
-                    and Shift_Right (Unsigned_8'(128), K mod 8)) /= 0
-         then
-            return False;
-         end if;
-      end loop;
-      return True;
-   end Network_Type_0;
 
    ------------------
    -- Write_Header --

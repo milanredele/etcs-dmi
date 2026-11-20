@@ -30526,3 +30526,73 @@ and the rest of its message taken, as built (B5183 closed). A build
 item of round 82 (e7/composition), with the readers checked for "the
 later replaces the earlier" and the sequences 3130700_01, 3130700_04
 and 4080414_01 traced past their steps.
+
+### No trackside composition rule judged: a packet type twice for one direction (e7/composition) (2026-11-20)
+
+**The clauses.** 8.4.1.4 (at most one instance of a packet type for one
+direction in a track to train message, exceptions 8.4.1.4.1 to .9) is
+classified a trackside requirement only (9.4.8, PDF page 144 of
+chapter 9: 8.4.1.4 to 8.4.1.4.9 "trackside", 8.4.1.5 and 8.4.1.5.1
+"on-board"); 3.16.2.4.1 lists 3.16.1.1 and a), b), d) and no duplicate;
+6.5.1.7.5 (a 203 with its packet 3) and 6.5.2.4.5 (no packet 45 beside
+a 245 of type 0) are written to the balise group, RBC or RIU message,
+the trackside. No clause of the on-board makes such a message
+inconsistent: the user's decision of B5184 (2026-11-20) holds at the
+source. 8.4.1.5 (a train to track message) is an on-board requirement
+and is kept: `ETCS_Message.Parse` judges a second instance for
+`Train_To_Track` only (the on-board's own messages, read back by the
+tests and the bench's RBC; matrix row 8.4.1.5 unchanged).
+
+**The corpus** (SV30, counted by a script over the var blocks of the
+telegrams and radio messages of the 1144 sequences: a NID_PACKET with
+the same NID and Q_DIR equal or 2 "both" as an earlier one, the
+exceptions 0, 6, 44, 65, 66, 88, 145, 254 and one 136 per telegram
+left out). Within one telegram: 3130700_01 (BG1d 1/2 at step 39, two
+packets 5 nominal), 3130700_04 (BG5d and BG6d 1/2, steps 86 and 90, two
+packets 27), 4080414_01 (BG6d and BG7d, steps 166 and 187, a packet 41
+nominal and one both). Across the telegrams of a group: 3131040_23, _24,
+_25, _35 (BG2d, step 49, packet 5), 4080404_02 (BG1d, step 39, packet
+5), 3160200_18 (packet 73, six groups), 4080409_01 (packet 73, BG3d and
+BG4d), 6060302_02 (packet 200 of X = 1, allowed). In a radio message:
+3060300_02 (message 3, step 95, two packets 21), 4080421_01 (message 9,
+step 90, packets 15, 49, 80, 49), 4080425_01 (message 33, steps 107 and
+130, packets 15, 21, 27 twice), 4080431_02 (message 4, step 73, packet
+131 seven times), 4080455_07 (message 4, step 85, packets 15, 21, 27
+twice). What their steps expect: 3130700_01 the group used (FS at step
+42, ERA's PDF checked by the coordinator for B5184); 3130700_04 and
+4080414_01 stop before their duplicates (steps 65 and 149, triaged
+S8727c744 and S7d250784, unchanged); 3060300_02, 4080425_01 and
+4080455_07 stop before theirs (steps 19, 88, 78); 4080431_02 passes
+before and after; 4080421_01 expects the 138 of a rejected shortening
+(below). No sequence expects a message refused for a duplicate.
+
+**The codec** (first commit). `ETCS_Telegram.Parse` no longer judges a
+second instance: the test of 8.4.1.4 with `May_Repeat`, `Same_Type` and
+`Network_Type_0` (the pair rule of B5043) is removed with its status
+`Duplicate_Packet` (no other use: `outline --refs`); the decision is in
+the heading of `Parse` with the clause numbers. `ETCS_Message.Parse`
+judges a second instance in a train to track message only (8.4.1.5,
+one NID_PACKET; the 45/245 pair is a track to train rule); a track to
+train message's second instance is indexed. `ETCS_Packet_Index.
+Same_Direction` is no longer used (not my unit: left, B5203).
+Scenarios rewritten, each failing on master's codec (run before, 6
+failures): `EVC_Test_Language.Scenario_Telegram` (packet 21 twice
+nominal, nominal and both: accepted, both indexed),
+`EVC_Test_Language.Scenario_Message` (message 24 with packet 21 twice:
+accepted; the 136 with packet 4 twice stays `Duplicate_Packet`, 8.4.1.5),
+`EVC_Test_Consistency.Scenario_Message_Duplicates` (the same packet 5
+twice in one telegram: accepted, two entries),
+`EVC_Test_Version.Scenario_Version_Network` (a 45 and a 245 of type 0
+in one telegram of 2.3: the later, the 245, decides: FRMCS; before:
+neither taken). B5123 closed (its question is gone with the rule;
+`EVC_Test_Version.Scenario_Version_National_Values` passes).
+
+**Sequences moved.** 3130700_01 SV21, SV22, SV30: failed 42 (S1ebd7f2d)
+-> passed (BG1d's message used, the later packet 5 the linking stored).
+4080421_01 (SV21, SV22, SV30, step 92, S0a9d65f5) does not move but its
+cause changed, re-traced at SV30: the message 9 is no longer refused;
+in L2 SH the table of 4.8.4 does not accept a request to shorten MA
+(`EVC_Radio_Acceptance`: FS, AD, LS, OS), so there is no request for
+3.8.6.1 b) and no 138 (`EVC_Radio_Authority.Judge_Shortening`, as for
+4080421_03): its triage line rewritten, s076. Runner 1293 / 949 / 948,
+0 regressions, 3 improvements, 0 untriaged.

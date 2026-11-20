@@ -631,7 +631,8 @@ package body EVC_Test_Language is
       Check (Telegram_Status (W) = Tel.Packet_Structure,
              "telegram: packet 0 not first");
 
-      --  8.4.1.4: one instance per packet and direction
+      --  8.4.1.4 is a trackside rule (9.4.8): a packet type twice for one
+      --  direction is indexed, both instances
       declare
          procedure Pair (A, B : ETCS_Variables.Q_DIR_T;
                          Expected : Tel.Status_T;
@@ -643,10 +644,12 @@ package body EVC_Test_Language is
             Put (W, Gradient (B));
             Tel.Finish (W, Tel.Long_Bits, OK);
             Check (Telegram_Status (W) = Expected, "telegram: " & What);
+            Tel.Parse (ETCS_Bits.Data (W), Tel.Long_Bits, T, Status);
+            Check (T.Count = 2, "telegram: " & What & ", both indexed");
          end Pair;
       begin
-         Pair (1, 1, Tel.Duplicate_Packet, "packet 21 twice, nominal");
-         Pair (1, 2, Tel.Duplicate_Packet, "packet 21 nominal and both");
+         Pair (1, 1, Tel.Accepted, "packet 21 twice, nominal");
+         Pair (1, 2, Tel.Accepted, "packet 21 nominal and both");
          Pair (1, 0, Tel.Accepted, "packet 21 nominal and reverse");
       end;
 
@@ -1051,7 +1054,8 @@ package body EVC_Test_Language is
       end;
 
       --  a packet an RBC does not send (12), one 24 may not carry (15),
-      --  twice a packet without repeat
+      --  twice an optional packet without repeat: indexed, both (8.4.1.4
+      --  is a trackside rule, 9.4.8)
       Start (W, MCat.Track_M24);
       Put_Random (W, Cat.Track_P12);
       Check (Message_Status (W) = Msg.Wrong_Sender,
@@ -1063,8 +1067,8 @@ package body EVC_Test_Language is
       Start (W, MCat.Track_M24);
       Put (W, Gradient);
       Put (W, Gradient);
-      Check (Message_Status (W) = Msg.Duplicate_Packet,
-             "message 24: packet 21 twice");
+      Check (Message_Status (W) = Msg.Accepted,
+             "message 24: packet 21 twice, taken");
       --  an unknown packet: passed over where optional packets may come
       Start (W, MCat.Track_M24);
       Put_Unknown (W, 200, Track => True, Extra => 9);
