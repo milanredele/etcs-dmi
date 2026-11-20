@@ -7,6 +7,8 @@ with ETCS_Track_Packets.P245_V2_3;
 with ETCS_Track_Packets.P72_V2_0;
 with ETCS_Track_Packets.P76_V2_0;
 with ETCS_Track_Packets.P203_V1_0;
+with ETCS_Track_Packets.P39_V1_0;
+with ETCS_Track_Packets.P239_V1_0;
 with ETCS_Train_Packets.P0_V1_0;
 with ETCS_Train_Packets.P1_V1_0;
 
@@ -816,5 +818,57 @@ is
          T1.Encode (P, W, OK);
       end if;
    end Encode_1;
+
+   --  X = 1, packets 39 and 239
+
+   procedure Decode_39 (R        : in out ETCS_Bits.Reader;
+                        L        : ETCS_Catalogue.Layout_T;
+                        With_239 : Boolean;
+                        P        : out ETCS_Track_Packets.P39.Packet_T;
+                        OK       : out Boolean)
+   is
+      use type ETCS_Variables.M_VOLTAGE_T;
+   begin
+      case L is
+         when ETCS_Catalogue.Current =>
+            ETCS_Track_Packets.P39.Decode (R, P, OK);
+         when ETCS_Catalogue.Track_P39_V1_0 =>
+            declare
+               O : ETCS_Track_Packets.P39_V1_0.Packet_T;
+               T : Traction_Of_T;
+            begin
+               ETCS_Track_Packets.P39_V1_0.Decode (R, O, OK);
+               T := Traction_Table (O.M_TRACTION);
+               P := (others => <>);
+               P.Q_DIR := O.Q_DIR;
+               P.L_PACKET := O.L_PACKET;
+               P.Q_SCALE := O.Q_SCALE;
+               P.D_TRACTION := O.D_TRACTION;
+               P.M_VOLTAGE := T.M_VOLTAGE;
+               P.Has_NID_CTRACTION := T.M_VOLTAGE /= 0;
+               P.NID_CTRACTION := T.NID_CTRACTION;
+               OK := OK and then T.Listed and then not With_239
+                 and then ETCS_Track_Packets.P39.Valid (P);
+            end;
+         when ETCS_Catalogue.Track_P239_V1_0 =>
+            declare
+               O : ETCS_Track_Packets.P239_V1_0.Packet_T;
+            begin
+               ETCS_Track_Packets.P239_V1_0.Decode (R, O, OK);
+               P := (others => <>);
+               P.Q_DIR := O.Q_DIR;
+               P.L_PACKET := O.L_PACKET;
+               P.Q_SCALE := O.Q_SCALE;
+               P.D_TRACTION := O.D_TRACTION;
+               P.M_VOLTAGE := O.M_VOLTAGE;
+               P.Has_NID_CTRACTION := O.Has_NID_CTRACTION;
+               P.NID_CTRACTION := O.NID_CTRACTION;
+               OK := OK and then ETCS_Track_Packets.P39.Valid (P);
+            end;
+         when others =>
+            P := (others => <>);
+            OK := False;
+      end case;
+   end Decode_39;
 
 end EVC_Air_Gap;

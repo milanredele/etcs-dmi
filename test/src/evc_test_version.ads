@@ -112,4 +112,11 @@ package EVC_Test_Version is
    --  ([1b]), the standstill as 0 km/h ([1c]) also to 2.2; 2.3 and 3.0 as
    --  elaborated
    procedure Scenario_Version_Position_Report;
+
+   --  6.6.3.2.3 [13], [19]: a packet 39 of X = 1 stored as the packet 39
+   --  of 4.0.0 with M_VOLTAGE and NID_CTRACTION by the table of [13],
+   --  ignored for an M_TRACTION the table does not list (the rest of the
+   --  group's message used) or beside a packet 239 in the group's
+   --  message; a packet 239 stored as a packet 39
+   procedure Scenario_Version_Traction;
 end EVC_Test_Version;

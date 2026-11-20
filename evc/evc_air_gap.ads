@@ -35,6 +35,7 @@ with ETCS_Track_Packets.P3;
 with ETCS_Track_Packets.P3_V1_0;
 with ETCS_Track_Packets.P27;
 with ETCS_Track_Packets.P27_V1_0;
+with ETCS_Track_Packets.P39;
 with ETCS_Track_Packets.P41;
 with ETCS_Track_Packets.P46;
 with ETCS_Track_Packets.P45;
@@ -462,5 +463,63 @@ is
                        W       : in out ETCS_Bits.Writer;
                        OK      : out Boolean)
      with Post => (if OK then not ETCS_Bits.Failed (W));
+
+   --  X = 1, packets 39 and 239
+
+   --  The traction system of 4.0.0 that a value of M_TRACTION of X = 1
+   --  (6.5.1.5.33) is read as; Listed false for a value the table of
+   --  6.6.3.2.3 [13] does not list (none of them is spare: every value
+   --  is valid in the layout, the packet is ignored)
+   type Traction_Of_T is record
+      Listed        : Boolean := False;
+      M_VOLTAGE     : ETCS_Variables.M_VOLTAGE_T := 0;
+      NID_CTRACTION : ETCS_Variables.NID_CTRACTION_T := 0;
+   end record;
+
+   --  The table of 6.6.3.2.3 [13], cell by cell from its page (60 of
+   --  SUBSET-026-6): M_TRACTION 0 is M_VOLTAGE 0 with no NID_CTRACTION
+   type Traction_Table_T is
+     array (ETCS_Variables.M_TRACTION_T) of Traction_Of_T;
+   Traction_Table : constant Traction_Table_T :=
+     (0  => (True, 0, 0),
+      1  => (True, 3, 10),
+      2  => (True, 1, 12),
+      3  => (True, 1, 13),
+      5  => (True, 4, 14),
+      6  => (True, 4, 1),
+      7  => (True, 1, 2),
+      8  => (True, 1, 3),
+      11 => (True, 2, 19),
+      12 => (True, 2, 20),
+      13 => (True, 2, 21),
+      15 => (True, 2, 22),
+      26 => (True, 1, 11),
+      31 => (True, 1, 18),
+      32 => (True, 3, 15),
+      33 => (True, 3, 16),
+      34 => (True, 1, 17),
+      41 => (True, 2, 4),
+      42 => (True, 2, 5),
+      43 => (True, 2, 6),
+      44 => (True, 2, 7),
+      45 => (True, 2, 8),
+      46 => (True, 2, 9),
+      others => (others => <>));
+
+   --  The packet 39 that R reads in the layout L of its index entry: the
+   --  current layout as it is; that of X = 1 with M_VOLTAGE and
+   --  NID_CTRACTION by Traction_Table, OK false (the packet ignored, the
+   --  rest of its message used) for an M_TRACTION the table does not
+   --  list or when With_239, a packet 239 of X = 1 being in the same
+   --  message ([13]); a packet 239 of X = 1 as a packet 39 ([19], the
+   --  same variables); OK false for another layout. The values: the
+   --  tables of M_VOLTAGE and NID_CTRACTION are those of 4.0.0 (P39.Valid
+   --  of the result)
+   --  @req 6.6.3.2.3 Table-footnote [13], 6.6.3.2.3 Table-footnote [19]
+   procedure Decode_39 (R        : in out ETCS_Bits.Reader;
+                        L        : ETCS_Catalogue.Layout_T;
+                        With_239 : Boolean;
+                        P        : out ETCS_Track_Packets.P39.Packet_T;
+                        OK       : out Boolean);
 
 end EVC_Air_Gap;
