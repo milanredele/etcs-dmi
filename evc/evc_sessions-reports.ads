@@ -139,8 +139,11 @@ is
    --  with the position report (8.6.16), to the session established with
    --  the RBC of the request. Decision: no session established with that
    --  RBC, the report is not sent (3.12.3.5.2 names no wait); none to
-   --  an RBC of system version 1 (6.6.3.2 [6]: Q_TEXTREPORT set to 0)
+   --  an RBC of system version 1 (6.6.3.2 [6]: Q_TEXTREPORT set to 0;
+   --  6.6.3.4.1.5: 3.12.3.5.2 does not apply, the 158 not relevant in
+   --  the table of 6.6.3.4.5)
    --  @req 3.12.3.5.2
+   --  @req 6.6.3.4.1.5
    procedure Produce_Text_Acks (Ctx : EVC_Radio.Context_T)
      with Global => (In_Out => (State, EVC_Radio.State, EVC_Radio.Queue,
                                 EVC_Sessions.Integrity.State),

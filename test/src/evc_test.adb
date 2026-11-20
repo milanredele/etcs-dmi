@@ -388,6 +388,7 @@ begin
    Scenario_Unknown_By_Version;
    Scenario_Order_Not_Executable;
    Scenario_Session_TRN_Older_RBC;
+   Scenario_Text_Ack_Older_RBC;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;

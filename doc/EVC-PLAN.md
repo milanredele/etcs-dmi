@@ -30604,3 +30604,25 @@ evc_system_version 2 steps, 0 (largest 5 VCs); evc_sessions-mission
 3.17.2.8 b) operates 1.1); SV21 and SV22 failed 138 to blocked 158
 (E7-version, a telegram of 2.1). The line S13f5df67@6060302_05 is
 replaced by S86bf37aa@6060302_05_SV30.
+
+**Second item: 6.6.3.4.1.1, .1.4, .1.5 and 6.6.5.3.2.** Read at the
+clauses (3.5.3.7 d), 3.8.2.1.7, 3.12.3.5.2; the footnotes [4] and [6] of
+6.6.3.4.5) and at the source:
+
+| Clause | 3.0 text replaced | What ours did with an RBC of 1.0 | Change | Row |
+|---|---|---|---|---|
+| 6.6.3.4.1.1 (2.0: 6.6.5.3.2) | 3.5.3.7 d) 1st bullet | sends the 159 when a version is compatible, with the packet 2 | none in behaviour; the packet 3 of the on-board's telephone numbers ([6]) is the 159's content: no number in `EVC_Config`, the 159 of one layout | partial, B5343 |
+| 6.6.3.4.1.4 | 3.8.2.1.7 | the 132 with the packet 9 of 4.0.0 | none in behaviour: the triggers (3.8.2.2) stay; "only track description deletion" is the coding [4] (Q_TRACKDEL from Q_MARQSTREASON x1xxx) of the 132 sent, the encoding to an RBC of X = 1 | todo, the note says so |
+| 6.6.3.4.1.5 | 3.12.3.5.2 | no 158 already: `EVC_Sessions.Reports.Produce_Text_Acks` sends it only to a session of Major version 2 or more (since the 158 was built, untested) | none; the scenario and the `@req` | done |
+
+The inventory's "M, layout air-gap's" for 6.6.3.4.1.1 holds: no
+behaviour to build here. Its "S" for 6.6.3.4.1.5 was older than the
+code: built with the 158. Scenario
+`EVC_Test_Sessions.Scenario_Text_Ack_Older_RBC` (level 1, the session
+with RBC 300 ordered by a group, a fixed text of a group of 3.0 whose
+acknowledgement is to be reported to RBC 300): 1.0 and 1.1 no 158, 2.0
+and 3.0 a 158. It could not fail before a change, there being none to
+make: it passed at its first run. Proof of evc_sessions-reports after
+the `@req` line (a comment): 1038 steps, no check of 16 VCs or more
+(largest 8). No sequence moved (the runner as after the first item:
+1290, 950, 950).

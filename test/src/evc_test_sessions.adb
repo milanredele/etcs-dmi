@@ -4148,4 +4148,51 @@ package body EVC_Test_Sessions is
       EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
    end Scenario_Session_TRN_Older_RBC;
 
+   procedure Scenario_Text_Ack_Older_RBC is
+      --  In level 1 a session with RBC 300 of version V ordered by the
+      --  group 10; the group 20 at 300 m (of 3.0) gives a fixed text whose
+      --  acknowledgement is to be reported to RBC 300; the driver
+      --  acknowledges it
+      procedure Run (V : Unsigned_64) is
+         Tag : constant String := " (RBC version" & V'Image & ")";
+         C   : Sim_Telegrams.Text_Conditions_T;
+         P   : ETCS_Track_Packets.P74.Packet_T;
+         W   : Writer_T;
+         OK  : Boolean;
+      begin
+         Start_X;
+         EVC_Core.Set_Mode_For_Test (Legacy_Mode, EVC_Modes.L1);
+         Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
+         C.L_M := 1000;
+         P := Sim_Telegrams.Fixed_Text (0, C);
+         P.Q_TEXTCONFIRM := 1;
+         P.Has_Q_CONFTEXTDISPLAY := True;
+         P.Q_TEXTREPORT := 1;
+         P.Has_NID_TEXTMESSAGE := True;
+         P.NID_TEXTMESSAGE := 7;
+         P.NID_C := 5;
+         P.NID_RBC := 300;
+         Add_Group (Group (20, 300));
+         ETCS_Track_Packets.P74.Encode (P, W, OK);
+         Finish_Carry (Track_N, 0, W, OK);
+         Run_X (15_000);
+         Establish (1, V);
+         Run_X (35_000);
+         Check (OK and then R.Info (1).State = R.Established
+                and then EVC_Text_Messages.Displayed = 1,
+                "text report older RBC: the session established, the text "
+                & "shown" & Tag);
+         Ack_Text (1);
+         Check ((Output_Of (158) > 0) = (V >= 32),
+                "text report older RBC: the acknowledgement reported to an "
+                & "RBC from 2.0 on (3.12.3.5.2), not to one of X = 1 "
+                & "(6.6.3.4.1.5)" & Tag);
+      end Run;
+   begin
+      Run (16);
+      Run (17);
+      Run (32);
+      Run (48);
+   end Scenario_Text_Ack_Older_RBC;
+
 end EVC_Test_Sessions;

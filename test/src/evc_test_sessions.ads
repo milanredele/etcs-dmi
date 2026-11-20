@@ -177,4 +177,8 @@ package EVC_Test_Sessions is
    --  packet 5; the number of the RBC (packet 140) sends nothing
    procedure Scenario_Session_TRN_Older_RBC;
 
+   --  6.6.3.4.1.5: a text acknowledgement requested to be reported to an
+   --  RBC of X = 1 sends no message 158; to one of 2.0 or 3.0 it does
+   procedure Scenario_Text_Ack_Older_RBC;
+
 end EVC_Test_Sessions;
