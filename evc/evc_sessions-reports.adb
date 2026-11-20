@@ -8,6 +8,7 @@ with ETCS_Message;
 with ETCS_Message_Catalogue; use ETCS_Message_Catalogue;
 with ETCS_Track_Packets.P58;
 with ETCS_Train_Packets.P0;
+with EVC_Air_Gap;
 with ETCS_Train_Packets.P1;
 with ETCS_Train_Packets.P4;
 with ETCS_Train_Packets.P5;
@@ -377,7 +378,8 @@ is
                P.L_TRAININT := (if P.Has_L_TRAININT
                                 then L_TRAININT_T (Integrity.Confirmed_Length)
                                 else 0);
-               ETCS_Train_Packets.P1.Encode (P, W, OK);
+               EVC_Air_Gap.Encode_1 (P, R.Info (S).Version_Known,
+                                     R.Info (S).Version, W, OK);
             end;
          else
             declare
@@ -389,7 +391,8 @@ is
                P.L_TRAININT := (if P.Has_L_TRAININT
                                 then L_TRAININT_T (Integrity.Confirmed_Length)
                                 else 0);
-               ETCS_Train_Packets.P0.Encode (P, W, OK);
+               EVC_Air_Gap.Encode_0 (P, R.Info (S).Version_Known,
+                                     R.Info (S).Version, W, OK);
             end;
          end if;
       end if;

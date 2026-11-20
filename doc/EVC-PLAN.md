@@ -30526,3 +30526,111 @@ and the rest of its message taken, as built (B5183 closed). A build
 item of round 82 (e7/composition), with the readers checked for "the
 later replaces the earlier" and the sequences 3130700_01, 3130700_04
 and 4080414_01 traced past their steps.
+
+### The position packets sent to an RBC of an older version (e7/to-rbc-x1) (2026-11-20)
+
+Work package 5 of the e7/air-gap inventory, its first part: the
+mechanism with the packets 0 and 1. Done: that item. Not taken: the
+packet 11 of X = 1 (the bound came before it; B5303).
+
+**The table as built** (6.6.3.4.5 pages 65 to 68, 6.6.5.3.7 pages 72
+to 74, 6.6.5.4.6 page 76, 6.6.5.5.6 pages 77 to 79, 6.6.5.6.3 pages 80
+to 81, read on the pages):
+
+| RBC / RIU | layout of 0 and 1 | M_MODE | M_LEVEL | V_TRAIN |
+|---|---|---|---|---|
+| 1.0, 1.1 | Train_P0_V1_0 / P1_V1_0 (M_MODE 4 bits) | [1a]: 0 .. 14 kept, 15 as 3, 16 as 0 | [1b]: 0 .. 2 kept, 3 as 3 or 4 by {1} | [1c]: 127 as 0 |
+| 2.0 | the same layout | [1a] of 6.6.5.3.7: 0 .. 15 kept, 16 as 0 | [1b] by analogy | [1c] by analogy |
+| 2.1 | the same layout | as 2.0 ([1] of 6.6.5.3.7) | as 2.0 | as 2.0 |
+| 2.2 | that of 3.0 (M_MODE 5 bits) | unchanged | [1a]: [1b] by analogy | [1b]: [1c] by analogy |
+| 2.3 | that of 3.0 | unchanged | [1a]: [1b] by analogy | unchanged |
+| 3.0 | that of 3.0 | unchanged | unchanged | unchanged |
+
+The tables [1a] stop at 16 (Automatic Driving). Decision: 17
+(Supervised Manoeuvre) has no code there and is not sent: its session
+with an RBC of 1.0 .. 2.2 ends right after the session established
+report (6.6.3.4.1.3, 6.6.5.4.3, 6.6.5.5.3; row 6.6.5.4.3 done in
+EVC_Sessions.Produce_Session), and a value the older table does not
+define is not sent (B4604 (2)): `Encode_0` fails, and so does the
+message. {1} (M_LEVEL 4 when the stored table of levels comes from an
+order with M_LEVELTR 4, level 3 of X = 1, above M_LEVELTR 3) is not
+built: e7/leveltr-x2 translates that 4 into 3 at the reader
+(6.6.3.2.3 [21]) and EVC_Levels keeps no origin of a level (B5263,
+the coordinator's): level 2 is sent as 3.
+
+**The mechanism.** `EVC_Air_Gap.Encode_0 (P, Known, Version, W, OK)`
+and `Encode_1`, at the end of the unit under "to an RBC of X = 1,
+packets 0 and 1": the packet elaborated for 3.0 is translated by the
+version of its session and written in its layout; for 1.0 .. 2.1
+(`Four_Bit_Mode`) a packet of the old layout is written in place
+(`To_Old (P, Version, O)` with `O : out`), for 2.2 a copy with
+V_TRAIN translated when it is 127, else the packet as it is.
+`Old_Mode`, `Old_Speed`, `Mode_Sendable` hold the value rules. The
+six sites call it with `EVC_Radio.Info (S).Version_Known` and
+`.Version` of the session the message goes to: `EVC_Sessions.Reports.
+Send_136` (packet 0 or 1; messages 136 and 158), `EVC_Sessions.Mission.
+Start` (a new parameter `S`, given by `Send_Report`, `Send_TD`,
+`Send_EoM`: messages 157, 129, 150), `EVC_Sessions.Manoeuvre.
+Send_Request` and `Send_Consist` (131, 133, by `Req.Session` and
+`SCL.Session`), `EVC_Radio_Authority.Send_With_Report` (132, 136, 137,
+138, 149 ...). The messages 155 and 154, written before the version is
+known, carry no position packet; while it is not known the packet goes
+as for 3.0.
+
+**Claims.** The brief's seven sites: six for the packets 0 and 1 (and
+two of packet 11 in `EVC_Sessions.Mission`, not changed). The layout
+of the packet 0 of 6.6.3.4.5 equals `Train_P0_V1_0` but for nothing
+(the generated record differs from that of 3.0 in M_MODE only).
+B4604 (2) holds and is built. The runner read every message we send by
+3.0 (`S076_Run.One`, `ETCS_Message.Parse` without a version): the old
+layout of the packet 0 failed there (328 regressions in the first
+run), so the runner reads now by the version of the session (the
+coordinator agreed): `S076_Bench.Radio_Out_T.Version`, taken at the
+capture from `EVC_Radio.Info` when it is in the envelope, else 48;
+`Radio_Expect.One` parses by it, `Packet_Field` decodes the packets 0
+and 1 of 1.0 .. 2.1; decision: a message 159 in an older version has
+the fields of 3.0 and differs in its packet only (6.5.1.6.6.5,
+6.5.2.3.3.3), so it is read by 3.0 and the packets its step names
+judge it; any other message in a layout of its own fails.
+
+**Sequences** (the runner 1290 / 952 / 948 before, 1233 / 1020 / 937
+after, 0 regressions against the re-recorded baseline, 0 untriaged):
+76 sequences stop at a message 150 to an RBC of 1.0 .. 2.2
+(Sd0d83753, E7, SV21 34, SV22 34, SV30 8 by the names of the lines;
+73 moved earlier, e.g. 3050500_02 SV21 passed before, now step 66,
+traced: an RBC of 2.1, M_VERSION 0100001, our 150 with Q_DESK, which
+6.6.5.4.6 [4] deletes); 23 stop at the message 129 to an RBC of X = 1
+(S03ce8d05, E7: the packet 11 in the layout of 3.0, [3]; 6060302_05
+in its three forms from step 138 to 61, traced at SV30: the session
+of step 54 with the RBC of 1.0, its Train Data; 6060200_06,
+6060303_01, 6060304_01, _02, _05 in three forms; 6060200_07,
+6060304_06, 6060500_11, 6060504_03, 6060505_03 SV30). The triage line
+`S13f5df67@6060302_05` is removed (no sequence takes it). No sequence
+moves forward.
+
+**Rows**: done 6.6.3.4.5 [1], [1a], [1c]; 6.6.5.3.7 [1], [1a], [1c];
+6.6.5.4.6 [1]; 6.6.5.5.6 [1], [1b]; 6.6.5.6.3 [1]; partial 6.6.3.4.4,
+6.6.5.3.6, 6.6.5.4.5, 6.6.5.5.5, 6.6.5.6.2 and the five tables (B5303),
+the M_LEVEL footnotes 6.6.3.4.5 [1b], 6.6.5.3.7 [1b], 6.6.5.5.6 [1a],
+6.6.5.6.3 [1a] ({1}, B5263). Scenario `Scenario_Version_Position_Report`
+(`EVC_Test_Version`): the mode rules by value, then a session with an
+RBC of 1.0, 1.1, 2.0, 2.1, 2.2, 2.3 and 3.0 in turn and the packet 0
+of its message 157 read by the layout of that version: SB, level 2 as
+3, the standstill 0 for 1.0 .. 2.2 and 127 for 2.3 and 3.0; before the
+sites changed 5 of its 8 checks failed (1.0 .. 2.1 not read, 2.2 with
+127), after 0. `EVC_Test_Support.Decode_Radio_Message` has a `Version`
+parameter (default 48).
+
+**Proof and stack**: `evc/prove.sh -u evc_air_gap evc_sessions-reports
+evc_sessions-mission evc_sessions-manoeuvre evc_radio_authority`: 881
+checks, none unproved, margin at most 2415 of 100000 steps
+(evc_radio_authority.adb:1734), 0 checks of 16 VCs or more (largest 8,
+evc_sessions-reports.ads:78). The worst-case stack 27368 B of 32768 B,
+margin 5400 B, unchanged.
+
+**Left** (B5303, counted from the tables): to X = 1 the packet 11
+[3], packet 3 for 2 in the 159 [6], packet 4 [2], the messages 132 [4],
+147 [5], 150 [8], 157 [7]; to 2.0 the 159 [2], packet 4 [3], 150 [5],
+157 [4]; to 2.1 packet 4 [2], 150 [4], 157 [3]; to 2.2 150 [2], 157
+[3]; the messages 132, 150, 159 need a writer by message layout in
+`ETCS_Message` (none today).

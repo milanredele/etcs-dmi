@@ -23,6 +23,7 @@ with EVC_Fixed;
 with EVC_Outbox;
 with EVC_Ports;       use EVC_Ports;
 with EVC_Position;
+with EVC_Radio;
 with EVC_SDM;
 
 package body S076_Bench is
@@ -522,6 +523,13 @@ package body S076_Bench is
          R.Code := Natural (P (P'First + 2));
          R.Length := Natural'Min (P'Length - 2, Max_Radio_Bytes);
          R.Data (1 .. R.Length) := P (P'First + 2 .. P'First + 1 + R.Length);
+         if EVC_Radio.Info (EVC_Radio.Session_T (R.Session)).Version_Known
+           and then EVC_Radio.Info (EVC_Radio.Session_T (R.Session)).Version
+                      in 16 | 17 | 32 .. 35
+         then
+            R.Version := Natural
+              (EVC_Radio.Info (EVC_Radio.Session_T (R.Session)).Version);
+         end if;
          if P'Length >= 2 + 8 then
             --  T_TRAIN: bits 18 .. 49 of the message (8.4.4.7.1)
             declare

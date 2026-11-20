@@ -42,6 +42,8 @@ with ETCS_Track_Packets.P80_V1_0;
 with ETCS_Track_Packets.P70_V2_0;
 with ETCS_Track_Packets.P73;
 with ETCS_Track_Packets.P74;
+with ETCS_Train_Packets.P0;
+with ETCS_Train_Packets.P1;
 with ETCS_Variables;
 with EVC_National_Values;
 
@@ -53,6 +55,8 @@ is
    use type ETCS_Catalogue.Packet_Kind_T;
    use type ETCS_Variables.M_AXLELOADCAT_T;
    use type ETCS_Variables.Q_NETWORKTYPE_T;
+   use type ETCS_Variables.M_MODE_T;
+   use type ETCS_Variables.V_TRAIN_T;
 
    --  Whether a packet received in the layout L reaches its readers as
    --  the packet of the current version: the current layout itself; an
@@ -310,5 +314,85 @@ is
                         Old_Coding : Boolean;
                         P          : out ETCS_Track_Packets.P74.Packet_T;
                         OK         : out Boolean);
+
+   --  to an RBC of X = 1, packets 0 and 1
+
+   --  What is sent to an RBC or RIU of an older version is elaborated
+   --  as for one of 3.0, then translated by the table of its version
+   --  (6.6.3.4.4, 6.6.5.3.6, 6.6.5.4.5, 6.6.5.5.5, 6.6.5.6.2). Version
+   --  is the M_VERSION code of the session (Known: agreed by message
+   --  32); before it is known, and for 3.0, the packet goes as it is
+   --  (the message 155, sent before, carries none).
+
+   --  The versions whose packets 0 and 1 have M_MODE in 4 bits: 1.0,
+   --  1.1, 2.0, 2.1 (6.6.3.4.5 [1], 6.6.5.3.7 [1], 6.6.5.4.6 [1])
+   function Four_Bit_Mode (Version : ETCS_Variables.M_VERSION_T)
+     return Boolean is (Version in 16 | 17 | 32 | 33);
+
+   --  Whether the mode M has a code in the tables [1a] of 6.6.3.4.5 and
+   --  6.6.5.3.7, which stop at 16. Decision: Supervised Manoeuvre (17)
+   --  is not reported to an RBC of 1.0 .. 2.1 (its session ends after
+   --  the session established report, 6.6.3.4.1.3, 6.6.5.4.3), and a
+   --  value a table does not define is not sent (the packet fails)
+   function Mode_Sendable (M : ETCS_Variables.M_MODE_T) return Boolean is
+     (M <= ETCS_Variables.M_MODE_Automatic_Driving);
+
+   --  M_MODE in 4 bits, [1a]: to X = 1 (6.6.3.4.5) Passive Shunting (15)
+   --  as Shunting (3); to 2.0, 2.1 (6.6.5.3.7) 15 kept; Automatic
+   --  Driving (16) as Full Supervision (0) to both; the others unchanged
+   --  @req 6.6.3.4.5 Table-footnote [1a], 6.6.5.3.7 Table-footnote [1a]
+   function Old_Mode (M       : ETCS_Variables.M_MODE_T;
+                      Version : ETCS_Variables.M_VERSION_T)
+     return ETCS_Variables.M_MODE_V1_0_T
+   is (if M = ETCS_Variables.M_MODE_Passive_Shunting
+       then (if Version in 16 | 17
+             then ETCS_Variables.M_MODE_V1_0_Shunting
+             else ETCS_Variables.M_MODE_V1_0_Passive_Shunting)
+       elsif M <= ETCS_Variables.M_MODE_Reversing
+       then ETCS_Variables.M_MODE_V1_0_T (M)
+       else ETCS_Variables.M_MODE_V1_0_Full_Supervision)
+     with Pre => Mode_Sendable (M);
+
+   --  V_TRAIN, [1c] of 6.6.3.4.5 (by analogy [1c] of 6.6.5.3.7, [1b] of
+   --  6.6.5.5.6): the standstill (127) sent as 0 km/h to 1.0 .. 2.2
+   --  @req 6.6.3.4.5 Table-footnote [1c], 6.6.5.3.7 Table-footnote [1c]
+   --  @req 6.6.5.5.6 Table-footnote [1b]
+   function Old_Speed (V       : ETCS_Variables.V_TRAIN_T;
+                       Version : ETCS_Variables.M_VERSION_T)
+     return ETCS_Variables.V_TRAIN_T
+   is (if V = ETCS_Variables.V_TRAIN_Standstill
+         and then Version in 16 | 17 | 32 .. 34
+       then 0
+       else V);
+
+   --  Packet 0 to a session of the M_VERSION code Version: by the layout
+   --  of 1.0 .. 2.1 with its mode and speed translated, by that of 3.0
+   --  with the speed translated for 2.2, unchanged for 2.3 and 3.0.
+   --  M_LEVEL is sent as it is ([1b]): decision: the level 2 is sent as
+   --  3 always, {1} (4 for a table of levels ordered with level 3 of X =
+   --  1 above level 2) is not taken, the stored table holding the levels
+   --  translated (6.6.3.2.3 [21]). OK false when the writer fails or the
+   --  mode has no code in the version (Mode_Sendable)
+   --  @req 6.6.3.4.4, 6.6.3.4.5 Table, 6.6.3.4.5 Table-footnote [1]
+   --  @req 6.6.3.4.5 Table-footnote [1b], 6.6.5.3.6, 6.6.5.3.7 Table
+   --  @req 6.6.5.3.7 Table-footnote [1], 6.6.5.3.7 Table-footnote [1b]
+   --  @req 6.6.5.4.5, 6.6.5.4.6 Table, 6.6.5.4.6 Table-footnote [1]
+   --  @req 6.6.5.5.5, 6.6.5.5.6 Table, 6.6.5.5.6 Table-footnote [1]
+   --  @req 6.6.5.5.6 Table-footnote [1a], 6.6.5.6.2, 6.6.5.6.3 Table
+   --  @req 6.6.5.6.3 Table-footnote [1], 6.6.5.6.3 Table-footnote [1a]
+   procedure Encode_0 (P       : ETCS_Train_Packets.P0.Packet_T;
+                       Known   : Boolean;
+                       Version : ETCS_Variables.M_VERSION_T;
+                       W       : in out ETCS_Bits.Writer;
+                       OK      : out Boolean)
+     with Post => (if OK then not ETCS_Bits.Failed (W));
+
+   --  Packet 1 the same way
+   procedure Encode_1 (P       : ETCS_Train_Packets.P1.Packet_T;
+                       Known   : Boolean;
+                       Version : ETCS_Variables.M_VERSION_T;
+                       W       : in out ETCS_Bits.Writer;
+                       OK      : out Boolean)
+     with Post => (if OK then not ETCS_Bits.Failed (W));
 
 end EVC_Air_Gap;

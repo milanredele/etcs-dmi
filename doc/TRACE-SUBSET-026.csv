@@ -1946,12 +1946,12 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.3.4.2,6,x,,,,,E7,todo,
 6.6.3.4.3,6,x,,,,,E7,todo,
 6.6.3.4.3.1,6,x,,,,,E7,todo,
-6.6.3.4.4,6,x,,,,,E7,todo,
-6.6.3.4.5 Table,6,x,,,,,E7,todo,
-6.6.3.4.5 Table-footnote [1],6,x,,,,,E7,todo,
-6.6.3.4.5 Table-footnote [1a],6,x,,,,,E7,todo,
-6.6.3.4.5 Table-footnote [1b],6,x,,,,,E7,todo,
-6.6.3.4.5 Table-footnote [1c],6,x,,,,,E7,todo,
+6.6.3.4.4,6,x,,,,,E7,partial,"the position packets built (EVC_Air_Gap.Encode_0, Encode_1, Scenario_Version_Position_Report); the rest of the table (packets 2/3, 4, 11 and the messages 132, 147, 150, 157 by version) missing (B5303)"
+6.6.3.4.5 Table,6,x,,,,,E7,partial,"the position packets built (EVC_Air_Gap.Encode_0, Encode_1, Scenario_Version_Position_Report); the rest of the table (packets 2/3, 4, 11 and the messages 132, 147, 150, 157 by version) missing (B5303)"
+6.6.3.4.5 Table-footnote [1],6,x,,,,,E7,done,"packets 0 and 1 to an RBC of X = 1 in the layout of 1.0 .. 2.1 (Train_P0_V1_0, Train_P1_V1_0, M_MODE in 4 bits) by EVC_Air_Gap.Encode_0, Encode_1 at every site that sends them, by the version of the session; Scenario_Version_Position_Report"
+6.6.3.4.5 Table-footnote [1a],6,x,,,,,E7,done,"M_MODE to X = 1: 15 as 3, 16 as 0, 17 (SM) not sent (EVC_Air_Gap.Old_Mode, Mode_Sendable); Scenario_Version_Position_Report"
+6.6.3.4.5 Table-footnote [1b],6,x,,,,,E7,partial,"M_LEVEL sent as elaborated (EVC_Air_Gap.Encode_0, Encode_1): level 2 as 3; {1} (4 for a table of levels ordered with level 3 of X = 1 above level 2) missing, the origin of a stored level not kept (B5263); Scenario_Version_Position_Report"
+6.6.3.4.5 Table-footnote [1c],6,x,,,,,E7,done,V_TRAIN 127 sent as 0 (EVC_Air_Gap.Old_Speed); Scenario_Version_Position_Report
 6.6.3.4.5 Table-footnote [2],6,x,,,,,E7,todo,
 6.6.3.4.5 Table-footnote [3],6,x,,,,,E7,todo,
 6.6.3.4.5 Table-footnote [3a],6,x,,,,,E7,todo,
@@ -1984,12 +1984,12 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.5.3.3,6,x,,,,,E7,done,EVC_System_Version.Session_Acknowledged (no message 38 awaited from an RBC of 2.0: no 159 again, no termination, 3.5.3.7.4 and .4.1 not applied; EVC_Sessions.Take_Version); evc_test Scenario_Version_Rules (below 2.3)
 6.6.5.3.4,6,x,,,,,E7,done,"6.6.3.4.1.3 and .6 for an RBC of 2.0: the session terminated in SM right after its 159 (EVC_Sessions.Produce_Session), no message 133 (EVC_Sessions.Manoeuvre.SM_By_Radio), both by EVC_System_Version.Below (V, 2, 3); evc_test Scenario_SM_Older_RBC"
 6.6.5.3.5,6,x,,,,,E7,todo,
-6.6.5.3.6,6,x,,,,,E7,todo,
-6.6.5.3.7 Table,6,x,,,,,E7,todo,
-6.6.5.3.7 Table-footnote [1],6,x,,,,,E7,todo,
-6.6.5.3.7 Table-footnote [1a],6,x,,,,,E7,todo,
-6.6.5.3.7 Table-footnote [1b],6,x,,,,,E7,todo,
-6.6.5.3.7 Table-footnote [1c],6,x,,,,,E7,todo,
+6.6.5.3.6,6,x,,,,,E7,partial,"the position packets built (EVC_Air_Gap.Encode_0, Encode_1, Scenario_Version_Position_Report); the rest of the table (packets 2/3, 4, 11 and the messages 132, 147, 150, 157 by version) missing (B5303)"
+6.6.5.3.7 Table,6,x,,,,,E7,partial,"the position packets built (EVC_Air_Gap.Encode_0, Encode_1, Scenario_Version_Position_Report); the rest of the table (packets 2/3, 4, 11 and the messages 132, 147, 150, 157 by version) missing (B5303)"
+6.6.5.3.7 Table-footnote [1],6,x,,,,,E7,done,"packets 0 and 1 to an RBC of 2.0 in the layout of 1.0 .. 2.1 by EVC_Air_Gap.Encode_0, Encode_1; Scenario_Version_Position_Report"
+6.6.5.3.7 Table-footnote [1a],6,x,,,,,E7,done,"M_MODE to 2.0, 2.1: 15 kept, 16 as 0, 17 not sent (EVC_Air_Gap.Old_Mode, Mode_Sendable); Scenario_Version_Position_Report"
+6.6.5.3.7 Table-footnote [1b],6,x,,,,,E7,partial,"M_LEVEL sent as elaborated (EVC_Air_Gap.Encode_0, Encode_1): level 2 as 3; {1} (4 for a table of levels ordered with level 3 of X = 1 above level 2) missing, the origin of a stored level not kept (B5263); Scenario_Version_Position_Report"
+6.6.5.3.7 Table-footnote [1c],6,x,,,,,E7,done,"V_TRAIN 127 sent as 0 to 2.0, 2.1 (EVC_Air_Gap.Old_Speed); Scenario_Version_Position_Report"
 6.6.5.3.7 Table-footnote [2],6,x,,,,,E7,todo,
 6.6.5.3.7 Table-footnote [3],6,x,,,,,E7,todo,
 6.6.5.3.7 Table-footnote [4],6,x,,,,,E7,todo,
@@ -1997,26 +1997,26 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.5.4.2,6,x,,,,,E7,done,EVC_System_Version.Session_Acknowledged (no message 38 awaited from an RBC of 2.1: no 159 again, no termination, 3.5.3.7.4 and .4.1 not applied; EVC_Sessions.Take_Version); evc_test Scenario_Version_Negotiation
 6.6.5.4.3,6,x,,,,,E7,done,"6.6.3.4.1.3 and .6 for an RBC of 2.1: the session terminated in SM right after its 159 (EVC_Sessions.Produce_Session), no message 133 (EVC_Sessions.Manoeuvre.SM_By_Radio), both by EVC_System_Version.Below (V, 2, 3); evc_test Scenario_SM_Older_RBC (2.0, the same predicate), Scenario_SM_Consist_Info (2.2)"
 6.6.5.4.4,6,x,,,,,E7,todo,
-6.6.5.4.5,6,x,,,,,E7,todo,
-6.6.5.4.6 Table,6,x,,,,,E7,todo,
-6.6.5.4.6 Table-footnote [1],6,x,,,,,E7,todo,
+6.6.5.4.5,6,x,,,,,E7,partial,"the position packets built (EVC_Air_Gap.Encode_0, Encode_1, Scenario_Version_Position_Report); the rest of the table (packets 2/3, 4, 11 and the messages 132, 147, 150, 157 by version) missing (B5303)"
+6.6.5.4.6 Table,6,x,,,,,E7,partial,"the position packets built (EVC_Air_Gap.Encode_0, Encode_1, Scenario_Version_Position_Report); the rest of the table (packets 2/3, 4, 11 and the messages 132, 147, 150, 157 by version) missing (B5303)"
+6.6.5.4.6 Table-footnote [1],6,x,,,,,E7,done,"packets 0 and 1 to an RBC of 2.1 as to 2.0 (EVC_Air_Gap.Encode_0, Encode_1); Scenario_Version_Position_Report"
 6.6.5.4.6 Table-footnote [2],6,x,,,,,E7,todo,
 6.6.5.4.6 Table-footnote [3],6,x,,,,,E7,todo,
 6.6.5.4.6 Table-footnote [4],6,x,,,,,E7,todo,
 6.6.5.5.2,6,x,,,,,E7,done,EVC_System_Version.Session_Acknowledged (no message 38 awaited from an RBC of 2.2: no 159 again, no termination, 3.5.3.7.4 and .4.1 not applied; EVC_Sessions.Take_Version); evc_test Scenario_Version_Rules (below 2.3)
 6.6.5.5.3,6,x,,,,,E7,done,"6.6.3.4.1.3 and .6 for an RBC of 2.2: the session terminated in SM right after its 159 (EVC_Sessions.Produce_Session), no message 133 (EVC_Sessions.Manoeuvre.SM_By_Radio), both by EVC_System_Version.Below (V, 2, 3); evc_test Scenario_SM_Older_RBC, Scenario_SM_Consist_Info (2.2: no 133)"
 6.6.5.5.4,6,x,,,,,E7,todo,
-6.6.5.5.5,6,x,,,,,E7,todo,
-6.6.5.5.6 Table,6,x,,,,,E7,todo,
-6.6.5.5.6 Table-footnote [1],6,x,,,,,E7,todo,
-6.6.5.5.6 Table-footnote [1a],6,x,,,,,E7,todo,
-6.6.5.5.6 Table-footnote [1b],6,x,,,,,E7,todo,
+6.6.5.5.5,6,x,,,,,E7,partial,"the position packets built (EVC_Air_Gap.Encode_0, Encode_1, Scenario_Version_Position_Report); the rest of the table (packets 2/3, 4, 11 and the messages 132, 147, 150, 157 by version) missing (B5303)"
+6.6.5.5.6 Table,6,x,,,,,E7,partial,"the position packets built (EVC_Air_Gap.Encode_0, Encode_1, Scenario_Version_Position_Report); the rest of the table (packets 2/3, 4, 11 and the messages 132, 147, 150, 157 by version) missing (B5303)"
+6.6.5.5.6 Table-footnote [1],6,x,,,,,E7,done,"packets 0 and 1 to an RBC of 2.2 in the layout of 3.0, V_TRAIN translated (EVC_Air_Gap.Encode_0, Encode_1); Scenario_Version_Position_Report"
+6.6.5.5.6 Table-footnote [1a],6,x,,,,,E7,partial,"M_LEVEL sent as elaborated (EVC_Air_Gap.Encode_0, Encode_1): level 2 as 3; {1} (4 for a table of levels ordered with level 3 of X = 1 above level 2) missing, the origin of a stored level not kept (B5263); Scenario_Version_Position_Report"
+6.6.5.5.6 Table-footnote [1b],6,x,,,,,E7,done,V_TRAIN 127 sent as 0 to 2.2 (EVC_Air_Gap.Old_Speed); Scenario_Version_Position_Report
 6.6.5.5.6 Table-footnote [2],6,x,,,,,E7,todo,
 6.6.5.5.6 Table-footnote [3],6,x,,,,,E7,todo,
-6.6.5.6.2,6,x,,,,,E7,todo,
-6.6.5.6.3 Table,6,x,,,,,E7,todo,
-6.6.5.6.3 Table-footnote [1],6,x,,,,,E7,todo,
-6.6.5.6.3 Table-footnote [1a],6,x,,,,,E7,todo,
+6.6.5.6.2,6,x,,,,,E7,partial,"the position packets to an RBC of 2.3 built (EVC_Air_Gap.Encode_0, Encode_1, Scenario_Version_Position_Report); M_LEVEL {1} missing (B5263)"
+6.6.5.6.3 Table,6,x,,,,,E7,partial,"the position packets to an RBC of 2.3 built (EVC_Air_Gap.Encode_0, Encode_1, Scenario_Version_Position_Report); M_LEVEL {1} missing (B5263)"
+6.6.5.6.3 Table-footnote [1],6,x,,,,,E7,done,"packets 0 and 1 to an RBC of 2.3 in the layout of 3.0 (EVC_Air_Gap.Encode_0, Encode_1); Scenario_Version_Position_Report"
+6.6.5.6.3 Table-footnote [1a],6,x,,,,,E7,partial,"M_LEVEL sent as elaborated (EVC_Air_Gap.Encode_0, Encode_1): level 2 as 3; {1} (4 for a table of levels ordered with level 3 of X = 1 above level 2) missing, the origin of a stored level not kept (B5263); Scenario_Version_Position_Report"
 6.6.5.6.3 Table-footnote [2],6,x,,,,,E7,todo,
 7.3.2.7,7,x,x,,,,E1,done,"ETCS_Variables.To_D_REF and its Code, two's complement (proved AoRTE); no negative D_REF scenario"
 7.3.2.10,7,x,x,,,,E1,done,"ETCS_Bits Reader/Writer, MSB first (proved); evc_test telegram"

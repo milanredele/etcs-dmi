@@ -509,6 +509,9 @@ package S076_Bench is
       Data       : Byte_Array (1 .. Max_Radio_Bytes) := (others => 0);
       --  B270: the bench's time it was sent, ms
       At_Ms      : Unsigned_64 := 0;
+      --  the M_VERSION code of the session when it was sent (3.0 before
+      --  it is known): the layout the message is read by
+      Version    : Natural := 48;
    end record;
    Max_Radio : constant := 256;
    function Radio_Count return Natural;

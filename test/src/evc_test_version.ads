@@ -81,4 +81,11 @@ package EVC_Test_Version is
    --  levels in the coding before 4.0.0 (6.5.1.5.27.4); 6.5.2.3.10.1: a
    --  packet 73 of a telegram of 2.2 in that coding
    procedure Scenario_Version_Level_Text;
+
+   --  6.6.3.4.4, 6.6.3.4.5 [1], 6.6.5.3.6, 6.6.5.3.7 [1], 6.6.5.5.6 [1]:
+   --  the position report to an RBC of 1.0, 1.1, 2.0, 2.1 in the layout of
+   --  M_MODE in 4 bits, its mode translated ([1a]), the level 2 as 3
+   --  ([1b]), the standstill as 0 km/h ([1c]) also to 2.2; 2.3 and 3.0 as
+   --  elaborated
+   procedure Scenario_Version_Position_Report;
 end EVC_Test_Version;

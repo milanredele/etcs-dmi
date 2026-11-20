@@ -7,6 +7,8 @@ with ETCS_Track_Packets.P245_V2_3;
 with ETCS_Track_Packets.P72_V2_0;
 with ETCS_Track_Packets.P76_V2_0;
 with ETCS_Track_Packets.P203_V1_0;
+with ETCS_Train_Packets.P0_V1_0;
+with ETCS_Train_Packets.P1_V1_0;
 
 package body EVC_Air_Gap
   with SPARK_Mode => On
@@ -605,5 +607,134 @@ is
             OK := False;
       end case;
    end Decode_74;
+
+   --  to an RBC of X = 1, packets 0 and 1
+
+   package T0 renames ETCS_Train_Packets.P0;
+   package T1 renames ETCS_Train_Packets.P1;
+   package Q0 renames ETCS_Train_Packets.P0_V1_0;
+   package Q1 renames ETCS_Train_Packets.P1_V1_0;
+
+   --  The packet 0 of 1.0 .. 2.1 for P, written in place
+   procedure To_Old (P       : T0.Packet_T;
+                     Version : ETCS_Variables.M_VERSION_T;
+                     O       : out Q0.Packet_T)
+     with Pre => Mode_Sendable (P.M_MODE)
+   is
+   begin
+      O := (NID_PACKET     => P.NID_PACKET,
+            L_PACKET       => P.L_PACKET,
+            Q_SCALE        => P.Q_SCALE,
+            NID_C          => P.NID_C,
+            NID_BG         => P.NID_BG,
+            D_LRBG         => P.D_LRBG,
+            Q_DIRLRBG      => P.Q_DIRLRBG,
+            Q_DLRBG        => P.Q_DLRBG,
+            L_DOUBTOVER    => P.L_DOUBTOVER,
+            L_DOUBTUNDER   => P.L_DOUBTUNDER,
+            Q_INTEGRITY    => P.Q_INTEGRITY,
+            Has_L_TRAININT => P.Has_L_TRAININT,
+            L_TRAININT     => P.L_TRAININT,
+            V_TRAIN        => Old_Speed (P.V_TRAIN, Version),
+            Q_DIRTRAIN     => P.Q_DIRTRAIN,
+            M_MODE         => Old_Mode (P.M_MODE, Version),
+            M_LEVEL        => P.M_LEVEL,
+            Has_NID_NTC    => P.Has_NID_NTC,
+            NID_NTC        => P.NID_NTC);
+   end To_Old;
+
+   --  The packet 1 of 1.0 .. 2.1 for P, written in place
+   procedure To_Old (P       : T1.Packet_T;
+                     Version : ETCS_Variables.M_VERSION_T;
+                     O       : out Q1.Packet_T)
+     with Pre => Mode_Sendable (P.M_MODE)
+   is
+   begin
+      O := (NID_PACKET     => P.NID_PACKET,
+            L_PACKET       => P.L_PACKET,
+            Q_SCALE        => P.Q_SCALE,
+            NID_C          => P.NID_C,
+            NID_BG         => P.NID_BG,
+            NID_C_PRVLRBG  => P.NID_C_PRVLRBG,
+            NID_BG_PRVLRBG => P.NID_BG_PRVLRBG,
+            D_LRBG         => P.D_LRBG,
+            Q_DIRLRBG      => P.Q_DIRLRBG,
+            Q_DLRBG        => P.Q_DLRBG,
+            L_DOUBTOVER    => P.L_DOUBTOVER,
+            L_DOUBTUNDER   => P.L_DOUBTUNDER,
+            Q_INTEGRITY    => P.Q_INTEGRITY,
+            Has_L_TRAININT => P.Has_L_TRAININT,
+            L_TRAININT     => P.L_TRAININT,
+            V_TRAIN        => Old_Speed (P.V_TRAIN, Version),
+            Q_DIRTRAIN     => P.Q_DIRTRAIN,
+            M_MODE         => Old_Mode (P.M_MODE, Version),
+            M_LEVEL        => P.M_LEVEL,
+            Has_NID_NTC    => P.Has_NID_NTC,
+            NID_NTC        => P.NID_NTC);
+   end To_Old;
+
+   procedure Encode_0 (P       : ETCS_Train_Packets.P0.Packet_T;
+                       Known   : Boolean;
+                       Version : ETCS_Variables.M_VERSION_T;
+                       W       : in out ETCS_Bits.Writer;
+                       OK      : out Boolean)
+   is
+   begin
+      if not Known then
+         T0.Encode (P, W, OK);
+      elsif Four_Bit_Mode (Version) then
+         if Mode_Sendable (P.M_MODE) then
+            declare
+               O : Q0.Packet_T;
+            begin
+               To_Old (P, Version, O);
+               Q0.Encode (O, W, OK);
+            end;
+         else
+            OK := False;
+         end if;
+      elsif Old_Speed (P.V_TRAIN, Version) /= P.V_TRAIN then
+         declare
+            C : T0.Packet_T := P;
+         begin
+            C.V_TRAIN := Old_Speed (P.V_TRAIN, Version);
+            T0.Encode (C, W, OK);
+         end;
+      else
+         T0.Encode (P, W, OK);
+      end if;
+   end Encode_0;
+
+   procedure Encode_1 (P       : ETCS_Train_Packets.P1.Packet_T;
+                       Known   : Boolean;
+                       Version : ETCS_Variables.M_VERSION_T;
+                       W       : in out ETCS_Bits.Writer;
+                       OK      : out Boolean)
+   is
+   begin
+      if not Known then
+         T1.Encode (P, W, OK);
+      elsif Four_Bit_Mode (Version) then
+         if Mode_Sendable (P.M_MODE) then
+            declare
+               O : Q1.Packet_T;
+            begin
+               To_Old (P, Version, O);
+               Q1.Encode (O, W, OK);
+            end;
+         else
+            OK := False;
+         end if;
+      elsif Old_Speed (P.V_TRAIN, Version) /= P.V_TRAIN then
+         declare
+            C : T1.Packet_T := P;
+         begin
+            C.V_TRAIN := Old_Speed (P.V_TRAIN, Version);
+            T1.Encode (C, W, OK);
+         end;
+      else
+         T1.Encode (P, W, OK);
+      end if;
+   end Encode_1;
 
 end EVC_Air_Gap;
