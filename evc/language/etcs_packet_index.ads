@@ -77,6 +77,10 @@ is
          when Track_P72_V1_0 => Track_P73,
          --  M_TRACTION by 6.6.3.2.3 [13]; the 239 read as a 39 ([19])
          when Track_P39_V1_0 | Track_P239_V1_0 => Track_P39,
+         --  the Virtual Balise Cover marker (6.6.3.2.3 [15]: NID_PACKET
+         --  0, Q_DIR and L_PACKET deleted): no reader decodes it,
+         --  EVC_VBC.Covered reads its bits before the telegram is parsed
+         when Track_P200_V1_0 => Track_P0,
          when others         => Unknown);
 
    type Scan_Result_T is

@@ -2,6 +2,7 @@
 --  The Virtual Balise Covers stored on-board (see the specification)
 
 with ETCS_Bits;
+with ETCS_Telegram;
 
 package body EVC_VBC
   with SPARK_Mode => On,
@@ -195,9 +196,10 @@ is
    --  The bits of a telegram from its header on: NID_C at bit 25 (after
    --  Q_UPDOWN, M_VERSION, Q_MEDIA, N_PIG, N_TOTAL, M_DUP, M_MCOUNT,
    --  7.3.2), the first packet at bit 50. 8.4.2.4: M_VERSION 1.0 has no
-   --  marker; 1.1 has packet 200 (Q_DIR and L_PACKET before NID_VBCMK,
-   --  anywhere in the telegram); every other version packet 0 first
-   --  (8.4.2.3); X = 0 is not read at all (3.17.3.5 a)
+   --  marker; 1.1 has packet 200 (Q_DIR and L_PACKET before NID_VBCMK),
+   --  every other version packet 0, the first packet in both
+   --  (ETCS_Telegram.Marker_NID: 8.4.2.3, 6.5.1.6.4); X = 0 is not read
+   --  at all (3.17.3.5 a)
    function Covered (Telegram : EVC_Bytes.Byte_Array) return Boolean is
       Max_Telegram : constant := 128;
       R       : ETCS_Bits.Reader (Max_Telegram);
@@ -205,7 +207,6 @@ is
       Country : Unsigned_64;
       NID     : Unsigned_64;
       Marker  : Unsigned_64;
-      Length  : Unsigned_64;
    begin
       if Count = 0
         or else Telegram'Length < 3
@@ -225,30 +226,21 @@ is
       if ETCS_Bits.Failed (R) or else Version / 16 = 0 or else Version = 16
       then
          return False;
-      elsif Version = 17 then
-         for P in 1 .. 64 loop
-            pragma Loop_Invariant (True);
-            ETCS_Bits.Read (R, 8, NID);
-            ETCS_Bits.Skip (R, 2);
-            ETCS_Bits.Read (R, 13, Length);
-            if ETCS_Bits.Failed (R) or else NID = 255 or else Length < 23
-            then
-               return False;
-            elsif NID = 200 then
-               ETCS_Bits.Read (R, 6, Marker);
-               return not ETCS_Bits.Failed (R)
-                 and then Covers (NID_C_T (Country), NID_VBCMK_T (Marker));
-            end if;
-            ETCS_Bits.Skip (R, Natural (Length) - 23);
-         end loop;
-         return False;
-      else
-         ETCS_Bits.Read (R, 8, NID);
-         ETCS_Bits.Read (R, 6, Marker);
-         return not ETCS_Bits.Failed (R)
-           and then NID = 0
-           and then Covers (NID_C_T (Country), NID_VBCMK_T (Marker));
       end if;
+      ETCS_Bits.Read (R, 8, NID);
+      if ETCS_Bits.Failed (R)
+        or else NID /= Unsigned_64
+                         (ETCS_Telegram.Marker_NID (M_VERSION_T (Version)))
+      then
+         return False;
+      end if;
+      if Version = 17 then
+         --  the packet 200: Q_DIR and L_PACKET before NID_VBCMK
+         ETCS_Bits.Skip (R, 15);
+      end if;
+      ETCS_Bits.Read (R, 6, Marker);
+      return not ETCS_Bits.Failed (R)
+        and then Covers (NID_C_T (Country), NID_VBCMK_T (Marker));
    end Covered;
 
    procedure Keep (K : out Kept_T) is

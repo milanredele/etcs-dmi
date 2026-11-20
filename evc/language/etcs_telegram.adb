@@ -119,8 +119,11 @@ is
                   Status := Wrong_Sender;
                   return;
                end if;
-               --  8.4.2.3: packet 0 is the first packet
-               if E.Kind = Track_P0 and then T.Count > 0 then
+               --  8.4.2.3, 6.5.1.6.4: the marker, packet 0 or for X = 1
+               --  packet 200, is the first packet
+               if Natural (E.NID) = Marker_NID (H.M_VERSION)
+                 and then T.Count > 0
+               then
                   Status := Packet_Structure;
                   return;
                end if;
