@@ -32989,3 +32989,43 @@ Proof (`evc/prove.sh -u evc_levels evc_stored_information
 evc_system_version`): none unproved, margin at most 2253 of 100000
 steps (evc_stored_information.ads:438), 0 checks of 16 VCs or more in
 the run.
+
+**B5406, the mode filter for a text received by radio (4.8.4).** The
+table on page 71 of chapter 4 (rows Plain Text Information and Fixed Text
+Information): NR in NP, SF, IS; A [2] [13] in SB; R in PS, SH, SL, NL; A
+in SM, UN, TR, SN, RV; A [13] in FS, AD, LS, SR, OS; A [1] [13] in PT.
+The trace held: `EVC_Core.Stored` called `EVC_Text_Messages.Take_Radio`
+with the level filter of 4.8.3 alone at reception and with none for a
+released set, while the balise side asks `EVC_Acceptance.Third_Filter`.
+The fix sits at the two calls: `EVC_Core.Stored.Radio_Text_Mode`, the
+third filter of `EVC_Acceptance` for `Text_Message` in the mode of the
+cycle's context, and in PT, by [1] for level 2, the recognition of the
+exit from TR (`EVC_Radio_Authority.Trip_Exit_Recognised`, as for the
+other rows [1] of the radio side), since `EVC_Acceptance.Third_Filter`
+accepts nothing in PT but the track ahead free ([13] concerns an SM
+authorisation, whose message 4 carries no text taken here). A text
+rejected is not taken, so it is not kept for a later mode.
+`EVC_Text_Messages` is unchanged.
+
+Scenario `EVC_Test_Authority.Scenario_Radio_Text_Mode` (where the message
+24 text helpers are, `Text_At_Message`): in level 2 SH a fixed text of a
+message 24 is not shown, and not after FS is entered; in level 2 FS it is
+shown. Run before the fix: the two SH checks failed.
+
+Row 4.8.4.2 Table: the radio text rows named in its note (put at the head
+of the note: a stray quote near its end hides appended text from the
+checker, B5583).
+
+Sequences: a count over the three versions (a script on the step lines
+`I RTM` in SH, PS, SL or NL followed by a message with a packet 72, 73,
+74 or 76) finds six: 4080414_01 (step 152) and 4080427_01 (step 129),
+each in SH, in three forms. 4080414_01 SV21 failed at 154 and now passes;
+the other five stop before that step (4080414_01 SV22 at 102, SV30 at
+149, 4080427_01 at 70) and did not move. The triage line
+S8c6e8ec1@4080414_01_SV21 is removed; the runner 1390 passed, 1007
+failed, 793 blocked, 0 regressions. B5406 done.
+
+Proof (`evc/prove.sh -u evc_core-stored`): none unproved, margin at most
+3147 of 100000 steps (evc_core-stored.ads:148), 0 checks of 16 VCs or
+more in the run. No decode, encode or message writer changed: the stack
+was not measured.

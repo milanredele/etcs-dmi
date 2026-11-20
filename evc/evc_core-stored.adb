@@ -22,6 +22,17 @@ is
    use type EVC_Mission.Data_Status_T;
    use type ETCS_Message.Status_T;
 
+   --  4.8.4, the rows Plain Text Information and Fixed Text Information,
+   --  for the texts of the radio messages (EVC_Text_Messages.Take_Radio):
+   --  the third filter in the mode of C (R in PS, SH, SL, NL; [2] in SB);
+   --  in PT, [1] for level 2: after the recognition of the exit from TR
+   --  @req 4.8.4.2 Table
+   function Radio_Text_Mode (C : EVC_Acceptance.Context_T) return Boolean
+   is (EVC_Acceptance.Third_Filter (EVC_Acceptance.Text_Message, C)
+       or else (C.Mode = M_PT
+                and then EVC_Radio_Authority.Trip_Exit_Recognised))
+     with Global => EVC_Radio_Authority.State;
+
    procedure Update_Position is
    begin
       --  the linking accepted by 4.8 and checked in the modes
@@ -215,10 +226,12 @@ is
       --  3.12.3: the text messages of the radio messages, while
       --  the origins of their LRBG are kept; 4.8.3: R [2] outside
       --  level 2 (a set of the transition buffer when level 2 is
-      --  announced, taken at the release)
+      --  announced, taken at the release); 4.8.4 by the mode, a text
+      --  rejected not kept
       EVC_Text_Messages.Take_Radio
         (Accepted => Acceptance_Context.Level_Valid
-                     and then Acceptance_Context.Level = L2);
+                     and then Acceptance_Context.Level = L2
+                     and then Radio_Text_Mode (Acceptance_Context));
       --  3.18.4.6.2.1: the driver's adhesion choice
       EVC_Stored_Information.Take_Driver_Adhesion;
       --  the mode profile of the mode in use is no temporary
@@ -465,7 +478,8 @@ is
             EVC_Position.Take_Radio_Linking
               (EVC_Acceptance.Third_Filter (EVC_Acceptance.Linking,
                                             Acceptance_Context), First);
-            EVC_Text_Messages.Take_Radio (First);
+            EVC_Text_Messages.Take_Radio
+              (First, Radio_Text_Mode (Acceptance_Context));
             EVC_Stored_Information.Evaluate_Released
               (First, Unsigned_64 (Clock_Ms), Ctx);
          end if;
