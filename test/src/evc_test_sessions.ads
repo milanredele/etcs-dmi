@@ -187,4 +187,9 @@ package EVC_Test_Sessions is
    --  with 3.0 the end of the procedure (5.5.3.1.3)
    procedure Scenario_EoM_Older_RBC;
 
+   --  6.6.5.5.4, 6.6.5.5.6 [3] (an RBC of 2.2), 6.6.3.4.5 [7] (X = 1,
+   --  2.0 by 6.6.5.3.7 [4], 2.1 by 6.6.5.4.6 [3]): the SoM position report
+   --  without valid Train Data carries no safe consist length
+   procedure Scenario_SoM_Report_Consist_Older_RBC;
+
 end EVC_Test_Sessions;

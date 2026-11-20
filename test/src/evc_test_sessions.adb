@@ -4297,4 +4297,62 @@ package body EVC_Test_Sessions is
       EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
    end Scenario_EoM_Older_RBC;
 
+   procedure Scenario_SoM_Report_Consist_Older_RBC is
+      --  A level 2 start of mission without Train Data, the safe consist
+      --  length available from the train interface and the train running
+      --  number entered before the RBC contact, a session with an RBC of
+      --  version V: the packets of the 157
+      procedure Run (V : Unsigned_64) is
+         Tag : constant String := " (RBC version" & V'Image & ")";
+         M   : ETCS_Message.Message_T;
+         St  : ETCS_Message.Status_T := ETCS_Message.Truncated;
+         N   : Natural;
+         P10 : Boolean := False;
+         P11 : Boolean := False;
+         P5  : Boolean := False;
+      begin
+         EVC_Config.Set_Radio_For_Test
+           ((Sessions => 1, Engine_Id => 76_000, others => <>));
+         EVC_Test_Modes.Start_E4;
+         Send (Text_Entry (0, "1234"));
+         EVC_Core.Handle_Input (TIU, Consist_Frame (20, 19, 21, 400, 398, 402));
+         Stand;
+         Send (Text_Entry (1, "5678"));
+         Send (Action (11, 5));
+         Send (RBC_Entry (0, 5 * 16_384 + 300, "0077"));
+         Give_Radio_Event (1, Connection_Set_Up);
+         Stand;
+         Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, V));
+         Stand;
+         N := Output_Of (157);
+         if N > 0 then
+            Decode_Radio_Message (N, M, St, Natural (V));
+            for I in 1 .. M.Count loop
+               P10 := P10 or else M.Index (I).NID = 10;
+               P11 := P11 or else M.Index (I).NID = 11;
+               P5 := P5 or else M.Index (I).NID = 5;
+            end loop;
+         end if;
+         Check (not EVC_Train_Data.Valid
+                and then EVC_Train_Data.Consist_Available
+                and then N > 0 and then St = ETCS_Message.Accepted
+                and then P10 = (V >= 35) and then not P11
+                and then P5 = (V >= 32),
+                "SoM report older RBC: the safe consist length (packet 10) "
+                & "from 2.3 on (A33, A34), deleted to 2.2 (6.6.5.5.4, "
+                & "6.6.5.5.6 [3]), 2.1, 2.0 and X = 1 (6.6.3.4.5 [7]); the "
+                & "train running number (packet 5) but to X = 1" & Tag
+                & ", got" & N'Image & " " & St'Image & P10'Image
+                & P11'Image & P5'Image);
+      end Run;
+   begin
+      Run (16);
+      Run (32);
+      Run (33);
+      Run (34);
+      Run (35);
+      Run (48);
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+   end Scenario_SoM_Report_Consist_Older_RBC;
+
 end EVC_Test_Sessions;

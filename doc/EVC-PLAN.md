@@ -31687,3 +31687,31 @@ at step 63 under S03ce8d05 (the 129 to an RBC of X = 1, e7/train-data-x1's),
 evc_sessions-mission 173 steps, 0 (largest 2 VCs); evc_sessions 896
 steps, 0 (largest 9). No Global of a child of `EVC_Core` widened
 (`Evaluate_EoM` reads `EVC_Levels.State`, already in `Mission.Evaluate`'s).
+
+**Second item: 6.6.5.5.4 and the packet 10 of the 157.** Read at the
+clauses (`clause.py 6.6.5.5.4`, `6.6.5.5.6`: the 157 "U [3]", "[3]
+Exception: the packet 10, if any, shall be deleted"; 5.4.3.2 A33, A34 of
+4.0.0: "and, if available while no valid Train Data is stored on-board,
+with safe consist length information", the words 6.6.5.5.4 leaves out;
+6.6.3.4.5 [7] "the packet 10 and/or the packet 11, if any, shall be
+deleted", which 6.6.5.3.7 [4] (2.0) and 6.6.5.4.6 [3] (2.1) refer to).
+The premise of the review of round 82 (the packet 10 still in the 157 to
+an RBC of 2.2): confirmed at the source (`Send_Report`: the packet 10
+when `not Old`, `Old` being X = 1, 2.0, 2.1) and by the scenario before
+the change ("got 2 ACCEPTED TRUE FALSE TRUE" for 2.2: the packet 10
+sent). The Train Data and the train running number to 2.2 were already
+sent (packets 11 and 5, Scenario_Session_TRN_Older_RBC). Built:
+`EVC_Sessions.Mission.Consist_Deleted (S)`, the session's RBC below 2.3
+(`EVC_System_Version.Below (V, 2, 3)`), in place of `Old` at the packet
+10; the `P11.Encode` lines untouched. Scenario
+`EVC_Test_Sessions.Scenario_SoM_Report_Consist_Older_RBC`: no Train Data,
+the safe consist length from the train interface, the number entered,
+RBCs of 1.0, 2.0, 2.1, 2.2, 2.3, 3.0: the packet 10 from 2.3 on only,
+no packet 11, the packet 5 but to X = 1; before the change 1 check
+failed (2.2), after 0 of 15300. Rows done: 6.6.5.5.4, 6.6.5.5.6
+Table-footnote [3], and the three footnotes the first package built
+without its row (6.6.3.4.5 [7], 6.6.5.3.7 [4], 6.6.5.4.6 [3]). Runner:
+1282, 1048, 860, no movement.
+Proof: evc_sessions-mission 335 steps, no check of 16 VCs or more
+(largest 2). No message writer changed (a packet left out of the 157):
+the stack not measured.

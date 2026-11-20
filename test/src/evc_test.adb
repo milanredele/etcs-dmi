@@ -390,6 +390,7 @@ begin
    Scenario_Session_TRN_Older_RBC;
    Scenario_Text_Ack_Older_RBC;
    Scenario_EoM_Older_RBC;
+   Scenario_SoM_Report_Consist_Older_RBC;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;

@@ -579,6 +579,14 @@ is
       end loop;
    end Evaluate_TD;
 
+   --  The RBC of S, its version known, is below 2.3: the packet 10 is
+   --  deleted from its SoM position report (6.6.3.4.5 [7] for X = 1, 2.0
+   --  and 2.1 by 6.6.5.3.7 [4] and 6.6.5.4.6 [3], 6.6.5.5.6 [3] for 2.2)
+   function Consist_Deleted (S : R.Session_T) return Boolean is
+     (R.Info (S).Version_Known
+      and then EVC_System_Version.Below (R.Info (S).Version, 2, 3))
+     with Global => R.State;
+
    --  The RBC of S, its version known, is one of 2.0, 2.1 or 2.2: the end
    --  of mission of 6.6.2.3.3 to 6.6.2.3.5 (6.6.4.3.2)
    function EoM_Old_RBC (S : R.Session_T) return Boolean is
@@ -837,9 +845,12 @@ is
    --  when the Train Data are valid (decision 2), packet 10 when not
    --  but the safe consist length is available; to an RBC of X = 1, 2.0
    --  or 2.1 neither (their Train Data follow it, Produce), to one of
-   --  X = 1 no packet 5
+   --  X = 1 no packet 5; to an RBC of 2.2 the packet 11 but not the
+   --  packet 10
    --  @req 5.4.3.2 A33, 5.4.3.2 A34
-   --  @req 6.6.3.4.3.1, 6.6.5.3.5, 6.6.5.4.4
+   --  @req 6.6.3.4.3.1, 6.6.5.3.5, 6.6.5.4.4, 6.6.5.5.4
+   --  @req 6.6.5.5.6 Table-footnote [3], 6.6.3.4.5 Table-footnote [7]
+   --  @req 6.6.5.3.7 Table-footnote [4], 6.6.5.4.6 Table-footnote [3]
    procedure Send_Report (S : R.Session_T; Ctx : R.Context_T; T : T_TRAIN_T)
      with Global => (In_Out => (R.State, R.Queue, N_TD, N_Rep, TD_Awaited,
                                 TD_Stamp, TD_Since),
@@ -873,8 +884,10 @@ is
              others => <>), W, OK);
       end if;
       --  A33, A34: the safe consist length information when available
-      --  while no valid Train Data is stored
-      if OK and then not EVC_Train_Data.Valid and then not Old
+      --  while no valid Train Data is stored; never to an RBC below 2.3
+      --  (6.6.3.4.5 [7], 6.6.5.5.6 [3])
+      if OK and then not EVC_Train_Data.Valid
+        and then not Consist_Deleted (S)
         and then EVC_Train_Data.Consist_Available
       then
          ETCS_Train_Packets.P10.Encode (Manoeuvre.Consist_Packet, W, OK);
