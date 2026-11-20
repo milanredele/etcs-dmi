@@ -1963,7 +1963,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.3.4.5 Table-footnote [5],6,x,,,,,E7,todo,
 6.6.3.4.5 Table-footnote [6],6,x,,,,,E7,todo,
 6.6.3.4.5 Table-footnote [7],6,x,,,,,E7,done,"EVC_Sessions.Mission.Send_Report: no packet 10 or 11 in the 157 to an RBC of X = 1 (Consist_Deleted, Train_Data_After_Report); EVC_Test_Sessions.Scenario_SoM_Report_Consist_Older_RBC, Scenario_Session_TRN_Older_RBC"
-6.6.3.4.5 Table-footnote [8],6,x,,,,,E7,todo,
+6.6.3.4.5 Table-footnote [8],6,x,,,,,E7,done,"the message 150 to an RBC of X = 1 in the layout Train_M150_V1_0, without Q_DESK: ETCS_Message.Write_Fields by the version of the session (Message_Layout), called by EVC_Sessions.Mission.Start; Scenario_Version_End_Of_Mission"
 6.6.4.1.1,6,x,,,,,E7,done,"X = 2 with a supervising RBC of 2.0 to 2.2: 6.6.2.1.2 by EVC_System_Version.Rules_T.Engine_Front in EVC_Core.Modes.Sync_Train_Length; evc_test Scenario_SM_Engine_Front (an RBC of 2.1 against one of 3.0)"
 6.6.4.1.2,6,x,,,,,E7,done,"X = 2 operated, whatever the RBC: 6.6.2.1.3 by EVC_Track_Description.Speed_Elements (EVC_System_Version.Rules_Of: TSR_Estimated for X = 2); evc_test Scenario_Version_TSR (2.0 ordered by a group), Scenario_Version_Rules (an RBC of 2.3)"
 6.6.4.1.3,6,x,,,,,E7,done,"X = 2 operated, whatever the RBC: 6.6.2.1.4 by EVC_Track_Description.Take_ASP (EVC_System_Version.Rules_Of: ASP_Lower_Categories for X = 2); evc_test Scenario_Version_ASP (2.0 ordered by a group)"
@@ -1993,7 +1993,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.5.3.7 Table-footnote [2],6,x,,,,,E7,todo,
 6.6.5.3.7 Table-footnote [3],6,x,,,,,E7,todo,
 6.6.5.3.7 Table-footnote [4],6,x,,,,,E7,done,"EVC_Sessions.Mission.Send_Report: no packet 10 or 11 in the 157 to an RBC of 2.0 (Consist_Deleted, Train_Data_After_Report); EVC_Test_Sessions.Scenario_SoM_Report_Consist_Older_RBC, Scenario_Session_TRN_Older_RBC"
-6.6.5.3.7 Table-footnote [5],6,x,,,,,E7,todo,
+6.6.5.3.7 Table-footnote [5],6,x,,,,,E7,done,"the message 150 to an RBC of 2.0 without Q_DESK (Train_M150_V1_0) by ETCS_Message.Write_Fields with the version of the session, from EVC_Sessions.Mission.Start; Scenario_Version_End_Of_Mission"
 6.6.5.4.2,6,x,,,,,E7,done,EVC_System_Version.Session_Acknowledged (no message 38 awaited from an RBC of 2.1: no 159 again, no termination, 3.5.3.7.4 and .4.1 not applied; EVC_Sessions.Take_Version); evc_test Scenario_Version_Negotiation
 6.6.5.4.3,6,x,,,,,E7,done,"6.6.3.4.1.3 and .6 for an RBC of 2.1: the session terminated in SM right after its 159 (EVC_Sessions.Produce_Session), no message 133 (EVC_Sessions.Manoeuvre.SM_By_Radio), both by EVC_System_Version.Below (V, 2, 3); evc_test Scenario_SM_Older_RBC (2.0, the same predicate), Scenario_SM_Consist_Info (2.2)"
 6.6.5.4.4,6,x,,,,,E7,done,"EVC_System_Version.Train_Data_After_Report (2.1 below 2.2); EVC_Sessions.Mission (Send_Report without the packets 10 and 11, the 2.1 table's [3]; the packet 5 kept; Produce: the 129 after it); evc_test Scenario_Session_TRN_Older_RBC"
@@ -2002,7 +2002,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.5.4.6 Table-footnote [1],6,x,,,,,E7,done,"packets 0 and 1 to an RBC of 2.1 as to 2.0 (EVC_Air_Gap.Encode_0, Encode_1); Scenario_Version_Position_Report"
 6.6.5.4.6 Table-footnote [2],6,x,,,,,E7,todo,
 6.6.5.4.6 Table-footnote [3],6,x,,,,,E7,done,"EVC_Sessions.Mission.Send_Report: no packet 10 or 11 in the 157 to an RBC of 2.1 (Consist_Deleted, Train_Data_After_Report); EVC_Test_Sessions.Scenario_SoM_Report_Consist_Older_RBC, Scenario_Session_TRN_Older_RBC"
-6.6.5.4.6 Table-footnote [4],6,x,,,,,E7,todo,
+6.6.5.4.6 Table-footnote [4],6,x,,,,,E7,done,"the message 150 to an RBC of 2.1 without Q_DESK (Train_M150_V1_0) by ETCS_Message.Write_Fields with the version of the session, from EVC_Sessions.Mission.Start; Scenario_Version_End_Of_Mission"
 6.6.5.5.2,6,x,,,,,E7,done,EVC_System_Version.Session_Acknowledged (no message 38 awaited from an RBC of 2.2: no 159 again, no termination, 3.5.3.7.4 and .4.1 not applied; EVC_Sessions.Take_Version); evc_test Scenario_Version_Rules (below 2.3)
 6.6.5.5.3,6,x,,,,,E7,done,"6.6.3.4.1.3 and .6 for an RBC of 2.2: the session terminated in SM right after its 159 (EVC_Sessions.Produce_Session), no message 133 (EVC_Sessions.Manoeuvre.SM_By_Radio), both by EVC_System_Version.Below (V, 2, 3); evc_test Scenario_SM_Older_RBC, Scenario_SM_Consist_Info (2.2: no 133)"
 6.6.5.5.4,6,x,,,,,E7,done,"EVC_Sessions.Mission.Send_Report: to an RBC of 2.2 the SoM position report with the valid Train Data (packet 11) and the valid train running number (packet 5), no safe consist length (Consist_Deleted); EVC_Test_Sessions.Scenario_SoM_Report_Consist_Older_RBC, Scenario_Session_TRN_Older_RBC"
@@ -2011,7 +2011,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.5.5.6 Table-footnote [1],6,x,,,,,E7,done,"packets 0 and 1 to an RBC of 2.2 in the layout of 3.0, V_TRAIN translated (EVC_Air_Gap.Encode_0, Encode_1); Scenario_Version_Position_Report"
 6.6.5.5.6 Table-footnote [1a],6,x,,,,,E7,done,"M_LEVEL translated in EVC_Air_Gap.Encode_0, Encode_1 (Old_Level): level 2 as 4 when the stored table of priority comes from an order with M_LEVELTR 4 above M_LEVELTR 3 ({1}: the mark Above_3 found by EVC_Air_Gap.Decode_41, Decode_46 before the translation of 6.6.3.2.3 [21], kept in EVC_Levels.Priority_Table_T with the table, over No Power in EVC_Retained), else as 3; Scenario_Version_Position_Report, Scenario_Version_Level_Origin"
 6.6.5.5.6 Table-footnote [1b],6,x,,,,,E7,done,V_TRAIN 127 sent as 0 to 2.2 (EVC_Air_Gap.Old_Speed); Scenario_Version_Position_Report
-6.6.5.5.6 Table-footnote [2],6,x,,,,,E7,todo,
+6.6.5.5.6 Table-footnote [2],6,x,,,,,E7,done,"the message 150 to an RBC of 2.2 without Q_DESK (Train_M150_V1_0) by ETCS_Message.Write_Fields with the version of the session, from EVC_Sessions.Mission.Start; Scenario_Version_End_Of_Mission"
 6.6.5.5.6 Table-footnote [3],6,x,,,,,E7,done,"EVC_Sessions.Mission.Send_Report: no packet 10 in the 157 to an RBC of 2.2 (Consist_Deleted); EVC_Test_Sessions.Scenario_SoM_Report_Consist_Older_RBC"
 6.6.5.6.2,6,x,,,,,E7,done,"the position packets to an RBC of 2.3 translated (EVC_Air_Gap.Encode_0, Encode_1: M_LEVEL by [1a], the level 2 as 4 by {1} of 6.6.3.4.5, Old_Level), every other message and packet of the table unchanged (U), sent as elaborated for 3.0; Scenario_Version_Position_Report, Scenario_Version_Level_Origin"
 6.6.5.6.3 Table,6,x,,,,,E7,done,"the position packets to an RBC of 2.3 translated (EVC_Air_Gap.Encode_0, Encode_1: M_LEVEL by [1a], the level 2 as 4 by {1} of 6.6.3.4.5, Old_Level), every other message and packet of the table unchanged (U), sent as elaborated for 3.0; Scenario_Version_Position_Report, Scenario_Version_Level_Origin"

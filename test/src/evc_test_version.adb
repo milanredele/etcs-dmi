@@ -2477,4 +2477,98 @@ package body EVC_Test_Version is
              & "(3.16.1.1.1, 3.16.2), got" & Linked'Image & Stored'Image);
    end Scenario_Version_Spare_Value;
 
+   --  The session with an RBC of the M_VERSION code V opened, the train
+   --  standing in Stand By, level 2, the desk closed: the message 150
+   --  sent, read by the layout of V. Status the parse's, Packet_End the
+   --  packet 0 being the message's last (only the padding after it),
+   --  Mode its M_MODE in the layout of V (99 when not read)
+   procedure EoM_Run (V          : ETCS_Variables.M_VERSION_T;
+                      M          : out ETCS_Message.Message_T;
+                      St         : out ETCS_Message.Status_T;
+                      Packet_End : out Boolean;
+                      Mode       : out Natural)
+   is
+      N  : Natural := 0;
+      OK : Boolean := False;
+   begin
+      St := ETCS_Message.Truncated;
+      Packet_End := False;
+      Mode := 99;
+      Open_With (Unsigned_64 (V));
+      --  the mission in SR; the desk closed: SB, the end of mission
+      EVC_Core.Set_Mode_For_Test (M_SR, L2);
+      Stand;
+      Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 0));
+      for I in 1 .. 10 loop
+         N := Output_Of (150);
+         exit when N > 0;
+         Stand;
+      end loop;
+      if N = 0 then
+         M := (others => <>);
+         return;
+      end if;
+      Decode_Radio_Message (N, M, St, Natural (V));
+      if M.Count /= 1 or else Natural (M.Index (1).NID) /= 0 then
+         return;
+      end if;
+      Packet_End := 8 * Integer (M.Length)
+                      - Integer (M.Index (1).Offset)
+                      - Integer (M.Index (1).Length) in 0 .. 7;
+      declare
+         Rd : ETCS_Bits.Reader (ETCS_Message.Max_Bytes);
+      begin
+         ETCS_Message.Open_Packet (M, 1, Rd);
+         if EVC_Air_Gap.Four_Bit_Mode (V) then
+            declare
+               O : ETCS_Train_Packets.P0_V1_0.Packet_T;
+            begin
+               ETCS_Train_Packets.P0_V1_0.Decode (Rd, O, OK);
+               Mode := (if OK then Natural (O.M_MODE) else 99);
+            end;
+         else
+            declare
+               P : ETCS_Train_Packets.P0.Packet_T;
+            begin
+               ETCS_Train_Packets.P0.Decode (Rd, P, OK);
+               Mode := (if OK then Natural (P.M_MODE) else 99);
+            end;
+         end if;
+      end;
+   end EoM_Run;
+
+   procedure Scenario_Version_End_Of_Mission is
+      use ETCS_Variables;
+      type Versions_T is array (1 .. 6) of M_VERSION_T;
+      Versions   : constant Versions_T := (16, 32, 33, 34, 35, 48);
+      M          : ETCS_Message.Message_T;
+      St         : ETCS_Message.Status_T;
+      Packet_End : Boolean;
+      Mode       : Natural;
+   begin
+      for V of Versions loop
+         EoM_Run (V, M, St, Packet_End, Mode);
+         if V <= 34 then
+            --  read by Train_M150_V1_0: no Q_DESK; a train to track
+            --  message of an older layout parses as Old_Layout
+            Check (St = ETCS_Message.Old_Layout and then Packet_End
+                   and then Mode = 6
+                   and then ETCS_Message.Value (M, NID_ENGINE) = 76_000,
+                   "to old RBC: the 150 to an RBC of" & V'Image & " without "
+                   & "Q_DESK, its packet 0 in that version's layout (6.6.3.4.5"
+                   & " [8], 6.6.5.3.7 [5], 6.6.5.4.6 [4], 6.6.5.5.6 [2]), got "
+                   & St'Image & Packet_End'Image & Mode'Image);
+         else
+            Check (St = ETCS_Message.Accepted and then Packet_End
+                   and then Mode = 6
+                   and then ETCS_Message.Value (M, Q_DESK) = 0,
+                   "to old RBC: the 150 to an RBC of" & V'Image & " with "
+                   & "Q_DESK 0, the desk closed (6.6.5.6.3: unchanged; "
+                   & "8.6.10), got " & St'Image & Packet_End'Image
+                   & Mode'Image);
+         end if;
+      end loop;
+      EVC_Core.Initialise;
+   end Scenario_Version_End_Of_Mission;
+
 end EVC_Test_Version;

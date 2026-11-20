@@ -781,8 +781,9 @@ is
    end Running_Number;
 
    --  The header of Kind (8.4.4.7.1) with T, NID_ENGINE and V5, then
-   --  packet 0 (EVC_Position.Position_Report, 3.6.5.1.2) for the version
-   --  of the session S (EVC_Air_Gap.Encode_0)
+   --  packet 0 (EVC_Position.Position_Report, 3.6.5.1.2), both for the
+   --  version of the session S (the layout of the message by
+   --  ETCS_Message.Write_Fields, the packet by EVC_Air_Gap.Encode_0)
    procedure Start (W    : in out Writer_T;
                     S    : R.Session_T;
                     Kind : Known_Message_T;
@@ -799,7 +800,14 @@ is
       V (3) := Unsigned_64 (T);
       V (4) := Unsigned_64 (R.Engine_Id);
       V (5) := V5;
-      ETCS_Message.Write_Fields (W, Kind, V, OK);
+      --  in the layout of the session's version (the 150 of 1.0 .. 2.2
+      --  without Q_DESK); no field of an older layout needs a value of
+      --  its own in the messages written here
+      ETCS_Message.Write_Fields
+        (W, Kind, V,
+         (if R.Info (S).Version_Known then Natural (R.Info (S).Version)
+          else 48),
+         (others => 0), OK);
       if OK then
          EVC_Air_Gap.Encode_0
            (EVC_Position.Position_Report (Mode, EVC_Levels.Level),

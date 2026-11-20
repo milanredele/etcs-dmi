@@ -72,7 +72,8 @@ is
       Old_Layout);          -- in a layout of an older version, not read
 
    --  The values of the variables of a message, as coded: Values (I) is
-   --  the variable Fields (Kind) (I)
+   --  the variable Fields (Kind) (I), or Layout_Fields (Layout) (I) for a
+   --  message in a layout of an older version
    type Value_Array is array (Field_Index_T) of Unsigned_64;
 
    subtype Packet_Count_T is Natural range 0 .. Max_Packets;
@@ -82,6 +83,8 @@ is
    type Message_T is record
       Direction : Direction_T := Track_To_Train;
       Kind      : Message_Kind_T := Unknown;
+      --  the layout of its own fields in the version it was read by
+      Layout    : Message_Layout_T := Current;
       Values    : Value_Array := (others => 0);
       Count     : Packet_Count_T := 0;
       Index     : Index_T := (others => No_Entry);
@@ -104,9 +107,12 @@ is
    --  does. A message the version does not have (6.5.1.6, 6.5.2.3: the
    --  deleted ones) is Unknown_Message; messages 15 and 34 of X = 1 are
    --  translated (6.6.3.3.2 [1], D_REF 0) and 40 and 41 of X = 1 taken
-   --  with NID_LRBG 16777215 ([2]); a message in another layout of an
-   --  older version (a train to track one) is read to its end and is
-   --  Old_Layout, its packets not indexed.
+   --  with NID_LRBG 16777215 ([2]); a train to track message in a layout
+   --  of an older version (132, 150, 159: what the on-board sent, read
+   --  back by a test or the runner) is read as that layout (Layout,
+   --  Layout_Fields, Layout_Rules) and is Old_Layout where it would be
+   --  Accepted, Kind the message of 4.0.0 of its number; no reader of
+   --  the on-board takes it.
    --  Before the version of the session is known the caller passes 3.0
    --  (48): message 32, which brings it, has one layout in every version.
    --  @req 6.6.3.1.1, 6.6.3.1.1.1, 6.6.3.3.2 Table
@@ -149,6 +155,25 @@ is
                            Kind   : Known_Message_T;
                            Values : Value_Array;
                            OK     : out Boolean)
+     with Post => (if OK then not Failed (W));
+
+   --  The train to track message Kind, Values as above (elaborated for
+   --  4.0.0), to a receiver of the M_VERSION code Version, written in the
+   --  layout of that version (Message_Layout): in a layout of an older
+   --  version each of its fields with the value of the same variable in
+   --  Values, a field 4.0.0 does not have with Own (I), I its place in
+   --  the layout; a variable the layout does not have is not written. A
+   --  message whose layout is that of 4.0.0, or that the version does
+   --  not have, is written as by the profile above. The caller passes
+   --  3.0 (48) while the version is not known.
+   --  @req 6.6.3.4.5 Table-footnote [8], 6.6.5.3.7 Table-footnote [5]
+   --  @req 6.6.5.4.6 Table-footnote [4], 6.6.5.5.6 Table-footnote [2]
+   procedure Write_Fields (W       : in out Writer;
+                           Kind    : Known_Message_T;
+                           Values  : Value_Array;
+                           Version : Natural;
+                           Own     : Value_Array;
+                           OK      : out Boolean)
      with Post => (if OK then not Failed (W));
 
    --  The padding to a whole byte (8.4.4.5), then L_MESSAGE; W holds the

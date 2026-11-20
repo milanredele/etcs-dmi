@@ -139,4 +139,10 @@ package EVC_Test_Version is
    --  not define (M_AXLELOADCAT 13 in a packet 70 of 2.1) makes the
    --  group's message inconsistent, as in the layout of 4.0.0
    procedure Scenario_Version_Spare_Value;
+
+   --  the end of mission to an RBC of 1.0, 2.0, 2.1, 2.2 in the layout of
+   --  the 150 without Q_DESK (6.6.3.4.5 [8] and the footnotes of the
+   --  tables after it), to 2.3 and 3.0 with it; its packet 0 in the
+   --  layout of the version
+   procedure Scenario_Version_End_Of_Mission;
 end EVC_Test_Version;

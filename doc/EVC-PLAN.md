@@ -32336,3 +32336,121 @@ margin 1568 steps, `etcs_catalogue` 115, `etcs_variables` 4182,
 `etcs_track_packets-p73` 154, `etcs_track_packets-p74` 39. No decode or
 encode changed: the stack not measured. `python3 evc/language/gen_language.py
 --check` up to date; `check_catalogue.py` PASS; `test/check.sh` ok.
+
+### A message written by the layout of its version: the End of Mission to an older RBC (e7/message-150) (2026-11-20)
+
+B5303, its messages part, first item: the writer of a message by the
+layout of its version, with the message 150. The 132 (the second item) is not taken: see the end.
+
+**The table of the 150 by version** (6.6.3.4.5 page 66 row 150 "T [8]",
+footnote [8] page 70 "The variable Q_DESK shall be deleted"; 6.6.5.3.7
+page 72 row 150 "T [5]", [5] "See translation [8] referred to in
+6.6.3.4.5"; 6.6.5.4.6 page 75 "T [4]", [4] the same; 6.6.5.5.6 page 77
+"T [2]", [2] the same; 6.6.5.6.3 row 150 "U"):
+
+| RBC | 150 | fields | packet 0 / 1 |
+|---|---|---|---|
+| 1.0, 1.1 | T [8] | NID_MESSAGE, L_MESSAGE, T_TRAIN, NID_ENGINE (no Q_DESK) | Train_P0_V1_0 (e7/to-rbc-x1) |
+| 2.0 | T [5] = [8] | the same | Train_P0_V1_0 |
+| 2.1 | T [4] = [8] | the same | Train_P0_V1_0 |
+| 2.2 | T [2] = [8] | the same | the layout of 3.0, V_TRAIN by [1b] |
+| 2.3 | U | with Q_DESK | the layout of 3.0 |
+| 3.0 | (chapter 8) | with Q_DESK | the layout of 3.0 |
+
+No footnote changes anything else of the 150. `ETCS_Message_Catalogue.
+Message_Layout (Train_To_Track, 150, V)` gives `Train_M150_V1_0` for 16,
+17, 32, 33, 34 and Current for 35 and 48 (checked at its body), the
+fields of that layout as in the table (`Layout_Fields`).
+
+**The writer.** `ETCS_Message.Write_Fields (W, Kind, Values, Version,
+Own, OK)`, a second profile: the layout is `Message_Layout
+(Train_To_Track, NID of Kind, Version)`; in a layout of an older version
+every field of `Layout_Fields` is written with the value of the same
+variable in `Values` (the message as elaborated for 4.0.0, by `Fields
+(Kind)`), a field 4.0.0 does not have with `Own (I)` (I its place in
+the layout: Q_TRACKDEL of the 132 is the only one), a variable the
+layout lacks is not written; a message whose layout is that of 4.0.0 or
+that the version does not have goes by the first profile, unchanged.
+Where the layout is chosen: in that writer, by the version the site
+gives as for `Encode_0` (`EVC_Radio.Info (S).Version_Known` and
+`.Version`; 48 while it is not known). Site changed:
+`EVC_Sessions.Mission.Start` (the 129, 150, 157; only the 150 has an
+older layout among them), one call. Not changed: `EVC_Sessions.
+Manoeuvre` (131, 133: not in 1.0 .. 2.3, their sessions end first),
+`EVC_Sessions.Reports` (136, 158: one layout), the 159 in `EVC_Sessions`
+(e7/message-159's), `EVC_Radio_Authority.Send_With_Report` (the 132: the second item).
+
+**The reader.** `ETCS_Message.Parse` read a train to track message of
+an older layout to the end of its fields and returned `Old_Layout`
+without its packets. Now it reads it as that layout: `Message_T.Layout`
+(new, Current by default), its fields by `Layout_Fields`, their values
+checked by variable (3.16.1.1.1), the senders by `Layout_Sent_By`, its
+packets by `Layout_Rules` (a local `Rule (J)` of the layout or of the
+message) and the scan of its version; the status is `Old_Layout` where
+it would be `Accepted`, `Kind` the 4.0.0 message of the number (the
+on-board reads no train to track message: the track to train layouts 15
+and 34 of X = 1 go as before). `ETCS_Message.Value` looks a variable up
+in the layout. The runner (`S076_Run.Radio_Expect.One`) judges a
+message that parses `Old_Layout` like an accepted one: its packets by
+`M.Index`, its fields by `Value`, so by the layout's variables; the
+lines after `Status = Old_Layout and then D.Code = 159` are left
+(e7/message-159's). A consequence: a 159 of 1.0 or 2.0 is read by
+`Train_M159_V1_0`, whose packet is 3 (6.6.3.4.5 [6]); ours carries 2,
+so it is `Missing_Packet` there and the re-read by 3.0 does not come
+(41 sequences, below).
+
+**Claims.** The brief's premises held: the four footnotes delete Q_DESK
+and nothing else, 2.3 keeps it; `Send_EoM` wrote Q_DESK always
+(`Start` by `Write_Fields (W, Kind, V, OK)`); `Write_Fields` wrote
+4.0.0's layout only; the catalogue has `Message_Layout`,
+`Layout_Fields`, `Layout_Field_Count`, `Layout_Rules`; the runner
+parsed by `D.Version` and failed on `Old_Layout`. The scenario before
+the change: 4 of its 6 checks failed (1.0, 2.0, 2.1, 2.2: OLD_LAYOUT
+read without its packet), 2.3 and 3.0 passed; after, 0. The 3050500_02
+SV21 of the review's item 9 passes again.
+
+**Scenario** `Scenario_Version_End_Of_Mission` (`EVC_Test_Version`,
+helper `EoM_Run` next to `Report_Run`): the session with an RBC of 1.0,
+2.0, 2.1, 2.2, 2.3, 3.0 in turn (`Open_With`), SR, the desk closed: the
+150 read by `Decode_Radio_Message` with that version: below 2.3
+`Old_Layout`, NID_ENGINE 76000, its packet 0 the last of the message
+(only the padding after it: no Q_DESK) with M_MODE 6 in the version's
+layout; 2.3 and 3.0 `Accepted` with Q_DESK 0.
+
+**Sequences** (master's baseline 1282 / 1048 / 860 passed / failed / blocked, after 1326 / 998 / 866; 0
+regressions against the re-recorded baseline, 0 untriaged): the 75 of
+Sd0d83753 (the 150 with Q_DESK to an RBC of 1.0 .. 2.2) all moved: 44
+pass (e.g. 3050500_02 SV21 and SV22 from 66, 3150800_01 from 85,
+3180400_04 from 226, 4080451_01 from 178, 5060200_01 from 86); 8 fail
+at the same step under S7e250917 (4080421_01 81, _02 85, 4080428_01 96,
+4080446_01 75, SV21 and SV22: the step expects Q_DESK=1 with an RBC of
+2.1 / 2.2, ERA's PDF of 4080421_01 SV21 the same with M_VERSION 010
+0001: triaged s076 with the names); 2 blocked extractor (3040200_03,
+72 to 104), 3 blocked E5-radio (5050400_02 SV21, SV22 81 to 83,
+6060400_08 SV30 71 to 73), 1 blocked S076-defect (6060400_07 SV30 71 to
+73); 12 fail later under lines that already name them at that step
+(3040200_04 141 S6eaf2ed7, 3110500_02 293 S256875a4, 4040600_02 77
+S45db7c89, 4042000_03 187 S87b110d6, 4080415_01 297 Sadfc7768,
+9990400_49 162 S61d2b0d5, each SV21 and SV22) or under its generic
+line (4040800_01 96 S7b03e0c6, model: TR at BG99d read at 809 m, the
+step at 800 m); 3 earlier, 6060500_16 in its three forms from 71 to 58
+(Se8b495e5). Se8b495e5 ("159 does not decode (MISSING_PACKET)", E7,
+one line with the 41 names): the 159 to an RBC of 1.0 / 2.0 with packet
+2 read by its layout: 23 of S03ce8d05 earlier by five steps (6060200_06,
+6060302_05, 6060303_01, 6060304_01, _02, _05 in three forms,
+6060200_07, 6060304_06, 6060500_11, 6060504_03, 6060505_03 SV30, e.g.
+6060302_05 SV30 61 to 56, traced: the RBC of 1.0 of step 54), 15 of
+Se18f3f0a at the same step (3170200_01 .. _04, 6060500_09, three
+forms; traced 3170200_03 SV21 step 52), 6060500_16. These come back
+with the packet 3 of e7/message-159. The three lines Sd0d83753@ are
+removed (no sequence takes the id); the lines S03ce8d05@ and Se18f3f0a
+are left for the merge (no sequence takes them on this branch).
+
+**Rows** done: 6.6.3.4.5 Table-footnote [8], 6.6.5.3.7 Table-footnote
+[5], 6.6.5.4.6 Table-footnote [4], 6.6.5.5.6 Table-footnote [2]
+(`@req` above the second `Write_Fields`); the tables stay partial
+(B5303, rewritten to what is left).
+
+**Proof and stack**: `evc/prove.sh -u etcs_message evc_sessions-mission`: 302 checks, none unproved, margin at most 9621 of 100000 steps (etcs_message.ads:177), 0 checks of 16 VCs or more (largest 4, etcs_message.adb:91). The worst-case stack 27368 B of 32768 B, margin 5400 B, unchanged.
+
+**Left**: the 132 to an RBC of X = 1 ([4] of 6.6.3.4.5: Q_TRACKDEL 1 when Q_MARQSTREASON is x1xxx, bit value 8 of 7.5.1.118.3; 6.6.3.4.1.4): `EVC_Radio_Authority.Send_With_Report` by the second `Write_Fields` with `Own (5)` the rule's value (B5303); the 159 by its layout (e7/message-159).
