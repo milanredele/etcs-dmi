@@ -194,10 +194,4 @@ is
      with Global => (Current_Mode, EVC_Levels.State, EVC_Train_Inputs.State,
                      EVC_Train_Data.State, EVC_Mission.State);
 
-   --  4.8.3 [1]: the context of a group
-   --  whose own packet 41 orders level 1 at a further location
-   function Ordered_Context return EVC_Acceptance.Context_T
-     with Global => (Current_Mode, EVC_Levels.State, EVC_Train_Inputs.State,
-                     EVC_Train_Data.State, EVC_Mission.State);
-
 end EVC_Core.Inputs;

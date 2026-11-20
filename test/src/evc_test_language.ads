@@ -29,4 +29,7 @@ package EVC_Test_Language is
    --  receiver, the 147's Q_EMERGENCYSTOP
    procedure Scenario_Version_Message_Fields;
 
+   --  6.5.2.3.1.2.1: a packet 67 in a message of an RBC of 2.0 or 2.1
+   procedure Scenario_Packet_67_By_Version;
+
 end EVC_Test_Language;

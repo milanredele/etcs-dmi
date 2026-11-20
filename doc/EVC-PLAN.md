@@ -34879,3 +34879,102 @@ store on the target are left under B5786. B5804 closed.
 
 The next round's cut: the 45 first (four sequences, a decision with
 it), then the 140 and the 44 together as one small item.
+
+### The default telegram of a duplicated pair as decided; the packet 67 from an RBC of 2.0 or 2.1 (e7/dup-counter) (2026-11-20)
+
+**B5803, the default telegram of a duplicated pair (built, as the user
+decided).** 3.16.2.4.8.1 (a pair "received by the onboard" of which one
+and only one telegram has the default balise information: its other
+information ignored, the other telegram considered), 3.16.2.4.8.2 (both
+or none: the last received), 3.16.2.4.7 (the counters compared without
+"the ones that are not used by the onboard to compose the message"),
+3.16.2.4.9 (the driver informed). The three cases as built:
+
+- (1) the default telegram read alone, its duplicate missed (or
+  detected without a decoded telegram): used as received, its packet
+  254 and its other information. `EVC_Balise_Groups.Start` no longer
+  strips the first telegram; `Add` applies 3.16.2.4.8.1 only when the
+  second of the pair arrives decoded. Where the decision is taken: at
+  the duplicate's arrival (`Add`) the default telegram is stripped to
+  its 254 (`Keep_Default`), whichever of the two came first; at the
+  closing of the passage without the duplicate it stays whole. No
+  reader sees the telegrams of an open passage: the only readers of
+  `Passage.Telegrams` (`EVC_Position.Has_Repositioning`, `Named_Group`,
+  `Read_Linking`, `Take_Packets`, `Record_Taken`, `Reaction_Inhibited`)
+  run under `EVC_Position.Evaluate`, whose first statement closes the
+  passage (called at `Complete`, at a balise of another group, at the
+  end of the passage's window). For the missed duplicate,
+  3.16.2.4.4.1 a) now sees the default telegram's own information: a
+  directional packet in it (Q_DIR 0 or 1) while the orientation cannot
+  be evaluated makes the exception not apply (1st bullet), so the
+  message is inconsistent and 3.16.2.4.1 / 3.16.2.4.4 react as for any
+  telegram; information valid for both directions only keeps the
+  exception (2nd bullet). A packet 145 in it inhibits the reaction
+  (3.16.2.4.4.1 b), it is used).
+- (2) both read, one default: unchanged (its 254 only, the other
+  telegram whole, Trackside malfunction once per group).
+- (3) the counter: `EVC_Balise_Groups.Superseded` leaves out, of a pair
+  both read and decoded (`Paired`), the default telegram when only one
+  has it, whatever the order, else the first read (3.16.2.4.8.2, as
+  before). Which telegram had the default information is kept as
+  received in the new component `Passage_T.Default` (the stored
+  telegrams lose it: a dropped first telegram of two defaults has no
+  254 left). A default telegram read alone has no decoded partner: it
+  is compared like any (3.16.2.4.4 d)). The heading of `Superseded`
+  cites 3.16.2.4.7 (it cited 3.16.2.4.7.1) and carries `@req 3.16.2.4.7`.
+
+Scenario `EVC_Test_Consistency.Scenario_Default_Telegram_Used` (a group
+of three, the pair 0 / 1, balise 2 with the counter 1): the default
+telegram with a packet 5 read alone kept whole and consistent; with a
+directional packet 5 inconsistent when the orientation cannot be
+evaluated; with the counter 3 inconsistent; the pair read whole, the
+default first and second, its 254 only and the other's packet 3; the
+default with the counter 3 read first and second, consistent both
+times; both and none default with the counter 3 in the first read
+(consistent) and in the second (inconsistent); through `EVC_Core`, group
+2's default telegram read alone (its duplicate skipped) carrying a
+linking of Q_DIR 2 to group 3: the linking stored with group 2 as its
+reference, Trackside malfunction shown once. Before the change four of
+its checks failed (the packet 5 kept, the directional case, the default
+read second with the counter 3, the linking through `EVC_Core`); the
+others hold before and after (unchanged behaviour, run as such). The
+check of last round asserting the stripping of a lone default telegram,
+`Scenario_Duplicated_Pair` "the default telegram read alone, its other
+information ignored", is rewritten (whole while its duplicate is not
+read). Rows 3.16.2.4.7, 3.16.2.4.8.1, 3.16.2.4.8.2, 3.16.2.4.9 rewritten
+(done).
+
+Sequences: the six with a duplicated balise carrying a 254 (4080409_01
+and 3160200_16 in the three versions) are where they were: 4080409_01
+SV21, SV22 and 3160200_16 pass, 4080409_01 SV30 blocked 47
+(S076-defect); runner 1426 / 970 / 794, 0 regressions, 0 improvements,
+0 untriaged. Proof `-u evc_balise_groups`: no unproved check, margin
+at most 481 of 100000 steps (evc_balise_groups.ads:125), no check of 16
+VCs or more.
+
+**B5283, the packet 67 from an RBC of 2.0 or 2.1 (built).** 6.5.2.3.1.2:
+for messages of RBCs certified to 2.0 or 2.1, 6.5.2.3.1.2.1 replaces the
+table of common optional packets of 8.4.4.4.1.1 with a list without 67;
+7.3.3.4 makes a packet the message does not allow an invalid value.
+`ETCS_Message` is written by hand (its header says nothing of a
+generator). Built: one term in the optional-packet loop of
+`ETCS_Message.Parse` (track to train, Sender RBC, Version 32 or 33,
+NID_PACKET 67: no optional rule matches, `Packet_Not_Allowed`), which
+`EVC_Core.Inputs.Read_Radio_Messages` reports as any refused message
+(`EVC_Sessions.Take_Inconsistent`, M_ERROR 3). Scenario
+`EVC_Test_Language.Scenario_Packet_67_By_Version`: a message 3 with the
+packets 15 and 67, from an RBC of 2.0 and 2.1 refused (both failed
+before, got Accepted), from 2.2 and 3.0 taken. The matrix has no row of
+6.5.2.3.1.2.1. No sequence moved (runner 1426 / 970 / 794, 0
+regressions); no sequence of sv21 or sv22 carries a packet 67 by radio.
+
+**B5704, a function without a caller (removed).** `EVC_Core.Inputs.Ordered_Context`
+(the context of a group whose own packet 41 orders level 1 at a further
+location) had no use left (`outline --refs`: 0; a search of evc/,
+test/src, sim/ and the matrix: only its own declaration and body):
+removed, its declaration with its Global and its expression function,
+nothing else. No behaviour changes, so no scenario; evc_test, the runner
+and the whole check unchanged.
+Proof `-u evc_core-inputs evc_core`: no unproved check, margin at most
+10372 of 100000 steps (evc_core.ads:332), one wide check,
+evc_core.ads:332 (21 VCs), one of master's four.

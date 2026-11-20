@@ -40,4 +40,9 @@ package EVC_Test_Consistency is
    --  duplicated pair kept, the driver informed once per group
    procedure Scenario_Duplicated_Default;
 
+   --  A default telegram of a duplicated pair read alone used as
+   --  received; the counter of the default telegram of a pair read whole
+   --  left out whatever the order (3.16.2.4.7, 3.16.2.4.8.1)
+   procedure Scenario_Default_Telegram_Used;
+
 end EVC_Test_Consistency;

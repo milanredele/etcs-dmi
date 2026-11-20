@@ -148,6 +148,7 @@ begin
    Scenario_Version_Tables;
    Scenario_Version_Send_Tables;
    Scenario_Version_Message_Fields;
+   Scenario_Packet_67_By_Version;
    Scenario_Position_First_Group;
    Scenario_Linking;
    Scenario_Linking_Errors;
@@ -302,6 +303,7 @@ begin
    Scenario_Error_Report_Version;
    Scenario_Inconsistent_Next_Window;
    Scenario_Duplicated_Default;
+   Scenario_Default_Telegram_Used;
 
    Scenario_E4_Tables;
    Scenario_E4_SoM_Level_1;

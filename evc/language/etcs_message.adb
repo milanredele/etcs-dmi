@@ -255,6 +255,12 @@ is
                      if Rule (J).Optional
                        and then Matches (Rule (J), E)
                        and then Rule (J).From (Sender)
+                       --  6.5.2.3.1.2.1: no packet 67 among the common
+                       --  optional packets of an RBC of 2.0 or 2.1
+                       and then not (Direction = Track_To_Train
+                                     and then Sender = RBC
+                                     and then Version in 32 .. 33
+                                     and then E.NID = 67)
                      then
                         Found := J;
                         exit;

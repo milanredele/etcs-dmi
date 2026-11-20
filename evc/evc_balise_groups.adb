@@ -8,7 +8,7 @@ is
    use type ETCS_Telegram.Header_T;
 
    --  3.16.2.4.8.1: the telegram T with default balise information of a
-   --  duplicated pair, the only one of the pair read so far to have it:
+   --  duplicated pair read whole, the only one of the two to have it:
    --  any other information it includes is ignored, its packets 254
    --  are kept for the message (3.16.2.4.9)
    procedure Keep_Default (T : in out ETCS_Telegram.Telegram_T)
@@ -50,10 +50,9 @@ is
             and then P.Id = Identity (T.Header));
          P.Readings (I) := R;
          P.Telegrams (I) := T;
+         P.Default (I) := False;
       end loop;
-      if R.Decoded and then R.M_DUP in 1 .. 2 and then Has_Default (T) then
-         Keep_Default (P.Telegrams (1));
-      end if;
+      P.Default (1) := R.Decoded and then Has_Default (T);
    end Start;
 
    procedure Detect (P : in out Passage_T; X : Dist_T) is
@@ -86,13 +85,11 @@ is
                   T : ETCS_Telegram.Telegram_T;
                   R : Reading_T)
    is
-      --  the default balise information of the new telegram is the only
-      --  one of its pair read so far (3.16.2.4.8.1)
-      Alone : Boolean := Has_Default (T) and then R.M_DUP in 1 .. 2;
    begin
       P.Count := P.Count + 1;
       P.Readings (P.Count) := R;
       P.Telegrams (P.Count) := T;
+      P.Default (P.Count) := R.Decoded and then Has_Default (T);
       if not R.Decoded then
          return;
       end if;
@@ -100,18 +97,19 @@ is
          pragma Loop_Invariant
            (P.Open and then P.Count = P.Count'Loop_Entry
             and then P.Id = P.Id'Loop_Entry);
-         if P.Readings (I).Decoded and then Paired (P, I, P.Count)
-           and then Has_Default (P.Telegrams (I)) = Has_Default (T)
-         then
-            --  3.16.2.4.8.2: both or none with default balise
-            --  information, the last received composes the message
-            Drop_Packets (P.Telegrams (I));
-            Alone := False;
+         if P.Readings (I).Decoded and then Paired (P, I, P.Count) then
+            if P.Default (I) = P.Default (P.Count) then
+               --  3.16.2.4.8.2: both or none with default balise
+               --  information, the last received composes the message
+               Drop_Packets (P.Telegrams (I));
+            elsif P.Default (I) then
+               --  3.16.2.4.8.1: the first read is the default telegram
+               Keep_Default (P.Telegrams (I));
+            else
+               Keep_Default (P.Telegrams (P.Count));
+            end if;
          end if;
       end loop;
-      if Alone then
-         Keep_Default (P.Telegrams (P.Count));
-      end if;
    end Add;
 
    function Geometry (P : Passage_T) return Geometry_T is
