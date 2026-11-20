@@ -13,6 +13,7 @@ with ETCS_Track_Packets.P206_V1_0;
 with ETCS_Track_Packets.P79_V1_0;
 with ETCS_Track_Packets.P70_V1_0;
 with ETCS_Track_Packets.P207_V1_0;
+with Interfaces;
 with ETCS_Train_Packets.P0_V1_0;
 with ETCS_Train_Packets.P1_V1_0;
 with ETCS_Train_Packets.P11_V1_0;
@@ -1239,5 +1240,72 @@ is
             OK := False;
       end case;
    end Decode_70_X1;
+
+   --  X = 1, packet 51
+
+   --  6.6.3.2.3 [5]: each M_AXLELOAD of X = 1, decoded in the field
+   --  M_AXLELOADCAT of P, as its category, in place
+   procedure Translate_Axle_Loads (P : in out ETCS_Track_Packets.P51.Packet_T)
+   is
+      function Cat (C : ETCS_Variables.M_AXLELOADCAT_T)
+                    return ETCS_Variables.M_AXLELOADCAT_T
+      is (Axle_Category_Of (ETCS_Variables.M_AXLELOAD_T (C)));
+   begin
+      for K in P.M_AXLELOADCAT_List'Range loop
+         pragma Loop_Invariant (True);
+         P.M_AXLELOADCAT_List (K).M_AXLELOADCAT :=
+           Cat (P.M_AXLELOADCAT_List (K).M_AXLELOADCAT);
+      end loop;
+      for K in P.D_AXLELOAD_List'Range loop
+         pragma Loop_Invariant (True);
+         for M in P.D_AXLELOAD_List (K).M_AXLELOADCAT_List'Range loop
+            pragma Loop_Invariant (True);
+            P.D_AXLELOAD_List (K).M_AXLELOADCAT_List (M).M_AXLELOADCAT :=
+              Cat (P.D_AXLELOAD_List (K).M_AXLELOADCAT_List (M)
+                     .M_AXLELOADCAT);
+         end loop;
+      end loop;
+   end Translate_Axle_Loads;
+
+   procedure Decode_51 (R  : in out ETCS_Bits.Reader;
+                        L  : ETCS_Catalogue.Layout_T;
+                        P  : out ETCS_Track_Packets.P51.Packet_T;
+                        OK : out Boolean)
+   is
+      use type Interfaces.Unsigned_64;
+      package P51 renames ETCS_Track_Packets.P51;
+      Start : constant Natural := ETCS_Bits.Position (R);
+      NID, Dir, Length, Scale, Init : Interfaces.Unsigned_64;
+   begin
+      case L is
+         when ETCS_Catalogue.Current =>
+            P51.Decode (R, P, OK);
+         when ETCS_Catalogue.Track_P51_V1_0 =>
+            ETCS_Bits.Read (R, 8, NID);
+            ETCS_Bits.Read (R, 2, Dir);
+            ETCS_Bits.Read (R, 13, Length);
+            ETCS_Bits.Read (R, 2, Scale);
+            ETCS_Bits.Read (R, 1, Init);
+            if Init = 1 then
+               P := (others => <>);
+               P.Q_DIR := ETCS_Variables.To_Q_DIR (Dir);
+               P.L_PACKET := ETCS_Variables.To_L_PACKET (Length);
+               P.Q_SCALE := ETCS_Variables.To_Q_SCALE (Scale);
+               P.Q_TRACKINIT := 1;
+               P.Has_D_TRACKINIT := True;
+               P.D_TRACKINIT := 0;
+               OK := not ETCS_Bits.Failed (R) and then NID = 51
+                 and then Length = 26;
+            else
+               ETCS_Bits.Seek (R, Start);
+               P51.Decode (R, P, OK);
+               Translate_Axle_Loads (P);
+            end if;
+            OK := OK and then P51.Valid (P);
+         when others =>
+            P := (others => <>);
+            OK := False;
+      end case;
+   end Decode_51;
 
 end EVC_Air_Gap;

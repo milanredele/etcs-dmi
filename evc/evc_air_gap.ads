@@ -38,6 +38,7 @@ with ETCS_Track_Packets.P27_V1_0;
 with ETCS_Track_Packets.P39;
 with ETCS_Track_Packets.P41;
 with ETCS_Track_Packets.P46;
+with ETCS_Track_Packets.P51;
 with ETCS_Track_Packets.P68;
 with ETCS_Track_Packets.P79;
 with ETCS_Track_Packets.P45;
@@ -747,5 +748,42 @@ is
                            With_207 : Boolean;
                            P        : out ETCS_Track_Packets.P70.Packet_T;
                            OK       : out Boolean);
+
+   --  X = 1, packet 51
+
+   --  6.6.3.2.3 [5]: the axle load M_AXLELOAD of X = 1 (6.5.1.5.27: 0 ..
+   --  80 in 0.5 t, 126 above 40 t) as the code of M_AXLELOADCAT
+   --  (7.5.1.62): up to 16 t (32) 0, category A; up to 17 t (34) 1,
+   --  HS17; up to 18 t (36) 2, B1; up to 20 t (40) 4, C2; up to 22.5 t
+   --  (45) 7, D2; up to 40 t (80) or above 40 t 11, the category of 40 t;
+   --  a spare code (81 .. 125, 127, which the scan refuses) as 127,
+   --  spare, so that P51.Valid fails
+   --  @req 6.6.3.2.3 Table-footnote [5]
+   function Axle_Category_Of (C : ETCS_Variables.M_AXLELOAD_T)
+     return ETCS_Variables.M_AXLELOADCAT_T is
+     (if Natural (C) <= 32 then 0
+      elsif Natural (C) <= 34 then 1
+      elsif Natural (C) <= 36 then 2
+      elsif Natural (C) <= 40 then 4
+      elsif Natural (C) <= 45 then 7
+      elsif Natural (C) <= 80 or else Natural (C) = 126 then 11
+      else 127);
+
+   --  The packet 51 that R reads in the layout L of its index entry: the
+   --  current layout as it is; that of X = 1 (6.5.1.5.10) with
+   --  Q_TRACKINIT 1 as D_TRACKINIT 0 ([4]), else with each M_AXLELOAD as
+   --  M_AXLELOADCAT by Axle_Category_Of ([5]); OK false for another
+   --  layout. Decision (the stack: no second record of the packet's 31
+   --  by 31 elements on the deepest path): with Q_TRACKINIT 0 the bits of
+   --  X = 1 are those of the layout of 4.0.0 (M_AXLELOAD and
+   --  M_AXLELOADCAT both of 7 bits at the same places), so they are
+   --  decoded by P51.Decode and translated in place; with Q_TRACKINIT 1
+   --  the packet is its 26 bits of header, read here. The values: the
+   --  scan judged them by the tables of X = 1, the result by P51.Valid
+   --  @req 6.6.3.2.3 Table-footnote [4]
+   procedure Decode_51 (R  : in out ETCS_Bits.Reader;
+                        L  : ETCS_Catalogue.Layout_T;
+                        P  : out ETCS_Track_Packets.P51.Packet_T;
+                        OK : out Boolean);
 
 end EVC_Air_Gap;

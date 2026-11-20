@@ -34556,3 +34556,72 @@ layout needs): in `EVC_Stored_Information` `Take_Description_Packet`
 (the parameter `With_207`, the choice of the decode), `Dispatch` (the
 parameter `With_207`), `Take_Packet`, `Take_Balise_Set`, `Old_Present_T`,
 `Radio_Old` and the call of `Dispatch` in `Take_Radio`.
+
+**Item 2: the packet 51 of X = 1** ([4], [5], taken at call 86 of 160).
+The claims checked: the row says T [4][5] in both columns; 6.5.1.5.10
+replaces 7.4.2.13 without D_TRACKINIT and with M_AXLELOAD (7 bits) in
+place of M_AXLELOADCAT (7 bits); 6.5.1.5.27: M_AXLELOAD 0 .. 40 t in
+0.5 t (codes 0 .. 80), 126 "axle load above 40 t", 81 .. 125 and 127
+spare; 7.5.1.62: M_AXLELOADCAT 0 A, 1 HS17, 2 B1, 3 B2, 4 C2, 5 C3, 6
+C4, 7 D2, 8 D3, 9 D4, 10 D4XL, 11 E4, 12 E5. The table of [5] in the
+codes: up to 32 A, 33 .. 34 HS17, 35 .. 36 B1, 37 .. 40 C2, 41 .. 45 D2,
+46 .. 80 and 126 E4 (`EVC_Air_Gap.Axle_Category_Of`; a spare code as
+127, which `P51.Valid` refuses: the scan refuses it before). The site is
+`EVC_Stored_Information.Take_Speed_Packet` (a group, a radio message, a
+set of the buffer alike, the layout given by `Dispatch`); the
+supervision of the profile is unchanged (e7/x-supervision's rule of
+6.6.2.1.4 by the version operated).
+
+**The rule**: `EVC_Air_Gap.Decode_51 (R, L, P, OK)` under "X = 1,
+packet 51". Decision, the stack: a record of the packet 51 holds 31 by
+31 elements; a second one in the layout of X = 1 beside the site's
+would sit on the deepest path. With Q_TRACKINIT 0 the bits of X = 1 are
+those of 4.0.0 (Q_TRACKINIT 0 has no D_TRACKINIT in either, M_AXLELOAD
+and M_AXLELOADCAT are both 7 bits at the same places), so they are
+decoded by `P51.Decode` after the header is read and the reader put
+back (`ETCS_Bits.Seek`), each category field then translated in place
+(`Translate_Axle_Loads`, [5]); with Q_TRACKINIT 1 the packet of X = 1
+is its 26 bits of header, read in `Decode_51` (NID_PACKET 51 and
+L_PACKET 26 checked), D_TRACKINIT set to 0 ([4]). `P51.Valid` of the
+result. `Translated_Kind (Track_P51_V1_0) = Track_P51`; no line of
+`Values_Translated` (an older layout, judged by the tables of its
+version at the scan). `Scenario_Version_Rejections` took a packet 51 of
+X = 1 as its example of an untranslated layout: it takes a packet 44 of
+X = 1 now (still untranslated). Rows 6.6.3.2.3 Table-footnote [4], [5]
+done.
+
+**Scenario** `EVC_Test_Version.Scenario_Version_ASP_X1`
+(`ASP_X1_Run`): `Axle_Category_Of` at each bound on both sides (32 /
+33, 34 / 35, 36 / 37, 40 / 41, 45 / 46, 80 and 126); a group of 1.0
+with a packet 51 of two elements (16 t / 16.5 t at 60 / 40 km/h; 22.5 t
+/ 23 t at 50 / 30 km/h) stores, for a train of HS17 and one of E4, the
+ASP a group of 3.0 stores with A / HS17 and D2 / E4; Q_TRACKINIT 1
+after a group of 3.0 stored a profile from 200 m: the profile deleted.
+Before the decode the three checks of the on-board failed (the
+message refused whole); the table check was written with the function
+and could not run before it; after, 0 failures.
+
+**The corpus**: the SV30 telegrams of 1.x with a packet 51 are those of
+6060302_01 (BG9d, BG10d, steps 146 and 150). The full runner: 1426 /
+970 / 794 before and after, 0 regressions, 0 improvements, 0
+untriaged; inside 6060302_01 SV21, SV22, SV30 (failed at step 119,
+S122decbf, before and after) the steps after the failure go further:
+146 to 160 pass (BG9d and BG10d taken; BG12d's packet 70 of 1.0 with
+M_TRACTION taken by item 1's rule, step 160 Route unsuitable - traction
+system shown), step 161 fails (JRU record 16, S5191b158, a signature
+after first failures already triaged s076), 162 to 165 pass, step 166
+BG13d of 1.0 is refused by its parse: its packet 70 carries an element
+Q_SUITABILITY 00 with 8 bits of M_LOADINGGAUGE, which 6.5.1.5.14 does
+not lay out and 6.5.1.7.6 forbids (B5843, the runner's reason; ERA's
+PDF not read); 17 steps more passed, 1 more failed, 2 more not judged
+per version. The baseline does not change.
+
+**Proof** (after the scenario passed, one background run of
+`evc_air_gap`, `etcs_packet_index`, `evc_stored_information`): 1000
+checks, none unproved, margin at most 2257 of 100000 steps
+(evc_stored_information.ads:438), 0 checks of 16 VCs or more; waited
+0 s, ran 59 s (the comment of `Axle_Category_Of` was reworded after it
+for the comment rule, no code changed). **Stack**: 27408 B, margin
+5360 B (as after item 1). **Edits outside
+the named units**: `EVC_Stored_Information.Take_Speed_Packet` (the
+decode by `Decode_51`).

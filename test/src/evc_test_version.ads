@@ -184,4 +184,9 @@ package EVC_Test_Version is
    --  207; the packet 207 as a packet 70, its axle load category as the
    --  categories up to it
    procedure Scenario_Version_Suitability_X1;
+
+   --  6.6.3.2.3 [4], [5]: the axle load speed profile of a group of 1.0
+   --  (a packet 51 with M_AXLELOAD) stored as that of a group of 3.0 with
+   --  the categories of the table of [5]; Q_TRACKINIT 1 as D_TRACKINIT 0
+   procedure Scenario_Version_ASP_X1;
 end EVC_Test_Version;

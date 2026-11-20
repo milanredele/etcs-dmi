@@ -22,6 +22,7 @@ with EVC_Profiles;
 with ETCS_Track_Packets.P206_V1_0;
 with ETCS_Track_Packets.P68;
 with ETCS_Track_Packets.P51_V1_0;
+with ETCS_Track_Packets.P44_V1_0;
 with ETCS_Track_Packets.P79;
 with ETCS_Track_Packets.P79_V1_0;
 with EVC_Position;
@@ -848,7 +849,7 @@ package body EVC_Test_Version is
 
       W      : Writer_T;
       V      : ETCS_Message.Value_Array := (others => 0);
-      P      : ETCS_Track_Packets.P51_V1_0.Packet_T;
+      P      : ETCS_Track_Packets.P44_V1_0.Packet_T;
       OK     : Boolean;
       From   : Natural;
       Count  : Natural;
@@ -868,8 +869,8 @@ package body EVC_Test_Version is
       V (3) := Now_T;
       Start_Message (W, MCat.Track_M24, V);
       P.Q_DIR := 2;
-      P.Has_D_AXLELOAD := True;
-      ETCS_Track_Packets.P51_V1_0.Encode (P, W, OK);
+      P.NID_XUSER := 1;
+      ETCS_Track_Packets.P44_V1_0.Encode (P, W, OK);
       Give_Radio_Message (1, Message_Bytes (W));
       Stand;
       Balise_Error_Reports (From, Count, Error);
@@ -881,7 +882,7 @@ package body EVC_Test_Version is
              and then MCat."=" (EVC_Received.Last_Kind, MCat.Track_M24)
              and then EVC_Received.Last_Message_Unusable (16),
              "version rejections: message 24 of an RBC of 1.0 with a packet "
-             & "51 of X = 1, its translation not built: unusable as a whole "
+             & "44 of X = 1, its translation not built: unusable as a whole "
              & "(3.17.3.5 b), 3.16.1.1), reports" & Natural'Image (Count)
              & Natural'Image (Error));
       EVC_Core.Initialise;
@@ -3246,5 +3247,127 @@ package body EVC_Test_Version is
              & "a packet 70 (6.6.3.2.3 [18])");
       EVC_Core.Initialise;
    end Scenario_Version_Suitability_X1;
+
+   --  A train of axle load category Train passes the group 10 at 100 m
+   --  (of 3.0) and the group 20 at 200 m of Tel, whose first balise
+   --  carries a packet 51: when Init, of X = 1 with Q_TRACKINIT 1, the
+   --  first group carrying a profile of 4.0.0 from 200 m on (that of
+   --  Tel 3.0 below); else from 200 m, 100 m long, of two elements (A /
+   --  HS17 at 60 / 40 km/h) and from 300 m further, 100 m long, of two
+   --  (D2 / E4 at 50 / 30 km/h): in the layout of 4.0.0 when Tel is 3.0,
+   --  else of X = 1 with 16 t / 16.5 t and 22.5 t / 23 t; S the ASP
+   --  stored
+   procedure ASP_X1_Run (Tel   : ETCS_Variables.M_VERSION_T;
+                         Train : ETCS_Variables.M_AXLELOADCAT_T;
+                         Init  : Boolean;
+                         S     : out EVC_Profiles.Store_T)
+   is
+      Cat : EVC_Train_Data.Categories_T;
+      W   : Writer_T;
+      OK  : Boolean := True;
+      O   : ETCS_Track_Packets.P51_V1_0.Packet_T;
+      P   : T51.Packet_T;
+   begin
+      Start_X;
+      Cat := EVC_Train_Data.Categories;
+      Cat.Axle_Load := Train;
+      EVC_Train_Data.Set (EVC_Train_Data.Data, Cat);
+      P.Q_DIR := 1;
+      P.Q_SCALE := 1;
+      P.Has_D_AXLELOAD := True;
+      P.D_AXLELOAD := 200;
+      P.L_AXLELOAD := 100;
+      P.Q_FRONT := 1;
+      P.N_ITER := 2;
+      P.M_AXLELOADCAT_List (1) := (M_AXLELOADCAT => 0, V_AXLELOAD => 12);
+      P.M_AXLELOADCAT_List (2) := (M_AXLELOADCAT => 1, V_AXLELOAD => 8);
+      P.N_ITER_2 := 1;
+      P.D_AXLELOAD_List (1).D_AXLELOAD := 300;
+      P.D_AXLELOAD_List (1).L_AXLELOAD := 100;
+      P.D_AXLELOAD_List (1).Q_FRONT := 1;
+      P.D_AXLELOAD_List (1).N_ITER := 2;
+      P.D_AXLELOAD_List (1).M_AXLELOADCAT_List (1) :=
+        (M_AXLELOADCAT => 7, V_AXLELOAD => 10);
+      P.D_AXLELOAD_List (1).M_AXLELOADCAT_List (2) :=
+        (M_AXLELOADCAT => 11, V_AXLELOAD => 6);
+      Add_Version_Group (10, 100, 16#30#);
+      if Init then
+         P.D_AXLELOAD := 100;
+         Carry (1, 0, P);
+      end if;
+      Add_Version_Group (20, 200, Tel);
+      if Init then
+         O.Q_DIR := 1;
+         O.Q_SCALE := 1;
+         O.Q_TRACKINIT := 1;
+         ETCS_Track_Packets.P51_V1_0.Encode (O, W, OK);
+         Finish_Carry (2, 0, W, OK);
+      elsif Tel = 16#30# then
+         Carry (2, 0, P);
+      else
+         O.Q_DIR := 1;
+         O.Q_SCALE := 1;
+         O.Has_D_AXLELOAD := True;
+         O.D_AXLELOAD := 200;
+         O.L_AXLELOAD := 100;
+         O.Q_FRONT := 1;
+         O.N_ITER := 2;
+         O.M_AXLELOAD_List (1) := (M_AXLELOAD => 32, V_AXLELOAD => 12);
+         O.M_AXLELOAD_List (2) := (M_AXLELOAD => 33, V_AXLELOAD => 8);
+         O.N_ITER_2 := 1;
+         O.D_AXLELOAD_List (1).D_AXLELOAD := 300;
+         O.D_AXLELOAD_List (1).L_AXLELOAD := 100;
+         O.D_AXLELOAD_List (1).Q_FRONT := 1;
+         O.D_AXLELOAD_List (1).N_ITER := 2;
+         O.D_AXLELOAD_List (1).M_AXLELOAD_List (1) :=
+           (M_AXLELOAD => 45, V_AXLELOAD => 10);
+         O.D_AXLELOAD_List (1).M_AXLELOAD_List (2) :=
+           (M_AXLELOAD => 46, V_AXLELOAD => 6);
+         ETCS_Track_Packets.P51_V1_0.Encode (O, W, OK);
+         Finish_Carry (2, 0, W, OK);
+      end if;
+      Run_X (25_000);
+      S := EVC_Track_Description.ASP;
+   end ASP_X1_Run;
+
+   procedure Scenario_Version_ASP_X1 is
+      use type EVC_Profiles.Store_T;
+      use type ETCS_Variables.M_AXLELOADCAT_T;
+      S3, S1 : EVC_Profiles.Store_T;
+      Codes  : constant array (1 .. 12) of ETCS_Variables.M_AXLELOAD_T :=
+        (32, 33, 34, 35, 36, 37, 40, 41, 45, 46, 80, 126);
+      Cats   : constant array (1 .. 12) of ETCS_Variables.M_AXLELOADCAT_T :=
+        (0, 1, 1, 2, 2, 4, 4, 7, 7, 11, 11, 11);
+      Table  : Boolean := True;
+   begin
+      for K in Codes'Range loop
+         Table := Table
+           and then EVC_Air_Gap.Axle_Category_Of (Codes (K)) = Cats (K);
+      end loop;
+      Check (Table,
+             "version ASP X = 1: M_AXLELOAD by the table of 6.6.3.2.3 [5], "
+             & "each bound on both sides (16 t A / 16.5 t HS17, 17 t HS17 / "
+             & "17.5 t B1, 18 t B1 / 18.5 t C2, 20 t C2 / 20.5 t D2, 22.5 t "
+             & "D2 / 23 t E4, 40 t and above 40 t E4)");
+      ASP_X1_Run (16#30#, 1, False, S3);
+      ASP_X1_Run (16#10#, 1, False, S1);
+      Check (S3.Count = 1 and then S1 = S3,
+             "version ASP X = 1: a packet 51 of 1.0, 16 t and 16.5 t, the "
+             & "profile of 3.0 with A and HS17 for a train of HS17 "
+             & "(6.6.3.2.3 [5]):" & Natural'Image (S3.Count)
+             & Natural'Image (S1.Count));
+      ASP_X1_Run (16#30#, 11, False, S3);
+      ASP_X1_Run (16#10#, 11, False, S1);
+      Check (S3.Count = 1 and then S1 = S3,
+             "version ASP X = 1: 22.5 t and 23 t, the profile of 3.0 with "
+             & "D2 and E4 for a train of E4 ([5]):" & Natural'Image (S3.Count)
+             & Natural'Image (S1.Count));
+      ASP_X1_Run (16#10#, 1, True, S1);
+      Check (S1.Count = 0,
+             "version ASP X = 1: a packet 51 of 1.0 with Q_TRACKINIT 1 as "
+             & "D_TRACKINIT 0, the profile from the group on deleted "
+             & "(6.6.3.2.3 [4]):" & Natural'Image (S1.Count));
+      EVC_Core.Initialise;
+   end Scenario_Version_ASP_X1;
 
 end EVC_Test_Version;

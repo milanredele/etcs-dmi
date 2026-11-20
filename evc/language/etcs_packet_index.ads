@@ -89,6 +89,8 @@ is
          --  the route suitability of 1.0 and 1.1: the packet 70 by
          --  6.6.3.2.3 [11], [12], the 207 read as a 70 ([18])
          when Track_P70_V1_0 | Track_P207_V1_0 => Track_P70,
+         --  M_AXLELOAD as M_AXLELOADCAT (6.6.3.2.3 [4], [5])
+         when Track_P51_V1_0 => Track_P51,
          when others         => Unknown);
 
    type Scan_Result_T is

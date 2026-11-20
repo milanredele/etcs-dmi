@@ -795,7 +795,7 @@ is
             declare
                X : ETCS_Track_Packets.P51.Packet_T;
             begin
-               ETCS_Track_Packets.P51.Decode (R, X, OK);
+               EVC_Air_Gap.Decode_51 (R, L, X, OK);
                if OK then
                   EVC_Track_Description.Take_ASP
                     (X, M, T, EVC_Train_Data.Categories.Axle_Load, Lower);
