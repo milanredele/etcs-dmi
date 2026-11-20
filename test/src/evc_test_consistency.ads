@@ -32,5 +32,8 @@ package EVC_Test_Consistency is
    --  6.6.3.4.5 [2], 6.6.5.3.7 [3], 6.6.5.4.6 [2]: the error reports by
    --  the version of the RBC
    procedure Scenario_Error_Report_Version;
+   --  3.16.2.4.8.1, 3.16.2.4.9: the default balise information of a
+   --  duplicated pair kept, the driver informed once per group
+   procedure Scenario_Duplicated_Default;
 
 end EVC_Test_Consistency;

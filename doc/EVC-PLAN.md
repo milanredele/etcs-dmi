@@ -33697,3 +33697,72 @@ rows of 6.6.3.2.3); the 147 to an RBC of X = 1 and the message fields
 judged by version (B5303, B5623); the runner's way to the radio
 network type button (B5223); B5163, B5283, B5403. Then radio infill
 and Euroloop (some 55 of the 85 clauses).
+
+### The default balise information of a duplicated pair; the hold of a group's own linking (e7/dup-default) (2026-11-20)
+
+**B5683, the packet 254 of a duplicated pair (built, as decided).**
+3.16.2.4.8.1: "If one (and only one) out of a pair of duplicated balise
+telegrams received by the onboard includes the information 'default
+balise information', the on-board shall ignore any other information
+included in this telegram and shall consider information from the
+telegram not containing" it; 3.16.2.4.8.2 composes from the last
+received of the pair when both or none have it; 3.16.2.4.9 informs the
+driver of a message containing the default information; A.3.3.3
+excludes the telegrams "ignored because of duplication" (the first of
+3.16.2.4.8.2). The four cases as stated before the build, and built:
+
+- (a) both telegrams read, one with the 254: the message takes every
+  packet of the other and the packets 254 of the default one, whichever
+  came first; the driver is informed (3.16.2.4.9: the message contains
+  the default information).
+- (b) only the default telegram of the pair read (its duplicate missed):
+  one and only one of the pair received has the default information,
+  so 3.16.2.4.8.1 applies: its other information is ignored, its 254
+  kept, the driver informed; the missed duplicate is judged by
+  3.16.2.4.4.1 a) on what the message holds of it (the 254 and its
+  Q_DIR). The decision has to be taken at the telegram's arrival in any
+  case: a duplicate read after it changes (a) into (c).
+- (c) both carry the 254: 3.16.2.4.8.2, the last received whole (its
+  254 with it), the first's packets dropped; the driver informed
+  (unchanged).
+- (d) the other readers of the kept 254 (`grep -n 254 evc/*.ad?`: the
+  only reader of the packet is `EVC_Core.Outputs.Show_Trackside_Malfunction`;
+  `EVC_Balise_Groups.Has_Default` is the pair rule's own): the linking
+  reaction and the missed balise of 3.16.2.4.4.1 a)
+  (`EVC_Balise_Groups.Duplicated`, `Directional`) see the 254 with its
+  Q_DIR where they saw the whole telegram (b) or nothing (a): less
+  directional information than before, no new reaction; the counters
+  of 3.16.2.4.7 (`Superseded`, `Counted`) are unchanged, the first of a
+  pair read whole left out (decision, B5703: 3.16.2.4.7 names 3.16.2.4.8.2
+  only); an inhibition (packet 145) in a default telegram is "other
+  information", ignored; the acceptance (4.8.3) and the mode filter
+  (4.8.4) are those the 254 of a group without duplicates passes.
+  `Show_Trackside_Malfunction` looks at the groups taken in the cycle
+  (`EVC_Position.Taken`), so the driver is told once per group; it is
+  unchanged.
+
+Where: `EVC_Balise_Groups.Add` (a pair rule by `Has_Default` of both:
+equal, the first dropped; else the default one alone keeps its 254s),
+`EVC_Balise_Groups.Start` (the first telegram of a passage) and the new
+`EVC_Balise_Groups.Keep_Default` (the packets 254 of the telegram, with
+a postcondition keeping its header). Scenarios: `Scenario_Duplicated_Pair`
+(the cases (a) to (c) at the passage, a default telegram with a packet 5
+read alone, before and after its duplicate) and `Scenario_Duplicated_Default`
+(through `EVC_Core`: group 2 a pair with its duplicate missed, group 3 a
+pair both read, the 254 in balise 0 of each: Trackside malfunction
+once per group); before the change six checks failed, after none.
+Rows 3.16.2.4.8.1 and 3.16.2.4.9 rewritten (done).
+
+Sequences: 4080409_01 SV21 and SV22, failed 49, now pass (traced at
+SV21: step 49 finds the Trackside malfunction of BG3d at 420 m, and step
+50, the text of BG3d's second balise, is found in its window: it had
+failed only because step 49's search ran past the text's end); the
+triage line `S79ea000a@4080409_01` removed, no sequence takes it.
+4080409_01 SV30 stays blocked 47 (S076-defect). The other sequences
+with a 254 in a duplicated balise (a count over the three versions by a
+script reading the telegrams' M_DUP and packets: 15 telegrams in six
+sequences) are 4080409_01 BG4d and 3160200_16 BG2d, both with the 254
+in both telegrams (case (c), unchanged): none moves. Runner 1426 / 965 /
+799 (from 1424 / 967 / 799), 0 regressions, 0 untriaged. Proof
+`-u evc_balise_groups`: no unproved check, margin at most 439 of 100000
+steps, no check of 16 VCs or more.

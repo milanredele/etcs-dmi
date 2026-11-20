@@ -85,6 +85,17 @@ package body EVC_Test_Consistency is
          Read (P, With_Packet (Tel (0, 1, M_DUP => Dup), A));
          Read (P, With_Packet (Tel (1, 1, M_DUP => 2 * Dup), B));
       end Pair;
+
+      --  T with a second packet, of NID_PACKET N
+      function Plus (T : ETCS_Telegram.Telegram_T; N : Natural)
+        return ETCS_Telegram.Telegram_T
+      is
+         R : ETCS_Telegram.Telegram_T := T;
+      begin
+         R.Count := 2;
+         R.Index (2).NID := NID_PACKET_T (N);
+         return R;
+      end Plus;
    begin
       Pair (5, 5);
       Check (P.Telegrams (1).Count = 0 and then P.Telegrams (2).Count = 1
@@ -96,14 +107,49 @@ package body EVC_Test_Consistency is
              "duplicated pair 3.16.2.4.8.2: both with default balise"
              & " information, the last received telegram composes it");
       Pair (5, 254);
-      Check (P.Telegrams (1).Count = 1 and then P.Telegrams (2).Count = 0
-             and then not Has_Default (P.Telegrams (1)),
+      Check (P.Telegrams (1).Count = 1 and then P.Telegrams (2).Count = 1
+             and then not Has_Default (P.Telegrams (1))
+             and then Has_Default (P.Telegrams (2)),
              "duplicated pair 3.16.2.4.8.1: the last with default balise"
-             & " information ignored, the first composes it");
+             & " information, the first composes it, the default"
+             & " information kept (3.16.2.4.9)");
       Pair (254, 5);
-      Check (P.Telegrams (1).Count = 0 and then P.Telegrams (2).Count = 1,
+      Check (P.Telegrams (1).Count = 1 and then P.Telegrams (2).Count = 1
+             and then Has_Default (P.Telegrams (1)),
              "duplicated pair 3.16.2.4.8.1: the first with default balise"
-             & " information ignored");
+             & " information, its default information kept");
+      --  the telegram with default balise information carries packet 5
+      --  too: of it only the packet 254 is kept, whether its duplicate
+      --  is read after it, before it or not at all
+      P := (others => <>);
+      Read (P, Plus (With_Packet (Tel (0, 1, M_DUP => 1), 254), 5));
+      Check (P.Telegrams (1).Count = 1
+             and then P.Telegrams (1).Index (1).NID = 254,
+             "duplicated pair 3.16.2.4.8.1: the default telegram read alone,"
+             & " its other information ignored");
+      Read (P, With_Packet (Tel (1, 1, M_DUP => 2), 5));
+      Check (P.Telegrams (1).Count = 1
+             and then P.Telegrams (1).Index (1).NID = 254
+             and then P.Telegrams (2).Count = 1
+             and then P.Telegrams (2).Index (1).NID = 5
+             and then Consistent (P, True),
+             "duplicated pair 3.16.2.4.8.1: the duplicate read after it"
+             & " composes the message, the default information kept");
+      P := (others => <>);
+      Read (P, With_Packet (Tel (0, 1, M_DUP => 1), 5));
+      Read (P, Plus (With_Packet (Tel (1, 1, M_DUP => 2), 5), 254));
+      Check (P.Telegrams (1).Count = 1
+             and then P.Telegrams (1).Index (1).NID = 5
+             and then P.Telegrams (2).Count = 1
+             and then P.Telegrams (2).Index (1).NID = 254,
+             "duplicated pair 3.16.2.4.8.1: the default telegram read last,"
+             & " only its default information kept");
+      P := (others => <>);
+      Read (P, Plus (With_Packet (Tel (0, 1, M_DUP => 1), 254), 5));
+      Read (P, Plus (With_Packet (Tel (1, 1, M_DUP => 2), 254), 3));
+      Check (P.Telegrams (1).Count = 0 and then P.Telegrams (2).Count = 2,
+             "duplicated pair 3.16.2.4.8.2: both with default balise"
+             & " information, the last received telegram whole");
       Pair (5, 5, Dup => 0);
       Check (P.Telegrams (1).Count = 1 and then P.Telegrams (2).Count = 1,
              "duplicated pair: balises not duplicated both compose it");
@@ -1335,5 +1381,37 @@ package body EVC_Test_Consistency is
       end loop;
       EVC_Core.Initialise;
    end Scenario_Error_Report_Version;
+
+   --  3.16.2.4.8.1, 3.16.2.4.9 (SUBSET-076 4080409_01 step 49): of a
+   --  duplicated pair, the default balise information of the one
+   --  telegram that carries it stays in the group's message and the
+   --  driver is informed once per group: the pair read with its
+   --  duplicate missed (group 2), the pair both read (group 3)
+   procedure Scenario_Duplicated_Default is
+      G2 : Group_Def := Group (20, 300);
+      G3 : Group_Def := Group (30, 500);
+   begin
+      Start_X;
+      SS_Seen := (others => 0);
+      G2.Dup_1_2 := True;
+      G2.Skip := 2;
+      G3.Dup_1_2 := True;
+      Add_Group (Group (10, 100));
+      Add_Group (G2);
+      Add_Group (G3);
+      Carry_Default (2, 0, 2);
+      Carry_Default (3, 0, 2);
+      Run_X (25_000);
+      Check (SS_Seen (EVC_DMI_Port.SS_Trackside_Malfunction) = 0,
+             "duplicated default: nothing shown before (3.16.2.4.9)");
+      Run_X (40_000);
+      Check (SS_Seen (EVC_DMI_Port.SS_Trackside_Malfunction) = 1,
+             "duplicated default: the default telegram read alone, shown"
+             & " once (3.16.2.4.8.1, 3.16.2.4.9)");
+      Run_X (60_000);
+      Check (SS_Seen (EVC_DMI_Port.SS_Trackside_Malfunction) = 2,
+             "duplicated default: the pair both read, the default"
+             & " information kept and shown once (3.16.2.4.8.1, 3.16.2.4.9)");
+   end Scenario_Duplicated_Default;
 
 end EVC_Test_Consistency;

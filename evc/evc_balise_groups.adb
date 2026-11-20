@@ -5,6 +5,30 @@ package body EVC_Balise_Groups
   with SPARK_Mode => On
 is
 
+   use type ETCS_Telegram.Header_T;
+
+   --  3.16.2.4.8.1: the telegram T with default balise information of a
+   --  duplicated pair, the only one of the pair read so far to have it:
+   --  any other information it includes is ignored, its packets 254
+   --  are kept for the message (3.16.2.4.9)
+   procedure Keep_Default (T : in out ETCS_Telegram.Telegram_T)
+     with Post => T.Header = T.Header'Old and then T.Count <= T.Count'Old
+   is
+      N : ETCS_Telegram.Packet_Count_T := 0;
+   begin
+      for K in 1 .. T.Count loop
+         pragma Loop_Invariant
+           (N < K and then T.Count = T.Count'Loop_Entry
+            and then T.Header = T.Header'Loop_Entry);
+         if T.Index (K).NID = 254 then
+            N := N + 1;
+            T.Index (N) := T.Index (K);
+         end if;
+      end loop;
+      T.Count := N;
+      T.Unknown := 0;
+   end Keep_Default;
+
    procedure Start (P : out Passage_T;
                     T : ETCS_Telegram.Telegram_T;
                     R : Reading_T)
@@ -27,6 +51,9 @@ is
          P.Readings (I) := R;
          P.Telegrams (I) := T;
       end loop;
+      if R.Decoded and then R.M_DUP in 1 .. 2 and then Has_Default (T) then
+         Keep_Default (P.Telegrams (1));
+      end if;
    end Start;
 
    procedure Detect (P : in out Passage_T; X : Dist_T) is
@@ -59,6 +86,9 @@ is
                   T : ETCS_Telegram.Telegram_T;
                   R : Reading_T)
    is
+      --  the default balise information of the new telegram is the only
+      --  one of its pair read so far (3.16.2.4.8.1)
+      Alone : Boolean := Has_Default (T) and then R.M_DUP in 1 .. 2;
    begin
       P.Count := P.Count + 1;
       P.Readings (P.Count) := R;
@@ -70,16 +100,18 @@ is
          pragma Loop_Invariant
            (P.Open and then P.Count = P.Count'Loop_Entry
             and then P.Id = P.Id'Loop_Entry);
-         if P.Readings (I).Decoded and then Paired (P, I, P.Count) then
-            if Has_Default (P.Telegrams (P.Count))
-              and then not Has_Default (P.Telegrams (I))
-            then
-               Drop_Packets (P.Telegrams (P.Count));
-            else
-               Drop_Packets (P.Telegrams (I));
-            end if;
+         if P.Readings (I).Decoded and then Paired (P, I, P.Count)
+           and then Has_Default (P.Telegrams (I)) = Has_Default (T)
+         then
+            --  3.16.2.4.8.2: both or none with default balise
+            --  information, the last received composes the message
+            Drop_Packets (P.Telegrams (I));
+            Alone := False;
          end if;
       end loop;
+      if Alone then
+         Keep_Default (P.Telegrams (P.Count));
+      end if;
    end Add;
 
    function Geometry (P : Passage_T) return Geometry_T is

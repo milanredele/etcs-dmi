@@ -256,10 +256,16 @@ is
                   and then P.Id = Identity (T.Header);
 
    --  One more telegram of the same group, of a balise not yet read.
-   --  Of a duplicated pair both decoded, the telegram not used to
-   --  compose the message keeps its header and loses its packets: the
-   --  one with default balise information when only one has it, else
-   --  the first received (3.16.2.4.8.1, 3.16.2.4.8.2)
+   --  Of a duplicated pair both decoded, both or none with default
+   --  balise information, the first received keeps its header and loses
+   --  its packets (3.16.2.4.8.2); when only one of the pair read has it
+   --  (its duplicate read before it, after it or not at all), that one
+   --  keeps its packets 254 only and the other all of its packets
+   --  (3.16.2.4.8.1: "any other information" is ignored, the default
+   --  information stays in the message, 3.16.2.4.9; Start does the
+   --  same for the first telegram of the passage). Decision: of a pair
+   --  read whole, the message counter of the last received is compared
+   --  and the first left out (Superseded) under 3.16.2.4.8.1 too
    --  @req 3.16.2.4.8.1, 3.16.2.4.8.2
    procedure Add (P : in out Passage_T;
                   T : ETCS_Telegram.Telegram_T;
