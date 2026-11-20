@@ -177,4 +177,16 @@ package EVC_Test_Version is
    --  6.6.3.2.3 [14]: the geographical position of a packet 79 of 1.0 as
    --  that of 3.0, M_POSITION 1048575 as 16777215
    procedure Scenario_Version_Geo_Position;
+
+   --  6.6.3.2.3 [11], [12], [18]: the route suitability of a group of 1.0
+   --  or 1.1: a packet 70 of X = 1 rejected but for its Q_TRACKINIT 1 and
+   --  its traction systems by the table of [13], none beside a packet
+   --  207; the packet 207 as a packet 70, its axle load category as the
+   --  categories up to it
+   procedure Scenario_Version_Suitability_X1;
+
+   --  6.6.3.2.3 [4], [5]: the axle load speed profile of a group of 1.0
+   --  (a packet 51 with M_AXLELOAD) stored as that of a group of 3.0 with
+   --  the categories of the table of [5]; Q_TRACKINIT 1 as D_TRACKINIT 0
+   procedure Scenario_Version_ASP_X1;
 end EVC_Test_Version;

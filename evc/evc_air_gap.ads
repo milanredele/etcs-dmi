@@ -38,6 +38,7 @@ with ETCS_Track_Packets.P27_V1_0;
 with ETCS_Track_Packets.P39;
 with ETCS_Track_Packets.P41;
 with ETCS_Track_Packets.P46;
+with ETCS_Track_Packets.P51;
 with ETCS_Track_Packets.P68;
 with ETCS_Track_Packets.P79;
 with ETCS_Track_Packets.P45;
@@ -711,6 +712,78 @@ is
    procedure Decode_79 (R  : in out ETCS_Bits.Reader;
                         L  : ETCS_Catalogue.Layout_T;
                         P  : out ETCS_Track_Packets.P79.Packet_T;
+                        OK : out Boolean);
+
+   --  X = 1, packets 70 and 207
+
+   --  Whether L is a layout of the route suitability of X = 1 that
+   --  Decode_70_X1 reads (6.5.1.5.14, 6.5.1.5.24)
+   function Suitability_X1 (L : ETCS_Catalogue.Layout_T) return Boolean is
+     (L = ETCS_Catalogue.Track_P70_V1_0
+      or else L = ETCS_Catalogue.Track_P207_V1_0);
+
+   --  The packet 70 that R reads in the layout L of X = 1 of its index
+   --  entry. A packet 70 of X = 1 (6.5.1.5.14: an axle load or a
+   --  traction system by element) is rejected (the action R of
+   --  6.6.3.2.3 b): OK false, its data not used, the rest of its message
+   --  used; no clause asks to tell the driver or the RBC) when With_207,
+   --  a packet 207 of X = 1 being in the same message, and otherwise but
+   --  for two exceptions: Q_TRACKINIT 1 taken as it is ([11]); its
+   --  elements of the traction system whose M_TRACTION the table of [13]
+   --  lists, taken with M_VOLTAGE and NID_CTRACTION by Traction_Table
+   --  ([12]), the others (the axle loads, a traction system [13] does not
+   --  list) left out, their distances added to the next element taken;
+   --  OK false when none is taken. Decision: a traction element [13] does
+   --  not list is "other route suitability information" left out, as
+   --  [13] ignores the packet 39 that carries one; OK false (a defence)
+   --  when a distance so added exceeds D_SUITABILITY. A packet 207 of
+   --  X = 1 (6.5.1.5.24, the layout of the packet 70 of X = 2) as a
+   --  packet 70, M_AXLELOADCAT by Line_Of ([18]); OK false for another
+   --  layout. The values: the scan judged those of X = 1 by the tables
+   --  of its version, the result by P70.Valid
+   --  @req 6.6.3.2.3 Table-footnote [11], 6.6.3.2.3 Table-footnote [12]
+   --  @req 6.6.3.2.3 Table-footnote [18]
+   procedure Decode_70_X1 (R        : in out ETCS_Bits.Reader;
+                           L        : ETCS_Catalogue.Layout_T;
+                           With_207 : Boolean;
+                           P        : out ETCS_Track_Packets.P70.Packet_T;
+                           OK       : out Boolean);
+
+   --  X = 1, packet 51
+
+   --  6.6.3.2.3 [5]: the axle load M_AXLELOAD of X = 1 (6.5.1.5.27: 0 ..
+   --  80 in 0.5 t, 126 above 40 t) as the code of M_AXLELOADCAT
+   --  (7.5.1.62): up to 16 t (32) 0, category A; up to 17 t (34) 1,
+   --  HS17; up to 18 t (36) 2, B1; up to 20 t (40) 4, C2; up to 22.5 t
+   --  (45) 7, D2; up to 40 t (80) or above 40 t 11, the category of 40 t;
+   --  a spare code (81 .. 125, 127, which the scan refuses) as 127,
+   --  spare, so that P51.Valid fails
+   --  @req 6.6.3.2.3 Table-footnote [5]
+   function Axle_Category_Of (C : ETCS_Variables.M_AXLELOAD_T)
+     return ETCS_Variables.M_AXLELOADCAT_T is
+     (if Natural (C) <= 32 then 0
+      elsif Natural (C) <= 34 then 1
+      elsif Natural (C) <= 36 then 2
+      elsif Natural (C) <= 40 then 4
+      elsif Natural (C) <= 45 then 7
+      elsif Natural (C) <= 80 or else Natural (C) = 126 then 11
+      else 127);
+
+   --  The packet 51 that R reads in the layout L of its index entry: the
+   --  current layout as it is; that of X = 1 (6.5.1.5.10) with
+   --  Q_TRACKINIT 1 as D_TRACKINIT 0 ([4]), else with each M_AXLELOAD as
+   --  M_AXLELOADCAT by Axle_Category_Of ([5]); OK false for another
+   --  layout. Decision (the stack: no second record of the packet's 31
+   --  by 31 elements on the deepest path): with Q_TRACKINIT 0 the bits of
+   --  X = 1 are those of the layout of 4.0.0 (M_AXLELOAD and
+   --  M_AXLELOADCAT both of 7 bits at the same places), so they are
+   --  decoded by P51.Decode and translated in place; with Q_TRACKINIT 1
+   --  the packet is its 26 bits of header, read here. The values: the
+   --  scan judged them by the tables of X = 1, the result by P51.Valid
+   --  @req 6.6.3.2.3 Table-footnote [4]
+   procedure Decode_51 (R  : in out ETCS_Bits.Reader;
+                        L  : ETCS_Catalogue.Layout_T;
+                        P  : out ETCS_Track_Packets.P51.Packet_T;
                         OK : out Boolean);
 
 end EVC_Air_Gap;

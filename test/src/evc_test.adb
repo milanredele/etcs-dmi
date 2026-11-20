@@ -514,6 +514,8 @@ begin
    Scenario_Version_Sent_Values;
    Scenario_Version_Track_Conditions;
    Scenario_Version_Geo_Position;
+   Scenario_Version_Suitability_X1;
+   Scenario_Version_ASP_X1;
    EVC_Test_VBC.Scenario_VBC_Store;
    EVC_Test_VBC.Scenario_VBC_Driver;
    EVC_Test_VBC.Scenario_VBC_Rooms;

@@ -11,6 +11,9 @@ with ETCS_Track_Packets.P39_V1_0;
 with ETCS_Track_Packets.P239_V1_0;
 with ETCS_Track_Packets.P206_V1_0;
 with ETCS_Track_Packets.P79_V1_0;
+with ETCS_Track_Packets.P70_V1_0;
+with ETCS_Track_Packets.P207_V1_0;
+with Interfaces;
 with ETCS_Train_Packets.P0_V1_0;
 with ETCS_Train_Packets.P1_V1_0;
 with ETCS_Train_Packets.P11_V1_0;
@@ -1074,5 +1077,235 @@ is
             OK := False;
       end case;
    end Decode_79;
+
+   --  X = 1, packets 70 and 207
+
+   package O207 renames ETCS_Track_Packets.P207_V1_0;
+   package Q70 renames ETCS_Track_Packets.P70_V1_0;
+
+   --  One item of the loop of packet 207 of X = 1 as one of packet 70
+   function To_Current (I : O207.D_SUITABILITY_Item)
+                        return P70.D_SUITABILITY_Item
+   is (D_SUITABILITY         => I.D_SUITABILITY,
+       Q_SUITABILITY         => I.Q_SUITABILITY,
+       Has_M_LINEGAUGE       => I.Has_M_LINEGAUGE,
+       M_LINEGAUGE           => I.M_LINEGAUGE,
+       Has_M_LINEAXLELOADCAT => I.Has_M_AXLELOADCAT,
+       M_LINEAXLELOADCAT     => (if I.Has_M_AXLELOADCAT
+                                 then Line_Of (I.M_AXLELOADCAT) else 0),
+       Has_M_VOLTAGE         => I.Has_M_VOLTAGE,
+       M_VOLTAGE             => I.M_VOLTAGE,
+       Has_NID_CTRACTION     => I.Has_NID_CTRACTION,
+       NID_CTRACTION         => I.NID_CTRACTION);
+
+   --  6.6.3.2.3 [18]: the packet 207 of X = 1 as a packet 70, written in
+   --  place
+   procedure To_Current (O : O207.Packet_T; P : out P70.Packet_T) is
+   begin
+      P := (others => <>);
+      P.Q_DIR := O.Q_DIR;
+      P.L_PACKET := O.L_PACKET;
+      P.Q_SCALE := O.Q_SCALE;
+      P.Q_TRACKINIT := O.Q_TRACKINIT;
+      P.Has_D_TRACKINIT := O.Has_D_TRACKINIT;
+      P.D_TRACKINIT := O.D_TRACKINIT;
+      P.Has_D_SUITABILITY := O.Has_D_SUITABILITY;
+      P.D_SUITABILITY := O.D_SUITABILITY;
+      P.Q_SUITABILITY := O.Q_SUITABILITY;
+      P.Has_M_LINEGAUGE := O.Has_M_LINEGAUGE;
+      P.M_LINEGAUGE := O.M_LINEGAUGE;
+      P.Has_M_LINEAXLELOADCAT := O.Has_M_AXLELOADCAT;
+      P.M_LINEAXLELOADCAT :=
+        (if O.Has_M_AXLELOADCAT then Line_Of (O.M_AXLELOADCAT) else 0);
+      P.Has_M_VOLTAGE := O.Has_M_VOLTAGE;
+      P.M_VOLTAGE := O.M_VOLTAGE;
+      P.Has_NID_CTRACTION := O.Has_NID_CTRACTION;
+      P.NID_CTRACTION := O.NID_CTRACTION;
+      P.N_ITER := O.N_ITER;
+      for K in P.D_SUITABILITY_List'Range loop
+         pragma Loop_Invariant (True);
+         P.D_SUITABILITY_List (K) := To_Current (O.D_SUITABILITY_List (K));
+      end loop;
+   end To_Current;
+
+   --  One element of a packet 70 of X = 1: its distance, Q_SUITABILITY
+   --  and M_TRACTION (meaningful when Q_SUITABILITY is 2)
+   type Old_Element_T is record
+      D : ETCS_Variables.D_SUITABILITY_T := 0;
+      Q : ETCS_Variables.Q_SUITABILITY_T := 0;
+      T : ETCS_Variables.M_TRACTION_T := 0;
+   end record;
+
+   --  Element E of O: 0 the packet's own, 1 .. N_ITER those of its loop
+   function Element (O : Q70.Packet_T; E : Natural) return Old_Element_T is
+     (if E = 0 then (O.D_SUITABILITY, O.Q_SUITABILITY, O.M_TRACTION)
+      else (O.D_SUITABILITY_List (E).D_SUITABILITY,
+            O.D_SUITABILITY_List (E).Q_SUITABILITY,
+            O.D_SUITABILITY_List (E).M_TRACTION))
+     with Pre => E <= Q70.D_SUITABILITY_Array'Last;
+
+   --  6.6.3.2.3 [11], [12]: the packet 70 of X = 1 as a packet 70, written
+   --  in place; OK false when it is rejected (see Decode_70_X1)
+   procedure To_Current (O  : Q70.Packet_T;
+                         P  : out P70.Packet_T;
+                         OK : out Boolean)
+   is
+      use type ETCS_Variables.Q_TRACKINIT_T;
+      use type ETCS_Variables.Q_SUITABILITY_T;
+      use type ETCS_Variables.M_VOLTAGE_T;
+      Max  : constant Natural :=
+        Natural (ETCS_Variables.D_SUITABILITY_T'Last);
+      N    : Natural := 0;
+      Dist : Natural := 0;
+   begin
+      P := (others => <>);
+      P.Q_DIR := O.Q_DIR;
+      P.L_PACKET := O.L_PACKET;
+      P.Q_SCALE := O.Q_SCALE;
+      P.Q_TRACKINIT := O.Q_TRACKINIT;
+      OK := True;
+      if O.Q_TRACKINIT = 1 then
+         P.Has_D_TRACKINIT := True;
+         P.D_TRACKINIT := O.D_TRACKINIT;
+         return;
+      end if;
+      P.Has_D_SUITABILITY := True;
+      for E in 0 .. Natural (O.N_ITER) loop
+         pragma Loop_Invariant (N <= E and then Dist <= E * Max);
+         declare
+            X : constant Old_Element_T := Element (O, E);
+            T : constant Traction_Of_T := Traction_Table (X.T);
+         begin
+            Dist := Dist + Natural (X.D);
+            if X.Q = 2 and then T.Listed then
+               if Dist > Max then
+                  OK := False;
+                  return;
+               end if;
+               if N = 0 then
+                  P.D_SUITABILITY := ETCS_Variables.D_SUITABILITY_T (Dist);
+                  P.Q_SUITABILITY := 2;
+                  P.Has_M_VOLTAGE := True;
+                  P.M_VOLTAGE := T.M_VOLTAGE;
+                  P.Has_NID_CTRACTION := T.M_VOLTAGE /= 0;
+                  P.NID_CTRACTION := T.NID_CTRACTION;
+               else
+                  P.D_SUITABILITY_List (N) :=
+                    (D_SUITABILITY     =>
+                       ETCS_Variables.D_SUITABILITY_T (Dist),
+                     Q_SUITABILITY     => 2,
+                     Has_M_VOLTAGE     => True,
+                     M_VOLTAGE         => T.M_VOLTAGE,
+                     Has_NID_CTRACTION => T.M_VOLTAGE /= 0,
+                     NID_CTRACTION     => T.NID_CTRACTION,
+                     others            => <>);
+                  P.N_ITER := ETCS_Variables.N_ITER_T (N);
+               end if;
+               N := N + 1;
+               Dist := 0;
+            end if;
+         end;
+      end loop;
+      OK := N > 0;
+   end To_Current;
+
+   procedure Decode_70_X1 (R        : in out ETCS_Bits.Reader;
+                           L        : ETCS_Catalogue.Layout_T;
+                           With_207 : Boolean;
+                           P        : out ETCS_Track_Packets.P70.Packet_T;
+                           OK       : out Boolean)
+   is
+      Taken : Boolean;
+   begin
+      case L is
+         when ETCS_Catalogue.Track_P70_V1_0 =>
+            declare
+               O : Q70.Packet_T;
+            begin
+               Q70.Decode (R, O, OK);
+               To_Current (O, P, Taken);
+               OK := OK and then Taken and then not With_207
+                 and then P70.Valid (P);
+            end;
+         when ETCS_Catalogue.Track_P207_V1_0 =>
+            declare
+               O : O207.Packet_T;
+            begin
+               O207.Decode (R, O, OK);
+               To_Current (O, P);
+               OK := OK and then P70.Valid (P);
+            end;
+         when others =>
+            P := (others => <>);
+            OK := False;
+      end case;
+   end Decode_70_X1;
+
+   --  X = 1, packet 51
+
+   --  6.6.3.2.3 [5]: each M_AXLELOAD of X = 1, decoded in the field
+   --  M_AXLELOADCAT of P, as its category, in place
+   procedure Translate_Axle_Loads (P : in out ETCS_Track_Packets.P51.Packet_T)
+   is
+      function Cat (C : ETCS_Variables.M_AXLELOADCAT_T)
+                    return ETCS_Variables.M_AXLELOADCAT_T
+      is (Axle_Category_Of (ETCS_Variables.M_AXLELOAD_T (C)));
+   begin
+      for K in P.M_AXLELOADCAT_List'Range loop
+         pragma Loop_Invariant (True);
+         P.M_AXLELOADCAT_List (K).M_AXLELOADCAT :=
+           Cat (P.M_AXLELOADCAT_List (K).M_AXLELOADCAT);
+      end loop;
+      for K in P.D_AXLELOAD_List'Range loop
+         pragma Loop_Invariant (True);
+         for M in P.D_AXLELOAD_List (K).M_AXLELOADCAT_List'Range loop
+            pragma Loop_Invariant (True);
+            P.D_AXLELOAD_List (K).M_AXLELOADCAT_List (M).M_AXLELOADCAT :=
+              Cat (P.D_AXLELOAD_List (K).M_AXLELOADCAT_List (M)
+                     .M_AXLELOADCAT);
+         end loop;
+      end loop;
+   end Translate_Axle_Loads;
+
+   procedure Decode_51 (R  : in out ETCS_Bits.Reader;
+                        L  : ETCS_Catalogue.Layout_T;
+                        P  : out ETCS_Track_Packets.P51.Packet_T;
+                        OK : out Boolean)
+   is
+      use type Interfaces.Unsigned_64;
+      package P51 renames ETCS_Track_Packets.P51;
+      Start : constant Natural := ETCS_Bits.Position (R);
+      NID, Dir, Length, Scale, Init : Interfaces.Unsigned_64;
+   begin
+      case L is
+         when ETCS_Catalogue.Current =>
+            P51.Decode (R, P, OK);
+         when ETCS_Catalogue.Track_P51_V1_0 =>
+            ETCS_Bits.Read (R, 8, NID);
+            ETCS_Bits.Read (R, 2, Dir);
+            ETCS_Bits.Read (R, 13, Length);
+            ETCS_Bits.Read (R, 2, Scale);
+            ETCS_Bits.Read (R, 1, Init);
+            if Init = 1 then
+               P := (others => <>);
+               P.Q_DIR := ETCS_Variables.To_Q_DIR (Dir);
+               P.L_PACKET := ETCS_Variables.To_L_PACKET (Length);
+               P.Q_SCALE := ETCS_Variables.To_Q_SCALE (Scale);
+               P.Q_TRACKINIT := 1;
+               P.Has_D_TRACKINIT := True;
+               P.D_TRACKINIT := 0;
+               OK := not ETCS_Bits.Failed (R) and then NID = 51
+                 and then Length = 26;
+            else
+               ETCS_Bits.Seek (R, Start);
+               P51.Decode (R, P, OK);
+               Translate_Axle_Loads (P);
+            end if;
+            OK := OK and then P51.Valid (P);
+         when others =>
+            P := (others => <>);
+            OK := False;
+      end case;
+   end Decode_51;
 
 end EVC_Air_Gap;
