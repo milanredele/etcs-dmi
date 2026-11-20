@@ -33593,3 +33593,107 @@ My calls:
 - Item 6 (b) needs one trace of ours at 9990500_19's border before the
   runner's NTC rule is kept: 5.10.2.7 makes the transition without the
   national system.
+
+### E7 integration after the eighty-fourth round, the ninth of E7 (2026-11-20)
+
+Merged, five packages: e7/version-order (B5404: `EVC_Levels.Leaves_At_Once`,
+an order "now" or at null distance, and
+`EVC_Stored_Information.Leave_Level_2` right after the level packets
+of a group: the RBC's precedence released and the group's own version
+or order taken at once, its other packets read under it; the check at
+the end of `Take_Group` removed; B5406:
+`EVC_Core.Stored.Radio_Text_Mode` asks the mode filter of 4.8.4 at both
+calls of `EVC_Text_Messages.Take_Radio`, in PT by the note [1]),
+e7/message-132 (the 132 to an RBC of X = 1 by `Write_Fields` with
+Q_TRACKDEL from the bit of the reason "track description deleted",
+other reasons still sent; the packet 4 by the RBC's version:
+`EVC_Air_Gap.Error_Sendable`, `Old_Error`: 6 as 7 and 7 to 10 deleted
+to 1.x, 9 and 10 deleted to 2.0 and 2.1; the 136 still sent without
+its packet 4), e7/send-tables (B5483: the seven tables of the older
+versions for what the on-board sends as language data: M_ERROR,
+M_LOADINGGAUGE, M_LEVEL, M_MODE of 2.2 to an RBC, NC_TRAIN,
+Q_EMERGENCYSTOP, V_TRAIN; the condition on the direction removed from
+`ETCS_Packet_Index.Scan`; KNOWN_TABLES6 empty; B5623), e7/runner-159
+(B5405: the packet number of a 159 to an RBC of 1.x or 2.0 not judged
+when its step lists the packet 2; B5407: a level list judged by the
+levels it names, a level step after an order of NTC levels only
+blocked by the NTC reason; B5444: an optional text step not judged
+when its condition is not met), e7/runner-steps (B5443: the three
+steps the level text block still held, traced; a removed announcement
+of a pair of track condition symbols judged by the second symbol, the
+one this on-board shows; B5223 read, not built).
+
+**At the merge.** `Train_P4 => Version in 16 .. 33` added to
+`Values_Translated` once e7/message-132's rule and e7/send-tables'
+table of M_ERROR were both on master (B5624 done); the triage lines of
+the defects fixed and of the steps stepped over removed as their
+sequences moved; the six sequences of the 132 went where
+e7/message-132 had traced them with its local tolerance (6060302_05
+SV21 and SV22 pass, SV30 stops at a version the sequence records
+against its own later steps; 6060304_01 at a packet 1 the step lists
+for an LRBG of two balises).
+
+**The proof slot** (the user's rule for this round: no package should
+wait more than five minutes). `evc/prove.sh` records each run in the
+cache since this round. Three packages proved, launched four minutes
+apart, five runs in all: waited 1, 91, 0, 116 and 251 s, ran 93, 46,
+261, 70 and 40 s: the longest wait 4 min 11 s, behind the one run of
+`evc_core-stored` (4 min 21 s). Three proving packages is the number
+for this machine; packages that change no unit of evc/ run beside
+them.
+
+**Sequences.** The runner: 1424 / 967 / 799 (from 1383 / 1014 / 793):
+41 more pass: 16 past the 159's packet number, 16 by the runner's
+track condition judgement, the seven of the two defects, two at the
+132. The first failures by triage: s076 563, model 190, E7 122, curves
+80, E8 6, NTC 3, runner 3, onboard 2 (below).
+
+The review (e7/review-84, the thirty-second): nine items, seven agreed,
+two disagreed, none undecided. **B5683, decided by the coordinator for
+the reviewer**: of a pair of duplicated balises of which one carries
+the default balise information, 3.16.2.4.8.1 ignores "any other
+information included in this telegram": the default information itself
+stays in the group's message and 3.16.2.4.9 informs the driver; ours
+(`EVC_Balise_Groups.Add`) drops the packet 254 with the telegram's
+other packets, and the trace of e7/runner-steps had read the whole
+telegram as ignored. The text, the conformance sequence (4080409_01
+step 49) and the driver's seat agree: a build item; the two sequences
+are filed onboard until it is built. B5684: 5.10.2.7 makes the
+transition to the ordered level of lowest priority also when no
+ordered level is available for use, so an on-board without the
+national system can pass the step that e7/runner-159 blocked for the
+NTC reason (and the review of round 83 had called 5.10.2.4 silent
+there): a trace of ours at that order, then the runner's rule narrowed
+or a defect. The review agreed with both defect fixes, the 132, the
+packet 4 with its decision, the seven tables, the 159 rule, the
+optional step, the symbol of a removed announcement, and the trace of
+3160200_33. Thirty-two rounds of reviews: 273 items, 222 agreed, 52
+disagreed, 10 undecided; 72 lines, of which 27 became fixes and one
+was refuted at the source; 232.0 USD.
+
+Verification of the merged tree: the full chain: the full proof 16079
+checks, none unproved, margin 47726 steps, the wide checks 4 of 6;
+cross build 1152 kB of text; the stack 27376 B of 32768 B, margin
+5392 B; wasm and both smokes 0 failures; the whole check green, 0
+regressions against the merged baseline, 0 untriaged.
+
+Costs (doc/ROUNDS.csv): 53.6 USD with the review (44.4 for the five
+packages, 9.2 the review), 9 of 10 package items done (B5223 left), 7
+of 19 premises wrong (four of them in the trace package's backlog
+lines), no agent over budget. Lessons: the traces of a merge trace
+package held as premises (both defects were where it said); a local,
+uncommitted tolerance in one package for a rule another package builds
+gave the merge its traces again; a trace that ends "the sequence's
+data" on a reading of one clause is the kind the blind review turns
+(two of this round's four disagreements of substance in three rounds
+were that).
+
+The matrix: done 2275, todo 70, partial 15, deferred 9, n/a 29: 85
+clauses left. Open items: doc/BACKLOG.csv (29 open). No decision is
+pending for the user. Next (round 85): the packet 254 of a duplicated
+pair (B5683) and the order of NTC levels only (B5684); the next
+layouts of X = 1 (206 with 68, 45, 70 with 207, 51, 44, 79, 140: seven
+rows of 6.6.3.2.3); the 147 to an RBC of X = 1 and the message fields
+judged by version (B5303, B5623); the runner's way to the radio
+network type button (B5223); B5163, B5283, B5403. Then radio infill
+and Euroloop (some 55 of the 85 clauses).
