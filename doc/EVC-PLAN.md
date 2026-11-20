@@ -31707,3 +31707,74 @@ of 100000 steps (evc_air_gap.adb:171), 0 checks of 16 VCs or more
 widened (`Send_TD`, `Send_Train_Data` read `EVC_Mission.State`, which
 `EVC_Sessions.Produce` already read). The worst-case stack 27368 B of
 32768 B, margin 5400 B, unchanged.
+
+### The runner: the level text value by the telegram's own version (e7/runner-leveltext) (2026-11-20)
+
+**The rule (B5065, B5323).** Before: `S076_Run.BTM_Input` blocked every
+telegram row with M_LEVELTEXTDISPLAY 5 (`T.Old_Level_Text`, set by
+`S076_Sequences` for a 5 in any packet) before the on-board saw it, by
+the sequence's SV (S076-defect in SV30, E7-version in SV21, SV22), ahead
+of `Refused_Old`. The on-board reads the old coding since rounds 81 and
+82 (`ETCS_Packet_Index.Old_Level_Coding`: the packets 73, 74 of a
+telegram of 2.0 to 2.3; the packets 72, 76 of 2.0, 2.1 and 1.x by their
+translated layouts). As built: a 5 in a telegram of 3.x is blocked as
+S076-defect in every SV (7.5.1.66 has no 5); in one of 2.0 to 2.3 it is
+given (6.5.1.5.27.4, 6.5.2.3.10.1); in one of 1.x `Refused_Old` alone
+decides. Checked by a probe before the rule was kept: a telegram of 2.x
+with a 5 that `ETCS_Telegram.Parse` refuses would have been named; one
+was (3160200_32 SV21, BG20d, BAD_HEADER, a feature 3.16 sequence), which
+given to the on-board passes as its SV22 and SV30 forms do: the 2.x rule
+needs no parse.
+
+Master 1282 / 1048 / 860 (passed / failed / blocked); the rule alone
+1328 / 1076 / 786 (83 improvements, 1 regression: 3040200_05 SV21
+blocked 67 to failed 67; 2 untriaged: Sc2b6809a, and Sd0d83753 for
+4080414_01 SV21). After the traces and the three named blocks (B5443):
+1329 / 1071 / 790, 78 improvements, 1 regression against master
+(3040200_05 SV21, blocked 67 to failed 67, traced below), 0 untriaged;
+steps passed 217687 to 219922.
+
+**The families** (traced with `VERBOSE=1 DEBUG=1`; a family whose new
+step, expectation and state (position, speed, time) are those of a
+twin already failing on master is that twin's failure, its line named
+where the twin's names its forms):
+
+| sequences | old | new | cause |
+|---|---|---|---|
+| 46 sequences (3040400_07, 3080400_12, _13, 3111200_01, 3120300_08, _09, 3130232_09, 3131060_10, 3140300_02, 3160200_03, _06, _08, _10 to _13, _16 to _19, _21, _24 to _26, _30, 4100103_16, _39, 4120100_01, _09, 7050100_01, 9990400_08, _19, _44, 9990500_18, 9990600_02, _05; SV21, some SV22) and 3160200_32 SV21 | blocked 39 to 145 | passed | the group of 2.x with level text 5 taken as "no level" |
+| 3040200_05 SV21 (the regression) | blocked 67 | failed 67 Seb6766c6 | its twins' trip by the linking of BG3d (503 m, 70600 ms); the line names the test case |
+| 3040400_04, _08, _09, 3070200_02, 3120300_02, _03, _06, 3160200_34, 4080427_01, 4120100_08, 9990600_06, 9990400_07 (SV21) | blocked 40 to 74 | failed as their twins | the same step and state as the SV30 (or SV22) form; lines 3040400_04 and 3120300_03 now name SV21 |
+| 3060300_01 SV21, 3040400_03 SV21, 3120300_04 SV21, 3150900_01 SV21, 3070200_01 SV21 | blocked E7-version | blocked S076-defect at the same or a later step | the known list reached (a packet of the text in no telegram, two balises with one N_PIG, two NID_BG in one group) |
+| 4120100_02 SV21, 4060300_03 SV21 | blocked E7-version | blocked S076-defect, same step | a telegram of 3.0 with level text 5 |
+| 6060200_03, 6060400_04 (SV22, SV30) | blocked 44 | blocked 51 ATO | BG of 1.0 with a 72 of level 5, taken by `Refused_Old` (B5323) |
+| 3060100_01, 3120300_01, 3160200_31, 5040300_02 (SV21; _31 SV22) | blocked 39 to 81 | blocked 57 to 135 (extractor, runner, E5-radio) | later blocks of their own |
+| 9990500_19 SV21, SV22 | blocked 67 | failed 86 Sc2b6809a | NTC: BG4d orders level NTC 2 alone; no level available (5.10.2.4.1 b)), ours stays L2 |
+| 3160400_01 SV21 | failed 112 | failed 116 S1291957a | onboard, B4903: the 72 of 2.1 with Q_SCALE 11 not judged by value (its SV22 73 is, JRU 12) |
+| 4080414_01 SV21 | blocked 67 | failed 149 Sd0d83753 | E7: the 150 to an RBC of 2.1 in the layout of 3.0 (B5303) |
+| 3120300_07 SV21, SV22 | blocked 44 | failed 50 Sd577e7be | s076: M_MODE 0 (FS) expected in OS |
+| 3140100_05 SV21, SV22 | blocked 44 | failed 56 Saf042fa6 | s076: LS of L_MAMODE 0, left at once, no LS acknowledgement to expire |
+| 9990500_03 SV21, SV22 | blocked 39 | failed 65 S30d22b77 | runner (B5444): an optional fixed text step judged with no packet 74, 76 |
+| 3060300_01 SV22 | blocked 44 | blocked 44 (failed 108 when given) | not traced: blocked by name (B5443) |
+| 4080409_01 SV21, SV22 | blocked 47 | blocked 47 (failed 49 when given) | not traced: blocked by name (B5443) |
+| 3160200_33 SV21, SV22 | blocked 59 | blocked 59 (failed 69 when given) | not traced: blocked by name (B5443) |
+
+The narrower block (`S076_Run.Level_Text_Steps`, B5443): those three
+steps, by test case, step and SV, still E7-version; seven sequences.
+9990400_07 SV21 (failed 82, the RTM disconnect expected 60 s after
+T_NVCONTACT) joins its SV22 form, which master already had failed there
+under a `~expect RTM disconnect` line written for 3050300_18; that
+line's fit to 9990400_07 is not re-read here.
+
+**The six SV22 sequences** (3120300_02, _03, _06, 4100103_16,
+4120100_08, 7050100_01, telegrams of 2.2 with 4.0.0's 4 for "no
+level"): no rule built. Counted (`obj/four.sh`): 70 SV22 sequences carry
+M_LEVELTEXTDISPLAY 4 in a telegram of 2.2 (among them 3160200_03, _06,
+_08, which pass); 2 name the value in a step text (3120300_03,
+4080427_01). A rule by the value would catch 70 for six, one by the
+text 2 of which one is of the six; the var block equal to the SV30
+form's was not counted. The six stay failed with their s076 lines.
+
+No finding about the on-board's reading of the old coding: every
+sequence given a group of 2.x with a 5 and failing after it was traced
+to the sequence, the model, NTC, E7 or B4903 (an open onboard line of
+the scan, e7/scan-values), or is named under B5443.
