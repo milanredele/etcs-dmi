@@ -35144,3 +35144,78 @@ for the comment rule, no code changed). **Stack**: 27408 B, margin
 5360 B (as after item 1). **Edits outside
 the named units**: `EVC_Stored_Information.Take_Speed_Packet` (the
 decode by `Decode_51`).
+
+### A balise group read during a movement opposite to the authorised direction: no consistency reaction (e7/reverse-ignore) (2026-11-20)
+
+**B5723, as read.** 3.14.3.6: "Information received from balises
+during movement opposite to the authorised direction shall be
+ignored"; 3.17.3.3 exempts the balises "whose telegram is ignored as per
+clause 3.14.3.6" from the version check and from the "further checks
+(data consistency, ...)" that follow it. The trace of e7/x1-trace held
+at the source: `Ignore_Groups` guarded only `Take_Packets` and
+`Record_Taken` in `EVC_Position.Take_Group`; `Evaluate` called
+`React_Inconsistent` before it (and `Decide_Linking`, the linking
+check, after it), `Evaluate_Detected` called it for balises detected
+without a telegram. The readings:
+
+- (a) an inconsistent message of such a group: no reaction and no error
+  recorded (3.16.1.4 rejects a message that is checked; 3.17.3.3 says
+  this one is not), so no JRU 12 and no error report to the RBC
+  (3.16.4.3 reports what 3.16.2.4.1 / 3.16.2.5.1 found);
+- (b) a linked and expected group read backwards: the window is not
+  touched; 3.4.4.4.6 ends a window on a location reference detected
+  inside it or on a linking or message consistency error, all results of
+  checks 3.17.3.3 exempts; the trip of 3.4.4.4.7 is one of them too.
+  Decision: a consistent group to which a check of the linking applies
+  (marked linked, the mode checking, a linking stored) is not taken at
+  all; one to which none applies (unlinked, 3.4.4.4.2.2, or the linking
+  not checked) still locates the train as decided in B221, its
+  information not taken;
+- (c) a balise missed in the group or detected without a decoded
+  telegram (3.16.2.4.1 a), b), 3.16.2.5.1 a), b)): criteria of the same
+  checks, no reaction either; a missed group (the window passed without
+  it, 3.16.2.3) is not a group read and is unchanged (while the train
+  moves back the min safe antenna does not pass a window's end);
+- (d) "during": decision: a group is read during the movement when any
+  of its balises is (telegram or detection), latched over the passage
+  (`EVC_Position.Passage_Ignored`, set at the passage's start from
+  `Ignore_Groups` and or-ed at each balise, the balises detected just
+  before a telegram adopted with their flag); a group read whole forwards
+  whose passage ends after the turn is taken;
+- (e) `Ignore_Groups` is `Brake_State.Direction.Watching or Braking` of
+  the cycle before (`EVC_Core.Stored.Update_Position`); the protection of
+  3.14.3 in `EVC_Brake_Commands.Step` takes the moving ahead as unwanted
+  in PT and RV (4.4.14.1.3.1, 4.4.18.1.8) and runs neither in SH nor
+  without an MA outside SR (`Direction_Mode`, `S.MA.Present`): it has the
+  authorised direction by mode right; not changed.
+
+**Built.** One guard where the passage is evaluated: `EVC_Position.Evaluate`
+(`@req 3.14.3.6, 3.17.3.3`) returns, for an ignored passage, before
+`React_Inconsistent` and `Decide_Linking` (when its message is
+inconsistent or a linking check applies), `Evaluate_Detected` gives no
+reaction for it, `Take_Group` uses the same flag. The version determined
+from a group (`EVC_Stored_Information.Take_Version`) reads the taken
+list, which an ignored group does not reach. Left: the trip of 3.17.3.5 d)
+for a telegram of an X above the highest, decided in
+`EVC_Core.Inputs.Read_Telegrams` whatever the direction (B5963, onboard;
+row 3.17.3.3 partial on it).
+
+**Scenario** `evc_test_consistency Scenario_Reverse_Inconsistent`: FS
+level 1, group 20 at 200 m with a packet numbered 4 (refused by its
+parse): read forwards, unlinked: records and the Balise read error brake
+(passed before the change); read backwards from 300 m: none (before: 2
+records, the read error shown); linked and expected (Q_LOCACC 50 m, the
+trip as reaction), read backwards from 240 m: no trip, the expected link
+as before (before: TR).
+
+**Sequences.** The full runner: 1427 passed, 976 failed, 787 blocked,
+0 regressions, 0 improvements, 0 untriaged: no baseline line moves.
+3170300_04 SV30 with DEBUG, steps 61 to 68: no JRU 20 / 18 and no SBC
+in step 67's window any more (BG4d's passage ignored); still blocked at
+step 69 (BG5d down-link, S076-defect). B5883 kept open: nothing lands in
+step 67's window now, but the cut of the windows (a reaction at a passage
+end judged by the last step at its location) is unchanged.
+
+**Proof** `evc/prove.sh -u evc_position`: no unproved check, margin at
+most 1433 of 100000 steps (evc_position.adb:498), one check of 16 VCs or
+more (evc_position.ads:495, 19 VCs, one of master's four).
