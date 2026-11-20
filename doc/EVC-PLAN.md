@@ -32932,3 +32932,60 @@ X = 1 (206 with 68, 45, 70 with 207, 51, 44, 79, 140); the runner's
 three blocked steps and its notes (B5443, B5444, B5407, B5223); B5163,
 B5283, B5403. Then radio infill and Euroloop (some 55 of the 90
 clauses).
+
+### An immediate level order and the version of its group; the mode filter for a text received by radio (e7/version-order) (2026-11-20)
+
+**B5404, the group whose order leaves level 2 at once (3.17.2.8 d),
+3.17.2.8.2).** The trace held at the source and in the run (3170200_04
+SV30, step 146: BG3d of 2.0, packet 2 M_VERSION 1.0, packet 41 with
+D_LEVELTR 0 and M_LEVELTR 2, packet 137 Q_SRSTOP 0, in level 2 SR with
+the RBC of 2.3; ours went to level 1 in the cycle but kept 2.3 and did
+not trip). SUBSET-023 settles which orders 3.17.2.8.2 names: "an
+Immediate Level Transition Order means both a level transition ordered
+'now' and a level transition ordered at null distance not in relation
+with in-fill". `EVC_Levels.Take_Order` stores the order at distance 0
+(its location passed) and `EVC_Levels.Evaluate` executes it in
+`EVC_Core.Modes`; the check at the end of `Take_Group` saw level 2
+still. The fix asks, not executes: `EVC_Levels.Leaves_At_Once (From)` is
+true when the level switched (an order "now", a conditional order) or an
+order at null distance was stored in the cycle (`Order_T.Null_Distance`
+with `Fresh`) to another level. `EVC_Stored_Information.Leave_Level_2`,
+called in `Take_Group` once the kinds K41 and K46 are taken (the level
+packets come first, 4.8.1.3) and before the other kinds, releases the
+RBC's precedence (`EVC_System_Version.Release`) and calls
+`Take_Version_Context` again: the group's order (3.17.2.5) or X
+(3.17.2.3, 3.17.2.6) is judged at once, and the group's other packets
+are taken in the context of the X then operated. Decision for "the
+evaluation of its whole content ... substitute": the level packets are
+read by the version of their telegram (`EVC_Air_Gap.Decode_41`,
+`Decode_46`), so their evaluation stands; the packet 137 is judged by
+`EVC_Procedures` in `EVC_Core.Modes` with the version rules of the cycle,
+which are those of X = 1 once the order ran (6.6.2.2.1, SR_Stop_Always).
+No step of the cycle moved; `EVC_Core.Modes` is unchanged. The
+end-of-group check is gone (the new place covers "now" too). The comment
+of `EVC_System_Version.Release` lost its decision of one telegram layout.
+
+Scenario `EVC_Test_Version.Scenario_Version_Leave_Level_2`, each case
+"now" and at distance 0: under an RBC of 2.3 a group of 2.0 with a
+packet 2 to 1.0, a packet 41 to level 1 and a packet 137: X 1 operated,
+TR, 1 told to the DMI; under an RBC of 1.1 a group of 2.0 with a packet
+41 to level 1: X 2 operated, SR, 2 told to the DMI. Run before the fix:
+the two cases at distance 0 failed (X 2 without a trip; X 1), the two
+"now" passed.
+
+Rows: 3.17.2.8.2 rewritten (the new place, the predicate, the
+scenario), 3.17.2.8 d) and 3.17.2.8.1 (the decision's wording) adjusted.
+
+Sequences: 3170200_04 SV21, SV22, SV30 failed at 149, now pass;
+3170200_01 SV21 and SV22 failed at 179, SV30 at 183, now pass. The trace
+expected SV30 to stop at step 182 or 183 on the 2.2 of its SV22 form:
+step 182 is not judged (the known list: ours operates 2.3 within X 2,
+3.17.2.1.1) and step 183's JRU header passes. The triage lines
+S83cf7ee2@3170200_04, Sfe114d4a@3170200_01_SV21+3170200_01_SV22 and
+S86bf37aa@3170200_01_SV30 are removed; the runner 1389 passed, 1008
+failed, 793 blocked, 0 regressions, 6 improvements. B5404 done.
+
+Proof (`evc/prove.sh -u evc_levels evc_stored_information
+evc_system_version`): none unproved, margin at most 2253 of 100000
+steps (evc_stored_information.ads:438), 0 checks of 16 VCs or more in
+the run.

@@ -501,6 +501,7 @@ begin
    Scenario_Version_Spare_Value;
    Scenario_Version_End_Of_Mission;
    Scenario_Version_Session_Established;
+   Scenario_Version_Leave_Level_2;
    EVC_Test_VBC.Scenario_VBC_Store;
    EVC_Test_VBC.Scenario_VBC_Driver;
    EVC_Test_VBC.Scenario_VBC_Rooms;

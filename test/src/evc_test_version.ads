@@ -152,4 +152,12 @@ package EVC_Test_Version is
    --  2.2, 2.3, 3.0 with the packet 2 of the supported versions; the
    --  fields of 3.0, the message read in the layout of the RBC's version
    procedure Scenario_Version_Session_Established;
+
+   --  3.17.2.8 d), 3.17.2.8.2: a group of 2.0 read in level 2 SR that
+   --  orders level 1 at once, "now" or at null distance (SUBSET-023): its
+   --  version order to 1.0 executed (3.17.2.5) and its packet 137 judged
+   --  by the rules of X = 1 (6.6.2.2.1: the trip) under an RBC of 2.3;
+   --  without an order its X 2 operated at once (3.17.2.3) under an RBC
+   --  of 1.1, the DMI told in that cycle
+   procedure Scenario_Version_Leave_Level_2;
 end EVC_Test_Version;

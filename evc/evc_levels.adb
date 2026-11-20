@@ -28,6 +28,9 @@ is
       --  from a former order stands only if the max safe front end is
       --  in the area upon the receipt (5.10.4.1.3)
       Fresh      : Boolean := False;
+      --  ordered at null distance (D_LEVELTR 0): an immediate order by
+      --  SUBSET-023, executed by Evaluate, its location passed
+      Null_Distance : Boolean := False;
    end record;
 
    --  An immediate or conditional order kept in SH, PS or SM
@@ -82,6 +85,11 @@ is
      with Refined_Global => (Order, Current, Current_Status);
    function Announced_Level return Level_T is (Order.Target)
      with Refined_Global => Order;
+   function Leaves_At_Once (From : Level_T) return Boolean is
+     ((Current_Status = Valid and then Current /= From)
+      or else (Order.Stored and then Order.Fresh
+               and then Order.Null_Distance and then Order.Target /= From))
+     with Refined_Global => (Order, Current, Current_Status);
    function Ack_Asked return Boolean is
      (Pending or else (Order.Stored and then Order.Ack_Shown
                        and then not Order.Acked))
@@ -324,7 +332,8 @@ is
                   Ack_Needed => Ack_For (To, C.Mode),
                   Ack_Shown  => False,
                   Acked      => Same_Acked,
-                  Fresh      => True);
+                  Fresh      => True,
+                  Null_Distance => P.D_LEVELTR = 0);
                Put_Event (Event_Stored, Level_T'Pos (To), 1);
             end;
          end if;
