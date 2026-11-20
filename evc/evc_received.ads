@@ -148,6 +148,13 @@ is
    function Last_Message_Unusable (Version : Natural) return Boolean
      with Global => Store;
 
+   --  Whether the text packets of the last message accepted carry their
+   --  levels in the coding before 4.0.0: the sender's version, by which
+   --  the message was read, and its kind (an RBC) by
+   --  ETCS_Packet_Index.Old_Level_Coding
+   function Last_Old_Level_Coding return Boolean
+     with Global => Store;
+
    --  The header of the last telegram accepted
    function Last_Telegram_Header return ETCS_Telegram.Header_T
      with Global => Store;

@@ -84,43 +84,48 @@ is
       Undecodable,   -- a known packet that does not decode in L_PACKET
       Invalid_Value);  -- a known packet with a spare value (3.16.1.1.1)
 
-   --  A packet in the layout of 4.0.0 from a sender of the M_VERSION
-   --  code Version whose values the on-board translates from the tables
-   --  chapter 6 gives in that version (EVC_Air_Gap): Scan judges it by
-   --  those tables (ETCS_Catalogue.Check with the version), any other by
-   --  the tables of 7.5, so that a value of an older version reaches no
-   --  reader untranslated (as an untranslated layout, 3.17.3.5 b)). A
-   --  line is added with each translation. Waiting: packets 41 and 46
-   --  (M_LEVELTR 4, 6.6.5.2.1), 68 (M_TRACKCOND, X = 1), 140
-   --  (NID_OPERATIONAL, X = 1). Radio: the packet is of a radio message:
-   --  the level coding of the packets 73 and 74 is translated for a
-   --  balise telegram of X = 2 (6.5.2.3.10.1); for a message of an RBC of
-   --  X = 2 the same table applies (6.5.2.3.9.2) and its translation is
-   --  not built, for one of an RIU the table of 7.5 (6.5.2.3.11.1)
+   --  The level coding of the text packets 73 and 74 before 4.0.0
+   --  (6.5.1.5.27.4: 4 level 2 formerly level 3, 5 no level) from a
+   --  Sender of the M_VERSION code Version: the balise telegrams and loop
+   --  messages of 2.0 to 2.3 (6.5.2.3.10.1) and the messages of an RBC of
+   --  2.0 to 2.3 (6.5.2.3.9.2); an RIU of 2.x keeps 7.5.1.66
+   --  (6.5.2.3.11.1 names 6.5.1.5.27.3 and 27.5 only)
+   function Old_Level_Coding (Version : Natural;
+                              Sender  : Sender_T) return Boolean is
+     (Version in 32 .. 35 and then Sender /= RIU);
+
+   --  A packet in the layout of 4.0.0 from a Sender (7.3.3.10) of the
+   --  M_VERSION code Version whose values the on-board translates from
+   --  the tables chapter 6 gives in that version (EVC_Air_Gap): Scan
+   --  judges it by those tables (ETCS_Catalogue.Check with the version),
+   --  any other by the tables of 7.5, so that a value of an older version
+   --  reaches no reader untranslated (as an untranslated layout, 3.17.3.5
+   --  b)). A line is added with each translation. Waiting: packets 41 and
+   --  46 (M_LEVELTR 4, 6.6.5.2.1), 68 (M_TRACKCOND, X = 1), 140
+   --  (NID_OPERATIONAL, X = 1)
    function Values_Translated (Kind    : Packet_Kind_T;
                                Version : Natural;
-                               Radio   : Boolean) return Boolean is
+                               Sender  : Sender_T) return Boolean is
      (case Kind is
-         when Track_P73 | Track_P74 => Version in 32 .. 35 and then not Radio,
+         when Track_P73 | Track_P74 => Old_Level_Coding (Version, Sender),
          when others                => False);
 
    --  The version by whose tables Scan judges a packet of 4.0.0's layout:
    --  that of the sender where its values are translated, else 3.0 (48)
    function Judged_Version (Kind    : Packet_Kind_T;
                             Version : Natural;
-                            Radio   : Boolean) return Natural is
-     (if Values_Translated (Kind, Version, Radio) then Version else 48);
+                            Sender  : Sender_T) return Natural is
+     (if Values_Translated (Kind, Version, Sender) then Version else 48);
 
-   --  The packet at the reader in this direction, of a sender of the
-   --  M_VERSION code Version (7.5.1.79); Radio: of a radio message, not
-   --  of a balise telegram
+   --  The packet at the reader in this direction, of a Sender of the
+   --  M_VERSION code Version (7.5.1.79): a balise telegram by default
    --  @req 3.16.1.1.1
    procedure Scan (Direction : Direction_T;
                    Version   : Natural;
                    R         : in out Reader;
                    E         : out Entry_T;
                    Result    : out Scan_Result_T;
-                   Radio     : Boolean := False)
+                   Sender    : Sender_T := Balise)
      with Post => E.Offset = Position (R)'Old
                   and then Limit (R) = Limit (R)'Old
                   and then

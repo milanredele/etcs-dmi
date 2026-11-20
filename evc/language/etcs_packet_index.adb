@@ -17,7 +17,7 @@ is
                    R         : in out Reader;
                    E         : out Entry_T;
                    Result    : out Scan_Result_T;
-                   Radio     : Boolean := False)
+                   Sender    : Sender_T := Balise)
    is
       Start  : constant Bit_Count := Position (R);
       V      : Unsigned_64;
@@ -51,7 +51,7 @@ is
             Probe : Reader := R;
          begin
             Seek (Probe, Start);
-            Check (E.Kind, Judged_Version (E.Kind, Version, Radio),
+            Check (E.Kind, Judged_Version (E.Kind, Version, Sender),
                    Probe, OK, Valid);
             if OK
               and then Position (Probe) > Start
@@ -108,7 +108,7 @@ is
             Set_Limit (Probe, Start + Length);
             pragma Warnings (GNATprove, Off, "*set by ""Check"" but not used",
                              Reason => "only whether the packet decodes");
-            Check (E.Kind, Judged_Version (E.Kind, Version, Radio),
+            Check (E.Kind, Judged_Version (E.Kind, Version, Sender),
                    Probe, OK, Valid);
             pragma Warnings (GNATprove, On, "*set by ""Check"" but not used");
          end;

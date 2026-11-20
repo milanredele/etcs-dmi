@@ -498,10 +498,8 @@ is
 
    --  6.5.2.3.10.1: the levels of a text in a telegram of X = 2 are in
    --  the coding before 4.0.0 (EVC_Air_Gap.Level_Text_Of), by the
-   --  M_VERSION of its telegram. Decision: not those of a radio message,
-   --  6.5.2.3.10 naming the balise telegrams and loop messages only (a
-   --  packet 72 or 76 of an RBC of 2.0, 2.1 is translated by its layout,
-   --  6.6.5.2.3, 6.6.5.2.4)
+   --  M_VERSION of its telegram (those of a radio message by its slot,
+   --  Take_Radio)
    --  The location reference of a group taken is the frame position of
    --  its anchor (EVC_Location.Anchor_T.X): the origin of the group in
    --  EVC_Origins is released in the cycle when no store of the stored
@@ -573,7 +571,9 @@ is
    end Take_All;
 
    --  3.12.3, 3.6.2.2.2 c): the packets 73 and 74 of the radio
-   --  messages of the cycle, valid for the train (3.6.3.1.3), referred to
+   --  messages of the cycle, valid for the train (3.6.3.1.3), their levels
+   --  in the coding of an RBC of 2.0 to 2.3 by the message's slot
+   --  (6.5.2.3.9.2), referred to
    --  the estimated position of the LRBG their message names (its origin
    --  in EVC_Origins), kept until the next Evaluate stores them. Without
    --  an origin (the LRBG "unknown", 3.6.2.2.2.3) a text needs no
@@ -622,7 +622,7 @@ is
                   then
                      EVC_Radio_Info.Open_Packet (I, P, R);
                      Decode (E.Kind = ETCS_Catalogue.Track_P73, E.Layout,
-                             False, R, X0, Sl.S, M, OK);
+                             Sl.Old_Level_Coding, R, X0, Sl.S, M, OK);
                      if OK and then (Located
                                      or else not (M.Has_Start_X
                                                   or else M.Has_End_X))

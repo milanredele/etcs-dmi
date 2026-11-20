@@ -12,11 +12,15 @@ package body EVC_Received
                                    Message,
                                    Message_Kept,
                                    Telegram_Counts,
-                                   Message_Counts))
+                                   Message_Counts,
+                                   Message_Version))
 is
 
    type Telegram_Counts_T is array (ETCS_Telegram.Status_T) of Natural;
    type Message_Counts_T is array (ETCS_Message.Status_T) of Natural;
+
+   --  The sender a radio message is read as (the module's header)
+   Message_Sender : constant ETCS_Catalogue.Sender_T := ETCS_Catalogue.RBC;
 
    Telegram        : ETCS_Telegram.Telegram_T;
    Telegram_Kept   : Boolean := False;
@@ -25,6 +29,12 @@ is
    Message_Kept    : Boolean := False;
    Telegram_Counts : Telegram_Counts_T := (others => 0);
    Message_Counts  : Message_Counts_T := (others => 0);
+   --  the M_VERSION code by which Message was read
+   Message_Version : Natural := 48;
+
+   function Last_Old_Level_Coding return Boolean is
+     (ETCS_Packet_Index.Old_Level_Coding (Message_Version, Message_Sender))
+     with Refined_Global => Message_Version;
 
    function Telegram_Count (S : ETCS_Telegram.Status_T) return Natural is
      (Telegram_Counts (S))
@@ -121,7 +131,7 @@ is
      with Refined_Global => (Output => (Telegram, Telegram_Kept, Refused,
                                         Message,
                                         Message_Kept, Telegram_Counts,
-                                        Message_Counts))
+                                        Message_Counts, Message_Version))
    is
    begin
       --  (built in place, not in a local copied: every component of the
@@ -131,6 +141,7 @@ is
       Refused := (others => <>);
       Message := (others => <>);
       Message_Kept := False;
+      Message_Version := 48;
       Telegram_Counts := (others => 0);
       Message_Counts := (others => 0);
    end Clear;
@@ -160,7 +171,7 @@ is
                               Status  : out ETCS_Message.Status_T;
                               Version : Natural := 48)
      with Refined_Global => (In_Out   => (Message, Message_Kept,
-                                          Message_Counts),
+                                          Message_Counts, Message_Version),
                              Proof_In => Telegram_Kept)
    is
       M : ETCS_Message.Message_T;
@@ -169,11 +180,12 @@ is
       --  told from an RBC one): what only an RIU sends (message 37,
       --  8.5.3; packet 143, 7.4.2.37.1) is rejected as Wrong_Sender
       ETCS_Message.Parse (Payload, ETCS_Catalogue.Track_To_Train,
-                          ETCS_Catalogue.RBC, M, Status, Version);
+                          Message_Sender, M, Status, Version);
       Count (Message_Counts (Status));
       if Status = ETCS_Message.Accepted then
          Message := M;
          Message_Kept := True;
+         Message_Version := Version;
       end if;
    end Receive_Message;
 

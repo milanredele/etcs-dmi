@@ -30526,3 +30526,105 @@ and the rest of its message taken, as built (B5183 closed). A build
 item of round 82 (e7/composition), with the readers checked for "the
 later replaces the earlier" and the sequences 3130700_01, 3130700_04
 and 4080414_01 traced past their steps.
+
+### The sender in the scan of a radio message; the old level coding of an RBC's text packets (e7/scan-sender) (2026-11-20)
+
+Items: (1) B5066 with B5064, done; (2) B5083, left (not opened: see
+the end).
+
+**The claims checked.** The clauses (SUBSET-026-6 page 45): 6.5.2.3.9.2
+gives an RBC of 2.0 to 2.3 the clauses 6.5.1.5.27.3, 4 and 5;
+6.5.2.3.10.1 gives the balise telegrams and loop messages of 2.0 to 2.3
+27.4 and 27.5; 6.5.2.3.11.1 gives an RIU of 2.0 to 2.3 27.3 and 27.5
+only, so an RIU keeps 7.5.1.66. 6.5.1.5.27.4 (page 25): 4 level 2
+(formerly level 3), 5 not limited by the level, 6 and 7 spare. True as
+the brief said. The scan: `ETCS_Packet_Index.Scan` had a Boolean
+`Radio` (True from `ETCS_Message.Parse`, the default False from
+`ETCS_Telegram.Parse`), and `Values_Translated` gave 73 and 74 the old
+table for a telegram only: true. `ETCS_Message.Parse` has its `Sender`;
+the only caller for a received message is
+`EVC_Received.Receive_Message`, which passes `ETCS_Catalogue.RBC`
+always (no RIU session exists: radio infill is not built), so an RBC is
+the stand-in and an RIU is not told from it: true. `Take_Radio` passed
+`Old_Coding` False: true. Every radio message, also one released from
+the transition buffer (`EVC_Core.Inputs.Read_Released_Messages`,
+`EVC_Core.Stored.Release_Transition_Buffer`), is read again through
+`EVC_Received.Receive_Message` with `Message_Version (S)` before
+`EVC_Radio_Authority.Take_Message`, whose `Take_Stored_Information`
+writes the message's slot (the only `Put_Last`): so the coding needs
+no mark in the buffered set, unlike the premise's
+`Keep_Level_2_Part`. B5064: `Scan_Takes_Old_Level_Text` was True and
+its check passed; the constant is removed, the check runs always.
+
+**How the sender travels.** `ETCS_Packet_Index.Old_Level_Coding
+(Version, Sender)`: a version of 2.0 to 2.3 and a sender other than an
+RIU, the one rule for both the scan and the reader.
+`Values_Translated`, `Judged_Version` and `Scan` take `Sender :
+Sender_T` in place of `Radio` (`Scan`'s default `Balise`, so
+`ETCS_Telegram.Parse` is unchanged); `ETCS_Message.Parse` passes its
+own `Sender`. `EVC_Received` keeps `Message_Version` (the version by
+which the accepted message was read; 48 after `Clear`) and gives
+`Last_Old_Level_Coding` (the constant `Message_Sender`, RBC, at the
+parse and in that function: an RIU session, when built, changes the
+one constant into the session's kind and the rule is already right for
+it). `EVC_Radio_Authority.Take_Stored_Information` sets the new
+component `EVC_Radio_Info.Slot_T.Old_Level_Coding`;
+`EVC_Text_Messages.Take_Radio` passes it to `Decode`, which hands it
+to `EVC_Air_Gap.Decode_73` / `Decode_74` (the current layout's levels
+translated by [22]; the layouts 72 and 76 of 2.0, 2.1 were translated
+already). A Boolean in the slot, the smallest: 1 byte in a table of
+slots.
+
+**Scenario** `EVC_Test_Version.Scenario_Version_Radio_Level_Text`
+(helper `Radio_Level_Text_Run`: `Open_With` the session of an RBC of
+version V, level 2, Stand By; a message 24 with a packet 73 valid for
+both directions, no location, ended 5 s after its start): an RBC of 2.2
+with start and end level 5 is accepted, shown and ended; an RBC of 3.0
+with 5 is refused (Invalid_Value), not shown; an RBC of 2.2 with 4 and
+all end conditions needed: shown in level 2 and not ended while in
+level 2 (3 by [22]); an RBC of 3.0 with 4 (no level): shown and ended by
+its time. Run before the change: 2 failures (the two 2.2 cases: the
+message refused; the 4 ended as "no level"), after: 0.
+
+**Row** 6.6.3.2.3 Table-footnote [22] stays partial (the packet 72 of
+X = 1 is e7/text-x1's), its note extended to the telegrams and RBC
+messages of 2.0 .. 2.3 in the layout of 4.0.0. Chapter 6.5.2.3.9 to .11
+has no rows in the matrix, so no `@req` was added for them.
+
+**Sequences.** The runner: 1290 / 952 / 948 before and after, two
+sequences of SV22 earlier, each traced at its new step:
+4080100_01 SV22 (failed 96, now failed 79): the message 24 of the RBC
+of 2.2 carries a 73 with end level 5, refused before, now taken; its
+NID_LRBG is BG3d (NID_C 64, NID_BG 3, read at 600 m), so its end at
+L_TEXTDISPLAY 700 is 1300 m and the text is shown at 779 m, while the
+step expects it ended at D_LEVELTR, its comment naming the LRBG BGa:
+s076 (`S4b4be9f1@4080100_01_SV22`). 4080414_01 SV22 (failed 149, now
+failed 102): the 74 of step 93 has the levels 4 (level 2 by 6.5.2.3.9.2)
+and Q_TEXTDISPLAY 0: shown at the level 2 entry at 850 m and ended by
+its T_TEXTDISPLAY of 5 s before 900 m, where the step expects its start
+(the data reads 4 as "no level", the coding of 4.0.0): s076
+(`S30d22b77@4080414_01_SV22`). The other sequences whose RBC messages
+carry a 73 or 74 with 5 (counted by a script over the scn files: 8 of
+SV22, 9 of SV30; SV21 carries the packets 72 and 76 there) did not
+move: 3050300_05 (blocked 60, envelope), 3060200_01 (blocked 96,
+extractor), 3110500_03 (failed 98), 3180400_04 (failed 226),
+4080500_03 (failed 101), 9990400_28 SV22 (blocked 67, extractor);
+not traced further, their step unchanged. In SV30 such a message is refused
+as before (an RBC of 3.0). The runner's `Old_Level_Text` block marks
+telegrams only (`S076_Sequences`, block 1): it blocks no radio message
+in this tree, for the merge with e7/runner-x1.
+
+**Proof** (after; no unproved check, no warning; the margin lines and
+the wide list in the report): `etcs_packet_index`, `etcs_message`,
+`evc_received`, `evc_radio_info`, `evc_radio_authority`,
+`evc_text_messages`. No decode or encode changed: the stack not
+measured. Edits outside the units of the brief: `EVC_Received`
+(the kept version, `Last_Old_Level_Coding`), `EVC_Radio_Authority.
+Take_Stored_Information` (one line), the heading of
+`EVC_Text_Messages.Take_Groups`.
+
+**B5083 left.** Not opened: the bound of the budget would come inside
+it (a key of the toml by sender, the generator, regenerated units,
+`check_catalogue.py`, their proofs). What it needs is in place: the
+scan has the sender, so a table by sender is a parameter more of
+`ETCS_Catalogue.Check` and `Judged_Version`.

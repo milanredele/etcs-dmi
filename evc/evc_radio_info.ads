@@ -80,6 +80,10 @@ is
       --  (EVC_Radio_Acceptance.Packet_Rejected)
       Train_Data_Unacked : Boolean := False;
       Consist_Unacked    : Boolean := False;
+      --  6.5.2.3.9.2: the levels of its text packets in the coding before
+      --  4.0.0 (a message of an RBC of 2.0 to 2.3, also when released
+      --  from the transition buffer: read again by its session's version)
+      Old_Level_Coding   : Boolean := False;
    end record;
 
    function Count return Count_T
