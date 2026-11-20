@@ -30596,3 +30596,34 @@ in L2 SH the table of 4.8.4 does not accept a request to shorten MA
 3.8.6.1 b) and no 138 (`EVC_Radio_Authority.Judge_Shortening`, as for
 4080421_03): its triage line rewritten, s076. Runner 1293 / 949 / 948,
 0 regressions, 3 improvements, 0 untriaged.
+
+**The readers** (second commit): what each does with two packets of one
+kind for one direction, read at the source (`EVC_Stored_Information.
+Take_Group` takes, for each kind in `Order_Kind_T`, every packet of the
+group in balise and packet order and dispatches each; `Take_Radio` the
+same over a message; so a store that keeps one item per kind keeps the
+later):
+
+| Packet(s) | Reader | One telegram / two telegrams / one radio message |
+|---|---|---|
+| 5 linking | `EVC_Position.Take_Packets` (`New_L := L` per packet), `Take_Radio_Linking` (commit per packet), `Keep_Unit_Packets` (each to the buffer) | later replaces |
+| 12, 15 MA; 80 mode profile | `Take_MA_Packet` (`Store_MA` per packet), K80 with `MA_Accepted` | later replaces |
+| 21, 27, 3 (and 203 appended to its 3, [16]), 39, 40, 41, 42, 45/245, 46, 49, 51, 52, 57, 58, 63, 67, 68, 69, 70, 71, 79, 131, 132, 133, 134, 135, 137, 138, 139, 140, 180, 181 | `Dispatch` by kind; `Take_Level_Packet` (41, `EVC_Levels.Take_Order` per packet), `Take_National_Packet` (3: the last set in use), `Taken_Network_Type` (45/245: the later decides), `Take_Radio_SH_List` (49: the list reset per packet), `Take_Proposal` (15 of message 9: per packet), `EVC_Procedures.Take_Packet` (132, 135, 49, 137, 12, 138, 139: per packet), `EVC_Position` (79: per packet) | each dispatched in its order: a store that keeps one item per kind keeps the later (the loop read, not every store) |
+| 72, 73, 74 texts | `EVC_Text_Messages` (each a text of its own, 3.12.3) | each taken |
+| 44, 65, 66, 88, 6, 0, 254, 145 | their own clause (8.4.1.4.1 to .9) | accumulated |
+| 136 | `EVC_Position.Take_Packets` (`Seen_136`), `Infill_Named` (`Find_136`): the first names the group; 8.4.1.4.4 one per telegram, identical across them | first names (B5204) |
+| 2 system version order | `Take_Version`: was the first (`not Ordered`) | **changed: the later** |
+| 3 immediate set, for 3.17.2.6 | `Immediate_Set_Lists`: the first immediate set (`not Found`), while `Take_National_Packet` keeps the last | first (B5204) |
+| 41, for 4.8.3 [13] | `EVC_Procedures.Orders_L12_Now`: any packet 41 with an immediate order to level 1 or 2 | any (B5204) |
+
+Changed: `EVC_Stored_Information.Take_Version`, the later packet 2 of
+the group (decision in its heading). Scenario
+`EVC_Test_Version.Scenario_Version_Order_Twice` (a group of 3.0, one
+telegram with a packet 2 to 1.0 then one to 2.1: X = 2; before: X = 1,
+failing). Left with B5204 (no sequence of SV30 has two of them for one
+direction): `Immediate_Set_Lists`, `EVC_Procedures.Orders_L12_Now`, the
+packet 136. Runner unchanged by this commit (1293 / 949 / 948, 0
+regressions, 0 improvements, 0 untriaged). Not reached: 3130700_04
+stops at step 65 (S8727c744) before its packets 27 at steps 86 and 90,
+4080414_01 at step 149 (S7d250784) before its packets 41 at 166 and 187.
+B5184 closed.

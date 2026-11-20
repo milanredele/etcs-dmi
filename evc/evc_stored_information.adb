@@ -1806,9 +1806,12 @@ is
 
    --  The operated system version after the balise group message Tk
    --  (3.17.2.3, 3.17.2.5, 3.17.2.6): the highest X of its telegrams and
-   --  the first system version order (packet 2) valid for the direction
-   --  of the train; Mismatch the country check of 3.17.2.6 (the group's
-   --  NID_C not among those of the national values in use)
+   --  the system version order (packet 2) valid for the direction of the
+   --  train; Mismatch the country check of 3.17.2.6 (the group's NID_C not
+   --  among those of the national values in use). Decision: of two orders
+   --  for one direction the later in balise and packet order is taken
+   --  (8.4.1.4 is a trackside rule, 9.4.8, not judged: the later of two
+   --  packets replaces the earlier)
    --  @req 3.17.2.3, 3.17.2.5, 3.17.2.6
    procedure Take_Version (Tk : EVC_Position.Taken_T; Mismatch : Boolean)
      with Global => (In_Out => EVC_System_Version.State,
@@ -1841,8 +1844,7 @@ is
                X : ETCS_Track_Packets.P2.Packet_T;
                OK : Boolean;
             begin
-               if not Ordered
-                 and then E.Kind = ETCS_Catalogue.Track_P2
+               if E.Kind = ETCS_Catalogue.Track_P2
                  and then EVC_Position.Valid_For
                             (E.Q_DIR, Tk.Group.Orientation, Tk.T)
                then

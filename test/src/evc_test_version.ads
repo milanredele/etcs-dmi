@@ -81,4 +81,6 @@ package EVC_Test_Version is
    --  levels in the coding before 4.0.0 (6.5.1.5.27.4); 6.5.2.3.10.1: a
    --  packet 73 of a telegram of 2.2 in that coding
    procedure Scenario_Version_Level_Text;
+   --  8.4.1.4 not judged: two packets 2 in one telegram, the later taken
+   procedure Scenario_Version_Order_Twice;
 end EVC_Test_Version;

@@ -1497,4 +1497,30 @@ package body EVC_Test_Version is
       end if;
    end Scenario_Version_Level_Text;
 
+   --  8.4.1.4 not judged (a trackside rule, 9.4.8): a group of 3.0 with
+   --  two system version orders (packet 2) for both directions in one
+   --  telegram, to 1.0 then to 2.1: the message used, the later order
+   --  taken (3.17.2.5)
+   procedure Scenario_Version_Order_Twice is
+      P  : ETCS_Track_Packets.P2.Packet_T;
+      W  : Writer_T;
+      OK : Boolean;
+   begin
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      Stand_X (100);
+      Add_Version_Group (1, 50, 16#30#, True, 16#10#);
+      P.Q_DIR := 2;
+      P.L_PACKET := 0;
+      P.M_VERSION := 16#21#;
+      ETCS_Track_Packets.P2.Encode (P, W, OK);
+      Finish_Carry (Track_N, 0, W, OK);
+      Run_X (10_000);
+      Check (OK and then SV.Operated = 2,
+             "version order twice: a packet 2 to 1.0 and a later one to "
+             & "2.1 in one telegram, the later taken (8.4.1.4 not judged, "
+             & "3.17.2.5), got X =" & SV.Operated'Image);
+      EVC_Core.Initialise;
+   end Scenario_Version_Order_Twice;
+
 end EVC_Test_Version;
