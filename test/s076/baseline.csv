@@ -3103,8 +3103,8 @@ Subset-076-6-3_9990500_01_v400_SV30,blocked,75,E5-radio
 Subset-076-6-3_9990500_02_v400_SV21,failed,75,S3e2df66d
 Subset-076-6-3_9990500_02_v400_SV22,failed,75,S3e2df66d
 Subset-076-6-3_9990500_02_v400_SV30,failed,75,S3e2df66d
-Subset-076-6-3_9990500_03_v400_SV21,failed,65,S30d22b77
-Subset-076-6-3_9990500_03_v400_SV22,failed,65,S30d22b77
+Subset-076-6-3_9990500_03_v400_SV21,blocked,68,runner
+Subset-076-6-3_9990500_03_v400_SV22,blocked,68,runner
 Subset-076-6-3_9990500_03_v400_SV30,blocked,39,S076-defect
 Subset-076-6-3_9990500_04_v400_SV21,failed,48,Sa8a3ba1a
 Subset-076-6-3_9990500_04_v400_SV22,failed,48,Sa8a3ba1a

@@ -943,6 +943,35 @@ package body S076_Run is
                  when L1 => K_L1, when L2 => K_L2);
    end Our_Level;
 
+   --  An optional step whose condition is a text packet received
+   --  before ("optional step, only if a Plain text information packet
+   --  has been received before", the Fixed text twin, 48 steps each)
+   --  when no telegram or message of the steps before St carries one:
+   --  the packets 72, 73 for a plain text, 74, 76 for a fixed text (the
+   --  numbers of 4.0.0 and of the older versions, 6.5.1.5.16,
+   --  6.5.2.3.1.1.1); 9990500_03 step 65, no fixed text given
+   function Text_Condition_Unmet (St : Step_T) return Boolean is
+      C : constant String := Image (St.Comment);
+      Plain : constant Boolean :=
+        Has (C, "only if a Plain text information packet has been received");
+      Fixed : constant Boolean :=
+        Has (C, "only if a Fixed text information packet has been received");
+      function Wanted (P : Unsigned_8) return Boolean is
+        ((Plain and then P in 72 | 73) or else (Fixed and then P in 74 | 76));
+   begin
+      return (Plain or else Fixed)
+        and then not (for some I in 1 .. Seq.Telegram_Count =>
+                        Seq.Telegrams (I).Step < St.Number
+                        and then (for some K in 1 .. Seq.Telegrams (I)
+                                                        .Packet_Count =>
+                                    Wanted (Seq.Telegrams (I).Packets (K))))
+        and then not (for some I in 1 .. Seq.Message_Count =>
+                        Seq.Messages (I).Step < St.Number
+                        and then (for some K in 1 .. Seq.Messages (I)
+                                                        .Packet_Count =>
+                                    Wanted (Seq.Messages (I).Packets (K))));
+   end Text_Condition_Unmet;
+
    --  A step whose comment restricts it to level 2 ("Only if in L2",
    --  "only in L2", 44 sequences of sv30, e.g. 4080442_01 step 51: a 136
    --  in level 1 On Sight; "Only if L2", 6060302_04 step 42, a JRU 9 in
@@ -9100,7 +9129,8 @@ package body S076_Run is
                                  or else Has (Image (St.Comment),
                                               "only if USE_FT")
                                  or else Backward_Follows (I)
-                                 or else Only_In_L2_Elsewhere (St))
+                                 or else Only_In_L2_Elsewhere (St)
+                                 or else Text_Condition_Unmet (St))
                      then
                         Record_Result (I, NJ (R_Optional, Image (J.Sig)));
                      elsif J.Reason in R_Gamma | R_Old_Tool | R_Placement

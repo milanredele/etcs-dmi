@@ -33006,3 +33006,21 @@ radio linking): narrowed, it catches 2 steps, 9990500_19 SV21, SV22 step
 
 The two are reported as regressions (an earlier step), understood and
 recorded.
+
+**B5444, an optional text step.** Premise checked: 9990500_03 SV21
+step 65 "The fixed text message is displayed", comment "Info: optional
+step, only if a Fixed text information packet has been received
+before"; the telegrams carry the packet 72 (BG70d, BG2d), none a 74 or
+76. Built: `S076_Run.Text_Condition_Unmet`, a failed step whose comment
+is "only if a Plain text (Fixed text) information packet has been
+received before" (48 steps of each form in the corpus) is not judged
+as optional when no telegram or message of the steps before it carries
+the packet 72 or 73 (74 or 76). Steps 65 and 66 are then not judged.
+
+| Sequences | Old step | New step | Cause |
+|---|---|---|---|
+| 9990500_03 SV21, SV22 | failed 65 (S30d22b77, runner) | blocked 68 runner | "A timer expires (T_TEXTDISPLAY)": the packet 72 of BG2d (telegram 43, the text shown at step 63) has T_TEXTDISPLAY 1023, no time limit, so the runner has no time to run; the triage line removed |
+
+Runner at the end: 1399 passed, 990 failed, 801 blocked of 3190 (the
+baseline of master listed 1384, 1015, 794, 3193 lines); against it 26
++ 2 improvements, 2 regressions understood (9990500_19).
