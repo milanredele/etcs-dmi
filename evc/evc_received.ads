@@ -9,9 +9,9 @@
 --  demand, Open_*_Packet then the Decode of its package). The last
 --  accepted one of each is kept; the other units read it from here.
 --
---  The radio messages are taken as coming from an RBC: RIUs are not
---  taken, and a message or packet only an RIU sends is rejected
---  (Wrong_Sender).
+--  A radio message is read as sent by the peer of its session (an RBC
+--  or an RIU, EVC_Radio.Info (S).Peer): a message or packet its peer
+--  does not send is rejected (Wrong_Sender, 8.5.3, 7.4.2).
 --
 --  Every rejection reason is counted, among them a spare value of a
 --  variable (Invalid_Value, SUBSET-026 3.16.1.1.1: the information is
@@ -61,12 +61,16 @@ is
                   and then Has_Message = Has_Message'Old;
 
    --  An RTM input of the documented shape (a radio message, track to
-   --  train) from an RBC of the system version of M_VERSION code Version
+   --  train) from a Sender (the peer of its session: an RBC, or an RIU)
+   --  of the system version of M_VERSION code Version
    --  (EVC_Core.Inputs.Message_Version; 3.0 by default): parse it, count
    --  it by status, keep it when accepted
+   --  @req 8.5.3 Table, 8.4.4.4.1 Table
    procedure Receive_Message (Payload : EVC_Bytes.Byte_Array;
                               Status  : out ETCS_Message.Status_T;
-                              Version : Natural := 48)
+                              Version : Natural := 48;
+                              Sender  : ETCS_Catalogue.Sender_T :=
+                                ETCS_Catalogue.RBC)
      with Global => (In_Out => Store),
           Pre => EVC_Ports.Valid_RTM (Payload),
           Post => (if Status = ETCS_Message.Accepted then Has_Message)

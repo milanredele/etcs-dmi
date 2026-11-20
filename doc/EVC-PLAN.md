@@ -34459,3 +34459,71 @@ used, the driver told; (3) the message counter in case (2): the default
 telegram is left out of the comparison of 3.16.2.4.7 whatever the
 order of reading (built: the first read of the pair left out; to
 change). The build is the first item of round 86.
+
+### Radio infill, the first step: a session whose peer is a radio infill unit; the order that establishes it (e7/riu-peer) (2026-11-20)
+
+**The peer in the table.** `EVC_Radio.Session_Info_T` has a component
+`Peer` of `EVC_Radio.Peer_T`, the subtype RBC .. RIU of
+`ETCS_Catalogue.Sender_T` (the sender of the session's messages, 8.5.3
+"Transmitted by", 8.5.2 "Transmitted to"); an RIU's identity (NID_C,
+NID_RIU of 7.4.2.29, 14 bits as NID_RBC) is held in the component
+`RBC`, `Peer` telling the two apart. `RBC_Id_T` keeps its two
+components (116 aggregates name them; a third would change them all).
+`EVC_Radio.Set_Peer` takes the peer (RBC by default) and states it in
+its postcondition; `EVC_Sessions` stays the only writer. Readers:
+`EVC_Core.Inputs.Read_Radio_Messages` and its two releases of buffered
+messages (the sender given to `EVC_Received.Receive_Message`),
+`EVC_Sessions.Take_Version` (an RIU's session takes no role of 3.15.1:
+3.9.3.9, it changes no level; it never becomes the supervising or the
+Accepting session).
+
+**The sender rule as applied.** `EVC_Received.Receive_Message (Payload,
+Status, Version, Sender)` parses by the session's peer and keeps the
+sender of the last message (`Last_Old_Level_Coding` by it, so the old
+level coding of 6.5.1.5.27.4 is never applied to an RIU, 6.5.2.3.11.1).
+Measured by `Scenario_Session_RIU_Peer` (five checks failed before the
+change, all pass after): from an RIU a message 37 and a packet 143 in a
+message 24 are taken by the codec, a message 3 is Wrong_Sender; from an
+RBC the 37 and the 143 are Wrong_Sender; a packet 72 of 2.1 with
+M_LEVELTEXTDISPLAY 5 from an RIU of 2.1 is refused (the packets 72 and
+76 are sent by balise and RBC in every layout: B5463 closed). The
+release of the transition buffer in `EVC_Core.Stored` passes no sender
+(an RBC's by default; not changed, to keep that unit's proof out of the
+round: B5864).
+
+**What the on-board sends to an RIU.** Only the session's own messages:
+155, 154, 159 (with packet 2), 146 and 156, all "RBC, RIU" in 8.5.2.
+Every other writer addresses the supervising or the Accepting session
+(the 157, 129, 150 of `EVC_Sessions.Mission`, the 136 of
+`EVC_Sessions.Reports`, the 131 and 133 of `EVC_Sessions.Manoeuvre`, the
+Train Data of the handover) or the session of a message only an RBC
+sends (the two calls of `EVC_Radio_Authority.Send_With_Report` answer
+on the session of the request to shorten or the track ahead free
+request, messages 9 and 34, an RBC's only), and an RIU's session takes
+no role. The set-up request at the RTM port (`EVC_Radio.Request_Set_Up`:
+the session, the identity, NID_RADIO) needs nothing more for an RIU (the
+number called is the packet 133's NID_RADIO, as the packet 42's): no
+change of `EVC_Ports`.
+
+**The order (item 2), left.** Not started: the bound of the package
+came before it (B5863 says what to build). The coordinator's correction
+of this round binds it: 3.9.3.5 b) holds the order while both sessions
+are in use (a handover's two RBCs) until one is free; 3.9.3.6.1's
+ignore is for an on-board of one session only. No sequence moved: no
+session with an RIU is opened yet (runner 1426 / 970 / 794, 0
+regressions, 0 improvements).
+
+**Left for the next packages.** The order of a packet 133 (B5863:
+placed at reception by D_INFILL, held while both sessions are in use,
+not without registration, level 1 only, the Order and Pending records
+and `Establish` to compare the peer with the identity); the termination
+(Q_RIU 0, 3.9.3.16, 3.5.3.8 h), 3.5.4.3) and the order via an RIU (143,
+3.9.3.6 a), b): two RIU sessions, the current area's kept, never an
+ignore; 3090300_01); the 153 (3.9.3.10, 3.9.3.11: `EVC_Sessions.Reports`
+sends nothing to an RIU today, by the role rule above); the 37
+(B5864: accepted by the codec, then taken with no effect by
+`EVC_Radio_Authority.Take_Message`, `Info_Of` = Other; the transition
+buffer's release by `EVC_Core.Stored` with the default sender); the
+records and the symbol (B5865: record 9 written for an RIU's message
+where SUBSET-027 has record 8; the 24 of an RIU's packets 45 and 180
+taken as an RBC's, 143 without a reader; 3.5.7.7).

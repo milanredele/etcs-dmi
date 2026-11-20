@@ -261,7 +261,8 @@ is
                Put_From_RBC (Slot);
                EVC_Received.Receive_Message
                  (Slot.Data (1 .. Slot.Length), M_Status,
-                  Message_Version (Slot.Session));
+                  Message_Version (Slot.Session),
+                  EVC_Radio.Info (Slot.Session).Peer);
                if M_Status = ETCS_Message.Accepted
                  and then EVC_Received.Last_Message_Unusable
                             (Message_Version (Slot.Session))
@@ -347,7 +348,8 @@ is
          exit when not EVC_Sessions.Has_Released;
          EVC_Sessions.Take_Released (S, Latched_RTM (1).Data, Last);
          EVC_Received.Receive_Message (Latched_RTM (1).Data (1 .. Last),
-                                       M_Status, Message_Version (S));
+                                       M_Status, Message_Version (S),
+                                       EVC_Radio.Info (S).Peer);
          if M_Status = ETCS_Message.Accepted then
             EVC_Radio_Authority.Take_Message (S, Unsigned_64 (Clock_Ms));
             --  3.18.4.5.3: packet 140
@@ -363,7 +365,8 @@ is
          Part := EVC_Radio_Authority.Released_Part;
          EVC_Radio_Authority.Take_Released (S, Latched_RTM (1).Data, Last);
          EVC_Received.Receive_Message (Latched_RTM (1).Data (1 .. Last),
-                                       M_Status, Message_Version (S));
+                                       M_Status, Message_Version (S),
+                                       EVC_Radio.Info (S).Peer);
          if M_Status = ETCS_Message.Accepted then
             --  4.8.2.1 c) exception 2: the Accepting RBC's
             EVC_Radio_Authority.Take_Message (S, Unsigned_64 (Clock_Ms),

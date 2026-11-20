@@ -192,4 +192,11 @@ package EVC_Test_Sessions is
    --  without valid Train Data carries no safe consist length
    procedure Scenario_SoM_Report_Consist_Older_RBC;
 
+   --  3.9.3.4, 8.5.3, 7.4.2.37.1: a session whose peer is a radio infill
+   --  unit: its messages read as an RIU's (message 37 and packet 143
+   --  taken, message 3 refused), an RBC's the reverse; the RIU's session
+   --  takes no role of 3.15.1; a packet 72 of 2.1 from an RIU of 2.1
+   --  refused (7.4.2 "Transmitted by": balise, RBC)
+   procedure Scenario_Session_RIU_Peer;
+
 end EVC_Test_Sessions;
