@@ -224,6 +224,7 @@ begin
    Scenario_Infill_Mode_Profiles;
    Scenario_Infill_Linking;
    Scenario_Infill_Buffer;
+   Scenario_Infill_MA_Unlinked;
    Check (Encodes_OK, "E3: every telegram of the track encoded");
    Scenario_SDM_Precision;
    Scenario_SDM_Gamma;
@@ -299,6 +300,7 @@ begin
    Scenario_Consistency_NL;
    Scenario_Consistency_Undecoded;
    Scenario_Error_Report_Version;
+   Scenario_Inconsistent_Next_Window;
 
    Scenario_E4_Tables;
    Scenario_E4_SoM_Level_1;
@@ -590,6 +592,7 @@ begin
    Scenario_Radio_Level_Orders;
    Scenario_SH_Order_At_Zero;
    Scenario_SH_Order_Power_Up;
+   Scenario_L1_Buffer_Old_Layout;
 
    Put_Line ("checks:" & Natural'Image (Checks)
              & "  failures:" & Natural'Image (Failures));

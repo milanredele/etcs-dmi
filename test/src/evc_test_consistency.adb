@@ -1336,4 +1336,44 @@ package body EVC_Test_Consistency is
       EVC_Core.Initialise;
    end Scenario_Error_Report_Version;
 
+   --  The group 10 at 100 m announces 20 at 600 m and 30 at 1000 m with
+   --  no linking reaction (Q_LINKREACTION 2); the first balise of the
+   --  group 20 is missed: in the cycle its message is found inconsistent
+   --  (3.16.2.4.1 a)) the supervision of its window stops, not by the
+   --  window's end (no group missed), and the window of the group 30 is
+   --  supervised next, which is found inside it
+   procedure Scenario_Inconsistent_Next_Window is
+      use type EVC_Position.Event_Kind_T;
+      At_M     : Natural := 0;
+      Inc, Mis : Boolean := False;
+   begin
+      Inconsistent_Track (Linking => True, Reaction => 2);
+      for X in 595 .. 700 loop
+         Run_X (Integer_64 (X) * 100, 100);
+         if At_M = 0 and then EVC_Position.Linking.Expected = 2 then
+            At_M := X;
+            for I in 1 .. EVC_Position.Event_Count loop
+               Inc := Inc or else (EVC_Position.Event (I).Kind
+                                   = EVC_Position.Inconsistent_Linked
+                                   and then EVC_Position.Event (I).B2 = 20);
+               Mis := Mis or else EVC_Position.Event (I).Kind
+                                  = EVC_Position.Missed_Group;
+            end loop;
+         end if;
+      end loop;
+      Check (At_M > 0 and then Inc and then not Mis
+               and then EVC_Position.LRBG.Id.NID_BG = 10,
+             "next window: the group 20's message inconsistent, its window "
+             & "no longer supervised in that cycle, the group 30's next "
+             & "(3.4.4.4.6 c)), got at" & At_M'Image & " " & Inc'Image & " "
+             & Mis'Image);
+      Run_X (105_000);
+      Check (EVC_Position.LRBG.Id.NID_BG = 30
+               and then EVC_Position.Linking.Expected = 3,
+             "next window: the group 30 found inside its window, the LRBG "
+             & "(3.4.4.4.6 a)), got LRBG" & EVC_Position.LRBG.Id.NID_BG'Image
+             & " expected" & EVC_Position.Linking.Expected'Image);
+      EVC_Core.Initialise;
+   end Scenario_Inconsistent_Next_Window;
+
 end EVC_Test_Consistency;

@@ -3642,5 +3642,33 @@ package body EVC_Test_Profiles is
              & "(4.8.5.5, 4.8.5.6 a)), " & Link_Image);
    end Scenario_Infill_Buffer;
 
+   --  The track of Scenario_Infill_MA, the group 10 linking the infill
+   --  group 15 alone: its packet 136 names the group 20, which the
+   --  linking does not hold, and its MA is not evaluated, the MA of the
+   --  group 10 kept (to 500 m and 1000 m); linked, it is joined
+   procedure Scenario_Infill_MA_Unlinked is
+      function Finish (I : Positive) return Integer_64 is
+        (if I <= MAu.MA.Count then Est (MAu.MA.Sections (I).Finish)
+         else -1);
+   begin
+      Start_X;
+      Add_Group (With_Links (Group (10, 100),
+                             Link_To ((1 => 700), (1 => 15), Locacc => 12)));
+      Add_Group (Group (15, 800));
+      Add_Group (Group (20, 1000));
+      Carry (1, 0, SSP ((1 => (0, 100, False))));
+      Carry (1, 0, Grad ((1 => (0, 0))));
+      Carry (1, 1, MA_Of ((400, 500)));
+      Carry_136 (2, 0, 20);
+      Carry (2, 0, MA_Of ((300, 300)));
+      Run_X (85_000);
+      Check (MAu.MA.Count = 2 and then Finish (1) = 50_000
+             and then Finish (2) = 100_000,
+             "infill MA unlinked: the next main signal's group not in the "
+             & "linking, the infill MA not evaluated, the MA kept "
+             & "(3.8.4.6.4), got" & MAu.MA.Count'Image & Finish (1)'Image
+             & Finish (2)'Image);
+   end Scenario_Infill_MA_Unlinked;
+
 
 end EVC_Test_Profiles;

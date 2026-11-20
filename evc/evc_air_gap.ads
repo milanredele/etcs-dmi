@@ -52,6 +52,7 @@ with ETCS_Train_Packets.P11;
 with ETCS_Variables;
 with EVC_National_Values;
 
+--  @req 6.6.3.1.2, 6.6.3.2.3 Table, 6.6.5.1.2
 package EVC_Air_Gap
   with SPARK_Mode => On
 is
