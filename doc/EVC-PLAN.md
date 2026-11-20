@@ -30616,3 +30616,19 @@ largest 8); `etcs_packet_index` 1277 steps (etcs_packet_index.ads:125),
 32768 B (margin 5400 B), unchanged. `test/check.sh` ok. Edits outside
 the brief's units: none (the call of the scenario in `evc_test.adb`).
 Backlog: B4703 a sentence appended; B5323 (runner) new.
+
+**Item 2, the packet 200 of X = 1: not taken.** Item 1 was committed
+at call 99 of 160; an item of this kind costs some 40 to 70 calls with
+its proofs and runner, past the bound of 120, so the item was read,
+not built (B5324). What the source says: `EVC_VBC.Covered` already
+reads a telegram of 1.1 by its bits and takes the first packet 200 at
+any place (NID_VBCMK after L_PACKET, 6.5.1.5.21), and a telegram of 1.0
+is never covered (1.0 has no VBC); the packet 200 is an older layout
+not translated (`Translated_Kind` Unknown), so a telegram of 1.1 with a
+200 whose group is not covered is rejected whole (B4783). [15] makes
+it a packet 0 without Q_DIR and L_PACKET; giving it the kind
+`Track_P0` meets two rules of `ETCS_Telegram.Parse` (e7/composition's
+unit this round): 8.4.2.3 (a packet 0 not first is a structure error)
+and 8.4.1.4 (one instance per type), where 6.5.1.6.2 allows several
+packets 200 in a group's message of 1.x: both read by the telegram's
+version before the line of `Translated_Kind` is added.
