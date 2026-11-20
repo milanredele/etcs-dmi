@@ -172,7 +172,7 @@ is
             Status := (if Expect /= 0 then Missing_Packet else Accepted);
             return;
          end if;
-         Scan (Direction, Version, R, E, Result, Radio => True);
+         Scan (Direction, Version, R, E, Result, Sender => Sender);
          case Result is
             when End_Of_Data =>
                --  packet 255 is not a packet of radio messages

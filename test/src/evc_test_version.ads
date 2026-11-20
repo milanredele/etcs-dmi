@@ -86,4 +86,9 @@ package EVC_Test_Version is
    --  the packet 73 of 3.0 with Q_CONFTEXTDISPLAY and Q_TEXTREPORT 0 and
    --  its levels by [22]
    procedure Scenario_Version_Text_X1;
+
+   --  6.5.2.3.9.2, 6.6.5.2.3, 6.6.3.2.3 [22]: a packet 73 of a message
+   --  of an RBC of 2.2 read with its levels in the coding before 4.0.0
+   --  (6.5.1.5.27.4), that of an RBC of 3.0 by 7.5.1.66
+   procedure Scenario_Version_Radio_Level_Text;
 end EVC_Test_Version;

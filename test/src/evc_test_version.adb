@@ -1454,12 +1454,6 @@ package body EVC_Test_Version is
       EVC_Core.Initialise;
    end Level_Text_Run;
 
-   --  Whether the scan takes M_LEVELTEXTDISPLAY 5 in a packet 73 of a
-   --  telegram of X = 2: ETCS_Packet_Index.Scan judges the current
-   --  layout by 7.5.1.66, which refuses it, until it judges that value
-   --  by the sender's version (the tables of an older version, B5023)
-   Scan_Takes_Old_Level_Text : constant Boolean := True;
-
    procedure Scenario_Version_Level_Text is
       S3, E3, S2, E2 : Boolean;
    begin
@@ -1489,13 +1483,11 @@ package body EVC_Test_Version is
       Check (not S2,
              "version level text: a 73 of 2.2 with M_LEVELTEXTDISPLAY 4 "
              & "(level 2, formerly 3, 6.5.2.3.10.1) not shown in level 1");
-      if Scan_Takes_Old_Level_Text then
-         Level_Text_Run (16#22#, True, 5, 5, S2, E2);
-         Check (S2 and then E2,
-                "version level text: a 73 of 2.2 with M_LEVELTEXTDISPLAY 5"
-                & " (no level, 6.5.2.3.10.1) shown and ended at its end "
-                & "location, got " & S2'Image & " " & E2'Image);
-      end if;
+      Level_Text_Run (16#22#, True, 5, 5, S2, E2);
+      Check (S2 and then E2,
+             "version level text: a 73 of 2.2 with M_LEVELTEXTDISPLAY 5"
+             & " (no level, 6.5.2.3.10.1) shown and ended at its end "
+             & "location, got " & S2'Image & " " & E2'Image);
    end Scenario_Version_Level_Text;
 
    --  The packet 72 of 1.0, 1.1 (6.5.1.5.15) with the variables of P that
@@ -1608,5 +1600,84 @@ package body EVC_Test_Version is
              "version text X = 1: a 72 of 1.0 with the spare "
              & "Q_TEXTCONFIRM 3 not taken (6.5.1.5.35)");
    end Scenario_Version_Text_X1;
+
+   --  A message 24 of the RBC of the system version V (the session of
+   --  Open_With: level 2, Stand By) with a packet 73 valid for both
+   --  directions, without a location sub-condition, its start and end
+   --  levels Start and End_L as coded by V, its display ended 5 s after
+   --  its start (All_Of: and by its end level). Shown: displayed after
+   --  1 s; Ended: no longer displayed 7 s later; Invalid: the message
+   --  refused for a value (3.16.1.1.1)
+   procedure Radio_Level_Text_Run
+     (V       : Unsigned_64;
+      Start   : ETCS_Variables.M_LEVELTEXTDISPLAY_T;
+      End_L   : ETCS_Variables.M_LEVELTEXTDISPLAY_T;
+      All_Of  : Boolean;
+      Shown   : out Boolean;
+      Ended   : out Boolean;
+      Invalid : out Boolean)
+   is
+      C      : Sim_Telegrams.Text_Conditions_T;
+      W      : Writer_T;
+      Values : ETCS_Message.Value_Array := (others => 0);
+      OK     : Boolean;
+      Before : Natural;
+   begin
+      Open_With (V);
+      C.T_S := 5;
+      C.All_Of := All_Of;
+      declare
+         P : ETCS_Track_Packets.P73.Packet_T :=
+           Sim_Telegrams.Plain_Text ("Radio", C);
+      begin
+         P.Q_DIR := 2;
+         P.M_LEVELTEXTDISPLAY := Start;
+         P.M_LEVELTEXTDISPLAY_2 := End_L;
+         Values (3) := Now_T;
+         Start_Message (W, MCat.Track_M24, Values);
+         ETCS_Track_Packets.P73.Encode (P, W, OK);
+      end;
+      Check (OK, "version radio level text: the packet encoded");
+      Before := EVC_Received.Message_Count (ETCS_Message.Invalid_Value);
+      Give_Radio_Message (1, Message_Bytes (W));
+      for K in 1 .. 10 loop
+         Stand;
+      end loop;
+      Invalid :=
+        EVC_Received.Message_Count (ETCS_Message.Invalid_Value) > Before;
+      Shown := EVC_Text_Messages.Displayed = 1;
+      for K in 1 .. 70 loop
+         Stand;
+      end loop;
+      Ended := EVC_Text_Messages.Displayed = 0;
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+      EVC_Core.Initialise;
+   end Radio_Level_Text_Run;
+
+   procedure Scenario_Version_Radio_Level_Text is
+      S, E, I : Boolean;
+   begin
+      Radio_Level_Text_Run (16#22#, 5, 5, False, S, E, I);
+      Check (not I and then S and then E,
+             "version radio level text: a 73 of an RBC of 2.2 with "
+             & "M_LEVELTEXTDISPLAY 5 (no level, 6.5.2.3.9.2) accepted, "
+             & "shown and ended, got" & I'Image & S'Image & E'Image);
+      Radio_Level_Text_Run (16#30#, 5, 5, False, S, E, I);
+      Check (I and then not S,
+             "version radio level text: a 73 of an RBC of 3.0 with "
+             & "M_LEVELTEXTDISPLAY 5 (spare, 7.5.1.66) refused, got"
+             & I'Image & S'Image);
+      Radio_Level_Text_Run (16#22#, 4, 4, True, S, E, I);
+      Check (not I and then S and then not E,
+             "version radio level text: a 73 of an RBC of 2.2 with "
+             & "M_LEVELTEXTDISPLAY 4 read as 3 (level 2, [22]): shown in "
+             & "level 2, not ended while in level 2, got"
+             & I'Image & S'Image & E'Image);
+      Radio_Level_Text_Run (16#30#, 4, 4, True, S, E, I);
+      Check (not I and then S and then E,
+             "version radio level text: a 73 of an RBC of 3.0 with "
+             & "M_LEVELTEXTDISPLAY 4 (no level): shown and ended by its "
+             & "time, got" & I'Image & S'Image & E'Image);
+   end Scenario_Version_Radio_Level_Text;
 
 end EVC_Test_Version;
