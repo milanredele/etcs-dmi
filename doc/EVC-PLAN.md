@@ -31613,3 +31613,110 @@ telegram (B5324, B5363); the next layouts of X = 1 (39 with 239, 206
 with 68, 45, 70 with 207); the end of mission with X = 1 (6.6.2.3.3 to
 .5) and the 157 to an RBC of 2.2 (6.6.5.5.4). Then radio infill and
 Euroloop.
+
+### The session established report to an older RBC (e7/message-159) (2026-11-20)
+
+One item: the 159 with its packet by the RBC's version, the runner's
+re-read of the 159 by 3.0 removed. Done.
+
+**The table by version** (6.6.3.4.5 pages 65 and 70, 6.6.5.3.7 page
+72 to 74 with [2], 6.6.5.4.6, 6.6.5.5.6, 6.6.5.6.3 rows 1592 and 159;
+the layouts 6.5.1.6.6.5, 6.5.2.3.2.2, 6.5.2.3.3.3, 8.6.17):
+
+| RBC / RIU | M_VERSION | row 159 | row 1592 | packet sent | fields of the 159 |
+|---|---|---|---|---|---|
+| 1.0, 1.1 | 16, 17 | U | T [6] | 3 (N_ITER 5, NID_RADIO (k) 64) | NID_MESSAGE, L_MESSAGE, T_TRAIN, NID_ENGINE (6.5.1.6.6.5: packet 3) |
+| 2.0 | 32 | U | T [2] = [6] by analogy | 3 | the same (6.5.2.3.2.2 applies 6.5.1.6.6.5) |
+| 2.1 | 33 | U | U | 2 (the layout allows 2 or 3, 6.5.2.3.3.3) | the same |
+| 2.2 | 34 | U | U | 2 | those of 8.6.17 |
+| 2.3 | 35 | U | U | 2 | those of 8.6.17 |
+| 3.0 | 48 | U | U | 2 | those of 8.6.17 |
+
+The fields of the message are the same in every version: no writer by
+message layout is needed for the 159 (`Start (W, Train_M159, ...)`
+stays); only the packet differs. While the version is not known the
+packet 2 goes (no 159 is sent then: it follows the version, 3.5.3.7 d)).
+
+**The numbers.** NID_RADIO (7.5.1.95) is a subscriber number of 16
+BCD digits; 6.6.3.4.5 [6] says "telephone numbers associated to the
+onboard equipment", N_ITER of them. This on-board had none
+(`EVC_Config` named no NID_RADIO of its own; B5343 held). Built:
+`EVC_Config.Phones_T` (Count, Numbers) in `Radio_Config_T.Phones`,
+decision: up to four (`Max_Phones`), one per mobile, none by default,
+so that the packet 3 goes with N_ITER 0 until a configuration gives
+numbers; set by `Set_Radio_For_Test` like the rest of the radio
+configuration. No format of the byte image carries any part of the
+radio configuration (NID_ENGINE included): a new format with
+`test/tools/evc_config.py` is more than a few lines, B5403 (tooling).
+`EVC_Sessions` takes the numbers at every `Evaluate` (the state
+`Phones`, its Global reads `EVC_Config.State` already; `Produce` does
+not, and widening it would widen `EVC_Core.Outputs.Send_Radio`), and
+`Send_159` writes the packet 3 (`ETCS_Train_Packets.P3_V1_0`) to a
+session of M_VERSION 16, 17, 32, else the packet 2. The session
+writer `Msg_Size` grew from 24 to 45 bytes (74 + 26 + 4 x 64 = 356
+bits): with 24 the packet 3 of two numbers did not fit and no 159 was
+sent at all (found by the scenario's first run after the change).
+
+**Claims.** The brief's "the writer of a message by its layout is
+e7/message-150's ... if the message 159 itself differs by version":
+it does not (table). `sed -n 1785,1800p` showed `Send_159` as said.
+B5343 held (no number in the configuration). The plan's 332 sequences:
+counted again before the change with the re-read disabled, 334
+regressions, all `S82838a5a` ("159 does not decode (OLD_LAYOUT)", 348
+sequences in all, SV21 307, SV22 10, SV30 17 of the regressions):
+`ETCS_Message.Parse` gives Old_Layout to every 159 of 1.0, 1.1, 2.0
+and 2.1 whatever its packet, the layouts `Train_M159_V1_0` and
+`Train_M159_V2_1` being older layouts it does not read.
+
+**The runner strict.** The re-read by 3.0 after `Status = Old_Layout
+and then D.Code = 159` is removed. In this tree `Parse` still stops at
+an older layout of a train to track message, so the committed runner
+fails those 348 sequences at the 159 (`S82838a5a`, triaged E7: the
+reading by layout is e7/message-150's, at `ETCS_Message.Parse` and
+`S076_Run.Radio_Expect.One`); the baseline is recorded so (1165
+passed, 1221 failed, 804 blocked). **Counted with a local stand-in**
+(not committed: the packet after the 74 bits of the header taken as
+the 159's only packet, the status Accepted), which is what the merge
+with e7/message-150 gives: 1288 passed, 1042 failed, 860 blocked
+against master's baseline, 26 regressions and 15 improvements, all
+traced:
+
+| Sequences | Old step | New step | Signature, category |
+|---|---|---|---|
+| 3170200_03, 6060500_09 (SV21, SV22, SV30) | failed 52, 56 | passed | - |
+| 3170200_01 (three forms) | failed 59 (62 SV30) | failed 164 (167) | S03ce8d05, E7: the 129 with the packet 11 of 3.0 |
+| 3170200_02 (three forms) | failed 101 | failed 124 | S03ce8d05, E7 |
+| 3170200_04 (three forms) | failed 104 | failed 149 | S83cf7ee2, E7: no trip, the version 1.1 not taken (B5404) |
+| 6060200_06, 6060302_05, 6060303_01, 6060304_01, _02, _05, 6060500_16 (three forms), 6060200_07, 6060304_06, 6060500_11, 6060504_03, 6060505_03 SV30 | failed 59 .. 75 (at the 129) | failed 54 .. 70 (at the 159) | S51e9168d, s076 |
+
+The 3170200 family expects "159 packets 3" and stopped at the 159
+before (the packet 2 we sent, read by 3.0, lacked it). The 6060 family
+expects "packets 2" from the step's text, the 3.0 wording of 3.5.3.7
+d), where the RBC is of 1.0 (6060302_05 SV30: the message 32 of step
+54 carries M_VERSION 001 0000) and the step's own comment says "P#3
+replaces P#2 wen X=1": s076. 3170200_04 SV30 traced to step 146 (the
+group BG3d with the packet 2 of 1.0 and an immediate transition to
+level 1, read in level 2 SR with a session): ours keeps operating 2.3
+(step 151), so the Stop if in SR of X = 1 does not apply; 3.17.2.8 at
+that group is not traced (B5404).
+
+**Rows**: done 6.6.3.4.1.1, 6.6.5.3.2, 6.6.3.4.5 Table-footnote [6],
+6.6.5.3.7 Table-footnote [2] (`@req` above `EVC_Sessions.Send_159`).
+Scenario `Scenario_Version_Session_Established` (`EVC_Test_Version`,
+where the session helpers of the older versions are): a session with
+an RBC of 1.0, 1.1, 2.0, 2.1, 2.2, 2.3, 3.0 in turn, two numbers
+configured; the 159 parsed by that version (Accepted, or Old_Layout
+in this tree for 1.0 .. 2.1), its packet after the header read to the
+message's end: the packet 3 with N_ITER 2 and the two numbers for 1.0,
+1.1, 2.0, the packet 2 for the others. Before the change (the packet
+3 branch disabled) 3 of its 7 checks failed, after 0.
+
+**Proof and stack**: `evc/prove.sh -u evc_sessions evc_config
+evc_core-inputs`: 1296 checks, none unproved, margin at most 3983 of
+100000 steps (evc_core-inputs.adb:136), 0 checks of 16 VCs or more
+(largest 9, evc_config.ads:739). The worst-case stack 27368 B of
+32768 B, margin 5400 B, unchanged.
+
+**Backlog**: B5343 done; B5303 says the 159 part is built; B5403
+(tooling: the radio configuration in the image), B5404 (onboard, a
+trace: 3170200_04).

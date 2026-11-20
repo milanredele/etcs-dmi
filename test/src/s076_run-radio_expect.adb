@@ -311,15 +311,6 @@ function Radio_Expect (St : Step_T) return Judgement_T is
          ETCS_Message.Parse (D.Data (1 .. D.Length),
                              ETCS_Catalogue.Train_To_Track,
                              ETCS_Catalogue.RBC, M, Status, D.Version);
-         --  decision: the message 159 of an older version has the fields
-         --  of 3.0 and differs in its packet (6.5.1.6.6.5, 6.5.2.3.3.3:
-         --  packet 3 for 2): read by 3.0, the packets the step names
-         --  judge it; any other message in a layout of its own fails
-         if Status = ETCS_Message.Old_Layout and then D.Code = 159 then
-            ETCS_Message.Parse (D.Data (1 .. D.Length),
-                                ETCS_Catalogue.Train_To_Track,
-                                ETCS_Catalogue.RBC, M, Status);
-         end if;
       end;
       if Status /= ETCS_Message.Accepted then
          return Fail (Nid & " does not decode ("

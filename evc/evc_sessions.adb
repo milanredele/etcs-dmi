@@ -11,6 +11,7 @@ with ETCS_Message_Catalogue; use ETCS_Message_Catalogue;
 with ETCS_Track_Packets.P42;
 with ETCS_Track_Packets.P131;
 with ETCS_Train_Packets.P2;
+with ETCS_Train_Packets.P3_V1_0;
 with ETCS_Variables;         use ETCS_Variables;
 with EVC_DMI_Port;
 with EVC_Radio_Acceptance;
@@ -31,7 +32,7 @@ package body EVC_Sessions
                                    Pending, Acks, Ack_N, NV, Ind,
                                    Requesting, Timer_On, Timer_Since,
                                    Shown, SB_Shown, Status_List, Status_N,
-                                   Noted, Noted_Code, Mode_Session,
+                                   Noted, Noted_Code, Phones, Mode_Session,
                                    Mode_Capped, Sleeping, Desk_Was_Open,
                                    SH_Failed_Seen,
                                    Contact_Tripped,
@@ -211,6 +212,9 @@ is
    --  M_ERROR (Error_Noted, for JRU record 13)
    Noted        : Boolean := False;
    Noted_Code   : M_ERROR_T := 0;
+   --  the on-board's telephone numbers of the configuration, taken at
+   --  every Evaluate for the packet 3 of the 159 (Send_159)
+   Phones       : EVC_Config.Phones_T := (others => <>);
 
    --  Helpers
 
@@ -611,6 +615,7 @@ is
       Status_N := 0;
       Noted := False;
       Noted_Code := 0;
+      Phones := (others => <>);
       Mission.Clear;
       Manoeuvre.Clear;
       Network.Clear;
@@ -1535,6 +1540,7 @@ is
         EVC_Levels.Valid and then EVC_Levels.Level = L2;
    begin
       Held := (others => False);
+      Phones := EVC_Config.Current_Radio.Phones;
       if Ctx.Radio_Hole and then not In_Hole then
          Stop_Attempts;
       elsif In_Hole and then not Ctx.Radio_Hole then
@@ -1711,8 +1717,10 @@ is
    --  Produce: the messages (8.6) and the requests of the RTM port
 
    --  The session messages are short: a writer of Msg_Size bytes (the
-   --  longest, 159 with the seven versions of the envelope: 149 bits)
-   Msg_Size : constant := 24;
+   --  longest, 159 with the packet 3 of EVC_Config.Max_Phones numbers:
+   --  74 + 26 + 4 * 64 = 356 bits; with the seven versions of the
+   --  envelope 149 bits)
+   Msg_Size : constant := 45;
    subtype Msg_Writer_T is ETCS_Bits.Writer (Msg_Size);
 
    --  The header of a train to track message of Kind (8.4.4.7.1): T,
@@ -1777,23 +1785,43 @@ is
    --  loop. Decision: every X.Y of the envelope is listed, as the
    --  SUBSET-076 sequences list them for a 3.x on-board, although
    --  3.17.2.1.1 operates only the highest Y of each X
+   --  to an RBC or RIU of 1.0, 1.1 or 2.0 (M_VERSION 16, 17, 32) the
+   --  packet 3 of the on-board's telephone numbers (Phones) in place of
+   --  the packet 2 (6.6.3.4.1.1, 6.6.3.4.5 [6]; 6.6.5.3.2, 6.6.5.3.7
+   --  [2]); to 2.1 .. 3.0, and while the version is not known, the
+   --  packet 2 (6.6.5.4.6, 6.6.5.5.6, 6.6.5.6.3: unchanged). The fields
+   --  of the message are those of 3.0 in every version (6.5.1.6.6.5,
+   --  6.5.2.3.3.3)
    --  @req 6.4.2.2
+   --  @req 6.6.3.4.1.1, 6.6.3.4.5 Table-footnote [6], 6.6.5.3.2
+   --  @req 6.6.5.3.7 Table-footnote [2]
    procedure Send_159 (S : Session_T; T : T_TRAIN_T)
-     with Global => (In_Out => (R.State, R.Queue))
+     with Global => (In_Out => (R.State, R.Queue),
+                     Input  => Phones)
    is
       Env : EVC_System_Version.Envelope_T renames EVC_System_Version.Envelope;
       W  : Msg_Writer_T;
       OK : Boolean;
       P  : ETCS_Train_Packets.P2.Packet_T;
+      P3 : ETCS_Train_Packets.P3_V1_0.Packet_T;
    begin
-      P.M_VERSION := Env (1);
-      P.N_ITER := Env'Length - 1;
-      for K in 2 .. Env'Last loop
-         P.M_VERSION_List (K - 1) := Env (K);
-         pragma Loop_Invariant (True);
-      end loop;
       Start (W, Train_M159, T, 0, OK);
-      if OK then
+      if OK and then R.Info (S).Version_Known
+        and then R.Info (S).Version in 16 | 17 | 32
+      then
+         P3.N_ITER := N_ITER_T (Phones.Count);
+         for K in 1 .. Phones.Count loop
+            P3.NID_RADIO_List (K) := Phones.Numbers (K);
+            pragma Loop_Invariant (True);
+         end loop;
+         ETCS_Train_Packets.P3_V1_0.Encode (P3, W, OK);
+      elsif OK then
+         P.M_VERSION := Env (1);
+         P.N_ITER := Env'Length - 1;
+         for K in 2 .. Env'Last loop
+            P.M_VERSION_List (K - 1) := Env (K);
+            pragma Loop_Invariant (True);
+         end loop;
          ETCS_Train_Packets.P2.Encode (P, W, OK);
       end if;
       Finish_And_Send (W, S, OK);
@@ -1815,7 +1843,7 @@ is
                               Mode : Mode_T)
      with Global => (In_Out => (Links, R.State, R.Queue, Ind,
                                 Requesting, Timer_On, Timer_Since),
-                     Input  => (Network.State, In_Hole))
+                     Input  => (Network.State, In_Hole, Phones))
    is
       L : Link_T renames Links (S);
    begin

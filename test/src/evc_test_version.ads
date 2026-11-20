@@ -112,4 +112,11 @@ package EVC_Test_Version is
    --  ([1b]), the standstill as 0 km/h ([1c]) also to 2.2; 2.3 and 3.0 as
    --  elaborated
    procedure Scenario_Version_Position_Report;
+
+   --  6.6.3.4.1.1, 6.6.3.4.5 [6], 6.6.5.3.2, 6.6.5.3.7 [2]: the session
+   --  established report (159) to an RBC of 1.0, 1.1, 2.0 with the packet
+   --  3 of the on-board's telephone numbers of the configuration, to 2.1,
+   --  2.2, 2.3, 3.0 with the packet 2 of the supported versions; the
+   --  fields of 3.0, the message read in the layout of the RBC's version
+   procedure Scenario_Version_Session_Established;
 end EVC_Test_Version;
