@@ -93,6 +93,11 @@ fi
 
 lock=$cache/.prove.lock
 if [ -z "${ETCS_PROVE_NOLOCK:-}" ]; then
+   # how long this run waited for the lock and how long it held it, one
+   # line per run in the cache: the number of proofs that can share the
+   # machine is read from it
+   asked=$(date +%s)
+   what="$*"
    said=
    while ! mkdir "$lock" 2>/dev/null; do
       holder=$(cat "$lock/pid" 2>/dev/null || true)
@@ -107,7 +112,8 @@ if [ -z "${ETCS_PROVE_NOLOCK:-}" ]; then
       sleep 5
    done
    echo $$ > "$lock/pid"
-   trap 'rm -rf "$lock"' EXIT
+   got=$(date +%s)
+   trap 'rm -rf "$lock"; echo "$(date +%Y-%m-%dT%H:%M:%S) waited=$((got - asked)) ran=$(($(date +%s) - got)) ${what:-all} ($PWD)" >> "$cache/prove-times.log"' EXIT
    trap 'exit 130' INT TERM
 fi
 
