@@ -34327,3 +34327,122 @@ My calls:
   build can stay until then.
 - Item 8 closes B5684's question: 5.10.2.7 is not reached in
   9990500_19, and the runner's removed NTC rule was right to go.
+
+### E7 integration after the eighty-fifth round, the tenth of E7 (2026-11-20)
+
+Merged, five packages: e7/message-147 (B5623 with the 147 of B5303:
+`EVC_Air_Gap.Old_Stop`: to an RBC of X = 1 a conditional stop rejected
+is sent as 1, accepted with the EOA kept as 0, the others unchanged;
+`Valid_Code (Var, Code, Version)` generated for the one message field
+with a table of chapter 6, Q_EMERGENCYSTOP, and `ETCS_Message.Parse`
+judging by the version it reads in; the 157 was built already, so
+B5303 is closed and the eight partial rows of the four tables of what
+is sent to an older RBC are done; B5283 left at the bound, its premises
+checked), e7/dup-default (B5683 as decided: of a pair of duplicated
+balises of which one telegram carries the default balise information,
+that telegram keeps its packet 254 only, the other telegram all its
+packets, the driver told once per group: `EVC_Balise_Groups.Add`,
+`Start`, `Keep_Default`; B5163: the hold of a group's own linking for
+its own level order shown unreachable by a probe over evc_test, the
+runner and the fuzzer, and removed from `EVC_Position` and
+`EVC_Core.Stored`), e7/tc-x1 (the packets 68 and 206 of X = 1,
+6.6.3.2.3 [8], [9], [17]: `EVC_Air_Gap.Decode_68` by the version of the
+sender, which a radio slot and a buffered balise set now keep; the
+packet 79, [14]: `Decode_79`, `Position_Of`), e7/runner-ntc (B5684: the
+order of 9990500_19 is rejected because its group is a single balise
+group the linking does not announce, 3.6.3.1.4; 5.10.2.7 is built and
+was shown on a copy of the sequence; the runner's rule
+`Last_Order_NTC_Only` removed; B5223: the way Main, Radio data,
+Radio network type built in `S076_Run.Open_Window`, the step itself a
+press on a moving train that the DMI enables at standstill only),
+e7/rows-6 (B5583 and eight more rows of the matrix without ten fields
+re-quoted; eighteen rows re-read at the clause and the source: eight
+done, one n/a, the others partial or todo with what is missing in
+B5783 to B5786; three scenarios added for behaviour built without
+one).
+
+**At the merge.** The notes of the rows 6.6.3.1.1, 6.6.3.1.2 and
+6.6.3.2.3 Table (e7/rows-6) and B5783 named the packets 68, 79 and 206
+as left while e7/tc-x1 built them in the same round: rewritten to what
+is left of X = 1 (the packets 44, 45, 51, 70 with 207, the value of
+140). The conflicts were of the kind "both added" only (the plan, the
+backlog, the end of `EVC_Air_Gap`, the end of `EVC_Test_Consistency`):
+both kept. The packages were merged as they reported, each with the
+build, evc_test, the matrix check and the full runner: 0 regressions
+and 0 untriaged at each of the five.
+
+**The proof slot.** Three packages proved, launched four minutes
+apart, six runs: waited 0, 25, 0, 0, 96 and 0 s, ran 252, 63, 117,
+292, 47 and 46 s: the longest wait 1 min 36 s. The rule of round 84
+(three proving packages, the others beside them) held with room.
+
+**Sequences.** The runner: 1426 / 970 / 794 (from 1424 / 967 / 799):
+4080409_01 SV21 and SV22 pass (the packet 254 of a duplicated pair);
+9990500_19 SV21 and SV22 and 6060302_02 in its three forms fail where
+they were blocked, each at a step traced to the sequence (below);
+3170300_04 SV30 blocked nine steps later (B5723). The first failures
+by triage: s076 569, model 190, E7 122, curves 80, E8 6, NTC 3, onboard
+0, runner 0.
+
+The review (e7/review-85, the thirty-third): nine items, eight agreed,
+one disagreed. It agreed with the removal of the hold, the 147 and the
+message field by version, the track conditions and the geographical
+position of X = 1, the five rows it re-read, and all three verdicts
+"the sequence's data" of the round (4080430_01 step 59, 9990500_19
+step 85, 6060302_02 step 76), the kind of verdict it had turned twice
+in three rounds. **B5803 (with B5703), pending for the user**: the
+message counter of the default telegram of a duplicated pair.
+3.16.2.4.7 leaves out of the comparison the telegrams "not used by the
+onboard to compose the message (see 3.16.2.4.8.2)"; built: the first
+received of a pair is left out, so a default telegram whose M_MCOUNT
+differs makes the message inconsistent when it is read second and not
+when it is read first; the reviewer: under 3.16.2.4.8.1 the default
+telegram is left out whatever the order (its counter is the failed
+LEU's, and the clause exists so that the other balise of the pair
+serves); the literal reading (the author's alternative): both compared.
+And a second point of the same item: a default telegram read alone,
+its duplicate missed: 3.16.2.4.8.1 speaks of a pair "received by the
+onboard"; built: its other information ignored (only the 254 kept);
+the reviewer: used as received. The coordinator recommends the
+reviewer's reading for both: the first because a reaction that depends
+on the order of two balises of a pair has no clause behind it, the
+second because the other information of a default telegram is what
+the trackside wants applied when its LEU has failed (in level 1 the
+restrictive aspect), and with the duplicate missed nothing else
+carries it. No sequence of the corpus depends on either (its one such
+pair has both counters 0 and both telegrams read). B5804: the row
+"4.11.1.1 Table" is n/a with a note the rows 4.11.1.1 and 4.11.1.3
+contradict. Thirty-three rounds of reviews: 282 items, 230 agreed, 53
+disagreed, 10 undecided; 74 lines, of which 27 became fixes and one
+was refuted at the source; 241.5 USD.
+
+Verification of the merged tree: the full chain: the full proof 16094
+checks, none unproved, margin 47726 steps, the wide checks 4 of 6;
+cross build 1158 kB of text; the stack 27400 B of 32768 B, margin
+5368 B; wasm and both smokes 0 failures; the whole check green, 0
+regressions against the merged baseline, 0 untriaged.
+
+Costs (doc/ROUNDS.csv): 60.4 USD with the review (50.9 for the five
+packages, 9.5 the review), 26 of 27 package items done counting the
+nineteen rows (B5283 left), 4 of 23 premises wrong (the 157 "left",
+a stale triage note, the packet 206 "of 1.1", three decode sites of
+the 79: none changed a build), no agent over budget; two agents took
+their last item past the bound, both with a tally that ran low (Read
+and Edit calls not counted): the brief's sentence on the tally stays.
+Lessons: a re-read of the rows nobody claimed took nine clauses off
+the matrix for the cost of one package and found no defect; merging
+each package as it reports keeps every conflict small; a trace package
+that is told what the last review turned reads the neighbouring
+clauses first (all three of its verdicts held).
+
+The matrix: done 2296, todo 55, partial 8, deferred 9, n/a 30: 63
+clauses left, some 50 of them radio infill and Euroloop. Open items:
+doc/BACKLOG.csv (27 open). One decision is pending for the user
+(B5803 with B5703). Next (round 86): the rest of X = 1 (the packets
+51, 70 with 207, 44, 45, the value of 140: B5783, B4703); B5283 (the
+packet 67 from an RBC of 2.0 or 2.1, 25 calls); B5723 (the packet 0 in
+a telegram of 1.1: a trace); B5704 and B5804 (small); B5803 once
+decided; and the first package of radio infill, the RIU as a peer of
+the session (the work package C1 of the infill inventory: 8.4.4.4.1,
+8.5.3, 3.9.3.4), which the 111 sequences waiting at the connect need
+first. B5403 (the radio configuration in the image) after it.
