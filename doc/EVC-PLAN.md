@@ -32932,3 +32932,76 @@ X = 1 (206 with 68, 45, 70 with 207, 51, 44, 79, 140); the runner's
 three blocked steps and its notes (B5443, B5444, B5407, B5223); B5163,
 B5283, B5403. Then radio infill and Euroloop (some 55 of the 90
 clauses).
+
+### The MA request and the error report to an older RBC (e7/message-132) (2026-11-20)
+
+B5303, two items: the message 132 to an RBC of X = 1, then the packet 4
+by the version of the RBC.
+
+**The 132** (6.6.3.4.5 page 65 row 132 "T [4]", footnote [4] page 70:
+"Q_MARQSTREASON shall be replaced with Q_TRACKDEL (1 bit) as follows:
+if Q_MARQSTREASON = x1xxx, Q_TRACKDEL shall be set to 1, otherwise
+Q_TRACKDEL shall be set to 0"; 6.6.3.4.1.4 replaces 3.8.2.1.7 by "inform
+the RBC if the reason 'Track description deletion' is applicable"; the
+rows 132 of 6.6.5.3.7 to 6.6.5.6.3: U). Q_MARQSTREASON is the bitset of
+7.5.1.118.3, written bit 4 first: x1xxx is bit 3, "track description
+deleted", the value 8. 6.6.3.4.1 replaces no trigger of 3.8.2.1.1, so a
+132 for another reason (Start, perturbation, timer, track ahead free up
+to the level 2 transition) is still sent to X = 1, with Q_TRACKDEL 0
+when the deletion is not among its reasons. The layout is
+`Train_M132_V1_0` (6.5.1.6.6.3, versions 1.0 and 1.1: NID_MESSAGE,
+L_MESSAGE, T_TRAIN, NID_ENGINE, Q_TRACKDEL, the packet 0 or 1, an
+optional packet 9).
+
+As built: `EVC_Radio_Authority.Send_With_Report` (the 130, 132, 137,
+138, 147, 149) writes its fields by the second `ETCS_Message.Write_Fields`
+with the version of the session (`EVC_Radio.Info (S).Version_Known`
+and `.Version`, 48 while not known) and `Own (5) = Q_MARQSTREASON / 8
+mod 2` for the 132 (its fifth field in the layout). The other messages
+of that procedure have no older layout (`Message_Layout` gives Current
+for them in every version, checked at its body: only 132, 150, 159
+have one to X = 1) and go by the first profile as before; the 147's
+[5] (a value, Q_EMERGENCYSTOP) is left (B5303).
+
+**Claims.** The brief's premises held: [4] on its page as quoted, the
+bit of value 8; the layout in the generated catalogue (the toml block
+at the end of the old layouts); `Send_With_Report` wrote by the first
+profile (the brief's lines 1945-1970 are its callers, the procedure at
+1831). The brief's scenario home `EVC_Test_Version` was changed for
+`EVC_Test_Authority`, where the helpers of the MA request are
+(`Start_L2`, `Wait_Request`, the section timer of `Scenario_MA_Request`).
+
+**Scenario** `Scenario_MA_Request_Version` (`EVC_Test_Authority`,
+helper `Request_Of`): level 2, the session of `Establish` with the
+version set to 16, 32, 48 in turn; the driver's Start gives a 132, the
+section time-out (30 s, 3.8.2.5) another: read by `Decode_Radio_Message`
+with that version: to 1.0 `Old_Layout` with its packet 0, Q_TRACKDEL 0
+then 1; to 2.0 and 3.0 `Accepted`, Q_MARQSTREASON 1 then 8. Before the
+change 2 of its 6 checks failed (1.0: PACKET_STRUCTURE), after 0.
+
+**Sequences.** The committed tree moves none (3190: 1383 / 1014 / 793
+passed / failed / blocked, 0 regressions, 0 improvements, 0 untriaged):
+the six that waited for the 132 stop before it, at the 159 (S51e9168d).
+Seen with the local tolerance (the packet 2 of a 159 not judged in
+`S076_Run.Radio_Expect.One`, uncommitted, restored): 6060302_05 SV21
+and SV22 pass whole (their 132 of step 144, "packets 0/1", to the RBC of
+1.0); 6060302_05 SV30 fails at step 155 under S86bf37aa (the joined
+case 3170200 9 expects the JRU header M_VERSION 2.2 where both RBCs of
+the sequence are of 1.0 and level 2 operates their version, 3.17.2.8
+b): ours 17; its steps 159, 160 expect 001 0001: s076, a line
+S86bf37aa@6060302_05_SV30); 6060304_01 in its three forms fails at
+step 73 under Sc18cdb2f ("132: packet 1 missing": the step lists the
+packet 1 where its own recorded message 73 carries the packet 0 with
+Q_TRACKDEL 0 and the LRBG BG3d has two balises: s076, the line
+rewritten from E7 with the names). For the merge: with e7/runner-159
+these six move from 56 (6060302_05) and 58 (6060304_01): SV21 and SV22
+of 6060302_05 to passed, its SV30 to failed 155, 6060304_01 to failed 73.
+
+**Rows** done: 6.6.3.4.5 Table-footnote [4], 6.6.3.4.1.4 (`@req` above
+`Send_With_Report`).
+
+**Proof and stack** (the 132): `evc/prove.sh -u evc_radio_authority`:
+429 checks, none unproved, margin at most 2415 of 100000 steps
+(evc_radio_authority.adb:1735), 0 checks of 16 VCs or more (largest 4,
+evc_radio_authority.ads:202). The worst-case stack 27384 B of 32768 B,
+margin 5384 B, unchanged.
