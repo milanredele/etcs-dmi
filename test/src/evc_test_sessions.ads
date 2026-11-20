@@ -181,4 +181,10 @@ package EVC_Test_Sessions is
    --  RBC of X = 1 sends no message 158; to one of 2.0 or 3.0 it does
    procedure Scenario_Text_Ack_Older_RBC;
 
+   --  6.6.2.3.3 to 6.6.2.3.5 (X = 1), 6.6.4.3.2 (an RBC of 2.0 .. 2.2):
+   --  the end of mission at a desk closure in level 2: the RBC's request
+   --  awaited, the 150 repeated, the session terminated at the request;
+   --  with 3.0 the end of the procedure (5.5.3.1.3)
+   procedure Scenario_EoM_Older_RBC;
+
 end EVC_Test_Sessions;
