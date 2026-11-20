@@ -34531,3 +34531,19 @@ SV21, SV22 and 3160200_16 pass, 4080409_01 SV30 blocked 47
 0 untriaged. Proof `-u evc_balise_groups`: no unproved check, margin
 at most 481 of 100000 steps (evc_balise_groups.ads:125), no check of 16
 VCs or more.
+
+**B5283, the packet 67 from an RBC of 2.0 or 2.1 (built).** 6.5.2.3.1.2:
+for messages of RBCs certified to 2.0 or 2.1, 6.5.2.3.1.2.1 replaces the
+table of common optional packets of 8.4.4.4.1.1 with a list without 67;
+7.3.3.4 makes a packet the message does not allow an invalid value.
+`ETCS_Message` is written by hand (its header says nothing of a
+generator). Built: one term in the optional-packet loop of
+`ETCS_Message.Parse` (track to train, Sender RBC, Version 32 or 33,
+NID_PACKET 67: no optional rule matches, `Packet_Not_Allowed`), which
+`EVC_Core.Inputs.Read_Radio_Messages` reports as any refused message
+(`EVC_Sessions.Take_Inconsistent`, M_ERROR 3). Scenario
+`EVC_Test_Language.Scenario_Packet_67_By_Version`: a message 3 with the
+packets 15 and 67, from an RBC of 2.0 and 2.1 refused (both failed
+before, got Accepted), from 2.2 and 3.0 taken. The matrix has no row of
+6.5.2.3.1.2.1. No sequence moved (runner 1426 / 970 / 794, 0
+regressions); no sequence of sv21 or sv22 carries a packet 67 by radio.

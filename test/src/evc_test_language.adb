@@ -2126,4 +2126,34 @@ package body EVC_Test_Language is
       end loop;
    end Scenario_Version_Message_Fields;
 
+   --  6.5.2.3.1.2.1, 7.3.3.4: the common optional packets of a message of
+   --  an RBC of 2.0 or 2.1 have no packet 67: a message 3 with one is
+   --  refused as a packet the message does not allow (reported as an
+   --  inconsistent message); from an RBC of 2.2 or 3.0 it is taken
+   procedure Scenario_Packet_67_By_Version is
+      type Natural_Array is array (Positive range <>) of Natural;
+      W      : Writer_T;
+      M      : Msg.Message_T;
+      Status : Msg.Status_T;
+      OK     : Boolean;
+   begin
+      for Version of Natural_Array'(32, 33, 34, 48) loop
+         Start (W, MCat.Track_M3);
+         Put_Random (W, Cat.Track_P15);
+         Put_Random (W, Cat.Track_P67);
+         Msg.Finish (W, OK);
+         Msg.Parse (ETCS_Bits.Data (W), Cat.Track_To_Train, Cat.RBC, M,
+                    Status, Version);
+         Check (OK
+                  and then (if Version <= 33
+                            then Status = Msg.Packet_Not_Allowed
+                            else Status = Msg.Accepted),
+                "packet 67: a message 3 with a packet 67 from an RBC of"
+                & Version'Image
+                & (if Version <= 33 then " not allowed (6.5.2.3.1.2.1)"
+                   else " taken (8.4.4.4.1.1)")
+                & ", got " & Msg.Status_T'Image (Status));
+      end loop;
+   end Scenario_Packet_67_By_Version;
+
 end EVC_Test_Language;

@@ -148,6 +148,7 @@ begin
    Scenario_Version_Tables;
    Scenario_Version_Send_Tables;
    Scenario_Version_Message_Fields;
+   Scenario_Packet_67_By_Version;
    Scenario_Position_First_Group;
    Scenario_Linking;
    Scenario_Linking_Errors;
