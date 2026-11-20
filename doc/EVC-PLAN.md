@@ -34529,3 +34529,40 @@ scenario already (`Scenario_Cold_Movement`, `Scenario_SH_Order_Power_Up`,
 `Scenario_Kept_Unlinked`, `Scenario_Radio_Joint`), so none was added.
 The row is partial: the EOLM column (no Euroloop) and the non-volatile
 store on the target are left under B5786. B5804 closed.
+
+**3. The last three packets of X = 1, read for their cut (B5783).**
+6.6.3.2.3 (PDF pages 59 to 62) gives the packet 44 "U [20]", the 45
+"T [23]", the 140 "T [10]".
+- *Packet 44* (old layout 6.5.1.5.9 in the toml: NID_XUSER and the raw
+  data, without the NID_NTC branch of 4.0.0). [20]: NID_XUSER 13 and 39
+  become 102 with NID_NTC 28 and 11. No reader of the on-board takes
+  the packet 44 (Track_P44 is named only in `ETCS_Catalogue`: it is
+  data for applications outside ETCS, and NTC is out of scope). The cut
+  is a `Decode_44` in `EVC_Air_Gap` with the two values and its line
+  of `ETCS_Packet_Index.Translated_Kind`: about 20 lines. Corpus:
+  6060302_08 (three forms, BG2d of 1.0, step 47) is blocked there by
+  the extractor and does not move.
+- *Packet 45* (6.5.1.5.9.1: NID_MN alone). [23] makes Q_NETWORKTYPE
+  from NID_MN 901999 and the on-board's state at reception. The table
+  of priority includes level 2, or level 2 is operated without a
+  table: 1, with the GSM-R network ID stored on board. Without level 2:
+  0, no NID_MN. Another NID_MN: 2. `EVC_Air_Gap.Decode_45` already takes
+  the type from its caller (the 245 of 2.3), so the rule belongs at the
+  sites, which can read `EVC_Levels` and `EVC_Radio.Network`
+  (`EVC_Sessions.Network.Take_Radio_Order` for an RBC of 1.x; the
+  balise taker of K45 in `EVC_Stored_Information`), with a branch
+  Track_P45_V1_0 in `Decode_45`: about 60 lines. A decision is due: a
+  packet 41 or 46 in the same message either changes "the applicable
+  table" or does not (read here: the table in force at reception).
+  Corpus: 6060302_11 (three forms, BG2d of 1.0, step 47) and 6060302_12
+  SV30 (BG3d, step 46) are blocked E7-version on it.
+- *Packet 140* (no old layout; 6.5.1.5.34.3 replaces the table of
+  NID_OPERATIONAL). [10] is a value translation: the F digits shifted
+  right, the significant digits left-adjusted. It belongs at its one
+  site, the decode of Track_P140 in `EVC_Mission`, by the version of
+  the session that sent it, with its line of `Values_Translated`: about
+  30 lines. Corpus: 33 sequences carry a 140 in a message. None is
+  blocked E7-version on it (their RBCs are of 3.0), so it moves nothing.
+
+The next round's cut: the 45 first (four sequences, a decision with
+it), then the 140 and the 44 together as one small item.
