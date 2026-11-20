@@ -35,6 +35,8 @@ with ETCS_Track_Packets.P3;
 with ETCS_Track_Packets.P3_V1_0;
 with ETCS_Track_Packets.P27;
 with ETCS_Track_Packets.P27_V1_0;
+with ETCS_Track_Packets.P41;
+with ETCS_Track_Packets.P46;
 with ETCS_Track_Packets.P45;
 with ETCS_Track_Packets.P70;
 with ETCS_Track_Packets.P80;
@@ -339,5 +341,42 @@ is
                   and then not P.Has_NID_TEXTMESSAGE
                   and then P.M_LEVELTEXTDISPLAY = O.M_LEVELTEXTDISPLAY
                   and then P.M_LEVELTEXTDISPLAY_2 = O.M_LEVELTEXTDISPLAY_2;
+
+   --  the older versions, M_LEVELTR
+
+   use type ETCS_Variables.M_LEVELTR_T;
+
+   --  6.6.3.2.3 [21], by analogy for X = 2 (6.6.5.2.1): a code of
+   --  M_LEVELTR in the table of 6.5.1.5.27.5 (1.0 to 2.3, 6.5.2.3.9.2,
+   --  6.5.2.3.10.1, 6.5.2.3.11.1) as the code of 7.5.1.67: 0 .. 3 the
+   --  same, 4 (level 2, formerly level 3) 3; a spare code (5 .. 7) kept,
+   --  for the packet's Valid to refuse
+   --  @req 6.6.3.2.3 Table-footnote [21]
+   function Level_Tr_Of (C : ETCS_Variables.M_LEVELTR_T)
+     return ETCS_Variables.M_LEVELTR_T
+   is (if C = 4 then 3 else C);
+
+   --  The packet 41 that R reads, every M_LEVELTR of its table of
+   --  priority by Level_Tr_Of. Decision: [21] is applied whatever the
+   --  version of the sender, which is not known at every site (a radio
+   --  message's version stays with its session): the code 4 is spare in
+   --  7.5.1.67, so ETCS_Packet_Index.Scan lets it reach a reader only
+   --  from a sender of 1.0 to 2.3, judged by that version's table
+   --  (Values_Translated); 0 .. 3 mean the same in both tables
+   --  @req 6.6.5.2.1
+   procedure Decode_41 (R  : in out ETCS_Bits.Reader;
+                        P  : out ETCS_Track_Packets.P41.Packet_T;
+                        OK : out Boolean)
+     with Post => P.M_LEVELTR /= 4
+                  and then (for all I in P.M_LEVELTR_List'Range =>
+                              P.M_LEVELTR_List (I).M_LEVELTR /= 4);
+
+   --  The packet 46 the same way (6.6.5.2.1)
+   procedure Decode_46 (R  : in out ETCS_Bits.Reader;
+                        P  : out ETCS_Track_Packets.P46.Packet_T;
+                        OK : out Boolean)
+     with Post => P.M_LEVELTR /= 4
+                  and then (for all I in P.M_LEVELTR_List'Range =>
+                              P.M_LEVELTR_List (I).M_LEVELTR /= 4);
 
 end EVC_Air_Gap;

@@ -18,6 +18,7 @@ with ETCS_Track_Packets.P206_V1_0;
 with ETCS_Telegram;
 with ETCS_Track_Packets.P41;
 with ETCS_Track_Packets.P45;
+with ETCS_Track_Packets.P46;
 with ETCS_Track_Packets.P45_V2_0;
 with ETCS_Track_Packets.P245_V2_3;
 with ETCS_Track_Packets.P65;
@@ -1749,5 +1750,99 @@ package body EVC_Test_Version is
              & EVC_Text_Messages.Displayed'Image);
       EVC_Core.Initialise;
    end Scenario_Version_Radio_Text;
+
+   --  Packet 46: a conditional order to the level L alone
+   function Conditional_To (L : ETCS_Variables.M_LEVELTR_T)
+     return ETCS_Track_Packets.P46.Packet_T
+   is
+      P : ETCS_Track_Packets.P46.Packet_T;
+   begin
+      P.Q_DIR := 1;
+      P.M_LEVELTR := L;
+      P.Has_NID_NTC := False;
+      P.NID_NTC := 0;
+      P.N_ITER := 0;
+      return P;
+   end Conditional_To;
+
+   --  The level Result after a train in SR, level 1, passes a group of
+   --  the version Tel at 50 m whose packet 41 (Conditional: 46) orders
+   --  the level L now
+   procedure Level_Order_Run (Tel         : ETCS_Variables.M_VERSION_T;
+                              L           : ETCS_Variables.M_LEVELTR_T;
+                              Conditional : Boolean;
+                              Result      : out Level_T) is
+   begin
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      Stand_X (100);
+      Add_Version_Group (1, 50, Tel);
+      if Conditional then
+         Carry (Track_N, 0, Conditional_To (L));
+      else
+         Carry (Track_N, 0, Level_Now (L));
+      end if;
+      Run_X (10_000);
+      Result := EVC_Core.Level;
+      EVC_Core.Initialise;
+   end Level_Order_Run;
+
+   --  The level Result after a train in SR, level 1, with a session to
+   --  an RBC of the version V, its LRBG a group of 3.0 at 50 m, receives
+   --  a message 24 whose packet 41 orders the level L now
+   procedure Radio_Level_Order_Run (V      : Unsigned_64;
+                                    L      : ETCS_Variables.M_LEVELTR_T;
+                                    Result : out Level_T)
+   is
+      W      : Writer_T;
+      Values : ETCS_Message.Value_Array := (others => 0);
+      OK     : Boolean;
+   begin
+      Open_With (V);
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      Stand_X (100);
+      Add_Version_Group (1, 50, 16#30#);
+      Run_X (10_000);
+      Values (3) := Now_T;
+      Values (5) := 123;
+      Values (6) := 1;
+      Start_Message (W, MCat.Track_M24, Values);
+      ETCS_Track_Packets.P41.Encode (Level_Now (L), W, OK);
+      Give_Radio_Message (1, Message_Bytes (W));
+      Stand;
+      Run_X (12_000);
+      Result := (if OK then EVC_Core.Level else L0);
+      EVC_Core.Initialise;
+   end Radio_Level_Order_Run;
+
+   procedure Scenario_Version_Level_Transition is
+      L3, L2 : Level_T;
+   begin
+      for Conditional in Boolean loop
+         declare
+            What : constant String :=
+              (if Conditional then "packet 46" else "packet 41");
+         begin
+            Level_Order_Run (16#30#, 3, Conditional, L3);
+            Level_Order_Run (16#21#, 4, Conditional, L2);
+            Check (L3 = EVC_Modes.L2 and then L2 = EVC_Modes.L2,
+                   "version level transition: " & What & " of a group of "
+                   & "2.1 with M_LEVELTR 4 (level 2, formerly level 3) "
+                   & "executed as 3 of 3.0, level 2 (6.6.3.2.3 [21], "
+                   & "6.6.5.2.1), got " & L3'Image & " " & L2'Image);
+            Level_Order_Run (16#30#, 4, Conditional, L3);
+            Check (L3 = EVC_Modes.L1,
+                   "version level transition: " & What & " of a group of "
+                   & "3.0 with M_LEVELTR 4 (spare, 7.5.1.67): the telegram "
+                   & "refused, level 1 kept, got " & L3'Image);
+         end;
+      end loop;
+      Radio_Level_Order_Run (16#30#, 3, L3);
+      Radio_Level_Order_Run (16#22#, 4, L2);
+      Check (L3 = EVC_Modes.L2 and then L2 = EVC_Modes.L2,
+             "version level transition: packet 41 of an RBC of 2.2 with "
+             & "M_LEVELTR 4 executed as 3 of an RBC of 3.0, level 2 "
+             & "(6.5.2.3.9.2, [21]), got " & L3'Image & " " & L2'Image);
+   end Scenario_Version_Level_Transition;
 
 end EVC_Test_Version;

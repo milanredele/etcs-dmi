@@ -97,4 +97,9 @@ package EVC_Test_Version is
    --  kept in the transition buffer (4.8.3 [2]) and its text shown at the
    --  level 2 entry (4.8.5.5)
    procedure Scenario_Version_Radio_Text;
+
+   --  6.6.5.2.1, 6.6.3.2.3 [21]: M_LEVELTR 4 of the older versions
+   --  (6.5.1.5.27.5) in the packets 41 and 46 of a group of 2.1 and of an
+   --  RBC of 2.2 executed as 3 of 3.0; in a group of 3.0 refused
+   procedure Scenario_Version_Level_Transition;
 end EVC_Test_Version;

@@ -30994,3 +30994,112 @@ make: it passed at its first run. Proof of evc_sessions-reports after
 the `@req` line (a comment): 1038 steps, no check of 16 VCs or more
 (largest 8). No sequence moved (the runner as after the first item:
 1290, 950, 950).
+
+### M_LEVELTR of the older versions; the values of a translated older layout at the scan (e7/leveltr-x2) (2026-11-20)
+
+Items: (1) M_LEVELTR 4 of the older versions in the packets 41 and 46
+(6.6.5.2.1, 6.6.3.2.3 [21]); (2) B4903.
+
+**Item 1: the claims checked at the clauses.** 6.5.1.5.27.5 (PDF page
+26 of SUBSET-026-6) replaces 7.5.1.67: 0 level 0, 1 NTC, 2 level 1, 3
+level 2, 4 "level 2 ... (formerly level 3)", 5 .. 7 spare; 7.5.1.67
+(SUBSET-026-7 page 60) has 4 .. 7 spare. [21] (pages 61, 62) maps 0 .. 3
+to themselves and 4 to 3; 6.6.5.2.1 (page 71) applies it by analogy to
+X = 2. X = 2 takes 27.5 for an RBC (6.5.2.3.9.2), a balise
+telegram/loop message (6.5.2.3.10.1) and an RIU (6.5.2.3.11.1): the
+sender's version decides, not its kind. The layout of the packets 41
+and 46 is 4.0.0's in every version (`ETCS_Catalogue` has no older
+layout of them).
+
+**The table of [21] as built.** `EVC_Air_Gap.Level_Tr_Of` (under "the
+older versions, M_LEVELTR"): 0 .. 3 the same, 4 to 3, 5 .. 7 kept (the
+packet's `Valid` refuses them). `Decode_41` and `Decode_46` decode the
+packet of 4.0.0 and put every M_LEVELTR of its table of priority (the
+first and the 31 of the list) through it (postcondition: no 4 left).
+The three readers call them: `EVC_Stored_Information.Take_Level_Packet`
+(41 and 46: the packets of a group, of a buffered set when it is
+released, and of a radio message all go through `Dispatch`) and
+`EVC_Procedures.Orders_L12_Now` (4.8.3 [13]).
+
+**How the version reaches the sites: it does not need to.** The brief's
+premise was the sender's version passed to each site. At the source: a
+group has it (`EVC_Position.Taken_Version`), but a radio message's
+version stays with its session (`EVC_Core.Inputs.Message_Version`; not
+in `ETCS_Message.Message_T` nor in `EVC_Radio_Info.Slot_T`), and the
+transition buffer keeps a layout per packet, not a version. Passing it
+would have meant edits in `EVC_Radio_Info`, `EVC_Radio_Authority` and
+`Balise_Buffer`. It is not needed. The code 4 is spare in 7.5.1.67, so
+`ETCS_Packet_Index.Scan` refuses it (Invalid_Value, the message
+inconsistent) for a sender of 3.0. It lets the 4 through only for a
+sender of 1.0 to 2.3, judged by the table of 6.5.1.5.27.5: the new line
+of `Values_Translated`, `Track_P41 | Track_P46 => Version in 16 .. 35`,
+which does not read `Radio`, so every sender is covered. The codes 0 ..
+3 mean the same in both tables. So [21] applied at the reader whatever
+the version is exactly [21] for the older senders and the identity for
+3.0. This decision is written in the heading of `Decode_41`.
+
+**Scenario** `EVC_Test_Version.Scenario_Version_Level_Transition`. A
+train in SR, level 1, passes a group of 2.1 with a packet 41 (then a
+packet 46) ordering M_LEVELTR 4 now: level 2, as a group of 3.0 with 3.
+The same packet in a group of 3.0: level 1 kept (the telegram refused).
+By radio, in SR level 1 with a session, its LRBG a group of 3.0: a
+message 24 of an RBC of 2.2 with a packet 41 ordering 4 now gives level
+2, as an RBC of 3.0 with 3. Before the change 3 checks failed (the
+three old cases: level 1 kept, the 4 refused by `P41.Valid`); after,
+0. `EVC_Test_Language.Scenario_Version_Tables` now expects the
+telegram of 2.1 with M_LEVELTR 4 accepted (one expectation changed).
+
+**The runner.** `S076_Run`: the block of a telegram with an order to
+level 3 (`T.Level_3`) is narrowed to a telegram of 3.0 or later
+(`T.M_Version >= 48`); no radio message block on level 3 exists (the
+other `R_Level_3` is a step's level L3, `Scope`). The corpus has
+M_LEVELTR 4 as `var M_LEVELTR 3 100 b` in ten files (5100300_03 and
+5100300_11 in three versions, the last one of 3.0; 6060505_04, _05,
+6060506_01, _02 SV21, already blocked as S076-defect at step 39) and as
+`3 4 d` in 6060500_01 and _02. The runner: 1290 / 952 / 948 before,
+1296 / 954 / 940 after, 0 regressions, 0 untriaged. Moved (old step,
+new step):
+
+- 6060500_01 and 6060500_02, SV21, SV22, SV30: blocked 39 (L3), now
+  passed. The group at step 39 orders level 2 by its 4 ("Level 3 in
+  version 2.0"), read as level 2.
+- 5100300_11 SV21, SV22: blocked 39 (L3), now failed 71 (Sc36bdd59).
+  Traced. Step 71 expects the "Level 1 announcement" after the message
+  24 of step 69 at 550 m (RBC of 2.1, packet 41 D_LEVELTR 1500
+  M_LEVELTR 2). Its NID_LRBG is 1048579 (NID_C 64, NID_BG 3), which
+  is BG3d, read only at step 73 at 1000 m. The LRBG then is BG2d
+  (NID_BG 2). The RBC uses only a group the on-board reported
+  (3.6.2.2.2 b), c)), so the packet is not taken. ERA's PDF (page 26)
+  has the same 1048579. A copy with NID_LRBG 1048578 announces at step
+  71 and passes the whole sequence. Triaged s076:
+  `Sc36bdd59@5100300_11_SV21+5100300_11_SV22`.
+- 5100300_03 SV21, SV22: blocked 39 as before, the reason now
+  S076-defect (the header rows of BG0d lost at a page break) instead
+  of L3; the SV30 variants of 5100300_03 and _11 (a telegram of 3.0)
+  stay blocked by L3.
+
+Rows: 6.6.5.2.1 and 6.6.3.2.3 Table-footnote [21] done. B4703: one
+sentence appended (the packets 68 and 140 of X = 1 left in the layout
+of 4.0.0). B5263 (onboard, open, sent to the coordinator for
+e7/to-rbc-x1): 6.6.3.4.5 {1} reports M_LEVEL 4 to an RBC of X = 1 when
+the stored table came from an order with M_LEVELTR 4. The translation
+at the reader loses that mark.
+
+Edits outside the units: one expectation in
+`test/src/evc_test_language.adb`; a `with EVC_Air_Gap` in
+`evc_procedures.adb`; the comment "Waiting: ..." above
+`Values_Translated` no longer lists 41 and 46.
+
+**Proof** (`evc/prove.sh -u`, after the scenario passed; no unproved
+check, no warning, 0 checks of 16 VCs or more in each, `--wide` lists
+none of them): `evc_air_gap` margin 378 steps; `etcs_packet_index` 152;
+`evc_stored_information` 2253; `evc_procedures` 4525. Stack
+(`ports/tms570/stack.sh`): 27368 B of 32768 B, margin 5400 B, as on
+master (`Decode_41` and `Decode_46` translate in place).
+
+**Item 2: B4903** was left at the bound, with no edit made. Its
+premise was checked and written into B4903's line: the generated
+`Valid` of every translated layout judges by the tables of its version,
+and `Decode_70`, `Decode_45`, `Decode_3` and `Decode_203` call the same
+`Valid` as `Check_Layout`. Left: the one line in `Scan` after
+`Check_Layout` and its scenario.

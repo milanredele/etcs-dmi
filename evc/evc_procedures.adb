@@ -13,6 +13,7 @@ with ETCS_Track_Packets.P137;
 with ETCS_Track_Packets.P138;
 with ETCS_Track_Packets.P139;
 with ETCS_Variables;         use ETCS_Variables;
+with EVC_Air_Gap;
 with EVC_Balise_Groups;      use EVC_Balise_Groups;
 with EVC_DMI_Port;
 with EVC_Location;           use EVC_Location;
@@ -799,7 +800,7 @@ is
                           Tk.Group.Orientation, Tk.T)
             then
                EVC_Position.Open_Taken_Packet (J, P, R);
-               ETCS_Track_Packets.P41.Decode (R, X, OK);
+               EVC_Air_Gap.Decode_41 (R, X, OK);
                if OK
                  and then X.D_LEVELTR
                             in 0 | D_LEVELTR_Now_The_Level_Transition

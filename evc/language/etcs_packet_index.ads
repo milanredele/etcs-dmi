@@ -101,14 +101,17 @@ is
    --  judges it by those tables (ETCS_Catalogue.Check with the version),
    --  any other by the tables of 7.5, so that a value of an older version
    --  reaches no reader untranslated (as an untranslated layout, 3.17.3.5
-   --  b)). A line is added with each translation. Waiting: packets 41 and
-   --  46 (M_LEVELTR 4, 6.6.5.2.1), 68 (M_TRACKCOND, X = 1), 140
-   --  (NID_OPERATIONAL, X = 1)
+   --  b)). A line is added with each translation. Waiting: packets 68
+   --  (M_TRACKCOND, X = 1), 140 (NID_OPERATIONAL, X = 1)
    function Values_Translated (Kind    : Packet_Kind_T;
                                Version : Natural;
                                Sender  : Sender_T) return Boolean is
      (case Kind is
          when Track_P73 | Track_P74 => Old_Level_Coding (Version, Sender),
+         --  M_LEVELTR (6.5.1.5.27.5) by EVC_Air_Gap.Level_Tr_Of: X = 1
+         --  and 2.0 to 2.3, from any sender (6.5.2.3.9.2, 6.5.2.3.10.1,
+         --  6.5.2.3.11.1)
+         when Track_P41 | Track_P46 => Version in 16 .. 35,
          when others                => False);
 
    --  The version by whose tables Scan judges a packet of 4.0.0's layout:
