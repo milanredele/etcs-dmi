@@ -33432,3 +33432,164 @@ etcs_train_packets-p4`): 1949 checks, none unproved, no warning, margin
 at most 4182 of 100000 steps (etcs_variables.ads:1153), 0 checks of 16
 VCs or more (the largest 8, etcs_packet_index.ads:146; `--wide` lists
 none). No encoder or decoder changed: the stack was not measured.
+
+### Review of the eighty-fourth round: nine items re-derived blind (e7/review-84) (2026-11-20)
+
+I wrote each verdict below from the clause, the data and the trace
+before reading the authors' record. All nine items were taken, two
+traces run (3160200_33 SV21, 4080409_01 SV21). No code, no triage line
+and no line of the authors was changed. The premises of the
+integration after the eighty-third round are taken as given.
+
+1. The version operated when a group's order takes the train out of
+   level 2. An order at null distance not in relation with in-fill and
+   an order "now" are both an immediate level transition order
+   (SUBSET-023), so (c) is (a). Before the group 2.3 is operated
+   (3.17.2.8 b), the RBC over the group's order). The order to level 1
+   brings 3.17.2.8.2 at the group: 3.17.2.5 operates the packet 2's 1.0
+   at once, and the whole content is evaluated again with it. (b) The
+   packet 137 is then read by 6.6.2.2.1 (X = 1 operated): the trip, with
+   the list of expected groups no exception. Under 2.3 the group named
+   in the list would not trip. (d) At 300 m the order is an
+   announcement and 3.17.2.8.2 does not apply. The group is read under
+   2.3 and the 137 by 4.4.11.1.3 d) (no trip); at the transition,
+   3.17.2.8 d) makes the group orders count again for the groups after
+   it. (e) The level packets are read first, by their telegram's layout,
+   then the rest by the rules of the X then operated. Author
+   (e7/version-order, `EVC_Stored_Information.Leave_Level_2`,
+   `EVC_System_Version.Release`, `EVC_Levels.Leaves_At_Once`): the same,
+   with the decision that the first evaluation of the level packets
+   stands (their layout is their telegram's, and nothing of X = 1
+   changes them). Agree.
+
+2. A text by radio, by the mode. 4.8.3 accepts it in level 2 (A [12]).
+   4.8.4: R in SH and PS; A in FS ([13] only for an SM authorisation)
+   and in TR; in PT by [1] only after the recognition of the exit from
+   TR with a more recent time stamp; in SB only with a cab active ([2]).
+   (b) A text rejected in SH is gone: a later FS does not revive it.
+   (c) Released from the transition buffer at the level 2 entry in SH,
+   it is rejected by the mode filter. Author
+   (`EVC_Core.Stored.Radio_Text_Mode` on both paths, the reception and
+   the release): the same. Agree.
+
+3. The MA request to an RBC of version 1. (a) Q_TRACKDEL (1 bit) in
+   place of Q_MARQSTREASON (5), the rest unchanged (the row 1329 U).
+   (b) Q_TRACKDEL is 1 when the bit x1xxx is set, alone or with others,
+   else 0. (c) Still sent: 6.6.3.4.1.4 replaces 3.8.2.1.7 only, not the
+   triggers of 3.8.2.1.1. (d) To 2.0 .. 2.3 the row 132 is U and 6.6.5.3
+   does not apply 6.6.3.4.1.4: Q_MARQSTREASON. The file: 6060304_01
+   SV30 step 73 lists the packet 1, but the LRBG is BG3d (150 m,
+   N_TOTAL 1, both telegrams given). 3.4.2.3.3.1 does not hold, so the
+   packet 0 is due: the sequence's error. Author (e7/message-132,
+   `Sc18cdb2f` s076): the same. Agree.
+
+4. The error report to an older RBC, by the RBC's version. 1.0 and
+   1.1: codes 0 .. 5 as they are, 6 as 7, 7 .. 10 deleted (6.6.3.4.5
+   [2], the table of 6.5.1.5.27.1). 2.0 and 2.1: codes 0 .. 8 as they
+   are, 9 and 10 deleted (6.6.5.3.7 [3], 6.6.5.4.6 [2]). 2.2, 2.3 and
+   3.0: every code (U). Decision: "the packet shall be deleted" is
+   action b) on the packet. The 136 still goes with its position report
+   (3.6.5.1.4 l) is still due), and the RBC loses only a code it could
+   not read. Author (`EVC_Air_Gap.Error_Sendable`, `Old_Error`,
+   `EVC_Sessions.Reports`): the same decision. Agree.
+
+5. The value tables of the older versions for what the on-board sends:
+   - M_ERROR: 0 .. 7 for X = 1, 0 .. 8 for an RBC of 2.0 and 2.1.
+   - M_LOADINGGAUGE: 0, or 1 .. 255 non interoperable, for X = 1.
+   - M_LEVEL: the table of X = 1 for X = 1 and for every RBC
+     (6.5.2.3.9.2) and RIU (6.5.2.3.11.1) of 2.x.
+   - NC_TRAIN and Q_EMERGENCYSTOP: the tables of X = 1.
+   - V_TRAIN: no standstill value for X = 1 or for the RBCs and RIUs of
+     2.0 .. 2.2 (6.5.2.3.8.2).
+   - M_MODE: 0 .. 14 for X = 1; 0 .. 15 for 2.0 and 2.1; 0 .. 16 for an
+     RBC of 2.2 (6.5.2.3.6.1); 0 .. 17 for an RIU of 2.2 and for 2.3.
+
+   Not applicable here, because they hold only for an on-board whose
+   highest version is 2.x: 6.5.2.3.3 and .5 for 2.2 / 2.3, 6.5.2.3.4,
+   and 6.5.2.3.6, .7 and .8 for 2.3. Author (e7/send-tables, the
+   `tables` of etcs_language.toml, `ETCS_Packet_Index.Values_Translated`):
+   the same table, with the 15 of M_MODE in X = 1 kept as a rule of the
+   encoder, not a table. Agree.
+
+6. Three rules of the runner. (a) The 159's packet number is not judged
+   for an RBC of 1.0, 1.1 or 2.0 (the packet 3 of [6], [2]); the rest
+   is judged. Sound: the rule is keyed on the session's version (16,
+   17, 32), not on the comment, so a 2.1 step expecting the packet 2
+   stays judged. (c) An optional text step whose packet never came is
+   not judged: sound. (b) Step 85 must pass only on a level it names,
+   not on level 2, and that is how it is built. Before it, BG4d
+   (1600 m, step 82) orders NTC 2 alone. The runner blocks by the NTC reason
+   because "without that NTC no level of the order is available
+   (5.10.2.4.1 b))". 5.10.2.7 says what happens then: "If none of the
+   ordered level(s) is available ... it shall nevertheless make the
+   transition, to the ordered level with the lowest priority"
+   (5.10.2.7.1: to show the trackside level to the driver). So an
+   on-board without NTC 2 still goes to level NTC 2 at the border, and
+   step 85 ("Level 0/1/NTC") can be passed without the national system.
+   `EVC_Levels.Selected` picks the last entry when none is available,
+   yet in the round 83 trace ours kept level 2 at 1800 m. Author
+   (e7/runner-159, `S076_Run.Last_Order_NTC_Only`): (a) and (c) the
+   same, (b) blocked by the NTC reason. Disagree on (b): the block
+   hides either a pass or a defect of ours (B5684).
+
+7. A track condition the driver must act on. DMI 8.2.3.5.23: TC26 when
+   the driver is to act, TC25 for the automatic execution. 8.2.3.5.24:
+   TC25 for the new traction system. This on-board asks the driver
+   (`EVC_Track_Conditions.Automatic` False), so a removed announcement
+   means TC26 is gone, and a TC25 shown then is the new system. Author
+   (e7/runner-steps, the pair judged by its second symbol): the same.
+   Agree.
+
+8. Trace 3160200_33 SV21, step 69. BG1d's linking announces NID 3 at
+   120 m and NID 4 at 180 m (Q_LOCACC 12, Q_LINKREACTION no reaction).
+   Both are missed, the windows end at 197 m, and the linking ends by
+   3.4.4.4.6 b). BG3d (247 m) is NID 3, linked, with two balises; the
+   second is undecodable as the step says and is placed so by
+   `S076_Run.Undecodable`. With no window supervised, 3.16.2.4.4 b)
+   brakes (M_DUP 00, no packet 145). 3.16.2.4.4.4 does not apply: BG3d
+   is the first group announced, not the last, and the linking did not
+   end by a). Ours brakes when the group ends, at about 265 m, between
+   steps 58 and 59 (JRU 12, JRU 4 state 1, JRU 23, "Balise read
+   error"). Steps 57 and 58 at 247 m pass because they are judged
+   before that point. BG4d (297 m, one balise of two) and BG5d at 300 m
+   give the 3.16.2.4.4 a) that steps 67 to 69 expect, but the brake is
+   already on, so no change to state 1 comes in step 69's window. Step
+   52's comment ("linking consistency was checked ... the last BG
+   announced") contradicts the data. Verdict: the sequence's data.
+   Author (triage `S7e87699f@3160200_33`, s076, a probe at 262 to
+   268 m): the same. Agree.
+
+9. Trace 4080409_01 SV21, step 49. BG3d (420 m) is a duplicated pair:
+   balise 1 (M_DUP 01) with the packets 254 and 72, balise 2 (M_DUP 10)
+   with the packet 72. By 3.16.2.4.8.1 the on-board "shall ignore any
+   other information included in this telegram" (the one with the
+   default information) and uses the other telegram's. "Other" leaves
+   out the default information itself, so the message keeps it and
+   3.16.2.4.9 informs the driver. A.3.3.3 excludes the "telegrams ...
+   ignored because of duplication", which is the whole first telegram
+   of 3.16.2.4.8.2 (both or neither carry the default information). It
+   is not this telegram, of which only the other information is
+   ignored. So "Trackside malfunction" is due at 420 m. The one of BG2d
+   (100 m, 37000 ms) ended after its 30 s (DMI 15.1.1.5), before
+   69000 ms. In ours, `EVC_Balise_Groups.Add` strips every packet of
+   the default telegram, the 254 too, so
+   `EVC_Core.Outputs.Show_Trackside_Malfunction` finds none. Step 49
+   expects the message, and its comment ignores only the first balise's
+   text, which both readings do. Author (triage `S79ea000a@4080409_01`,
+   s076: "ignores the telegram with the default balise information",
+   so A.3.3.3 excludes it): I read ours as the defect. Disagree; the
+   reading of 3.16.2.4.8.1 is a decision for the user (B5683).
+
+Counts: nine items, seven agreed, two disagreed (items 6 (b) and 9),
+none undecided; backlog lines B5683 and B5684.
+
+My calls:
+- Item 9 turns on one word of 3.16.2.4.8.1 ("other") against A.3.3.3's
+  "ignored because of duplication". The default telegram exists to tell
+  the driver and maintenance of an LEU failure, which favours informing
+  the driver when only one of a pair reports it. I recommend that
+  decision, with the fix in `EVC_Balise_Groups.Add`, where the default
+  telegram's 254 would stay.
+- Item 6 (b) needs one trace of ours at 9990500_19's border before the
+  runner's NTC rule is kept: 5.10.2.7 makes the transition without the
+  national system.
