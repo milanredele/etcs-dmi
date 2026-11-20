@@ -33732,3 +33732,32 @@ blocked by it. B5684 done.
 | Sequences | Old step | New step | Cause |
 |---|---|---|---|
 | 9990500_19 SV21, SV22 | blocked 85 NTC | failed 85 (S825952e5, s076) | the order of BG4d rejected by 3.6.3.1.4 (single group without orientation); the sequence expects level 1 |
+
+**B5223, the way to the Radio network type button (4080430_01, three
+forms).** The sequence read first: steps 36 to 60 are all at 50 m,
+step 64 at 200 m; its speed chart runs at 29.4 km/h from 50 m to
+1250 m; no step, comment or line of ERA's PDF names a standstill. The
+way from the default window is the Main window (F1), its button 10
+Radio data (ERA_ERTMS_015560 11.2.1.6), then the button 5 of the Radio
+data window (11.2.5.6); both are enabled only "(train is at
+standstill) AND (Driver ID is valid) AND (mode is ...)". Built:
+`S076_Run.Open_Window` brings `W_Radio_Data` up through the Main
+window's button 10 when it is enabled (every `Press_Menu` of the Radio
+data window takes it). No stop is built, the sequence having none: at
+step 59 ours is in SR level 2 at 75 m and 29 km/h, the runner opens
+Main and finds Radio data disabled, so no on-board with this DMI can
+perform the step: S11c1489f (was Sf899f4c2, runner) triaged s076. After
+it, not run: step 67 expects the registration to the network of the
+packet 45 by a second mobile terminal not in use (step 64's comment),
+which this on-board, with one radio, does not have. The other
+sequences with a Radio network type press (13 files by `grep -l -E
+'^input DMI .*(Radio-network-type|Radio-data)'`): 3050600_05 SV30 and
+5040300_24 SV30 pass as before (the press at standstill), 3180400_03
+(fails at 49), 3050600_01 SV30 (fails at 23), 9990400_43 (blocked at
+61) and 5040500_05 SV30 (blocked at 17) stop before their press. The
+full runner: no sequence moved; 12 steps after a first failure pass
+now. B5223 done.
+
+| Sequences | Old step | New step | Cause |
+|---|---|---|---|
+| 4080430_01 SV21, SV22, SV30 | failed 59 (Sf899f4c2, runner) | failed 59 (S11c1489f, s076) | Radio data enabled at standstill only, the sequence's train at 29.4 km/h |

@@ -1238,6 +1238,14 @@ package body S076_Run is
          when W_Data_View => Press_Area (Display.Get_Area (Display.F3));
          when W_Special   => Press_Area (Display.Get_Area (Display.F4));
          when W_Settings  => Press_Area (Display.Get_Area (Display.F5));
+         when W_Radio_Data =>
+            --  through the Main window, its button 10 (DMI 11.2.1.6),
+            --  enabled at standstill only: a moving train leaves the Main
+            --  window on top
+            Press_Area (Display.Get_Area (Display.F1));
+            if Top_Is (W_Main) and then DMI_Windows.Button_Enabled (10) then
+               Press_Area (DMI_Windows.Button_Area (10));
+            end if;
          when others      => null;
       end case;
       return Top_Is (Wid);
