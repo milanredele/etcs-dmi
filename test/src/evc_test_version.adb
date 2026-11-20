@@ -43,6 +43,7 @@ with EVC_Train_Data;
 with EVC_Test_Modes;
 with EVC_Text_Messages;
 with ETCS_Track_Packets.P72_V2_0;
+with ETCS_Track_Packets.P72_V1_0;
 with ETCS_Track_Packets.P73;
 with ETCS_Track_Packets.P74;
 with ETCS_Track_Packets.P76_V2_0;
@@ -1496,5 +1497,116 @@ package body EVC_Test_Version is
                 & "location, got " & S2'Image & " " & E2'Image);
       end if;
    end Scenario_Version_Level_Text;
+
+   --  The packet 72 of 1.0, 1.1 (6.5.1.5.15) with the variables of P that
+   --  it has (no Q_CONFTEXTDISPLAY, Q_TEXTREPORT, NID_TEXTMESSAGE, NID_C,
+   --  NID_RBC)
+   function To_72_V1 (P : ETCS_Track_Packets.P73.Packet_T)
+     return ETCS_Track_Packets.P72_V1_0.Packet_T
+   is ((NID_PACKET => 72, Q_DIR => P.Q_DIR, L_PACKET => P.L_PACKET,
+        Q_SCALE => P.Q_SCALE, Q_TEXTCLASS => P.Q_TEXTCLASS,
+        Q_TEXTDISPLAY => P.Q_TEXTDISPLAY, D_TEXTDISPLAY => P.D_TEXTDISPLAY,
+        M_MODETEXTDISPLAY => P.M_MODETEXTDISPLAY,
+        M_LEVELTEXTDISPLAY => P.M_LEVELTEXTDISPLAY,
+        Has_NID_NTC => P.Has_NID_NTC, NID_NTC => P.NID_NTC,
+        L_TEXTDISPLAY => P.L_TEXTDISPLAY, T_TEXTDISPLAY => P.T_TEXTDISPLAY,
+        M_MODETEXTDISPLAY_2 => P.M_MODETEXTDISPLAY_2,
+        M_LEVELTEXTDISPLAY_2 => P.M_LEVELTEXTDISPLAY_2,
+        Has_NID_NTC_2 => P.Has_NID_NTC_2, NID_NTC_2 => P.NID_NTC_2,
+        Q_TEXTCONFIRM => P.Q_TEXTCONFIRM, L_TEXT => P.L_TEXT,
+        X_TEXT_List =>
+          ETCS_Track_Packets.P72_V1_0.X_TEXT_Array (P.X_TEXT_List)));
+
+   --  What a plain text from the group 10 at 100 m, shown at once up to
+   --  1000 m from its start, did: its telegram of M_VERSION Tel, a packet
+   --  72 of 1.0 (Tel 1.0) or 73, Q_TEXTCONFIRM Confirm, its start and end
+   --  levels Level (in the coding of Tel), Q_CONFTEXTDISPLAY 0 and
+   --  Q_TEXTREPORT 0 in a packet 73; the driver acknowledges it at 200 m
+   type Text_1_Outcome_T is record
+      Encoded    : Boolean := False;
+      Shown      : Boolean := False;
+      Output     : EVC_Text_Messages.Output_T;
+      Ended      : Boolean := False;
+      Reports    : Natural := 0;
+      Brake      : Boolean := False;
+   end record;
+
+   procedure Text_1_Run (Tel     : ETCS_Variables.M_VERSION_T;
+                         Confirm : Natural;
+                         Level   : ETCS_Variables.M_LEVELTEXTDISPLAY_T;
+                         O       : out Text_1_Outcome_T)
+   is
+      C  : Sim_Telegrams.Text_Conditions_T;
+      W  : Writer_T;
+      P  : ETCS_Track_Packets.P73.Packet_T;
+      Id : Natural := 0;
+   begin
+      O := (others => <>);
+      Start_X;
+      Add_Version_Group (10, 100, Tel);
+      C.L_M := 1000;
+      C.Confirm := Confirm;
+      C.Ack_Ends := True;
+      P := Sim_Telegrams.Plain_Text ("Note", C);
+      P.M_LEVELTEXTDISPLAY := Level;
+      P.M_LEVELTEXTDISPLAY_2 := Level;
+      if Tel = 16#10# then
+         ETCS_Track_Packets.P72_V1_0.Encode (To_72_V1 (P), W, O.Encoded);
+      else
+         ETCS_Track_Packets.P73.Encode (P, W, O.Encoded);
+      end if;
+      Carry_Writer (Track_N, 0, W);
+      Add_Version_Group (20, 200, Tel);
+      Run_X (20_000);
+      for S in 1 .. EVC_Text_Messages.Max_Messages loop
+         if EVC_Text_Messages.Shown (S) then
+            O.Shown := True;
+            O.Output := EVC_Text_Messages.Shown_Output (S);
+            Id := Natural (O.Output.Id);
+            --  the identity and the time of the output differ by run
+            O.Output.Id := 0;
+            O.Output.At_Ms := 0;
+         end if;
+      end loop;
+      Send (Frame (EVC_DMI_Port.MSG_DRIVER_ACTION,
+                   (2, 3, 0, Byte (Id mod 256), Byte (Id / 256))));
+      Run_X (30_000);
+      O.Ended := EVC_Text_Messages.Displayed = 0;
+      O.Reports := EVC_Text_Messages.Ack_Report_Count;
+      O.Brake := EVC_Text_Messages.Service_Brake;
+      EVC_Core.Initialise;
+   end Text_1_Run;
+
+   procedure Scenario_Version_Text_X1 is
+      V1, V3 : Text_1_Outcome_T;
+   begin
+      --  [6]: a packet 72 of 1.0 to be acknowledged becomes a 73 with
+      --  Q_CONFTEXTDISPLAY 0 (the acknowledgement ends it) and
+      --  Q_TEXTREPORT 0 (no report); [22]: its level 5 (no level) is 4
+      Text_1_Run (16#10#, 1, 5, V1);
+      Text_1_Run (16#30#, 1, 4, V3);
+      Check (V1.Encoded and then V3.Encoded and then V3.Shown
+             and then V3.Ended and then V3.Reports = 0,
+             "version text X = 1: the reference 73 of 3.0 shown, ended by "
+             & "its acknowledgement, no report");
+      Check (V1.Shown and then V1.Ended and then V1.Reports = 0
+             and then not V1.Brake
+             and then EVC_Text_Messages."=" (V1.Output, V3.Output),
+             "version text X = 1: a 72 of 1.0 with Q_TEXTCONFIRM 1 and "
+             & "M_LEVELTEXTDISPLAY 5 shown, acknowledged, ended and not "
+             & "reported as the 73 of 3.0 (6.6.3.2.3 [6], [22]), got"
+             & V1.Shown'Image & V1.Ended'Image & V1.Reports'Image);
+      --  [22]: 4 (level 2, formerly level 3) is level 2: not shown in
+      --  level 1
+      Text_1_Run (16#10#, 0, 4, V1);
+      Check (not V1.Shown,
+             "version text X = 1: a 72 of 1.0 with M_LEVELTEXTDISPLAY 4 "
+             & "(level 2) not shown in level 1 ([22])");
+      --  6.5.1.5.35: Q_TEXTCONFIRM 3 is spare in 1.0
+      Text_1_Run (16#10#, 3, 5, V1);
+      Check (not V1.Shown,
+             "version text X = 1: a 72 of 1.0 with the spare "
+             & "Q_TEXTCONFIRM 3 not taken (6.5.1.5.35)");
+   end Scenario_Version_Text_X1;
 
 end EVC_Test_Version;

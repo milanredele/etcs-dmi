@@ -547,6 +547,19 @@ is
                --  as those of 2.0, 2.1 for them
                OK := OK and then P73.Valid (P);
             end;
+         when ETCS_Catalogue.Track_P72_V1_0 =>
+            declare
+               O : ETCS_Track_Packets.P72_V1_0.Packet_T;
+            begin
+               ETCS_Track_Packets.P72_V1_0.Decode (R, O, OK);
+               --  the modes, the levels and Q_TEXTCONFIRM by the tables
+               --  of 1.0, 1.1 (6.5.1.5.29, 6.5.1.5.27.4, 6.5.1.5.35),
+               --  the other variables by those of 4.0.0
+               OK := OK and then ETCS_Track_Packets.P72_V1_0.Valid (O);
+               To_Current (O, P);
+               Translate_Levels
+                 (P.M_LEVELTEXTDISPLAY, P.M_LEVELTEXTDISPLAY_2, OK);
+            end;
          when others =>
             P := (others => <>);
             OK := False;
@@ -605,5 +618,38 @@ is
             OK := False;
       end case;
    end Decode_74;
+
+   --  X = 1, packet 72
+
+   procedure To_Current (O : ETCS_Track_Packets.P72_V1_0.Packet_T;
+                         P : out ETCS_Track_Packets.P73.Packet_T)
+   is
+   begin
+      P := (others => <>);
+      P.NID_PACKET := P73.NID;
+      P.Q_DIR := O.Q_DIR;
+      P.L_PACKET := O.L_PACKET;
+      P.Q_SCALE := O.Q_SCALE;
+      P.Q_TEXTCLASS := O.Q_TEXTCLASS;
+      P.Q_TEXTDISPLAY := O.Q_TEXTDISPLAY;
+      P.D_TEXTDISPLAY := O.D_TEXTDISPLAY;
+      P.M_MODETEXTDISPLAY := O.M_MODETEXTDISPLAY;
+      P.M_LEVELTEXTDISPLAY := O.M_LEVELTEXTDISPLAY;
+      P.Has_NID_NTC := O.Has_NID_NTC;
+      P.NID_NTC := O.NID_NTC;
+      P.L_TEXTDISPLAY := O.L_TEXTDISPLAY;
+      P.T_TEXTDISPLAY := O.T_TEXTDISPLAY;
+      P.M_MODETEXTDISPLAY_2 := O.M_MODETEXTDISPLAY_2;
+      P.M_LEVELTEXTDISPLAY_2 := O.M_LEVELTEXTDISPLAY_2;
+      P.Has_NID_NTC_2 := O.Has_NID_NTC_2;
+      P.NID_NTC_2 := O.NID_NTC_2;
+      P.Q_TEXTCONFIRM := O.Q_TEXTCONFIRM;
+      P.Has_Q_CONFTEXTDISPLAY := O.Q_TEXTCONFIRM /= 0;
+      P.Q_CONFTEXTDISPLAY := 0;
+      P.Q_TEXTREPORT := 0;
+      P.Has_NID_TEXTMESSAGE := False;
+      P.L_TEXT := O.L_TEXT;
+      P.X_TEXT_List := P73.X_TEXT_Array (O.X_TEXT_List);
+   end To_Current;
 
 end EVC_Air_Gap;

@@ -30526,3 +30526,93 @@ and the rest of its message taken, as built (B5183 closed). A build
 item of round 82 (e7/composition), with the readers checked for "the
 later replaces the earlier" and the sequences 3130700_01, 3130700_04
 and 4080414_01 traced past their steps.
+
+### The plain text packet and the VBC marker of system version 1 (e7/text-x1) (2026-11-20)
+
+Items: (1) the packet 72 of X = 1 (6.6.3.2.3 [6], [22]); (2) inside
+the bound, the packet 200 of X = 1 ([15]).
+
+**The claims checked at the clauses** (SUBSET-026-6 pages 56, 59, 62;
+the layout 6.5.1.5.15, page 15). The row of 72 is "T [6] [22]" in
+both columns of the table of 6.6.3.2.3: the translation does not
+depend on the version operated, it goes by the layout received. [6]:
+NID_PACKET becomes 73 and, if Q_TEXTCONFIRM is not 0, Q_CONFTEXTDISPLAY
+and Q_TEXTREPORT (of X = 2) are set to 0 (the symbol is lost in the
+markdown and the page text; "not 0" is the only reading by 7.4.2.23,
+where both are present "If Q_TEXTCONFIRM ≠ 0"). The layout of 1.0
+(`P72_V1_0`, compared component by component with `P73`) lacks
+exactly Q_CONFTEXTDISPLAY, Q_TEXTREPORT and the block under
+Q_TEXTREPORT = 1 (NID_TEXTMESSAGE, NID_C, NID_RBC): with Q_TEXTREPORT 0
+that block is absent, so every field of 4.0.0 is given: Q_CONFTEXTDISPLAY
+0 (the acknowledgement ends the display, 7.5.1.101.1), Q_TEXTREPORT 0
+(no acknowledgement reported), NID_TEXTMESSAGE, NID_C, NID_RBC absent.
+[22] (page 62): 0 .. 3 the same, 4 to 3, 5 to 4, for X = 1 always (the
+coding of 6.5.1.5.27.4 is the coding of 1.x, telegram or RBC). The
+tables of 1.0, 1.1 that differ: M_MODETEXTDISPLAY (6.5.1.5.29: 3, 5,
+9 .. 13 spare, the defined codes those of 7.5.1.73), Q_TEXTCONFIRM
+(6.5.1.5.35: 3 spare), M_LEVELTEXTDISPLAY (6.5.1.5.27.4). The
+generated `P72_V1_0.Valid` already judges these three by the tables of
+1.0, 1.1 (`Is_Valid_V1_0`, the tables of e7/old-values) and the others
+by 7.5: it accepts the levels 0 .. 5 of the old coding, so the decode
+calls it (unlike `Decode_73` for 2.0, where `Valid` judged the levels by
+7.5.1.66). The packet 76 of X = 1: 6.6.3.1.1.1 (no consistency error,
+ignored) is built for a balise telegram too: `ETCS_Telegram.Parse`
+counts a 76 of a telegram of 1.x as `Ignored`, not `Unknown` (as
+`ETCS_Message.Parse` for a radio message): no line needed.
+
+**Item 1, as built.** `EVC_Air_Gap` (under "X = 1, packet 72"):
+`To_Current (O : P72_V1_0.Packet_T; P : out P73.Packet_T)`, written in
+place (`P := (others => <>)`, then the fields), its postcondition the
+values of [6]; `Decode_73` extended by the layout `Track_P72_V1_0`:
+`P72_V1_0.Decode`, `P72_V1_0.Valid`, `To_Current`, then the levels by
+[22] (`Translate_Levels`, OK false for 6, 7), whatever `Old_Coding`
+(the sender of the layout of 1.0 is of X = 1). `ETCS_Packet_Index.
+Translated_Kind (Track_P72_V1_0) = Track_P73`: the scan gives the entry
+the kind of 73, the text sites (`EVC_Text_Messages.Decode` from
+`Take_Groups` and `Take_Radio`) find it as a 73 and pass its layout to
+`Decode_73` unchanged: no edit at the sites. Row 6.6.3.2.3
+Table-footnote [6] done; [22] stays partial, its note adds X = 1, the
+missing part being the packets 73 and 74 of an RBC of X = 2 (B5066,
+e7/scan-sender's this round).
+
+Scenario `Scenario_Version_Text_X1` (`EVC_Test_Version`): a train in
+level 1 passes a group of 1.0 with a packet 72 (Q_TEXTCONFIRM 1, start
+and end level 5) and, in another run, a group of 3.0 with a packet 73
+of the translated values (Q_TEXTCONFIRM 1, Q_CONFTEXTDISPLAY 0,
+Q_TEXTREPORT 0, levels 4); the driver acknowledges at 200 m: both
+shown with the same output to the DMI (text and flags), ended by the
+acknowledgement, no acknowledgement report, no service brake; a 72 of
+1.0 with level 4 (level 2) not shown in level 1; a 72 of 1.0 with the
+spare Q_TEXTCONFIRM 3 not taken. Before the change 1 of its checks
+failed (the 72 not shown: the group's message unusable), after 0.
+
+**The corpus with the runner's block lifted** (`S076_Run`, the test
+`T.M_Version in 16 .. 31` made empty in the tree, not committed, the
+file restored: `git diff --stat test/src/s076_run.adb` empty). The
+sequences of SV30 whose telegrams of 1.x carry a packet 72, by a scan
+of the var blocks: 6060200_03, _04, _05, 6060302_01, _02, _13 (six, as
+B4703 counts); with a packet 200: 3170200_06, 3170300_07, 6060302_02.
+Each with the block lifted and item 1 built (SV21, SV22, SV30 alike
+unless said):
+
+| sequence | baseline | block lifted | cause at the new step |
+|---|---|---|---|
+| 6060302_13 | blocked 39 E7-version | passed | its only text packet, a 72 of 1.0 (start level 4, end 3, Q_TEXTCONFIRM 0), not shown in level 1 (step 41) and shown at the level 2 entry of BG3d (step 47): [22] as built |
+| 6060302_01 | blocked 51 E7-version | failed 100 | BG3d (step 94) and BG4d carry a packet 39 of 1.0, a layout not translated (T [13]): the message is rejected (3.17.3.5 b), B4783), the service brake (reason 512) at 308 m; the track condition of step 100 is not shown. Its 72 (BG5d, step 103) is not reached. B4703 (39 of X = 1) |
+| 6060302_02 | blocked 61 E7-version | failed 63 | BG2d of 1.1 (step 61) carries a packet 206 of 1.1 and a 68 with M_TRACKCOND 5 of X = 1, neither translated: the message rejected, the service brake, the non-stopping area of step 63 not shown. Its 200 and 72 (BG4d, step 71) not reached. B4703 (206, 68) |
+| 6060200_03 | SV22 blocked 44 E7-version, SV30 blocked 44 S076-defect | the same | BG2d (step 44) is a telegram of 1.0 with a packet 72 of start and end level 5; the runner's block of a row with level text 5 (`T.Old_Level_Text`, S076-defect in SV30) comes before the block of 1.x and takes it, though 5 is "no level" in 1.x and translated by [22]: B5323 (runner) |
+| 6060200_04, _05 | blocked 44 ATO | the same | the ATO packet, before the telegrams of 1.x |
+| 3170200_06 | blocked 45 E7-version | blocked 59 S076-defect | the known defect "two balises of the group with N_PIG 1" of the runner's list, before its 200 |
+| 3170300_07 | blocked 17 E5-radio | the same | the RBC data, before the telegrams of 1.x |
+
+In the committed tree (the block in place) the runner does not move:
+1290 / 952 / 948 before and after, 0 regressions, 0 untriaged.
+
+**Proof and stack of item 1** (`evc/prove.sh -u`, after the scenario
+passed; no unproved check, no warning): `evc_air_gap` margin 378 of
+100000 steps (evc_air_gap.adb:168), 0 checks of 16 VCs or more (the
+largest 8); `etcs_packet_index` 1277 steps (etcs_packet_index.ads:125),
+0 wide. `EVC_Text_Messages` is unchanged. The stack 27368 B of
+32768 B (margin 5400 B), unchanged. `test/check.sh` ok. Edits outside
+the brief's units: none (the call of the scenario in `evc_test.adb`).
+Backlog: B4703 a sentence appended; B5323 (runner) new.

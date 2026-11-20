@@ -40,6 +40,7 @@ with ETCS_Track_Packets.P70;
 with ETCS_Track_Packets.P80;
 with ETCS_Track_Packets.P80_V1_0;
 with ETCS_Track_Packets.P70_V2_0;
+with ETCS_Track_Packets.P72_V1_0;
 with ETCS_Track_Packets.P73;
 with ETCS_Track_Packets.P74;
 with ETCS_Variables;
@@ -293,8 +294,9 @@ is
    --  current layout as it is, its levels in the coding before 4.0.0
    --  translated when Old_Coding (a telegram of X = 2, 6.5.2.3.10.1);
    --  the packet 72 of 2.0, 2.1 (6.5.2.3.1.1.2) as the packet 73 with its
-   --  levels translated (6.6.5.2.3); OK false for another layout and for
-   --  a code its version does not define
+   --  levels translated (6.6.5.2.3); the packet 72 of 1.0, 1.1 by
+   --  To_Current with its levels by [22] (6.6.3.2.3); OK false for
+   --  another layout and for a code its version does not define
    --  @req 6.6.5.2.3
    procedure Decode_73 (R          : in out ETCS_Bits.Reader;
                         L          : ETCS_Catalogue.Layout_T;
@@ -310,5 +312,32 @@ is
                         Old_Coding : Boolean;
                         P          : out ETCS_Track_Packets.P74.Packet_T;
                         OK         : out Boolean);
+
+   --  X = 1, packet 72
+
+   use type ETCS_Variables.NID_PACKET_T;
+   use type ETCS_Variables.Q_TEXTCONFIRM_T;
+   use type ETCS_Variables.Q_CONFTEXTDISPLAY_T;
+   use type ETCS_Variables.Q_TEXTREPORT_T;
+
+   --  6.6.3.2.3 [6]: the packet 72 of 1.0, 1.1 (6.5.1.5.15) as the packet
+   --  73, the same in both columns of the table (by the layout received):
+   --  NID_PACKET 73; Q_CONFTEXTDISPLAY and Q_TEXTREPORT, which the layout
+   --  lacks, present and 0 where Q_TEXTCONFIRM is not 0 (7.4.2.23: the
+   --  acknowledgement ends the display, no acknowledgement reported), so
+   --  NID_TEXTMESSAGE, NID_C and NID_RBC are absent (0); every other
+   --  variable as received, the levels still in the coding of
+   --  6.5.1.5.27.4, which Decode_73 translates by [22] for this layout
+   --  whatever the sender
+   --  @req 6.6.3.2.3 Table-footnote [6]
+   procedure To_Current (O : ETCS_Track_Packets.P72_V1_0.Packet_T;
+                         P : out ETCS_Track_Packets.P73.Packet_T)
+     with Post => P.NID_PACKET = 73
+                  and then P.Has_Q_CONFTEXTDISPLAY = (O.Q_TEXTCONFIRM /= 0)
+                  and then P.Q_CONFTEXTDISPLAY = 0
+                  and then P.Q_TEXTREPORT = 0
+                  and then not P.Has_NID_TEXTMESSAGE
+                  and then P.M_LEVELTEXTDISPLAY = O.M_LEVELTEXTDISPLAY
+                  and then P.M_LEVELTEXTDISPLAY_2 = O.M_LEVELTEXTDISPLAY_2;
 
 end EVC_Air_Gap;

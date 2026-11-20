@@ -81,4 +81,9 @@ package EVC_Test_Version is
    --  levels in the coding before 4.0.0 (6.5.1.5.27.4); 6.5.2.3.10.1: a
    --  packet 73 of a telegram of 2.2 in that coding
    procedure Scenario_Version_Level_Text;
+
+   --  6.6.3.2.3 [6], [22]: the packet 72 of a telegram of 1.0 shown as
+   --  the packet 73 of 3.0 with Q_CONFTEXTDISPLAY and Q_TEXTREPORT 0 and
+   --  its levels by [22]
+   procedure Scenario_Version_Text_X1;
 end EVC_Test_Version;
