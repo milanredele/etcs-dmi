@@ -1594,4 +1594,84 @@ package body EVC_Test_Consistency is
              & " malfunction shown (3.16.2.4.8.1 as decided, 3.16.2.4.9)");
    end Scenario_Default_Telegram_Used;
 
+   --  Group G's balise K carries a packet numbered 4, a number the list
+   --  of the track-to-train packets does not have: its telegram is
+   --  refused by its parse (7.3.3.4), the message of the group
+   --  inconsistent (3.16.1.1)
+   procedure Carry_Spare_Packet (G : Positive; K : Natural) is
+      W : Writer_T;
+   begin
+      ETCS_Bits.Write (W, 8, 4);
+      ETCS_Bits.Write (W, 2, 2);
+      ETCS_Bits.Write (W, 13, 23);
+      Carry_Writer (G, K, W);
+   end Carry_Spare_Packet;
+
+   --  FS level 1 with the MA of group 10 at 100 m (announcing, Linked,
+   --  group 20 100 m on, Q_LOCACC 50 m, the trip as its reaction); group
+   --  20 at 200 m with the spare packet of Carry_Spare_Packet, linked or
+   --  not: laid after the train has run to 240 m (linked: its window
+   --  supervised) or 300 m and read backwards to 150 m (the unauthorised
+   --  direction protection watching, then braking, 3.14.3.2), or read
+   --  forwards to 300 m: the records of an inconsistent message (event
+   --  13, balise group errors), the Balise read error brake shown, the
+   --  expected link before and after
+   procedure Reverse_Case (Linked, Backwards : Boolean;
+                           Rec, Read_Error : out Natural;
+                           Before, After   : out Natural) is
+   begin
+      Start_X;
+      SS_Seen := (others => 0);
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L1);
+      if Linked then
+         Add_Group (With_Links (Group (10, 100),
+                                Link_To ((1 => 100), (1 => 20), 50, 0)));
+      else
+         Add_Group (Group (10, 100));
+      end if;
+      Carry (1, 0, SSP ((1 => (0, 100, True))));
+      Carry (1, 0, Grad ((1 => (0, 0))));
+      Carry (1, 1, MA_Of ((1 => 900)));
+      if Backwards then
+         Run_X (if Linked then 24_000 else 30_000);
+      end if;
+      Add_Group (Group (20, 200));
+      Track (2).Linked := Linked;
+      Carry_Spare_Packet (2, 1);
+      Before := EVC_Position.Linking.Expected;
+      Rec := 0;
+      while (if Backwards then Train_Cm > 15_000 else Train_Cm < 30_000)
+      loop
+         Step_X (if Backwards then -500 else 1_000);
+         Rec := Rec + JRU_Count (13) + BG_Errors;
+      end loop;
+      Read_Error := SS_Seen (EVC_DMI_Port.SS_Balise_Read_Error_Brake);
+      After := EVC_Position.Linking.Expected;
+   end Reverse_Case;
+
+   procedure Scenario_Reverse_Inconsistent is
+      Rec, Read_Error, Before, After : Natural;
+   begin
+      Reverse_Case (False, False, Rec, Read_Error, Before, After);
+      Check (Rec >= 1 and then Read_Error >= 1,
+             "reverse inconsistent: an unlinked group with a spare packet "
+             & "read forwards: recorded, the service brake (3.16.2.5.1), got"
+             & Img (Rec) & Img (Read_Error));
+      Reverse_Case (False, True, Rec, Read_Error, Before, After);
+      Check (Rec = 0 and then Read_Error = 0
+             and then EVC_Modes."=" (EVC_Core.Mode, EVC_Modes.M_FS),
+             "reverse inconsistent: the same group read during a movement "
+             & "opposite to the authorised direction: ignored, no record, no "
+             & "service brake (3.14.3.6, 3.17.3.3), got"
+             & Img (Rec) & Img (Read_Error));
+      Reverse_Case (True, True, Rec, Read_Error, Before, After);
+      Check (Rec = 0 and then Read_Error = 0 and then Before = After
+             and then EVC_Modes."=" (EVC_Core.Mode, EVC_Modes.M_FS),
+             "reverse inconsistent: a linked group expected, read backwards "
+             & "with a spare packet: no reaction (no trip), its window as "
+             & "before (3.14.3.6, 3.17.3.3, 3.4.4.4.6), got"
+             & Img (Rec) & Img (Read_Error) & Img (Before) & Img (After)
+             & " " & EVC_Modes.Mode_T'Image (EVC_Core.Mode));
+   end Scenario_Reverse_Inconsistent;
+
 end EVC_Test_Consistency;

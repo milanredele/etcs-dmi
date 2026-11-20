@@ -68,6 +68,7 @@ package body EVC_Position
                                    Taken_Tels,
                                    Taken_Tel_N,
                                    Passage_Ms,
+                                   Passage_Ignored,
                                    Previous_Ms,
                                    Antenna_Offset,
                                    Manoeuvre,
@@ -287,6 +288,10 @@ is
    --  the Start_Ms of the open passage, and the time of the Update
    --  before the current one
    Passage_Ms  : Unsigned_64 := 0;
+   --  3.14.3.6: a balise of the open passage was read while
+   --  Ignore_Groups (decision: the group is read during the movement
+   --  opposite to the authorised direction when any of its balises is)
+   Passage_Ignored : Boolean := False;
    Previous_Ms : Unsigned_64 := 0;
 
    --  The latest passage of the group Id kept, 0 when none
@@ -1574,7 +1579,7 @@ is
          Anchor_Geo (A);
          --  3.14.3.6: the group locates the
          --  train, its information is ignored
-         if not Ignore_Groups then
+         if not Passage_Ignored then
             Take_Packets (A, T, S);
             Record_Taken (A, T, S, Repositioning);
          end if;
@@ -1658,12 +1663,32 @@ is
       end if;
    end React_Inconsistent;
 
+   --  The passage of the group Id is over: its message judged, then the
+   --  group against the linking and taken. A group read during a
+   --  movement opposite to the authorised direction (Passage_Ignored) is
+   --  judged neither for the consistency of its message (3.16.2.4,
+   --  3.16.2.5) nor against the linking (3.16.2.3, 3.4.4.4): no
+   --  reaction, no error recorded, the window of the expected group as
+   --  it was. Decision: it still locates the train when its message is
+   --  consistent and no check of the linking applies to it (unlinked, or
+   --  the linking not checked), its information not taken (Take_Group)
+   --  @req 3.14.3.6, 3.17.3.3
    procedure Evaluate (Mode : Mode_T)
      with Pre => Passage.Open and then Passage.Count >= 1,
           Post => not Passage.Open
    is
       G           : constant Geometry_T := Geometry (Passage);
       Id          : constant Identity_T := Passage.Id;
+      --  3.16.2.4.4.1 a), 3.16.2.5.1.1 a), 1st bullet. Decision: the
+      --  orientation of the group can still be evaluated from its balises
+      --  read (3.4.2.2), from linking information naming it (3.4.2.3.2.2)
+      --  or, in level 2, from the RBC's assignment after a position report
+      --  on two groups (3.4.2.3.3.1); the train's own orientation gives
+      --  none (3.4.2.3.1: a single balise has no co-ordinate system)
+      Oriented    : constant Boolean :=
+        G.Orientation /= Unknown
+        or else (Links.Stored and then EVC_Linking.Find (Links, Id, 1) /= 0)
+        or else Last_Level = L2;
       Taken      : Boolean := False;
       Compliant   : Boolean := False;
       To_SOLR     : Boolean := False;
@@ -1678,19 +1703,14 @@ is
       Passage.Open := False;
       --  3.16.2.7.1.1: a balise detected
       Missed_Last := False;
-      --  3.16.2.4.4.1 a), 3.16.2.5.1.1 a), 1st bullet. Decision: the
-      --  orientation of the group can still be evaluated from its balises
-      --  read (3.4.2.2), from linking information naming it (3.4.2.3.2.2)
-      --  or, in level 2, from the RBC's assignment after a position report
-      --  on two groups (3.4.2.3.3.1); the train's own orientation gives
-      --  none (3.4.2.3.1: a single balise has no co-ordinate system)
-      if not Consistent
-        (Passage,
-         Oriented => G.Orientation /= Unknown
-                     or else (Links.Stored
-                              and then EVC_Linking.Find (Links, Id, 1) /= 0)
-                     or else Last_Level = L2)
-      then
+      if Passage_Ignored then
+         if not Consistent (Passage, Oriented)
+           or else (Passage.Linked and then Check_Linking
+                    and then EVC_Linking.Checked (Links))
+         then
+            return;
+         end if;
+      elsif not Consistent (Passage, Oriented) then
          React_Inconsistent (Id, G.Orientation);
          return;
       end if;
@@ -1764,7 +1784,8 @@ is
    --  unknown identity, unlinked, its message inconsistent. Decision: it
    --  ends when the train is Group_End_Cm beyond the last detection, as
    --  a passage over a group read (3.16.2.2.2 a); an expected group's
-   --  window runs on (its identity cannot be told)
+   --  window runs on (its identity cannot be told); none while the
+   --  passage is ignored (3.14.3.6, as Evaluate)
    --  @req 3.16.2.2.1, 3.16.2.5.1 b)
    procedure Evaluate_Detected
      with Pre => Passage.Open and then Passage.Count = 0,
@@ -1774,7 +1795,9 @@ is
       Passage.Open := False;
       --  3.16.2.7.1.1: a balise detected
       Missed_Last := False;
-      React_Inconsistent (Unknown_Identity, Unknown);
+      if not Passage_Ignored then
+         React_Inconsistent (Unknown_Identity, Unknown);
+      end if;
    end Evaluate_Detected;
 
    --  3.15.1.3.1 b), c), 5.15.1.4: the RBC/RBC border passed by the max
@@ -1993,6 +2016,7 @@ is
       Taken_Tels := (others => ETCS_Telegram.No_Telegram);
       Taken_Tel_N := 0;
       Passage_Ms := 0;
+      Passage_Ignored := False;
       Previous_Ms := 0;
    end Clear;
 
@@ -2064,10 +2088,16 @@ is
          Start (Passage, T, R);
          Passage.Detected := Natural'Min (Kept, Max_Balises - 1);
          Passage_Ms := Previous_Ms;
-      elsif Passage.Count < Max_Balises
-        and then not Has (Passage, R.N_PIG)
-      then
-         Add (Passage, T, R);
+         --  the balises detected just before count with it
+         Passage_Ignored := Ignore_Groups
+                            or else (Kept > 0 and then Passage_Ignored);
+      else
+         Passage_Ignored := Passage_Ignored or else Ignore_Groups;
+         if Passage.Count < Max_Balises
+           and then not Has (Passage, R.N_PIG)
+         then
+            Add (Passage, T, R);
+         end if;
       end if;
       if Passage.Open and then Passage.Count >= 1
         and then Complete (Passage)
@@ -2082,6 +2112,9 @@ is
    begin
       if not Passage.Open then
          Passage_Ms := Previous_Ms;
+         Passage_Ignored := Ignore_Groups;
+      else
+         Passage_Ignored := Passage_Ignored or else Ignore_Groups;
       end if;
       Detect (Passage, X);
    end Take_Detection;

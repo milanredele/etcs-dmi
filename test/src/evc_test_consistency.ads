@@ -45,4 +45,10 @@ package EVC_Test_Consistency is
    --  left out whatever the order (3.16.2.4.7, 3.16.2.4.8.1)
    procedure Scenario_Default_Telegram_Used;
 
+   --  A group read during a movement opposite to the authorised
+   --  direction, its message inconsistent: no reaction, no record, the
+   --  window of a linked group as before; read forwards, the reaction
+   --  (3.14.3.6, 3.17.3.3, 3.16.2.5.1)
+   procedure Scenario_Reverse_Inconsistent;
+
 end EVC_Test_Consistency;
