@@ -215,6 +215,7 @@ begin
    Scenario_Snapshot_Seams;
    Scenario_MA_Timers_Relocated;
    Scenario_Infill_Origin;
+   Scenario_Infill_Named_Twice;
    Scenario_Infill_MA;
    Scenario_Infill_MA_Refused;
    Scenario_Infill_Modes;
@@ -492,6 +493,8 @@ begin
    Scenario_Version_Order_Twice;
    Scenario_Version_Position_Report;
    Scenario_Version_Train_Data;
+   Scenario_Version_Country_Set_Twice;
+   Scenario_Version_Level_Origin;
    EVC_Test_VBC.Scenario_VBC_Store;
    EVC_Test_VBC.Scenario_VBC_Driver;
    EVC_Test_VBC.Scenario_VBC_Rooms;

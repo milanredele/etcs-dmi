@@ -119,4 +119,12 @@ package EVC_Test_Version is
    --  loading gauge and no traction system; to 2.0 and 3.0 the packet of
    --  4.0.0 (the rows 12911 of 6.6.5.3.6 .. 6.6.5.6.2: unchanged)
    procedure Scenario_Version_Train_Data;
+
+   --  8.4.1.4 not judged: two sets of national values applicable now in
+   --  one telegram, the later one decides the country check of 3.17.2.6
+   procedure Scenario_Version_Country_Set_Twice;
+
+   --  6.6.3.4.5 [1b] {1}: the level 2 reported to an RBC of 1.0 to 2.3
+   --  as 4 when its table of levels was ordered with M_LEVELTR 4 above 3
+   procedure Scenario_Version_Level_Origin;
 end EVC_Test_Version;

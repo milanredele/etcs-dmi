@@ -367,19 +367,24 @@ is
    --  message's version stays with its session): the code 4 is spare in
    --  7.5.1.67, so ETCS_Packet_Index.Scan lets it reach a reader only
    --  from a sender of 1.0 to 2.3, judged by that version's table
-   --  (Values_Translated); 0 .. 3 mean the same in both tables
+   --  (Values_Translated); 0 .. 3 mean the same in both tables. Above_3:
+   --  the code 4 comes before any code 3 in the table as received, the
+   --  origin of a level 2 that 6.6.3.4.5 {1} reports to an RBC of 1.0 to
+   --  2.3 (EVC_Levels.Priority_Table_T)
    --  @req 6.6.5.2.1
-   procedure Decode_41 (R  : in out ETCS_Bits.Reader;
-                        P  : out ETCS_Track_Packets.P41.Packet_T;
-                        OK : out Boolean)
+   procedure Decode_41 (R       : in out ETCS_Bits.Reader;
+                        P       : out ETCS_Track_Packets.P41.Packet_T;
+                        Above_3 : out Boolean;
+                        OK      : out Boolean)
      with Post => P.M_LEVELTR /= 4
                   and then (for all I in P.M_LEVELTR_List'Range =>
                               P.M_LEVELTR_List (I).M_LEVELTR /= 4);
 
    --  The packet 46 the same way (6.6.5.2.1)
    procedure Decode_46 (R  : in out ETCS_Bits.Reader;
-                        P  : out ETCS_Track_Packets.P46.Packet_T;
-                        OK : out Boolean)
+                        P       : out ETCS_Track_Packets.P46.Packet_T;
+                        Above_3 : out Boolean;
+                        OK      : out Boolean)
      with Post => P.M_LEVELTR /= 4
                   and then (for all I in P.M_LEVELTR_List'Range =>
                               P.M_LEVELTR_List (I).M_LEVELTR /= 4);
@@ -437,11 +442,10 @@ is
    --  Packet 0 to a session of the M_VERSION code Version: by the layout
    --  of 1.0 .. 2.1 with its mode and speed translated, by that of 3.0
    --  with the speed translated for 2.2, unchanged for 2.3 and 3.0.
-   --  M_LEVEL is sent as it is ([1b]): decision: the level 2 is sent as
-   --  3 always, {1} (4 for a table of levels ordered with level 3 of X =
-   --  1 above level 2) is not taken, the stored table holding the levels
-   --  translated (6.6.3.2.3 [21]). OK false when the writer fails or the
-   --  mode has no code in the version (Mode_Sendable)
+   --  M_LEVEL by [1b] to 1.0 .. 2.3: the level 2 as 4 when the stored
+   --  table of priority was ordered with M_LEVELTR 4 above 3 ({1}, read
+   --  from EVC_Levels.Table), else as 3. OK false when the writer fails or
+   --  the mode has no code in the version (Mode_Sendable)
    --  @req 6.6.3.4.4, 6.6.3.4.5 Table, 6.6.3.4.5 Table-footnote [1]
    --  @req 6.6.3.4.5 Table-footnote [1b], 6.6.5.3.6, 6.6.5.3.7 Table
    --  @req 6.6.5.3.7 Table-footnote [1], 6.6.5.3.7 Table-footnote [1b]

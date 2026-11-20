@@ -61,6 +61,9 @@ package EVC_Test_Profiles is
       --  the next main signal's group by the linking, relocated at its
       --  passage
       procedure Scenario_Infill_Origin;
+      --  8.4.1.4.4, 8.4.1.4 not judged: two packets 136 naming different
+      --  groups, in one telegram or in two: the later names the group
+      procedure Scenario_Infill_Named_Twice;
       --  3.8.5.1 b), 3.8.5.1.2: an infill MA replaces the MA from the next
       --  main signal's group on
       procedure Scenario_Infill_MA;

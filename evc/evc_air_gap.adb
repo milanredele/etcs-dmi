@@ -10,6 +10,7 @@ with ETCS_Track_Packets.P203_V1_0;
 with ETCS_Train_Packets.P0_V1_0;
 with ETCS_Train_Packets.P1_V1_0;
 with ETCS_Train_Packets.P11_V1_0;
+with EVC_Levels;
 
 package body EVC_Air_Gap
   with SPARK_Mode => On
@@ -657,11 +658,22 @@ is
 
    --  the older versions, M_LEVELTR
 
-   procedure Decode_41 (R  : in out ETCS_Bits.Reader;
-                        P  : out ETCS_Track_Packets.P41.Packet_T;
-                        OK : out Boolean) is
+   procedure Decode_41 (R       : in out ETCS_Bits.Reader;
+                        P       : out ETCS_Track_Packets.P41.Packet_T;
+                        Above_3 : out Boolean;
+                        OK      : out Boolean) is
    begin
       ETCS_Track_Packets.P41.Decode (R, P, OK);
+      Above_3 := P.M_LEVELTR = 4;
+      if P.M_LEVELTR not in 3 | 4 then
+         for I in 1 .. Natural (P.N_ITER) loop
+            pragma Loop_Invariant (True);
+            if P.M_LEVELTR_List (I).M_LEVELTR in 3 | 4 then
+               Above_3 := P.M_LEVELTR_List (I).M_LEVELTR = 4;
+               exit;
+            end if;
+         end loop;
+      end if;
       P.M_LEVELTR := Level_Tr_Of (P.M_LEVELTR);
       for I in P.M_LEVELTR_List'Range loop
          pragma Loop_Invariant
@@ -674,10 +686,21 @@ is
    end Decode_41;
 
    procedure Decode_46 (R  : in out ETCS_Bits.Reader;
-                        P  : out ETCS_Track_Packets.P46.Packet_T;
-                        OK : out Boolean) is
+                        P       : out ETCS_Track_Packets.P46.Packet_T;
+                        Above_3 : out Boolean;
+                        OK      : out Boolean) is
    begin
       ETCS_Track_Packets.P46.Decode (R, P, OK);
+      Above_3 := P.M_LEVELTR = 4;
+      if P.M_LEVELTR not in 3 | 4 then
+         for I in 1 .. Natural (P.N_ITER) loop
+            pragma Loop_Invariant (True);
+            if P.M_LEVELTR_List (I).M_LEVELTR in 3 | 4 then
+               Above_3 := P.M_LEVELTR_List (I).M_LEVELTR = 4;
+               exit;
+            end if;
+         end loop;
+      end if;
       P.M_LEVELTR := Level_Tr_Of (P.M_LEVELTR);
       for I in P.M_LEVELTR_List'Range loop
          pragma Loop_Invariant
@@ -695,6 +718,21 @@ is
    package T1 renames ETCS_Train_Packets.P1;
    package Q0 renames ETCS_Train_Packets.P0_V1_0;
    package Q1 renames ETCS_Train_Packets.P1_V1_0;
+   use type ETCS_Variables.M_LEVEL_T;
+
+   --  M_LEVEL, [1b] of 6.6.3.4.5 (by analogy [1b] of 6.6.5.3.7, [1a] of
+   --  6.6.5.5.6 and 6.6.5.6.3; 2.1 as 2.0, 6.6.5.4.6 [1]): the level 2
+   --  (3) sent to an RBC of 1.0 to 2.3 as 4 when the stored table of
+   --  priority comes from an order with M_LEVELTR 4 above 3 ({1},
+   --  EVC_Levels.Priority_Table_T Above_3), else as 3
+   function Old_Level (L       : ETCS_Variables.M_LEVEL_T;
+                       Version : ETCS_Variables.M_VERSION_T)
+     return ETCS_Variables.M_LEVEL_T
+   is (if L = 3 and then Version in 16 | 17 | 32 .. 35
+         and then EVC_Levels.Table.Above_3
+       then 4
+       else L)
+     with Global => EVC_Levels.State;
 
    --  The packet 0 of 1.0 .. 2.1 for P, written in place
    procedure To_Old (P       : T0.Packet_T;
@@ -719,7 +757,7 @@ is
             V_TRAIN        => Old_Speed (P.V_TRAIN, Version),
             Q_DIRTRAIN     => P.Q_DIRTRAIN,
             M_MODE         => Old_Mode (P.M_MODE, Version),
-            M_LEVEL        => P.M_LEVEL,
+            M_LEVEL        => Old_Level (P.M_LEVEL, Version),
             Has_NID_NTC    => P.Has_NID_NTC,
             NID_NTC        => P.NID_NTC);
    end To_Old;
@@ -749,7 +787,7 @@ is
             V_TRAIN        => Old_Speed (P.V_TRAIN, Version),
             Q_DIRTRAIN     => P.Q_DIRTRAIN,
             M_MODE         => Old_Mode (P.M_MODE, Version),
-            M_LEVEL        => P.M_LEVEL,
+            M_LEVEL        => Old_Level (P.M_LEVEL, Version),
             Has_NID_NTC    => P.Has_NID_NTC,
             NID_NTC        => P.NID_NTC);
    end To_Old;
@@ -774,11 +812,14 @@ is
          else
             OK := False;
          end if;
-      elsif Old_Speed (P.V_TRAIN, Version) /= P.V_TRAIN then
+      elsif Old_Speed (P.V_TRAIN, Version) /= P.V_TRAIN
+        or else Old_Level (P.M_LEVEL, Version) /= P.M_LEVEL
+      then
          declare
             C : T0.Packet_T := P;
          begin
             C.V_TRAIN := Old_Speed (P.V_TRAIN, Version);
+            C.M_LEVEL := Old_Level (P.M_LEVEL, Version);
             T0.Encode (C, W, OK);
          end;
       else
@@ -806,11 +847,14 @@ is
          else
             OK := False;
          end if;
-      elsif Old_Speed (P.V_TRAIN, Version) /= P.V_TRAIN then
+      elsif Old_Speed (P.V_TRAIN, Version) /= P.V_TRAIN
+        or else Old_Level (P.M_LEVEL, Version) /= P.M_LEVEL
+      then
          declare
             C : T1.Packet_T := P;
          begin
             C.V_TRAIN := Old_Speed (P.V_TRAIN, Version);
+            C.M_LEVEL := Old_Level (P.M_LEVEL, Version);
             T1.Encode (C, W, OK);
          end;
       else

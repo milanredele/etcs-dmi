@@ -686,22 +686,24 @@ is
       case K is
          when K41 =>
             declare
-               X : ETCS_Track_Packets.P41.Packet_T;
+               X       : ETCS_Track_Packets.P41.Packet_T;
+               Above_3 : Boolean;
             begin
-               EVC_Air_Gap.Decode_41 (R, X, OK);
+               EVC_Air_Gap.Decode_41 (R, X, Above_3, OK);
                if OK then
                   EVC_Levels.Take_Order
-                    (X, M, Levels_Context (Ctx, Train, Now_Ms));
+                    (X, M, Levels_Context (Ctx, Train, Now_Ms), Above_3);
                end if;
             end;
          when K46 =>
             declare
-               X : ETCS_Track_Packets.P46.Packet_T;
+               X       : ETCS_Track_Packets.P46.Packet_T;
+               Above_3 : Boolean;
             begin
-               EVC_Air_Gap.Decode_46 (R, X, OK);
+               EVC_Air_Gap.Decode_46 (R, X, Above_3, OK);
                if OK then
                   EVC_Levels.Take_Conditional
-                    (X, Levels_Context (Ctx, Train, Now_Ms));
+                    (X, Levels_Context (Ctx, Train, Now_Ms), Above_3);
                end if;
             end;
       end case;
@@ -1755,9 +1757,10 @@ is
    --  direction of the train) whose countries or regions include NID_C:
    --  the country check of 3.17.2.6 is judged against that set, read
    --  before the other information of the message (3.17.3.4.1). Decision:
-   --  the first such packet counts, as Take_National_Packet takes them in
-   --  order and the last one taken is the set in use. No_Inline: the
-   --  decoded packet, up to 6 KB, stays out of the frame of Take_Group.
+   --  8.4.1.4 is not judged (a trackside rule, 9.4.8): of two such
+   --  packets the later counts, as Take_National_Packet takes them in
+   --  order and the last immediate set taken is the set in use. No_Inline:
+   --  the decoded packet, up to 6 KB, stays out of the frame of Take_Group.
    --  @req 3.17.2.6
    procedure Immediate_Set_Lists (Tk     : EVC_Position.Taken_T;
                                   NID_C  : NID_C_T;
@@ -1765,7 +1768,6 @@ is
      with No_Inline,
           Global => (Input => EVC_Position.State)
    is
-      Found : Boolean := False;
    begin
       Listed := False;
       for J in Tk.First .. Tk.First + Tk.Count - 1 loop
@@ -1779,8 +1781,7 @@ is
                X  : ETCS_Track_Packets.P3.Packet_T;
                OK : Boolean;
             begin
-               if not Found
-                 and then E.Kind = ETCS_Catalogue.Track_P3
+               if E.Kind = ETCS_Catalogue.Track_P3
                  and then EVC_Position.Valid_For
                             (E.Q_DIR, Tk.Group.Orientation, Tk.T)
                then
@@ -1789,7 +1790,6 @@ is
                   if OK and then X.Q_SCALE <= 2
                     and then X.D_VALIDNV = 32_767
                   then
-                     Found := True;
                      Listed := X.NID_C = NID_C;
                      for I in 1 .. Natural (X.N_ITER) loop
                         pragma Loop_Invariant (True);
@@ -1939,42 +1939,51 @@ is
    --  3.6.2.3.1, 3.8.4.6.3: the next main signal's group that the
    --  message of Tk names in its packet 136 valid for the direction, of
    --  the country of the group unless Q_NEWCOUNTRY (Valid False without
-   --  one). Decision: the first packet 136 of the message names the
-   --  group (the balises of one group repeat the same information)
+   --  one). Decision: the message's infill information is referred to one
+   --  group; each telegram's own packet 136 marks its part (Infill_Packet,
+   --  8.4.1.4.4), the packets 136 of a group having one content. 8.4.1.4
+   --  and 8.4.1.4.4 are not judged (trackside rules, 9.4.8): of two packets
+   --  136 for one direction, in one telegram or in two, the later names
+   --  the group, as EVC_Position.Take_Packets for the infill linking
    procedure Infill_Named (Tk : EVC_Position.Taken_T;
                            G  : out Balise_Buffer.Named_T)
      with Global => EVC_Position.State
    is
-      pragma Warnings
-        (GNATprove, Off, """R"" is set by ""*"" but not used after*",
-         Reason => "the reader of one packet is not used after it");
-      X  : ETCS_Track_Packets.P136.Packet_T;
-      R  : Reader_T;
-      OK : Boolean := False;
    begin
       G := (others => <>);
-      Find_136 :
       for J in Tk.First .. Tk.First + Tk.Count - 1 loop
+         pragma Loop_Invariant (True);
          for P in 1 .. EVC_Position.Taken_Packet_Count (J) loop
+            pragma Loop_Invariant (True);
             if EVC_Position.Taken_Entry (J, P).Kind
                  = ETCS_Catalogue.Track_P136
               and then EVC_Position.Valid_For
                          (EVC_Position.Taken_Entry (J, P).Q_DIR,
                           Tk.Group.Orientation, Tk.T)
             then
-               EVC_Position.Open_Taken_Packet (J, P, R);
-               ETCS_Track_Packets.P136.Decode (R, X, OK);
-               OK := OK and then ETCS_Track_Packets.P136.Valid (X);
-               exit Find_136;
+               declare
+                  pragma Warnings
+                    (GNATprove, Off,
+                     """R"" is set by ""*"" but not used after*",
+                     Reason => "the reader of one packet is not used after");
+                  X  : ETCS_Track_Packets.P136.Packet_T;
+                  R  : Reader_T;
+                  OK : Boolean;
+               begin
+                  EVC_Position.Open_Taken_Packet (J, P, R);
+                  ETCS_Track_Packets.P136.Decode (R, X, OK);
+                  if OK and then ETCS_Track_Packets.P136.Valid (X) then
+                     G := (Valid => True,
+                           Id    => (NID_C  => (if X.Has_NID_C then X.NID_C
+                                                else Tk.Group.Id.NID_C),
+                                     NID_BG => X.NID_BG));
+                  else
+                     G := (others => <>);
+                  end if;
+               end;
             end if;
          end loop;
-      end loop Find_136;
-      if OK then
-         G := (Valid => True,
-               Id    => (NID_C  => (if X.Has_NID_C then X.NID_C
-                                    else Tk.Group.Id.NID_C),
-                         NID_BG => X.NID_BG));
-      end if;
+      end loop;
    end Infill_Named;
 
    --  8.4.1.3.1, 3.6.2.3.1: the origin of the infill information of the

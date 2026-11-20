@@ -779,7 +779,10 @@ is
    --  4.8.3 [13]: the group Tk gives an immediate level transition order
    --  to level 1 or 2 (immediate as in EVC_Levels.Take_Order: D_LEVELTR
    --  "now" or 0). Decision: level 1 or 2 anywhere in the order's list of
-   --  levels, the danger for SH information accepted on the safe side
+   --  levels, the danger for SH information accepted on the safe side.
+   --  8.4.1.4 is not judged (a trackside rule, 9.4.8): of two packets 41
+   --  for one direction the later decides, as EVC_Levels.Take_Order keeps
+   --  the later order
    --  @req 4.8.3.1.1 Table-footnote [13]
    function Orders_L12_Now (Tk : EVC_Position.Taken_T) return Boolean
      with Global => EVC_Position.State
@@ -788,33 +791,37 @@ is
       L12 : constant array (ETCS_Variables.M_LEVELTR_T) of Boolean :=
         (ETCS_Variables.M_LEVELTR_Level_1
          | ETCS_Variables.M_LEVELTR_Level_2 => True, others => False);
-      R   : Reader_T;
-      X   : ETCS_Track_Packets.P41.Packet_T;
-      OK  : Boolean;
+      pragma Warnings
+        (GNATprove, Off, """Above_3"" is set by ""*"" but not used after*",
+         Reason => "the origin of a level 2 is not needed for 4.8.3 [13]");
+      R       : Reader_T;
+      X       : ETCS_Track_Packets.P41.Packet_T;
+      Above_3 : Boolean;
+      OK      : Boolean;
+      Now     : Boolean := False;
    begin
       for J in Tk.First .. Tk.First + Tk.Count - 1 loop
+         pragma Loop_Invariant (True);
          for P in 1 .. EVC_Position.Taken_Packet_Count (J) loop
+            pragma Loop_Invariant (True);
             if EVC_Position.Taken_Entry (J, P).Kind = ETCS_Catalogue.Track_P41
               and then EVC_Position.Valid_For
                          (EVC_Position.Taken_Entry (J, P).Q_DIR,
                           Tk.Group.Orientation, Tk.T)
             then
                EVC_Position.Open_Taken_Packet (J, P, R);
-               EVC_Air_Gap.Decode_41 (R, X, OK);
-               if OK
+               EVC_Air_Gap.Decode_41 (R, X, Above_3, OK);
+               Now := OK
                  and then X.D_LEVELTR
                             in 0 | D_LEVELTR_Now_The_Level_Transition
                  and then (L12 (X.M_LEVELTR)
                            or else (for some I in 1 .. Natural (X.N_ITER) =>
                                       L12 (X.M_LEVELTR_List (I)
-                                                      .M_LEVELTR)))
-               then
-                  return True;
-               end if;
+                                                      .M_LEVELTR)));
             end if;
          end loop;
       end loop;
-      return False;
+      return Now;
    end Orders_L12_Now;
 
    --  @req 4.8.3.1.1 Table-footnote [1]

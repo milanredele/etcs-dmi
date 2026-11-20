@@ -31778,3 +31778,133 @@ No finding about the on-board's reading of the old coding: every
 sequence given a group of 2.x with a 5 and failing after it was traced
 to the sequence, the model, NTC, E7 or B4903 (an open onboard line of
 the scan, e7/scan-values), or is named under B5443.
+
+### The later of two packets at three readers; the origin of a level reported to an RBC of X = 1 (e7/first-readers) (2026-11-20)
+
+Items: (1) B5204, (2) B5263.
+
+**Item 1: B5204, the three readers.** The decision of B5184 (8.4.1.4
+not judged, the trackside's rule by 9.4.8; the packets of a message
+taken in their order, the later of two of one type for one direction
+replacing the earlier) checked at the readers named by e7/composition:
+
+- (a) `EVC_Stored_Information.Immediate_Set_Lists` (3.17.2.6: "the
+  country or region identifier(s) of a set of national values
+  applicable immediately" in the group message): it took the first
+  immediate packet 3 (`not Found`), while `Take_National_Packet`
+  applies every immediate set in order, so the set in use is the last.
+  Now the last immediate set valid for the direction decides `Listed`.
+  Scenario `EVC_Test_Version.Scenario_Version_Country_Set_Twice`: after
+  the set of 123 of a group of 3.0, a group of 2.1 of country 77 with,
+  in one telegram, an immediate set of 5 and 77 then one of 5 alone:
+  the later in use (Countries (1) = 5, no 77), a mismatch, X = 2.
+  Before: X = 3 (the first set listed 77), failing.
+- (b) `EVC_Procedures.Orders_L12_Now` (4.8.3 [13]: "rejected if not
+  received together with an immediate level transition order to level
+  1 or 2"): it answered True for any packet 41 of the group with an
+  immediate order to level 1 or 2. Now the last packet 41 valid for the
+  direction decides, as `EVC_Levels.Take_Order` keeps the later order
+  (the decision "level 1 or 2 anywhere in the order's list" kept).
+  Scenario in `EVC_Test_Procedures.Scenario_Shunting_Trips` (its
+  helpers are there): SH, level 0, one telegram with a danger for SH
+  (stop) and an immediate order to level 1 then one to level 0: SH
+  kept, the danger rejected. Before: TR, failing.
+- (c) the packet 136. 8.4.1.4.4: one packet 136 per telegram per
+  direction, "each packet 136 indicates which part of that telegram is
+  to be considered as part of the infill information", and the packets
+  136 of a group "shall have identical content per direction" (a
+  trackside rule); 8.4.1.3.1: the packets following a packet 136 are
+  referred to the group it indicates. The part of each telegram is
+  marked by its own 136 (`Infill_Packet`, unchanged: the packets after
+  the first 136 of their telegram). The group: the on-board keeps one
+  group per message for its infill information (one origin,
+  `Infill_Origin`; one named group per set of the transition buffer;
+  one infill linking). Decision: with two packets 136 for one
+  direction, in one telegram or in two, the later names that group,
+  the composition not judged; a group per packet 136 (the packets after
+  each referred to it) would need an origin per 136 and a named group
+  per packet in `Balise_Buffer` and `EVC_Core.Stored.
+  Release_Unit_Packets`, and is not built. `EVC_Stored_Information.
+  Infill_Named` (it exited at the first 136) and `EVC_Position.
+  Take_Packets` (`Seen_136`, the first) now take the last 136 valid
+  for the direction (in `Take_Packets` a first pass over the telegrams
+  before the packets are read). Scenario
+  `EVC_Test_Profiles.Scenario_Infill_Named_Twice`: the track of
+  `Scenario_Infill_Origin`, the group 15 with a 136 naming 22 (not in
+  the linking) and a TSR 2 in its first telegram, then a 136 naming 20,
+  a TSR 3 and a linking from 20 to 25 in the same telegram, or in the
+  second: both TSRs from the group 20 (600 m, 650 m), the linking to 25
+  spliced (3.7.3.1 n)). Before: the first 136 named 22, nothing taken
+  (-1, -1, no 25), both cases failing.
+
+Run before: the six test files changed, the evc code at master's: 4
+failures (the two infill cases, the [13] case, the country case);
+after: 0 of 15203. Rows: notes of 3.17.2.6, 4.8.3.1.1 Table-footnote
+[13] and 3.7.3.1 n) name the later and the scenarios. Runner 1282 /
+1048 / 860 before and after, 0 regressions, 0 improvements, 0
+untriaged (no sequence of SV30 has two of these packets for one
+direction in a group, e7/composition's count). B5204 closed.
+
+**Item 2: B5263, the origin of a level.** 6.6.3.4.5 [1b] (PDF page 66
+of SUBSET-026-6): M_LEVEL 3 (level 2) is sent as "3 or 4, see {1}";
+{1}: "M_LEVEL = 4 if a table of trackside supported levels is stored
+on-board and it is originated from a level transition order with
+M_LEVELTR = 4 given with a priority higher than M_LEVELTR = 3, if any.
+Otherwise, M_LEVEL = 3." The same footnote holds by analogy for 2.0
+(6.6.5.3.7 [1b]), 2.1 (6.6.5.4.6 [1]: as 2.0), 2.2 (6.6.5.5.6 [1a]) and
+2.3 (6.6.5.6.3 [1a]): every RBC of 1.0 to 2.3. The brief's claim holds:
+`Decode_41` / `Decode_46` turned the 4 into 3 and nothing kept it.
+
+- **The mark** is one Boolean per packet, the smallest that {1} needs:
+  of the codes 3 and 4 in the table as received (M_LEVELTR, then the
+  list 1 .. N_ITER, in the order of priority), 4 comes first; a table
+  with a 4 and no 3 too. `EVC_Air_Gap.Decode_41` and `Decode_46` return
+  it as `Above_3`, found before the translation of [21].
+- **Where it lives**: `EVC_Levels.Priority_Table_T.Above_3`, set by
+  `Table_Of` from `Take_Order` / `Take_Conditional` (new parameter,
+  passed by `EVC_Stored_Information.Take_Level_Packet`), so it goes
+  wherever the table goes: applied at once, in an announced order until
+  its transition, in an order kept in SH, PS or SM, and over No Power
+  with the table that `EVC_Retained` keeps as a record (no edit there).
+  A new order brings the mark of its own table; `Delete_Table` clears
+  it; a level the driver selects does not change the table, so the
+  mark stays as {1} reads (it asks about the stored table, not about
+  how level 2 was entered).
+- **The encode**: `EVC_Air_Gap.Old_Level` (in the "to an RBC of X = 1,
+  packets 0 and 1" section) sends M_LEVEL 3 as 4 to a known version 16,
+  17, 32 .. 35 when `EVC_Levels.Table.Above_3`, else unchanged; used by
+  `To_Old` (1.0 .. 2.1) and by the copy of the 3.0 layout for 2.2 and
+  2.3. `Encode_0` and `Encode_1` therefore read `EVC_Levels.State`;
+  their six callers (`EVC_Sessions.Reports`, `.Manoeuvre`, `.Mission`,
+  `EVC_Radio_Authority`) already read it to elaborate the level, and
+  nothing was edited there.
+
+Scenario `EVC_Test_Version.Scenario_Version_Level_Origin` (new
+`Level_Report_Run`): in SR, level 1, with a session to an RBC, a
+message 24 of that RBC orders level 2 now; the first message 136 is
+read by its version. To 1.0: M_LEVELTR 4 gives M_LEVEL 4, 4 then 3
+gives 4, 3 then 4 gives 3, and 3 alone gives 3. A group of 2.1 ordering
+4, with a session to an RBC of 3.0, gives 3, the code of 4.0.0. The
+packets 0 and 1 through the encoder, with the table ordered by 4 kept,
+give 4 to 2.2 and 2.3 and 3 to 3.0. Run before the change: the three
+cases expecting 4 from 1.0 failed (3 failures). The encoder checks for
+2.2 and 2.3 were written after the change and were not run before.
+The reader of a message by version (`ETCS_Message.Parse`) does not
+accept the 4 of 2.2 in the layout of 3.0, hence the encoder check.
+
+**The runner**: 1282 / 1048 / 860, the same counts. One sequence moved:
+5100300_11 SV22 went from failed 71 (Sc36bdd59) to failed 56
+(S982a98cc), traced. Step 56 expects the 129 to the RBC of 2.2
+(M_VERSION 010 0010) with M_LEVEL 100 b. The group of step 39 ordered
+level 2 by M_LEVELTR 100 b alone, so the 4 is the corpus's own reading
+of {1}. The on-board now sends it. The runner reads the 129 in the
+layout of 3.0, whose M_LEVEL has only the table of 7.5.1.65 (0 .. 3),
+and gives INVALID_VALUE. SV21 (the layout of 1.0) passes step 56 with
+the same 4. Triaged `S982a98cc@5100300_11_SV22,runner`; B5483 (runner,
+open) holds the missing M_LEVEL table of 2.0 to 2.3. The baseline was
+re-recorded and 0 sequences are untriaged. Rows 6.6.3.4.5
+Table-footnote [1b], 6.6.5.3.7 [1b], 6.6.5.5.6 [1a] and 6.6.5.6.3
+[1a] are done. So are 6.6.5.6.2 and 6.6.5.6.3 Table (2.3: the
+packets 0 and 1 by [1], everything else U); their notes had cited
+B5263 alone. B5263 is closed. Stack: 27368 B of 32768 B, margin
+5400 B, as on master.

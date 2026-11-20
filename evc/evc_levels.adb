@@ -156,12 +156,13 @@ is
       end if;
    end Add;
 
-   function Table_Of (P : ETCS_Track_Packets.P41.Packet_T)
+   function Table_Of (P       : ETCS_Track_Packets.P41.Packet_T;
+                      Above_3 : Boolean)
      return Priority_Table_T
      with Pre => P.Q_SCALE <= 2,
           Post => Table_Of'Result.Count >= 1
    is
-      T : Priority_Table_T;
+      T : Priority_Table_T := (Above_3 => Above_3, others => <>);
    begin
       Add (T, (Level      => Level_Of (P.M_LEVELTR),
                NTC        => (if P.Has_NID_NTC then Natural (P.NID_NTC)
@@ -181,11 +182,12 @@ is
       return T;
    end Table_Of;
 
-   function Table_Of (P : ETCS_Track_Packets.P46.Packet_T)
+   function Table_Of (P       : ETCS_Track_Packets.P46.Packet_T;
+                      Above_3 : Boolean)
      return Priority_Table_T
      with Post => Table_Of'Result.Count >= 1
    is
-      T : Priority_Table_T;
+      T : Priority_Table_T := (Above_3 => Above_3, others => <>);
    begin
       Add (T, (Level      => Level_Of (P.M_LEVELTR),
                NTC        => (if P.Has_NID_NTC then Natural (P.NID_NTC)
@@ -262,9 +264,10 @@ is
       Applicable := T;
    end Immediate;
 
-   procedure Take_Order (P : ETCS_Track_Packets.P41.Packet_T;
-                         M : Message_T;
-                         C : Context_T)
+   procedure Take_Order (P       : ETCS_Track_Packets.P41.Packet_T;
+                         M       : Message_T;
+                         C       : Context_T;
+                         Above_3 : Boolean := False)
    is
    begin
       --  3.16.1.1.1: a spare value (the telegram parser checks it too)
@@ -272,7 +275,7 @@ is
          return;
       end if;
       declare
-         T  : constant Priority_Table_T := Table_Of (P);
+         T  : constant Priority_Table_T := Table_Of (P, Above_3);
          E  : constant Priority_Entry_T := T.List (Selected (T));
          To : constant Level_T := E.Level;
          Now_Order : constant Boolean :=
@@ -347,10 +350,11 @@ is
       end if;
    end Conditional;
 
-   procedure Take_Conditional (P : ETCS_Track_Packets.P46.Packet_T;
-                               C : Context_T)
+   procedure Take_Conditional (P       : ETCS_Track_Packets.P46.Packet_T;
+                               C       : Context_T;
+                               Above_3 : Boolean := False)
    is
-      T : constant Priority_Table_T := Table_Of (P);
+      T : constant Priority_Table_T := Table_Of (P, Above_3);
    begin
       if not ETCS_Track_Packets.P46.Valid (P) then
          return;
