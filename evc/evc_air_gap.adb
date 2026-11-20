@@ -606,4 +606,38 @@ is
       end case;
    end Decode_74;
 
+   --  the older versions, M_LEVELTR
+
+   procedure Decode_41 (R  : in out ETCS_Bits.Reader;
+                        P  : out ETCS_Track_Packets.P41.Packet_T;
+                        OK : out Boolean) is
+   begin
+      ETCS_Track_Packets.P41.Decode (R, P, OK);
+      P.M_LEVELTR := Level_Tr_Of (P.M_LEVELTR);
+      for I in P.M_LEVELTR_List'Range loop
+         pragma Loop_Invariant
+           (P.M_LEVELTR /= 4
+            and then (for all J in P.M_LEVELTR_List'First .. I - 1 =>
+                        P.M_LEVELTR_List (J).M_LEVELTR /= 4));
+         P.M_LEVELTR_List (I).M_LEVELTR :=
+           Level_Tr_Of (P.M_LEVELTR_List (I).M_LEVELTR);
+      end loop;
+   end Decode_41;
+
+   procedure Decode_46 (R  : in out ETCS_Bits.Reader;
+                        P  : out ETCS_Track_Packets.P46.Packet_T;
+                        OK : out Boolean) is
+   begin
+      ETCS_Track_Packets.P46.Decode (R, P, OK);
+      P.M_LEVELTR := Level_Tr_Of (P.M_LEVELTR);
+      for I in P.M_LEVELTR_List'Range loop
+         pragma Loop_Invariant
+           (P.M_LEVELTR /= 4
+            and then (for all J in P.M_LEVELTR_List'First .. I - 1 =>
+                        P.M_LEVELTR_List (J).M_LEVELTR /= 4));
+         P.M_LEVELTR_List (I).M_LEVELTR :=
+           Level_Tr_Of (P.M_LEVELTR_List (I).M_LEVELTR);
+      end loop;
+   end Decode_46;
+
 end EVC_Air_Gap;

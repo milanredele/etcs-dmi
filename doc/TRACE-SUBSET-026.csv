@@ -1931,7 +1931,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.3.2.3 Table-footnote [18],6,x,,,,,E7,todo,
 6.6.3.2.3 Table-footnote [19],6,x,,,,,E7,todo,
 6.6.3.2.3 Table-footnote [20],6,x,,,,,E7,todo,
-6.6.3.2.3 Table-footnote [21],6,x,,,,,E7,todo,
+6.6.3.2.3 Table-footnote [21],6,x,,,,,E7,done,"the table in EVC_Air_Gap.Level_Tr_Of (0 .. 3 the same, 4 to 3; 5 .. 7 spare, kept for the packet's Valid to refuse), applied to every M_LEVELTR of the packets 41 and 46 by EVC_Air_Gap.Decode_41, Decode_46 at their readers (EVC_Stored_Information, EVC_Procedures); the scan judges M_LEVELTR by the table of 6.5.1.5.27.5 for a sender of 1.0 to 2.3 (ETCS_Packet_Index.Values_Translated); evc_test Scenario_Version_Level_Transition"
 6.6.3.2.3 Table-footnote [22],6,x,,,,,E7,partial,"the table in EVC_Air_Gap.Level_Text_Of (0 .. 3 the same, 4 to 3, 5 to 4; 6, 7 spare: OK false), applied to the packets 72 and 76 of X = 2 by 6.6.5.2.3, 6.6.5.2.4 (EVC_Air_Gap.Decode_73, Decode_74; evc_test Scenario_Version_Level_Text); missing: the packet 72 of X = 1 (Track_P72_V1_0, its translation [6] not built, B4703)"
 6.6.3.2.3 Table-footnote [23],6,x,,,,,E7,todo,
 6.6.3.3.2 Table,6,x,,,,,E7,done,"ETCS_Message.Parse by the version of the session (EVC_Core.Inputs.Message_Version): the messages marked U read in the layout of 4.0.0 (ETCS_Message_Catalogue.Message_Layout Current), 15 and 34 translated (footnote [1]), 40 and 41 by footnote [2]; a message X = 1 does not have is Unknown_Message; evc_test Scenario_Message_Versions"
@@ -1973,7 +1973,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 6.6.4.3.2,6,x,,,,,E7,todo,
 6.6.5.1.1,6,x,,,,,E7,todo,
 6.6.5.1.2,6,x,,,,,E7,todo,
-6.6.5.2.1,6,x,,,,,E7,todo,
+6.6.5.2.1,6,x,,,,,E7,done,"[21] by analogy for X = 2: EVC_Air_Gap.Decode_41, Decode_46 (the packets of a group, of a buffered set and of a radio message alike; M_LEVELTR judged by the table of the sender's version in ETCS_Packet_Index.Values_Translated, a group of 2.0 to 2.3 by 6.5.2.3.10.1, an RBC by 6.5.2.3.9.2, an RIU by 6.5.2.3.11.1); evc_test Scenario_Version_Level_Transition (a group of 2.1, an RBC of 2.2)"
 6.6.5.2.2,6,x,,,,,E7,done,"a packet 70 in the layout of X = 2 (ETCS_Catalogue Track_P70_V2_0) indexed as a packet 70 (ETCS_Packet_Index.Translated_Kind) and read by EVC_Air_Gap.Decode_70: EVC_Air_Gap.To_Current, M_AXLELOADCAT to M_LINEAXLELOADCAT by the table of [18] (EVC_Air_Gap.Line_Categories); evc_test Scenario_Version_Route_Suitability (a group of 2.1, the same route suitability as from 3.0)"
 6.6.5.2.3,6,x,,,,,E7,done,"a packet 72 of 2.0, 2.1 (ETCS_Catalogue Track_P72_V2_0, the table of packet 73 by 6.5.2.3.1.1.2) indexed as a packet 73 (ETCS_Packet_Index.Translated_Kind) and read by EVC_Air_Gap.Decode_73: the same variables, the levels by [22] (EVC_Air_Gap.Level_Text_Of), M_MODETEXTDISPLAY by the table of 6.5.2.3.1.1.4 (3, 5 spare); read by EVC_Text_Messages.Decode from a group and a radio message; evc_test Scenario_Version_Level_Text (a group of 2.1 with a 72 of start and end level 5 shown and ended as a 73 of 3.0 with 4; start level 4 not shown in level 1 as 3)"
 6.6.5.2.4,6,x,,,,,E7,done,"a packet 76 of 2.0, 2.1 (Track_P76_V2_0, 6.5.2.3.1.1.3) indexed as a packet 74 (ETCS_Packet_Index.Translated_Kind) and read by EVC_Air_Gap.Decode_74, the levels by [22]; evc_test Scenario_Version_Level_Text (the same checks with a 76 against a 74)"

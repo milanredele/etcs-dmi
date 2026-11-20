@@ -3809,7 +3809,9 @@ package body S076_Run is
                         return NJ (R_S076_Defect, "telegram " & Tag
                                    & ": header rows lost at a page break");
                      end if;
-                     if T.Level_3 then
+                     --  M_LEVELTR 4 of a telegram of 1.0 to 2.3 is level 2
+                     --  (6.5.1.5.27.5, translated by 6.6.3.2.3 [21])
+                     if T.Level_3 and then T.M_Version >= 48 then
                         return NJ (R_Level_3, "telegram " & Tag
                                    & ": an order to level 3 (M_LEVELTR 4)");
                      end if;

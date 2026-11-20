@@ -688,7 +688,7 @@ is
             declare
                X : ETCS_Track_Packets.P41.Packet_T;
             begin
-               ETCS_Track_Packets.P41.Decode (R, X, OK);
+               EVC_Air_Gap.Decode_41 (R, X, OK);
                if OK then
                   EVC_Levels.Take_Order
                     (X, M, Levels_Context (Ctx, Train, Now_Ms));
@@ -698,7 +698,7 @@ is
             declare
                X : ETCS_Track_Packets.P46.Packet_T;
             begin
-               ETCS_Track_Packets.P46.Decode (R, X, OK);
+               EVC_Air_Gap.Decode_46 (R, X, OK);
                if OK then
                   EVC_Levels.Take_Conditional
                     (X, Levels_Context (Ctx, Train, Now_Ms));

@@ -1828,10 +1828,9 @@ package body EVC_Test_Language is
       Text.M_LEVELTEXTDISPLAY := 6;
       Check (Status_Of (35, True) = Tel.Invalid_Value,
              "packet 73 of 2.3, M_LEVELTEXTDISPLAY 6 spare (6.5.1.5.27.4)");
-      --  M_LEVELTR 4 is defined in X = 2 (6.5.1.5.27.5 by 6.5.2.3.10.1),
-      --  its translation (6.6.5.2.1) not built: the packet's Valid in
-      --  the version takes it, the scan judges it by 7.5.1.67 and the
-      --  telegram is not used, so that the value reaches no reader
+      --  M_LEVELTR 4 is defined in X = 2 (6.5.1.5.27.5 by 6.5.2.3.10.1)
+      --  and translated by its reader (6.6.5.2.1): the scan judges it by
+      --  the table of the telegram's version
       Order.Q_DIR := 1;
       Order.M_LEVELTR := 4;
       Check (T41.Valid (Order, 33) and then T41.Valid (Order, 16)
@@ -1839,9 +1838,9 @@ package body EVC_Test_Language is
              and then not T41.Valid (Order),
              "packet 41, M_LEVELTR 4 valid in 2.1 and 1.0 (6.5.1.5.27.5), "
              & "spare in 3.0 (7.5.1.67)");
-      Check (Status_Of (33, False) = Tel.Invalid_Value,
-             "packet 41 of 2.1, M_LEVELTR 4 untranslated: the telegram "
-             & "not used (3.17.3.5 b), 3.16.1.1.1)");
+      Check (Status_Of (33, False) = Tel.Accepted,
+             "packet 41 of 2.1, M_LEVELTR 4 (6.5.1.5.27.5): the telegram "
+             & "used, the value translated by its reader (6.6.5.2.1)");
       Check (Status_Of (48, False) = Tel.Invalid_Value,
              "packet 41 of 3.0, M_LEVELTR 4 spare (7.5.1.67)");
       Order.M_LEVELTR := 5;
