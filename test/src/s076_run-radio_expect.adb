@@ -330,17 +330,84 @@ function Radio_Expect (St : Step_T) return Judgement_T is
    --  block, read the same way (3.9.3.11 c): NID_C and NID_BG of the
    --  next main signal balise group, and Q_INFILL): the first field
    --  that differs as "NAME=expected", "" when none does or the step has
-   --  no block that decodes. Decision: a block whose position packet
-   --  names no LRBG (NID_LRBG 16777215, 3090300_03 step 78, with NID_BG
-   --  0 where the order's packet 133 names the group 4) was written
-   --  without the position the step is at: its Q_INFILL is compared,
-   --  not its group. A field the step's line names (FIELD=value) is
-   --  judged by the line, not by the block (3090300_08 step 63: the line
-   --  "Q_INFILL=1 NID_BG=<BGa>" at the group missed, the block Q_INFILL 0
-   --  and NID_BG 0)
+   --  no block that decodes. Decision (a defect of SUBSET-076, as the
+   --  159's packet 2): a block whose NID_C and NID_BG are not the next
+   --  main signal balise group of any packet 133 given before the step
+   --  (3.9.3.8 b), 3.9.3.11 c)) has that pair not judged, a gap noted
+   --  with what it names (Group_Defect), the rest judged (3090300_03
+   --  step 58 names the order's group 2 where the packet 133 of BG2d
+   --  names 3, as 3090300_01 step 58 has it for the same order). A
+   --  field the step's line names (FIELD=value) is judged by the line,
+   --  not by the block (3090300_08 step 63: the line "Q_INFILL=1
+   --  NID_BG=<BGa>" at the group missed, the block Q_INFILL 0 and
+   --  NID_BG 0)
    function Infill_Mismatch (M : ETCS_Message.Message_T; Version : Natural)
                             return String is
       use type ETCS_Variables.Variable_T;
+
+      --  "" when the group C, BG is the next main signal balise group
+      --  of a packet 133 of a telegram given before the step (its
+      --  second NID_C and NID_BG, 7.4.2.39), else what it is: "the
+      --  order's group" (the group of a telegram with a packet 133),
+      --  "the LRBG" (Lrbg, NID_C * 2**14 + NID_BG, -1 for none),
+      --  "another country", or "another group"
+      function Group_Defect (C, BG : Natural; Lrbg : Integer) return String
+      is
+         Order_Group, Country : Boolean := False;
+      begin
+         for T in 1 .. Seq.Telegram_Count loop
+            declare
+               G : S076_Sequences.Telegram_T renames Seq.Telegrams (T);
+
+               function Get (At_Bit, Width : Natural) return Natural is
+                  V : Natural := 0;
+               begin
+                  for K in At_Bit .. At_Bit + Width - 1 loop
+                     V := V * 2;
+                     if K / 8 + 1 <= G.Data'Last
+                       and then (Shift_Right (G.Data (K / 8 + 1), 7 - K mod 8)
+                                 and 1) = 1
+                     then
+                        V := V + 1;
+                     end if;
+                  end loop;
+                  return V;
+               end Get;
+
+               At_Bit : Natural := 50;   -- after the header, 7.4.1.1
+            begin
+               if G.Step < St.Number and then G.Has_Bits
+                 and then not G.Loop_Tag
+               then
+                  while At_Bit + 23 <= G.Bits and then Get (At_Bit, 8) /= 255
+                  loop
+                     if Get (At_Bit, 8) = 133 and then At_Bit + 153 <= G.Bits
+                     then
+                        if Get (At_Bit + 129, 10) = C then
+                           Country := True;
+                           if Get (At_Bit + 139, 14) = BG then
+                              return "";
+                           end if;
+                        end if;
+                        if G.NID_C = C and then G.NID_BG = BG then
+                           Order_Group := True;
+                        end if;
+                     end if;
+                     exit when Get (At_Bit + 10, 13) = 0;
+                     At_Bit := At_Bit + Get (At_Bit + 10, 13);
+                  end loop;
+               end if;
+            end;
+         end loop;
+         if Order_Group then
+            return "the order's group";
+         elsif Lrbg = C * 16384 + BG then
+            return "the LRBG";
+         elsif not Country then
+            return "another country";
+         end if;
+         return "another group";
+      end Group_Defect;
 
       function Named_On_Line (V : ETCS_Variables.Variable_T) return Boolean
       is (for some F in 5 .. Line.Count =>
@@ -369,12 +436,20 @@ function Radio_Expect (St : Step_T) return Judgement_T is
                end if;
                Packet_Field (E, "NID_LRBG", LRBG, Has_LRBG);
                declare
-                  Unplaced : constant Boolean :=
-                    Has_LRBG and then LRBG = 16#FF_FFFF#;
+                  Defect : constant String :=
+                    Group_Defect
+                      (Natural (ETCS_Message.Value (E, ETCS_Variables.NID_C)),
+                       Natural (ETCS_Message.Value (E, ETCS_Variables.NID_BG)),
+                       (if Has_LRBG then Integer (LRBG) else -1));
+                  Unplaced : constant Boolean := Defect /= "";
                   Names : constant array (1 .. 3) of ETCS_Variables.Variable_T
                     := (ETCS_Variables.Q_INFILL, ETCS_Variables.NID_C,
                         ETCS_Variables.NID_BG);
                begin
+                  if Unplaced then
+                     Note_Gap ("153.NID_C/NID_BG (SUBSET-076 defect, 3.9.3.11"
+                               & " c): the block names " & Defect & ")");
+                  end if;
                   for N of Names loop
                      if (N = ETCS_Variables.Q_INFILL or else not Unplaced)
                        and then not Named_On_Line (N)
@@ -385,10 +460,6 @@ function Radio_Expect (St : Step_T) return Judgement_T is
                           & Img (Natural (ETCS_Message.Value (E, N)));
                      end if;
                   end loop;
-                  if Unplaced then
-                     Note_Gap ("153 block without a position: the group"
-                               & " not compared");
-                  end if;
                end;
             end;
             return "";
