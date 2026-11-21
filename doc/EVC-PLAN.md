@@ -36958,11 +36958,11 @@ session ends; a trip noted at a balise read before the movement turns
 stands.
 
 **Sequences.** The runner: 1496 / 892 / 802 (from 1447 / 902 / 841):
-with the terminations and the infill MA 51 more sequences passed at
-their merges; the 153 and the records judged took nine back to the
-sequences' own data (a second entry report for one location, a
-qualifier against the step's comment) and to the runner's train
-(B6124). The first failures by triage: s076 602, model 193, curves 80,
+with the terminations, the infill MA and the version of an RIU 52
+more sequences passed at their merges (1499); the 153 and the records
+judged took eight back; five of them returned with the fix of the exit
+report, and three stay failed on the sequence's own data (9990500_04:
+a second entry report asked for one location). The first failures by triage: s076 602, model 193, curves 80,
 E7 8, E8 6, NTC 3, onboard 0, runner 0.
 
 The review (e7/review-87, the thirty-fifth): nine items, eight agreed,
