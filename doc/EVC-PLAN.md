@@ -35452,3 +35452,54 @@ My calls:
   level 1.
 - e7/riu-order's closing sentence on 9990400_30 should read "failed at
   76 (Seb6766c6)".
+
+### Four families reached by the radio infill order, traced (e7/merge-traces-86) (2026-11-20)
+
+**9990500_25 (three forms), step 63: the runner.** The service brake is
+3.16.2.7.1.1, not a supervision of the RIU's connection: the JRU events
+of the window are Missed_Group BG4 with its reaction 2 (none), Missed_Group
+BG5, then the linking reaction 1 with the cause "double missed" (TIU
+reason 512, `EVC_Position.Supervise_Windows`). BGa (BG3d at 100 m,
+unlinked, so Q_NVLOCACC 12 m) links BGb at 1000 m and BGc 50 m further,
+both Q_LOCACC 63 m. The runner drove the min safe antenna to the step's
+1243 m with the odometer at 1 % (estimated front end 1267 m), past BGc's
+place at 1250 m (step 72) before giving it. ERA's 153 of step 65, at the
+same 1243 m, reports D_LRBG 1143 and L_DOUBTUNDER 60 m: the location is
+the estimated front end and ERA's odometer near 4 %, BGc inside its
+window (the step's comment: "only Q_LOCACC has been taken into
+account"). Fixed in `S076_Run` (`Locacc_Only`, 9990500_25 and _26 only):
+that step's location is the estimated front end and the odometer states
+the bound of SUBSET-041 (5 %). The three forms move from step 63 to 88
+(the 156 at the D_INFILL of BG7d's Q_RIU 0, S185bee31, C2b, B5943);
+9990500_26 stays blocked at 124; 0 regressions, 3 improvements.
+
+**9990500_22 (three forms), step 69: the sequence's data.** The level
+order (joined case 3050500 1) is in BG5d at 1700 m, a single balise
+group (N_TOTAL 0, Q_LINK 1) with packet 41 Q_DIR 01, M_LEVELTR 3,
+D_LEVELTR 300. BG3d's linking announces BG4 only, BG4d has none, no RBC
+assigns a co-ordinate system (3.4.2.3.3): data for one direction are
+rejected (3.6.3.1.4, note 3.6.3.1.4.2), as Sa03cccdc for 9990500_24. The
+RIU session plays no part (there is no RBC in the sequence). A probe with
+Q_DIR 10 enters level 2 at 2000 m and stops at step 73, the 156 to the
+RIU when level 1 is left (C2b).
+
+**3170200_09 SV30, step 65: radio infill not built (E7).** BG3d's
+packet 2 (1.1) makes ours operate X = 1; the RIU ordered by BG4d answers
+its 32 with 2.0. 3.17.2.3 makes the X of an RIU operated when higher
+than the operated one, so X = 2 (2.3 by 3.17.2.1.1; the step's 2.2 is its
+SV22 form's, the runner compares X). `EVC_System_Version` takes the X of
+balise groups and of an RBC only; the row 3.17.2.3 says the RIU is not
+modelled: B5983. SV21 and SV22 pass whole.
+
+**4080425_02 (three forms), step 49: the sequence's data.** The connect
+of BG2d's 133 (Q_RIU 1, D_INFILL 0) never comes because BG2d's message
+is not used: BG1d (50 m) links BG2 at D_LINK 50 (100 m, Q_LOCACC 10 m,
+reaction none) and BG3 after it; the joined case 4080429 3 places BG2d
+at 150 m (ERA's PDF the same). Ours records BG2 missed (3.16.2.3.1 b))
+and rejects the message of a linked group other than the expected BG3 of
+known identity (3.4.4.4.2; 3.4.4.4.2.1 is for an unknown identity).
+
+Records: B5944 closed (nothing ours), B5983 opened; the triage lines
+Sd56a8154@9990500_25 (model, no sequence left), S185bee31@... (+9990500_25),
+Sd3781b01@9990500_22 (s076), S86bf37aa@3170200_09_SV30 (E7),
+Sa8a3ba1a@4080425_02 (s076). Moved: 9990500_25 SV21, SV22, SV30 63 -> 88.
