@@ -1674,4 +1674,46 @@ package body EVC_Test_Consistency is
              & " " & EVC_Modes.Mode_T'Image (EVC_Core.Mode));
    end Scenario_Reverse_Inconsistent;
 
+   --  FS level 1 with the MA of group 10 at 100 m (unlinked); group 20 at
+   --  200 m with M_VERSION 4.0 (X = 4), laid after the train has run to
+   --  300 m and read backwards to 150 m (the unauthorised direction
+   --  protection watching, then braking, 3.14.3.2), or read forwards to
+   --  300 m: the mode at the end
+   procedure Reverse_Version_Case (Backwards : Boolean;
+                                   Mode      : out EVC_Modes.Mode_T) is
+   begin
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L1);
+      Add_Group (Group (10, 100));
+      Carry (1, 0, SSP ((1 => (0, 100, True))));
+      Carry (1, 0, Grad ((1 => (0, 0))));
+      Carry (1, 1, MA_Of ((1 => 900)));
+      if Backwards then
+         Run_X (30_000);
+      end if;
+      Add_Group (Group (20, 200));
+      Track (2).Linked := False;
+      Version (2) := 64;
+      while (if Backwards then Train_Cm > 15_000 else Train_Cm < 30_000)
+      loop
+         Step_X (if Backwards then -500 else 1_000);
+      end loop;
+      Mode := EVC_Core.Mode;
+      Version (2) := 48;
+   end Reverse_Version_Case;
+
+   procedure Scenario_Reverse_Version is
+      Mode : EVC_Modes.Mode_T;
+   begin
+      Reverse_Version_Case (False, Mode);
+      Check (EVC_Modes."=" (Mode, EVC_Modes.M_TR),
+             "reverse version: a group of X = 4 read forwards in level 1: "
+             & "the trip (3.17.3.5 d)), got " & EVC_Modes.Mode_T'Image (Mode));
+      Reverse_Version_Case (True, Mode);
+      Check (EVC_Modes."=" (Mode, EVC_Modes.M_FS),
+             "reverse version: the same group read during a movement "
+             & "opposite to the authorised direction: ignored, no trip "
+             & "(3.17.3.3, 3.14.3.6), got " & EVC_Modes.Mode_T'Image (Mode));
+   end Scenario_Reverse_Version;
+
 end EVC_Test_Consistency;

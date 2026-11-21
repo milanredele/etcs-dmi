@@ -36019,3 +36019,56 @@ m missing as on master, not traced: B6003).
 **The 143 (item 2), left.** Not started: the bound came first. B5865's
 143 part and the row 3.9.3.6 with a), b), 3.9.3.6.1 stay todo;
 3090300_01 waits at step 65 (Sa8a3ba1a@3090300_01).
+
+### An unsupported version read during a movement opposite to the authorised direction; the packets 140 and 44 of system version 1 (e7/x1-last) (2026-11-21)
+
+**Item 1, B5963: the trip of 3.17.3.5 d) for a balise read during a
+movement opposite to the authorised direction.** 3.17.3.3 (PDF page
+206): "Except for the balises whose telegram is ignored as per clause
+3.14.3.6 or 3.15.9.3 a)" the version is checked; 3.17.3.5 d) trips for
+"the information from this balise". The claim held at the source:
+`EVC_Core.Inputs.Read_Telegrams` called
+`EVC_Procedures.Note_Version_Not_Supported` for every telegram refused
+as `Unsupported_Version` with an X above `EVC_System_Version.Highest_X`,
+whatever the direction. The other things it does with a telegram before
+the passage: the JRU record of every telegram received (SUBSET-027
+4.2.4.6; juridical data, kept as 3.15.9.3 a) keeps them for a covered
+one), `EVC_Position.Receive_Refused` / `Receive_Telegram` (the passage,
+which `EVC_Position` already ignores by `Passage_Ignored`): only the trip
+needed the guard. **The cycle's order**: `Tick` runs `Read_Ports`
+(with `Read_Telegrams`), then `Update_Position`, which gives
+`EVC_Position.Set_Linking_Context` the `Ignore_Info` of
+`Brake_State.Direction.Watching or Braking` before `EVC_Position.Update`
+takes the telegrams of this cycle; `Brake_State` is written by
+`Monitor_Speed_And_Distance` (and the mode machine) later in the cycle,
+so `Read_Telegrams` sees the value of the cycle before, the one
+`EVC_Position` uses for the same telegram. **Built**: the trip is noted
+only when that state neither watches nor brakes (`Brake_State` an Input
+of `Read_Telegrams` and `Read_Ports`). Decision: judged balise by balise
+(3.17.3.5 d) speaks of "this balise"): of a group read partly before the
+movement turned, a trip noted at a balise read forwards stands (a trip is
+not withdrawn); the group's latch of e7/reverse-ignore governs the
+group's consistency reactions. Row 3.17.3.3 done (`@req` on
+`Read_Telegrams`). Scenario
+`EVC_Test_Consistency.Scenario_Reverse_Version` (FS level 1, the MA of
+group 10, group 20 of M_VERSION 4.0 at 200 m): read forwards, TR;
+read backwards from 300 m, FS (before the change: TR, the check failed).
+
+**Sequences.** The full runner 1465 / 885 / 840 (master 1465 / 884 /
+841 at f4a925a5's baseline), one regression explained, 0 untriaged:
+3170200_11 SV30 from failed 120 (S24b29e6c) to failed 113 (Sd1cbbe6b,
+model, B6143). Traced with DEBUG: at step 99 the train reached the max
+safe front end at 550 m with its estimated front end at 531 m (ahead is
+the sense MINUS); for BG3d of step 105 at 550 m the runner moved the
+train back to 558 m, the direction protection braked (3.14.3.2,
+D_NVROLL; the EB of reason Direction latched until standstill and
+acknowledgement, 3.14.1.5) and the runner drove on under it to 300 m;
+BG4d (X above the highest, step 111) is then read with the protection
+braking: its passage ignored by `EVC_Position` already on master, its
+trip now too. A runner gap (B6143: no move back to a location the max
+safe front end has reached, no driving under a latched EB).
+
+**Proof** `evc/prove.sh -u evc_core-inputs evc_core`: no unproved
+check, margin at most 10403 of 100000 steps (evc_core.ads:332), one
+check of 16 VCs or more (evc_core.ads:332, 21 VCs, one of master's
+four); waited 0 s, ran 211 s.

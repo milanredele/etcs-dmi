@@ -38,14 +38,17 @@ is
    --  supported noted for the procedures. 3.17.3.5: X = 0 (a) and an X of
    --  the envelope without a layout (c: X = 1, chapter 6) refused by the
    --  decoder, their content left out, no reaction; X above the highest
-   --  (d, e) the trip of [65] in levels 1 and 2 only (EVC_Procedures).
+   --  (d, e) the trip of [65] in levels 1 and 2 only (EVC_Procedures),
+   --  not for a balise read during a movement opposite to the authorised
+   --  direction (3.17.3.3, 3.14.3.6: Brake_State's direction protection
+   --  watching or braking, as EVC_Position ignores the passage).
    --  3.17.3.11 a): an unknown packet passed over by the decoder.
    --  Decision (3.17.3.5 b): the lowest X of the envelope is 1, so no X
    --  other than 0 is below it.
    --  @req 3.17.3.5, 3.17.3.5 a), 3.17.3.5 c), 3.17.3.5 d), 3.17.3.5 e)
-   --  @req 3.17.3.11 a)
+   --  @req 3.17.3.11 a), 3.17.3.3
    procedure Read_Telegrams
-     with Global => (Input  => (Latched_BTM, Clock_Ms,
+     with Global => (Input  => (Latched_BTM, Clock_Ms, Brake_State,
                                 EVC_Odometry.State, EVC_VBC.State),
                      In_Out => (Latched_BTM_Count, EVC_Received.Store,
                                 EVC_Outbox.Queue, EVC_Position.State,
@@ -152,7 +155,7 @@ is
    procedure Read_Ports
      with Global => (Input  => (Latched_Odometer, Latched_TIU, Latched_BTM,
                                 Latched_SCL, Clock_Ms, UTC_Known,
-                                UTC_Seconds, Current_Mode,
+                                UTC_Seconds, Current_Mode, Brake_State,
                                 EVC_Odometry.State, Latched_TIU_Value,
                                 Latched_TIU_Known, Latched_Events),
                      Output => (Odometer_Now, Odometer_Fresh, TIU_Now,

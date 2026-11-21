@@ -305,6 +305,7 @@ begin
    Scenario_Duplicated_Default;
    Scenario_Default_Telegram_Used;
    Scenario_Reverse_Inconsistent;
+   Scenario_Reverse_Version;
 
    Scenario_E4_Tables;
    Scenario_E4_SoM_Level_1;

@@ -176,6 +176,16 @@ is
                  --  X of the envelope (EVC_System_Version, 6.4.2.1)
                  and then (Slot.Data (BTM_Stamp_Length + 3) and 16#7F#) / 16
                             > Unsigned_8 (EVC_System_Version.Highest_X)
+                 --  3.17.3.3, 3.14.3.6: not for a balise read during a
+                 --  movement opposite to the authorised direction, by the
+                 --  state of the cycle before that EVC_Position takes for
+                 --  the same telegram at this cycle's Update (the
+                 --  Ignore_Info of EVC_Core.Stored.Update_Position).
+                 --  Decision: judged balise by balise (3.17.3.5 d), "the
+                 --  information from this balise"): a trip noted at a
+                 --  balise read before the movement turned stands
+                 and then not (Brake_State.Direction.Watching
+                               or else Brake_State.Direction.Braking)
                then
                   EVC_Procedures.Note_Version_Not_Supported;
                end if;
