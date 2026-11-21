@@ -35631,3 +35631,70 @@ operated; what is sent to an RIU); B5963 (an unsupported version read
 backwards); the last of X = 1 (the packet 45, then 140 and 44:
 B5783, with its one decision on the applicable table of priority).
 Then Euroloop.
+
+### Radio infill: the infill request, message 153 (e7/riu-report) (2026-11-21)
+
+**The clauses, read.** 3.9.3.10: the on-board informs the RIU a) as
+soon as the location of the order sent via balise groups is passed
+(the entry of the train in the infill area), b) as soon as the next
+main signal balise group of the order is read or found missed. 3.9.3.11:
+with the train identity (NID_ENGINE), a position report, the identifier
+of that group and the time stamp. 8.6.11, message 153: T_TRAIN,
+NID_ENGINE, NID_C and NID_BG of the "target" main balise group,
+Q_INFILL (7.5.1.111: 0 Enter, 1 Exit), packet 0 or 1. Chapter 6 marks
+the 153 "U" in the tables of 6.6.3.4.5, 6.6.5.3.7, 6.6.5.4.6, 6.6.5.5.6
+and 6.6.5.6.3: the message is the same; its packet 0 or 1 follows the
+version of the session (EVC_Air_Gap.Encode_0, Encode_1). 3.9.3.9 (the
+level unchanged) needs nothing here: a session with an RIU takes no
+role (e7/riu-peer); its row stays as it was.
+
+**Premises checked.** The brief's "the order kept by EVC_Sessions with
+its location and the next main signal's group": wrong, the order
+(RIU_Order_T) holds no group and Take_RIU_Packet passed none. Sent to
+the coordinator, agreed: the group goes with the order through a
+forwarding procedure `EVC_Sessions.Take_Infill_Area (RIU, NMBG)`
+(called by `EVC_Stored_Information.Take_RIU_Packet` directly after
+`Take_RIU_Order`, in the same accepted branch), kept in the state of
+`EVC_Sessions.Reports` (a private child: no other unit can call it).
+"Missed" is the event Missed_Group of `EVC_Position` (the window of
+an announced group ended, 3.16.2.3.1 b)); "read" is the event New_LRBG
+of the group; both carry the identity in the bytes of
+`EVC_Balise_Groups.Code`. A message to an RIU is read back with the
+receiver RIU (`ETCS_Message.Parse (..., Train_To_Track, RIU, ...)`):
+with RBC it does not decode.
+
+**As built.** `EVC_Sessions.Reports.Produce_Infill (Ctx, Placed)`,
+called after `Reports.Produce_Text_Acks` with the order's state
+(`RIU_Order.Placed and not Reached`): to the established session whose
+peer is the area's RIU, a 153 with Q_INFILL 0 once the order's location
+is passed (the session is then being set up: the 153 follows the 159
+in the cycle of the 32, as 3090300_01 steps 56, 58 and 3090300_03
+steps 76, 78 expect), and with Q_INFILL 1 once the group is the new
+LRBG or is missed, counted only after the location is passed (the
+area's end lies beyond its start; the group read with the order is
+not its end), each once, the exit after the entry. The position packet as the 136's
+(`Put_Position`, taken out of `Send_136`). Nothing to an RBC: the
+session must be the RIU's. The area of a second order replaces the
+first (as the order does). Decisions: an entry passed before the
+session is established is reported once it is; a group that is not
+announced by linking is never found missed.
+
+**Scenario.** `EVC_Test_Sessions.Scenario_Session_RIU_Report` (7
+checks; the helper `RIU_Group` gains the group and its linking): run
+on master's evc/ first, 6 failed (the first, no 153 before the
+session, passed by no 153 at all); all pass after. The check of
+`Scenario_Session_RIU_Order` at the 32 now counts the 159 and the 153.
+
+**Sequences.** None moved: the runner judges no 153 yet (B5908 left:
+the package's bound came before it); 1447 / 902 / 841, 0 regressions,
+0 improvements, 0 untriaged.
+
+**Proof and stack.** `evc/prove.sh -u evc_sessions-reports evc_sessions
+evc_stored_information`: margin at most 2267 of 100000 steps
+(evc_stored_information.ads:438), checks of 16 VCs or more 0 of 6;
+waited 0 s, ran 178 s. Stack 27448 B of 32768 B (margin 5320 B).
+
+**Left.** B5908 (the runner's judgement of the 153), B6043 (the area
+with the orders of e7/riu-end; an order deleted, a second area to the
+same RIU, a group not announced), B6044 (a 136 with packet 4 to an RIU
+session, found while checking B5905 (1)).

@@ -12,7 +12,6 @@ with EVC_Air_Gap;
 with ETCS_Train_Packets.P1;
 with ETCS_Train_Packets.P4;
 with ETCS_Train_Packets.P5;
-with EVC_Balise_Groups;
 with EVC_Bytes;
 with EVC_JRU_Records;
 with EVC_Ports;
@@ -26,12 +25,14 @@ package body EVC_Sessions.Reports
                                    Level_Seen, N_Sent, N_Params,
                                    Errors, Msg, Bal, TRN_Due,
                                    Watch, Watch_Mode, Watch_S, Watch_At,
-                                   Watch_Reps, Repeat_Due))
+                                   Watch_Reps, Repeat_Due, Area))
 is
    package R renames EVC_Radio;
    use type R.Session_Ref_T;
    use type R.Session_State_T;
    use type ETCS_Catalogue.Packet_Kind_T;
+   use type ETCS_Catalogue.Sender_T;
+   use type R.RBC_Id_T;
    use type EVC_Position.Report_Kind_T;
    use type EVC_Mission.Data_Status_T;
 
@@ -92,6 +93,23 @@ is
    Repeat_Ms   : constant := 15_000;
    Watch_Reps : Natural range 0 .. Repetitions := 0;
    Repeat_Due : Boolean := False;
+   --  3.9.3.10: the radio infill area of the last order taken (Taken),
+   --  the RIU and the next main signal balise group; Entered, Exited:
+   --  its message 153 of a) and b) sent; Ended: that group read or
+   --  missed once the location of the order was passed
+   type Area_T is record
+      Taken   : Boolean := False;
+      RIU     : R.RBC_Id_T := R.No_RBC;
+      NMBG    : EVC_Balise_Groups.Identity_T :=
+        EVC_Balise_Groups.Unknown_Identity;
+      Entered : Boolean := False;
+      Ended   : Boolean := False;
+      Exited  : Boolean := False;
+   end record;
+   No_Area : constant Area_T :=
+     (Taken => False, RIU => R.No_RBC,
+      NMBG => EVC_Balise_Groups.Unknown_Identity, others => False);
+   Area       : Area_T := No_Area;
 
    function Reports_Sent return Natural is (N_Sent)
      with Refined_Global => N_Sent;
@@ -158,6 +176,7 @@ is
       Watch_At := 0;
       Watch_Reps := 0;
       Repeat_Due := False;
+      Area := No_Area;
    end Clear;
 
    --  3.6.5.1.5, 3.6.5.1.7 (decision 4): the last packet 58 of the
@@ -349,6 +368,48 @@ is
    --  single group without co-ordinate system (3.6.5.1.2 i, 3.4.2.3.3)
    subtype Writer_T is ETCS_Bits.Writer (64);
 
+   --  The position report of a message to S: packet 0, or packet 1 when
+   --  the LRBG is a single group without co-ordinate system (3.6.5.1.2
+   --  i), 3.4.2.3.3), with the integrity status, in the coding of S's
+   --  version (EVC_Air_Gap)
+   procedure Put_Position (S  : R.Session_T;
+                           Ctx : R.Context_T;
+                           W  : in out Writer_T;
+                           OK : out Boolean)
+     with Global => (Input => (R.State, EVC_Position.State,
+                               EVC_Odometry.State, EVC_Levels.State,
+                               Integrity.State))
+   is
+   begin
+      if EVC_Position.Report_Kind = EVC_Position.Report_P1 then
+         declare
+            P : ETCS_Train_Packets.P1.Packet_T :=
+              EVC_Position.Position_Report_2 (Ctx.Mode, EVC_Levels.Level);
+         begin
+            P.Q_INTEGRITY := Q_INTEGRITY_T (Integrity.Q_Integrity);
+            P.Has_L_TRAININT := P.Q_INTEGRITY in 1 | 2;
+            P.L_TRAININT := (if P.Has_L_TRAININT
+                             then L_TRAININT_T (Integrity.Confirmed_Length)
+                             else 0);
+            EVC_Air_Gap.Encode_1 (P, R.Info (S).Version_Known,
+                                  R.Info (S).Version, W, OK);
+         end;
+      else
+         declare
+            P : ETCS_Train_Packets.P0.Packet_T :=
+              EVC_Position.Position_Report (Ctx.Mode, EVC_Levels.Level);
+         begin
+            P.Q_INTEGRITY := Q_INTEGRITY_T (Integrity.Q_Integrity);
+            P.Has_L_TRAININT := P.Q_INTEGRITY in 1 | 2;
+            P.L_TRAININT := (if P.Has_L_TRAININT
+                             then L_TRAININT_T (Integrity.Confirmed_Length)
+                             else 0);
+            EVC_Air_Gap.Encode_0 (P, R.Info (S).Version_Known,
+                                  R.Info (S).Version, W, OK);
+         end;
+      end if;
+   end Put_Position;
+
    --  with packet 4 (7.4.3.4) when Error, M_ERROR Code in the coding of
    --  the session's version, without it where that version deletes the
    --  code (EVC_Air_Gap.Error_Sendable); Text: message
@@ -379,33 +440,7 @@ is
       ETCS_Message.Write_Fields
         (W, (if Text then Train_M158 else Train_M136), V, OK);
       if OK then
-         if EVC_Position.Report_Kind = EVC_Position.Report_P1 then
-            declare
-               P : ETCS_Train_Packets.P1.Packet_T :=
-                 EVC_Position.Position_Report_2 (Ctx.Mode, EVC_Levels.Level);
-            begin
-               P.Q_INTEGRITY := Q_INTEGRITY_T (Integrity.Q_Integrity);
-               P.Has_L_TRAININT := P.Q_INTEGRITY in 1 | 2;
-               P.L_TRAININT := (if P.Has_L_TRAININT
-                                then L_TRAININT_T (Integrity.Confirmed_Length)
-                                else 0);
-               EVC_Air_Gap.Encode_1 (P, R.Info (S).Version_Known,
-                                     R.Info (S).Version, W, OK);
-            end;
-         else
-            declare
-               P : ETCS_Train_Packets.P0.Packet_T :=
-                 EVC_Position.Position_Report (Ctx.Mode, EVC_Levels.Level);
-            begin
-               P.Q_INTEGRITY := Q_INTEGRITY_T (Integrity.Q_Integrity);
-               P.Has_L_TRAININT := P.Q_INTEGRITY in 1 | 2;
-               P.L_TRAININT := (if P.Has_L_TRAININT
-                                then L_TRAININT_T (Integrity.Confirmed_Length)
-                                else 0);
-               EVC_Air_Gap.Encode_0 (P, R.Info (S).Version_Known,
-                                     R.Info (S).Version, W, OK);
-            end;
-         end if;
+         Put_Position (S, Ctx, W, OK);
       end if;
       --  by the version of the session (6.6.3.4.5 [2], 6.6.5.3.7 [3])
       if OK and then Error
@@ -550,6 +585,103 @@ is
          end;
       end loop;
    end Produce_Text_Acks;
+
+   procedure Take_Infill_Area (RIU  : EVC_Radio.RBC_Id_T;
+                               NMBG : EVC_Balise_Groups.Identity_T)
+   is
+   begin
+      Area := (Taken => True, RIU => RIU, NMBG => NMBG, others => False);
+   end Take_Infill_Area;
+
+   --  8.6.11: message 153 to S, the target group of the area, Q_INFILL
+   --  Q, the position report
+   procedure Send_153 (S   : R.Session_T;
+                       Ctx : R.Context_T;
+                       Q   : Q_INFILL_T)
+     with Global => (In_Out => (R.State, R.Queue),
+                     Input  => (Area, EVC_Position.State, EVC_Odometry.State,
+                                EVC_Levels.State, Integrity.State))
+   is
+      pragma Warnings
+        (GNATprove, Off, """W"" is set by ""*"" but not used after*",
+         Reason => "the writer of one message is not used after it");
+      V  : ETCS_Message.Value_Array := (others => 0);
+      W  : Writer_T;
+      OK : Boolean;
+   begin
+      ETCS_Bits.Clear (W);
+      V (3) := Unsigned_64 (R.T_Train_At (Ctx.Now_Ms));
+      V (4) := Unsigned_64 (R.Engine_Id);
+      V (5) := Unsigned_64 (Area.NMBG.NID_C);
+      V (6) := Unsigned_64 (Area.NMBG.NID_BG);
+      V (7) := Unsigned_64 (Q);
+      ETCS_Message.Write_Fields (W, Train_M153, V, OK);
+      if OK then
+         Put_Position (S, Ctx, W, OK);
+      end if;
+      if OK then
+         ETCS_Message.Finish (W, OK);
+      end if;
+      if OK then
+         declare
+            M : constant EVC_Bytes.Byte_Array := ETCS_Bits.Data (W);
+         begin
+            if EVC_Ports.Valid_RTM (M) then
+               R.Send (S, M);
+            end if;
+         end;
+      end if;
+   end Send_153;
+
+   --  Area.NMBG is among the groups EVC_Position read (the new LRBG) or
+   --  found missed in its last cycle
+   function NMBG_Passed return Boolean
+     with Global => (Input => (Area, EVC_Position.State))
+   is
+      C : constant Unsigned_64 := EVC_Balise_Groups.Code (Area.NMBG);
+   begin
+      for I in 1 .. EVC_Position.Event_Count loop
+         pragma Loop_Invariant (True);
+         declare
+            E : constant EVC_Position.Event_T := EVC_Position.Event (I);
+         begin
+            if E.Kind in EVC_Position.New_LRBG | EVC_Position.Missed_Group
+              and then E.B2 = EVC_Bytes.Byte_Of (C, 0)
+              and then E.B3 = EVC_Bytes.Byte_Of (C, 1)
+              and then E.B4 = EVC_Bytes.Byte_Of (C, 2)
+            then
+               return True;
+            end if;
+         end;
+      end loop;
+      return False;
+   end NMBG_Passed;
+
+   procedure Produce_Infill (Ctx : EVC_Radio.Context_T; Placed : Boolean)
+   is
+   begin
+      if Area.Taken and then not Placed and then not Area.Ended
+        and then NMBG_Passed
+      then
+         Area.Ended := True;
+      end if;
+      for S in R.Session_T loop
+         pragma Loop_Invariant (True);
+         if Area.Taken and then R.Info (S).State = R.Established
+           and then R.Info (S).Peer = ETCS_Catalogue.RIU
+           and then R.Info (S).RBC = Area.RIU
+         then
+            if not Area.Entered and then not Placed then
+               Send_153 (S, Ctx, 0);
+               Area.Entered := True;
+            end if;
+            if Area.Entered and then Area.Ended and then not Area.Exited then
+               Send_153 (S, Ctx, 1);
+               Area.Exited := True;
+            end if;
+         end if;
+      end loop;
+   end Produce_Infill;
 
    procedure Request
      with Refined_Global => (Output => Due)

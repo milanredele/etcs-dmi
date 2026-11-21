@@ -209,4 +209,10 @@ package EVC_Test_Sessions is
    --  established; no free session: the order held until one is
    procedure Scenario_Session_RIU_Order;
 
+   --  3.9.3.10, 3.9.3.11: the message 153 to the RIU: the entry of the
+   --  infill area once its session is established, the next main signal
+   --  balise group read or missed, each once, to the RIU's session
+   --  only; to an RIU of 2.1 in the coding of its version
+   procedure Scenario_Session_RIU_Report;
+
 end EVC_Test_Sessions;

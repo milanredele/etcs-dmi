@@ -4476,20 +4476,30 @@ package body EVC_Test_Sessions is
 
    --  A group NID at At_M metres with a packet 133 (Q_RIU 1) for the RIU
    --  NID_RIU of country 5 on the number 16#0088# at D_M metres, after a
-   --  packet 45 to the GSM-R network MN when Network
+   --  packet 45 to the GSM-R network MN when Network; the next main
+   --  signal balise group of country 123 (Country) and identity 99, or
+   --  NMBG when not 0, linked from this one at Link_M metres when
+   --  Link_M > 0
    procedure RIU_Group (NID     : Natural;
                         At_M    : Integer_64;
                         NID_RIU : Natural;
                         D_M     : Natural := 0;
                         Network : Boolean := False;
-                        MN      : ETCS_Variables.NID_MN_T := 0)
+                        MN      : ETCS_Variables.NID_MN_T := 0;
+                        NMBG    : Natural := 0;
+                        Link_M  : Natural := 0)
    is
       W   : Writer_T;
       Got : Boolean := True;
       P   : ETCS_Track_Packets.P133.Packet_T;
       N   : ETCS_Track_Packets.P45.Packet_T;
    begin
-      Add_Group (Group (NID, At_M));
+      if Link_M > 0 then
+         Add_Group (With_Links (Group (NID, At_M),
+                                Link_To ((1 => Link_M), (1 => NMBG))));
+      else
+         Add_Group (Group (NID, At_M));
+      end if;
       if Network then
          N.Q_DIR := 2;
          N.Q_NETWORKTYPE := 2;
@@ -4506,7 +4516,7 @@ package body EVC_Test_Sessions is
       P.NID_RADIO := 16#0088#;
       P.D_INFILL := ETCS_Variables.D_INFILL_T (D_M);
       P.NID_C_2 := 123;
-      P.NID_BG := 99;
+      P.NID_BG := ETCS_Variables.NID_BG_T (if NMBG = 0 then 99 else NMBG);
       ETCS_Track_Packets.P133.Encode (P, W, Got);
       Check (Got, "RIU order: packet 133 encoded");
       Finish_Carry (Track_N, 0, W, Got);
@@ -4546,11 +4556,13 @@ package body EVC_Test_Sessions is
              "RIU order: connection set up, message 155 (3.5.3.7 b)");
       Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
       Stand;
-      Check (Radio_Outputs = 1 and then Is_Message (1, 159)
+      Check (Radio_Outputs = 2 and then Is_Message (1, 159)
+             and then Is_Message (2, 153)
              and then R.Info (1).State = R.Established
              and then R.Supervising = R.No_Session,
-             "RIU order: the 32 answered by the 159 alone, no role, no "
-             & "Train Data, no report (3.5.3.7 d), 8.5.3)");
+             "RIU order: the 32 answered by the 159 and the 153 of the "
+             & "area's entry alone, no role, no Train Data, no 136 "
+             & "(3.5.3.7 d), 8.5.3)");
       Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
       Stand;
 
@@ -4650,5 +4662,106 @@ package body EVC_Test_Sessions is
              "RIU order: with one to the network registered to, taken "
              & "(4.8.3 [15])");
    end Scenario_Session_RIU_Order;
+
+   procedure Scenario_Session_RIU_Report is
+      --  the messages 153 of the outputs of the last step: on session
+      --  S, read by the RIU's version V, with Q_INFILL Q, the target
+      --  group 30 and a position report packet 0 or 1
+      N_Any   : Natural := 0;   -- any 153 on a session other than S
+      N_Q     : array (0 .. 1) of Natural := (others => 0);
+      procedure Count_153 (S : Natural; V : Natural := 48) is
+         M  : ETCS_Message.Message_T;
+         St : ETCS_Message.Status_T;
+      begin
+         for N in 1 .. Radio_Outputs loop
+            if Is_Message (N, 153, S) then
+               Decode_Radio_Message (N, M, St, V, To_RIU => True);
+               if St = ETCS_Message.Accepted
+                 and then ETCS_Message.Value (M, ETCS_Variables.NID_BG) = 30
+                 and then ETCS_Message.Value (M, ETCS_Variables.NID_C) = 123
+                 and then M.Count = 1
+                 and then Natural (M.Index (1).NID) in 0 | 1
+               then
+                  declare
+                     Q : constant Natural := Natural
+                       (ETCS_Message.Value (M, ETCS_Variables.Q_INFILL));
+                  begin
+                     N_Q (Q) := N_Q (Q) + 1;
+                  end;
+               end if;
+            elsif not Radio_Output (N).Request
+              and then Radio_Output (N).Kind = 153
+            then
+               N_Any := N_Any + 1;
+            end if;
+         end loop;
+      end Count_153;
+      --  driven to To_M in steps of a metre, every step's 153s counted
+      procedure Drive (From_M, To_M : Integer_64; S : Natural := 1) is
+      begin
+         for D in From_M .. To_M loop
+            Run_X (D * 100, 100);
+            Count_153 (S);
+         end loop;
+      end Drive;
+      procedure Establish_RIU (V : Unsigned_64 := 48) is
+      begin
+         Give_Radio_Event (1, Connection_Set_Up);
+         Stand;
+         Count_153 (1, Natural (V));
+         Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, V));
+         Stand;
+         Count_153 (1, Natural (V));
+         Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
+         Stand;
+         Count_153 (1, Natural (V));
+      end Establish_RIU;
+   begin
+      --  level 1 FS: the order at 100 m, its location at 150 m, the next
+      --  main signal balise group 30 at 600 m, announced by linking
+      Start_X;
+      RIU_Group (10, 100, 1616, D_M => 50, NMBG => 30, Link_M => 500);
+      Add_Group (Group (30, 600));
+      Drive (1, 170);
+      Check (RIU_Connecting (1, 1616) and then N_Q = (0, 0),
+             "RIU report: no 153 before the session is established");
+      Establish_RIU;
+      Check (R.Info (1).State = R.Established and then N_Q = (1, 0),
+             "RIU report: the entry of the infill area reported once the "
+             & "session is established: 153 with Q_INFILL 0, the next main "
+             & "signal balise group and the position report (3.9.3.10 a), "
+             & "3.9.3.11)");
+      Drive (171, 590);
+      Check (N_Q = (1, 0),
+             "RIU report: once only, nothing before the group is read");
+      Drive (591, 620);
+      Check (N_Q = (1, 1) and then N_Any = 0,
+             "RIU report: the next main signal balise group read: 153 with "
+             & "Q_INFILL 1, to the RIU's session only (3.9.3.10 b))");
+
+      --  the group missed: its expectation window ended
+      Start_X;
+      N_Q := (0, 0);
+      RIU_Group (10, 100, 1616, NMBG => 30, Link_M => 500);
+      Drive (1, 110);
+      Establish_RIU;
+      Check (N_Q = (1, 0), "RIU report: entry at the group (D_INFILL 0)");
+      Drive (111, 700);
+      Check (N_Q = (1, 1) and then N_Any = 0,
+             "RIU report: the next main signal balise group missed: 153 "
+             & "with Q_INFILL 1 (3.9.3.10 b))");
+
+      --  an RIU of 2.1: the 153 in the coding of its version
+      Start_X;
+      N_Q := (0, 0);
+      RIU_Group (10, 100, 1616, NMBG => 30, Link_M => 500);
+      Drive (1, 110);
+      Establish_RIU (17);
+      Check (N_Q = (1, 0) and then N_Any = 0
+             and then R.Info (1).Version_Known
+             and then R.Info (1).Version = 17,
+             "RIU report: to an RIU of 2.1, read by its version "
+             & "(6.6.5.3.7: message 153 unchanged)");
+   end Scenario_Session_RIU_Report;
 
 end EVC_Test_Sessions;

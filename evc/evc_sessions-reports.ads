@@ -6,7 +6,9 @@
 --  (4.9.1.3). Entry points, numbered as in EVC_Sessions: Take_Message,
 --  Evaluate, Mode_Changed, Produce (Request: the integrity reports;
 --  Supervise_Mode_Report before Evaluate: the report of SH or PT awaiting
---  the RBC's reply, 5.6.4.2, 5.11.4.1.1).
+--  the RBC's reply, 5.6.4.2, 5.11.4.1.1); the radio infill request of
+--  3.9.3.10 (message 153): Take_Infill_Area with an RIU's order, its
+--  area written, Produce_Infill after Produce.
 --
 --  A private child of EVC_Sessions, its state a part of the parent's.
 --  EVC_Position computes what the position knows (Report_Triggers:
@@ -40,6 +42,7 @@
 
 pragma Unevaluated_Use_Of_Old (Allow);
 
+with EVC_Balise_Groups;
 with EVC_Levels;
 with EVC_Modes;
 with EVC_Odometry;
@@ -150,6 +153,36 @@ is
                      Input  => (EVC_Position.State, EVC_Odometry.State,
                                 EVC_Levels.State, EVC_Text_Messages.State,
                                 EVC_Mission.State));
+
+   --  The radio infill area of an order of a packet 133 to establish a
+   --  session with the RIU RIU (EVC_Sessions.Take_RIU_Order), ending at
+   --  its next main signal balise group NMBG (3.9.3.8 b)); it replaces
+   --  the area of an earlier order
+   procedure Take_Infill_Area (RIU  : EVC_Radio.RBC_Id_T;
+                               NMBG : EVC_Balise_Groups.Identity_T)
+     with Global => (In_Out => State);
+
+   --  8. Message 153 (8.6.11) to the RIU of the area, its session
+   --  established: Q_INFILL 0 (enter) once the location of its order is
+   --  passed (Placed: the order still waits for it), Q_INFILL 1 (exit)
+   --  once its next main signal balise group is read (it becomes the
+   --  LRBG) or is missed (its expectation window ended, 3.16.2.3.1 b)),
+   --  each once, the exit after the entry; with the identity of that
+   --  group and the position report, packet 0 or 1 as the message 136's
+   --  (3.6.5.1.2), in the coding of the session's version. Decisions: an
+   --  entry passed before the session is established is reported once it
+   --  is; the group read or missed before the location is passed does
+   --  not end the area (it is the area's end, beyond its start); the
+   --  missed group is only seen when it was announced by linking (an
+   --  expectation window exists); nothing to an RIU whose session is
+   --  not established
+   --  @req 3.9.3.10, 3.9.3.10 a), 3.9.3.10 b), 3.9.3.11, 3.9.3.11 a)
+   --  @req 3.9.3.11 b), 3.9.3.11 c), 3.9.3.11 d)
+   procedure Produce_Infill (Ctx : EVC_Radio.Context_T; Placed : Boolean)
+     with Global => (In_Out => (State, EVC_Radio.State, EVC_Radio.Queue),
+                     Input  => (EVC_Position.State, EVC_Odometry.State,
+                                EVC_Levels.State,
+                                EVC_Sessions.Integrity.State));
 
    function Reports_Sent return Natural
      with Global => State;

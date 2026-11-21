@@ -403,6 +403,7 @@ begin
    Scenario_SoM_Report_Consist_Older_RBC;
    Scenario_Session_RIU_Peer;
    Scenario_Session_RIU_Order;
+   Scenario_Session_RIU_Report;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;
