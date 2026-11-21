@@ -36256,8 +36256,24 @@ improvements, baseline re-recorded, 0 untriaged):
 | 9990500_07 (three forms) | failed 72 | failed 65 | S47f4051d, onboard: BG3 read inside BG2's window (3.16.2.3.1 c)), the 153 of 3.9.3.10 b) not sent: B6123 |
 | 9990500_04 (three forms) | passed | failed 76 | S47f4051d, model: the min safe antenna driven to BG3's nominal 700 m, the window ends at 713.3 m: B6124 |
 | 4080406_02 (three forms), 3110600_02 SV30, 9990500_25 (three forms) | passed, passed, failed 88 | failed 69, 85, 86 | S47f4051d, E7: the 153 at a group read not sent, not traced (B6125) |
-| 4080416_02 (three forms), 4080454_04 (three forms), 9990500_06 SV30 | blocked 72, failed 65 / passed, passed | failed 56, 63, 59 | S63b7a729, s076: record 9 named for a message from the RIU |
-| 3090300_11, 3090300_12, 9990400_36 (three forms each) | passed (SV21/22 of 9990400_36 blocked 68) | failed 87, 74, 67 | S7cf3312c, s076: record 8 named for the 153 sent (3090300_12's comment: "TC bug") |
+| 4080416_02 (three forms), 9990400_36 SV21, SV22 | blocked 72, 68 | blocked 72, 68 (as master) | record step not judged (below) |
+| 4080454_04 SV21, SV22; SV30 | failed 65; passed | failed 65 (as master); failed 82 | Sf475776d as master; S47f4051d, E7 (B6125) |
+| 3090300_11, 3090300_12 (three forms each), 9990400_36 SV30, 9990500_06 SV30 | passed | passed | record step not judged (below) |
+
+**A record SUBSET-027 does not give the message** (asked by the
+coordinator, the runner's precedent of a step datum that contradicts the
+clause): an expected record 9 whose RTM step directly before is a
+message received that ours recorded as from an RIU (event 108 of that
+NID_MESSAGE in the window), and an expected record 8 whose RTM step
+directly before is a message the on-board sent, are not judged
+(S076-defect, the text names 4.2.4.9 / 4.2.4.8 and the record SUBSET-027
+gives, 4.3.1.1); a record 9 of an RBC's message and a record 8 of a
+message received are judged as before (`S076_Run.Previous_RTM`). 23
+steps not judged by this rule; the 16 sequences of S63b7a729 and
+S7cf3312c moved back (16 improvements): 8 pass, 5 blocked as on master,
+4080454_04 SV21, SV22 at 65 as on master, 4080454_04 SV30 on to step 82
+(the 153 at a group read, B6125). The triage lines of those two families
+are removed. Runner 1490 / 898 / 802.
 
 **Checks.** Proof `evc/prove.sh -u evc_jru_messages evc_outbox
 evc_core-inputs evc_core-outputs`: margin at most 8624 of 100000 steps
