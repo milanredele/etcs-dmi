@@ -102,6 +102,9 @@ is
       Send_156    : Boolean := False;
       --  3.5.3.7.4: message 38 awaited
       Ack_Awaited : Boolean := False;
+      --  3.17.2.3: the version of an RIU given at its contact, for the
+      --  operated version at the next Evaluate
+      RIU_Version : Boolean := False;
    end record;
 
    type Links_T is array (Session_T) of Link_T;
@@ -900,8 +903,9 @@ is
          Links (S).Repeats := 0;
          if R.Info (S).Peer /= ETCS_Catalogue.RBC then
             --  3.9.3.9: a session with an RIU changes no level and takes
-            --  no role of 3.15.1 (an RBC's)
-            null;
+            --  no role of 3.15.1 (an RBC's); its version is judged for
+            --  the operated one (3.17.2.3) by the next Evaluate
+            Links (S).RIU_Version := True;
          elsif R.Supervising = R.No_Session
            and then R.Accepting = R.No_Session
          then
@@ -1671,6 +1675,23 @@ is
       end if;
    end Apply_Handover;
 
+   --  3.17.2.3, 3.17.3.7 (EVC_System_Version.Take_RIU): the version an
+   --  RIU gave at its contact since the last cycle, for the operated X
+   procedure Take_RIU_Versions
+     with Global => (Input  => R.State,
+                     In_Out => (Links, EVC_System_Version.State))
+   is
+   begin
+      for S in Session_T loop
+         if Links (S).RIU_Version then
+            Links (S).RIU_Version := False;
+            if R.Info (S).Version_Known then
+               EVC_System_Version.Take_RIU (R.Info (S).Version);
+            end if;
+         end if;
+      end loop;
+   end Take_RIU_Versions;
+
    --  3.17.2.8 (EVC_System_Version): the RBC's X operated in level 2
    --  while the session with the supervising RBC is established and its
    --  version known; else the version last operated stays. 3.17.2.8 e):
@@ -1925,6 +1946,7 @@ is
          SB_Shown := NV.SB;
       end if;
       Ind_Timer (Ctx.Now_Ms);
+      Take_RIU_Versions;
       Follow_Version;
    end Evaluate;
 

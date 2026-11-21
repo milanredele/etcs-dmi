@@ -503,7 +503,13 @@ is
       --  Decision of the user: 3.15.1.3.4 sends every position report to
       --  both and makes no exception; packet 4 carries only M_ERROR, so
       --  the receiving session no longer selects the target. Received on
-      --  another session, to that one alone
+      --  another session, to that one alone, a session with an RIU
+      --  included: 3.9.3.14 binds the on-board to 3.16.3.1, so to
+      --  3.16.3.1.1.2 (inform the trackside), and the packet 4 has no
+      --  other carrier than the 136 and 157 (8.4.4.4.2, .3; the 153 has
+      --  none, 8.6.11). Decision: the 136 is sent to the RIU although
+      --  8.5.3 does not list it as sent to an RIU (SUBSET-076 3160300_02
+      --  step 68 expects it)
       for S in R.Session_T loop
          pragma Loop_Invariant (True);
          if Msg (S).N > 0 and then R.Info (S).State = R.Established then

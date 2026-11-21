@@ -4,6 +4,7 @@
 with ETCS_Message;
 with EVC_System_Version;
 with ETCS_Message_Catalogue;
+with ETCS_Track_Packets.P2;
 with ETCS_Track_Packets.P15;
 with ETCS_Track_Packets.P42;
 with ETCS_Track_Packets.P45;
@@ -4846,12 +4847,200 @@ package body EVC_Test_Sessions is
       N_Q := (0, 0);
       RIU_Group (10, 100, 1616, NMBG => 30, Link_M => 500);
       Drive (1, 110);
-      Establish_RIU (17);
+      Establish_RIU (16#21#);
       Check (N_Q = (1, 0) and then N_Any = 0
              and then R.Info (1).Version_Known
-             and then R.Info (1).Version = 17,
+             and then R.Info (1).Version = 16#21#,
              "RIU report: to an RIU of 2.1, read by its version "
-             & "(6.6.5.3.7: message 153 unchanged)");
+             & "(6.6.5.4.6: message 153 unchanged)");
+      Start_X;
+      N_Q := (0, 0);
+      RIU_Group (10, 100, 1616, NMBG => 30, Link_M => 500);
+      Drive (1, 110);
+      Establish_RIU (16#11#);
+      Check (N_Q = (1, 0) and then N_Any = 0
+             and then R.Info (1).Version = 16#11#,
+             "RIU report: to an RIU of 1.1, read by its version "
+             & "(6.6.3.4.5: message 153 unchanged)");
    end Scenario_Session_RIU_Report;
+
+   procedure Scenario_Session_RIU_Version is
+      package SV renames EVC_System_Version;
+
+      --  the RIU 1616 contacted at 100 m answers with the version V
+      procedure Contact (V : Unsigned_64) is
+      begin
+         Give_Radio_Event (1, Connection_Set_Up);
+         Stand;
+         Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, V));
+         Stand;
+         Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
+         Stand;
+      end Contact;
+
+      P  : ETCS_Track_Packets.P2.Packet_T;
+      W  : Writer_T;
+      OK : Boolean := True;
+   begin
+      --  level 1 FS: a group of 1.1 at 50 m orders 1.1, the group of 1.1
+      --  at 100 m orders the session with the RIU 1616 of 2.0
+      Start_X;
+      Add_Group (Group (5, 50));
+      Version (Track_N) := 16#11#;
+      P.Q_DIR := 2;
+      P.L_PACKET := 0;
+      P.M_VERSION := 16#11#;
+      ETCS_Track_Packets.P2.Encode (P, W, OK);
+      Finish_Carry (Track_N, 0, W, OK);
+      RIU_Group (10, 100, 1616);
+      Version (Track_N) := 16#11#;
+      Run_X (11_000);
+      Check (OK and then SV.Operated_Version = 16#11#
+             and then RIU_Connecting (1, 1616),
+             "RIU version: X = 1 operated by the order of the group of 1.1, "
+             & "the session with the RIU set up (3.17.2.5)");
+      Contact (16#20#);
+      Check (R.Info (1).State = R.Established
+             and then SV.Operated_Version = 16#23#,
+             "RIU version: the RIU's X 2 higher than the operated 1, X = 2 "
+             & "operated, as 2.3 (3.17.2.3, 3.17.2.1.1), got"
+             & SV.Operated_Version'Image);
+
+      --  a group of 1.1 at 300 m, then the order to terminate at 400 m
+      Add_Group (Group (20, 300));
+      Version (Track_N) := 16#11#;
+      RIU_Group (30, 400, 1616, Q_RIU => 0);
+      Version (Track_N) := 16#11#;
+      Run_X (31_000);
+      Check (SV.Operated = 2,
+             "RIU version: a group of 1.1 read after, X = 2 kept (3.17.2.3: "
+             & "a higher X only), got" & SV.Operated'Image);
+      Run_X (41_000);
+      Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T (1)));
+      Stand;
+      Check (R.Info (1).State = R.Idle and then SV.Operated = 2,
+             "RIU version: the session with the RIU terminated, X = 2 kept "
+             & "(3.17.2.3), got" & SV.Operated'Image);
+
+      --  X = 3 operated: an RIU of 2.0 changes nothing
+      Start_X;
+      RIU_Group (10, 100, 1616);
+      Run_X (11_000);
+      Contact (16#20#);
+      Check (R.Info (1).State = R.Established and then SV.Operated = 3,
+             "RIU version: the RIU's X 2 lower than the operated 3, X = 3 "
+             & "kept (3.17.2.3), got" & SV.Operated'Image);
+   end Scenario_Session_RIU_Version;
+
+   procedure Scenario_Session_RIU_Messages is
+      --  the messages to session 1 that 8.5.3 does not send to an RIU;
+      --  the last 159 to session 1 read by the version V with a packet 3
+      Other   : Natural := 0;
+      Errors  : Natural := 0;   -- the 136 with a packet 4 to session 1
+      P3      : Boolean := False;
+      G_St    : ETCS_Message.Status_T := ETCS_Message.Accepted;
+      G_N     : Natural := 0;
+      G_NID   : Natural := 0;
+      procedure Count (V : Natural := 48) is
+         M  : ETCS_Message.Message_T;
+         St : ETCS_Message.Status_T;
+      begin
+         for N in 1 .. Radio_Outputs loop
+            declare
+               O : constant Radio_Output_T := Radio_Output (N);
+            begin
+               if not O.Request and then O.Session = 1 then
+                  if O.Kind = 136 then
+                     --  read as to an RBC: the catalogue's 136 (8.5.3)
+                     --  goes to an RBC only
+                     Decode_Radio_Message (N, M, St, V);
+                     if St = ETCS_Message.Accepted and then M.Count = 2
+                       and then Natural (M.Index (2).NID) = 4
+                     then
+                        Errors := Errors + 1;
+                     else
+                        Other := Other + 1;
+                     end if;
+                  elsif O.Kind not in 146 | 153 | 154 | 155 | 156 | 159 then
+                     Other := Other + 1;
+                  end if;
+                  if O.Kind = 159 then
+                     Decode_Radio_Message (N, M, St, V, To_RIU => True);
+                     --  the packet 3 of 1.x is a layout of an older version
+                     P3 := St = ETCS_Message.Old_Layout and then M.Count = 1
+                       and then Natural (M.Index (1).NID) = 3;
+                     G_St := St;
+                     G_N := Natural (M.Count);
+                     G_NID := (if M.Count > 0 then Natural (M.Index (1).NID)
+                               else 0);
+                  end if;
+               end if;
+            end;
+         end loop;
+      end Count;
+      procedure Look (V : Natural := 48) is
+      begin
+         Stand;
+         Count (V);
+      end Look;
+      T : Unsigned_64;
+   begin
+      --  an RIU of 1.1: the 159 with the packet 3 of X = 1 (6.6.3.4.1,
+      --  6.6.3.4.5 [6])
+      Start_X;
+      RIU_Group (10, 100, 1616);
+      Run_X (11_000);
+      Give_Radio_Event (1, Connection_Set_Up);
+      Look (17);
+      Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 17));
+      Look (17);
+      Check (R.Info (1).State = R.Established and then P3,
+             "RIU messages: to an RIU of 1.1 the 159 with the packet 3, as "
+             & "to an RBC of 1.1 (6.6.3.4.1, 6.6.3.4.5 [6]), got "
+             & G_St'Image & G_N'Image & G_NID'Image);
+
+      --  an RIU of 3.0: two inconsistent messages of the RIU, then on
+      --  over the group 20 at 300 m to 400 m
+      Start_X;
+      Other := 0;
+      RIU_Group (10, 100, 1616);
+      Add_Group (Group (20, 300));
+      Run_X (11_000);
+      Give_Radio_Event (1, Connection_Set_Up);
+      Look;
+      Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+      Look;
+      Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
+      Look;
+      T := Now_T (100);
+      Give_Radio_Message (1, Msg (MCat.Track_M24, T));
+      Look;
+      Give_Radio_Message (1, Msg (MCat.Track_M24, T));
+      Look;
+      declare
+         M : Byte_Array := Msg (MCat.Track_M24, T + 5);
+      begin
+         M (M'First) := 255;
+         Give_Radio_Message (1, M);
+      end;
+      Look;
+      Check (R.Info (1).State = R.Established and then Other = 0
+             and then Errors = 2,
+             "RIU messages: a message of the RIU with a stamp not above the "
+             & "last and one of an unknown NID_MESSAGE: each reported to the "
+             & "RIU by a 136 with a packet 4 (3.9.3.14, 3.16.3.1.1.2; "
+             & "SUBSET-076 3160300_02 step 68), got" & Other'Image
+             & Errors'Image);
+      for D in Integer_64 range 12 .. 40 loop
+         Run_X (D * 1000, 1000);
+         Count;
+      end loop;
+      Check (R.Info (1).State = R.Established and then Other = 0
+             and then Errors = 2,
+             "RIU messages: on to 400 m over a group, nothing to the RIU's "
+             & "session but what 8.5.3 sends to an RIU (no position report "
+             & "136, no 129, 132, 150, 157), got" & Other'Image
+             & Errors'Image);
+   end Scenario_Session_RIU_Messages;
 
 end EVC_Test_Sessions;

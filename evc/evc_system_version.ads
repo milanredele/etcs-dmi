@@ -259,6 +259,24 @@ is
      with Global => (In_Out => State),
           Post => not By_RBC and then Operated = Operated'Old;
 
+   --  3.17.2.3, 3.17.3.7: the system version V an RIU gave at its
+   --  contact (message 32): its X operated when higher than the X
+   --  operated and in the envelope (3.17.2.7, the Y by 3.17.2.1.1);
+   --  while the RBC governs (3.17.2.8) nothing changes. Decision: the
+   --  end of the session with the RIU changes nothing (3.17.2.3 gives
+   --  no way back; a lower X is ordered by a balise group, 3.17.2.5.1),
+   --  and a group of a lower X read later is judged as before
+   --  (Take_Balise_Group: a higher X only)
+   --  @req 3.17.2.3
+   procedure Take_RIU (V : M_VERSION_T)
+     with Global => (In_Out => State),
+          Post => By_RBC = By_RBC'Old
+                  and then Operated
+                    = (if not By_RBC and then Compatible (V)
+                         and then Major (V) > Operated'Old
+                       then Major (V)
+                       else Operated'Old);
+
    --  3.17.2.8, once a cycle: Level_2 the level operated, Session a
    --  communication session established with the supervising RBC, whose
    --  version V is known
