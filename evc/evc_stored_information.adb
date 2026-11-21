@@ -2622,6 +2622,84 @@ is
                  (P, Sl.Train_Data_Unacked, Sl.Consist_Unacked))
      with Global => EVC_Levels.State;
 
+   --  8.4.1.3.1: packet P of the radio message I is infill information, a
+   --  packet 136 coming before it (the message 37 of a radio infill unit,
+   --  8.7.15: the only radio message with a packet 136, 8.4.4.4.1)
+   function Radio_Infill_Packet (I : EVC_Radio_Info.Index_T; P : Positive)
+     return Boolean
+   is (for some Q in 1 .. P - 1 =>
+         EVC_Radio_Info.Packet_Entry (I, Q).Kind = ETCS_Catalogue.Track_P136)
+     with Global => EVC_Radio_Info.State,
+          Pre    => I <= EVC_Radio_Info.Count
+                    and then P <= EVC_Radio_Info.Packet_Count (I);
+
+   --  3.9.3.14, 3.8.4.6.3, 3.6.2.3.1: the origin O of the infill
+   --  information of the radio message I (the packets after its packet
+   --  136 valid for the direction), the next main signal's group the
+   --  packet names (of the country of the message's LRBG unless
+   --  Q_NEWCOUNTRY) placed by the stored linking from the LRBG, as for an
+   --  infill balise group (Infill_Origin); added to T. O is 0 without a
+   --  packet 136, when the linking does not locate the named group, and
+   --  when that group is no longer ahead among the linked groups not yet
+   --  read or missed (3.9.3.15: the new infill information related to it
+   --  is ignored once it is read or missed)
+   --  @req 3.9.3.14, 3.9.3.15
+   procedure Radio_Infill_Origin (I : EVC_Radio_Info.Index_T;
+                                  T : in out Origin_Table_T;
+                                  O : out EVC_Origins.Count_T)
+     with No_Inline,
+          Global => (In_Out => EVC_Origins.State,
+                     Input  => (EVC_Position.State, EVC_Radio_Info.State)),
+          Pre    => I <= EVC_Radio_Info.Count
+   is
+      Sl    : constant EVC_Radio_Info.Slot_T := EVC_Radio_Info.Slot (I);
+      L     : constant EVC_Linking.Linking_T := EVC_Position.Linking;
+      Named : Balise_Buffer.Named_T := (others => <>);
+   begin
+      O := 0;
+      if Sl.Origin = 0 or else not EVC_Origins.Get (Sl.Origin).Used then
+         return;
+      end if;
+      for P in 1 .. EVC_Radio_Info.Packet_Count (I) loop
+         pragma Loop_Invariant (True);
+         if EVC_Radio_Info.Packet_Entry (I, P).Kind
+              = ETCS_Catalogue.Track_P136
+           and then EVC_Position.Valid_For
+                      (EVC_Radio_Info.Packet_Entry (I, P).Q_DIR, Sl.G, Sl.T)
+         then
+            declare
+               pragma Warnings
+                 (GNATprove, Off,
+                  """R"" is set by ""*"" but not used after*",
+                  Reason => "the reader of one packet is not used after");
+               X  : ETCS_Track_Packets.P136.Packet_T;
+               R  : Reader_T;
+               OK : Boolean;
+            begin
+               EVC_Radio_Info.Open_Packet (I, P, R);
+               ETCS_Track_Packets.P136.Decode (R, X, OK);
+               if OK and then ETCS_Track_Packets.P136.Valid (X) then
+                  Named :=
+                    (Valid => True,
+                     Id    => (NID_C  =>
+                                 (if X.Has_NID_C then X.NID_C
+                                  else EVC_Origins.Get (Sl.Origin)
+                                         .Est.Ref.Id.NID_C),
+                               NID_BG => X.NID_BG));
+               end if;
+            end;
+         end if;
+      end loop;
+      if Named.Valid and then L.Stored
+        and then EVC_Linking.Find (L, Named.Id, L.Expected) /= 0
+      then
+         Infill_Origin (Named,
+                        (Origin   => Sl.Origin, Sense => Sl.S, Msg => 0,
+                         Start_Ms => Sl.Start_Ms),
+                        T, O);
+      end if;
+   end Radio_Infill_Origin;
+
    --  @req 3.8.5.1, 3.10.2.4, 4.8.2.1 c)
    --  @req 4.8.3.1.1 Table-footnote [3], 4.8.3.1.1 Table-footnote [17]
    procedure Take_Radio (I      : EVC_Radio_Info.Index_T;
@@ -2734,6 +2812,93 @@ is
          Take_Radio_SH_List (I);
       end if;
    end Take_Radio;
+
+   --  3.9.3.14, 3.8.4.6.5 c), 8.4.1.3.1: the message 37 of a radio
+   --  infill unit in slot I, its packets after the packet 136 (all its
+   --  others, 8.7.15) judged by the Infill sub-rows of 4.8.3 (4.8.3.1.1:
+   --  the information of an RIU is on the rows "From RBC: No") and of
+   --  4.8.4 (4.8.4.1.1), placed from the next main signal's group (the
+   --  origin O, Radio_Infill_Origin), the timers of the infill MA started
+   --  at the time stamp (the slot's Start_Ms). Without O (3.8.4.6.4,
+   --  3.9.3.15) nothing is taken. The infill MA is level 1 information
+   --  (3.9.3.9): not the radio MA of Radio_MA_Accepted
+   --  @req 3.8.4.6.5 c), 3.9.3.9, 3.9.3.14
+   procedure Take_Radio_Infill (I      : EVC_Radio_Info.Index_T;
+                                T      : Origin_Table_T;
+                                Train  : Train_Frame_T;
+                                Ctx    : Mode_Context_T;
+                                Now_Ms : Unsigned_64;
+                                O      : EVC_Origins.Count_T)
+     with No_Inline,
+          Pre => I <= EVC_Radio_Info.Count
+   is
+      pragma Warnings
+        (GNATprove, Off, """R"" is set by ""Dispatch"" but not used after*",
+         Reason => "the reader of one packet is not used after it");
+      Sl          : constant EVC_Radio_Info.Slot_T := EVC_Radio_Info.Slot (I);
+      M           : Message_T;
+      MA_Accepted : Boolean := False;
+      R           : Reader_T;
+      A           : constant EVC_Acceptance.Context_T :=
+        Acceptance (Ctx, True, False, Infill => True);
+      Network     : ETCS_Variables.Q_NETWORKTYPE_T;
+      Old         : constant Old_Present_T := Radio_Old (I);
+   begin
+      if Msg_Count < Natural'Last - 1 then
+         Msg_Count := Msg_Count + 1;
+      end if;
+      M := (Origin => O, Sense => Sl.S, Msg => Msg_Count,
+            Start_Ms => Sl.Start_Ms);
+      if O = 0 then
+         Record_Event (Info_MA, Change_Rejected, M.Msg);
+         return;
+      end if;
+      Radio_Network_Type (I, Network);
+      for K in Order_Kind_T loop
+         pragma Loop_Invariant (True);
+         for P in 1 .. EVC_Radio_Info.Packet_Count (I) loop
+            pragma Loop_Invariant (True);
+            if EVC_Radio_Info.Packet_Entry (I, P).Kind = Kind_Of (K)
+              and then EVC_Position.Valid_For
+                         (EVC_Radio_Info.Packet_Entry (I, P).Q_DIR,
+                          Sl.G, Sl.T)
+              and then Radio_Infill_Packet (I, P)
+            then
+               EVC_Radio_Info.Open_Packet (I, P, R);
+               Dispatch (K, R, M, T, Train, A, MA_Accepted, Ctx, Now_Ms,
+                         False, False,
+                         EVC_Radio_Info.Packet_Entry (I, P).Layout, Network,
+                         Old.P239, Sl.X1_Sender, Old.P206, Old.P207);
+            end if;
+         end loop;
+      end loop;
+      if MA_Accepted then
+         Take_Radio_SH_List (I);
+      end if;
+   end Take_Radio_Infill;
+
+   --  The radio message I of the cycle: a message 37 of a radio infill
+   --  unit by Take_Radio_Infill, its origin added to T; any other by
+   --  Take_Radio
+   procedure Take_Radio_Message (I      : EVC_Radio_Info.Index_T;
+                                 T      : in out Origin_Table_T;
+                                 Train  : Train_Frame_T;
+                                 Ctx    : Mode_Context_T;
+                                 Now_Ms : Unsigned_64)
+     with Pre => I <= EVC_Radio_Info.Count
+   is
+      O : EVC_Origins.Count_T;
+   begin
+      if (for some P in 1 .. EVC_Radio_Info.Packet_Count (I) =>
+            EVC_Radio_Info.Packet_Entry (I, P).Kind
+              = ETCS_Catalogue.Track_P136)
+      then
+         Radio_Infill_Origin (I, T, O);
+         Take_Radio_Infill (I, T, Train, Ctx, Now_Ms, O);
+      else
+         Take_Radio (I, T, Train, Ctx, Now_Ms);
+      end if;
+   end Take_Radio_Message;
 
    --  The snapshot
 
@@ -3928,7 +4093,7 @@ is
       Stop_Q := (others => 4);
       for I in 1 .. EVC_Radio_Info.Count loop
          pragma Loop_Invariant (True);
-         Take_Radio (I, T, Train, Context, Now_Ms);
+         Take_Radio_Message (I, T, Train, Context, Now_Ms);
       end loop;
 
       --  3. the timers of the MA

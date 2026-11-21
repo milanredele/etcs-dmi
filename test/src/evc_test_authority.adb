@@ -42,6 +42,7 @@ with EVC_Position;
 with ETCS_Track_Packets.P74;
 with ETCS_Track_Packets.P79;
 with ETCS_Track_Packets.P131;
+with ETCS_Track_Packets.P136;
 with ETCS_Track_Packets.P137;
 with EVC_Movement_Authority;
 with EVC_Sessions;
@@ -3884,5 +3885,107 @@ package body EVC_Test_Authority is
       end loop;
       EVC_Core.Initialise;
    end Scenario_Emergency_Stop_Version;
+
+   --  Level 1 FS: the group 10 at 100 m gives an MA of two sections, to
+   --  500 m and to the EOA at 1000 m, and links the next main signal's
+   --  group 20 at 1000 m and the group 30 at 1200 m; session 1 is
+   --  established with an RIU. Its message 37 (LRBG 10, a packet 136
+   --  naming 20, a packet 12 of two sections of 300 m) extends the MA
+   --  from the group 20 on, as the infill balise group of
+   --  Scenario_Infill_MA does: four sections, to 500, 1000, 1300, 1600 m.
+   --  Then, each one not taken (the EOA kept at 1600 m): a second 37 with
+   --  an older time stamp (3.16.3.3.3), a 37 naming the group 40 the
+   --  linking does not hold (3.8.4.6.4), a 37 naming the group 20 once
+   --  it is read (3.9.3.15), a 37 in level 2 (3.8.4.6, 4.8.3)
+   procedure Scenario_Infill_MA_By_Radio is
+      function M37 (NID_BG : Natural; Lengths : Nat_List;
+                    T      : ETCS_Variables.T_TRAIN_T) return Byte_Array
+      is
+         W  : Writer_T;
+         V  : ETCS_Message.Value_Array := (others => 0);
+         OK : Boolean;
+         P  : ETCS_Track_Packets.P136.Packet_T;
+      begin
+         V (3) := Unsigned_64 (T);
+         V (5) := 123;
+         V (6) := 10;
+         Start_Message (W, MCat.Track_M37, V);
+         P.Q_DIR := 2;
+         P.NID_BG := ETCS_Variables.NID_BG_T (NID_BG);
+         ETCS_Track_Packets.P136.Encode (P, W, OK);
+         T12.Encode (MA_Of (Lengths), W, OK);
+         Check (OK, "infill MA by radio: message 37 encoded");
+         return Message_Bytes (W);
+      end M37;
+
+      function Last_Finish return Integer_64 is
+        (if EVC_Movement_Authority.MA.Count > 0
+         then Est (EVC_Movement_Authority.MA.Sections
+                     (EVC_Movement_Authority.MA.Count).Finish)
+         else -1);
+
+      function Finish (I : Positive) return Integer_64 is
+        (if I <= EVC_Movement_Authority.MA.Count
+         then Est (EVC_Movement_Authority.MA.Sections (I).Finish)
+         else -1);
+
+      First : ETCS_Variables.T_TRAIN_T;
+   begin
+      Start_X;
+      Add_Group (With_Links (Group (10, 100),
+                             Link_To ((900, 200), (20, 30), Locacc => 12)));
+      Add_Group (Group (20, 1000));
+      Add_Group (Group (30, 1200));
+      Carry (1, 0, SSP ((1 => (0, 100, False))));
+      Carry (1, 0, Grad ((1 => (0, 0))));
+      Carry (1, 1, MA_Of ((400, 500)));
+      Run_X (15_000);
+      EVC_Radio.Set_Peer (1, (NID_C => 123, NID_RBC => 77), 0,
+                          ETCS_Catalogue.RIU);
+      EVC_Radio.Set_State (1, EVC_Radio.Established);
+      EVC_Radio.Set_Version (1, 48);
+      Check (EVC_Movement_Authority.MA.Count = 2
+             and then Last_Finish = 100_000,
+             "infill MA by radio: the MA of the group 10 to 1000 m");
+      First := Stamp;
+      Give_Radio_Message (1, M37 (20, (300, 300), First));
+      Stand_X (300);
+      Check (EVC_Movement_Authority.MA.Count = 4
+             and then Finish (1) = 50_000 and then Finish (2) = 100_000
+             and then Finish (3) = 130_000 and then Finish (4) = 160_000,
+             "infill MA by radio: the message 37 joined from the next main "
+             & "signal's group on (3.8.4.6.5 c), 3.8.5.1 b), 3.9.3.14), got"
+             & EVC_Movement_Authority.MA.Count'Image & Finish (1)'Image
+             & Finish (2)'Image & Finish (3)'Image & Finish (4)'Image);
+
+      Give_Radio_Message
+        (1, M37 (20, (300, 600),
+                 ETCS_Variables.T_TRAIN_T'Pred (First)));
+      Stand_X (300);
+      Check (Last_Finish = 160_000,
+             "infill MA by radio: an older time stamp rejected "
+             & "(3.9.3.14, 3.16.3.3.3), got" & Last_Finish'Image);
+
+      Give_Radio_Message (1, M37 (40, (300, 600), Stamp));
+      Stand_X (300);
+      Check (Last_Finish = 160_000,
+             "infill MA by radio: a group the linking does not hold, the "
+             & "MA kept (3.8.4.6.4), got" & Last_Finish'Image);
+
+      Run_X (105_000);
+      Give_Radio_Message (1, M37 (20, (300, 600), Stamp));
+      Stand_X (300);
+      Check (Last_Finish = 160_000,
+             "infill MA by radio: the next main signal's group read, its "
+             & "infill ignored (3.9.3.15), got" & Last_Finish'Image);
+
+      EVC_Core.Set_Mode_For_Test (M_FS, L2);
+      Give_Radio_Message (1, M37 (30, (300, 600), Stamp));
+      Stand_X (300);
+      Check (Last_Finish = 160_000,
+             "infill MA by radio: not taken in level 2 (3.8.4.6, 4.8.3), "
+             & "got" & Last_Finish'Image);
+      EVC_Core.Initialise;
+   end Scenario_Infill_MA_By_Radio;
 
 end EVC_Test_Authority;
