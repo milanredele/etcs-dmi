@@ -35503,3 +35503,131 @@ Records: B5944 closed (nothing ours), B5983 opened; the triage lines
 Sd56a8154@9990500_25 (model, no sequence left), S185bee31@... (+9990500_25),
 Sd3781b01@9990500_22 (s076), S86bf37aa@3170200_09_SV30 (E7),
 Sa8a3ba1a@4080425_02 (s076). Moved: 9990500_25 SV21, SV22, SV30 63 -> 88.
+
+### E7 integration after the eighty-sixth round, the eleventh of E7 (2026-11-21)
+
+Merged, seven packages and a trace package: e7/dup-counter (B5803 as
+the user decided: a default telegram read alone is used as received,
+`EVC_Balise_Groups.Add` stripping it to its packet 254 only when its
+duplicate arrives; the default telegram of a pair read whole is left
+out of the counter comparison of 3.16.2.4.7 whatever the order:
+`Superseded`, `Passage_T.Default`; B5283: a packet 67 in a message of
+an RBC of 2.0 or 2.1 makes the message inconsistent, one term of
+`ETCS_Message.Parse`; B5704: `EVC_Core.Inputs.Ordered_Context`
+removed), e7/suit-x1 (the packets 70 and 207 of X = 1, 6.6.3.2.3 [11],
+[12], [18]: `EVC_Air_Gap.Decode_70_X1`: a packet 70 rejected beside a
+207, taken with Q_TRACKINIT 1, else its traction elements by the table
+of [13]; the packet 51, [4], [5]: `Decode_51`, `Axle_Category_Of`),
+e7/riu-peer (radio infill, the first step: the peer of a session,
+`EVC_Radio.Session_Info_T.Peer`, and the sender of a message by it in
+`EVC_Received`; a session with an RIU takes no role), e7/riu-order
+(the second step: the order of a packet 133 with Q_RIU 1 placed at
+D_INFILL and executed at the estimated front end,
+`EVC_Sessions.Apply_RIU_Order`; its acceptance by level, mode, network
+and registration, 4.8.3 with [1] and [15], 4.8.4, 3.5.6.8;
+`Abort_Establishment` no longer ends an RIU session at the level 1
+entry), e7/reverse-ignore (B5723: a balise group read during a
+movement opposite to the authorised direction gives no consistency
+reaction, no record and no linking check: one guard in
+`EVC_Position.Evaluate`, `Passage_Ignored`; 3.14.3.6, 3.17.3.3),
+e7/x1-trace (B5723 traced to that defect; the runner's block of a
+telegram of 1.x narrowed to a value its tables refuse; the row
+"4.11.1.1 Table" partial; the packets 44, 45 and 140 of X = 1 read for
+their cut), e7/riu-corpus (the corpus of radio infill: 126 sequences
+with a packet 133, the kinds of step in the order a sequence meets
+them, the bench's gaps, the packages C2b, C3, C4, C5), and after the
+merge e7/merge-traces-86 (the four families e7/riu-order reached and
+did not trace: none ours; one runner fix).
+
+**The round's shape.** Five packages were launched, three of them
+proving; as a proving package reported, the next was launched in its
+place: e7/riu-order when e7/riu-peer stopped at its bound with the
+peer built and the order not begun, e7/reverse-ignore for the defect
+e7/x1-trace found. Never more than three packages proved at a time;
+ten proof runs waited 0, 25, 0, 85, 0, 0, 0, 0, 51 and 0 s. Each
+package was merged as it reported, with the build, evc_test, the
+matrix check and the full runner: 0 regressions and 0 untriaged at
+each of the eight merges; the conflicts were the plan, the backlog and
+one "both added" in the triage file.
+
+**Decisions.** B5803 with B5703: the user's (the paragraph above this
+subsection), built. **B5903, the coordinator's, withdrawing his own
+decision of round 76**: an order to establish a session with an RIU
+while both sessions are in use is held until one can be handled
+(3.9.3.5 b)), not ignored: 3.9.3.6.1 ignores an order only on an
+on-board that can handle a single session; found by e7/riu-corpus at
+the clause, sent to the builder in the run, built, agreed by the
+review. Decisions of the run, agreed by the review: an order whose
+location is reached with no GSM-R terminal registered is dropped, not
+kept for a later registration (3.5.6.8, the sequence 3050600_04); a
+traction element of a packet 70 of X = 1 whose M_TRACTION the table of
+[13] does not list is left out, the packet's other traction elements
+taken (the review leaned to rejecting the packet and called both
+defensible); a group counts as read during a movement opposite to the
+authorised direction when any of its balises is.
+
+**What stops the train when balises are ignored** (the user's
+question on B5723): the unauthorised direction movement protection
+itself (3.14.3.2): from the location where the opposite movement is
+detected the on-board supervises the distance travelled and commands
+the brake beyond D_NVROLL (2 m by default; 100 m in the sequence,
+whose train went back 80 m); `EVC_Brake_Commands.Protect`, evc_test
+SDM_Protections. Groups are ignored exactly while that protection
+watches or brakes (`Ignore_Groups`), in the modes it runs in (FS, AD,
+LS, OS, SR, SM, PT, RV); elsewhere nothing is ignored.
+
+**Sequences.** The runner: 1447 / 902 / 841 (from 1426 / 970 / 794):
+114 sequences left the connect to the RIU: 20 pass, 54 are blocked
+further on (45 for infill not built), 30 stop at the steps of the next
+packages (the 156 of the terminations, the 143), 10 were traced after
+the merge to the runner (fixed), to the sequences (two families) and
+to one clause not built for an RIU (B5983). The first failures by
+triage: s076 584, model 190, curves 80, E7 39 (from 122), E8 6, NTC 3,
+onboard 0, runner 0.
+
+The review (e7/review-86, the thirty-fourth): nine items, nine agreed,
+none undecided. It named one defect, already filed by its author
+(B5963: a telegram of a system version above the highest supported
+still trips the train when read during a movement opposite to the
+authorised direction, against 3.17.3.3), and one stale sentence
+(e7/riu-order's "9990400_30 stays blocked at 76": the baseline has it
+failed at 76 since e7/x1-trace). Thirty-four rounds of reviews: 291
+items, 239 agreed, 53 disagreed, 10 undecided; 74 lines, of which 27
+became fixes and one was refuted at the source; 251.5 USD.
+
+Verification of the merged tree (b0fbf2f4, before the review and the
+trace package, which changed no code of evc/): the full chain: the
+full proof 16166 checks, none unproved, margin 47726 steps, the wide
+checks 4 of 6; cross build 1171 kB of text; the stack 27440 B of
+32768 B, margin 5328 B; wasm and both smokes 0 failures; the whole
+check green again on the final tree, 0 regressions, 0 untriaged.
+
+Costs (doc/ROUNDS.csv): 89.1 USD with the review (79.1 for the eight
+packages, 10.0 the review), 20 of 21 package items done (the order,
+left by e7/riu-peer, was built by e7/riu-order in the same round), 6
+of 31 premises wrong, no agent over budget (e7/riu-order 164 of 170,
+e7/suit-x1 157 of 160). The usage limit of the account stopped the
+review and the trace package in mid-run; both were resumed after its
+reset; the harness had removed the review's worktree, which held no
+commit, with its notes: recreated by hand, the verdicts restored from
+the agent's context. Lessons: a reading of the corpus beside the
+first build of a new function pays in the same round (it turned a
+decision and named six regressions before they were built); a slot
+freed early is worth a follow-up package when its brief can be cut
+from what the round just learned; a reviewer's notes belong in a
+commit-free place that survives its worktree (its brief: outside the
+worktree, under the scratchpad) or the review is launched only when
+the usage window has room.
+
+The matrix: done 2307, todo 43, partial 10, deferred 9, n/a 29: 53
+clauses left, some 45 of them radio infill and Euroloop. Open items:
+doc/BACKLOG.csv (35 open). No decision is pending for the user. Next
+(round 87): radio infill by the cut of e7/riu-corpus: C2b (Q_RIU 0,
+the terminations, the order by a packet 143: B5943; 84 sequences reach
+their next kind of step), C4 (the infill MA by radio, message 37: 48),
+C3 (the message 153: B5908) and C5 (the records and the connection
+symbol) after them; B5983 and B5905 (the version of an RIU's session
+operated; what is sent to an RIU); B5963 (an unsupported version read
+backwards); the last of X = 1 (the packet 45, then 140 and 44:
+B5783, with its one decision on the applicable table of priority).
+Then Euroloop.
