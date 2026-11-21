@@ -804,4 +804,15 @@ is
                         P  : out ETCS_Track_Packets.P44.Packet_T;
                         OK : out Boolean);
 
+   --  X = 1, packet 140
+
+   --  NID_OPERATIONAL of X = 1 (6.5.1.5.34.3: a digit F at any of its 8
+   --  digits) as of 3.0 (7.5.1.92): the digits other than F in their
+   --  order, left adjusted, then the digits F ([10]); FFF12345 and
+   --  12F345FF become 12345FFF, a value already left adjusted (FFFF FFFF
+   --  too) is kept
+   --  @req 6.6.3.2.3 Table-footnote [10]
+   function TRN_Of_X1 (Code : ETCS_Variables.NID_OPERATIONAL_T)
+     return ETCS_Variables.NID_OPERATIONAL_T;
+
 end EVC_Air_Gap;

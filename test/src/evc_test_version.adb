@@ -55,6 +55,7 @@ with EVC_Modes;           use EVC_Modes;
 with EVC_National_Values;
 with EVC_Ports;           use EVC_Ports;
 with EVC_Radio;
+with EVC_Mission;
 with EVC_Received;
 with EVC_Stored_Information;
 with EVC_Supervision_Input;
@@ -72,6 +73,7 @@ with ETCS_Track_Packets.P44;
 with ETCS_Track_Packets.P73;
 with ETCS_Track_Packets.P74;
 with ETCS_Track_Packets.P137;
+with ETCS_Track_Packets.P140;
 with ETCS_Track_Packets.P76_V2_0;
 with Sim_Telegrams;
 with EVC_Test_Support;    use EVC_Test_Support;
@@ -3441,5 +3443,84 @@ package body EVC_Test_Version is
              "version user data X = 1: a telegram of 1.0 with a packet 44 "
              & "and a packet 72: the text shown (6.6.3.2.3 [20], [6])");
    end Scenario_Version_User_Data_X1;
+
+   --  A message 24 of the RBC of the system version V (the session of
+   --  Open_With: level 2, Stand By) with a packet 140 of NID_OPERATIONAL
+   --  Code. Invalid: the message refused for a value (3.16.1.1.1);
+   --  Taken: the train running number taken from the RBC; Text: its
+   --  digits as the DMI is told them, "" when none
+   procedure TRN_Run
+     (V       : Unsigned_64;
+      Code    : Unsigned_64;
+      Invalid : out Boolean;
+      Taken   : out Boolean;
+      Text    : out String;
+      Length  : out Natural)
+   is
+      W      : Writer_T;
+      Values : ETCS_Message.Value_Array := (others => 0);
+      OK     : Boolean;
+      Before : Natural;
+   begin
+      Open_With (V);
+      Values (3) := Now_T;
+      Start_Message (W, MCat.Track_M24, Values);
+      ETCS_Track_Packets.P140.Encode
+        ((NID_PACKET => 140, Q_DIR => 2, L_PACKET => 0,
+          NID_OPERATIONAL => ETCS_Variables.NID_OPERATIONAL_T (Code)),
+         W, OK);
+      Check (OK, "version train running number: the packet encoded");
+      Before := EVC_Received.Message_Count (ETCS_Message.Invalid_Value);
+      Give_Radio_Message (1, Message_Bytes (W));
+      for K in 1 .. 10 loop
+         Stand;
+      end loop;
+      Invalid :=
+        EVC_Received.Message_Count (ETCS_Message.Invalid_Value) > Before;
+      Taken := EVC_Mission.TRN_From_RBC;
+      Text := (others => ' ');
+      Length := (if Taken then EVC_Mission.TRN.Length else 0);
+      for I in 1 .. Natural'Min (Length, Text'Length) loop
+         Text (Text'First + I - 1) :=
+           Character'Val (EVC_Mission.TRN.Chars (I));
+      end loop;
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+      EVC_Core.Initialise;
+   end TRN_Run;
+
+   --  6.6.3.2.3 [10]: NID_OPERATIONAL of X = 1 (6.5.1.5.34.3) with its F
+   --  digits anywhere, shifted to the right; of 3.0 left adjusted only
+   --  (7.5.1.92)
+   procedure Scenario_Version_TRN_X1 is
+      I, T : Boolean;
+      D    : String (1 .. 8);
+      N    : Natural;
+   begin
+      TRN_Run (16#11#, 16#FFF1_2345#, I, T, D, N);
+      Check (not I and then T and then N = 5 and then D (1 .. 5) = "12345",
+             "version train running number X = 1: FFF12345 of an RBC of "
+             & "1.1 taken as 12345 (6.6.3.2.3 [10]), got"
+             & I'Image & T'Image & N'Image & " " & D);
+      TRN_Run (16#11#, 16#12F3_45FF#, I, T, D, N);
+      Check (not I and then T and then N = 5 and then D (1 .. 5) = "12345",
+             "version train running number X = 1: 12F345FF of an RBC of "
+             & "1.1 taken as 12345 (6.6.3.2.3 [10]), got"
+             & I'Image & T'Image & N'Image & " " & D);
+      TRN_Run (16#11#, 16#1234_5FFF#, I, T, D, N);
+      Check (not I and then T and then N = 5 and then D (1 .. 5) = "12345",
+             "version train running number X = 1: 12345FFF of an RBC of "
+             & "1.1 taken as it is, got"
+             & I'Image & T'Image & N'Image & " " & D);
+      TRN_Run (16#11#, 16#FFFF_FFFF#, I, T, D, N);
+      Check (not I and then not T,
+             "version train running number X = 1: FFFFFFFF of an RBC of "
+             & "1.1 (Unknown, 6.5.1.5.34.3): the message used, no train "
+             & "running number, got" & I'Image & T'Image);
+      TRN_Run (16#30#, 16#12F3_45FF#, I, T, D, N);
+      Check (I and then not T,
+             "version train running number X = 1: 12F345FF of an RBC of "
+             & "3.0 refused (7.5.1.92: left adjusted), got"
+             & I'Image & T'Image);
+   end Scenario_Version_TRN_X1;
 
 end EVC_Test_Version;

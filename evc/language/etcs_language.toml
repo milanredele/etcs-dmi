@@ -4366,11 +4366,14 @@ max = 13
 12 = "Cant Deficiency 245 mm"
 13 = "Cant Deficiency 210 mm"
 
-# FFFF FFFF "Unknown" in X = 1, spare in 4.0.0
+# FFFF FFFF "Unknown" in X = 1, spare in 4.0.0; the table of X = 1
+# does not say left adjusted: an F at any digit ([10] of 6.6.3.2.3
+# shifts them to the right, EVC_Air_Gap)
 [[variables.NID_OPERATIONAL.tables]]    # p. 31
 versions = ["1.0", "1.1"]
 clause = "6.5.1.5.34.3"
 bcd = true
+left_adjusted = false
 [variables.NID_OPERATIONAL.tables.special]
 4294967295 = "Unknown"
 

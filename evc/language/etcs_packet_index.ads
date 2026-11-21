@@ -122,8 +122,7 @@ is
    --  judges it by those tables (ETCS_Catalogue.Check with the version),
    --  any other by the tables of 7.5, so that a value of an older version
    --  reaches no reader untranslated (as an untranslated layout, 3.17.3.5
-   --  b)). A line is added with each translation. Waiting: packet 140
-   --  (NID_OPERATIONAL, X = 1)
+   --  b)). A line is added with each translation
    function Values_Translated (Kind    : Packet_Kind_T;
                                Version : Natural;
                                Sender  : Sender_T) return Boolean is
@@ -143,6 +142,9 @@ is
          when Train_P4              => Version in 16 .. 33,
          --  M_TRACKCOND of X = 1 (6.5.1.5.31) by EVC_Air_Gap.Decode_68
          when Track_P68             => Version in 16 .. 17,
+         --  NID_OPERATIONAL of X = 1 (6.5.1.5.34.3, an F at any digit) by
+         --  EVC_Air_Gap.TRN_Of_X1 at EVC_Mission.Take_RBC_TRN
+         when Track_P140            => Version in 16 .. 17,
          when others                => False);
 
    --  The version by whose tables Scan judges a packet of 4.0.0's layout:

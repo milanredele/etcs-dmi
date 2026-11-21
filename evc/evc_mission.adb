@@ -5,6 +5,7 @@ with ETCS_Bits;
 with ETCS_Catalogue;
 with ETCS_Track_Packets.P140;
 with ETCS_Variables; use ETCS_Variables;
+with EVC_Air_Gap;
 
 package body EVC_Mission
   with SPARK_Mode => On,
@@ -407,6 +408,12 @@ is
             EVC_Received.Open_Message_Packet (I, R);
             ETCS_Track_Packets.P140.Decode (R, P, OK);
             if OK then
+               --  an RBC of X = 1: its F digits shifted right (6.6.3.2.3
+               --  [10])
+               if EVC_Received.Last_Version in 16 .. 17 then
+                  P.NID_OPERATIONAL := EVC_Air_Gap.TRN_Of_X1
+                    (P.NID_OPERATIONAL);
+               end if;
                T := TRN_Of (P.NID_OPERATIONAL);
                if Valid_TRN (T) then
                   TRN_V := T;

@@ -185,6 +185,10 @@ def check_variables(variables):
         for k in v:
             if k == "senders" and "_V" in name and set(v[k]) <= SENDERS:
                 continue  # a table by sender (SCHEMA.md)
+            if k == "left_adjusted" and "_V" in name:
+                if not isinstance(v[k], bool) or not v.get("bcd"):
+                    R.err(w, "left_adjusted needs bcd and true or false")
+                continue  # a bcd table of an older version (SCHEMA.md)
             if k not in VAR_KEYS:
                 R.err(w, f"unknown key {k!r}")
         bits = v.get("bits")

@@ -1345,4 +1345,30 @@ is
       end case;
    end Decode_44;
 
+   function TRN_Of_X1 (Code : ETCS_Variables.NID_OPERATIONAL_T)
+     return ETCS_Variables.NID_OPERATIONAL_T
+   is
+      use type Interfaces.Unsigned_32;
+      V : constant Interfaces.Unsigned_32 := Interfaces.Unsigned_32 (Code);
+      R : Interfaces.Unsigned_32 := 0;
+      D : Interfaces.Unsigned_32;
+      N : Natural := 0;
+   begin
+      --  the significant digits, the leftmost first
+      for I in reverse 0 .. 7 loop
+         pragma Loop_Invariant (N <= 7 - I);
+         D := Interfaces.Shift_Right (V, 4 * I) and 15;
+         if D /= 15 then
+            R := R * 16 + D;
+            N := N + 1;
+         end if;
+      end loop;
+      --  then the digits F
+      for J in N + 1 .. 8 loop
+         pragma Loop_Invariant (True);
+         R := R * 16 + 15;
+      end loop;
+      return ETCS_Variables.NID_OPERATIONAL_T (R);
+   end TRN_Of_X1;
+
 end EVC_Air_Gap;

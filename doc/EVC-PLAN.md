@@ -36679,3 +36679,61 @@ the place of its reader in `EVC_Sessions.Take_Message`, the current
 area of 3.9.3.6 b) as `EVC_Sessions.Reports`' current area, which keeps
 RIU 1616 in 3090300_01 step 77 as its step 79 expects). The rows
 3.9.3.6, a), b) and 3.9.3.6.1 stay todo; 3090300_01 waits at step 65.
+
+### The train running number of system version 1 (e7/trn-x1) (2026-11-21)
+
+B6144 done. **The clauses.** 6.6.3.2.3 (PDF page 57) gives the packet
+140 "T [10]" for 1.0 and 1.1; [10] (page 59): "any digit coded as "F"
+shall be rightmost shifted, in order to obtain a variable
+NID_OPERATIONAL (as specified in system version X = 3) made of the
+significant digits leftmost adjusted followed by digits coded as "F"".
+6.5.1.5.34.3 (page 31), the table of X = 1: 8 BCD digits, A to E spare,
+"F ... to indicate no digit (if number shorter than 8 digits)", FFFF
+FFFF Unknown; it does not say left adjusted. 7.5.1.92 (4.0.0): "entered
+left adjusted", the remaining digits F, FFFF FFFF spare. **The rule on
+the four values** (from an RBC of 1.0 or 1.1): FFF12345 and 12F345FF
+become 12345FFF (the train running number 12345); 12345FFF stays;
+FFFFFFFF stays (Unknown: the message used, no train running number,
+as `EVC_Mission.TRN_Of` gives no digit the length 0). From an RBC of
+3.0, 12F345FF stays inconsistent by 7.5.1.92.
+
+**The claims.** The generator's rule held at the source: every bcd
+table had `Valid_BCD` (an F followed by F only), so `Is_Valid_V1_0`
+refused FFF12345 and 12F345FF. The scan judged a 140 of X = 1 by 7.5
+(`Values_Translated` had no line for it), so FFFFFFFF from an RBC of
+1.1 made its message inconsistent too (the scenario's third check failed
+before the change, which B6144 did not say). The corpus: 32 sequence
+files carry a packet 140 (`grep -l 'var NID_PACKET 8 140 '` over sv21,
+sv22, sv30), not 33; "none from an RBC of 1.x" held in effect, not in
+the letter: 6060303_01 (three forms) has a message 24 with a 140 at step
+124 after a message 32 of 1.0, but its NID_OPERATIONAL is 1234FFFF
+(left adjusted, unchanged by [10]) and the sequence is blocked at step
+92 (E5-radio).
+
+**Built.** The table of 1.0, 1.1 of NID_OPERATIONAL in etcs_language.toml
+takes `left_adjusted = false` (SCHEMA.md; `check_catalogue.py` accepts
+the key in a table with `bcd`); gen_language.py reads it (a Boolean,
+only with `bcd`), its `bcd_valid` lets an F stand anywhere for such a
+table, and it writes `ETCS_Variables.Valid_BCD_Any` (every digit 0 to 9
+or F) for `Is_Valid_V1_0`: one generated file changed
+(etcs_variables.ads). `ETCS_Packet_Index.Values_Translated` has the line
+`Track_P140 => Version in 16 .. 17`, so the scan judges the 140 of an
+RBC of X = 1 by the table of X = 1. `EVC_Air_Gap.TRN_Of_X1` (under "X =
+1, packet 140", `@req 6.6.3.2.3 Table-footnote [10]`): the digits other
+than F in their order, then F; applied in `EVC_Mission.Take_RBC_TRN`
+when `EVC_Received.Last_Version` is in 16 .. 17. Row "6.6.3.2.3
+Table-footnote [10]" done; the notes of 6.6.3.1.1, 6.6.3.1.2, "6.6.3.2.3
+Table", B5783 and B4703: left of X = 1 only the packet 45 ([23], a
+decision of the user pending). Scenario
+`EVC_Test_Version.Scenario_Version_TRN_X1` (a message 24 of the session
+of `Open_With`): FFF12345, 12F345FF of 1.1 give 12345; 12345FFF of 1.1
+12345; FFFFFFFF of 1.1 used, no train running number; 12F345FF of 3.0
+refused. Before the change three of the five checks failed (FFF12345,
+12F345FF, FFFFFFFF: the message refused); after, 0 failures.
+
+**Proof** `evc/prove.sh -u etcs_variables evc_air_gap etcs_packet_index
+evc_mission`: 1747 checks, none unproved, margin at most 4182 of 100000
+steps (etcs_variables.ads:1163), 0 checks of 16 VCs or more (the largest
+8, etcs_packet_index.ads:166; `--wide` lists none); waited 0 s, ran 80
+s. **Stack**: worst case 27432 B, margin 5336 B. **Sequences**: the full
+runner 1499 / 889 / 802, 0 regressions, 0 improvements, 0 untriaged.
