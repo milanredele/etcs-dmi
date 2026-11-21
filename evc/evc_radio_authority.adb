@@ -1187,6 +1187,14 @@ is
            ((Valid   => True,
              Id      => LRBG_Of_Last,
              Nominal => EVC_Received.Last_Value (Q_ORIENTATION) mod 2 = 1));
+      elsif Kind = ETCS_Message_Catalogue.Track_M37 then
+         --  3.9.3.14, 3.8.4.6.5 c): the infill MA of a radio infill unit
+         --  (its time stamp judged by EVC_Sessions, 3.16.3.3.3), to the
+         --  stores through EVC_Radio_Info referred to its LRBG, its timers
+         --  from the time stamp; its packets after the packet 136 placed
+         --  and judged as infill information by the stored information
+         --  (EVC_Stored_Information.Radio_Infill_Origin), level 1 only
+         Take_Stored_Information (False, Now_Ms);
       elsif Kind = ETCS_Message_Catalogue.Track_M24
         and then General_Taken (C)
       then

@@ -36019,3 +36019,117 @@ m missing as on master, not traced: B6003).
 **The 143 (item 2), left.** Not started: the bound came first. B5865's
 143 part and the row 3.9.3.6 with a), b), 3.9.3.6.1 stay todo;
 3090300_01 waits at step 65 (Sa8a3ba1a@3090300_01).
+
+### Radio infill: the infill movement authority by radio, message 37 (e7/riu-ma) (2026-11-21)
+
+**The clauses.** 8.7.15: a message 37 is T_TRAIN, M_ACK, NID_LRBG, the
+packet 136, the packet 12 (mandatory), then the optional packets of
+8.4.4.4.1 (5, 21, 27, 39, 40, 41, 44, 49, 51, 52, 65, 68, 69, 70, 71,
+80, 88, 138, 139), sent by an RIU only (8.5.3). 4.8.3.1.1: "No" in the
+column "From RBC" is information from a balise group, a loop or an RIU,
+so the packets after the 136 are judged on the Infill sub-rows (A in
+level 1, R in levels 0 and NTC, R [1] in level 2) and, by 4.8.4.1.1, in
+FS, AD and LS only (3.8.4.6.2). 3.8.4.6.5 c): the section timers from
+the time stamp of the message. 3.9.3.14 binds the on-board to 3.16.3.1
+and 3.16.3.3 (the time stamp order), not to 3.16.3.4: the T_NVCONTACT
+supervision applies to the supervising RBC's session, and an RIU's
+session takes no role (e7/riu-peer); nothing to change in EVC_Sessions.
+3.9.3.15: once the next main signal's group is read or missed, new
+infill information related to it is ignored. 3.9.3.9: the level is
+unchanged: the infill MA by radio is level 1 information.
+
+**How a 37 is taken.** `EVC_Radio_Authority.Take_Message`: a branch
+for Track_M37 puts the message into the radio slot of the cycle
+(`Take_Stored_Information`: referred to its LRBG by
+`EVC_Position.Radio_Origin`, Start_Ms the time of its time stamp); the
+session half had judged its time stamp before (EVC_Sessions.Take_Message,
+3.16.3.3.3). `EVC_Stored_Information.Evaluate` takes each slot through
+the new `Take_Radio_Message`: a slot with a packet 136 goes to
+`Radio_Infill_Origin` (the 136 decoded, NID_C by Q_NEWCOUNTRY else the
+LRBG's country; the group must be among the links not yet read or
+missed, `EVC_Linking.Find (L, Id, L.Expected)`, 3.9.3.15; then
+`Infill_Origin`, the machinery of the infill balise group: the origin at
+the linking distance from the LRBG) and `Take_Radio_Infill` (the packets
+after the 136 dispatched with that origin and the acceptance context
+`Infill`, as `Take_Group` does for a group; the MA joined by
+`Store_MA (..., Infill)` and `EVC_Movement_Authority.Joinable`, refused
+when it cannot be joined, B4683; no origin: the MA recorded rejected
+and nothing taken); every other slot goes to `Take_Radio` unchanged.
+The infill MA by radio does not set `Radio_MA` (an RBC's MA in level 2
+for the mode machine). Not a second machinery: the radio path adds the
+decode of the 136 and the call; placing, joining, timers and the 4.8
+filters are the balise path's.
+
+**The buffer (B5864).** No message of an RIU enters the transition
+buffer of the authority half: `To_Buffer` judges by
+`EVC_Radio_Acceptance.Info_Of`, Other for a 37, whose first filter is
+Accepted; `Keep_Level_2_Part` keeps a message 24 only, and the 24 of an
+RIU carries 44, 45, 143, 180 and 254 (8.4.4.4.1), none on `Level_2_Row`
+or `Own_Unit_Row`. So the release in `EVC_Core.Stored` never meets an
+RIU's message and its default sender stays right: not changed. Decision:
+4.8.3 [1] (infill information stored in level 2 when level 1 is
+announced) is not applied to a 37: no session with an RIU exists in
+level 2 (the order is executed in level 1 only, 4.8.3 R [1] for the
+packet 133, and the session ends when level 1 is left, 3.5.3.8 h)); a
+37 there is judged R and dropped.
+
+**Not taken.** The packet 5 of a 37 (an infill linking by radio,
+3.7.3.1 n)): `EVC_Core.Stored.Take_Radio_Linking` takes radio linking in
+level 2 only and refers it to the LRBG (B6023; no 37 of the corpus has
+one). The V_MAIN of an infill packet 12 is taken at once as from an
+infill balise group (B5784, the same path).
+
+**Scenario.** `EVC_Test_Authority.Scenario_Infill_MA_By_Radio` (the
+radio message builder is there; the group and MA helpers are in
+EVC_Test_Support): level 1 FS, the group 10 at 100 m with an MA to
+1000 m and the linking of 20 (1000 m) and 30 (1200 m), session 1 an
+RIU's: a 37 naming 20 with two sections of 300 m gives four sections
+to 500, 1000, 1300, 1600 m (before the change: two, the check failed);
+then each not taken, the EOA kept at 1600 m: a second 37 with an older
+time stamp, a 37 naming the group 40 not linked, a 37 naming 20 once
+it is read (probed: with `Find (L, Id, 1)` the EOA moved to 1900 m, the
+check failed), a 37 in level 2. Rows 3.8.4.6.5 c), 3.9.3.9, 3.9.3.14,
+3.9.3.15 done.
+
+**The runner (B5907, B5910).** `S076_Run.Radio_Input` gives every
+message 37 (its NJ removed, and the message count of `Negative_Exit`
+counts it), and reads "with older time stamp" as an older stamp. The
+full runner: 1475 / 912 / 803 (from 1447 / 902 / 841), 0 regressions,
+45 improvements, 0 untriaged. The sequences moved, from blocked
+E7-infill at their first 37:
+
+| sequences | old | new |
+|---|---|---|
+| 3070300_04, 3070300_06, 3090300_05 to _10, 9990500_04 (three forms each), 3110600_02 SV30 | blocked 62 to 77 | passed (28) |
+| 4080404_02 (three forms), 4080454_04 SV30, 9990400_36 SV30 | blocked 62 | failed 73, 84, 72, S185bee31 (the 156 at a Q_RIU 0: e7/riu-end), E7 |
+| 3110600_02 SV21, SV22 | blocked 69 | failed 79, S1531c721, s076 |
+| 4080454_04 SV21, SV22 | blocked 62 | failed 65, Sf475776d, s076 |
+| 9990400_26 SV30 | blocked 62 | failed 88, Sbfa49d0b, s076 |
+| 4080416_02 (three forms) | blocked 62 | blocked 72, S076-defect |
+| 9990400_26 SV21, SV22; 9990400_36 SV21, SV22 | blocked 62 | blocked 64, 68, runner |
+
+3090300_10 passes in its three forms with step 66 (the older stamp,
+rejected) and step 68 (the display unchanged). Traced: 3110600_02 SV21
+(the 37 of step 71 holds 136, 21, 27 and no packet 12, L_MESSAGE 29,
+its text naming one: no infill MA, the EOA of about 1771 m passed),
+4080454_04 SV21 (the 37 of step 62: 136, 68, 21, 27, no 12: its non
+stopping area not stored), 9990400_26 SV30 (the group of step 85 at
+900 m is BG5d's telegram of step 72 bit for bit, NID_BG 5, whose
+packet 5 announces NID_BG 7 at 300 m; its message rejected as a linked
+group other than the expected one, 3.4.4.4.2; the 37 of step 88 names
+NID_LRBG 7), and the three S185bee31 steps (each the 156 of a Q_RIU 0).
+The sv21 and sv22 forms that pass do so without an infill MA: their
+37 has no packet 12 (e7/riu-corpus), and their later steps judge the
+display only; their blocks at 64 and 68 are the section timer the
+runner cannot find for the same reason.
+
+**Checks.** Proofs: `evc/prove.sh -u evc_stored_information
+evc_radio_authority`, margin 2539 of 100000 steps
+(evc_radio_authority.adb:1744), 0 of 6 wide (the largest 15 VCs,
+evc_stored_information.ads:438); after the No_Inline below,
+`-u evc_stored_information` 2637 steps, 0 of 6. The stack: 29784 B at
+first (margin 2984 B): `Take_Radio_Message` and `Radio_Infill_Origin`
+inlined into `Evaluate` brought the copy of the linking into its frame
+(1680 B to 4040 B); `Radio_Infill_Origin` is No_Inline: 27424 B, margin
+5344 B. test/check.sh green; evc_fuzz raised 0. Backlog: B5864, B5907,
+B5910 done; B6023 new.

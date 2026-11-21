@@ -162,4 +162,11 @@ package EVC_Test_Authority is
    --  of 1.0 by the table of X = 1; to 3.0 unchanged
    procedure Scenario_Emergency_Stop_Version;
 
+   --  3.9.3.14, 3.8.4.6.5 c), 3.9.3.15: the infill MA of a radio infill
+   --  unit (message 37) joined to the MA from the next main signal's
+   --  group its packet 136 names, as an infill balise group's; an older
+   --  time stamp, a group the linking does not hold, a group already
+   --  read, level 2: not taken
+   procedure Scenario_Infill_MA_By_Radio;
+
 end EVC_Test_Authority;

@@ -23,7 +23,7 @@
 --  input RTM message N     the "message" block of the step (its var
 --                          rows), with its time stamps set as an RBC
 --                          sets them (below). Message 37 is from an RIU
---                          (radio infill, 3.9, E7).
+--                          (radio infill, 3.9.3.14), stamped alike.
 --
 --  The time stamps (3.16.3.2.2, 3.16.3.3.1/2): the RBC estimates the
 --  on-board time from the T_TRAIN of the last message the on-board sent
@@ -345,9 +345,7 @@ function Radio_Input (St : Step_T) return Judgement_T is
          begin
             if L = "input RTM message 6" then
                return (if Negative_Exit (I) then N else -1);
-            elsif I > This_Step and then Has (L, "input RTM message ")
-              and then not Has (L, "input RTM message 37")
-            then
+            elsif I > This_Step and then Has (L, "input RTM message ") then
                N := N + 1;
             end if;
          end;
@@ -404,9 +402,6 @@ begin
       Nid : constant String := W (4);
       Msg : Natural := 0;
    begin
-      if Nid = "37" then
-         return NJ (R_Radio_Infill, "RTM message 37 from an RIU");
-      end if;
       --  a message the bench holds for this step (Hold_Answer): given
       --  already within the waiting time, else given now
       if not Hold_Mode and then Hold_Number = St.Number then
@@ -563,10 +558,13 @@ begin
             end if;
             Stamp := Stamp mod 2**32;
             if RBC_Stamp_Given and then RBC_Stamp > 0
-              and then Has (Image (St.Comment), "smaller than the time stamp")
+              and then (Has (Image (St.Comment), "smaller than the time stamp")
+                        or else Has (Image (St.Comment),
+                                     "with older time stamp"))
             then
-               --  3160300.1: the step asks for a stamp older than the
-               --  previous message's (3.16.3.3.3); the next keeps rising
+               --  3160300.1, 3090300.10: the step asks for a stamp older
+               --  than the previous message's (3.16.3.3.3, 3.9.3.14); the
+               --  next keeps rising
                Put_Bits (Data, M.T_Train_At (1), 32, RBC_Stamp - 1);
             else
                Put_Bits (Data, M.T_Train_At (1), 32, Stamp);
