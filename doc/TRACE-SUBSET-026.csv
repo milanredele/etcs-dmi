@@ -74,7 +74,7 @@ clause,chapter,onboard,trackside,definition,informative,others,phase,status,note
 3.5.3.8 e),3,x,,,,,E5,done,EVC_Sessions.Establish -> Terminate_Session [E5 session]
 3.5.3.8 f),3,x,,,,,E5,done,"EVC_Sessions.Handover.Evaluate (Rear_Passed: the rear border trigger of EVC_Position) and EVC_Sessions.Apply_Handover (Abort_Being_Established; decision: not the sessions with the supervising or accepting role: the session with the Accepting RBC takes its role from its set-up request, EVC_Sessions.Handover.Find_Accepting, and is kept); evc_test Scenario_Handover_Rear_Border [E5 session]; the session with the order's Accepting RBC also when the order came while the set-up with the RBC of the contact was unanswered (no supervising session): EVC_Sessions.Handover.Find_Accepting gives it the role from the order alone (3.15.1.1.6), the switch at the border makes it supervising, so the rear border keeps it and aborts the other (e6/sessions-accepting, B3720); evc_test Handover_Unanswered_Rear; 3050300_05 (SV21, SV22, SV30) past step 56"
 3.5.3.8 g),3,x,,,,,E5,done,"EVC_Sessions.Stop_Attempts (the engine reaching the hole: a session being established closed and released, set up again by 3.5.3.4 e); evc_test Scenario_Session_Hole_Rows [E5 session]"
-3.5.3.8 h),3,x,,,,,E5,todo,RIU (radio infill) is phase E7 [E5 session]
+3.5.3.8 h),3,x,,,,,E5,done,"EVC_Sessions.End_RIU_Sessions: level 1 left, a session with an RIU being established aborted and its connection released (EVC_Sessions.Terminate_Session); evc_test Scenario_Session_RIU_End [E5 session]"
 3.5.3.8 i),3,x,,,,,E5,done,EVC_Sessions.Apply_Network (3.18.4.3.6.1: Terminate_Session aborts a session being established); evc_test Scenario_Session_Registration [E5 session]
 3.5.3.11,3,x,,,,,E5,done,"EVC_Sessions.Mission.Driver_Contact (choice 2: NID_RADIO all F, the RBC unknown; the stored contact neither used nor overwritten); evc_test Scenario_Session_Short_Number [E5 session]"
 3.5.3.13,3,x,,,,,E5,done,EVC_Sessions.Apply_Order (NID_RBC 16383: the stored contact) [E5 session]
@@ -83,10 +83,10 @@ clause,chapter,onboard,trackside,definition,informative,others,phase,status,note
 3.5.4.1,3,x,x,,,,E5,done,"EVC_Sessions.Take_Event (an unordered loss or release: Connection_Lost, the session kept); evc_test session_lost_version [E5 session]"
 3.5.4.2,3,x,,,,,E5,done,EVC_Sessions.Take_Event (set up again at once); evc_test session_lost_version [E5 session]
 3.5.4.2.1,3,x,x,,,,E5,done,"EVC_Sessions.Supervise_Session (Keep_Ms, A.3.1); evc_test session_lost_version [E5 session]"
-3.5.4.3,3,x,,,,,E5,done,"EVC_Sessions.Take_Event, Supervise_Session (the 1st and 2nd bullets by their rows; the 3rd, the RIU order, is radio infill: deferred to E7 by its row); evc_test Session_Lost_Version [E5 session]"
+3.5.4.3,3,x,,,,,E5,done,"EVC_Sessions.Take_Event, Supervise_Session (the 1st and 2nd bullets by their rows; the 3rd by its row, EVC_Sessions.Apply_RIU_Termination); evc_test Session_Lost_Version [E5 session]"
 3.5.4.3 1st bullet,3,x,,,,,E5,done,EVC_Sessions.Take_Event [E5 session]
 3.5.4.3 2nd bullet,3,x,,,,,E5,done,EVC_Sessions.Supervise_Session [E5 session]
-3.5.4.3 3rd bullet,3,x,,,,,E5,todo,RIU (radio infill) is phase E7 [E5 session]
+3.5.4.3 3rd bullet,3,x,,,,,E5,done,"EVC_Sessions.Apply_RIU_Termination: the location of the order to terminate passed, the session with the RIU terminated and its set-up attempts stopped (EVC_Sessions.Terminate_Session); evc_test Scenario_Session_RIU_End [E5 session]"
 3.5.4.4,3,x,,,,,E5,done,"EVC_Sessions.Stop_Attempts, Take_Event, Produce_Session (In_Hole from EVC_Radio.Context_T.Radio_Hole, EVC_Track_Conditions.Engine_In_Radio_Hole): no request while the engine overlaps an announced radio hole, the requests stopped on entering it (a request already with Euroradio not withdrawn, decision), set up again once it has left it; evc_test Session_Radio_Hole [E5 session]"
 3.5.4.5,3,x,,,,,E5,done,"EVC_Sessions.Reports.Produce: a report due while the connection is lost is considered as sent, neither given to the port nor kept (decision 3 of the position reports); the other messages are given to the RTM port while the session is established (EVC_Radio.Established includes Connection_Lost), none is held back; evc_test Session_Lost_Send [E5 session]"
 3.5.4.7,3,x,,,,,E5,done,EVC_Sessions.Take_Version (32 inside a session: 159 again) [E5 session]
@@ -399,7 +399,7 @@ clause,chapter,onboard,trackside,definition,informative,others,phase,status,note
 3.9.3.11 d),3,x,,,,,E7,todo,
 3.9.3.14,3,x,x,,,,E7,todo,
 3.9.3.15,3,x,,,,,E7,todo,
-3.9.3.16,3,x,,,,,E7,todo,
+3.9.3.16,3,x,,,,,E7,done,"EVC_Stored_Information.Take_RIU_Packet places the order of a packet 133 with Q_RIU 0 at D_INFILL from its group, EVC_Stored_Information.Reach_RIU_Order finds it reached by the estimated front end, EVC_Sessions.Apply_RIU_Termination terminates the session with the RIU it names; EVC_Sessions.End_RIU_Sessions terminates every session with an RIU when level 1 is left (evc_test Scenario_Session_RIU_End)"
 3.10.1.3.1,3,x,,,,,E5,done,"EVC_Radio_Authority.Take_Emergency: the table of stops by NID_EM, a new message with the same identifier replaces the entry; evc_test Scenario_Emergency_Stops [E5 authority]"
 3.10.1.4,3,x,,,,,E5,done,EVC_Radio_Authority.Acknowledge_Stops: message 147 with NID_EM and Q_EMERGENCYSTOP to the session of the message; evc_test Scenario_Emergency_Stops [E5 authority]
 3.10.2.2,3,x,x,,,,E5,done,"message 15 to EVC_Radio_Info (Conditional_Stop, the stop location from the location reference shifted by D_REF, Q_DIR not valid for the train: rejected, a decision); EVC_Stored_Information.Take_Stop; evc_test Scenario_Emergency_Stops [E5 authority]"
@@ -1494,7 +1494,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 5.4.5.3 j) 2nd bullet,5,x,,,,,E4,done,"levels 0 / 1: the Radio Network information modified by EVC_Sessions.Network.Driver_Entries in every level; the RBC contact entered taken only in level 2 (EVC_Sessions.Mission.Evaluate_SoM); evc_test Scenario_Network_Level_1: at S10 and S20 in level 1 the network taken, the RBC data not, no session [E5 session]"
 5.4.5.3 k),5,x,,,,,E4,done,"EVC_Sessions.Manoeuvre.Possible: in SB in level 2 with the safe consist length available the driver's selection of SM is taken (S10 of 5.4.3.2 and S20 both in SB; the procedure's S0 adds the valid position referred to an LRBG and standstill), message 131, the SM authorisation of message 4 (EVC_Radio_Authority, 4.6.3 [81]) entering SM, an SM refused back to SB (EVC_Sessions.Manoeuvre.Evaluate); evc_test Scenario_SM_Start_Of_Mission [E6 Supervised Manoeuvre] [E5 session]"
 5.4.5.3 l),5,x,,,,,E4,done,"EVC_Driver_Requests.BMM_Inhibition at standstill in SB, so at S10 and S20 (5.22.2.1, EVC_Procedures.BMM_Step); evc_test_procedures Scenario_BMM [E5 session]"
-5.5.3.1.2,5,x,,,,,E4,todo,"a session with an RIU is radio infill, phase E7; step 1 is 4.10 (EVC_Core.Modes.Enter_Mode), the end of mission is recorded (JRU 41 kind 10) [E7 infill] [E5 session]"
+5.5.3.1.2,5,x,,,,,E4,done,"step 2: EVC_Sessions.Mode_Changed notes the End of Mission (EVC_Sessions.Mission.Ends_Mission), EVC_Sessions.End_RIU_Sessions terminates the session with the RIU by the next Evaluate; step 1 is 4.10 (EVC_Core.Modes.Enter_Mode), the end of mission is recorded (JRU 41 kind 10); evc_test Scenario_Session_RIU_End [E5 session]"
 5.5.3.1.3,5,x,,,,,E4,done,EVC_Sessions.Mission: message 150 with packet 0 when a session with the RBC is established [E5 session]
 5.5.3.1.4,5,x,,,,,E4,done,"EVC_Sessions.Mission: 150 repeated while the desk is open until the RBC terminates the session (3.5.5, EVC_Sessions) [E5 session]"
 5.5.3.1.4 step 4,5,x,,,,,E4,done,EVC_Sessions: the termination ordered by the RBC (3.5.5) [E5 session]

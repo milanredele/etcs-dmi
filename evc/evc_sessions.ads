@@ -142,29 +142,56 @@ is
    --  3.9.3.5: the order of a packet 133 (Q_RIU 1) of a balise group
    --  accepted (4.8) to establish a session with the RIU on the number
    --  Radio once the location At_Loc is reached along Sense (placed at
-   --  reception: D_INFILL from the group); it replaces an order not yet
-   --  executed. 4.8.3 [15] is judged by the next Evaluate, with the
-   --  Radio Network transition order of the same message
-   procedure Take_RIU_Order (RIU    : EVC_Radio.RBC_Id_T;
-                             Radio  : ETCS_Variables.NID_RADIO_T;
-                             At_Loc : EVC_Profiles.Location_T;
-                             Sense  : EVC_Distances.Sense_T)
+   --  reception: D_INFILL from the group); not Establish (Q_RIU 0): the
+   --  order to terminate the session with that RIU at the location
+   --  (3.9.3.16, 3.5.4.3 third bullet). The orders are kept side by side
+   --  until executed (an order to establish and one to terminate at two
+   --  locations); decision: a later order of the same kind for the same
+   --  RIU replaces one not yet executed, and with every place in use the
+   --  last place is taken. 4.8.3 [15] is judged by the next Evaluate,
+   --  with the Radio Network transition order of the same message
+   procedure Take_RIU_Order (RIU       : EVC_Radio.RBC_Id_T;
+                             Radio     : ETCS_Variables.NID_RADIO_T;
+                             At_Loc    : EVC_Profiles.Location_T;
+                             Sense     : EVC_Distances.Sense_T;
+                             Establish : Boolean := True)
      with Global => (In_Out => State),
           Post => Has_Released = Has_Released'Old;
 
-   --  The order of Take_RIU_Order is placed, its location not reached
+   --  The places of the orders of packets 133 kept
+   Max_RIU_Orders : constant := 4;
+   subtype RIU_Order_Index_T is Positive range 1 .. Max_RIU_Orders;
+
+   --  An order of Take_RIU_Order is placed, its location not reached
    function RIU_Order_Placed return Boolean
      with Global => State;
-   --  Its location and the sense of its distances
+   --  The order in place I is placed, its location not reached
+   function RIU_Order_Placed (I : RIU_Order_Index_T) return Boolean
+     with Global => State;
+   --  The location and the sense of its distances of the first order to
+   --  establish that is placed (none: the default location)
    function RIU_Order_At return EVC_Profiles.Location_T
      with Global => State;
    function RIU_Order_Sense return EVC_Distances.Sense_T
      with Global => State;
+   --  Its location and the sense of its distances
+   function RIU_Order_At (I : RIU_Order_Index_T)
+     return EVC_Profiles.Location_T
+     with Global => State;
+   function RIU_Order_Sense (I : RIU_Order_Index_T)
+     return EVC_Distances.Sense_T
+     with Global => State;
 
-   --  The location of the order placed is reached (the stored
+   --  The location of the order in place I is reached (the stored
    --  information compares it with the front end): executed by the next
    --  Evaluate
-   procedure RIU_Order_Reached
+   procedure RIU_Order_Reached (I : RIU_Order_Index_T)
+     with Global => (In_Out => State),
+          Post => Has_Released = Has_Released'Old;
+
+   --  A.3.4.1.3, the row "Radio Infill Area information": the order in
+   --  place I deleted (its location beyond the location of [1] or [10])
+   procedure Delete_RIU_Order (I : RIU_Order_Index_T)
      with Global => (In_Out => State),
           Post => Has_Released = Has_Released'Old;
 
