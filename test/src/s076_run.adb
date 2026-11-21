@@ -4202,6 +4202,18 @@ package body S076_Run is
    --  judgement); 0 for a group input
    Input_Ms : Unsigned_64 := 0;
 
+   --  The window's input is a balise group whose evaluation no negative
+   --  expectation has waited for yet (Hold_Negative)
+   Group_Pending : Boolean := False;
+
+   --  A negative expectation: "no-record", "not-commanded",
+   --  "not-displayed", "no-message", ... (the third or fourth word)
+   function Negative_Step return Boolean is
+     (Starts (W (3), "no-") or else Starts (W (3), "not-")
+      or else (Line.Count >= 4
+               and then (Starts (W (4), "no-")
+                         or else Starts (W (4), "not-"))));
+
    function Radio_Expect (St : Step_T) return Judgement_T is separate;
 
    function Apply_Input (St : Step_T) return Judgement_T is
@@ -8206,6 +8218,46 @@ package body S076_Run is
       return False;
    end Next_Group_Reached;
 
+   --  A negative expectation J of step I that passes after a balise
+   --  group input holds until the on-board has evaluated the group: its
+   --  passage over (EVC_Position.Passage_Open: the group's last balise
+   --  passed, or the train Group_End_Cm beyond it, 3.16.2.2.2) and the
+   --  outputs of that cycle given (Settle_Cycles). The on-board decides
+   --  the consistency of a group (3.16.2.4, 3.16.2.5) and its linking at
+   --  that moment, which can come after the step: judged at once, the
+   --  step would pass while its reaction (a record 12, the service brake
+   --  of 3.16.2.5.1) falls into a later step's window. Held while the
+   --  train moves, at most Wait_Cycles, never past the next group's
+   --  location, once per window
+   procedure Hold_Negative (I : Positive; St : Step_T;
+                            J : in out Judgement_T) is
+      Held : Natural := 0;
+   begin
+      if not Group_Pending or else J.Verdict /= Passed
+        or else not Negative_Step
+      then
+         return;
+      end if;
+      Group_Pending := False;
+      while J.Verdict = Passed and then EVC_Position.Passage_Open
+        and then B.Speed > 0 and then Held < Wait_Cycles
+        and then not Next_Group_Reached (I)
+      loop
+         Wait_Cycle;
+         Wait_Used := Wait_Used + 1;
+         Held := Held + 1;
+         J := Expect (St);
+      end loop;
+      if Held > 0 and then not EVC_Position.Passage_Open then
+         for K in 1 .. Settle_Cycles loop
+            exit when J.Verdict /= Passed;
+            Wait_Cycle;
+            Wait_Used := Wait_Used + 1;
+            J := Expect (St);
+         end loop;
+      end if;
+   end Hold_Negative;
+
    --  Whether step I expects the service brake commanded and a later
    --  step, before the next input step, the emergency brake at a
    --  location further on: the sequence's train keeps its speed under
@@ -8675,6 +8727,7 @@ package body S076_Run is
       --  time left by the previous one would hide this one's sendings
       --  from its negative expectations until the clock passes it
       Group_Input_Ms := 0;
+      Group_Pending := False;
       Input_Ms := 0;
       Loc_Copied := 0;
       for I in 1 .. Seq.Step_Count loop
@@ -8931,6 +8984,7 @@ package body S076_Run is
                      if W (2) = "BTM" then
                         Group_Input_Ms := B.Now_Ms;
                      end if;
+                     Group_Pending := W (2) = "BTM";
                      if W (2) = "RTM" and then Same (W (3), "disconnect") then
                         Lost_Ms := B.Now_Ms;
                      end if;
@@ -8986,6 +9040,7 @@ package body S076_Run is
                      Wait_Used := Wait_Used + 1;
                      J := Expect (St);
                   end loop;
+                  Hold_Negative (I, St, J);
                   if J.Verdict = Failed and then Ref.Valid
                     and then Curve_Kind (Image (J.Sig))
                   then

@@ -35631,3 +35631,67 @@ operated; what is sent to an RIU); B5963 (an unsupported version read
 backwards); the last of X = 1 (the packet 45, then 140 and 44:
 B5783, with its one decision on the applicable table of priority).
 Then Euroloop.
+
+### The runner: a NOT step after a balise group held until the group is evaluated; a telegram the layout of X = 1 cannot hold (e7/runner-windows) (2026-11-21)
+
+**1. The windows of the negative steps after a balise group (B5883).**
+The rule as it was: an input opens the observation window of
+`S076_Bench` (`New_Window`), the input step runs `Settle_Cycles` (3)
+cycles, and each output step after it is judged against what the
+window has gathered so far; a step that fails waits up to
+`Wait_Limit` cycles for its output, a step that passes is done at
+once. A negative step ("no-record", "not-commanded", "not-displayed",
+"no-message", ...) therefore passes as soon as nothing has come yet.
+The on-board decides a balise group when its passage is over
+(`EVC_Position.Evaluate`: at the group's last balise when the group is
+complete, at a balise of another group, or once the train is
+`Group_End_Cm` (15 m) beyond the last balise, 3.16.2.2.2), and the
+consistency reactions (3.16.2.4, 3.16.2.5: the record 12, the service
+brake) come then. A group with a balise missed or not decoded is not
+complete, so its passage ends by distance, after the negative steps
+were judged. The example, by a probe (3170300_04 SV30 no longer shows
+it since B5723): a copy of 3170300_03 SV30 under `obj/` with the steps
+52 (record 12 M_ERROR 2), 53 (service brake commanded) and 55 (the
+intervention symbol) turned into NOT steps. Before the change steps
+52 and 53 passed at 209 m, t = 40.3 s, the train 9 m past BG16d; the
+passage closed at 220 m (t = 41.6 s) with JRU 12, JRU 4 and the
+service brake: two wrong passes; only step 55, judged after the
+positive step 54 had waited 13 cycles, failed.
+
+The rule now (`S076_Run.Hold_Negative`, called after an output step's
+wait): the first negative step that passes after a balise group input
+holds while the on-board's passage is open (`EVC_Position.Passage_Open`,
+which the runner reads like the other accessors of `EVC_Position`) and
+the train moves, at most `Wait_Cycles` (40) cycles and never past the
+next group's location (`Next_Group_Reached`), then `Settle_Cycles`
+more for the outputs of the evaluating cycle, re-judging each cycle;
+once per window (`Group_Pending`, set by a group input, cleared by any
+other input and by the hold), the later negative steps of the window
+being judged after it. The probe now fails at step 52 ("got events 4
+to 6, 12, 13", 220 m). Touched: 31 negative steps of the corpus hold
+(counted with a temporary line on standard error in `Hold_Negative`,
+removed: 15 for 2 cycles, 6 for 7, 6 for 12, 3 for 24, 1 at the bound
+of 40); all 31 pass after the hold; the others meet a passage already
+closed (a complete group is evaluated inside the input step).
+
+Moved (one family, three sequences): 3160200_33 SV30 blocked 59 to
+failed 57, SV21 and SV22 failed 69 to failed 57 (Sd56a8154, its line
+`Sd56a8154@3160200_33`, s076). Traced at SV30 with DEBUG: BG1d (50 m)
+links BG3 at 120 m then BG4 at 180 m, both Q_LINKREACTION 2 (ERA's PDF
+of the sequence and the scn agree); both are missed (step 46: the
+window of BG4, the furthest announced, stopped by 3.4.4.4.6 b) on the
+linking consistency error 3.16.2.3.1 b), no reaction), so linking
+consistency is no longer checked (3.4.4.2.1.1 c)). BG3d at 247 m is
+marked linked, N_TOTAL 1, its second balise not decoded: 3.16.2.4.4 b);
+no exception applies (3.16.2.4.4.1 a) needs a duplicate, b) a packet
+145; 3.16.2.4.4.4 the last group announced, BG4, and a window stopped
+by 3.4.4.4.6 a)). `EVC_Position.React_Inconsistent` records
+Inconsistent_Linked for BG3 and commands the service brake at the
+passage end (265 m); step 55 (NOT "Trackside malfunction") holds until
+then and passes; steps 57 and 58 (NOT service brake, NOT JRU 4 state
+1, case 3040400 19) fail. Before, they passed at 255 m with the
+passage still open. The sequence's comment calls BG3d "the last BG
+announced by linking", which its own packet 5 contradicts; read as
+BG4, the window still ended by 3.4.4.4.6 b), not a): the service brake
+stands either way. No defect of ours found.
+
