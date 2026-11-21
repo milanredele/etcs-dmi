@@ -21,6 +21,8 @@
 --     6 telegram from balise (4.2.4.6): the telegram as received;
 --     9 message from RBC (4.2.4.9): NID_C, NID_RBC, the message;
 --    10 message to RBC: NID_C, NID_RBC, the message as sent;
+--     8, 5 message from and to a radio infill unit (4.2.4.8, 4.2.4.5):
+--       NID_C, NID_RIU, the message, for a session whose peer is an RIU;
 --    11 driver's actions: M_DRIVERACTIONS;
 --    28, 29 VBC set / removed by the driver (4.2.4.28, .29): NID_VBCMK,
 --       NID_C, T_VBC / NID_C, NID_VBCMK;
@@ -55,7 +57,8 @@
 --  event numbers of the readers stay those of EVC_Ports (21 for the
 --  message 20, 121 for 21, 124 for 24, 132 for 32, 133 to 137 for 33
 --  to 37, 140 for 40, 2 for 6, 3 for 9: the numbers 20, 21, 24, 32, 33
---  and 40 are events of the on-board too).
+--  and 40 are events of the on-board too; 105 and 108 for the messages
+--  5 and 8, which no event of the on-board records; none for 10).
 
 with EVC_Bytes;  use EVC_Bytes;
 with EVC_Ports;
@@ -76,7 +79,9 @@ is
    NID_Train_Data     : constant := 2;
    NID_EB_State       : constant := 3;
    NID_SB_State       : constant := 4;
+   NID_To_RIU         : constant := 5;
    NID_Telegram       : constant := 6;
+   NID_From_RIU       : constant := 8;
    NID_From_RBC       : constant := 9;
    NID_To_RBC         : constant := 10;
    NID_Driver_Actions : constant := 11;

@@ -235,4 +235,10 @@ package EVC_Test_Sessions is
    --  what 8.5.3 sends to one
    procedure Scenario_Session_RIU_Messages;
 
+   --  SUBSET-027 4.2.4.5, 4.2.4.8: the messages to and from a session
+   --  whose peer is an RIU recorded as the messages 5 and 8 with the
+   --  RIU's identity (NID_C, NID_RIU); those of an RBC's session as the
+   --  messages 10 and 9
+   procedure Scenario_Session_RIU_Records;
+
 end EVC_Test_Sessions;

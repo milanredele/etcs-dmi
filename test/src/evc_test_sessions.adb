@@ -5043,4 +5043,68 @@ package body EVC_Test_Sessions is
              & Errors'Image);
    end Scenario_Session_RIU_Messages;
 
+   procedure Scenario_Session_RIU_Records is
+      --  the JRU messages 5, 8, 9 and 10 of the outputs of the last step
+      N : array (5 .. 10) of Natural := (others => 0);
+      procedure Count is
+      begin
+         N := (others => 0);
+         for I in 1 .. Rec_Count loop
+            if Recs (I).Port = JRU and then JRU_NID (I) in N'Range then
+               N (JRU_NID (I)) := N (JRU_NID (I)) + 1;
+            end if;
+         end loop;
+      end Count;
+      --  the identity NID_C, NID_RIU (or NID_RBC) of the last record whose
+      --  view is the event Event (EVC_JRU_Messages.View)
+      function Identity_Of (Event : Natural; NID_C, NID : Natural)
+        return Boolean
+      is (JRU_Field (Event, 0, 10) = NID_C
+          and then JRU_Field (Event, 10, 14) = NID);
+   begin
+      --  level 1 FS: the order at 100 m to the RIU 1616 of NID_C 5
+      Start_X;
+      RIU_Group (10, 100, 1616);
+      Run_X (11_000);
+      Check (RIU_Connecting (1, 1616), "RIU records: the set-up to the RIU");
+      Give_Radio_Event (1, Connection_Set_Up);
+      Stand;
+      Count;
+      Check (Radio_Outputs = 1 and then Is_Message (1, 155)
+             and then N (5) = 1 and then N (10) = 0
+             and then Identity_Of (105, 5, 1616),
+             "RIU records: the 155 to the RIU recorded as a message to an "
+             & "RIU with its NID_C and NID_RIU (SUBSET-027 4.2.4.5)");
+      Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+      Stand;
+      Count;
+      Check (N (8) = 1 and then N (9) = 0
+             and then Identity_Of (108, 5, 1616),
+             "RIU records: the 32 of the RIU recorded as a message from an "
+             & "RIU with its NID_C and NID_RIU (SUBSET-027 4.2.4.8)");
+      Check (Is_Message (1, 159) and then N (5) = Radio_Outputs
+             and then N (10) = 0,
+             "RIU records: the 159 and the 153 to the RIU recorded as "
+             & "messages to an RIU (SUBSET-027 4.2.4.5)");
+
+      --  the same exchange with an RBC: the messages 10 and 9
+      Start_X;
+      Order_Group (20, 100, 1, 45);
+      Run_X (11_000);
+      Give_Radio_Event (1, Connection_Set_Up);
+      Stand;
+      Count;
+      Check (Is_Message (1, 155) and then N (10) = Radio_Outputs
+             and then N (5) = 0,
+             "RIU records: the 155 to an RBC recorded as a message to an "
+             & "RBC (SUBSET-027 4.2.4.10)");
+      Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+      Stand;
+      Count;
+      Check (N (9) = 1 and then N (8) = 0
+             and then JRU_Field (3, 10, 14) = 45,
+             "RIU records: the 32 of an RBC recorded as a message from an "
+             & "RBC with its NID_RBC (SUBSET-027 4.2.4.9)");
+   end Scenario_Session_RIU_Records;
+
 end EVC_Test_Sessions;

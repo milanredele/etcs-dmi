@@ -250,6 +250,14 @@ is
       return V;
    end Symbol_View;
 
+   --  The view of a radio message's record NID: its event (3 for the
+   --  message 9, 108 for 8, 105 for 5), the NID_MESSAGE M of the message
+   --  and its length Length in bytes
+   function Radio_View (NID, M : Byte; Length : Natural) return View_T is
+     ((if NID = NID_From_RBC then 3 elsif NID = NID_From_RIU then 108
+       else 105),
+      M, Byte (Length mod 256), Byte (Length / 256 mod 256));
+
    function View (P : Byte_Array) return View_T is
       B : constant Natural := Body_Bit (P);
       function F (Offset : Natural; Bits : Width_T) return Byte is
@@ -360,10 +368,11 @@ is
          when NID_Odometer =>
             return (if F (0, 8) in 9 .. 10 then (7, F (0, 8) - 8, 0, 0)
                     else (others => <>));
-         when NID_From_RBC =>
+         when NID_From_RBC | NID_From_RIU | NID_To_RIU =>
+            --  the NID_MESSAGE of the message and its length in bytes
             Id := (if 8 * P'Length >= B + 24
                    then (8 * P'Length - B - 24) / 8 else 0);
-            return (3, F (24, 8), Byte (Id mod 256), Byte (Id / 256 mod 256));
+            return Radio_View (P (P'First), F (24, 8), Id);
          when others =>
             return (others => <>);
       end case;
