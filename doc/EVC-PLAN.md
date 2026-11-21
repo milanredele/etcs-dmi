@@ -36296,3 +36296,65 @@ by the extractor in the three forms, as read by e7/x1-trace). **Proof**
 margin at most 1289 of 100000 steps (etcs_packet_index.ads:164), no
 check of 16 VCs or more; waited 50 s, ran 37 s. **Stack**: worst case
 27448 B, margin 5320 B (`Decode_44` has no caller in the cycle).
+
+### Three families of radio infill traced (e7/traces-87) (2026-11-21)
+
+**9990500_07 step 72 (B6003): the sequence's data.** Traced at SV30
+and SV21 with DEBUG and a probe of `EVC_Sessions.RIU_Order_Placed` (not
+committed); ERA's PDF of SV30 gives the same data. The 156 that 3.9.3.5
+a) sends at 2220 m needs the order of BG5d's packet 133 (Q_RIU 1, NID_C
+64, NID_RIU 1616, D_INFILL 1020 m), and BG5d's message is never used:
+BG1d (100 m) links NID_BG 2 at 1100 m, 3 at 1150 m, 4 at 1300 m (Q_LOCACC
+63 m each) and 5 at 1800 m (Q_LOCACC 10 m), Q_LINKREACTION 2 each; BG3d
+is read at 1070 m, so BG4 is expected 150 m and BG5 650 m beyond it. BG5d
+(NID_BG 5, Q_LINK 1 in its first balise) is read at 1200 m inside the
+window of BG4: 3.16.2.3.1 c), then BG5 checked at once (3.4.4.4.6.1) and
+found in rear of its window (3.16.2.3.1 a)), its message rejected by
+3.4.4.4.3.2 (JRU events 4 with the causes 3 and 1; no reaction). No
+order is placed from step 65 on, so nothing is terminated. The joined
+case 9990500 49 writes BG5d as a first group ("the LRBG from now on", its
+Q_LOCACC "known from previous linking", 60 m wanted where the linking in
+force gives 10 m), and its text says N_TOTAL=0 where the data has two
+balises (the second with Q_LINK 0). 3.4.4.4.2 (BG5 is in the linking),
+3.4.4.4.2.2 (marked linked) and 3.4.4.4.5.1 (no newer linking: BG3d has
+no packet 5) leave the rejection in force. B6003's premises: N_TOTAL is
+1 in the data, not 0. Triage `S185bee31@9990500_07` s076 (the line
+shared with 9990500_25 split in two); B6003 done.
+
+**9990400_26 and _36, SV21 and SV22, blocked at steps 64 and 68: the
+sequence's data.** The step is "A timer expires (T_SECTIONTIMER)" after
+the message 37 of step 62; the runner looks for a T_SECTIONTIMER in the
+sequence's telegrams and messages up to the step and finds none: in
+these four forms the 37 of step 62 holds the packet 136 alone (_26, 15
+bytes) or the packets 136, 21 and 27 (_36, 35 bytes), no packet 12
+(ERA's PDF of _26 SV21 the same), where 8.7.15 makes the packet 12
+mandatory in every version (chapter 6 replaces only the list of optional
+packets of the 37, 6.5.1.6.5 and 6.5.2.3.17.1); the SV30 forms carry it (_26 SV30: two
+sections, the second with T_SECTIONTIMER 20 s). Ours takes the message
+(no composition rule judged, B5184) and holds the MA of BG3d with no
+section timer (_26 SV21: EOA about 3247 m at step 64). The steps after
+it expect the revoked section's display and record (_26 steps 66, 67;
+_36 step 69), which no data of these forms gives. The runner now blocks
+the step as a defect of SUBSET-076 (`S076_Run.Timer_Input`: a section
+timer without a value after a message 37 without packet 12, 16 lines)
+instead of "runner"; the four stay blocked at the same steps.
+
+**The general line `Sa8a3ba1a,E7` ("expect RTM connect: not
+requested").** No sequence takes it today (the report of the full runner
+on master lists it among the lines without a sequence); the 27
+sequences failing first at Sa8a3ba1a are on lines that name them. The
+connects to an RIU (9), one sequence each traced at SV30: 3090300_01
+step 65, the connect ordered by the packet 143 of the RIU's message 24
+of step 63, not built (3.9.3.6 a): E7, the package after this round);
+3050400_02 step 67, the runner's train past the Q_RIU 0 order's location
+during the timer waits (model, B6004); 4080425_02 step 49, BG2d's
+message rejected by the linking of BG1d (s076). None fails by an
+acceptance that refuses a 133 or by an RBC's order. The connects to an
+RBC (18) are 3050300_11, 4080500_02, 3040200_01, 3060300_02, 6060500_10,
+6060504_02, 6060505_02 (s076) and 4040600_01 (E8). The note is rewritten
+to this.
+
+**Checks.** No code of evc/ changed, no proof. The full runner: 1498 /
+890 / 802 as on master, 0 regressions, 0 untriaged; the baseline
+re-recorded for the four blocks' reason (runner to S076-defect, same
+steps). test/check.sh green.

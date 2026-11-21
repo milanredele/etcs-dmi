@@ -2761,6 +2761,26 @@ package body S076_Run is
          "T_CYCRQST     ", "T_CYCLOC      ", "T_EMA         ");
       function K (I : Positive) return String is
         (Ada.Strings.Fixed.Trim (Known (I), Ada.Strings.Right));
+      --  The step of the last message 37 given up to this step when it has
+      --  no packet 12, else 0
+      function Last_37_Without_12 return Natural is
+         Last : Natural := 0;
+      begin
+         for I in 1 .. Seq.Message_Count loop
+            if Seq.Messages (I).NID = 37
+              and then Seq.Messages (I).Step <= Seq.Steps (Cur).Number
+            then
+               Last := I;
+            end if;
+         end loop;
+         if Last = 0
+           or else (for some J in 1 .. Seq.Messages (Last).Packet_Count
+                    => Seq.Messages (Last).Packets (J) = 12)
+         then
+            return 0;
+         end if;
+         return Seq.Messages (Last).Step;
+      end Last_37_Without_12;
       Found : Boolean;
       Chosen : Natural := 0;
    begin
@@ -2926,6 +2946,15 @@ package body S076_Run is
          if Chosen >= 6 and then (not Found or else S = 255) then
             return NJ (R_Radio, "timer " & K (Chosen)
                        & (if Found then " infinite" else " without a value"));
+         elsif not Found and then K (Chosen) = "T_SECTIONTIMER"
+           and then Last_37_Without_12 > 0
+         then
+            --  the section timer of an infill MA whose message 37 has no
+            --  packet 12, mandatory in every version (8.7.15; chapter 6
+            --  changes its optional packets only): no section, no timer
+            return NJ (R_S076_Defect, "timer T_SECTIONTIMER: the message 37"
+                       & " of step" & Natural'Image (Last_37_Without_12)
+                       & " has no packet 12 (8.7.15)");
          elsif not Found or else S >= 1023 then
             return NJ (R_Runner, "timer " & K (Chosen)
                        & " without a value");
