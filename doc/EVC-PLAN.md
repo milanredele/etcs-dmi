@@ -36737,3 +36737,155 @@ steps (etcs_variables.ads:1163), 0 checks of 16 VCs or more (the largest
 8, etcs_packet_index.ads:166; `--wide` lists none); waited 0 s, ran 80
 s. **Stack**: worst case 27432 B, margin 5336 B. **Sequences**: the full
 runner 1499 / 889 / 802, 0 regressions, 0 improvements, 0 untriaged.
+
+### Review of the eighty-seventh round: nine items re-derived blind (e7/review-87) (2026-11-21)
+
+I wrote each verdict below from the clause, the data and the trace
+before reading the authors' record. All nine items were taken, two
+traces run (3160200_33 SV30, 9990500_07 SV30). No code, no triage line
+and no line of the authors was changed. B5903 (an order held, not
+ignored) and the radio infill order of round 86 are the premises of
+items 1 and 3.
+
+1. The end of a session with an RIU. (a) A packet 133 with Q_RIU 0 is
+   an order kept until its location is reached (3.9.3.16, A.3.5.1 fifth
+   bullet); then an established session ends by the 156, the 39 and the
+   release (3.5.5.2 a) to c)), nothing after the 156 (3.5.5.3); one being
+   established is aborted without a 156 (3.5.3.8 c)), the set-up attempts
+   stop (3.5.4.3 third bullet); with no session with that RIU nothing is
+   sent. (b) Level 2 entered: level 1 left, the session ends (3.9.3.16,
+   3.5.3.8 h)); End of Mission: likewise (5.5.3.1.2). (c) An order not yet
+   reached goes when level 1 is left (orders exist in level 1 only,
+   3.9.3.1) and beyond the new SvL of a shortened MA (A.3.4.1.3 row "Radio
+   Infill Area information", D[1]); a second order for another RIU is kept
+   beside the first (both are location based, Figure 25a); one for the
+   same RIU is not settled by the text. (d) At least two orders at once,
+   each executed once (A.3.5.1). Author (`Apply_RIU_Termination`,
+   `End_RIU_Sessions`, `Take_RIU_Order`: four places, the orders side by
+   side, decision: a later order of the same kind for the same RIU
+   replaces one not executed; `Delete_RIU_Orders` beyond the cut): the
+   same. Agree.
+2. The infill MA by radio. Message 37 has the packets 136 and 12
+   mandatory (8.7.15). (a) In level 1 FS, accepted (4.8.3 Infill row A
+   [4]), placed from the named group (8.4.1.3.1), the section timers from
+   T_TRAIN (3.8.4.6.5 c)), in FS, AD, LS only (3.8.4.6.2). (b) A group
+   read or missed: ignored (3.9.3.15); not in the linking: not evaluated
+   (3.8.4.6.4). (c) Level 2: R; with level 1 announced 4.8.3 [1] would
+   store it, but no RIU session exists in level 2 (orders in level 1
+   only). (d) An older time stamp: inconsistent (3.9.3.14, 3.16.3.3.3),
+   the trackside informed. (e) No packet 12: not a valid 37, refused. (f)
+   No brake on the loss of the RIU: 3.9.3.14 names 3.16.3.1 and 3.16.3.3,
+   not 3.16.3.4. Author (`Radio_Infill_Origin`, `Take_Radio_Infill`, the
+   packet rules of the 37 in etcs_language.toml, `Supervise_Contact` of
+   the supervising RBC only, decision: 4.8.3 [1] not applied to a 37):
+   the same. Agree.
+3. The message 153. (a) Q_INFILL 0 once the order's location is passed
+   with the session established (3.9.3.10 a)); passed before: when it is
+   established; Q_INFILL 1 when the next main signal group is read or
+   found missed (3.9.3.10 b)), naming that group (3.9.3.11 c)). (b) To the
+   RIU of the order, never to an RBC. (c) Each once. (d) The exit of the
+   old area still sent when its group carries a new 133. (e) With a 133
+   Q_RIU 0 D_INFILL 0 in the same group: the 153 exit, then the 156
+   (3.5.5.3). (f) The area of a deleted order: no 153. Author
+   (`Produce_Infill`, `Take_Infill_Area`, `Drop_Infill_Area`): the same
+   for (a) to (f). One difference: `Take_Infill_Area` replaces the area
+   of an earlier order whose location is not yet passed by the area of
+   any later order ("the area of a second order replaces the first (as
+   the order does)", e7/riu-report), while `Take_RIU_Order` replaces only
+   an order for the same RIU. With an order to establish with RIU 1 and
+   then, before its location, one for RIU 2 at a further location, both
+   orders stay, the session with RIU 1 is set up at its location, and
+   `Produce_Infill` sends it no entry (the area held is RIU 2's): RIU 1
+   sends no infill (3.9.3.12) until the second location ends its session
+   (3.9.3.5 a)). My reading: the area goes with its order, two areas of
+   two RIUs kept in order of their locations. Disagree in part: B6163.
+4. The version with an RIU. (a) X = 1 operated, an RIU of 2.0: X = 2
+   operated (3.17.2.3); a group of 1.1 after it: unchanged (only a higher
+   X); the session ended: unchanged (no clause goes back; 3.17.2.5.1). (b)
+   An RIU of 4.0: the 154, the driver informed, the session terminated
+   (3.5.3.7 d)), the version unchanged (3.17.2.7). (c) To an RIU: 155,
+   156, 154 invariant; 159 by its version (6.6.3.4.1.1 for X = 1); 153
+   and 136 with packet 0/1 by the session's version (6.5.2.3.11.1 for an
+   RIU of 2.0 to 2.3); 146. (d) An inconsistent message: an error report
+   (136 with packet 4) to that RIU (3.16.3.1.1.2), no brake. Author
+   (`EVC_System_Version.Take_RIU`, `Take_RIU_Versions`, the 136 to the
+   RIU in `EVC_Sessions.Reports`): the same. Agree. Its comment in
+   `EVC_Sessions.Reports` says 8.5.3 does not list the 136 as sent to an
+   RIU: 8.5.3 is the track-to-train table; 8.5.2, the train-to-track one,
+   lists the 136 "RBC, RIU" (the brief's "8.5.3 (the messages sent to an
+   RIU)" has the same slip). The decision is not needed: the 136 to an
+   RIU is the specification's.
+5. The records and the connection shown. (a) SUBSET-027 4.2.4.5 (record
+   5) for the 155, 159, 153, 156 to an RIU and 4.2.4.8 (record 8) for the
+   32, 37, 39 from one, each with NID_C and NID_RIU; records 10 and 9 are
+   an RBC's. (b) 3.5.7.7: the connection of the current infill area's RIU,
+   by Table 1. Author (`NID_To_RIU`, `NID_From_RIU`, `Put_JRU_Sent` with
+   the RIU sessions): the same for (a). Agree. (b) is left by e7/riu-records
+   (row 3.5.7.7 todo); today `EVC_Sessions` shows the supervising RBC's
+   session, else the first session not idle: one RIU session is shown,
+   of two RIU sessions not by the current area, beside an RBC session the
+   RBC's once it supervises.
+6. Version 1's last packets; an unsupported version read backwards. (a)
+   The table of X = 1 lets F stand at any digit: FFF12345, 12F345FF and
+   12345FFF from an RBC of 1.1 are valid and all become 12345FFF by [10];
+   from an RBC of 3.0 7.5.1.92 wants the digits left adjusted: 12345FFF
+   valid, the other two not; a packet 44 of 1.0 with NID_XUSER 13 becomes
+   NID_XUSER 102, NID_NTC 28 ([20]). (b) A telegram read during a
+   movement opposite to the authorised direction is ignored (3.14.3.6)
+   and is not version checked (3.17.3.3): no trip; a balise read before
+   the turn trips (3.17.3.5 d)). Author (`Valid_BCD_Any` for 1.0 and 1.1,
+   `Valid_BCD` otherwise, `Decode_44`, the guard of
+   `Note_Version_Not_Supported` in `EVC_Core.Inputs`): the same. Agree.
+7. The runner's NOT step after a group. It must hold until the on-board
+   has closed the passage of the group (its last balise, another group's
+   balise, or the distance past the last balise) and given that cycle's
+   outputs; "passed as soon as nothing has come" passes before the
+   decision and lets a record 12 or a service brake of the evaluation
+   fall into a later step. Author (`S076_Run.Hold_Negative`: held while
+   `Passage_Open`, moving, at most `Wait_Cycles`, never past the next
+   group, then `Settle_Cycles`): the same. Agree.
+8. Trace 3160200_33 SV30 step 57. BG1d (50 m) links BG3 at 120 m and BG4
+   at 180 m, both Q_LINKREACTION 2, Q_LOCACC 12 m; both missed at 197 m
+   (no reaction, steps 46 to 51 pass): the window of BG4, the furthest,
+   stopped by 3.4.4.4.6 b), so linking is no longer checked (3.4.4.2.1.1
+   c)). BG3d (NID_BG 3, Q_LINK 1, N_TOTAL 1) at 247 m with its second
+   balise undecodable (`S076_Run.Undecodable`, "second balise"): 3.16.2.4.4
+   b), no duplicate, no packet 145: the service brake. 3.16.2.4.4.4 needs
+   the last group announced with its window ended by a): BG3 is neither.
+   Ours: record 12 and the service brake at the passage end (255 to 265
+   m), still at 290 m when step 57 is judged. Case 3160200 74 calls BG3d
+   the last group announced, which BG1d's packet 5 contradicts. Verdict:
+   the sequence's data. Author (triage `Sd56a8154@3160200_33`, s076): the
+   same. Agree.
+9. Trace 9990500_07 SV30 steps 58 and 72. BG1d (100 m) links BG2 at 1100
+   m, BG3 at 1150 m (Q_LOCACC 63), BG4 at 1300 m, BG5 at 1800 m (Q_LOCACC
+   10), all Q_LINKREACTION 2; its 133 orders RIU 352/1515 at 600 m, NMBG
+   BG2. At 600 m: 155, 32, 159 and the 153 entry with Q_INFILL 0; the
+   sequence's message of step 58 has Q_INFILL 1 (Exit, 7.5.1.111) for the
+   entry its comment asks (3.9.3.10 a)): the first failure, the
+   sequence's data. BG3d at 1070 m: the exit 153 at 126.4 s (step 64
+   passes). BG5d at 1200 m (NID_BG 5, announced at 1800 m with 10 m):
+   outside its window, its message rejected (3.4.4.4.3.2), so its 133
+   (RIU 64/1616 at 2220 m, NMBG 33) gives no order: no 156 at 2220 m
+   (step 72), no session with the second RIU (step 79). The joined case
+   writes BG5d as a first group under BG1d's linking still in force.
+   Verdict: the sequence's data at 58 and at 72. Author (triage
+   `S831bbce1@9990500_07` s076 at 58; e7/traces-87 at 72, B6003): the
+   same. Agree.
+
+Counts: nine items, eight agreed, one disagreed in part (item 3, the
+area of a pending order replaced by another RIU's), none undecided; one
+backlog line, B6163.
+
+My calls:
+- B6163 (item 3): keep the area with its order in `EVC_Sessions.Reports`
+  (two areas of two RIUs in order of their locations, the replacement
+  only for the same RIU, as `Take_RIU_Order`), with a scenario of two
+  orders for two RIUs read before the first location; or a decision that
+  such a layout is not engineered (3.9.3.8 a) and Figure 25a give each
+  area's order at the end of the previous one).
+- B6205's 9990500_07 half no longer holds on master: step 64 passes (the
+  exit 153 at 126.4 s, since e7/riu-143); its 9990500_04 half stays to
+  trace.
+- The comment of `EVC_Sessions.Reports` on the 136 to an RIU should cite
+  8.5.2, which lists it, and drop "although".
