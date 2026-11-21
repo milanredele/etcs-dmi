@@ -2,6 +2,7 @@
 --  The translations of the older layouts into the packets of the
 --  current version (see the specification).
 
+with ETCS_Track_Packets.P44_V1_0;
 with ETCS_Track_Packets.P45_V2_0;
 with ETCS_Track_Packets.P245_V2_3;
 with ETCS_Track_Packets.P72_V2_0;
@@ -1307,5 +1308,41 @@ is
             OK := False;
       end case;
    end Decode_51;
+
+   --  X = 1, packet 44
+
+   procedure Decode_44 (R  : in out ETCS_Bits.Reader;
+                        L  : ETCS_Catalogue.Layout_T;
+                        P  : out ETCS_Track_Packets.P44.Packet_T;
+                        OK : out Boolean)
+   is
+      use type ETCS_Variables.NID_XUSER_T;
+   begin
+      case L is
+         when ETCS_Catalogue.Current =>
+            ETCS_Track_Packets.P44.Decode (R, P, OK);
+         when ETCS_Catalogue.Track_P44_V1_0 =>
+            declare
+               O : ETCS_Track_Packets.P44_V1_0.Packet_T;
+            begin
+               ETCS_Track_Packets.P44_V1_0.Decode (R, O, OK);
+               P := (others => <>);
+               P.Q_DIR := O.Q_DIR;
+               P.L_PACKET := O.L_PACKET;
+               P.NID_XUSER := O.NID_XUSER;
+               P.Raw_Bits := O.Raw_Bits;
+               P.Raw := O.Raw;
+               if O.NID_XUSER = 13 or else O.NID_XUSER = 39 then
+                  P.NID_XUSER := 102;
+                  P.Has_NID_NTC := True;
+                  P.NID_NTC := (if O.NID_XUSER = 13 then 28 else 11);
+               end if;
+               OK := OK and then ETCS_Track_Packets.P44.Valid (P);
+            end;
+         when others =>
+            P := (others => <>);
+            OK := False;
+      end case;
+   end Decode_44;
 
 end EVC_Air_Gap;

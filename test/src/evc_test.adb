@@ -305,6 +305,7 @@ begin
    Scenario_Duplicated_Default;
    Scenario_Default_Telegram_Used;
    Scenario_Reverse_Inconsistent;
+   Scenario_Reverse_Version;
 
    Scenario_E4_Tables;
    Scenario_E4_SoM_Level_1;
@@ -520,6 +521,7 @@ begin
    Scenario_Version_Geo_Position;
    Scenario_Version_Suitability_X1;
    Scenario_Version_ASP_X1;
+   Scenario_Version_User_Data_X1;
    EVC_Test_VBC.Scenario_VBC_Store;
    EVC_Test_VBC.Scenario_VBC_Driver;
    EVC_Test_VBC.Scenario_VBC_Rooms;

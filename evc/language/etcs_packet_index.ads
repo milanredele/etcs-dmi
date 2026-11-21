@@ -91,6 +91,9 @@ is
          when Track_P70_V1_0 | Track_P207_V1_0 => Track_P70,
          --  M_AXLELOAD as M_AXLELOADCAT (6.6.3.2.3 [4], [5])
          when Track_P51_V1_0 => Track_P51,
+         --  NID_XUSER 13 and 39 as 102 with NID_NTC (6.6.3.2.3 [20]):
+         --  data for applications outside ETCS, no reader
+         when Track_P44_V1_0 => Track_P44,
          when others         => Unknown);
 
    type Scan_Result_T is

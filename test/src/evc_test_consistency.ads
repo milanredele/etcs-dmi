@@ -51,4 +51,10 @@ package EVC_Test_Consistency is
    --  (3.14.3.6, 3.17.3.3, 3.16.2.5.1)
    procedure Scenario_Reverse_Inconsistent;
 
+   --  A group of a system version X above the highest supported, read in
+   --  level 1 FS during a movement opposite to the authorised direction:
+   --  ignored, no trip; read forwards: the trip (3.17.3.3, 3.14.3.6,
+   --  3.17.3.5 d))
+   procedure Scenario_Reverse_Version;
+
 end EVC_Test_Consistency;

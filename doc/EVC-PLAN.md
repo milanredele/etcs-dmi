@@ -36200,3 +36200,99 @@ waited 0 s, ran 178 s. Stack 27448 B of 32768 B (margin 5320 B).
 with the orders of e7/riu-end; an order deleted, a second area to the
 same RIU, a group not announced), B6044 (a 136 with packet 4 to an RIU
 session, found while checking B5905 (1)).
+
+### An unsupported version read during a movement opposite to the authorised direction; the packets 140 and 44 of system version 1 (e7/x1-last) (2026-11-21)
+
+**Item 1, B5963: the trip of 3.17.3.5 d) for a balise read during a
+movement opposite to the authorised direction.** 3.17.3.3 (PDF page
+206): "Except for the balises whose telegram is ignored as per clause
+3.14.3.6 or 3.15.9.3 a)" the version is checked; 3.17.3.5 d) trips for
+"the information from this balise". The claim held at the source:
+`EVC_Core.Inputs.Read_Telegrams` called
+`EVC_Procedures.Note_Version_Not_Supported` for every telegram refused
+as `Unsupported_Version` with an X above `EVC_System_Version.Highest_X`,
+whatever the direction. The other things it does with a telegram before
+the passage: the JRU record of every telegram received (SUBSET-027
+4.2.4.6; juridical data, kept as 3.15.9.3 a) keeps them for a covered
+one), `EVC_Position.Receive_Refused` / `Receive_Telegram` (the passage,
+which `EVC_Position` already ignores by `Passage_Ignored`): only the trip
+needed the guard. **The cycle's order**: `Tick` runs `Read_Ports`
+(with `Read_Telegrams`), then `Update_Position`, which gives
+`EVC_Position.Set_Linking_Context` the `Ignore_Info` of
+`Brake_State.Direction.Watching or Braking` before `EVC_Position.Update`
+takes the telegrams of this cycle; `Brake_State` is written by
+`Monitor_Speed_And_Distance` (and the mode machine) later in the cycle,
+so `Read_Telegrams` sees the value of the cycle before, the one
+`EVC_Position` uses for the same telegram. **Built**: the trip is noted
+only when that state neither watches nor brakes (`Brake_State` an Input
+of `Read_Telegrams` and `Read_Ports`). Decision: judged balise by balise
+(3.17.3.5 d) speaks of "this balise"): of a group read partly before the
+movement turned, a trip noted at a balise read forwards stands (a trip is
+not withdrawn); the group's latch of e7/reverse-ignore governs the
+group's consistency reactions. Row 3.17.3.3 done (`@req` on
+`Read_Telegrams`). Scenario
+`EVC_Test_Consistency.Scenario_Reverse_Version` (FS level 1, the MA of
+group 10, group 20 of M_VERSION 4.0 at 200 m): read forwards, TR;
+read backwards from 300 m, FS (before the change: TR, the check failed).
+
+**Sequences.** The full runner 1465 / 885 / 840 (master 1465 / 884 /
+841 at f4a925a5's baseline), one regression explained, 0 untriaged:
+3170200_11 SV30 from failed 120 (S24b29e6c) to failed 113 (Sd1cbbe6b,
+model, B6143). Traced with DEBUG: at step 99 the train reached the max
+safe front end at 550 m with its estimated front end at 531 m (ahead is
+the sense MINUS); for BG3d of step 105 at 550 m the runner moved the
+train back to 558 m, the direction protection braked (3.14.3.2,
+D_NVROLL; the EB of reason Direction latched until standstill and
+acknowledgement, 3.14.1.5) and the runner drove on under it to 300 m;
+BG4d (X above the highest, step 111) is then read with the protection
+braking: its passage ignored by `EVC_Position` already on master, its
+trip now too. A runner gap (B6143: no move back to a location the max
+safe front end has reached, no driving under a latched EB).
+
+**Proof** `evc/prove.sh -u evc_core-inputs evc_core`: no unproved
+check, margin at most 10403 of 100000 steps (evc_core.ads:332), one
+check of 16 VCs or more (evc_core.ads:332, 21 VCs, one of master's
+four); waited 0 s, ran 211 s.
+
+**Item 2, the value of the packet 140 of X = 1 ([10]): left (B6144).**
+The premise did not hold at the language data: the table of X = 1 for
+NID_OPERATIONAL exists (6.5.1.5.34.3: 1.0 and 1.1, bcd, FFFF FFFF
+Unknown), but the generator gives every bcd table the left adjusted rule
+of 7.5.1.92 (`ETCS_Variables.Valid_BCD`: an F followed by F only), so
+FFF12345 (leading F) and 12F345FF (an F between digits) are invalid by
+the table of X = 1 as well as by 7.5.1.92, and a 140 carrying one makes
+its message inconsistent at the scan; 12345FFF (trailing F) is what [10]
+leaves unchanged, and FFFF FFFF (Unknown in X = 1, spare in 7.5.1.92)
+gives no train running number (`EVC_Mission.TRN_Of`, length 0). The rule
+of [10] on the three values: FFF12345 and 12F345FF become 12345FFF,
+12345FFF stays. The coordinator agreed a generator change for a bcd table
+that is not left adjusted; the bound came first, so the item is the
+backlog line B6144 with its steps.
+
+**Item 3, the packet 44 of X = 1 ([20]).** 6.5.1.5.9 (PDF page 12):
+NID_PACKET, Q_DIR, L_PACKET, NID_XUSER and the data, no NID_NTC; [20]
+(page 61): NID_XUSER 13 and 39 become 102 with NID_NTC 28 and 11. The
+claim held: no reader of the on-board takes a packet 44 (`Track_P44` is
+named in `ETCS_Catalogue` only). Built: `ETCS_Packet_Index.Translated_Kind
+(Track_P44_V1_0) = Track_P44`, so a telegram or message of 1.x that
+carries one is no longer unusable (`EVC_Air_Gap.Translated`), and
+`EVC_Air_Gap.Decode_44` (under "X = 1, packet 44"), the translation a
+reader would use: NID_XUSER 13 / 39 as 102 with NID_NTC 28 / 11, any
+other NID_XUSER kept, the data and L_PACKET as received. As a packet 44
+of 4.0.0 today, the packet is indexed and read by nobody: its other
+packets are used. Scenario `EVC_Test_Version.Scenario_Version_User_Data_X1`:
+the three values through `Decode_44`, and a telegram of 1.0 with a packet
+44 (NID_XUSER 13) and a packet 72: the text shown (before the
+Translated_Kind line: not shown, the check failed). The check of
+`Scenario_Version_Rejections` that took a packet 44 of X = 1 in a message
+24 as the example of an untranslated layout now takes a packet 45 of
+X = 1 (still untranslated). Row 6.6.3.2.3 Table-footnote [20] done; the
+notes of 6.6.3.1.1, 6.6.3.1.2 and "6.6.3.2.3 Table", B5783 and B4703:
+left of X = 1, the packet 45 ([23], the user's decision pending) and the
+value of 140 ([10], B6144). **Sequences**: the full runner 1465 / 885 /
+840, no sequence moved, 0 untriaged (6060302_08 stays blocked at step 47
+by the extractor in the three forms, as read by e7/x1-trace). **Proof**
+`evc/prove.sh -u evc_air_gap etcs_packet_index`: no unproved check,
+margin at most 1289 of 100000 steps (etcs_packet_index.ads:164), no
+check of 16 VCs or more; waited 50 s, ran 37 s. **Stack**: worst case
+27448 B, margin 5320 B (`Decode_44` has no caller in the cycle).
