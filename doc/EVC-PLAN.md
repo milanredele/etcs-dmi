@@ -36889,3 +36889,127 @@ My calls:
   trace.
 - The comment of `EVC_Sessions.Reports` on the 136 to an RIU should cite
   8.5.2, which lists it, and drop "although".
+
+### E7 integration after the eighty-seventh round, the twelfth of E7 (2026-11-21)
+
+Merged, twelve packages. Radio infill: e7/riu-end (a packet 133 with
+Q_RIU 0 placed at D_INFILL and executed there,
+`EVC_Sessions.Apply_RIU_Termination`; the session with an RIU ended
+when level 1 is left and at an End of Mission, `End_RIU_Sessions`; the
+orders kept in four places and deleted by A.3.4.1.3), e7/riu-ma (the
+message 37 taken through the path of infill by balise group:
+`EVC_Stored_Information.Radio_Infill_Origin`, `Take_Radio_Infill`;
+refused when its group is read or missed, 3.9.3.15), e7/riu-report (the
+message 153: `EVC_Sessions.Reports.Produce_Infill`, the entry of the
+area and the exit at the next main signal's group read or missed),
+e7/riu-143 (three defects of that exit fixed in the round, below),
+e7/riu-version (the X of an RIU operated when higher than the X in
+force, `EVC_System_Version.Take_RIU`; what is sent to an RIU and in
+which version's layout, by a scenario), e7/riu-records (the juridical
+records 5 and 8 of the messages to and from an RIU by the peer of the
+session). The rest of X = 1 but one packet: e7/x1-last (the packet 44;
+B5963: no trip for an unsupported version read during a movement
+opposite to the authorised direction) and e7/trn-x1 (the packet 140:
+a table key `left_adjusted = false` and the generator's
+`Valid_BCD_Any`, `EVC_Air_Gap.TRN_Of_X1`). The runner: e7/runner-windows
+(a NOT step after a balise group input waits until the group's passage
+is over, `S076_Run.Hold_Negative`), e7/runner-153 (the message 153
+judged), e7/traces-87 (three families left by their packages: none
+ours). And e7/loop-corpus (the corpus of Euroloop and its cut).
+
+**The round's shape.** Five packages first, three of them proving;
+seven follow-ups, each launched when a proving slot freed or when a
+report named work for it; every package merged as it reported, with
+the build, evc_test, the matrix check and the full runner. Seventeen
+proof runs: the longest wait 50 s.
+
+**Defects found and fixed inside the round.** The runner's judgement of
+the 153 and of the record 5 showed three defects of the exit report
+that e7/riu-report had just built: the exit lost when the next main
+signal's group itself carries a new order for the same RIU (B6203) or
+the order to terminate at that very location (B6204), and the group
+taken as missed only when its window had ended, not when another
+announced group is found in its place (B6123, 3.16.2.3.1 a), c)).
+e7/riu-143 fixed all three (a waiting area; the report before the
+156; the linking distance of the new LRBG), and five sequences pass at
+its merge. The stack budget broke once in a package's own tree
+(e7/riu-ma: an inlined copy of the linking, margin 2984 B) and was
+repaired there before its commit.
+
+**Decisions of the coordinator in the run.** (1) The runner does not
+judge a datum of a step that contradicts the clause and the sequence's
+own input, and judges the rest (the precedent: the packet number of
+the 159, round 84): the group pair of an expected 153 where the step's
+block names a group that no packet 133 of the sequence gave (45 of 177
+steps: 3.9.3.11 c) names the next main signal's group; the corpus
+contradicts itself); an expected record 9 for a message received from
+an RIU and an expected record 8 for a message the on-board sent (23
+steps; SUBSET-027 4.2.4.5, 4.2.4.8). Without the rule 43 sequences
+that pass would fail on the sequences' data alone; with it the field
+is still compared whenever the block names a group an order gave.
+(2) The generator may change for the bcd table of X = 1 (one package,
+alone). (3) The area of an order kept in `EVC_Sessions.Reports` beside
+the order, behind a forwarding procedure of `EVC_Sessions`. Decided in
+the run by its package and agreed by the review: the error report 136
+with the packet 4 is sent to an RIU too (3.9.3.14 with 3.16.3.1.1.2;
+8.5.2 lists the 136 for an RIU; a build without it regressed
+3160300_02 and was reverted); an RIU's X stays operated after its
+session ends; a trip noted at a balise read before the movement turns
+stands.
+
+**Sequences.** The runner: 1496 / 892 / 802 (from 1447 / 902 / 841):
+with the terminations and the infill MA 51 more sequences passed at
+their merges; the 153 and the records judged took nine back to the
+sequences' own data (a second entry report for one location, a
+qualifier against the step's comment) and to the runner's train
+(B6124). The first failures by triage: s076 602, model 193, curves 80,
+E7 8, E8 6, NTC 3, onboard 0, runner 0.
+
+The review (e7/review-87, the thirty-fifth): nine items, eight agreed,
+one disagreed in part. **B6163, agreed by the coordinator**: the area
+of an order for one RIU is replaced by a later order for another RIU
+read before the first location is passed, so the first RIU never gets
+its entry report (3.9.3.10 a)): a build item. A wrong citation in a
+comment and in the brief (8.5.2, not 8.5.3, is the table of what the
+on-board sends). Both traces and the runner's waiting rule agreed.
+Thirty-five rounds of reviews: 300 items, 247 agreed, 54 disagreed, 10
+undecided; 75 lines, of which 27 became fixes and one was refuted at
+the source; 259.8 USD.
+
+Verification of the merged tree (fec50c2f, before the review, which
+changed no code): the full chain: the full proof 16299 checks, none
+unproved, margin 47726 steps, the wide checks 4 of 6; cross build
+1182 kB of text; the stack 27432 B of 32768 B, margin 5336 B; wasm and
+both smokes 0 failures; the whole check green, 0 regressions, 0
+untriaged.
+
+Costs (doc/ROUNDS.csv): 126.3 USD with the review (118.0 for the
+twelve packages, 8.3 the review), 20 of 24 package items done (left:
+the order by a packet 143, the connection shown, both for round 88;
+two more were built by follow-ups in the round), 11 of 49 premises
+wrong, no agent over budget; six agents passed their bound to finish
+the item in hand, and none took a new item after it. Lessons: judging
+a new message in the runner in the same round as its writer found
+three defects within the hour; a follow-up package cut from a report
+that just came in needs its brief corrected by the next report (twice
+this round, by a message in the run); a datum of the corpus that
+contradicts the clause is a rule of the runner once, not a family of
+failures.
+
+The matrix: done 2326, todo 25, partial 9, deferred 9, n/a 29: 34
+clauses left, some 25 of them Euroloop. Open items: doc/BACKLOG.csv
+(43 open). **Decisions pending for the user**: the packet 45 of X = 1
+(which table of priority is "applicable" when the same group carries a
+level transition order: the one in force, or the new one: the
+coordinator recommends the new one); B6083 (loop messages on a port of
+their own: recommended), B6084 (a loop message whose header says it is
+not an up-link loop message: rejected as a balise header of another
+medium is, recommended, which files four cases of the corpus as the
+sequences' data; or the two bits not judged), B6085 (the loop antenna's
+position its own configuration item: recommended). Next (round 88):
+radio infill finished: the order by a packet 143 with B6163 (the area
+with its order), the connection shown (3.5.7.7), B6043 (4), B6023, the
+runner's train during timer waits (B6004, B6124, B6143); the packet 45
+once decided; then Euroloop by the cut of e7/loop-corpus: L1 with L2
+(the port, the parser, the record 7; the EOLM, the area, the key), L3
+to L5 after them.
