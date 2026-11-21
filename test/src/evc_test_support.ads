@@ -913,10 +913,12 @@ package EVC_Test_Support is
 
    --  The message of the N-th RTM output parsed as a train to track
    --  message (ETCS_Message.Parse) to an RBC of the M_VERSION code Version
+   --  (to an RIU when To_RIU)
       procedure Decode_Radio_Message (N       : Positive;
                                       M       : out ETCS_Message.Message_T;
                                       Status  : out ETCS_Message.Status_T;
-                                      Version : Natural := 48);
+                                      Version : Natural := 48;
+                                      To_RIU  : Boolean := False);
 
    --  Byte K (1 = the first after the request code) of the N-th RTM
    --  output, a request (EVC_Ports: the fields of a set-up, ...)

@@ -1293,6 +1293,10 @@ is
             At_Loc => At_Offset (M, Scaled (Natural (X.D_INFILL),
                                             Natural (X.Q_SCALE))),
             Sense  => M.Sense);
+         EVC_Sessions.Take_Infill_Area
+           ((NID_C   => X.NID_C,
+             NID_RBC => ETCS_Variables.NID_RBC_T (X.NID_RIU)),
+            (NID_C => X.NID_C_2, NID_BG => X.NID_BG));
       end if;
    end Take_RIU_Packet;
 

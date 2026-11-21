@@ -195,6 +195,14 @@ is
      with Global => (In_Out => State),
           Post => Has_Released = Has_Released'Old;
 
+   --  3.9.3.8 b), 3.9.3.10: the next main signal balise group NMBG of
+   --  the order of Take_RIU_Order to the RIU RIU, given with it: the end
+   --  of its radio infill area, for the message 153 (EVC_Sessions.Reports)
+   procedure Take_Infill_Area (RIU  : EVC_Radio.RBC_Id_T;
+                               NMBG : EVC_Balise_Groups.Identity_T)
+     with Global => (In_Out => State),
+          Post => Has_Released = Has_Released'Old;
+
    --  5.10.3.15.2 b) (for EVC_Level_Sessions):
    --  the driver's Radio data entered outside the start of mission,
    --  read by EVC_Sessions.Mission as at 5.4.3.2 S3 (Found: usable; a

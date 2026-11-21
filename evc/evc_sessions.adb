@@ -629,6 +629,13 @@ is
       RIU_Orders (I) := (others => <>);
    end Delete_RIU_Order;
 
+   procedure Take_Infill_Area (RIU  : EVC_Radio.RBC_Id_T;
+                               NMBG : EVC_Balise_Groups.Identity_T)
+   is
+   begin
+      Reports.Take_Infill_Area (RIU, NMBG);
+   end Take_Infill_Area;
+
    procedure Take_Radio_Data (Found : out Boolean;
                               RBC   : out EVC_Radio.RBC_Id_T;
                               Radio : out ETCS_Variables.NID_RADIO_T)
@@ -2219,6 +2226,12 @@ is
          --  3.15.1.3.4, 3.15.1.3.9: to the other RBC of a handover too
          Reports.Produce (Ctx, Also, Forced);
          Reports.Produce_Text_Acks (Ctx);
+         --  an order to establish is placed, its location not reached
+         Reports.Produce_Infill
+           (Ctx,
+            (for some I in RIU_Order_Index_T =>
+               RIU_Orders (I).Placed and then RIU_Orders (I).Establish
+               and then not RIU_Orders (I).Reached));
          Handover.Produced;
       end;
       --  the system status messages of the cycle were sent (EVC_Core)
