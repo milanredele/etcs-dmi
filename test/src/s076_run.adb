@@ -365,6 +365,10 @@ package body S076_Run is
    ---------------------------------------------------------------------
 
    Debug : constant Boolean := Ada.Environment_Variables.Exists ("DEBUG");
+   --  The words of a step whose min safe antenna location counts the
+   --  confidence interval by Q_LOCACC alone (9990500_25, _26)
+   Locacc_Only : constant String :=
+     "only Q_LOCACC has been taken into account";
    --  S076_EXACT_SPEED=1: the bench's odometer states the exact speed
    --  for every sequence (the runner before B191; the probe's --vura 0)
    Exact_Speed : constant Boolean :=
@@ -3188,11 +3192,19 @@ package body S076_Run is
 
    function ODO_Input (St : Step_T) return Judgement_T is
       Kind : constant String := W (3);
+      --  A min safe antenna placed "by Q_LOCACC alone" (9990500_25 and
+      --  _26): the step's location is the estimated front end there (the
+      --  153 of 9990500_25 step 65 reports D_LRBG 1143 m at 1243 m), the
+      --  next group (BGc at 1250 m) still ahead
+      Point : constant String :=
+        (if Same (W (4), "min-safe-antenna")
+           and then Has (Image (St.Comment), Locacc_Only)
+         then "estimated-front-end" else W (4));
    begin
       if Same (Kind, "reach-point") then
          declare
             Ok : Boolean;
-            Off : Integer_64 := Point_Offset (W (4), Ok);
+            Off : Integer_64 := Point_Offset (Point, Ok);
             Dist : constant Integer_64 :=
               (if Cur > 0 then Reach_Location (Cur) else St.Dist_Cm);
          begin
@@ -3221,7 +3233,7 @@ package body S076_Run is
             --  the doubts grow with the move: a few rounds
             for Round in 1 .. 4 loop
                Move_To (Dist - Off);
-               Off := Point_Offset (W (4), Ok);
+               Off := Point_Offset (Point, Ok);
                exit when B.Position + Off >= Dist - 50;
             end loop;
             Reach_Border_Rear (St);
@@ -8516,9 +8528,13 @@ package body S076_Run is
          --  at 5 %); a sequence whose step states that the confidence
          --  interval "already overlaps" an area the data place ahead of
          --  the train (3100200_01 step 116: 20 m ahead at 450 m from the
-         --  LRBG) gets the bound of SUBSET-041
+         --  LRBG) gets the bound of SUBSET-041, and so does a sequence
+         --  whose step places the min safe antenna by Q_LOCACC alone
+         --  (Locacc_Only: 9990500_25 step 65, ERA's 153 at 1143 m from
+         --  the LRBG with L_DOUBTUNDER 60 m, Q_NVLOCACC 12 m)
          if Has (Image (Seq.Steps (I).Comment),
                  "confidence interval already overlaps")
+           or else Has (Image (Seq.Steps (I).Comment), Locacc_Only)
          then
             B.Set_Accuracy (S076_Bench.Accuracy_Bound_Per_Mille);
          end if;
