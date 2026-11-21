@@ -409,6 +409,7 @@ begin
    Scenario_Session_RIU_Version;
    Scenario_Session_RIU_Messages;
    Scenario_Session_RIU_Records;
+   Scenario_Session_RIU_Area;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;

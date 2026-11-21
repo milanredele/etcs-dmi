@@ -4480,7 +4480,8 @@ package body EVC_Test_Sessions is
    --  packet 45 to the GSM-R network MN when Network; Q_RIU 0: the order
    --  to terminate the session with that RIU; the next main signal
    --  balise group of country 123 (Country) and identity 99, or NMBG
-   --  when not 0, linked from this one at Link_M metres when Link_M > 0
+   --  when not 0, linked from this one at Link_M metres when Link_M > 0,
+   --  and the group Then_BG linked Then_M metres after it when Then_M > 0
    procedure RIU_Group (NID     : Natural;
                         At_M    : Integer_64;
                         NID_RIU : Natural;
@@ -4489,14 +4490,19 @@ package body EVC_Test_Sessions is
                         MN      : ETCS_Variables.NID_MN_T := 0;
                         Q_RIU   : ETCS_Variables.Q_RIU_T := 1;
                         NMBG    : Natural := 0;
-                        Link_M  : Natural := 0)
+                        Link_M  : Natural := 0;
+                        Then_M  : Natural := 0;
+                        Then_BG : Natural := 0)
    is
       W   : Writer_T;
       Got : Boolean := True;
       P   : ETCS_Track_Packets.P133.Packet_T;
       N   : ETCS_Track_Packets.P45.Packet_T;
    begin
-      if Link_M > 0 then
+      if Link_M > 0 and then Then_M > 0 then
+         Add_Group (With_Links (Group (NID, At_M),
+                                Link_To ((Link_M, Then_M), (NMBG, Then_BG))));
+      elsif Link_M > 0 then
          Add_Group (With_Links (Group (NID, At_M),
                                 Link_To ((1 => Link_M), (1 => NMBG))));
       else
@@ -5106,5 +5112,140 @@ package body EVC_Test_Sessions is
              "RIU records: the 32 of an RBC recorded as a message from an "
              & "RBC with its NID_RBC (SUBSET-027 4.2.4.9)");
    end Scenario_Session_RIU_Records;
+
+   procedure Scenario_Session_RIU_Area is
+      N_Q  : array (0 .. 1) of Natural := (others => 0);
+      Late : Boolean := False;   -- a 153 after the 156 of its step
+      --  the messages 153 on session 1 of the last step that name the
+      --  group BG, by Q_INFILL
+      procedure Count (BG : Natural) is
+         M     : ETCS_Message.Message_T;
+         St    : ETCS_Message.Status_T;
+         Ended : Boolean := False;
+      begin
+         for N in 1 .. Radio_Outputs loop
+            if Is_Message (N, 156, 1) then
+               Ended := True;
+            elsif Is_Message (N, 153, 1) then
+               Decode_Radio_Message (N, M, St, 48, To_RIU => True);
+               if St = ETCS_Message.Accepted
+                 and then Natural
+                   (ETCS_Message.Value (M, ETCS_Variables.NID_BG)) = BG
+               then
+                  declare
+                     Q : constant Natural := Natural
+                       (ETCS_Message.Value (M, ETCS_Variables.Q_INFILL));
+                  begin
+                     N_Q (Q) := N_Q (Q) + 1;
+                     Late := Late or else Ended;
+                  end;
+               end if;
+            end if;
+         end loop;
+      end Count;
+      procedure Drive (From_M, To_M : Integer_64; BG : Natural) is
+      begin
+         for D in From_M .. To_M loop
+            Run_X (D * 100, 100);
+            Count (BG);
+         end loop;
+      end Drive;
+      procedure Establish_RIU (BG : Natural) is
+      begin
+         Give_Radio_Event (1, Connection_Set_Up);
+         Stand;
+         Count (BG);
+         Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+         Stand;
+         Count (BG);
+         Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
+         Stand;
+         Count (BG);
+      end Establish_RIU;
+      --  the track from 50 m: the MA to 1650 m
+      procedure Start_Area is
+      begin
+         Start_X;
+         N_Q := (0, 0);
+         Late := False;
+         Add_Group (Group (5, 50));
+         Carry (Track_N, 0, SSP ((1 => (0, 100, False))));
+         Carry (Track_N, 0, Grad ((1 => (0, 0))));
+         Carry (Track_N, 1, MA_Of ((1200, 400)));
+      end Start_Area;
+   begin
+      --  the area of the group at 100 m ends at the group 30 at 600 m,
+      --  which carries an order to the same RIU at 1000 m, its area ending
+      --  at the group 40 at 1100 m
+      Start_Area;
+      RIU_Group (10, 100, 1616, NMBG => 30, Link_M => 500);
+      RIU_Group (30, 600, 1616, D_M => 400, NMBG => 40, Link_M => 500);
+      Add_Group (Group (40, 1100));
+      Drive (51, 110, 30);
+      Establish_RIU (30);
+      Check (R.Info (1).State = R.Established and then N_Q = (1, 0),
+             "RIU area: the entry of the first area");
+      Drive (111, 620, 30);
+      Check (N_Q = (1, 1),
+             "RIU area: its next main signal balise group read, with a new "
+             & "order to the same RIU: the exit of the first area reported, "
+             & "not replaced by the new area (3.9.3.10 b))");
+      N_Q := (0, 0);
+      Drive (621, 1050, 40);
+      Check (N_Q = (1, 0),
+             "RIU area: the location of the new order passed, its session "
+             & "established: the entry of the second area (3.9.3.10 a))");
+      Drive (1051, 1120, 40);
+      Check (N_Q = (1, 1), "RIU area: the exit of the second area");
+
+      --  the group 30 carries the order to terminate the session at it
+      Start_Area;
+      RIU_Group (10, 100, 1616, NMBG => 30, Link_M => 500);
+      RIU_Group (30, 600, 1616, Q_RIU => 0);
+      Drive (51, 110, 30);
+      Establish_RIU (30);
+      Drive (111, 620, 30);
+      Check (N_Q = (1, 1) and then not Late
+             and then R.Info (1).State = R.Terminating,
+             "RIU area: the next main signal balise group read with the "
+             & "order to terminate the session at it: the exit reported, "
+             & "before the 156 (3.9.3.10 b), 3.5.5.3)");
+
+      --  an order to the same RIU at 600 m, its area ending at the group
+      --  40, deleted by the MA shortened to 500 m while the session of an
+      --  earlier order is established
+      Start_Area;
+      RIU_Group (10, 100, 1616, NMBG => 30);
+      RIU_Group (20, 200, 1616, D_M => 400, NMBG => 40);
+      Add_Group (Group (25, 300));
+      Carry (Track_N, 1, MA_Of ((1 => 200)));
+      Drive (51, 110, 30);
+      Establish_RIU (30);
+      Check (N_Q = (1, 0), "RIU area: the entry of the earlier area");
+      N_Q := (0, 0);
+      Drive (111, 250, 40);
+      Check (EVC_Sessions.RIU_Order_Placed and then N_Q = (0, 0),
+             "RIU area: the order to the same RIU at 600 m placed");
+      Drive (251, 450, 40);
+      Check (not EVC_Sessions.RIU_Order_Placed and then N_Q = (0, 0),
+             "RIU area: the order deleted by the shortened MA (A.3.4.1.3, "
+             & "[1]): its area dropped, no entry reported for it "
+             & "(3.9.3.10 a))");
+
+      --  the group 30 announced at 600 m is not there; the group 40,
+      --  announced 3 m after it, is read inside its window
+      Start_Area;
+      RIU_Group (10, 100, 1616, NMBG => 30, Link_M => 500,
+                 Then_M => 3, Then_BG => 40);
+      Add_Group (Group (40, 603));
+      Drive (51, 110, 30);
+      Establish_RIU (30);
+      Drive (111, 610, 30);
+      Check (N_Q = (1, 1)
+             and then Natural (EVC_Position.LRBG.Id.NID_BG) = 40,
+             "RIU area: another announced group read inside the window of "
+             & "the next main signal balise group: that group missed, the "
+             & "exit reported (3.9.3.10 b), 3.16.2.3.1 c))");
+   end Scenario_Session_RIU_Area;
 
 end EVC_Test_Sessions;

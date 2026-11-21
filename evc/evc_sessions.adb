@@ -629,6 +629,9 @@ is
 
    procedure Delete_RIU_Order (I : RIU_Order_Index_T) is
    begin
+      if RIU_Orders (I).Placed and then RIU_Orders (I).Establish then
+         Reports.Drop_Infill_Area (RIU_Orders (I).RIU, Ending => False);
+      end if;
       RIU_Orders (I) := (others => <>);
    end Delete_RIU_Order;
 
@@ -1386,7 +1389,7 @@ is
    --  @req 3.9.3.5 a), 3.9.3.5 b), 3.5.6.8
    procedure Apply_RIU_Order (I : RIU_Order_Index_T; Now : Time_Ms_T)
      with Global => (In_Out => (RIU_Orders, Links, R.State, Ind, Requesting,
-                                Timer_On),
+                                Timer_On, Reports.State),
                      Input  => Network.State),
           Post => R.Sessions = R.Sessions'Old
    is
@@ -1395,10 +1398,12 @@ is
    begin
       RIU_Orders (I).Fresh := False;
       if O.Fresh and then Network.Order_Unregistered then
+         Reports.Drop_Infill_Area (O.RIU, Ending => False);
          RIU_Orders (I) := (others => <>);
       elsif not (O.Placed and then O.Reached) then
          null;
       elsif not Network.Ready then
+         Reports.Drop_Infill_Area (O.RIU, Ending => False);
          RIU_Orders (I) := (others => <>);
       else
          for S in Session_T loop
@@ -1441,13 +1446,14 @@ is
    --  @req 3.9.3.16, 3.5.4.3 3rd bullet
    procedure Apply_RIU_Termination (I : RIU_Order_Index_T; Now : Time_Ms_T)
      with Global => (In_Out => (RIU_Orders, Links, R.State, Ind, Requesting,
-                                Timer_On)),
+                                Timer_On, Reports.State)),
           Post => R.Sessions = R.Sessions'Old
    is
       N : constant R.Session_Count_T := R.Sessions;
       O : constant RIU_Order_T := RIU_Orders (I);
    begin
       if O.Placed and then O.Reached then
+         Reports.Drop_Infill_Area (O.RIU, Ending => True);
          for S in Session_T loop
             pragma Loop_Invariant (R.Sessions = N);
             if R.Info (S).Peer = ETCS_Catalogue.RIU
@@ -1471,7 +1477,7 @@ is
    --  The orders of packets 133 kept, each by its kind
    procedure Apply_RIU_Orders (Now : Time_Ms_T)
      with Global => (In_Out => (RIU_Orders, Links, R.State, Ind, Requesting,
-                                Timer_On),
+                                Timer_On, Reports.State),
                      Input  => Network.State),
           Post => R.Sessions = R.Sessions'Old
    is
@@ -1494,7 +1500,7 @@ is
    --  @req 3.9.3.16, 3.5.3.8 h), 5.5.3.1.2
    procedure End_RIU_Sessions (Now : Time_Ms_T)
      with Global => (In_Out => (RIU_Orders, RIU_End, Links, R.State, Ind,
-                                Requesting, Timer_On),
+                                Requesting, Timer_On, Reports.State),
                      Input  => EVC_Levels.State),
           Post => R.Sessions = R.Sessions'Old
    is
@@ -1503,6 +1509,7 @@ is
       if RIU_End
         or else (EVC_Levels.Valid and then EVC_Levels.Level /= L1)
       then
+         Reports.Drop_Infill_Area (R.No_RBC, Ending => True, Every => True);
          for S in Session_T loop
             pragma Loop_Invariant (R.Sessions = N);
             if R.Info (S).Peer = ETCS_Catalogue.RIU then
@@ -2208,6 +2215,27 @@ is
          end if;
       end loop;
       Ack_N := 0;
+      --  153 (3.9.3.10): the exit of an area to a session terminated in
+      --  this cycle before its 156; Placed: an order to establish a
+      --  session with the RIU of the area not started is placed
+      declare
+         Ending : Reports.Targets_T := Reports.No_Targets;
+         A      : constant R.RBC_Id_T := Reports.Awaited_RIU;
+      begin
+         for S in Session_T loop
+            pragma Loop_Invariant (True);
+            if Links (S).Send_156 then
+               Ending (S) := True;
+            end if;
+         end loop;
+         Reports.Produce_Infill
+           (Ctx,
+            (for some I in RIU_Order_Index_T =>
+               RIU_Orders (I).Placed and then RIU_Orders (I).Establish
+               and then not RIU_Orders (I).Reached
+               and then RIU_Orders (I).RIU = A),
+            Ending);
+      end;
       --  3.5.5.2 a: 156 last (3.5.5.3)
       for S in Session_T loop
          pragma Loop_Invariant (True);
@@ -2248,12 +2276,6 @@ is
          --  3.15.1.3.4, 3.15.1.3.9: to the other RBC of a handover too
          Reports.Produce (Ctx, Also, Forced);
          Reports.Produce_Text_Acks (Ctx);
-         --  an order to establish is placed, its location not reached
-         Reports.Produce_Infill
-           (Ctx,
-            (for some I in RIU_Order_Index_T =>
-               RIU_Orders (I).Placed and then RIU_Orders (I).Establish
-               and then not RIU_Orders (I).Reached));
          Handover.Produced;
       end;
       --  the system status messages of the cycle were sent (EVC_Core)

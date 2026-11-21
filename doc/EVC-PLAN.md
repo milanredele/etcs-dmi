@@ -36585,3 +36585,97 @@ encode or message writer changed: no stack measure.
 
 **The connection shown (item 2, 3.5.7.7), left.** Not started: the
 bound came first. The row 3.5.7.7 stays todo.
+
+### Radio infill: the order by a packet 143 of a radio infill unit; the infill area when its order goes (e7/riu-143) (2026-11-21)
+
+**The area and its exit (item 1).** 3.9.3.10 b) asks for the 153 with
+Q_INFILL 1 as soon as the next main signal balise group of the order is
+read or missed. Two cases of e7/runner-153 (its B6203, B6204) lost it,
+checked in the cycle: `EVC_Stored_Information.Take_RIU_Packet` gives the
+area (`EVC_Sessions.Take_Infill_Area`) in the stored information step,
+`EVC_Sessions.Evaluate` executes the orders (`End_RIU_Sessions`,
+`Apply_RIU_Orders`, the 156 queued by `Terminate_Session`) and
+`EVC_Sessions.Produce` sends, the 156 before the 136 and the 153.
+(i) 3110600_02 step 84: the group BG4d is the end of the area of BG3d and
+carries a new 133 to the same RIU (D_INFILL 400): the area was replaced
+in the stored step, before `Produce_Infill` saw the group read. (ii)
+4080454_04 step 81: BG3d is the end of the area of BG2d and carries a
+133 with Q_RIU 0 and D_INFILL 0: `Apply_RIU_Termination` terminates the
+session in Evaluate, and `Produce_Infill` found no established session.
+As built: `EVC_Sessions.Reports` keeps the current area and one that
+waits (`Next`): a later area waits while the current one's location is
+passed (`Started`) and its exit is not reported; it follows once the
+exit is sent, the area is dropped, or the session with its RIU is gone.
+`Produce_Infill` runs before the 156 loop of `Produce` with the sessions
+terminated in that cycle (`Ending`, their 156 due): the exit goes to such
+a session before its 156 (3.5.5.3: nothing after it), the entry only to
+an established one. The location passed is kept per area (`Started`),
+judged by an order to establish placed for the RIU of the area not
+started (`Reports.Awaited_RIU`; was: any order placed, B6043 (1)).
+B6043 (2): the area of an order to establish that is deleted or given
+up while its location is not passed is dropped at once
+(`Reports.Drop_Infill_Area`, called by `EVC_Sessions.Delete_RIU_Order`
+for A.3.4.1.3 and by `Apply_RIU_Order` for 4.8.3 [15] and 3.5.6.8); with
+its session terminated (`Apply_RIU_Termination`, `End_RIU_Sessions`) the
+area whose location is passed is marked `Closing` and dropped after the
+exit due in that cycle. Order of a cycle: the area taken (stored step),
+the orders executed and the 156 queued (Evaluate), the area started,
+ended, the entry or exit sent, the waiting area promoted (Produce, before
+the 156). Decision: the 153 now precedes the 136 and the messages of
+`Mission.Produce` of its cycle (8.5.3 sends no 136 or 150 to an RIU).
+
+**The group missed by 3.16.2.3.1 a) and c)** (e7/riu-records' B6123,
+sent by the coordinator in the run). "Detects that it was missed" is
+each case of 3.16.2.3.1: b) the window ended (`EVC_Position` event
+`Missed_Group`), a) the group detected in rear of its window and c) a
+balise of another announced group, expected later, read inside its
+window. `EVC_Position` raises only a `Linking_Reaction` event (cause and
+link index, no identity) for a) and c), and its unit is not ours. As
+built: `NMBG_Passed` also takes a new LRBG of the cycle that the stored
+linking chain places beyond the next main signal's group
+(`EVC_Position.Linking_Distance (NMBG, LRBG).Known`: both in the chain,
+the group before the LRBG): the group was skipped (c)) or read early (a),
+where it is also the new LRBG). Not seen: the chain replaced by the
+group read (its own packet 5) in the same cycle.
+
+**Scenario.** `EVC_Test_Sessions.Scenario_Session_RIU_Area` (9 checks;
+the helper `RIU_Group` gains a second linked group): run on master's
+evc/ first, 3 failed (the exit of the first area at the group with the
+new order, the exit before the 156, no entry for the area of the
+deleted order); the check of c) (the group 40, announced 3 m after the
+absent group 30, read inside its window) run with the new rule switched
+off: failed, LRBG 40; all pass after, the other RIU scenarios unchanged.
+
+**Sequences.** None moved: the runner of this tree judges no 153 nor
+the record 5 (the judgements are e7/runner-153's and e7/riu-records');
+1498 / 890 / 802, 0 regressions, 0 improvements, 0 untriaged. Checked by
+`DEBUG=1` at the steps named for B6125 (the 153 with its 156 in the RTM
+sendings of the step's window): 4080406_02 step 69 (x 457 m): the 153 at
+83.1 s with the 156: the case (ii) (the group carries the termination);
+3110600_02 steps 84, 85 (1862 m): the 153 at 110.5 s, the case (i);
+4080454_04 step 81: the 153 with the 156 at 78.7 s, the case (ii);
+9990500_07 step 65 (1074 m): the 153 at 126.4 s, the case (iii).
+9990500_25 step 86 (1557 m): no 153, and none is due by 3.9.3.10: the
+area of this sequence is that of BG3d's 133 (NMBG 4, BGb), its exit sent
+at step 65 (BGb missed, 250.2 s); BG7d at 1550 m carries a 133 with
+Q_RIU 0 for NID_C 64 NID_RIU 1515 while the session is with NID_C 352
+NID_RIU 1515 (not executed, as e7/riu-end found), and it is the next
+main signal's group of no order taken here: the 153 of step 85 comes
+from the joined case 3090300 7, where BG1 is the next main signal's
+group of its own order. 3.9.3.10 a) is for an order to establish, b)
+for the group of the order; neither applies: s076 (joined case).
+
+**Proof.** `evc/prove.sh -u evc_sessions evc_sessions-reports`: no
+unproved check, one warning (an initial value without effect in
+`Produce`), removed and `evc_sessions` proved again: margin at most 6863
+of 100000 steps (evc_sessions.adb:1109); after the rule of a) and c)
+`-u evc_sessions-reports`: margin at most 1096 (evc_sessions-reports.ads:81);
+no check of 16 VCs or more in either run. No decode, encode or writer
+changed: the stack not measured.
+
+**The packet 143 (item 2), left.** Not built: the bound came first. The
+reading is in B5943 (the packet's fields, its rows of 4.8.3 and 4.8.4,
+the place of its reader in `EVC_Sessions.Take_Message`, the current
+area of 3.9.3.6 b) as `EVC_Sessions.Reports`' current area, which keeps
+RIU 1616 in 3090300_01 step 77 as its step 79 expects). The rows
+3.9.3.6, a), b) and 3.9.3.6.1 stay todo; 3090300_01 waits at step 65.

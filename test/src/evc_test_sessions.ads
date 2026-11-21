@@ -241,4 +241,11 @@ package EVC_Test_Sessions is
    --  messages 10 and 9
    procedure Scenario_Session_RIU_Records;
 
+   --  3.9.3.10 b), A.3.4.1.3: the area of an order kept until its exit is
+   --  reported: its next main signal balise group carrying a new order
+   --  to the same RIU, or the order to terminate its session (the exit
+   --  before the 156); the area of an order deleted before its location
+   --  is passed never reported
+   procedure Scenario_Session_RIU_Area;
+
 end EVC_Test_Sessions;

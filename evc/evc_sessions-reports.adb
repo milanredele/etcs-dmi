@@ -25,7 +25,7 @@ package body EVC_Sessions.Reports
                                    Level_Seen, N_Sent, N_Params,
                                    Errors, Msg, Bal, TRN_Due,
                                    Watch, Watch_Mode, Watch_S, Watch_At,
-                                   Watch_Reps, Repeat_Due, Area))
+                                   Watch_Reps, Repeat_Due, Area, Next))
 is
    package R renames EVC_Radio;
    use type R.Session_Ref_T;
@@ -93,23 +93,29 @@ is
    Repeat_Ms   : constant := 15_000;
    Watch_Reps : Natural range 0 .. Repetitions := 0;
    Repeat_Due : Boolean := False;
-   --  3.9.3.10: the radio infill area of the last order taken (Taken),
-   --  the RIU and the next main signal balise group; Entered, Exited:
-   --  its message 153 of a) and b) sent; Ended: that group read or
-   --  missed once the location of the order was passed
+   --  3.9.3.10: the radio infill area of an order taken (Taken), the RIU
+   --  and the next main signal balise group; Started: the location of
+   --  the order passed; Entered, Exited: its message 153 of a) and b)
+   --  sent; Ended: that group read or missed once Started; Closing: its
+   --  session terminated, dropped after the exit due in that cycle
    type Area_T is record
       Taken   : Boolean := False;
       RIU     : R.RBC_Id_T := R.No_RBC;
       NMBG    : EVC_Balise_Groups.Identity_T :=
         EVC_Balise_Groups.Unknown_Identity;
+      Started : Boolean := False;
       Entered : Boolean := False;
       Ended   : Boolean := False;
       Exited  : Boolean := False;
+      Closing : Boolean := False;
    end record;
    No_Area : constant Area_T :=
      (Taken => False, RIU => R.No_RBC,
       NMBG => EVC_Balise_Groups.Unknown_Identity, others => False);
+   --  the current area, and the area of a later order that waits for the
+   --  current one's exit (Take_Infill_Area)
    Area       : Area_T := No_Area;
+   Next       : Area_T := No_Area;
 
    function Reports_Sent return Natural is (N_Sent)
      with Refined_Global => N_Sent;
@@ -177,6 +183,7 @@ is
       Watch_Reps := 0;
       Repeat_Due := False;
       Area := No_Area;
+      Next := No_Area;
    end Clear;
 
    --  3.6.5.1.5, 3.6.5.1.7 (decision 4): the last packet 58 of the
@@ -592,12 +599,54 @@ is
       end loop;
    end Produce_Text_Acks;
 
+   --  A session with the RIU RIU is being set up, established or its
+   --  connection lost: a message 153 can still reach it
+   function Lives (RIU : R.RBC_Id_T) return Boolean is
+     (for some S in R.Session_T =>
+        R.Info (S).State not in R.Idle | R.Terminating
+        and then R.Info (S).Peer = ETCS_Catalogue.RIU
+        and then R.Info (S).RBC = RIU)
+     with Global => R.State;
+
    procedure Take_Infill_Area (RIU  : EVC_Radio.RBC_Id_T;
                                NMBG : EVC_Balise_Groups.Identity_T)
    is
+      New_Area : constant Area_T :=
+        (Taken => True, RIU => RIU, NMBG => NMBG, others => False);
    begin
-      Area := (Taken => True, RIU => RIU, NMBG => NMBG, others => False);
+      if Area.Taken and then Area.Started and then not Area.Exited
+        and then not Area.Closing
+      then
+         Next := New_Area;
+      else
+         Area := New_Area;
+         Next := No_Area;
+      end if;
    end Take_Infill_Area;
+
+   function Awaited_RIU return EVC_Radio.RBC_Id_T is
+     (if Next.Taken then Next.RIU else Area.RIU)
+     with Refined_Global => (Area, Next);
+
+   procedure Drop_Infill_Area (RIU    : EVC_Radio.RBC_Id_T;
+                               Ending : Boolean;
+                               Every  : Boolean := False)
+     with Refined_Global => (In_Out => (Area, Next))
+   is
+   begin
+      if Next.Taken and then (Every or else Next.RIU = RIU)
+        and then (Ending or else not Next.Started)
+      then
+         Next := No_Area;
+      end if;
+      if Area.Taken and then (Every or else Area.RIU = RIU) then
+         if not Area.Started then
+            Area := No_Area;
+         elsif Ending then
+            Area.Closing := True;
+         end if;
+      end if;
+   end Drop_Infill_Area;
 
    --  8.6.11: message 153 to S, the target group of the area, Q_INFILL
    --  Q, the position report
@@ -640,11 +689,14 @@ is
    end Send_153;
 
    --  Area.NMBG is among the groups EVC_Position read (the new LRBG) or
-   --  found missed in its last cycle
+   --  found missed in its last cycle: its window ended (3.16.2.3.1 b)),
+   --  or a group the linking chain places beyond it read (a), c): it
+   --  was read early or skipped)
    function NMBG_Passed return Boolean
      with Global => (Input => (Area, EVC_Position.State))
    is
       C : constant Unsigned_64 := EVC_Balise_Groups.Code (Area.NMBG);
+      New_LRBG : Boolean := False;
    begin
       for I in 1 .. EVC_Position.Event_Count loop
          pragma Loop_Invariant (True);
@@ -658,35 +710,63 @@ is
             then
                return True;
             end if;
+            if E.Kind in EVC_Position.New_LRBG then
+               New_LRBG := True;
+            end if;
          end;
       end loop;
-      return False;
+      return New_LRBG
+        and then EVC_Position.Linking_Distance
+                   (Area.NMBG, EVC_Position.LRBG.Id).Known;
    end NMBG_Passed;
 
-   procedure Produce_Infill (Ctx : EVC_Radio.Context_T; Placed : Boolean)
+   procedure Produce_Infill (Ctx    : EVC_Radio.Context_T;
+                             Placed : Boolean;
+                             Ending : Targets_T)
    is
    begin
-      if Area.Taken and then not Placed and then not Area.Ended
+      if Next.Taken then
+         if not Placed then
+            Next.Started := True;
+         end if;
+      elsif Area.Taken and then not Placed then
+         Area.Started := True;
+      end if;
+      if Area.Taken and then Area.Started and then not Area.Ended
         and then NMBG_Passed
       then
          Area.Ended := True;
       end if;
       for S in R.Session_T loop
          pragma Loop_Invariant (True);
-         if Area.Taken and then R.Info (S).State = R.Established
-           and then R.Info (S).Peer = ETCS_Catalogue.RIU
+         if Area.Taken and then R.Info (S).Peer = ETCS_Catalogue.RIU
            and then R.Info (S).RBC = Area.RIU
          then
-            if not Area.Entered and then not Placed then
+            if R.Info (S).State = R.Established and then not Ending (S)
+              and then Area.Started and then not Area.Entered
+              and then not Area.Closing
+            then
                Send_153 (S, Ctx, 0);
                Area.Entered := True;
             end if;
-            if Area.Entered and then Area.Ended and then not Area.Exited then
+            if (R.Info (S).State = R.Established or else Ending (S))
+              and then Area.Entered and then Area.Ended
+              and then not Area.Exited
+            then
                Send_153 (S, Ctx, 1);
                Area.Exited := True;
             end if;
          end if;
       end loop;
+      --  the waiting area follows once the current one is over: exited,
+      --  dropped, or its session gone
+      if Area.Taken
+        and then (Area.Exited or else Area.Closing
+                  or else (Next.Taken and then not Lives (Area.RIU)))
+      then
+         Area := Next;
+         Next := No_Area;
+      end if;
    end Produce_Infill;
 
    procedure Request
