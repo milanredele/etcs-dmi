@@ -35695,3 +35695,24 @@ announced by linking", which its own packet 5 contradicts; read as
 BG4, the window still ended by 3.4.4.4.6 b), not a): the service brake
 stands either way. No defect of ours found.
 
+**2. A packet 70 of 1.0 in the layout of 4.0.0 (B5843).** 6060302_01
+(three forms) step 166: BG13d, M_VERSION 1.0, carries a packet 70 of
+L_PACKET 81 with a second element Q_SUITABILITY 00 and M_LOADINGGAUGE
+1; ERA's PDF of the sequence (SV30, page 50, "Step 166 : Balise Group
+BG 13 d 1/2") has the same bits. 81 bits is the length of the packet in
+the layout of 4.0.0; the layout of X = 1 (6.5.1.5.14) has no variable
+after a Q_SUITABILITY of 00, and 6.5.1.7.6 forbids that value: the
+telegram does not follow the layout of its own version, a SUBSET-076
+data defect. The backlog line's premise (the step not judged as
+"E7-version") does not hold at the source: `S076_Run.Refused_Old`
+returns nothing for a structure the parse refuses, so the group is
+given and step 166 passes in the three forms; ours rejects the message
+of the unlinked group (JRU event Inconsistent_Unlinked for BG13, the
+service brake: 3.16.1.1, 3.16.2.5.1, the rule for an inconsistent
+message, built), and the steps 167 (JRU 6), 168 (NOT "Route unsuitable
+- traction system") and 169 (NOT JRU 16) pass; the sequence judges no
+brake there. No Known entry is added (it would block the steps it now
+judges), no rule is missing; the three forms stop at step 170 (BG15d
+refused by the sibling's extractor, "Version 1.0 but packet 27 with
+version X=2"), after their first failure at step 119: no outcome moves.
+
