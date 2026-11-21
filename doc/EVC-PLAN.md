@@ -35716,3 +35716,224 @@ judges), no rule is missing; the three forms stop at step 170 (BG15d
 refused by the sibling's extractor, "Version 1.0 but packet 27 with
 version X=2"), after their first failure at step 119: no outcome moves.
 
+### The corpus of Euroloop: what the sequences need, in which order; what exists; the packages (e7/loop-corpus) (2026-11-21)
+
+A reading, no code. A script (obj/loop.py, not committed) read the
+three forms of the sibling's sequences (sv21, sv22, sv30) and kept
+every sequence with a packet 134, a packet 13, a telegram tagged LOOP
+or an LTM input step: 87 sequences, 29 cases in three forms. It
+classified each step from the first loop step on (the input line, the
+var block of the step's telegram tagged LOOP, the expect line), and
+took where each sequence stops from test/s076/baseline.csv. The runner
+was run once on master: 3190 sequences, 1447 passed, 902 failed, 841
+blocked, 0 regressions, 0 untriaged.
+
+**Where they stop today.** Per form: 26 blocked at their first LTM step
+("E7-euroloop", the runner's `NJ (R_Euroloop, "LTM")` in
+S076_Run.Apply_Input), 2 failed before any loop message (3040500_03
+step 45, S9a992a66, s076: the DMI toggle in FS; 9990400_31 step 57,
+S7341fea5, s076), 1 passed (3090200_04: an EOLM, no loop message). So
+78 blocked (the baseline: `grep -c euroloop` 78), not 72 as the
+inventory of round 76 counted. The report's 87 steps not judged for
+Euroloop are the 78 blocking LTM steps and the 9 LTM steps after a
+first failure (3040500_03 steps 46 and 73, 9990400_31 step 61, three
+forms). The runner's tag "BTM LOOP" (S076_Run, BTM_Input) is never
+met: all 159 loop inputs of the corpus are `input LTM euroloop LOOP`.
+
+**The kinds of step**, in the order a sequence meets them (the median
+position of the first occurrence among the loop steps; all forms;
+"seq." counts sequences, "steps" steps):
+
+| kind | seq. | steps | today |
+|---|---|---|---|
+| balise group with an EOLM (packet 134) | 87 | 141 | given; the 134 has no reader outside the codec |
+| LTM: 136 + 12 (alone or with 21, 27, 80: an infill MA) | 33 | 48 | the block |
+| LTM: 136 + other packets (5, 27, 65, 68, 68 + 155, 139, 207 + 70) | 36 | 48 | the block |
+| expect JRU record 7 / no record 7 | 84 / 12 | 153 / 15 | NJ R_Euroloop (S076_Run, the record judgement), not run after a block |
+| expect DMI speed and distance after an LTM | 42 | 78 | not run |
+| expect JRU 20, 21, 23, ALL after an LTM | 36 | 78 | not run |
+| expect DMI system status message / operated version after an LTM | 9 / 3 | 15 / 12 | not run |
+| expect TIU service / emergency brake after an LTM | 9 / 3 | 12 / 3 | not run |
+| LTM: 13 alone (SR distance from loop), in SR | 18 | 39 | the block |
+| LTM: without 136 (12 + 21 + 27; 207 + 70; 44: non-infill) | 9 | 9 | the block |
+| LTM: header and packet 255 only (3170200_07, 9990400_31) / no block at all (4080440_02 step 57) | 6 / 3 | 15 / 3 | the block |
+
+The LTM steps by their context: in SR 18 sequences (36 steps), in level
+2 9 (12), in TR, RV and OS 3 each. By the loop's M_VERSION: X = 1 9
+sequences (12 steps), X = 2 57 (101: sv21 at 2.1, sv22 at 2.2), X = 3
+27 (45), X = 4 1 (1). The EOLM: Q_LOOPDIR 1 everywhere but one EOLM
+per form (4041100_09, Q_LOOPDIR 0); Q_SSCODE 0, 1, 2, 3, 10, 11, 13, 15
+(the scn writes it in binary, in 3 to 4 EOLMs per form in decimal).
+
+**The header of the loop message** (8.4.3.1: Q_UPDOWN 1, M_VERSION,
+Q_MEDIA 1 "Loop", NID_C, NID_LOOP, 33 bits). 40 of the 53 loop messages
+per form have Q_UPDOWN 1 and Q_MEDIA 1. 10 have Q_MEDIA 0 (3040500_01
+steps 48, 52, 56, 70; 3040500_02 steps 46, 50; 3040500_03 steps 46,
+73; 4080424_02 step 133; 4080425_03 step 127), 2 have both 0
+(3090200_01 step 46, 4080440_02 step 52) and 1 Q_UPDOWN 0 alone
+(4100103_10 step 109). ERA's PDF has the same bits (3090200_01 step 46:
+Q_UPDOWN 0b, Q_MEDIA 0b; 3040500_01 step 56: Q_MEDIA 0b). Of these
+steps, five expect the message used, its speed and distance shown
+updated (3040500_01 steps 56 and 70, 3040500_02 step 46, 4080425_03
+step 127, 4100103_10 step 109: four cases, 12 sequences): the decision
+B6084. Two blocks differ from their step's text: 4080440_02 step 52
+(text 136, 12, 21, 27, 80; block 136 and 65) and 4100103_10 step 109
+(text 136, 12, 21, 27, 80; block 12, 21, 27, no 136).
+
+**The key.** The sequences model the LTM as the module that receives
+on the spread spectrum key the on-board selected from the EOLM
+(3.4.5.1.3): no EOLM stored, nothing received and no record 7
+(3040500_02 step 50: "not accepted since EOLM information stored has
+been deleted"; 3040500_03 step 46: "not stored on-board", step 73 the
+same in RV); a message on another key is not received ("cross talk",
+3040500_01 step 48; "NOT decoded by means of Q_SSCODE", 4080424_02
+step 133: no record 7); on the right key with another NID_LOOP it is
+received and recorded and not used (3040500_01 step 52: record 7, the
+speed and distance not updated; 3.4.5.2.1). The key a message is sent
+on is written only in the comments (12 LTM steps name it in their
+first 150 characters, four per form: 3040500_01 steps 48, 52,
+4080424_02 step 133, 4080440_02 step 52), never in a var block.
+
+**Three sequences read whole** (the scn file and ERA's PDF of the SV30
+form).
+
+4080425_03 (feature 4080425, the family of the acceptance of 4.8.3 and
+4.8.4: eight cases of the 26 blocked, 4080300_06 to 4080454_03). Level
+2, FS, level 1 announced at a further location. Step 71: BG3d (500 m)
+carries an EOLM: NID_LOOP 1, D_LOOP 50, L_LOOP 300, Q_SSCODE 1. Step
+83 (550 m, still level 2): a loop message of NID_LOOP 1 with 136
+(NMBG BG4), 21, 27, 12 (V_MAIN 20, L_ENDSECTION 5000). The sequence
+expects record 7 (84) and the MA "accepted ... the permitted speed and
+the target displayed" (86, 87). By 4.8.3 the infill rows in level 2 are
+"R [1]": accepted because a transition to level 1 is announced; in FS
+(4.8.4, 3.8.4.6.2); the NMBG BG4 is in the linking of the packet 5
+(BG2 to BG9), so 3.8.4.6.4 holds. Steps 88 to 94: the RBC session
+terminated (a 42 Q_RBC 0, 156, 39, disconnect). Step 95: BG5d's EOLM
+(NID_LOOP 2) replaces the first (3.4.5.1.4); step 107 (1050 m, level
+1): loop 2 with NMBG BG6, L_ENDSECTION 2000; "the target distance
+changes" (109 to 111). Step 112: BG at 1400 m with 12, 21, 27 (the main
+signal's MA). Step 115: BG8d's EOLM (NID_LOOP 3, Q_SSCODE written "1
+d"); step 127: loop 3 (Q_MEDIA 0) with NMBG BG9, V_MAIN 0, L_ENDSECTION
+3000: "the EoA location is updated ... (MA is shortened)", no emergency
+brake (131). V_MAIN 0 of an infill MA is ignored (4.8.3 [18], built for
+balise groups). What the on-board must do here: the EOLM store and its
+replacement, the NID_LOOP rule, the acceptance by level with the
+announcement, the infill MA from a loop placed at its NMBG by the
+machinery that exists, the section timers at reception (3.8.4.6.5 b)).
+
+3040500_01 (feature 3040500, a loop infill that changes the MA, and the
+EOLM's rules). Step 44: BG2d (100 m) EOLM loop 1 (D_LOOP 100, L_LOOP
+50, Q_SSCODE 1); step 46: BG3d (150 m) EOLM loop 2 (D_LOOP 250, L_LOOP
+100) replaces it. Step 48 (200 m): loop 1's message on loop 1's key:
+not received (no record 7, 49), nothing changes (50, 51). Step 52 (400
+m): NID_LOOP 1 on loop 2's key: recorded (53), not used (3.4.5.2.1;
+54: "not updated"). Step 56 (450 m): loop 2, a 136 naming BG4 (linked
+by BG1d, D_LINK 550) and a 12 with V_MAIN 20 and L_ENDSECTION 10000:
+used ("the speed and distance is updated", 58). Steps 60 to 69: BG4d's
+EOLM (loop 3), then BG5d and BG6d that become the SOLR, so the loop
+area's end is relocated (3.6.4.2.5, the comments of steps 65 and 68).
+Step 70 (1040 m): a message expected used "after the min safe loop
+antenna position has passed the initial loop area" (3.4.5.1.6 with the
+relocated end), the permitted speed "updated to 25 km/h". Its block has
+NID_LOOP 0 against the stored 3, V_MAIN 20 (100 km/h) against the
+text's "V_MAIN=5", a 136 naming BG7, and Q_MEDIA 0; ERA's PDF has the
+same values. Under 3.4.5.2.1 the message is not used: when the step is
+reached it is the first to trace (s076 by 3.4.5.2.1 unless the
+neighbouring clauses say otherwise).
+
+3090200_01 (feature 3090200, the negative cases). Step 44: BG0d (100 m)
+is the main signal's group and carries the EOLM (loop 2, D_LOOP 50,
+L_LOOP 60). Step 46 (100 m): loop 2 with a 136 (NID_BG 3, the text
+"NID_BG=<BGx>") and a 12 with V_MAIN 5; "infill telegram is ignored",
+recorded (47), no service brake at 150 m (48: the train is faster than
+25 km/h). Ignored by 3.9.2.11 (the NMBG read) as the case line says
+(TC1: "Next new possible read in-fill from Euroloop is ignored"), and
+by 3.8.4.6.4 with the data's BG3 (not in any linking); its header is
+Q_UPDOWN 0, Q_MEDIA 0. Step 49 (200 m): NID_LOOP 12 with a packet 44,
+recorded (50), not used (3.4.5.2.1). Every outcome here passes with
+the message not used, whatever the cause.
+
+**The behaviours, by clause** (each read with clause.py; "built" as
+found by `outline --refs`: P134 and P13 have no reader outside the
+codec, no unit names the loop but EVC_Retained's header, "Not kept yet:
+EOLM information").
+
+| behaviour | clause | state |
+|---|---|---|
+| a loop message received on its own port, the key told to the LTM | 3.4.5.1.3, 2.5.1.6.2 | missing (Port_T: BTM, RTM, Odometer, TIU, DMI, ATO, JRU) |
+| the header of 33 bits: Q_UPDOWN 1, M_VERSION, Q_MEDIA 1, NID_C, NID_LOOP | 8.4.3.1 (no matrix row) | missing; ETCS_Telegram (hand-written, not generated) is the model |
+| its packets scanned and checked for a loop sender | 7.4.2 "Transmitted by", 3.16.1.1.1 | built: `ETCS_Packet_Index.Scan (..., Sender)` and `ETCS_Catalogue.Check (..., Sender)` take `Euroloop`; the toml's `sent_by` names "loop" for 35 packet entries |
+| one EOLM at a time, replaced by a new one | 3.4.5.1.4 | missing |
+| the loop area from the group to D_LOOP + L_LOOP, its ends location items relocated | 3.4.5.1.5 (no row), 3.6.4.2.4 Table 2a (EOLM rows) | missing (the relocation exists for the other items: EVC_Location) |
+| the EOLM deleted when the loop antenna leaves the area | 3.4.5.1.6 | missing; the loop antenna has no configuration item (EVC_Config has the balise antenna, Antenna_To_Cab_A/B) |
+| accepted only with the NID_LOOP of the EOLM, from its reception on | 3.4.5.2.1, 3.4.5.2.2 | missing |
+| the version: lower X by chapter 6, X of the envelope, higher X ignored | 3.17.3.3, 3.17.3.6 a) to c) | missing (EVC_System_Version takes balise groups and RBCs) |
+| an unknown packet of a higher Y passed over | 3.17.3.11 a) | built for telegrams (EVC_Core.Inputs.Read_Telegrams); for a loop message with the parser |
+| record 7 of the JRU, the message whole | SUBSET-027 4.2.4.7, 4.3.1.1 | missing (EVC_JRU_Messages has no NID 7; record 6 is `EVC_Outbox.Put_JRU (NID_Telegram, ...)` in Read_Telegrams) |
+| infill from a loop: referred to the NMBG of its 136, oriented by Q_LOOPDIR | 3.6.2.3.1, 3.6.2.3.1.2, 3.6.3.1.1 c), 8.4.1.3.2 | the placing built for balise groups (EVC_Stored_Information.Infill_Packet, EVC_Movement_Authority); the loop's orientation missing |
+| evaluated in FS, AD, LS, with the NMBG's linking | 3.8.4.6.2, 3.8.4.6.4 | built (EVC_Acceptance.Context_T.Infill, Infill_Accepts) |
+| section timers at the reception of the loop message | 3.8.4.6.5 b) | missing (a) built) |
+| infill from a loop ignored once the NMBG is read or missed | 3.9.2.11 | missing |
+| non-infill loop information (207 + 70, 12 + 21 + 27, 44) and a 65 in a loop message | 3.4.5.2.3 a), 3.6.3.1.2 | missing; its location reference not found in 3.6.2 (B6090) |
+| the SR distance of a packet 13 by its reference groups matched with the LRBG, relocated to the SOLR | 4.4.11.1.3.1 c), 4.4.11.1.3.1.1 | missing (a) and b) built: EVC_Mission) |
+| a new SR distance from the loop ignored once its main signal group is read | 4.4.11.1.6.7 | missing |
+| the 13 accepted in level 1 only, in SR only, rejected under override | 4.8.3 row "SR distance information from loop", 4.8.4.2 [6], 5.8.3.8 | missing: EVC_Acceptance.Info_T has no row for it (B6091) |
+
+**What exists and what a loop needs new.** The port: `EVC_Ports.Port_T`
+has 54 uses in 14 files (`outline --refs Port_T`): evc_core.ads/.adb,
+evc_outbox.ads/.adb, evc_ports.ads, sim/sim_onboard_env.adb and eight
+test units (evc_fuzz, evc_test_core, _support, _procedures, _bench,
+_jru, s076_bench). ports/hosted (dmi.adb, evc.adb, evc_sim.adb) and
+test/wasm do not name it (evc.adb and onboard_wasm go through
+Sim_Onboard_Env). A new port in and out (decision B6083) touches
+those; `EVC_Ports` is the canary. The parser: a hand-written unit
+beside ETCS_Telegram (its body is 201 lines), the header of 8.4.3.1
+and the packets by `ETCS_Packet_Index.Scan` with `Sender => Euroloop`;
+no change of gen_language.py is needed (the inventory's "L, a
+generator change" is older than the sender tables). The store of what
+is received: EVC_Received keeps one telegram and one message; a loop
+message is a third. The EOLM store, its loop area and the key: new
+(EVC_Stored_Information or a unit of its own, with EVC_Core.Stored
+taking the 134 at the group). The acceptance: the infill rows exist;
+the 13's row is new. The consistency reaction: a loop message is
+rejected whole on a fault (3.16.1.4); 3.16.2's reactions are for
+balise groups (no loop clause in 3.16 but 3.16.2.4.8, the default
+information). The runner: `S076_Run.Apply_Input` returns NJ for
+"LTM"; the reader already keeps the telegrams tagged LOOP
+(S076_Sequences.Telegram_T); the bench has no LTM (S076_Bench has
+Place_Balise for the BTM): it needs to give the step's LOOP telegram
+on the LTM port when the key the on-board told it is the one the
+message is sent on (B6086, B6093), and the record 7 judged (B6087).
+
+**The cut.** In the order that unblocks most; each proves its units.
+
+| package | clauses (rows todo) | units | needs | size | reach their next kind |
+|---|---|---|---|---|---|
+| L1 the LTM port, the loop message, the record 7 | 8.4.3.1, 3.17.3.6 c), 3.17.3.11 a) for loops, SUBSET-027 4.2.4.7 | EVC_Ports (canary `-u evc_core-inputs`), a new parser unit, EVC_Received, EVC_Core.Inputs, EVC_Core (Handle_Input, Take_Outputs), EVC_Outbox, EVC_JRU_Messages; Sim_Onboard_Env and the test units by their case arms; the stack measured (a new decode site) | B6083, B6084 | one item (some 100 calls) | none alone: the runner keeps its block until L2 |
+| L2 the EOLM, the area, the key, the NID_LOOP rule; the runner's LTM given and record 7 judged | 3.4.5.1.4, 3.4.5.1.6, 3.4.5.2.1, 3.4.5.2.2 (+ 3.4.5.1.5, 3.6.4.2.4 EOLM rows) | the EOLM store, EVC_Core.Stored, EVC_Core.Outputs (the key), EVC_Config if B6085 says an item; S076_Bench, S076_Run (B6086, B6087, B6093) | L1, B6085 | one item, the runner beside it | the 78 leave the block; the first LTM step expects record 7 alone in 10 cases (30 sequences: 4041100_07, 4080420_02, 4080424_02, 4080440_02, 4080445_03, 4080454_03, 4100103_10, 9990400_35, _38, _39), the infill not used in 2 more (3090200_01, _02) |
+| L3 infill from a loop | 3.8.4.6.5 b), 3.9.2.11, 3.6.3.1.1 c) | EVC_Stored_Information (Infill_Packet by source), EVC_Movement_Authority (the timers), EVC_Core.Stored | L2 | one item | 16 of the 26 cases meet a 136 first (48 sequences) |
+| L4 the SR distance from a loop | 4.4.11.1.3.1 c), 4.4.11.1.6.7, 5.8.3.8, 4.8.4.2 [6], 4.8.3 row (B6091) | EVC_Mission, EVC_Acceptance, EVC_Core.Stored | L2 | one item | 6 cases (18 sequences, 39 steps of packet 13; 3150800_03, 4041100_07, 4041100_09, 4080300_06, 4100103_10, 5080300_03) |
+| L5 the loop's version, non-infill loop information | 3.17.3.6 a), b), 3.17.3.3; 3.4.5.2.3 a) (B6090) | EVC_System_Version, EVC_Stored_Information, EVC_Air_Gap for the X = 2 layouts by the sender's version | L3 | one item | 4 cases (12 sequences: 3170200_07, 3170300_02, 6060302_03, 6060500_03); the X = 2 forms (57 sequences) need the layouts of their packets by version, as for balises |
+
+L1 and L2 go in the same round or L2 right after: the runner's block
+can only be lifted with the key and the NID_LOOP rule, else the 12
+sequences that expect no record 7 fail where they were blocked. Rows
+not in the cut: 3.9.1.3 (the on-board is equipped, the user's decision
+of 2026-11-15: the row is satisfied without code, to be set with L1),
+3.4.5.1.5 and 8.4.3.1 (no matrix row). The inventory's B1 to B4 become
+L1 to L5: B1 is split (the port and parser, then the EOLM with the
+runner), B3 is split (the infill, the SR distance), B4 (the runner,
+record 7) goes into L2.
+
+**Decisions before building** (backlog lines): B6083 the LTM port (a
+port of its own, recommended, or the BTM port with a kind byte); B6084
+a loop header with Q_UPDOWN 0 or Q_MEDIA 0 (rejected as a balise header
+of another medium is, recommended, the sequences then s076 at the steps
+named above, 12 sequences; or the medium taken from the port); B6085 the loop antenna
+(an item of its own, recommended by 3.4.5.1.6's "active Euroloop
+antenna", or the balise antenna's offsets).
+
+Not read: SUBSET-044 (not imported; the LTM's key and the loop
+antenna would be there); the X = 2 layouts of the loop packets; the
+location reference of non-infill loop information (B6090); the steps
+of 4080300_06 after step 68 (TR, then a 13 in level 2 at step 145).
