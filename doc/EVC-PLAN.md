@@ -36200,3 +36200,51 @@ waited 0 s, ran 178 s. Stack 27448 B of 32768 B (margin 5320 B).
 with the orders of e7/riu-end; an order deleted, a second area to the
 same RIU, a group not announced), B6044 (a 136 with packet 4 to an RIU
 session, found while checking B5905 (1)).
+
+### The runner: the message 153 judged (e7/runner-153) (2026-11-21)
+
+**The rule.** `S076_Run.Radio_Expect` no longer returns "not judged,
+radio infill" for an expected message 153 or a "not 153" step. Ours
+is read as its receiver reads it: `ETCS_Message.Parse (...,
+Train_To_Track, RIU, ..., Version)`, with the version of the session.
+The packets and the FIELD=value pairs named on the line are judged as
+for every message (the position packet "0" or "0/1" as for a 136).
+`Infill_Mismatch` then compares Q_INFILL, NID_C and NID_BG of ours
+with the step's own message block (the block whose step is the
+step's, read the same way). A field the line names is judged by the
+line only: 3090300_08 step 63 has "Q_INFILL=1 NID_BG=<BGa>" at the
+group found missed, while its block has Q_INFILL 0 and NID_BG 0. A
+block whose position packet has NID_LRBG 16777215 was written without
+a position (3090300_03 step 78, NID_BG 0, while BG3d's packet 133
+names the group 4): only its Q_INFILL is compared, and a gap is noted
+for the group. A block that does not decode is noted as a gap and not
+compared. The "not 153" steps go through the negative branch of every
+message (none sent after the window's input).
+
+**Sequences moved.** 47 regressions, 0 improvements; runner 1460 /
+928 / 802 (master 773a5c92: 1498 / 890 / 802). 38 sequences failed
+where they passed, and 9 failed at an earlier step. The "not 153"
+steps moved no sequence. One sequence per family is traced at its new step:
+
+| family | signature | sequences | old -> new step | cause |
+|---|---|---|---|---|
+| the block names the order's group or the LRBG, not the next main signal group of the order's packet 133 (ours: 3.9.3.11 c), 3.9.3.8 b), 8.6.11) | S3c7beb31 (NID_BG=2) | 3050500_01, 3070300_04, 3090300_03, 3090300_12, 4080300_01, 9990500_06 (x3) | passed -> 53, 58, 58, 73, 58, 56 | s076 (ERA's PDF of 3090300_03 has NID_BG 2 at step 58 too; 3090300_01 has 3 for the same order) |
+| the same | S3b7be99e (NID_BG=3) | 3090300_11, 9990500_22 (x3) | passed -> 58; 69 -> 54 | s076 |
+| the same, NID_C 64 where the group and its packet 133 name 352 | S0c2e84e7 (NID_C=64) | 4080404_02, 4080406_02 (x3) | passed -> 57, 58 | s076 |
+| the same | S3a7be80b (NID_BG=0) | 3070300_06 (x3) | passed -> 58 | s076 |
+| the same | S3d7becc4 (NID_BG=5) | 9990500_25 (x3) | 88 -> 58 | s076 |
+| the same | S407bf17d (NID_BG=6) | 3040400_09 (x3) | passed -> 75 | s076 |
+| the block has Q_INFILL 1 where the step's comment asks the entry (3.9.3.10 a)) | S831bbce1 (Q_INFILL=1) | 9990500_07 (x3) | 72 -> 58 | s076 |
+| a second entry 153 for the same location, already reported at the session's set-up there | Sdc305d00 (153 not sent) | 9990500_04 (x3) | passed -> 63 | s076 |
+| the exit 153 lost at the area's next main signal group: a new order to the same RIU in it (B6203), the termination at D_INFILL 0 in it (B6204) | Sdc305d00 | 3110600_02 SV30, 4080454_04 SV30 | passed -> 84, 81 | onboard (EVC_Sessions.Reports; taken by e7/riu-143) |
+
+Families: 9, 47 sequences. B6043 (3) is the gap of 3110600_02 (B6203,
+a variant where the replacing order comes in the first area's own
+group). After the first failure, not traced: 9990500_07 step 64 and
+9990500_04 step 75, no exit 153 at a linked group found missed
+(B6205). The lines S185bee31@9990500_07+9990500_25 and
+Sd3781b01@9990500_22 (of e7/riu-end and e7/merge-traces-86) no longer
+hold a sequence: they moved to an earlier step.
+
+**Left.** B6203, B6204 (onboard, e7/riu-143), B6205 (a trace). The
+JRU records 5 and 8 stay not judged (e7/riu-records).

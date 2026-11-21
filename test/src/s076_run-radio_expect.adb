@@ -23,8 +23,9 @@
 --                                             message N of the window
 --  expect RTM no-message N                    no message N
 --
---  The radio infill request (153) is E7 (3.9); SA-PERMISSION is not in
---  the port. The failure signatures name the message and what is
+--  The radio infill request (153) is read as its receiver, an RIU,
+--  and its group and Q_INFILL compared with the step's own message
+--  block (Infill_Mismatch); SA-PERMISSION is not in the port. The failure signatures name the message and what is
 --  missing only, so that the report counts the sequences waiting for
 --  each message of the on-board.
 
@@ -325,6 +326,77 @@ function Radio_Expect (St : Step_T) return Judgement_T is
    end Packet_Field;
 
    --  The expectation against output Found of the window, message Nid
+   --  The radio infill request M (153) against the step's own message
+   --  block, read the same way (3.9.3.11 c): NID_C and NID_BG of the
+   --  next main signal balise group, and Q_INFILL): the first field
+   --  that differs as "NAME=expected", "" when none does or the step has
+   --  no block that decodes. Decision: a block whose position packet
+   --  names no LRBG (NID_LRBG 16777215, 3090300_03 step 78, with NID_BG
+   --  0 where the order's packet 133 names the group 4) was written
+   --  without the position the step is at: its Q_INFILL is compared,
+   --  not its group. A field the step's line names (FIELD=value) is
+   --  judged by the line, not by the block (3090300_08 step 63: the line
+   --  "Q_INFILL=1 NID_BG=<BGa>" at the group missed, the block Q_INFILL 0
+   --  and NID_BG 0)
+   function Infill_Mismatch (M : ETCS_Message.Message_T; Version : Natural)
+                            return String is
+      use type ETCS_Variables.Variable_T;
+
+      function Named_On_Line (V : ETCS_Variables.Variable_T) return Boolean
+      is (for some F in 5 .. Line.Count =>
+            Starts (W (F), ETCS_Variables.Variable_T'Image (V) & "="));
+   begin
+      for I in 1 .. Seq.Message_Count loop
+         if Seq.Messages (I).Step = St.Number
+           and then Seq.Messages (I).NID = 153
+           and then Seq.Messages (I).Has_Bits
+         then
+            declare
+               E      : ETCS_Message.Message_T;
+               Status : ETCS_Message.Status_T;
+               Data   : B.Byte_Array (1 .. (Seq.Messages (I).Bits + 7) / 8);
+               LRBG   : Unsigned_64;
+               Has_LRBG : Boolean;
+            begin
+               for K in Data'Range loop
+                  Data (K) := Seq.Messages (I).Data (K);
+               end loop;
+               ETCS_Message.Parse (Data, ETCS_Catalogue.Train_To_Track,
+                                   ETCS_Catalogue.RIU, E, Status, Version);
+               if Status /= ETCS_Message.Accepted then
+                  Note_Gap ("153 block of the step does not decode");
+                  return "";
+               end if;
+               Packet_Field (E, "NID_LRBG", LRBG, Has_LRBG);
+               declare
+                  Unplaced : constant Boolean :=
+                    Has_LRBG and then LRBG = 16#FF_FFFF#;
+                  Names : constant array (1 .. 3) of ETCS_Variables.Variable_T
+                    := (ETCS_Variables.Q_INFILL, ETCS_Variables.NID_C,
+                        ETCS_Variables.NID_BG);
+               begin
+                  for N of Names loop
+                     if (N = ETCS_Variables.Q_INFILL or else not Unplaced)
+                       and then not Named_On_Line (N)
+                       and then ETCS_Message.Value (M, N)
+                                /= ETCS_Message.Value (E, N)
+                     then
+                        return ETCS_Variables.Variable_T'Image (N) & "="
+                          & Img (Natural (ETCS_Message.Value (E, N)));
+                     end if;
+                  end loop;
+                  if Unplaced then
+                     Note_Gap ("153 block without a position: the group"
+                               & " not compared");
+                  end if;
+               end;
+            end;
+            return "";
+         end if;
+      end loop;
+      return "";
+   end Infill_Mismatch;
+
    function One (Nid : String; Found : Positive) return Judgement_T is
       M      : ETCS_Message.Message_T;
       Status : ETCS_Message.Status_T;
@@ -332,9 +404,12 @@ function Radio_Expect (St : Step_T) return Judgement_T is
       declare
          D : constant B.Radio_Out_T := B.Radio (Found);
       begin
+         --  the 153 goes to an RIU only, and is read as its receiver
          ETCS_Message.Parse (D.Data (1 .. D.Length),
                              ETCS_Catalogue.Train_To_Track,
-                             ETCS_Catalogue.RBC, M, Status, D.Version);
+                             (if Nid = "153" then ETCS_Catalogue.RIU
+                              else ETCS_Catalogue.RBC),
+                             M, Status, D.Version);
       end;
       --  a message read whole in the layout of the RBC's version (Old_Layout:
       --  132, 150, 159 of an older one) is judged by that layout's fields
@@ -450,6 +525,16 @@ function Radio_Expect (St : Step_T) return Judgement_T is
             end;
          end loop;
       end;
+      if Nid = "153" then
+         declare
+            Differs : constant String :=
+              Infill_Mismatch (M, B.Radio (Found).Version);
+         begin
+            if Differs /= "" then
+               return Fail (Nid & ": " & Differs);
+            end if;
+         end;
+      end if;
       return Pass ("RTM message " & Nid);
    end One;
 
@@ -462,9 +547,6 @@ function Radio_Expect (St : Step_T) return Judgement_T is
       First : Judgement_T;
       Seen  : Boolean := False;
    begin
-      if Nid = "153" then
-         return NJ (R_Radio_Infill, "RTM message 153 (radio infill request)");
-      end if;
       Expect_Session :=
         (if Judging_JRU then 0 else Named_Session (Image (St.Comment)));
       --  "no message after the timer": watched for one period of the
