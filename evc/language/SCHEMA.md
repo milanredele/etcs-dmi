@@ -59,6 +59,10 @@ Clarifications (as the catalogue is written):
   lists it (NID_OPERATIONAL: FFFF FFFF spare) or it is a special value
   (NID_RADIO: FFFF FFFF FFFF FFFF, the short number stored on-board).
   `bcd` needs an unsigned variable whose `bits` is a multiple of 4.
+  A `tables` entry of an older version whose table does not say left
+  adjusted takes `left_adjusted = false` beside `bcd = true`: an F may
+  stand at any digit (`Valid_BCD_Any`; NID_OPERATIONAL of X = 1,
+  6.5.1.5.34.3, whose F digits 6.6.3.2.3 [10] shifts to the right).
 - The bitsets describe their coding in `resolution` as well (M_LINEGAUGE,
   M_LINEAXLELOADCAT, NC_TRAIN with `spare`; every code of Q_MARQSTREASON
   is a value).

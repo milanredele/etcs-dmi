@@ -193,4 +193,8 @@ package EVC_Test_Version is
    --  6.6.3.2.3 [20]: the packet 44 of 1.0, NID_XUSER 13 and 39 as 102
    --  with NID_NTC 28 and 11; a telegram of 1.0 that carries it is used
    procedure Scenario_Version_User_Data_X1;
+
+   --  6.6.3.2.3 [10]: NID_OPERATIONAL of a packet 140 from an RBC of 1.1
+   --  with its F digits shifted to the right; of 3.0 left adjusted
+   procedure Scenario_Version_TRN_X1;
 end EVC_Test_Version;

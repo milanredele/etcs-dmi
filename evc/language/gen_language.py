@@ -269,12 +269,19 @@ class Variable:
         if self.bcd and (self.signed or self.bits % 4 != 0):
             fail("variable %s: bcd needs an unsigned whole number of"
                  " digits" % name)
+        # a bcd table of an older version whose digits F may stand
+        # anywhere (6.6.3.2.3 [10]): left_adjusted = false
+        self.left_adjusted = spec.get("left_adjusted", True)
+        if not isinstance(self.left_adjusted, bool):
+            fail("variable %s: left_adjusted is not a Boolean" % name)
+        if not self.left_adjusted and not self.bcd:
+            fail("variable %s: left_adjusted needs bcd" % name)
         self.digits = self.bits // 4
         self.interesting = set()
         self.scale = spec.get("scale")
         self.resolution = spec.get("resolution")
         known = {"bits", "clause", "min", "max", "special", "scale",
-                 "resolution", "signed", "spare", "bcd"}
+                 "resolution", "signed", "spare", "bcd", "left_adjusted"}
         for key in spec:
             if key not in known:
                 fail("variable %s: unknown key %s" % (name, key))
@@ -286,12 +293,13 @@ class Variable:
         return self.name + "_T"
 
     def bcd_valid(self, x):
-        """x is a number of digits 0 .. 9, left adjusted, F after it."""
+        """x is a number of digits 0 .. 9, left adjusted, F after it
+        (F anywhere when not left_adjusted)."""
         filler = False
         for i in range(self.digits - 1, -1, -1):
             d = (x >> (4 * i)) & 15
             if d == 15:
-                filler = True
+                filler = self.left_adjusted
             elif d > 9 or filler:
                 return False
         return True
@@ -1201,6 +1209,21 @@ def gen_variables(variables, message_fields=()):
             "                                    = 15)))",
             "     with Pre => N_Digits <= 16;",
         ]
+    anywhere = [t for n in names for t in getattr(variables[n], "tables", [])
+                if t.bcd and not t.left_adjusted]
+    if anywhere:
+        clauses = ", ".join(t.clause for t in anywhere)
+        L += [""] + wrap_comment(
+            "A number in binary coded decimal of N_Digits digits whose"
+            " special character F may stand at any digit (%s), every"
+            " other digit from 0 to 9" % clauses, 3) + [
+            "   function Valid_BCD_Any (V : Unsigned_64; N_Digits : Positive)",
+            "     return Boolean",
+            "   is (for all I in 0 .. N_Digits - 1 =>",
+            "         BCD_Digit (V, N_Digits, I) <= 9",
+            "         or else BCD_Digit (V, N_Digits, I) = 15)",
+            "     with Pre => N_Digits <= 16;",
+        ]
     for n in names:
         v = variables[n]
         L.append("")
@@ -1396,7 +1419,8 @@ def valid_terms(v):
     elif v.spare:
         terms.append("X not in " + spare_choices(v))
     if v.bcd:
-        terms.append("Valid_BCD (Code (X), %d)" % v.digits)
+        terms.append("Valid_BCD%s (Code (X), %d)"
+                     % ("" if v.left_adjusted else "_Any", v.digits))
     return terms
 
 

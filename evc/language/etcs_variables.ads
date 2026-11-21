@@ -776,6 +776,16 @@ is
                                     = 15)))
      with Pre => N_Digits <= 16;
 
+   --  A number in binary coded decimal of N_Digits digits whose special
+   --  character F may stand at any digit (6.5.1.5.34.3), every other digit
+   --  from 0 to 9
+   function Valid_BCD_Any (V : Unsigned_64; N_Digits : Positive)
+     return Boolean
+   is (for all I in 0 .. N_Digits - 1 =>
+         BCD_Digit (V, N_Digits, I) <= 9
+         or else BCD_Digit (V, N_Digits, I) = 15)
+     with Pre => N_Digits <= 16;
+
    --  A_NVMAXREDADH1, 7.5.0.1: 6 bits, 0 .. 60, 0.05 m/s2
    type A_NVMAXREDADH1_T is range 0 .. 63;
    A_NVMAXREDADH1_No_Maximum_Deceleration_Display :
@@ -2805,7 +2815,7 @@ is
      (X /= 4294967295 and then Valid_BCD (Code (X), 8));
    --  Is_Valid by the table of 6.5.1.5.34.3 (1.0, 1.1)
    function Is_Valid_V1_0 (X : NID_OPERATIONAL_T) return Boolean is
-     (Valid_BCD (Code (X), 8));
+     (Valid_BCD_Any (Code (X), 8));
    --  Is_Valid in the version of the M_VERSION code Version (7.5.1.79)
    function Is_Valid (X : NID_OPERATIONAL_T; Version : Natural)
      return Boolean
