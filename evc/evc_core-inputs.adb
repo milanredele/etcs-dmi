@@ -6,6 +6,7 @@ pragma Unevaluated_Use_Of_Old (Allow);
 with EVC_Core.Records; use EVC_Core.Records;
 
 with EVC_JRU_Messages;
+with ETCS_Catalogue;
 with ETCS_Variables;
 with ETCS_Telegram;
 with ETCS_Message;
@@ -214,7 +215,11 @@ is
    begin
       F (1) := (Unsigned_64 (R.NID_C), 10);
       F (2) := (Unsigned_64 (R.NID_RBC), 14);
-      EVC_Outbox.Put_JRU (EVC_JRU_Messages.NID_From_RBC,
+      EVC_Outbox.Put_JRU ((if ETCS_Catalogue."=" (EVC_Radio.Info
+                                                    (Slot.Session).Peer,
+                                                  ETCS_Catalogue.RIU)
+                           then EVC_JRU_Messages.NID_From_RIU
+                           else EVC_JRU_Messages.NID_From_RBC),
                           Unsigned_64 (Clock_Ms), F,
                           Slot.Data (1 .. Slot.Length));
    end Put_From_RBC;

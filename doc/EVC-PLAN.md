@@ -36200,3 +36200,73 @@ waited 0 s, ran 178 s. Stack 27448 B of 32768 B (margin 5320 B).
 with the orders of e7/riu-end; an order deleted, a second area to the
 same RIU, a group not announced), B6044 (a 136 with packet 4 to an RIU
 session, found while checking B5905 (1)).
+
+### Radio infill: the records of the messages to and from a radio infill unit; the connection shown (e7/riu-records) (2026-11-21)
+
+**The clauses, read.** SUBSET-027 4.2.4.5 (MESSAGE TO RADIO INFILL
+UNIT: NID_C, NID_RIU, the message as sent) and 4.2.4.8 (MESSAGE FROM
+RADIO INFILL UNIT: NID_C, NID_RIU, the message as received), the
+layouts of the records 10 and 9 of an RBC (4.2.4.10, 4.2.4.9) with
+NID_RIU in place of NID_RBC; 4.3.1.1: 8 when a message from an RIU is
+received, 5 when a message to an RIU is sent, 9 and 10 for an RBC. The
+brief's record numbers held.
+
+**Premises checked.** "The sent side in EVC_Core.Outputs": the record
+10 is written by `EVC_Outbox.Put_JRU_Sent` (the messages put on the RTM
+port in the cycle, from a mark), called by
+`EVC_Core.Outputs.Send_Radio` with the identity of every session; the
+received side is `EVC_Core.Inputs.Put_From_RBC`, as the brief says.
+
+**As built.** One rule at the two places: the record by the peer of the
+session (`EVC_Radio.Info (S).Peer`). `Put_From_RBC` writes
+`EVC_JRU_Messages.NID_From_RIU` (8) for a session whose peer is an RIU,
+else 9; `Send_Radio` gives `Put_JRU_Sent` the sessions of an RIU
+(`EVC_Outbox.RIU_Sessions_T`, a new parameter with the default "none"),
+which writes `NID_To_RIU` (5) for them, else 10. The RIU's identity is
+the session's `RBC` component (NID_C, NID_RIU, e7/riu-peer), so the
+fields are the same code. `EVC_JRU_Messages.View` gives the readers
+the events 108 and 105 (NID_MESSAGE of the message and its length), as
+3 for the record 9; the record 10 keeps no event.
+
+**Scenario.** `EVC_Test_Sessions.Scenario_Session_RIU_Records` (the
+helpers `RIU_Group`, `RIU_Connecting` and the order of an RBC session
+are there, not in EVC_Test_JRU): a session with the RIU 1616 of NID_C
+5, the 155 recorded as 5 with that identity, the 32 as 8, the 159 and
+the 153 as 5; an RBC's session (NID_RBC 45): the 155 as 10, the 32 as
+9. Run before the change: the three RIU checks failed, the two RBC
+checks passed; all pass after.
+
+**The runner (B5909).** The record 8 by `S076_Tables.Message_Event`
+(event 108). The record 5 by `S076_Run.JRU_To_RIU`: the on-board's
+record (event 105) of the message of the "expect RTM message" step
+directly before, else of any message: a first version that took any
+record 5 of the window failed 3160300_02 step 72 ("not recorded" after
+"no 146": the record of the 136 of step 69 is in the same window). A
+step whose comment chooses "JRU message 5 or 10 depending on current
+level" is the record 10 in level 2 (6060500_16 and 6060505_06 step 76
+name 5 for the 156 to the RBC; 12 steps of the corpus have that
+comment, 6 name 5).
+
+**The sequences that moved** (runner 1482 / 911 / 797, from the
+baseline of master 1499 / 891 / 803; 29 regressions explained, 0
+improvements, baseline re-recorded, 0 untriaged):
+
+| sequences | old | new | signature, category |
+|---|---|---|---|
+| 9990500_07 (three forms) | failed 72 | failed 65 | S47f4051d, onboard: BG3 read inside BG2's window (3.16.2.3.1 c)), the 153 of 3.9.3.10 b) not sent: B6123 |
+| 9990500_04 (three forms) | passed | failed 76 | S47f4051d, model: the min safe antenna driven to BG3's nominal 700 m, the window ends at 713.3 m: B6124 |
+| 4080406_02 (three forms), 3110600_02 SV30, 9990500_25 (three forms) | passed, passed, failed 88 | failed 69, 85, 86 | S47f4051d, E7: the 153 at a group read not sent, not traced (B6125) |
+| 4080416_02 (three forms), 4080454_04 (three forms), 9990500_06 SV30 | blocked 72, failed 65 / passed, passed | failed 56, 63, 59 | S63b7a729, s076: record 9 named for a message from the RIU |
+| 3090300_11, 3090300_12, 9990400_36 (three forms each) | passed (SV21/22 of 9990400_36 blocked 68) | failed 87, 74, 67 | S7cf3312c, s076: record 8 named for the 153 sent (3090300_12's comment: "TC bug") |
+
+**Checks.** Proof `evc/prove.sh -u evc_jru_messages evc_outbox
+evc_core-inputs evc_core-outputs`: margin at most 8624 of 100000 steps
+(evc_jru_messages.adb:22), checks of 16 VCs or more 0 of 6 (the largest
+9 VCs, evc_core-inputs.ads:176); waited 0 s, ran 208 s. The whole
+check then found `View` at 102 code lines: the view of the three radio
+records is the expression function `EVC_JRU_Messages.Radio_View`, and
+`-u evc_jru_messages` was proved again (margin 8624, 0 of 6 wide). No decode,
+encode or message writer changed: no stack measure.
+
+**The connection shown (item 2, 3.5.7.7), left.** Not started: the
+bound came first. The row 3.5.7.7 stays todo.

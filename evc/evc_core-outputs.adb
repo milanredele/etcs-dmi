@@ -1021,6 +1021,7 @@ is
    procedure Send_Radio is
       Mark : constant Natural := EVC_Outbox.Used;
       RBCs : EVC_Outbox.RBC_Ids_T;
+      RIUs : EVC_Outbox.RIU_Sessions_T;
    begin
       EVC_Sessions.Produce (Radio_Context);
       EVC_Radio_Authority.Produce (Radio_Context);
@@ -1029,8 +1030,10 @@ is
          pragma Loop_Invariant (True);
          RBCs (S) := Unsigned_32 (EVC_Radio.Info (S).RBC.NID_C) * 2**14
                      + Unsigned_32 (EVC_Radio.Info (S).RBC.NID_RBC);
+         RIUs (S) := ETCS_Catalogue."=" (EVC_Radio.Info (S).Peer,
+                                         ETCS_Catalogue.RIU);
       end loop;
-      EVC_Outbox.Put_JRU_Sent (Mark, Unsigned_64 (Clock_Ms), RBCs);
+      EVC_Outbox.Put_JRU_Sent (Mark, Unsigned_64 (Clock_Ms), RBCs, RIUs);
    end Send_Radio;
 
    procedure Produce_Outputs is

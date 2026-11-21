@@ -67,7 +67,8 @@ is
                      In_Out => (Latched_Event_Count, EVC_Sessions.State,
                                 EVC_Radio.State));
 
-   --  The message 9 (SUBSET-027 4.2.4.9): the RBC of the session and the
+   --  The message 9 (SUBSET-027 4.2.4.9), or 8 (4.2.4.8) when the peer of
+   --  the session is an RIU: the RBC (the RIU) of the session and the
    --  message as received
    procedure Put_From_RBC (Slot : RTM_Slot_T)
      with Global => (Input  => (Clock_Ms, EVC_Radio.State),

@@ -250,7 +250,8 @@ is
 
    procedure Put_JRU_Sent (Mark     : Natural;
                            Clock_Ms : Unsigned_64;
-                           RBCs     : RBC_Ids_T)
+                           RBCs     : RBC_Ids_T;
+                           RIUs     : RIU_Sessions_T := (others => False))
      with Refined_Global => (Input  => (Data, Count),
                              In_Out => (Kept, Kept_Count, Lost_Count))
    is
@@ -277,7 +278,10 @@ is
                         (RBCs (RTM_Session_T
                            (Data (Pos + Record_Header + 2))) and 16383),
                       Bits  => 14);
-            Put_JRU (EVC_JRU_Messages.NID_To_RBC, Clock_Ms, F,
+            Put_JRU ((if RIUs (RTM_Session_T
+                            (Data (Pos + Record_Header + 2)))
+                      then EVC_JRU_Messages.NID_To_RIU
+                      else EVC_JRU_Messages.NID_To_RBC), Clock_Ms, F,
                      Data (Pos + Record_Header + 3
                            .. Pos + Record_Header + Length));
          end if;

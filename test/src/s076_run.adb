@@ -6113,6 +6113,50 @@ package body S076_Run is
       return J;
    end JRU_Sent;
 
+   --  JRU record 5, a message to an RIU (SUBSET-027 4.2.4.5): the
+   --  on-board's own record (EVC_JRU_Messages.View event 105, its
+   --  NID_MESSAGE in B2) of the message of the "expect RTM message" step
+   --  directly before, which the record follows in the sequences, else
+   --  of any message (3160300_02 step 72, "not recorded" after "no 146",
+   --  is not the record of the 136 of step 69 in the same window). A
+   --  step whose comment chooses "5 or 10 depending on current level" is
+   --  the record 10 in level 2 (6060500_16 step 76: the 156 to the RBC)
+   function JRU_To_RIU (St : Step_T; Positive : Boolean) return Judgement_T
+   is
+      Nid   : Integer := -1;
+      Found : Boolean := False;
+   begin
+      if Has (Image (St.Comment), "choose JRU message 5 or 10")
+        and then St.Lvl_Before (1 .. 2) = "L2"
+      then
+         return JRU_Sent (St, Positive);
+      end if;
+      for K in 2 .. Seq.Step_Count loop
+         if Seq.Steps (K).Line_No = St.Line_No
+           and then Seq.Steps (K - 1).IO = Output
+         then
+            Load_Line (Seq.Steps (K - 1).Line);
+            if Line.Count >= 4 and then W (2) = "RTM"
+              and then (W (3) = "message" or else W (3) = "no-message")
+              and then (for all C of W (4) => C in '0' .. '9')
+              and then W (4)'Length in 1 .. 3
+            then
+               Nid := Natural'Value (W (4));
+            end if;
+            Load_Line (St.Line);
+         end if;
+      end loop;
+      for I in 1 .. Rec_Count loop
+         Found := Found or else
+           (Rec_Matches (Rec (I), 105, Nid, -1));
+      end loop;
+      return Check (Found = Positive,
+                    "JRU5 as event105" & (if Positive then "" else " not"),
+                    (if Found then "recorded" else "none")
+                    & (if Nid >= 0 then " (message" & Img (Nid) & ")"
+                       else ""));
+   end JRU_To_RIU;
+
    --  Record 20 (speed and distance monitoring information, SUBSET-027
    --  4.2.4.20) expected without M_SDMTYPE / M_SDMSUPSTAT: judged when an
    --  event 21 of the window records it, a field with a number (V_PERM,
@@ -6246,6 +6290,8 @@ package body S076_Run is
          case Id is
             when 10 =>
                return JRU_Sent (St, Positive);
+            when 5 =>
+               return JRU_To_RIU (St, Positive);
             when 43 =>
                --  the message itself (EVC_JRU_Messages.View event 143),
                --  M_TCO_COMMAND_STATE when the step names it
@@ -6668,11 +6714,9 @@ package body S076_Run is
                      return True;
                   end Fields_Match;
                begin
-                  --  the records of a later phase (SUBSET-027 4.2.4.5, .7,
-                  --  .8, .26): radio infill and Euroloop (E7), NTC
-                  if Id in 5 | 8 then
-                     return NJ (R_Radio_Infill, "JRU " & Img (Id));
-                  elsif Id = 7 then
+                  --  the records not modelled (SUBSET-027 4.2.4.7, .26):
+                  --  Euroloop (E7), NTC
+                  if Id = 7 then
                      return NJ (R_Euroloop, "JRU 7");
                   elsif Id = 26 then
                      return NJ (R_NTC, "JRU 26");

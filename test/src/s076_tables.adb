@@ -470,6 +470,9 @@ package body S076_Tables is
          when 2  => return (Event => 41, Sub => 3, B4 => -1, Known => True);
          when 6  => return (Event => 2, Sub => -1, B4 => -1, Known => True);
          when 9  => return (Event => 3, Sub => -1, B4 => -1, Known => True);
+         --  the messages to and from an RIU (EVC_JRU_Messages.View)
+         when 5  => return (Event => 105, Sub => -1, B4 => -1, Known => True);
+         when 8  => return (Event => 108, Sub => -1, B4 => -1, Known => True);
          when 15 => return (Event => 9, Sub => -1, B4 => -1, Known => True);
          when 16 => return (Event => 24, Sub => 1, B4 => 0, Known => True);
          when 17 => return (Event => 24, Sub => 2, B4 => 0, Known => True);
