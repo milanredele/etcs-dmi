@@ -229,4 +229,10 @@ package EVC_Test_Sessions is
    --  after, the session terminated, an RIU of a lower X: the X kept
    procedure Scenario_Session_RIU_Version;
 
+   --  8.5.3, 6.6.3.4.1, 3.9.3.14: to an RIU of 1.1 the 159 by its
+   --  version; an inconsistent message of an RIU reported to it by a 136
+   --  with a packet 4; on over a group, nothing else to the RIU but
+   --  what 8.5.3 sends to one
+   procedure Scenario_Session_RIU_Messages;
+
 end EVC_Test_Sessions;

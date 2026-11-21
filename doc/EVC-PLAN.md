@@ -36248,3 +36248,34 @@ Runner 1499 / 889 / 802, 0 regressions, 1 improvement, 0 untriaged.
 most 1087 of 100000 steps (evc_sessions.ads:271), 0 of 6 wide (the
 largest 9 VCs); waited 0 s, ran 84 s. No writer changed: no stack run.
 Rows 3.17.2.3 (the RIU part, note rewritten) and 3.17.3.7 done.
+
+**What goes to an RIU, and by which version (B5905, B6044).** (1) The
+reading of e7/riu-peer holds and is now measured
+(`EVC_Test_Sessions.Scenario_Session_RIU_Messages`): an RIU's session
+of 3.0 established, then 300 m over a balise group: nothing to it but
+the 146, 153, 154, 155, 156 and 159 of 8.5.3, and the 136 of B6044.
+B6044 decided: the 136 with packet 4 to an RIU is kept. 3.9.3.14 binds
+the on-board to 3.16.3.1, so to 3.16.3.1.1.2 ("inform the trackside if
+an inconsistent message is received"); the packet 4 is carried only by
+the 136 and the 157 (8.4.4.4.2, .3), the 153 has no place for it
+(8.6.11); SUBSET-076 3160300_02 step 68 (the one test case of the
+corpus with an inconsistent message of an RIU, by a count over the
+sv30 comments) expects "136 containing packet 0/1, packet 4 (M_ERROR=3)"
+to the RIU. Built the other way first (no report to an RIU), its three
+forms failed at 68 (passed 0 -> failed 68, S13c9beb3): reverted, the
+decision written in `EVC_Sessions.Reports.Produce` (a comment, no code
+change). The scenario's two checks of the 136 (a stamp not above the
+last, an unknown NID_MESSAGE: two 136 with packet 4) pass on master's
+code; with the other build they failed, as the runner did. (2) Every
+reader and writer reads `EVC_Radio.Info (S).Version` whatever the peer
+(`EVC_Core.Inputs.Message_Version`, `Send_159`, `Put_Position` through
+`EVC_Air_Gap.Encode_0` / `Encode_1`), as 6.6.3.4.1 and 6.6.5.3.1 to
+6.6.5.6.1 have it ("an RBC or an RIU"): measured, the 159 to an RIU of
+1.1 carries the packet 3 (6.6.3.4.5 [6]), the 153 is read by an RIU of
+2.1 and of 1.1 (`Scenario_Session_RIU_Report` said "2.1" for M_VERSION
+17, 1.1: corrected to 16#21# with a check at 16#11# added); the 155,
+154, 156 and 146 are "U" in every table of 6.6.3.4.5 to 6.6.5.6.3.
+Nothing to change in evc/; no sequence moved (runner 1499 / 889 / 802,
+0 regressions). Proofs `-u evc_sessions-reports`: margin 1014, then
+1096 of 100000 steps after the comment (evc_sessions-reports.ads:81), 0
+of 6 wide (the largest 8 VCs).
