@@ -37,6 +37,7 @@ with ETCS_Track_Packets.P27;
 with ETCS_Track_Packets.P27_V1_0;
 with ETCS_Track_Packets.P39;
 with ETCS_Track_Packets.P41;
+with ETCS_Track_Packets.P44;
 with ETCS_Track_Packets.P46;
 with ETCS_Track_Packets.P51;
 with ETCS_Track_Packets.P68;
@@ -784,6 +785,23 @@ is
    procedure Decode_51 (R  : in out ETCS_Bits.Reader;
                         L  : ETCS_Catalogue.Layout_T;
                         P  : out ETCS_Track_Packets.P51.Packet_T;
+                        OK : out Boolean);
+
+   --  X = 1, packet 44
+
+   --  The packet 44 that R reads in the layout L of its index entry: the
+   --  current layout as it is; that of X = 1 (6.5.1.5.9: NID_XUSER and
+   --  the data, no NID_NTC) with NID_XUSER 13 as 102 with NID_NTC 28 and
+   --  39 as 102 with NID_NTC 11 ([20]), any other NID_XUSER kept; the
+   --  data and L_PACKET as received; OK false for another layout. The
+   --  packet is data for applications outside ETCS: no reader of the
+   --  on-board takes it (the national systems are out of its scope), so
+   --  this is the translation a reader would use; a frame of two records
+   --  of the packet (1 KiB of data each), not on any path of the cycle
+   --  @req 6.6.3.2.3 Table-footnote [20]
+   procedure Decode_44 (R  : in out ETCS_Bits.Reader;
+                        L  : ETCS_Catalogue.Layout_T;
+                        P  : out ETCS_Track_Packets.P44.Packet_T;
                         OK : out Boolean);
 
 end EVC_Air_Gap;

@@ -36072,3 +36072,46 @@ safe front end has reached, no driving under a latched EB).
 check, margin at most 10403 of 100000 steps (evc_core.ads:332), one
 check of 16 VCs or more (evc_core.ads:332, 21 VCs, one of master's
 four); waited 0 s, ran 211 s.
+
+**Item 2, the value of the packet 140 of X = 1 ([10]): left (B6144).**
+The premise did not hold at the language data: the table of X = 1 for
+NID_OPERATIONAL exists (6.5.1.5.34.3: 1.0 and 1.1, bcd, FFFF FFFF
+Unknown), but the generator gives every bcd table the left adjusted rule
+of 7.5.1.92 (`ETCS_Variables.Valid_BCD`: an F followed by F only), so
+FFF12345 (leading F) and 12F345FF (an F between digits) are invalid by
+the table of X = 1 as well as by 7.5.1.92, and a 140 carrying one makes
+its message inconsistent at the scan; 12345FFF (trailing F) is what [10]
+leaves unchanged, and FFFF FFFF (Unknown in X = 1, spare in 7.5.1.92)
+gives no train running number (`EVC_Mission.TRN_Of`, length 0). The rule
+of [10] on the three values: FFF12345 and 12F345FF become 12345FFF,
+12345FFF stays. The coordinator agreed a generator change for a bcd table
+that is not left adjusted; the bound came first, so the item is the
+backlog line B6144 with its steps.
+
+**Item 3, the packet 44 of X = 1 ([20]).** 6.5.1.5.9 (PDF page 12):
+NID_PACKET, Q_DIR, L_PACKET, NID_XUSER and the data, no NID_NTC; [20]
+(page 61): NID_XUSER 13 and 39 become 102 with NID_NTC 28 and 11. The
+claim held: no reader of the on-board takes a packet 44 (`Track_P44` is
+named in `ETCS_Catalogue` only). Built: `ETCS_Packet_Index.Translated_Kind
+(Track_P44_V1_0) = Track_P44`, so a telegram or message of 1.x that
+carries one is no longer unusable (`EVC_Air_Gap.Translated`), and
+`EVC_Air_Gap.Decode_44` (under "X = 1, packet 44"), the translation a
+reader would use: NID_XUSER 13 / 39 as 102 with NID_NTC 28 / 11, any
+other NID_XUSER kept, the data and L_PACKET as received. As a packet 44
+of 4.0.0 today, the packet is indexed and read by nobody: its other
+packets are used. Scenario `EVC_Test_Version.Scenario_Version_User_Data_X1`:
+the three values through `Decode_44`, and a telegram of 1.0 with a packet
+44 (NID_XUSER 13) and a packet 72: the text shown (before the
+Translated_Kind line: not shown, the check failed). The check of
+`Scenario_Version_Rejections` that took a packet 44 of X = 1 in a message
+24 as the example of an untranslated layout now takes a packet 45 of
+X = 1 (still untranslated). Row 6.6.3.2.3 Table-footnote [20] done; the
+notes of 6.6.3.1.1, 6.6.3.1.2 and "6.6.3.2.3 Table", B5783 and B4703:
+left of X = 1, the packet 45 ([23], the user's decision pending) and the
+value of 140 ([10], B6144). **Sequences**: the full runner 1465 / 885 /
+840, no sequence moved, 0 untriaged (6060302_08 stays blocked at step 47
+by the extractor in the three forms, as read by e7/x1-trace). **Proof**
+`evc/prove.sh -u evc_air_gap etcs_packet_index`: no unproved check,
+margin at most 1289 of 100000 steps (etcs_packet_index.ads:164), no
+check of 16 VCs or more; waited 50 s, ran 37 s. **Stack**: worst case
+27448 B, margin 5320 B (`Decode_44` has no caller in the cycle).

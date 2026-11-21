@@ -189,4 +189,8 @@ package EVC_Test_Version is
    --  (a packet 51 with M_AXLELOAD) stored as that of a group of 3.0 with
    --  the categories of the table of [5]; Q_TRACKINIT 1 as D_TRACKINIT 0
    procedure Scenario_Version_ASP_X1;
+
+   --  6.6.3.2.3 [20]: the packet 44 of 1.0, NID_XUSER 13 and 39 as 102
+   --  with NID_NTC 28 and 11; a telegram of 1.0 that carries it is used
+   procedure Scenario_Version_User_Data_X1;
 end EVC_Test_Version;

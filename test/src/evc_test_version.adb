@@ -23,6 +23,7 @@ with ETCS_Track_Packets.P206_V1_0;
 with ETCS_Track_Packets.P68;
 with ETCS_Track_Packets.P51_V1_0;
 with ETCS_Track_Packets.P44_V1_0;
+with ETCS_Track_Packets.P45_V1_0;
 with ETCS_Track_Packets.P79;
 with ETCS_Track_Packets.P79_V1_0;
 with EVC_Position;
@@ -67,6 +68,7 @@ with EVC_Levels;
 with EVC_Radio_Authority;
 with ETCS_Track_Packets.P72_V2_0;
 with ETCS_Track_Packets.P72_V1_0;
+with ETCS_Track_Packets.P44;
 with ETCS_Track_Packets.P73;
 with ETCS_Track_Packets.P74;
 with ETCS_Track_Packets.P137;
@@ -849,7 +851,7 @@ package body EVC_Test_Version is
 
       W      : Writer_T;
       V      : ETCS_Message.Value_Array := (others => 0);
-      P      : ETCS_Track_Packets.P44_V1_0.Packet_T;
+      P      : ETCS_Track_Packets.P45_V1_0.Packet_T;
       OK     : Boolean;
       From   : Natural;
       Count  : Natural;
@@ -869,8 +871,9 @@ package body EVC_Test_Version is
       V (3) := Now_T;
       Start_Message (W, MCat.Track_M24, V);
       P.Q_DIR := 2;
-      P.NID_XUSER := 1;
-      ETCS_Track_Packets.P44_V1_0.Encode (P, W, OK);
+      P.L_PACKET := 47;
+      P.NID_MN := 1;
+      ETCS_Track_Packets.P45_V1_0.Encode (P, W, OK);
       Give_Radio_Message (1, Message_Bytes (W));
       Stand;
       Balise_Error_Reports (From, Count, Error);
@@ -882,7 +885,7 @@ package body EVC_Test_Version is
              and then MCat."=" (EVC_Received.Last_Kind, MCat.Track_M24)
              and then EVC_Received.Last_Message_Unusable (16),
              "version rejections: message 24 of an RBC of 1.0 with a packet "
-             & "44 of X = 1, its translation not built: unusable as a whole "
+             & "45 of X = 1, its translation not built: unusable as a whole "
              & "(3.17.3.5 b), 3.16.1.1), reports" & Natural'Image (Count)
              & Natural'Image (Error));
       EVC_Core.Initialise;
@@ -1547,10 +1550,13 @@ package body EVC_Test_Version is
       Brake      : Boolean := False;
    end record;
 
+   --  With_44: a packet 44 of 1.0 (NID_XUSER 13, 8 bits of data) before
+   --  the text in the same telegram
    procedure Text_1_Run (Tel     : ETCS_Variables.M_VERSION_T;
                          Confirm : Natural;
                          Level   : ETCS_Variables.M_LEVELTEXTDISPLAY_T;
-                         O       : out Text_1_Outcome_T)
+                         O       : out Text_1_Outcome_T;
+                         With_44 : Boolean := False)
    is
       C  : Sim_Telegrams.Text_Conditions_T;
       W  : Writer_T;
@@ -1566,6 +1572,22 @@ package body EVC_Test_Version is
       P := Sim_Telegrams.Plain_Text ("Note", C);
       P.M_LEVELTEXTDISPLAY := Level;
       P.M_LEVELTEXTDISPLAY_2 := Level;
+      if With_44 then
+         declare
+            X  : ETCS_Track_Packets.P44_V1_0.Packet_T;
+            W4 : Writer_T;
+            OK : Boolean;
+         begin
+            X.L_PACKET := 40;
+            X.NID_XUSER := 13;
+            X.Raw_Bits := 8;
+            X.Raw (1) := 16#A5#;
+            ETCS_Track_Packets.P44_V1_0.Encode (X, W4, OK);
+            Check (OK, "version user data X = 1: the packet 44 of 1.0 "
+                   & "encoded");
+            Carry_Writer (Track_N, 0, W4);
+         end;
+      end if;
       if Tel = 16#10# then
          ETCS_Track_Packets.P72_V1_0.Encode (To_72_V1 (P), W, O.Encoded);
       else
@@ -3369,5 +3391,55 @@ package body EVC_Test_Version is
              & "(6.6.3.2.3 [4]):" & Natural'Image (S1.Count));
       EVC_Core.Initialise;
    end Scenario_Version_ASP_X1;
+
+   --  The packet 44 of 1.0 with NID_XUSER X decoded by EVC_Air_Gap as
+   --  read in a telegram of 1.0: whether taken, its NID_XUSER, NID_NTC
+   procedure User_Data_Of (X     : ETCS_Variables.NID_XUSER_T;
+                           Taken : out Boolean;
+                           P     : out ETCS_Track_Packets.P44.Packet_T)
+   is
+      O  : ETCS_Track_Packets.P44_V1_0.Packet_T;
+      W  : Writer_T;
+      R  : ETCS_Bits.Reader (ETCS_Bits.Max_Bytes);
+      OK : Boolean;
+   begin
+      O.L_PACKET := 40;
+      O.NID_XUSER := X;
+      O.Raw_Bits := 8;
+      O.Raw (1) := 16#A5#;
+      ETCS_Track_Packets.P44_V1_0.Encode (O, W, OK);
+      ETCS_Bits.Load (R, ETCS_Bits.Data (W), ETCS_Bits.Position (W));
+      EVC_Air_Gap.Decode_44 (R, ETCS_Catalogue.Track_P44_V1_0, P, Taken);
+      Taken := Taken and then OK;
+   end User_Data_Of;
+
+   procedure Scenario_Version_User_Data_X1 is
+      use type ETCS_Variables.NID_XUSER_T;
+      use type ETCS_Variables.NID_NTC_T;
+      P     : ETCS_Track_Packets.P44.Packet_T;
+      Taken : Boolean;
+      V     : Text_1_Outcome_T;
+   begin
+      User_Data_Of (13, Taken, P);
+      Check (Taken and then P.NID_XUSER = 102 and then P.Has_NID_NTC
+             and then P.NID_NTC = 28 and then P.Raw_Bits = 8
+             and then Natural (P.Raw (1)) = 16#A5#,
+             "version user data X = 1: NID_XUSER 13 of 1.0 read as 102 "
+             & "with NID_NTC 28, the data kept (6.6.3.2.3 [20])");
+      User_Data_Of (39, Taken, P);
+      Check (Taken and then P.NID_XUSER = 102 and then P.Has_NID_NTC
+             and then P.NID_NTC = 11,
+             "version user data X = 1: NID_XUSER 39 of 1.0 read as 102 "
+             & "with NID_NTC 11 (6.6.3.2.3 [20])");
+      User_Data_Of (102, Taken, P);
+      Check (Taken and then P.NID_XUSER = 102 and then not P.Has_NID_NTC,
+             "version user data X = 1: another NID_XUSER of 1.0 kept, no "
+             & "NID_NTC (6.5.1.5.9)");
+      --  the telegram of 1.0 that carries it is used: its text shown
+      Text_1_Run (16#10#, 1, 5, V, With_44 => True);
+      Check (V.Shown,
+             "version user data X = 1: a telegram of 1.0 with a packet 44 "
+             & "and a packet 72: the text shown (6.6.3.2.3 [20], [6])");
+   end Scenario_Version_User_Data_X1;
 
 end EVC_Test_Version;
