@@ -391,7 +391,7 @@ clause,chapter,onboard,trackside,definition,informative,others,phase,status,note
 3.9.3.9,3,x,,,,,E7,done,"the session with a radio infill unit takes no role and changes no level (EVC_Sessions.Take_Version); the infill information of its message 37 is level 1 information, judged by the Infill sub-rows of 4.8.3 (from RBC: No) and never the radio MA of an RBC (EVC_Stored_Information.Take_Radio_Infill); evc_test Scenario_Session_RIU_Order, Scenario_Infill_MA_By_Radio"
 3.9.3.10,3,x,,,,,E7,done,EVC_Sessions.Reports.Produce_Infill: the message 153 to the RIU of the area; Scenario_Session_RIU_Report
 3.9.3.10 a),3,x,,,,,E7,done,EVC_Sessions.Reports.Produce_Infill: Q_INFILL 0 once the location of the order is passed and the session with the RIU is established; Scenario_Session_RIU_Report
-3.9.3.10 b),3,x,,,,,E7,done,EVC_Sessions.Reports.Produce_Infill: Q_INFILL 1 once the next main signal balise group is the new LRBG or is missed (EVC_Position events); Scenario_Session_RIU_Report
+3.9.3.10 b),3,x,,,,,E7,done,EVC_Sessions.Reports.Produce_Infill: Q_INFILL 1 once the next main signal balise group is the new LRBG or is missed (EVC_Position events); the area kept until that exit is reported when the group carries a later order to the same RIU (EVC_Sessions.Reports.Take_Infill_Area) and the exit sent before the 156 of a session terminated in that cycle; Scenario_Session_RIU_Report, Scenario_Session_RIU_Area
 3.9.3.11,3,x,,,,,E7,done,EVC_Sessions.Reports.Send_153 (8.6.11); Scenario_Session_RIU_Report
 3.9.3.11 a),3,x,,,,,E7,done,EVC_Sessions.Reports.Send_153: NID_ENGINE of the header; Scenario_Session_RIU_Report
 3.9.3.11 b),3,x,,,,,E7,done,EVC_Sessions.Reports.Put_Position: packet 0 or 1 by the session's version; Scenario_Session_RIU_Report
