@@ -35287,3 +35287,168 @@ step 65): onboard, not traced to a cause within the package (B5944).
 4080429_01 steps 50 to 62 and 3050600_04 step 46 still pass in the three
 forms; 9990400_30 stays blocked at 76. Left: Q_RIU 0, the terminations
 and the 143 (B5943).
+
+### Review of the eighty-sixth round: nine items re-derived blind (e7/review-86) (2026-11-21)
+
+I wrote each verdict below from the clause, the data and the trace
+before reading the authors' record. All nine items were taken, two
+traces run (3040400_06 SV30, 9990400_30 SV30). No code, no triage line
+and no line of the authors was changed. The user's decision on B5803
+with B5703 (three cases) is taken as the premise of item 1.
+
+1. The default telegram of a duplicated pair. (a) Whether a default
+   telegram was read alone is known only when its passage is closed
+   (the group complete, a balise of another group, the window's end) or
+   when its duplicate arrives; until then no reader may see its other
+   information. (b) Read alone it is used whole (case 1). Its duplicate
+   counts as missed, so 3.16.2.4.4.1 a) judges its content: a packet 5
+   for one direction while the orientation cannot be evaluated is not
+   excepted (1st bullet), so the message is inconsistent and the
+   reaction comes. Information valid for both directions is excepted
+   (2nd bullet). A packet 145 in it inhibits the service brake (b)).
+   (c) Read whole, one default: it is left out of the comparison of
+   3.16.2.4.7 whatever the order. Both default: the first read is left
+   out (3.16.2.4.8.2), so another counter in the first is consistent and
+   in the second inconsistent. A default telegram read alone is compared
+   like any other. (d) The driver is told once per group message
+   (3.16.2.4.9). Author (e7/dup-counter, `EVC_Balise_Groups.Add`,
+   `Start`, `Superseded`, `Duplicated`,
+   `Scenario_Default_Telegram_Used`): the same. Agree.
+
+2. The packet 67 from an RBC of 2.0 or 2.1. The 67 is in the packet
+   list of 2.0 / 2.1 (6.5.2.3.1.1.1) but not among the common optional
+   packets of an RBC of 2.0 / 2.1 (6.5.2.3.1.2.1; 4.0.0's 8.4.4.4.1.1
+   has it). So a message 3 of such an RBC may not carry it: the message
+   is not compliant (3.16.1.1) and is rejected, with the RBC told
+   (3.16.3.1.1.2, M_ERROR 3). From 2.2, 2.3 and 3.0 the 4.0.0 list
+   applies and the packet is taken. The 31 and 32 are not in the list of
+   2.1 at all: spare NID_PACKET (7.3.3.4; 3.17.3.11 covers only a higher
+   Y), so the message is rejected the same way. Author (`ETCS_Message`
+   optional-packet term for versions 32 .. 33, `Packet_Not_Allowed` ->
+   `EVC_Sessions.Take_Inconsistent`, M_ERROR 3;
+   `Scenario_Packet_67_By_Version`): the same. Agree.
+
+3. The route suitability of version 1. (a) "Rejected" (6.6.3.2.3 b))
+   means the packet's data is not used and the rest of the message is.
+   It brings no reaction and no report: it is not a consistency error.
+   (b) A 70 of 1.0 without a 207: with Q_TRACKINIT 1 it is taken ([11]).
+   In the three-element case the axle load element is left out ([12]
+   "any other route suitability information"). M_TRACTION 2 is taken
+   as M_VOLTAGE 1 / NID_CTRACTION 12 at 300 m (D_SUITABILITY is
+   incremental, 7.5.1.29). M_TRACTION 4 is not in [13]'s table, and
+   the text says nothing on it: I leaned to rejecting the packet, but
+   leaving the element out is just as tenable and keeps at least as
+   much (the change at 300 m). With an axle load element only, the
+   packet is rejected. (c) Beside a 207 the 70 is rejected and the 207
+   is taken as a 70 ([18]). (d) B1 gives M_LINEAXLELOADCAT
+   0000 0000 0000 0111. (e) A decision. Author (e7/suit-x1,
+   `EVC_Air_Gap.Decode_70_X1`, `Scenario_Version_Suitability_X1`): the
+   same, (e) decided as "other information" left out, the distances
+   carried to the next element taken. Agree.
+
+4. The axle load speed profile of version 1. M_AXLELOAD (6.5.1.5.27)
+   is 0.5 t per code, 0 .. 80, 126 "above 40 t", 81 .. 125 spare (127
+   is beyond the maximum). Codes 0 .. 32 give A (0), 33 .. 34 HS17 (1),
+   35 .. 36 B1 (2), 37 .. 40 C2 (4), 41 .. 45 D2 (7), and 46 .. 80 and
+   126 give E4 (11). A spare code is not compliant. With Q_TRACKINIT 1
+   the packet holds D_TRACKINIT 0 ([4]) and no element. Author
+   (`EVC_Air_Gap.Axle_Category_Of`, `Decode_51`,
+   `Scenario_Version_ASP_X1`): the same. Agree.
+
+5. A session whose peer is an RIU. (a) The on-board sends an RIU only
+   the 136, 146, 153, 154, 155, 156 and 159 (8.5.2 "Transmitted to").
+   It never sends it the 129 .. 133, 137, 138, 147, 149, 150, 157 or
+   158. (b) Only an RIU sends the 37 and the packet 143 (8.5.3,
+   8.4.4.4.1: the 24 of an RIU carries 44, 45, 143, 180 and 254). A 37
+   from an RBC, a 3 from an RIU or a 143 from an RBC is not compliant
+   and is rejected. (c) An RIU's session takes no role of 3.15.1 and
+   never supervises (3.9.3.9). (d) No packet 72 comes from an RIU of
+   2.1. 6.5.2.3.1.1 (the 2.x packet table) is for balises and RBCs of
+   2.0 / 2.1, and 6.5.2.3.11.1 gives an RIU of 2.x only the M_LEVEL and
+   M_LEVELTR of X = 1. In any case no plain text fits a 24 of an RIU or
+   a 37. 4.0.0's M_LEVELTEXTDISPLAY would apply, never the X = 1 table
+   of 6.5.1.5.27.4. (e) The set-up for an RIU needs the RIU's identity
+   and number from the order, a registered GSM-R mobile (3.5.6.8) and a
+   free session. Author (e7/riu-peer, `EVC_Radio.Peer_T`, `Set_Peer`,
+   the Sender of `EVC_Received`, `Scenario_Session_RIU_Peer`): the same.
+   The 136 and 153 to an RIU are left by the author's account (not sent
+   today). Agree.
+
+6. The order of a packet 133 with Q_RIU 1. (a) In level 1 FS it is
+   accepted. The set-up is requested once D_INFILL from the group is
+   reached (3.9.3.5). (b) In level 2 it is rejected, and stored when
+   level 1 is announced further on (4.8.3 [1]). In level 0 it is
+   rejected. (c) Rejected in SH and TR, accepted in SR and OS (4.8.4).
+   (d) With no registered mobile, no request is made (3.5.6.8). Beside
+   a 45 to a network the terminal cannot register to, it is rejected
+   (4.8.3 [15]). (e) A session with another RIU is terminated at the
+   location, then the new one is set up (3.9.3.5 a), b)). With both
+   sessions in use the order is held until one is free ("as soon as a
+   new communication session can be handled"). 3.9.3.6.1's ignoring is
+   for orders sent by an RIU. (f) Once connected the on-board sends the
+   155, then the 159 on the 32. Author (e7/riu-order,
+   `EVC_Sessions.Apply_RIU_Order`,
+   `EVC_Stored_Information.Take_RIU_Packet`, `Reach_RIU_Order`,
+   `EVC_Acceptance` rows, `Scenario_Session_RIU_Order`): the same. One
+   decision: without a mobile the order is dropped at the location.
+   One sentence is stale: "9990400_30 stays blocked at 76" (the
+   baseline has it failed at 76 since e7/x1-trace). Agree.
+
+7. A group read during a movement opposite to the authorised
+   direction. (a) A telegram refused by its parse brings no reaction,
+   no record and no report (3.14.3.6, 3.17.3.3). (b) A linked group
+   expected in its window: the window is not touched, the group is not
+   taken and its information is ignored. A wrong counter changes
+   nothing. (c) An unlinked consistent group: by the words, not
+   located. Locating on it is a decision the text leaves open. (d) A
+   group read partly before and partly after the turn: a decision. (e)
+   A telegram of an X above the highest gives no trip: 3.17.3.3 exempts
+   it from the version check. Ours notes it in `EVC_Core.Inputs`
+   (`EVC_Procedures.Note_Version_Not_Supported`, trip [65] in levels 1
+   and 2) whatever the direction. (f) The authorised direction is
+   reverse in PT and RV, and none is supervised in SH. Author
+   (e7/reverse-ignore, `EVC_Position.Evaluate`, `Passage_Ignored`,
+   `Scenario_Reverse_Inconsistent`): the same. (c) is decided as
+   locating (B221), (d) as "any balise read during it". (e) is left
+   open as B5963, row 3.17.3.3 partial: the same finding as mine.
+   Agree.
+
+8. Trace 3040400_06 SV30, step 66 (now failed 66, blocked 56 before).
+   BGa (BG4d, 500 m) is one telegram of 1.0 with N_TOTAL 0, M_DUP 11
+   and M_MCOUNT 255. BGb (BG5d) has M_DUP 11 in its first telegram and
+   00 in its second. M_DUP 11 is spare (7.5.1.63; X = 1 has the same
+   header, 6.5.1.6.3), and ERA's PDF has the same values. Ours refuses
+   the telegram (`ETCS_Telegram`, Bad_Header), so BGa's message is
+   inconsistent and never reaches `EVC_Position.Take_Group`.
+   `Anchor_Geo` never anchors the packet 79 of BG3d (reference BGa,
+   D_POSOFF 600) and the reference never becomes applicable
+   (3.6.6.4.2): no geographical position at 1100 m. Steps 58 and 61
+   (NID_SOLR <BGa>, <BGb>) pass by the runner's decision that a name of
+   the sequence is not resolved (`S076_Run.Header_Holds`). Verdict: the
+   sequence's data. Author (triage `Sf5f9f637@3040400_06`, s076): the
+   same. Agree.
+
+9. Trace 9990400_30 SV30, step 76. The train is in level 1 FS on a
+   level 1 MA from balises, EOA about 545 m. Step 62 (150 m): the RBC's
+   message 3 (15, 21, 27) comes in level 1 before any order to level 2.
+   4.8.3 rejects it (R [2]) and the EOA is unchanged. Step 67 (450 m,
+   BG3d): the packet 41 (M_LEVELTR 3) for 500 m, with a 133. Step 71:
+   level 2 at 500 m, with only the level 1 MA (nothing for the
+   transition buffer, 4.8.5). The train runs past the EOA and trips
+   inside step 76's window (TR L2 at 603 m). Steps 76 to 90 expect FS,
+   as if the MA of step 62 had been taken. The cause is the order of
+   the joined cases (4060300 21 before 9990400 43). Verdict: the
+   sequence's data. Author (triage `Seb6766c6@9990400_30`, s076): the
+   same. Agree.
+
+Counts: nine items, nine agreed, none disagreed, none undecided; no
+backlog line (my one candidate defect, item 7 (e), is the authors' open
+B5963).
+
+My calls:
+- B5963 (item 7 (e)) is a one-guard change in `EVC_Core.Inputs`
+  (the note of [65] skipped while `Brake_State.Direction.Watching or
+  Braking`), with a scenario of a telegram of X = 7 read backwards in
+  level 1.
+- e7/riu-order's closing sentence on 9990400_30 should read "failed at
+  76 (Seb6766c6)".
