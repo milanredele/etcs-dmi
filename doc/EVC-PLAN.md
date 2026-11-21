@@ -35937,3 +35937,85 @@ Not read: SUBSET-044 (not imported; the LTM's key and the loop
 antenna would be there); the X = 2 layouts of the loop packets; the
 location reference of non-infill loop information (B6090); the steps
 of 4080300_06 after step 68 (TR, then a 13 in level 2 at step 145).
+
+### Radio infill: the end of a session with a radio infill unit; the order by a packet 143 (e7/riu-end) (2026-11-21)
+
+**The terminations as built.** A packet 133 with Q_RIU 0 (7.4.2.29) is
+placed at reception like the order to establish: D_INFILL from the group
+that carries it, along the sense of its message
+(`EVC_Stored_Information.Take_RIU_Packet`, its own branch before the one
+of Q_RIU 1), reached by the estimated front end
+(`EVC_Stored_Information.Reach_RIU_Order`, as for Q_RIU 1; 4080429_01 step
+91 says "D_LRBG = D_INFILL" with the estimated front end). The next
+`EVC_Sessions.Evaluate` executes it (`Apply_RIU_Termination`): the
+session with the RIU it names (NID_C with NID_RIU) terminated by
+`Terminate_Session` (established: the 156; being established: aborted,
+its connection released, 3.5.3.8 c); connection lost: the 156 considered
+as sent and the attempts stopped, 3.5.4.3 third bullet), and an order to
+establish a session with that RIU reached and held given up. Level 1
+left (`EVC_Levels.Level` valid and not L1: 3.9.3.16, 3.5.3.8 h)) and
+after an End of Mission (`Mission.Ends_Mission` in `Mode_Changed`, the
+termination by the next Evaluate: 5.5.3.1.2 step 2) every session with
+an RIU is terminated or its establishment aborted
+(`EVC_Sessions.End_RIU_Sessions`, called before `Apply_RIU_Orders`).
+
+**The orders kept.** `EVC_Sessions.RIU_Orders`, four places, each an
+order to establish or to terminate with its RIU, number, location and
+sense; an order to establish and one to terminate at two locations are
+kept side by side (the corpus: 4080429_01, 3090300_03). Decisions: a
+later order of the same kind for the same RIU replaces one not yet
+executed (the later of two, as B5184 for packets); with all four places
+in use the last is taken. Deleted: when executed (A.3.5.1 fifth bullet:
+never executed twice, by consumption); every order when level 1 is left
+(decision: 4.8.3 accepts a 133 in level 1 only, and an order executed in
+level 2 would set up a session that 3.5.3.8 h) aborts at once:
+9990400_30 step 67 expects no connect for an area beyond its level 2
+border) and at an End of Mission; by A.3.4.1.3, the row "Radio Infill
+Area information" (D[1], D[10] like "RBC Transition Order"): beyond the
+location of every deletion an MA operation asks for
+(`EVC_Stored_Information.Apply` marks its cut for the orders, `Cut.RIU`,
+and `Reach_RIU_Order` deletes those at or beyond `Cut.X` in the same
+cycle; the order's data are not in `Apply`'s callers' contracts), and all
+of them at a desk closure in the start of mission (situation k,
+`Desk_Closed_In_SoM`). Measured: situation b) only (a shortened MA).
+Which standstill situations (g, h, i, l, m) reach that deletion is not
+measured (B5906, 9990400_30 step 84 not reached).
+
+**For the other radio infill packages.** `EVC_Sessions.RIU_Order_Placed`
+(any order placed, not reached) is kept; `RIU_Order_At` and
+`RIU_Order_Sense` without a parameter are kept and give the first order
+to establish placed; the indexed `RIU_Order_Placed (I)`, `RIU_Order_At
+(I)`, `RIU_Order_Sense (I)`, `RIU_Order_Reached (I)` and
+`Delete_RIU_Order (I)` are new, `RIU_Order_Reached` without a parameter is
+gone (one caller, `Reach_RIU_Order`). The lines around the
+`Take_RIU_Order` call of Q_RIU 1 in `Take_RIU_Packet` are unchanged.
+
+**Scenario.** `EVC_Test_Sessions.Scenario_Session_RIU_End`, 10 checks
+(the helper `RIU_Group` takes Q_RIU); run on master's evc/ before the
+change: 6 failed (the 156 at the location, the 39 and the release, the
+set-up given up at the order's location, level 1 left, End of Mission,
+the deletion by the shortened MA); all pass after, with
+`Scenario_Session_RIU_Order` unchanged.
+
+**The sequences that moved** (runner 1465 / 884 / 841 from 1447 / 902 /
+841; 21 improvements, 3 regressions explained, 0 untriaged):
+S185bee31 3050500_01 76, 4080406_02 71, 4080429_01 92, 4100103_01 71,
+5050300_01 63, 3090300_03 87: pass, three forms each (18; 3090300_03
+after a runner fix: a 39 with two sessions alive went to the other
+session whenever it had ever sent a 156, so the second RIU's 39 went to
+the first RIU's ended session; `S076_Run.Radio_Input.Route` now takes the
+session set up last first when it sent a 156, 3 lines). Sffc229a2
+3050300_03 53 -> 57 (S13c9beb3, s076: level 2 entered with no RBC
+contact, the joined case 5040300 expects a 136 with packet 1 at 850 m
+with no RBC session) and 3050400_02 71 -> 67 (Sa8a3ba1a, model: the
+runner keeps the train at 36 km/h during the timer waits of steps 61 to
+66, x 1498 m at step 66 where the step says 1000 m, past the 1450 m of
+the order to terminate, so ours stops the attempts before step 67:
+B6004). Not moved: 9990500_25 step 88 (s076: its BG7d orders the
+termination for NID_C 64 NID_RIU 1515, the session is with NID_C 352
+NID_RIU 1515) and 9990500_07 step 72 (the 3.9.3.5 a) termination at 2220
+m missing as on master, not traced: B6003).
+
+**The 143 (item 2), left.** Not started: the bound came first. B5865's
+143 part and the row 3.9.3.6 with a), b), 3.9.3.6.1 stay todo;
+3090300_01 waits at step 65 (Sa8a3ba1a@3090300_01).

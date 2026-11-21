@@ -85,7 +85,10 @@ function Radio_Input (St : Step_T) return Judgement_T is
       elsif not Same (Kind, "message") or else not Both then
          return RBC_Current;
       elsif Nid = "39" then
-         return (if B.T_Train_Of (Other, 156) >= 0 then Other
+         --  the session set up last first when it sent a 156 (a second
+         --  RIU's: the other one's 156 was acknowledged before)
+         return (if B.T_Train_Of (RBC_Current, 156) >= 0 then RBC_Current
+                 elsif B.T_Train_Of (Other, 156) >= 0 then Other
                  else RBC_Current);
       end if;
       for I in 1 .. Seq.Message_Count loop

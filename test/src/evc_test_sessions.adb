@@ -4476,13 +4476,15 @@ package body EVC_Test_Sessions is
 
    --  A group NID at At_M metres with a packet 133 (Q_RIU 1) for the RIU
    --  NID_RIU of country 5 on the number 16#0088# at D_M metres, after a
-   --  packet 45 to the GSM-R network MN when Network
+   --  packet 45 to the GSM-R network MN when Network; Q_RIU 0: the order
+   --  to terminate the session with that RIU
    procedure RIU_Group (NID     : Natural;
                         At_M    : Integer_64;
                         NID_RIU : Natural;
                         D_M     : Natural := 0;
                         Network : Boolean := False;
-                        MN      : ETCS_Variables.NID_MN_T := 0)
+                        MN      : ETCS_Variables.NID_MN_T := 0;
+                        Q_RIU   : ETCS_Variables.Q_RIU_T := 1)
    is
       W   : Writer_T;
       Got : Boolean := True;
@@ -4500,7 +4502,7 @@ package body EVC_Test_Sessions is
       end if;
       P.Q_DIR := 2;
       P.Q_SCALE := 1;
-      P.Q_RIU := 1;
+      P.Q_RIU := Q_RIU;
       P.NID_C := 5;
       P.NID_RIU := ETCS_Variables.NID_RIU_T (NID_RIU);
       P.NID_RADIO := 16#0088#;
@@ -4650,5 +4652,94 @@ package body EVC_Test_Sessions is
              "RIU order: with one to the network registered to, taken "
              & "(4.8.3 [15])");
    end Scenario_Session_RIU_Order;
+
+   procedure Scenario_Session_RIU_End is
+      use type EVC_Modes.Level_T;
+
+      --  the session with the RIU 1616 ordered by the group at 100 m,
+      --  established there
+      procedure Open_1616 is
+      begin
+         Start_X;
+         RIU_Group (10, 100, 1616);
+         Run_X (11_000);
+         Give_Radio_Event (1, Connection_Set_Up);
+         Stand;
+         Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+         Stand;
+         Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
+         Stand;
+      end Open_1616;
+   begin
+      --  the order to terminate at 300 m from the group at 200 m
+      Open_1616;
+      RIU_Group (20, 200, 1616, D_M => 100, Q_RIU => 0);
+      Run_X (28_000);
+      Check (R.Info (1).State = R.Established,
+             "RIU end: the session with the RIU established, no 156 before "
+             & "the location of the order to terminate (3.9.3.16)");
+      Run_X (31_000);
+      Check (R.Info (1).State = R.Terminating,
+             "RIU end: at the location of the order to terminate the 156 "
+             & "(3.9.3.16)");
+      Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T (1)));
+      Stand;
+      Check (R.Info (1).State = R.Idle,
+             "RIU end: the 39, the session over and its connection "
+             & "released (3.5.5.3.2)");
+
+      --  an order to establish and an order to terminate kept side by
+      --  side: the set-up at 200 m, given up at 400 m
+      Start_X;
+      RIU_Group (10, 100, 1616, D_M => 100);
+      RIU_Group (20, 150, 1616, D_M => 250, Q_RIU => 0);
+      Run_X (21_000);
+      Check (RIU_Connecting (1, 1616),
+             "RIU end: the order to establish kept beside a later order to "
+             & "terminate: the set-up at its location (3.9.3.5)");
+      Run_X (41_000);
+      Check (R.Info (1).State = R.Idle,
+             "RIU end: the location of the order to terminate passed, the "
+             & "set-up attempts stopped (3.5.4.3 third bullet, 3.5.3.8 c))");
+
+      --  level 1 left: terminated
+      Open_1616;
+      Add_Group (Group (20, 200));
+      Carry (Track_N, 0,
+             EVC_Test_Levels.Order (ETCS_Variables.M_LEVELTR_Level_2, 100));
+      Run_X (34_000);
+      Check (EVC_Levels.Level = EVC_Modes.L2
+             and then R.Info (1).State = R.Terminating,
+             "RIU end: level 1 left, the session with the RIU terminated "
+             & "(3.9.3.16, 3.5.3.8 h))");
+
+      --  End of Mission: terminated
+      Open_1616;
+      Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 0));
+      Stand;
+      Stand;
+      Check (EVC_Core.Mode = EVC_Modes.M_SB
+             and then R.Info (1).State = R.Terminating,
+             "RIU end: the desk closed, End of Mission, the session with the "
+             & "RIU terminated (5.5.3.1.2 step 2)");
+
+      --  A.3.4.1.3 [1]: an order to establish at 600 m, the MA to 750 m
+      --  shortened to 500 m: the order deleted
+      Start_X;
+      Add_Group (Group (5, 50));
+      Carry (Track_N, 0, SSP ((1 => (0, 100, False))));
+      Carry (Track_N, 0, Grad ((1 => (0, 0))));
+      Carry (Track_N, 1, MA_Of ((300, 400)));
+      RIU_Group (10, 100, 1616, D_M => 500);
+      Add_Group (Group (20, 300));
+      Carry (Track_N, 1, MA_Of ((1 => 200)));
+      Run_X (20_000);
+      Check (EVC_Sessions.RIU_Order_Placed,
+             "RIU end: an order to establish at 600 m placed");
+      Run_X (31_000);
+      Check (not EVC_Sessions.RIU_Order_Placed,
+             "RIU end: the MA shortened to 500 m, the order at 600 m deleted "
+             & "(A.3.4.1.3, the row Radio Infill Area information, [1])");
+   end Scenario_Session_RIU_End;
 
 end EVC_Test_Sessions;

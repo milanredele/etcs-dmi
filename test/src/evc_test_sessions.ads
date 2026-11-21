@@ -209,4 +209,13 @@ package EVC_Test_Sessions is
    --  established; no free session: the order held until one is
    procedure Scenario_Session_RIU_Order;
 
+   --  3.9.3.16, 3.5.4.3 third bullet, 3.5.3.8 h), 5.5.3.1.2, A.3.4.1.3:
+   --  the order of a packet 133 with Q_RIU 0 placed at D_INFILL from its
+   --  group, the 156 to the RIU at the location and not before, the
+   --  connection released after the 39; an order to establish and one to
+   --  terminate kept side by side; the session ended when level 1 is
+   --  left and at an End of Mission; an order not executed deleted
+   --  beyond the new SvL of a shortened MA
+   procedure Scenario_Session_RIU_End;
+
 end EVC_Test_Sessions;

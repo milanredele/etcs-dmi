@@ -88,10 +88,12 @@ is
    Events          : Event_Array;
    Event_N         : Natural range 0 .. Max_Events := 0;
    --  A.3.4.1.3 [1], [10]: the last deletion beyond a location asked by
-   --  Apply, not yet applied to the stores of the other units
+   --  Apply, not yet applied to the stores of the other units; RIU: not
+   --  yet to the orders of packets 133 (Reach_RIU_Order)
    type Cut_T is record
       Due : Boolean := False;
       X   : Dist_T := 0;
+      RIU : Boolean := False;
    end record;
    Cut             : Cut_T;
    Indicated       : EVC_DMI_Port.Track_Cond_List_T;
@@ -400,6 +402,29 @@ is
       return R;
    end Train_Frame;
 
+   --  A.3.4.1.3, the row "Radio Infill Area information", [1], [10]: the
+   --  orders of packets 133 not executed whose location is at or beyond
+   --  the location X of the deletion
+   procedure Delete_RIU_Orders (T : Origin_Table_T; X : Dist_T)
+     with Global => (In_Out => EVC_Sessions.State)
+   is
+   begin
+      for I in EVC_Sessions.RIU_Order_Index_T loop
+         pragma Loop_Invariant (True);
+         if EVC_Sessions.RIU_Order_Placed (I) then
+            declare
+               S : constant Sense_T := EVC_Sessions.RIU_Order_Sense (I);
+            begin
+               if A (S, Frame (T, EVC_Sessions.RIU_Order_At (I),
+                               Estimated_Item)) >= A (S, X)
+               then
+                  EVC_Sessions.Delete_RIU_Order (I);
+               end if;
+            end;
+         end if;
+      end loop;
+   end Delete_RIU_Orders;
+
    --  The deletions an MA operation asks for
 
    --  @req 3.7.3.3, 3.10.2.2 b) last sentence, A.3.4.1.3 Table-footnote [1]
@@ -447,7 +472,7 @@ is
          EVC_Text_Messages.Delete_Beyond (O.Delete_X);
          --  the linking, the SH list, the reversing area and the RBC
          --  transition order are the other units' (Cut_X)
-         Cut := (Due => True, X => O.Delete_X);
+         Cut := (Due => True, X => O.Delete_X, RIU => True);
          --  [1], [10]: the national values not yet applicable, due at a
          --  location beyond the same location
          if EVC_National_Values.Pending then
@@ -1235,7 +1260,8 @@ is
    --  3.9.3.5: the order of packet 133 to establish a session with an
    --  RIU (Q_RIU 1, a balise group's: 7.4.2.29) to the session half,
    --  placed at reception at D_INFILL from the group (7.5.1.8) along the
-   --  sense of its message. Q_RIU 0, the order to terminate, is not taken
+   --  sense of its message; Q_RIU 0, the order to terminate the session
+   --  with that RIU, placed the same way (3.9.3.16)
    procedure Take_RIU_Packet (R           : in out Reader_T;
                               M           : Message_T;
                               From_Balise : Boolean)
@@ -1245,6 +1271,18 @@ is
       OK : Boolean;
    begin
       ETCS_Track_Packets.P133.Decode (R, X, OK);
+      if OK and then From_Balise and then X.Q_RIU = 0 and then M.Origin /= 0
+        and then Valid_Scale (Natural (X.Q_SCALE))
+      then
+         EVC_Sessions.Take_RIU_Order
+           (RIU       => (NID_C   => X.NID_C,
+                          NID_RBC => ETCS_Variables.NID_RBC_T (X.NID_RIU)),
+            Radio     => X.NID_RADIO,
+            At_Loc    => At_Offset (M, Scaled (Natural (X.D_INFILL),
+                                               Natural (X.Q_SCALE))),
+            Sense     => M.Sense,
+            Establish => False);
+      end if;
       if OK and then From_Balise and then X.Q_RIU = 1 and then M.Origin /= 0
         and then Valid_Scale (Natural (X.Q_SCALE))
       then
@@ -3851,24 +3889,31 @@ is
    procedure Reach_RIU_Order (T     : Origin_Table_T;
                               Train : Train_Frame_T;
                               Marks : in out Origin_Marks_T)
-     with Global => (In_Out => EVC_Sessions.State)
+     with Global => (In_Out => (EVC_Sessions.State, Cut))
    is
    begin
-      if EVC_Sessions.RIU_Order_Placed then
-         declare
-            L : constant Location_T := EVC_Sessions.RIU_Order_At;
-            S : constant Sense_T := EVC_Sessions.RIU_Order_Sense;
-         begin
-            if Train.Valid
-              and then A (S, Train.Est_Front)
-                       >= A (S, Frame (T, L, Estimated_Item))
-            then
-               EVC_Sessions.RIU_Order_Reached;
-            else
-               Mark (L, Marks);
-            end if;
-         end;
+      if Cut.RIU then
+         Delete_RIU_Orders (T, Cut.X);
+         Cut.RIU := False;
       end if;
+      for I in EVC_Sessions.RIU_Order_Index_T loop
+         pragma Loop_Invariant (True);
+         if EVC_Sessions.RIU_Order_Placed (I) then
+            declare
+               L : constant Location_T := EVC_Sessions.RIU_Order_At (I);
+               S : constant Sense_T := EVC_Sessions.RIU_Order_Sense (I);
+            begin
+               if Train.Valid
+                 and then A (S, Train.Est_Front)
+                          >= A (S, Frame (T, L, Estimated_Item))
+               then
+                  EVC_Sessions.RIU_Order_Reached (I);
+               else
+                  Mark (L, Marks);
+               end if;
+            end;
+         end if;
+      end loop;
    end Reach_RIU_Order;
 
    procedure Evaluate (Now_Ms         : Unsigned_64;
