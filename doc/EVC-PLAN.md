@@ -36200,3 +36200,51 @@ waited 0 s, ran 178 s. Stack 27448 B of 32768 B (margin 5320 B).
 with the orders of e7/riu-end; an order deleted, a second area to the
 same RIU, a group not announced), B6044 (a 136 with packet 4 to an RIU
 session, found while checking B5905 (1)).
+
+### Radio infill: the system version of a session with a radio infill unit (e7/riu-version) (2026-11-21)
+
+**The version rule (B5983), read.** 3.17.2.3: in relation to the
+non-RBC constituents the operated X is the highest X of a balise group
+message, the X of a loop, or the X transmitted by an RIU, "if this
+system version number X is higher than the currently operated one";
+3.17.2.5.1: a balise group order is the means to operate a lower X;
+3.17.2.5: after an order, 3.17.2.3 applies again "for any further
+contacted RIU"; 3.17.3.7 (and 3.5.3.7 d)): the X is checked the first
+time an RIU is contacted; 3.17.2.7: an X outside the envelope leaves the
+version unchanged; 3.17.2.8: an RBC's precedence in level 2, which an
+RIU never has (a session with an RIU exists in level 1 only, 3.9.3.16).
+Nothing in 3.17.2 brings the X back when the session with the RIU ends.
+
+**As built.** `EVC_System_Version.Take_RIU (V)`: Major (V) operated when
+compatible and higher than the operated X, nothing while the RBC
+governs (postcondition by these cases). `EVC_Sessions.Take_Version`
+marks the version of an RIU's message 32 (`Link_T.RIU_Version`, the
+compatible branch only: a 154 changes nothing) and
+`EVC_Sessions.Take_RIU_Versions`, in `Evaluate` before `Follow_Version`,
+gives it to `Take_RIU` once (so a later order of a balise group to a
+lower X is not undone by an RIU already contacted). The Globals of
+`Take_Message` are unchanged (`Evaluate` already writes
+`EVC_System_Version.State`). Decisions: the end of the session changes
+nothing; a group of a lower X read afterwards keeps the X
+(`Take_Balise_Group`: a higher X only).
+
+**Scenario.** `EVC_Test_Sessions.Scenario_Session_RIU_Version` (the RIU
+helpers are there, not in `EVC_Test_Version`; 5 checks): a group of 1.1
+ordering 1.1, the RIU of the group of 1.1 at 100 m answers 2.0: 2.3
+operated; a group of 1.1 read after: X = 2 kept; the session terminated
+by a Q_RIU 0: X = 2 kept; with 3.0 operated an RIU of 2.0 changes
+nothing. Run before the change: 3 failed (2.0 not operated, so both
+"kept" checks too); all pass after.
+
+**Sequences.** A count over the sibling's forms (the packet 133
+sequences, the X of their messages 32 against the X of their telegrams):
+126 sequences with a packet 133, one case with an RIU whose X is not
+among those of its groups or is higher than the lowest:
+3170200_09 (three forms). Its SV30 form moves from failed 65
+(S86bf37aa@3170200_09_SV30, E7) to passed; SV21 and SV22 passed before.
+Runner 1499 / 889 / 802, 0 regressions, 1 improvement, 0 untriaged.
+
+**Proof.** `evc/prove.sh -u evc_system_version evc_sessions`: margin at
+most 1087 of 100000 steps (evc_sessions.ads:271), 0 of 6 wide (the
+largest 9 VCs); waited 0 s, ran 84 s. No writer changed: no stack run.
+Rows 3.17.2.3 (the RIU part, note rewritten) and 3.17.3.7 done.

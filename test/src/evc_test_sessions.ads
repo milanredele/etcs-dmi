@@ -224,4 +224,9 @@ package EVC_Test_Sessions is
    --  only; to an RIU of 2.1 in the coding of its version
    procedure Scenario_Session_RIU_Report;
 
+   --  3.17.2.3, 3.17.3.7: in level 1 with X = 1 operated, the X of an
+   --  RIU (its message 32) operated when higher; a group of 1.1 read
+   --  after, the session terminated, an RIU of a lower X: the X kept
+   procedure Scenario_Session_RIU_Version;
+
 end EVC_Test_Sessions;

@@ -405,6 +405,7 @@ begin
    Scenario_Session_RIU_Order;
    Scenario_Session_RIU_End;
    Scenario_Session_RIU_Report;
+   Scenario_Session_RIU_Version;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;

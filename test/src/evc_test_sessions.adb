@@ -4,6 +4,7 @@
 with ETCS_Message;
 with EVC_System_Version;
 with ETCS_Message_Catalogue;
+with ETCS_Track_Packets.P2;
 with ETCS_Track_Packets.P15;
 with ETCS_Track_Packets.P42;
 with ETCS_Track_Packets.P45;
@@ -4853,5 +4854,73 @@ package body EVC_Test_Sessions is
              "RIU report: to an RIU of 2.1, read by its version "
              & "(6.6.5.3.7: message 153 unchanged)");
    end Scenario_Session_RIU_Report;
+
+   procedure Scenario_Session_RIU_Version is
+      package SV renames EVC_System_Version;
+
+      --  the RIU 1616 contacted at 100 m answers with the version V
+      procedure Contact (V : Unsigned_64) is
+      begin
+         Give_Radio_Event (1, Connection_Set_Up);
+         Stand;
+         Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, V));
+         Stand;
+         Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
+         Stand;
+      end Contact;
+
+      P  : ETCS_Track_Packets.P2.Packet_T;
+      W  : Writer_T;
+      OK : Boolean := True;
+   begin
+      --  level 1 FS: a group of 1.1 at 50 m orders 1.1, the group of 1.1
+      --  at 100 m orders the session with the RIU 1616 of 2.0
+      Start_X;
+      Add_Group (Group (5, 50));
+      Version (Track_N) := 16#11#;
+      P.Q_DIR := 2;
+      P.L_PACKET := 0;
+      P.M_VERSION := 16#11#;
+      ETCS_Track_Packets.P2.Encode (P, W, OK);
+      Finish_Carry (Track_N, 0, W, OK);
+      RIU_Group (10, 100, 1616);
+      Version (Track_N) := 16#11#;
+      Run_X (11_000);
+      Check (OK and then SV.Operated_Version = 16#11#
+             and then RIU_Connecting (1, 1616),
+             "RIU version: X = 1 operated by the order of the group of 1.1, "
+             & "the session with the RIU set up (3.17.2.5)");
+      Contact (16#20#);
+      Check (R.Info (1).State = R.Established
+             and then SV.Operated_Version = 16#23#,
+             "RIU version: the RIU's X 2 higher than the operated 1, X = 2 "
+             & "operated, as 2.3 (3.17.2.3, 3.17.2.1.1), got"
+             & SV.Operated_Version'Image);
+
+      --  a group of 1.1 at 300 m, then the order to terminate at 400 m
+      Add_Group (Group (20, 300));
+      Version (Track_N) := 16#11#;
+      RIU_Group (30, 400, 1616, Q_RIU => 0);
+      Version (Track_N) := 16#11#;
+      Run_X (31_000);
+      Check (SV.Operated = 2,
+             "RIU version: a group of 1.1 read after, X = 2 kept (3.17.2.3: "
+             & "a higher X only), got" & SV.Operated'Image);
+      Run_X (41_000);
+      Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T (1)));
+      Stand;
+      Check (R.Info (1).State = R.Idle and then SV.Operated = 2,
+             "RIU version: the session with the RIU terminated, X = 2 kept "
+             & "(3.17.2.3), got" & SV.Operated'Image);
+
+      --  X = 3 operated: an RIU of 2.0 changes nothing
+      Start_X;
+      RIU_Group (10, 100, 1616);
+      Run_X (11_000);
+      Contact (16#20#);
+      Check (R.Info (1).State = R.Established and then SV.Operated = 3,
+             "RIU version: the RIU's X 2 lower than the operated 3, X = 3 "
+             & "kept (3.17.2.3), got" & SV.Operated'Image);
+   end Scenario_Session_RIU_Version;
 
 end EVC_Test_Sessions;

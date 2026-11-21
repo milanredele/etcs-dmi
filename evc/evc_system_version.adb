@@ -62,6 +62,17 @@ is
       end if;
    end Take_Balise_Group;
 
+   --  3.17.2.3, an RIU's X
+   procedure Take_RIU (V : M_VERSION_T)
+     with Refined_Global => (In_Out => Current, Input => RBC_Governs)
+   is
+   begin
+      if not RBC_Governs and then Compatible (V) and then Major (V) > Current
+      then
+         Current := Major (V);
+      end if;
+   end Take_RIU;
+
    --  3.17.2.8.2
    procedure Release
      with Refined_Global => (Proof_In => Current, Output => RBC_Governs)
