@@ -1,0 +1,184 @@
+--  ETCS on-board (EVC)
+--  The End Of Loop Marker information (see the spec).
+
+with ETCS_Track_Packets.P134;
+with ETCS_Variables;
+with EVC_Config;
+with EVC_Core;
+with EVC_Loop;
+with EVC_Modes;
+with EVC_Test_Support;    use EVC_Test_Support;
+with Interfaces;          use Interfaces;
+
+package body EVC_Test_EOLM is
+
+   use type ETCS_Variables.NID_LOOP_T;
+   use type ETCS_Variables.Q_SSCODE_T;
+   use type ETCS_Variables.NID_C_T;
+   use type ETCS_Variables.Q_LOOPDIR_T;
+
+   --  A group NID at At_M with the EOLM of loop Loop on the key Key, its
+   --  area D_M + L_M metres from the group; Link_M > 0: linked to the
+   --  group Link_NID at Link_M metres (Q_LOCACC Locacc)
+   procedure EOLM_Group (NID      : Natural;
+                         At_M     : Integer_64;
+                         Loop_Id  : Natural;
+                         D_M, L_M : Natural;
+                         Key      : Natural;
+                         Link_M   : Natural := 0;
+                         Link_NID : Natural := 0;
+                         Locacc   : Natural := 5;
+                         Q_DIR    : Natural := 2)
+   is
+      W   : Writer_T;
+      Got : Boolean := True;
+      P   : ETCS_Track_Packets.P134.Packet_T;
+   begin
+      if Link_M > 0 then
+         Add_Group (With_Links (Group (NID, At_M),
+                                Link_To ((1 => Link_M), (1 => Link_NID),
+                                         Locacc => Locacc)));
+      else
+         Add_Group (Group (NID, At_M));
+      end if;
+      P.Q_DIR := ETCS_Variables.Q_DIR_T (Q_DIR);
+      P.Q_SCALE := 1;
+      P.NID_LOOP := ETCS_Variables.NID_LOOP_T (Loop_Id);
+      P.D_LOOP := ETCS_Variables.D_LOOP_T (D_M);
+      P.L_LOOP := ETCS_Variables.L_LOOP_T (L_M);
+      P.Q_LOOPDIR := 1;
+      P.Q_SSCODE := ETCS_Variables.Q_SSCODE_T (Key);
+      ETCS_Track_Packets.P134.Encode (P, W, Got);
+      Check (Got, "EOLM: packet 134 encoded");
+      Finish_Carry (Track_N, 0, W, Got);
+   end EOLM_Group;
+
+   --  The antenna's track position (cm) at which the EOLM is deleted,
+   --  stepping by a metre along Sign up to Limit_Cm (Limit_Cm when it
+   --  is kept)
+   function Deleted_At (Limit_Cm : Integer_64) return Integer_64 is
+   begin
+      while EVC_Loop.Stored and then Train_Cm /= Limit_Cm loop
+         Step_X (if Limit_Cm > Train_Cm then 100 else -100);
+      end loop;
+      return Train_Cm;
+   end Deleted_At;
+
+   --  The group at 500 m linked to a group at 600 m by D_LINK Link_M
+   --  (Q_LOCACC 15 m), the EOLM's area to 850 m: where it is deleted
+   function Deleted_Linked (Link_M : Natural) return Integer_64 is
+   begin
+      Start_X;
+      EOLM_Group (10, 500, 7, 50, 300, 5, Link_M => Link_M, Link_NID => 20,
+                  Locacc => 15);
+      Add_Group (Group (20, 600));
+      Run_X (84_000);
+      return Deleted_At (95_000);
+   end Deleted_Linked;
+
+   procedure Scenario_EOLM is
+      X, Y : Integer_64;
+   begin
+      --  level 1 FS: the group at 500 m, loop 7 on key 5, the area from
+      --  500 m to 850 m (D_LOOP 50 + L_LOOP 300)
+      Start_X;
+      EOLM_Group (10, 500, 7, 50, 300, 5);
+      Run_X (49_000);
+      Check (not EVC_Loop.Stored, "EOLM: none before the group");
+      Run_X (51_000, 100);
+      Check (EVC_Loop.Stored and then EVC_Loop.NID_Loop = 7
+             and then EVC_Loop.Key = 5 and then EVC_Loop.Country = 123
+             and then EVC_Loop.Loop_Direction = 1,
+             "EOLM: stored with its loop, key, country and orientation "
+             & "(3.4.5.1.3, 3.4.5.2.2)");
+      Check (not EVC_Loop.In_Area,
+             "EOLM: at the group the min safe loop antenna has not passed "
+             & "the start of the area: kept (3.4.5.1.6)");
+      Run_X (84_000);
+      Check (EVC_Loop.Stored and then EVC_Loop.In_Area,
+             "EOLM: kept while the loop antenna is inside the area");
+      --  the min safe antenna (the loop antenna is the balise antenna:
+      --  the default configuration) is x - 12 m (Q_NVLOCACC) - 2 % of
+      --  x - 500 m: past 850 m from x = 869.4 m
+      X := Deleted_At (95_000);
+      Check (X = 87_000,
+             "EOLM: deleted once the min safe loop antenna has left the "
+             & "area at 850 m (3.4.5.1.6), at" & Integer_64'Image (X));
+
+      --  3.4.5.1.4: a second group's EOLM replaces it (area 600 to 800 m)
+      Start_X;
+      EOLM_Group (10, 500, 7, 50, 300, 5);
+      EOLM_Group (20, 600, 8, 100, 100, 9);
+      Run_X (55_000);
+      Check (EVC_Loop.Stored and then EVC_Loop.NID_Loop = 7,
+             "EOLM: the first stored");
+      Run_X (61_000);
+      Check (EVC_Loop.Stored and then EVC_Loop.NID_Loop = 8
+             and then EVC_Loop.Key = 9,
+             "EOLM: a new EOLM replaces the stored one (3.4.5.1.4)");
+      X := Deleted_At (95_000);
+      --  x - 12 m - 2 % of x - 600 m past 800 m from x = 816.3 m
+      Check (X = 81_700,
+             "EOLM: deleted by the area of the new one (800 m), at"
+             & Integer_64'Image (X));
+
+      --  a reversal inside the area: kept; back past its start: deleted
+      --  by the max safe loop antenna (the EOLM for the nominal direction:
+      --  the group passed again in reverse gives none)
+      Start_X;
+      EOLM_Group (10, 500, 7, 50, 300, 5, Q_DIR => 1);
+      Run_X (70_000);
+      Run_X (60_000);
+      Check (EVC_Loop.Stored and then EVC_Loop.In_Area,
+             "EOLM: kept while reversing inside the area (3.4.5.1.6)");
+      --  the group read again on the way back gives its EOLM anew
+      --  (3.4.5.1.4), whose area is not entered: the group taken off
+      --  the track so that it is not read
+      Track_N := 0;
+      X := Deleted_At (40_000);
+      --  the max safe antenna x + 12 m + 2 % of the 200 m out and the
+      --  700 m - x back, before 500 m from x = 479.6 m
+      Check (X = 47_900,
+             "EOLM: deleted once the max safe loop antenna is back before "
+             & "the start of the area (3.4.5.1.6), at"
+             & Integer_64'Image (X));
+
+      --  3.6.4.2.5 a): the group at 600 m becomes the SOLR and the end of
+      --  the area is relocated to it by the linking distance: 10 m more
+      --  of D_LINK, the end 10 m nearer, the deletion 10 m earlier
+      X := Deleted_Linked (100);
+      Y := Deleted_Linked (110);
+      Check (X - Y >= 900 and then X - Y <= 1_100,
+             "EOLM: the area's end relocated by the linking distance to "
+             & "the new SOLR (3.6.4.2.4 Table 2a, 3.6.4.2.5 a)), at"
+             & Integer_64'Image (X) & " and" & Integer_64'Image (Y));
+
+      --  the loop antenna of the configuration 20 m behind the balise
+      --  antenna: the deletion 20 m later
+      EVC_Config.Set_Loop_Antenna_For_Test (True, 2_300, 1_700);
+      Start_X;
+      EOLM_Group (10, 500, 7, 50, 300, 5);
+      Run_X (84_000);
+      Y := Deleted_At (95_000);
+      Check (Y - 87_000 >= 1_900 and then Y - 87_000 <= 2_100,
+             "EOLM: the deletion by the loop antenna of the configuration "
+             & "(3.4.5.1.6), at" & Integer_64'Image (Y));
+      EVC_Config.Set_Loop_Antenna_For_Test (False, 300, 1_700);
+
+      --  4.8.4: rejected in SH; 4.10.1.3: deleted on entering SH
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_SH, EVC_Modes.L1);
+      EOLM_Group (10, 500, 7, 50, 300, 5);
+      Run_X (55_000);
+      Check (not EVC_Loop.Stored, "EOLM: rejected in SH (4.8.4)");
+      Start_X;
+      EOLM_Group (10, 500, 7, 50, 300, 5);
+      Run_X (55_000);
+      Check (EVC_Loop.Stored, "EOLM: stored in FS");
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_SH, EVC_Modes.L1);
+      Stand_X (300);
+      Check (not EVC_Loop.Stored,
+             "EOLM: deleted in SH (4.10.1.3, the entry to SH)");
+   end Scenario_EOLM;
+
+end EVC_Test_EOLM;

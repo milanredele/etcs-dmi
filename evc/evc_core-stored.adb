@@ -274,6 +274,12 @@ is
       --  changed by the train interface (5.17.2.2 A7)
       EVC_Stored_Information.Train_Data_Shortening
         (EVC_Mission.Categories_Changed or else TIU_Categories);
+      --  3.4.5.1.4: the EOLM of the cycle's groups replaces the stored
+      --  one; 3.4.5.1.6, 4.10.1.3: its deletion
+      if EVC_Stored_Information.EOLM_Received then
+         EVC_Loop.Take_EOLM (EVC_Stored_Information.Received_EOLM);
+      end if;
+      EVC_Loop.Evaluate (Current_Mode);
       Apply_Cut;
       --  3.18.3.7 b): the radio information held for a transition
       if (EVC_Mission.Categories_Changed or else TIU_Categories)

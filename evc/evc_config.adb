@@ -27,6 +27,12 @@ is
      with Refined_Global => Cfg;
    function Current_Zones return Zone_Table_T is (Cfg.Zones)
      with Refined_Global => Cfg;
+   function Loop_To_Front (S : Sense_T) return Antenna_Offset_T is
+     (if not Cfg.Loop_Own
+      then (if S = Plus then Cfg.Antenna_To_Cab_A else Cfg.Antenna_To_Cab_B)
+      elsif S = Plus then Cfg.Loop_To_Cab_A
+      else Cfg.Loop_To_Cab_B)
+     with Refined_Global => Cfg;
    function Loaded return Boolean is (Is_Loaded)
      with Refined_Global => Is_Loaded;
    function Rejections return Natural is (Refused)
@@ -1215,6 +1221,15 @@ is
    begin
       Cfg.Train.Voltages := V;
    end Set_Voltages_For_Test;
+
+   procedure Set_Loop_Antenna_For_Test (Own                : Boolean;
+                                        To_Cab_A, To_Cab_B : Antenna_Offset_T)
+   is
+   begin
+      Cfg.Loop_Own := Own;
+      Cfg.Loop_To_Cab_A := To_Cab_A;
+      Cfg.Loop_To_Cab_B := To_Cab_B;
+   end Set_Loop_Antenna_For_Test;
 
    procedure Report_Taken is
    begin

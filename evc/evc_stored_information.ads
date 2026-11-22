@@ -66,6 +66,7 @@ with EVC_Distances;          use EVC_Distances;
 with EVC_Levels;
 with EVC_Modes;
 with EVC_LS_Display;
+with EVC_Loop;
 with EVC_Movement_Authority;
 with EVC_National_Values;
 with EVC_Odometry;
@@ -396,6 +397,13 @@ is
    function TAF_L2_Location return EVC_Balise_Groups.Identity_T
      with Global => State;
 
+   --  3.4.5.1: the EOLM of a balise group accepted (4.8.3, 4.8.4) in the
+   --  last Evaluate (the last one of the cycle's groups), for EVC_Loop
+   function EOLM_Received return Boolean
+     with Global => State;
+   function Received_EOLM return EVC_Loop.EOLM_T
+     with Global => State;
+
    --  One cycle (see above). Mode_Speed: the mode related speed limit
    --  (No_Speed_Limit when none); Special_Active and Additional:
    --  the status of the special brakes and of the additional brake on
@@ -432,7 +440,7 @@ is
                                 EVC_VBC.State),
                      Input  => (EVC_Position.State, EVC_Odometry.State,
                                 EVC_Train_Data.State, EVC_Config.State,
-                                EVC_Radio_Info.State)),
+                                EVC_Radio_Info.State, EVC_Loop.State)),
           Post =>
             --  3.13.7: sorted in the sense Ahead, never above a source
             Current.MRSP.Count = MRSP_Steps.Count

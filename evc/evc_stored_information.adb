@@ -34,6 +34,7 @@ with ETCS_Track_Packets.P71;
 with ETCS_Track_Packets.P80;
 with ETCS_Track_Packets.P88;
 with ETCS_Track_Packets.P90;
+with ETCS_Track_Packets.P134;
 with ETCS_Track_Packets.P141;
 with ETCS_Variables;         use ETCS_Variables;
 with EVC_Acceptance;
@@ -59,7 +60,8 @@ package body EVC_Stored_Information
                                    Consist_Loss, Proposal,
                                    Proposal_Origin, Proposal_Cover, Stop_Q,
                                    Group_Country, TAF_L2_New, TAF_L2_Loc,
-                                   Former_Length, Former_Behind,
+                                   EOLM_New, EOLM_Got, Former_Length,
+                                   Former_Behind,
                                    Balise_Buffer.State))
 is
 
@@ -166,6 +168,10 @@ is
    TAF_L2_New      : Boolean := False;
    TAF_L2_Loc      : EVC_Balise_Groups.Identity_T := (others => <>);
    Group_Country   : NID_C_T := 0;
+   --  3.4.5.1: the EOLM of a group accepted in the last Evaluate, for
+   --  EVC_Loop
+   EOLM_New        : Boolean := False;
+   EOLM_Got        : EVC_Loop.EOLM_T := (others => <>);
    --  5.20: the information for an external function of the last cycle
    Ext             : EVC_Track_Conditions.External_T;
    --  5.18.8: the tunnel stopping area reported
@@ -243,6 +249,8 @@ is
    function TAF_L2_Received return Boolean is (TAF_L2_New);
    function TAF_L2_Location return EVC_Balise_Groups.Identity_T is
      (TAF_L2_Loc);
+   function EOLM_Received return Boolean is (EOLM_New);
+   function Received_EOLM return EVC_Loop.EOLM_T is (EOLM_Got);
    function Train_Covered return Boolean is (Covered_Flag)
      with Refined_Global => Covered_Flag;
 
@@ -312,6 +320,8 @@ is
       TAF_L2_New := False;
       TAF_L2_Loc := (others => <>);
       Group_Country := 0;
+      EOLM_New := False;
+      EOLM_Got := (others => <>);
       Proposal := (others => <>);
       Proposal_Origin := 0;
       Proposal_Cover := True;
@@ -520,7 +530,9 @@ is
       K180, K181,
       --  track ahead free up to the level 2 transition
       --  location (3.8.2.4), after the level transition order (4.8.3 [9])
-      K90);
+      K90,
+      --  the End Of Loop Marker (3.4.5.1)
+      K134);
 
    function Kind_Of (K : Order_Kind_T) return ETCS_Catalogue.Packet_Kind_T is
      (case K is
@@ -552,7 +564,8 @@ is
          when K131 => ETCS_Catalogue.Track_P131,
          when K180 => ETCS_Catalogue.Track_P180,
          when K181 => ETCS_Catalogue.Track_P181,
-         when K90  => ETCS_Catalogue.Track_P90);
+         when K90  => ETCS_Catalogue.Track_P90,
+         when K134 => ETCS_Catalogue.Track_P134);
 
    --  4.8: the kind of information of a packet (K12: the MA; its
    --  V_MAIN is the signalling related speed restriction)
@@ -585,7 +598,8 @@ is
          when K131 => EVC_Acceptance.RBC_Transition_Order,
          when K180 => EVC_Acceptance.LSSMA_Toggle,
          when K181 => EVC_Acceptance.Generic_LS_Marker,
-         when K90  => EVC_Acceptance.Track_Ahead_Free_L2);
+         when K90  => EVC_Acceptance.Track_Ahead_Free_L2,
+         when K134 => EVC_Acceptance.EOLM);
 
    --  The NID_PACKET of a kind (the record of a rejection)
    function NID_Of (K : Order_Kind_T) return Natural is
@@ -598,7 +612,7 @@ is
          when K69 => 69,
          when K40 => 40, when K42 => 42, when K45 => 45, when K133 => 133,
          when K131 => 131, when K180 => 180, when K181 => 181,
-         when K90 => 90);
+         when K90 => 90, when K134 => 134);
 
    --  The context of 4.8 of a packet of a group: the mode and the inputs
    --  of the cycle, the level as it is now (an immediate order of the
@@ -1359,6 +1373,35 @@ is
       end if;
    end Take_TAF_Packet;
 
+   --  3.4.5.1: the EOLM of a balise group (packet 134, 7.4.2.30) for
+   --  EVC_Loop, its loop area from the group's location reference to
+   --  D_LOOP + L_LOOP along the sense of its message (3.4.5.1.5), the
+   --  loop identity in the country of the group (7.5.1.89)
+   procedure Take_EOLM_Packet (R : in out Reader_T; M : Message_T)
+     with Global => (In_Out => (EOLM_New, EOLM_Got),
+                     Input  => Group_Country)
+   is
+      X  : ETCS_Track_Packets.P134.Packet_T;
+      OK : Boolean;
+   begin
+      ETCS_Track_Packets.P134.Decode (R, X, OK);
+      if OK and then ETCS_Track_Packets.P134.Valid (X)
+        and then M.Origin /= 0 and then Valid_Scale (Natural (X.Q_SCALE))
+      then
+         EOLM_New := True;
+         EOLM_Got :=
+           (NID_C     => Group_Country,
+            NID_LOOP  => X.NID_LOOP,
+            Q_SSCODE  => X.Q_SSCODE,
+            Q_LOOPDIR => X.Q_LOOPDIR,
+            Start_At  => At_Offset (M, 0),
+            End_At    =>
+              At_Offset (M, Scaled (Natural (X.D_LOOP) + Natural (X.L_LOOP),
+                                    Natural (X.Q_SCALE))),
+            Sense     => M.Sense);
+      end if;
+   end Take_EOLM_Packet;
+
    --  4.8.4.2 [9], [10]: the train position confidence interval
    --  overlaps the LS area of a mode profile of message Msg, and that
    --  area is the furthest the interval overlaps within the profile
@@ -1523,7 +1566,7 @@ is
                                 EVC_Levels.State, EVC_Sessions.State,
                                 EVC_LS_Display.State,
                                 Events, Event_N, Cut, TAF_L2_New,
-                                TAF_L2_Loc),
+                                TAF_L2_Loc, EOLM_New, EOLM_Got),
                      Input  => (EVC_Train_Data.State, Group_Country))
    is
    begin
@@ -1558,6 +1601,11 @@ is
             --  a balise group's packet (7.4.2.21: not in a radio message)
             if From_Balise then
                Take_TAF_Packet (R);
+            end if;
+         when K134 =>
+            --  3.4.5.1.1: transmitted only by balise groups
+            if From_Balise then
+               Take_EOLM_Packet (R, M);
             end if;
       end case;
    end Dispatch;
@@ -1741,7 +1789,7 @@ is
                                 EVC_Levels.State, EVC_Sessions.State,
                                 EVC_LS_Display.State,
                                 Events, Event_N, Cut, Balise_Buffer.State,
-                                TAF_L2_New, TAF_L2_Loc),
+                                TAF_L2_New, TAF_L2_Loc, EOLM_New, EOLM_Got),
                      Input  => (EVC_Position.State, EVC_Train_Data.State,
                                 EVC_Radio_Info.State, Group_Country)),
           Pre => P <= EVC_Position.Taken_Packet_Count (J)
@@ -2279,7 +2327,8 @@ is
                                 EVC_LS_Display.State,
                                 Events, Event_N, Cut, Msg_Count,
                                 Balise_Buffer.State, TAF_L2_New,
-                                TAF_L2_Loc, EVC_System_Version.State,
+                                TAF_L2_Loc, EOLM_New, EOLM_Got,
+                                EVC_System_Version.State,
                                 EVC_VBC.State, EVC_Origins.State),
                      Output => Group_Country,
                      Input  => (EVC_Position.State, EVC_Train_Data.State,
@@ -2405,7 +2454,8 @@ is
                                 EVC_Levels.State, EVC_Sessions.State,
                                 EVC_LS_Display.State,
                                 Events, Event_N, Cut, Msg_Count,
-                                TAF_L2_New, TAF_L2_Loc, EVC_Origins.State),
+                                TAF_L2_New, TAF_L2_Loc, EOLM_New, EOLM_Got,
+                                EVC_Origins.State),
                      Input  => (EVC_Train_Data.State, Balise_Buffer.State,
                                 Group_Country, EVC_Position.State)),
           Pre => S <= Balise_Buffer.Count
@@ -2759,8 +2809,8 @@ is
                                 EVC_LS_Display.State,
                                 Events, Event_N, Cut, Msg_Count, Radio_MA,
                                 Proposal, Proposal_Origin, Proposal_Cover,
-                                Stop_Q, TAF_L2_New, TAF_L2_Loc,
-                                Radio_SH, Radio_SH_N, Radio_SH_Ids),
+                                Stop_Q, TAF_L2_New, TAF_L2_Loc, EOLM_New,
+                                EOLM_Got, Radio_SH, Radio_SH_N, Radio_SH_Ids),
                      Input  => (EVC_Radio_Info.State, EVC_Train_Data.State,
                                 EVC_Position.State, Group_Country)),
           Pre => I <= EVC_Radio_Info.Count
@@ -4085,6 +4135,23 @@ is
       end loop;
    end Reach_RIU_Order;
 
+   --  The origins of the information held for a location: the national
+   --  values waiting for theirs (3.18.2.3), the loop area of the stored
+   --  EOLM and of the one of this cycle (3.4.5.1.5)
+   procedure Mark_Held (Marks : in out Origin_Marks_T)
+     with Global => (Input => (EVC_National_Values.State, EVC_Loop.State,
+                               EOLM_New, EOLM_Got))
+   is
+   begin
+      if EVC_National_Values.Pending then
+         Mark (EVC_National_Values.Pending_At, Marks);
+      end if;
+      EVC_Loop.Mark (Marks);
+      if EOLM_New then
+         Mark (EOLM_Got.Start_At, Marks);
+      end if;
+   end Mark_Held;
+
    procedure Evaluate (Now_Ms         : Unsigned_64;
                        Mode_Speed     : Speed_Cms_T;
                        Work           : in out EVC_Profile.Profile_T;
@@ -4103,6 +4170,7 @@ is
    begin
       Event_N := 0;
       TAF_L2_New := False;
+      EOLM_New := False;
 
       --  1. 3.11.5.10
       if EVC_Position.Orientation_Known then
@@ -4191,9 +4259,7 @@ is
       if Proposal_Origin /= 0 then
          Marks (Proposal_Origin) := True;
       end if;
-      if EVC_National_Values.Pending then
-         Mark (EVC_National_Values.Pending_At, Marks);
-      end if;
+      Mark_Held (Marks);
       for I in EVC_Origins.Index_T loop
          if EVC_Origins.Get (I).Used and then not Marks (I) then
             EVC_Origins.Release (I);
@@ -4306,7 +4372,8 @@ is
                         EVC_LS_Display.State,
                         Events, Event_N, Cut, Msg_Count,
                         Balise_Buffer.State,
-                        TAF_L2_New, TAF_L2_Loc, EVC_Origins.State),
+                        TAF_L2_New, TAF_L2_Loc, EOLM_New, EOLM_Got,
+                                EVC_Origins.State),
              Output => (MA_Board, Profile_Overlap, Covered_Flag,
                         Slippery_Flag),
              Input  => (EVC_Position.State,
@@ -4337,7 +4404,8 @@ is
                         EVC_LS_Display.State,
                         Events, Event_N, Cut, Msg_Count,
                         Balise_Buffer.State,
-                        TAF_L2_New, TAF_L2_Loc, EVC_Origins.State),
+                        TAF_L2_New, TAF_L2_Loc, EOLM_New, EOLM_Got,
+                                EVC_Origins.State),
              Output => (MA_Board, Profile_Overlap, Covered_Flag,
                         Slippery_Flag),
              Input  => (EVC_Position.State,

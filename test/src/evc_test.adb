@@ -97,6 +97,7 @@ with EVC_Test_Modes;     use EVC_Test_Modes;
 with EVC_Test_LS;
 with EVC_Test_Radio;     use EVC_Test_Radio;
 with EVC_Test_Sessions;  use EVC_Test_Sessions;
+with EVC_Test_EOLM;
 with EVC_Test_Manoeuvre;
 with EVC_Test_Network;   use EVC_Test_Network;
 with EVC_Test_Version;   use EVC_Test_Version;
@@ -616,6 +617,7 @@ begin
    Scenario_SH_Order_Power_Up;
    Scenario_L1_Buffer_Old_Layout;
    EVC_Test_Loop.Scenario_Loop_Message;
+   EVC_Test_EOLM.Scenario_EOLM;
 
    Put_Line ("checks:" & Natural'Image (Checks)
              & "  failures:" & Natural'Image (Failures));

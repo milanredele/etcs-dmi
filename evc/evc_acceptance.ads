@@ -112,7 +112,9 @@ is
       Track_Ahead_Free_L2,    -- 90
       --  from an RIU (message 24): the session management with a
       --  neighbouring RIU (3.9.3.6)
-      RIU_Session_Order);     -- 143
+      RIU_Session_Order,      -- 143
+      --  3.4.5.1: the End Of Loop Marker
+      EOLM);                  -- 134
 
    --  @req 4.8.3.1.1 Table-footnote [9]
    type Context_T is record
@@ -216,7 +218,9 @@ is
           when Track_Ahead_Free_L2 => L /= L2 and then C.L2_Announced,
           --  4.8.3: R R A [15] R (the exception [15] in
           --  EVC_Sessions.Apply_RIU_Order)
-          when RIU_Session_Order => L = L1));
+          when RIU_Session_Order => L = L1,
+          --  4.8.3: A A A A
+          when EOLM => True));
 
    --  4.8.3 [13]: the danger for SH information in level 0 or NTC is
    --  rejected unless its group also gives an immediate level transition
@@ -265,7 +269,8 @@ is
                     C.Train_Data_Valid and then C.TRN_Valid,     -- [4][11]
                  when Danger_For_SH | Stop_SH_On_Desk | Stop_If_In_SR
                     | LSSMA_Toggle | Repositioning | Radio_Infill_Area
-                    | RIU_Session_Order =>
+                    | RIU_Session_Order
+                    | EOLM =>
                     False,
                  when others => C.Train_Data_Valid),             -- [4]
           when M_PS =>
@@ -298,20 +303,20 @@ is
              I in National_Values | Level_Order | Conditional_Order
                 | Big_Metal_Masses | Session_Management
                 | RBC_Transition_Order | Network_Order
-                | Generic_LS_Marker,
+                | Generic_LS_Marker | EOLM,
           when M_NL =>
              I in National_Values | Linking | Level_Order
                 | Conditional_Order | Geographical_Position
                 | Track_Conditions | Big_Metal_Masses
                 | Session_Management | RBC_Transition_Order
-                | Network_Order | Generic_LS_Marker,
+                | Network_Order | Generic_LS_Marker | EOLM,
           when M_TR =>
              I in National_Values | Level_Order | Conditional_Order
                 | TSR | TSR_Revocation | Default_Gradient
                 | Geographical_Position | Track_Conditions
                 | Big_Metal_Masses | Text_Message | Session_Management
                 | RBC_Transition_Order | Network_Order
-                | Generic_LS_Marker | Track_Ahead_Free_L2,
+                | Generic_LS_Marker | Track_Ahead_Free_L2 | EOLM,
           --  [1]: every information of these tables is marked [1] in PT,
           --  rejected in level 1 (in level 2 the RBC's), but
           --  the track ahead free up to the level 2 transition location
@@ -320,7 +325,7 @@ is
           when M_RV =>
              I in National_Values | Reversing_Area | Reversing_Supervision
                 | Text_Message | Session_Management | Network_Order
-                | Generic_LS_Marker));
+                | Generic_LS_Marker | EOLM));
 
    function Accepted (I : Info_T; C : Context_T) return Boolean is
      (First_Filter (I, C) and then Third_Filter (I, C));
