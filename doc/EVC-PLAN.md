@@ -38026,3 +38026,92 @@ of step 62 comes in level 1 before the order to level 2 and is
 rejected, the train trips at 603 m before BG4d); its step 84 is g) in
 level 2 after an order to level 2, the 133 taken in level 1 at step 67:
 the scenario covers g) in level 1, not that case. B5906 done.
+
+### Radio infill: the connection shown to the driver; three rows re-read (e7/riu-symbol) (2026-11-22)
+
+**The clauses, read.** 3.5.7.1 the three indication statuses, 3.5.7.5
+Tables 1 and 2 per session ("with the relevant RBC/RIU"), 3.5.7.6 the
+RBC/RBC transition, 3.5.7.7: "For the case of safe radio connection
+with RIU's, the safe radio connection indicated to the driver shall be
+the one related to the current infill area". The DMI: 8.4.1.3 to
+8.4.1.5 (ST03 for "Connection Up", no symbol for "No Connection", ST04
+for "Connection Lost/Set-Up failed"). The current infill area is the
+area whose order's location is passed and whose exit is not reported
+(`EVC_Sessions.Reports.Current_Area_RIU`, e7/riu-143 and e7/riu-area).
+
+**Premises checked.** The indication sent to the DMI is
+`EVC_Sessions.Indication`, the status of the session `Shown`, chosen in
+`EVC_Sessions.Ind_Timer` (`EVC_Core.Outputs.Send_Status` only copies
+it): with no supervising RBC the session shown stays until it is over,
+then the first one in use. So one RIU alone was already right. The
+corpus (a script over sv21, sv22 and sv30: a sequence with a packet 133
+Q_RIU 1, its symbol steps after the step that reads that order) has
+99 sequences and 159 steps (the brief's 105 / 141 were counted another
+way). 113 pass, 40 are not run (the sequence stopped before them) and
+6 fail. Each of the 6 comes after a first failure that is already
+triaged: 4080425_02 (three forms) step 51, after its step 49 (no
+connect, Sa8a3ba1a, s076). 9990500_07 SV21, SV22 step 113, after step 58
+(S831bbce1): by then our train is in TR at 3040 m (the MA ended 396 m
+past 2503 m), and its steps 112 to 116 all fail in the same way (the
+mode, no disconnect requested at 3000 m). None of the 6 is a fault of
+the indication. The missing part
+was two RIUs: while the first session was still in use (terminating at
+the second RIU's location), the first RIU's "Connection Up" stayed on
+the screen although the train was in the second RIU's area. No
+accessor gave the indication of a chosen session to `EVC_Core.Outputs`.
+The coordinator gave the edit of `Ind_Timer` to this package.
+
+**As built.** `Ind_Timer (Now, Infill)`. Infill is
+`Reports.Current_Area_RIU` in level 1, and No_RBC otherwise. While a
+session with that RIU is in use (not Idle, peer RIU, its identity
+equal), it is the one shown, before the 3.5.7.6 rule of the
+supervising RBC. Decision (3.5.7.7 from the driver's seat): in level 1
+an RBC session beside the RIU's (a level 2 transition announced) is not
+shown while the infill area is current, because the RIU's connection
+is the one the train runs on. Once the area's exit is reported, or the
+level is no longer 1, the rule of 3.5.7.6 applies as before. In level 2
+with no RIU nothing changes. `@req 3.5.7.7` is above `Ind_Timer`, and
+the row 3.5.7.7 is done.
+
+**Scenario.** `EVC_Test_Sessions.Scenario_Session_RIU_Shown`. One RIU:
+no symbol while the session is set up, "Up" once it is, "Lost" once the
+timer has run 45 s after the connection is lost, "Up" again, "No
+Connection" once terminated. Two RIUs (1616's area from 300 m, 1717's
+from 1200 m): at 1200 m the first session is terminating and the second
+is being set up, and the second's "No Connection" is shown. With the
+second up and then its connection lost, "Lost" is shown. An RBC session
+ordered at 200 m in level 1 beside 1616's: with the RIU's connection
+lost, the RIU's "Lost" is shown, not the RBC's "Up". Run before the
+change: the second-location check and the RBC check failed, the rest
+passed. All pass after.
+
+**Checks.** Proof `evc/prove.sh -u evc_sessions`: margin at most 6885 of
+100000 steps (evc_sessions.adb:1196), checks of 16 VCs or more 0 of 6
+(the largest 9 VCs); waited 25 s, ran 97 s. No decode, encode or writer
+changed, so no stack measure. Runner 1507 / 885 / 798 as master, 0
+regressions, 0 improvements, no sequence moved, 0 untriaged.
+
+**Item 2: what B5865 left, three rows re-read.** (a) Packet 45 in an
+RIU's message 24 (8.4.4.4.1). 3.5.6.5 stores a Radio Network transition
+order from any sender, and in 4.8.3 its rows are A in every level, both
+"From RBC: No" (balise group, loop or RIU, 4.8.3.1.1) and "Yes". Ours
+takes it by `EVC_Sessions.Network.Take_Radio_Order`: right. A check was
+added to `Scenario_Session_RIU_Shown` (`R.Network.NID_MN` after an
+RIU's 24 with a 45). It passes; there was no change to run it before.
+Packet 180 in an RIU's message 24. The 4.8.3 rows "LSSMA display toggle
+on / off order", No, Non-infill, are A in level 1 and R in levels 0,
+NTC and 2. Ours judges every radio 180 by the "Yes" rows in
+`EVC_Stored_Information` (outside level 2 held for an announced level
+2, else rejected), so an RIU's toggle is never executed in level 1:
+B6263, small, in a unit of e7/infill-rows. No RIU sequence of the corpus
+has a 180. B5865 is closed. (b) 3.9.3.3 b): `EVC_Sessions.Apply_RIU_Order` asks
+`Network.Ready`, which is 3.5.6.7 by the network type. For an on-board
+with FRMCS only and an FRMCS network registered it holds, and the
+session with the RIU would be set up, against 3.9.3.3 b) and 3.5.6.8
+(GSM-R only for an RIU). This is read from the source, not traced. The
+rows 3.9.3.3 and 3.9.3.3 b) stay todo under B6264. A.3.5.1 fifth bullet:
+built by consumption (an order deleted once executed, the areas'
+entered and exited flags latched), but no scenario drives a reverse
+movement over an executed location. The row stays todo under B6265 (the
+corpus steps that would judge it: 9990500_07 and 9990500_22, cases
+9990500 48 and 51). No `@req` line was added in `EVC_Sessions`.

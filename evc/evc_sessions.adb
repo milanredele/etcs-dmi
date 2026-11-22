@@ -338,13 +338,19 @@ is
    --  reports) or the one indicated before is over (3.5.7.6 b: its safe
    --  radio connection released, the train past the border, where the
    --  Handing Over RBC terminates it); without a supervising RBC, the
-   --  session indicated stays until it is over, then the first one in use
-   --  @req 3.5.7.6, 3.5.7.6 a), 3.5.7.6 b)
-   procedure Ind_Timer (Now : Time_Ms_T)
+   --  session indicated stays until it is over, then the first one in use.
+   --  3.5.7.7: Infill is the RIU of the current infill area in level 1
+   --  (none: No_RBC); its session, while in use, is indicated before any
+   --  other. Decision: in level 1 an RBC session beside it (a level 2
+   --  transition announced) is not indicated while the area is current:
+   --  the RIU's connection is the one the train runs on
+   --  @req 3.5.7.6, 3.5.7.6 a), 3.5.7.6 b), 3.5.7.7
+   procedure Ind_Timer (Now : Time_Ms_T; Infill : R.RBC_Id_T)
      with Global => (Input  => (Timer_Since, R.State),
                      In_Out => (Ind, Timer_On, Shown))
    is
-      Sv : constant R.Session_Ref_T := R.Supervising;
+      Sv   : constant R.Session_Ref_T := R.Supervising;
+      Area : R.Session_Ref_T := R.No_Session;
    begin
       for S in Session_T loop
          pragma Loop_Invariant (True);
@@ -354,8 +360,16 @@ is
             Ind (S) := Connection_Lost;
             Timer_On (S) := False;
          end if;
+         if Infill /= R.No_RBC and then R.Info (S).State /= R.Idle
+           and then R.Info (S).Peer = ETCS_Catalogue.RIU
+           and then R.Info (S).RBC = Infill
+         then
+            Area := R.Session_Ref_T (S);
+         end if;
       end loop;
-      if Sv /= R.No_Session then
+      if Area /= R.No_Session then
+         Shown := Session_T (Area);
+      elsif Sv /= R.No_Session then
          if R.Session_Ref_T (Shown) /= Sv
            and then (R.Info (Session_T (Sv)).State
                        in R.Established | R.Connection_Lost | R.Terminating
@@ -2089,7 +2103,9 @@ is
                (if NV.SB then 0 else 1));
          SB_Shown := NV.SB;
       end if;
-      Ind_Timer (Ctx.Now_Ms);
+      Ind_Timer (Ctx.Now_Ms,
+                 (if EVC_Levels.Valid and then EVC_Levels.Level = L1
+                  then Reports.Current_Area_RIU else R.No_RBC));
       Take_RIU_Versions;
       Follow_Version;
    end Evaluate;

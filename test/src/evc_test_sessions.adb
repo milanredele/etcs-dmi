@@ -5613,4 +5613,157 @@ package body EVC_Test_Sessions is
       end loop;
    end Scenario_Session_RIU_Standstill;
 
+   --  3.5.7.7 with 3.5.7.1, 3.5.7.5: the safe radio connection indicated
+   --  with sessions with RIUs is the one of the current infill area: one
+   --  RIU: none while it is set up, up, lost after the connection status
+   --  timer, none once terminated; two RIUs, the first terminating at the
+   --  second RIU's location: the second's; an RBC session set up in level
+   --  1 beside the RIU's: the RIU's while its area is current
+   procedure Scenario_Session_RIU_Shown is
+      use type EVC_Sessions.Indication_T;
+      function Shown_Is (I : EVC_Sessions.Indication_T) return Boolean is
+        (EVC_Sessions.Indication = I);
+      procedure Drive (From_M, To_M : Integer_64) is
+      begin
+         for D in From_M .. To_M loop
+            Run_X (D * 100, 100);
+         end loop;
+      end Drive;
+      procedure Up (S : Positive) is
+      begin
+         Give_Radio_Event (S, Connection_Set_Up);
+         Stand;
+         Give_Radio_Message (S, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+         Stand;
+         Give_Radio_Message (S, Msg (MCat.Track_M38, Now_T));
+         Stand;
+      end Up;
+      --  a minute standing: the connection status timer (45 s) expires
+      procedure Wait is
+      begin
+         for K in 1 .. 4 loop
+            Sample (0);
+            EVC_Core.Tick (15_000);
+            Take;
+         end loop;
+      end Wait;
+      procedure Track is
+      begin
+         Start_X;
+         Add_Group (Group (5, 50));
+         Carry (Track_N, 0, SSP ((1 => (0, 100, False))));
+         Carry (Track_N, 0, Grad ((1 => (0, 0))));
+         Carry (Track_N, 1, MA_Of ((1800, 400)));
+      end Track;
+   begin
+      --  one RIU: 1616 ordered at 100 m, the order to terminate it at
+      --  600 m read at 400 m
+      Track;
+      RIU_Group (10, 100, 1616, NMBG => 30);
+      RIU_Group (20, 400, 1616, D_M => 200, Q_RIU => 0);
+      Drive (51, 110);
+      Check (RIU_Connecting (1, 1616)
+             and then Shown_Is (EVC_Sessions.No_Connection),
+             "RIU shown: no symbol while the session is set up (Table 2 "
+             & "[3] not reached before the timer)");
+      Up (1);
+      Check (Shown_Is (EVC_Sessions.Connection_Up),
+             "RIU shown: the session with the RIU set up: ""Connection "
+             & "Up"" (3.5.7.7, Table 2 [4])");
+      Give_Radio_Event (1, Connection_Lost);
+      Stand;
+      Wait;
+      Check (Shown_Is (EVC_Sessions.Connection_Lost),
+             "RIU shown: its connection lost, the timer expired: "
+             & """Connection Lost/Set-Up failed"" (Table 2 [2])");
+      Give_Radio_Event (1, Connection_Set_Up);
+      Stand;
+      Check (Shown_Is (EVC_Sessions.Connection_Up),
+             "RIU shown: set up again: ""Connection Up"" (Table 2 [4])");
+      Drive (111, 610);
+      Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T));
+      Stand;
+      Stand;
+      Check (R.Info (1).State = R.Idle
+             and then Shown_Is (EVC_Sessions.No_Connection),
+             "RIU shown: the session terminated: ""No Connection"" "
+             & "(Table 2 [6])");
+
+      --  two RIUs: 1616 ordered at 300 m (its area to the group 30 at
+      --  800 m), 1717 at 1200 m (its area to the group 40 at 1650 m)
+      Track;
+      RIU_Group (10, 100, 1616, D_M => 200, NMBG => 30);
+      RIU_Group (20, 200, 1717, D_M => 1000, NMBG => 40);
+      Add_Group (Group (30, 800));
+      Add_Group (Group (40, 1650));
+      Drive (51, 310);
+      Up (1);
+      Check (Shown_Is (EVC_Sessions.Connection_Up),
+             "RIU shown: the first RIU's session up in its area");
+      Drive (311, 1210);
+      Check (R.Info (1).State /= R.Idle and then RIU_Connecting (2, 1717)
+             and then Shown_Is (EVC_Sessions.No_Connection),
+             "RIU shown: at the second location, the first session not "
+             & "over, the second set up: the second RIU's, the one of the "
+             & "current infill area (3.5.7.7)");
+      Up (2);
+      Give_Radio_Event (2, Connection_Lost);
+      Stand;
+      Wait;
+      Check (Shown_Is (EVC_Sessions.Connection_Lost),
+             "RIU shown: the second RIU's connection lost: ""Connection "
+             & "Lost/Set-Up failed"" (3.5.7.7)");
+
+      --  an RBC session ordered at 200 m in level 1 beside the session
+      --  with the RIU 1616 of the area from 100 m to the group 30 at 600 m
+      Track;
+      RIU_Group (10, 100, 1616, NMBG => 30);
+      Order_Group (20, 200, 1, 45);
+      Add_Group (Group (30, 600));
+      Drive (51, 110);
+      Up (1);
+      Drive (111, 210);
+      Up (2);
+      Check (R.Info (2).State = R.Established
+             and then ETCS_Catalogue."=" (R.Info (2).Peer,
+                                          ETCS_Catalogue.RBC)
+             and then Shown_Is (EVC_Sessions.Connection_Up),
+             "RIU shown: an RBC session established in level 1 beside the "
+             & "RIU's");
+      Give_Radio_Event (1, Connection_Lost);
+      Stand;
+      Wait;
+      Check (Shown_Is (EVC_Sessions.Connection_Lost),
+             "RIU shown: in level 1 the RIU's of the current infill area, "
+             & "not the RBC's (3.5.7.7)");
+
+      --  8.4.4.4.1, 3.5.6.5, 4.8.3 (Radio Network transition order, A
+      --  in every level): a packet 45 in a message 24 of the RIU taken
+      Give_Radio_Event (1, Connection_Set_Up);
+      Stand;
+      declare
+         W  : Writer_T;
+         V  : ETCS_Message.Value_Array := (others => 0);
+         N  : ETCS_Track_Packets.P45.Packet_T;
+         OK : Boolean;
+         MN : constant ETCS_Variables.NID_MN_T := 16#456FFF#;
+      begin
+         V (3) := Now_T;
+         V (5) := 123;
+         V (6) := 10;
+         Start_Message (W, MCat.Track_M24, V);
+         N.Q_DIR := 2;
+         N.Q_NETWORKTYPE := 2;
+         N.Has_NID_MN := True;
+         N.NID_MN := MN;
+         ETCS_Track_Packets.P45.Encode (N, W, OK);
+         Check (OK, "RIU shown: packet 45 encoded");
+         Give_Radio_Message (1, Message_Bytes (W));
+         Stand;
+         Check (ETCS_Variables."=" (R.Network.NID_MN, MN),
+                "RIU network: the Radio Network transition order of a "
+                & "message 24 of an RIU stored (3.5.6.5, 8.4.4.4.1)");
+      end;
+   end Scenario_Session_RIU_Shown;
+
 end EVC_Test_Sessions;

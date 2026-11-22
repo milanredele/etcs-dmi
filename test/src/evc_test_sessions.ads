@@ -266,4 +266,8 @@ package EVC_Test_Sessions is
    --  information, [10])
    procedure Scenario_Session_RIU_Standstill;
 
+   --  The safe radio connection indicated with sessions with RIUs: the
+   --  one of the current infill area (3.5.7.7)
+   procedure Scenario_Session_RIU_Shown;
+
 end EVC_Test_Sessions;
