@@ -37268,3 +37268,105 @@ user's decision of 2026-11-15; `@req` above `EVC_Ports.Port_T`),
 change: it calls the new port and accessors). The runner: no sequence
 moved (the block of the LTM steps stays until e7/runner-loop); the
 baseline is unchanged.
+
+### The runner: the train between the steps (e7/runner-train) (2026-11-22)
+
+**The rule as it was** (`S076_Run`, the step loop, `Move_To`,
+`Drive_To`, `Wait_Cycle`, `ODO_Input`, `BTM_Input`):
+
+1. To a step's location the train runs at the chart's speed (or the
+   step's explicit one), forwards in its direction only (`Move_To`: more
+   than 0.5 m ahead); an input placed more than 5 m ahead of a train
+   going backwards turns it forwards (the step back).
+2. While the runner waits (a timer, an output step's wait) the train
+   keeps its speed wherever it takes it, and it is driven on while the
+   on-board commands a brake (the bench's braking model lowers its
+   speed).
+3. A reach-point drives the point it names to the step's nominal
+   location; a balise group input drives the antenna 1 m past the
+   group's last balise.
+
+**1. A timer that runs (B6004).** The only input of the corpus that
+waits for a time is `INT timer-expires` (358 steps in SV30; `INT
+btm-alarm`, 44, and `TIU train-integrity`, 27, wait for nothing),
+run by `Run_Timer` cycle by cycle. The rule now: while a timer runs the
+train does not take its antenna past the place where the next step
+that names another location is met (`Next_Location_Cap`: a reach-point
+by the point it names, `Point_Offset`, any other step by the antenna, 1
+m short); it runs at its speed and stands there (`Wait_Cycle`), and the
+next step that names the location drives it on. Stand rather than
+creep: the sequences list a timer's step at the location where it
+expires, so what the next location starts must not come during the
+wait; 47 steps of 25 sequences (SV30) expect the speed and distance
+monitoring displayed after a timer at its location, none expects a
+speed: all still pass. The example, 3050400_02 SV30 (36 km/h): x 958 m
+at step 61 (the next location 1000 m), 1413 m at step 63 and 1446 m at
+steps 66 to 69 (the estimated front end 1 m before the 1450 m of the
+packet 133 Q_RIU 0 of BG2d); before, 1498 m from step 66, the order's
+location passed during the wait.
+
+Moved (the full runner: 1499 / 889 / 802 from 1496 / 892 / 802, 0
+regressions, 6 improvements): 3050400_02 (SV21, SV22, SV30) failed 67
+to failed 73 (S9435519c, its line `S9435519c@3050400_02` onboard,
+B6343): at 1450 m ours sends the 156 over the lost connection (3.5.5.2
+a) with 3.5.4.5) and requests no release; the step expects
+SA-DISCONNECT.Request at once (3.5.4.3 third bullet against 3.5.5.2 /
+3.5.5.3.1: to decide at the source, EVC_Sessions). 3080200_02 (SV21,
+SV22, SV30) failed 77 to passed (Saeffd85e, model): the 40 s of
+T_SECTIONTIMER at step 73 (750 m) took the train at 35 km/h past the
+850 m of step 77 (to 1009 m before an older fix); it now stands at 849
+m through them, and the T_CYCRQST of step 77 runs from there (951 m).
+
+**2. A step back, and driving under a latched brake (B6143).** The
+backlog's premise (step 99 of 3170200_11 SV30 reaches the max safe
+front end at 550 m with the estimated front end at 531 m) did not hold
+at the source: a probe in `ODO_Input` gave the antenna at 531.97 m,
+`Front_Offset` (Plus) 3 m and `Doubt_Over` 17.69 m: the runner took the
+front and the confidence interval towards increasing distances while
+the on-board's orientation was Minus (the Supervised Manoeuvre opposite
+to cab A, `EVC_Position.Manoeuvre_Orientation`), so the max safe front
+end was driven some 19 m past 550 m, and BG3d at 550 m was then met by
+the step back. The rule now: the points a reach-point names follow the
+on-board's orientation (`Point_Offset`, `Front_Sign`: in the
+orientation Minus the front end is `EVC_Position.Front_Offset (Minus)`
+before the antenna towards decreasing distances, the interval over and
+under with it; the loop of a reach-point ends by the train's direction):
+step 99 places the antenna at 582 m, BG3d is met ahead, no step back,
+no EB of the direction protection, BG4d trips at step 113. A step back
+is not taken to a location the point the step names has reached
+(`Point_Reached`, the antenna for a balise group: a guard by the max
+safe front end for a group regressed 3140300_02, three forms, whose
+BG2d at 135 m is met going forward again from 125 m with the front's
+interval past it). Counted with scratch counters (not committed): step
+backs 29 before, 28 after; reach-points met while the train moves
+towards decreasing distances 108 (orientation Minus or a reverse
+movement); `Drive_To` calls in which the EB is commanded while the
+train moves 1196 before and after. The drive under a commanded EB is
+not changed: the bench's brake floor of B262 (a crawl at 10 km/h
+under a brake while the runner drives to a location the sequence
+reaches, 4120100_03 reading a group 2 m on under the roll-away EB) is a
+decision of the model; the narrower rule (no floor once a protection's
+EB has stopped the train, the step then waiting for the release) is
+B6344. Moved: 3170200_11 SV30 failed 113 to passed (Sd1cbbe6b, model);
+the full runner 1500 / 888 / 802, 0 regressions.
+
+**The rule now**, in the same three lines:
+
+1. To a step's location the train runs as before; a step back is taken
+   only to a location the point the step names (the antenna for a
+   balise group) has not reached.
+2. While a timer runs the train stands 1 m short of where the next step
+   naming another location is met; it is still driven on under a
+   commanded brake (B6344).
+3. A reach-point drives the point it names, the front end and the
+   confidence interval following the on-board's orientation, to the
+   step's nominal location.
+
+**3. A location just past a group's window (B6124)**: not taken (the
+bound of the package reached after the second item); B6124 stays open,
+with B6205's second half (9990500_04 step 75).
+
+Sequences moved by the package (old and new step, for the merge's
+baseline): 3050400_02 SV21, SV22, SV30 failed 67 to failed 73;
+3080200_02 SV21, SV22, SV30 failed 77 to passed; 3170200_11 SV30
+failed 113 to passed.
