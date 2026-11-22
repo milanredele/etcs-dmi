@@ -25,7 +25,7 @@ package body EVC_Sessions.Reports
                                    Level_Seen, N_Sent, N_Params,
                                    Errors, Msg, Bal, TRN_Due,
                                    Watch, Watch_Mode, Watch_S, Watch_At,
-                                   Watch_Reps, Repeat_Due, Area, Next))
+                                   Watch_Reps, Repeat_Due, Areas))
 is
    package R renames EVC_Radio;
    use type R.Session_Ref_T;
@@ -97,7 +97,8 @@ is
    --  and the next main signal balise group; Started: the location of
    --  the order passed; Entered, Exited: its message 153 of a) and b)
    --  sent; Ended: that group read or missed once Started; Closing: its
-   --  session terminated, dropped after the exit due in that cycle
+   --  session terminated, dropped after the exit due in that cycle;
+   --  Seen: a session with its RIU seen alive once Started
    type Area_T is record
       Taken   : Boolean := False;
       RIU     : R.RBC_Id_T := R.No_RBC;
@@ -108,14 +109,19 @@ is
       Ended   : Boolean := False;
       Exited  : Boolean := False;
       Closing : Boolean := False;
+      Seen    : Boolean := False;
    end record;
    No_Area : constant Area_T :=
      (Taken => False, RIU => R.No_RBC,
       NMBG => EVC_Balise_Groups.Unknown_Identity, others => False);
-   --  the current area, and the area of a later order that waits for the
-   --  current one's exit (Take_Infill_Area)
-   Area       : Area_T := No_Area;
-   Next       : Area_T := No_Area;
+   --  one area per order to establish whose location is not passed, and
+   --  one whose location is passed and whose exit is owed
+   Max_Areas : constant := Max_RIU_Orders + 1;
+   subtype Area_Index_T is Positive range 1 .. Max_Areas;
+   --  the areas taken, from the first place on in the order of their
+   --  taking (Take_Infill_Area); the first area of an RIU is its current
+   --  one, a later one of the same RIU waits for its exit
+   Areas      : array (Area_Index_T) of Area_T := (others => No_Area);
 
    function Reports_Sent return Natural is (N_Sent)
      with Refined_Global => N_Sent;
@@ -182,8 +188,7 @@ is
       Watch_At := 0;
       Watch_Reps := 0;
       Repeat_Due := False;
-      Area := No_Area;
-      Next := No_Area;
+      Areas := (others => No_Area);
    end Clear;
 
    --  3.6.5.1.5, 3.6.5.1.7 (decision 4): the last packet 58 of the
@@ -608,53 +613,76 @@ is
         and then R.Info (S).RBC = RIU)
      with Global => R.State;
 
+   --  The areas taken moved to the first places, their order kept
+   procedure Compact
+     with Global => (In_Out => Areas)
+   is
+      K : Natural := 0;
+   begin
+      for I in Area_Index_T loop
+         pragma Loop_Invariant (K < I);
+         if Areas (I).Taken then
+            K := K + 1;
+            Areas (K) := Areas (I);
+         end if;
+      end loop;
+      for I in K + 1 .. Max_Areas loop
+         pragma Loop_Invariant (True);
+         Areas (I) := No_Area;
+      end loop;
+   end Compact;
+
    procedure Take_Infill_Area (RIU  : EVC_Radio.RBC_Id_T;
                                NMBG : EVC_Balise_Groups.Identity_T)
    is
-      New_Area : constant Area_T :=
-        (Taken => True, RIU => RIU, NMBG => NMBG, others => False);
+      Slot : Area_Index_T := Max_Areas;
    begin
-      if Area.Taken and then Area.Started and then not Area.Exited
-        and then not Area.Closing
-      then
-         Next := New_Area;
-      else
-         Area := New_Area;
-         Next := No_Area;
-      end if;
+      for I in reverse Area_Index_T loop
+         pragma Loop_Invariant (True);
+         if not Areas (I).Taken then
+            Slot := I;
+         end if;
+      end loop;
+      for I in Area_Index_T loop
+         pragma Loop_Invariant (True);
+         if Areas (I).Taken and then Areas (I).RIU = RIU
+           and then not Areas (I).Started
+         then
+            Slot := I;
+         end if;
+      end loop;
+      Areas (Slot) :=
+        (Taken => True, RIU => RIU, NMBG => NMBG, others => False);
    end Take_Infill_Area;
-
-   function Awaited_RIU return EVC_Radio.RBC_Id_T is
-     (if Next.Taken then Next.RIU else Area.RIU)
-     with Refined_Global => (Area, Next);
 
    procedure Drop_Infill_Area (RIU    : EVC_Radio.RBC_Id_T;
                                Ending : Boolean;
                                Every  : Boolean := False)
-     with Refined_Global => (In_Out => (Area, Next))
+     with Refined_Global => (In_Out => Areas)
    is
    begin
-      if Next.Taken and then (Every or else Next.RIU = RIU)
-        and then (Ending or else not Next.Started)
-      then
-         Next := No_Area;
-      end if;
-      if Area.Taken and then (Every or else Area.RIU = RIU) then
-         if not Area.Started then
-            Area := No_Area;
-         elsif Ending then
-            Area.Closing := True;
+      for I in Area_Index_T loop
+         pragma Loop_Invariant (True);
+         if Areas (I).Taken and then (Every or else Areas (I).RIU = RIU)
+         then
+            if not Areas (I).Started then
+               Areas (I) := No_Area;
+            elsif Ending then
+               Areas (I).Closing := True;
+            end if;
          end if;
-      end if;
+      end loop;
+      Compact;
    end Drop_Infill_Area;
 
-   --  8.6.11: message 153 to S, the target group of the area, Q_INFILL
-   --  Q, the position report
-   procedure Send_153 (S   : R.Session_T;
-                       Ctx : R.Context_T;
-                       Q   : Q_INFILL_T)
+   --  8.6.11: message 153 to S, the target group NMBG of the area,
+   --  Q_INFILL Q, the position report
+   procedure Send_153 (S    : R.Session_T;
+                       Ctx  : R.Context_T;
+                       NMBG : EVC_Balise_Groups.Identity_T;
+                       Q    : Q_INFILL_T)
      with Global => (In_Out => (R.State, R.Queue),
-                     Input  => (Area, EVC_Position.State, EVC_Odometry.State,
+                     Input  => (EVC_Position.State, EVC_Odometry.State,
                                 EVC_Levels.State, Integrity.State))
    is
       pragma Warnings
@@ -667,8 +695,8 @@ is
       ETCS_Bits.Clear (W);
       V (3) := Unsigned_64 (R.T_Train_At (Ctx.Now_Ms));
       V (4) := Unsigned_64 (R.Engine_Id);
-      V (5) := Unsigned_64 (Area.NMBG.NID_C);
-      V (6) := Unsigned_64 (Area.NMBG.NID_BG);
+      V (5) := Unsigned_64 (NMBG.NID_C);
+      V (6) := Unsigned_64 (NMBG.NID_BG);
       V (7) := Unsigned_64 (Q);
       ETCS_Message.Write_Fields (W, Train_M153, V, OK);
       if OK then
@@ -688,14 +716,14 @@ is
       end if;
    end Send_153;
 
-   --  Area.NMBG is among the groups EVC_Position read (the new LRBG) or
+   --  NMBG is among the groups EVC_Position read (the new LRBG) or
    --  found missed in its last cycle: its window ended (3.16.2.3.1 b)),
    --  or a group the linking chain places beyond it read (a), c): it
    --  was read early or skipped)
-   function NMBG_Passed return Boolean
-     with Global => (Input => (Area, EVC_Position.State))
+   function NMBG_Passed (NMBG : EVC_Balise_Groups.Identity_T) return Boolean
+     with Global => (Input => EVC_Position.State)
    is
-      C : constant Unsigned_64 := EVC_Balise_Groups.Code (Area.NMBG);
+      C : constant Unsigned_64 := EVC_Balise_Groups.Code (NMBG);
       New_LRBG : Boolean := False;
    begin
       for I in 1 .. EVC_Position.Event_Count loop
@@ -717,56 +745,96 @@ is
       end loop;
       return New_LRBG
         and then EVC_Position.Linking_Distance
-                   (Area.NMBG, EVC_Position.LRBG.Id).Known;
+                   (NMBG, EVC_Position.LRBG.Id).Known;
    end NMBG_Passed;
 
-   procedure Produce_Infill (Ctx    : EVC_Radio.Context_T;
-                             Placed : Boolean;
-                             Ending : Targets_T)
+   --  An area of the same RIU as area I is taken after it
+   function Later_Of_RIU (I : Area_Index_T) return Boolean is
+     (for some J in Area_Index_T =>
+        J > I and then Areas (J).Taken and then Areas (J).RIU = Areas (I).RIU)
+     with Global => Areas;
+
+   --  The area I, the first of its RIU: ended once its group is passed,
+   --  its entry and exit 153 to the session with its RIU
+   procedure Report_Area (I      : Area_Index_T;
+                          Ctx    : R.Context_T;
+                          Ending : Targets_T)
+     with Global => (In_Out => (Areas, R.State, R.Queue),
+                     Input  => (EVC_Position.State, EVC_Odometry.State,
+                                EVC_Levels.State, Integrity.State))
    is
    begin
-      if Next.Taken then
-         if not Placed then
-            Next.Started := True;
-         end if;
-      elsif Area.Taken and then not Placed then
-         Area.Started := True;
-      end if;
-      if Area.Taken and then Area.Started and then not Area.Ended
-        and then NMBG_Passed
+      if Areas (I).Started and then not Areas (I).Ended
+        and then NMBG_Passed (Areas (I).NMBG)
       then
-         Area.Ended := True;
+         Areas (I).Ended := True;
       end if;
       for S in R.Session_T loop
          pragma Loop_Invariant (True);
-         if Area.Taken and then R.Info (S).Peer = ETCS_Catalogue.RIU
-           and then R.Info (S).RBC = Area.RIU
+         if R.Info (S).Peer = ETCS_Catalogue.RIU
+           and then R.Info (S).RBC = Areas (I).RIU
          then
             if R.Info (S).State = R.Established and then not Ending (S)
-              and then Area.Started and then not Area.Entered
-              and then not Area.Closing
+              and then Areas (I).Started and then not Areas (I).Entered
+              and then not Areas (I).Closing
             then
-               Send_153 (S, Ctx, 0);
-               Area.Entered := True;
+               Send_153 (S, Ctx, Areas (I).NMBG, 0);
+               Areas (I).Entered := True;
             end if;
             if (R.Info (S).State = R.Established or else Ending (S))
-              and then Area.Entered and then Area.Ended
-              and then not Area.Exited
+              and then Areas (I).Entered and then Areas (I).Ended
+              and then not Areas (I).Exited
             then
-               Send_153 (S, Ctx, 1);
-               Area.Exited := True;
+               Send_153 (S, Ctx, Areas (I).NMBG, 1);
+               Areas (I).Exited := True;
             end if;
          end if;
       end loop;
-      --  the waiting area follows once the current one is over: exited,
-      --  dropped, or its session gone
-      if Area.Taken
-        and then (Area.Exited or else Area.Closing
-                  or else (Next.Taken and then not Lives (Area.RIU)))
-      then
-         Area := Next;
-         Next := No_Area;
-      end if;
+   end Report_Area;
+
+   procedure Produce_Infill (Ctx     : EVC_Radio.Context_T;
+                             Awaited : Awaited_T;
+                             Ending  : Targets_T)
+   is
+   begin
+      for I in Area_Index_T loop
+         pragma Loop_Invariant (True);
+         if Areas (I).Taken and then not Areas (I).Started
+           and then (for all J in RIU_Order_Index_T =>
+                       Awaited (J) /= Areas (I).RIU)
+         then
+            Areas (I).Started := True;
+         end if;
+         if Areas (I).Started and then Lives (Areas (I).RIU) then
+            Areas (I).Seen := True;
+         end if;
+      end loop;
+      for I in Area_Index_T loop
+         pragma Loop_Invariant (True);
+         if Areas (I).Taken
+           and then (for all J in Area_Index_T =>
+                       (if J < I then not Areas (J).Taken
+                          or else Areas (J).RIU /= Areas (I).RIU))
+         then
+            Report_Area (I, Ctx, Ending);
+         end if;
+      end loop;
+      --  an area is over once exited, dropped, or its session gone (seen
+      --  alive, or a later area of its RIU taken): the next of its RIU
+      --  follows
+      for I in Area_Index_T loop
+         pragma Loop_Invariant (True);
+         if Areas (I).Taken
+           and then (Areas (I).Exited or else Areas (I).Closing
+                     or else (Areas (I).Started
+                              and then not Lives (Areas (I).RIU)
+                              and then (Areas (I).Seen
+                                        or else Later_Of_RIU (I))))
+         then
+            Areas (I) := No_Area;
+         end if;
+      end loop;
+      Compact;
    end Produce_Infill;
 
    procedure Request
@@ -853,10 +921,19 @@ is
       end if;
    end Request_Balise_Errors;
 
-   function Current_Area_RIU return EVC_Radio.RBC_Id_T is
-     (if Area.Taken and then Area.Started and then not Area.Exited
-        and then not Area.Closing
-      then Area.RIU else R.No_RBC)
-     with Refined_Global => Area;
+   function Current_Area_RIU return EVC_Radio.RBC_Id_T
+     with Refined_Global => Areas
+   is
+   begin
+      for I in Area_Index_T loop
+         pragma Loop_Invariant (True);
+         if Areas (I).Taken and then Areas (I).Started
+           and then not Areas (I).Exited and then not Areas (I).Closing
+         then
+            return Areas (I).RIU;
+         end if;
+      end loop;
+      return R.No_RBC;
+   end Current_Area_RIU;
 
 end EVC_Sessions.Reports;

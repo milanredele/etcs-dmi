@@ -413,6 +413,7 @@ begin
    Scenario_Session_RIU_Records;
    Scenario_Session_RIU_Area;
    Scenario_Session_RIU_143;
+   Scenario_Session_RIU_Two_Areas;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;

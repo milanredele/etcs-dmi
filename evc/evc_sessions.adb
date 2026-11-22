@@ -2344,11 +2344,11 @@ is
       end loop;
       Ack_N := 0;
       --  153 (3.9.3.10): the exit of an area to a session terminated in
-      --  this cycle before its 156; Placed: an order to establish a
-      --  session with the RIU of the area not started is placed
+      --  this cycle before its 156; Awaited: the RIUs of the orders to
+      --  establish whose location is not reached
       declare
-         Ending : Reports.Targets_T := Reports.No_Targets;
-         A      : constant R.RBC_Id_T := Reports.Awaited_RIU;
+         Ending  : Reports.Targets_T := Reports.No_Targets;
+         Awaited : Reports.Awaited_T := (others => R.No_RBC);
       begin
          for S in Session_T loop
             pragma Loop_Invariant (True);
@@ -2356,13 +2356,15 @@ is
                Ending (S) := True;
             end if;
          end loop;
-         Reports.Produce_Infill
-           (Ctx,
-            (for some I in RIU_Order_Index_T =>
-               RIU_Orders (I).Placed and then RIU_Orders (I).Establish
-               and then not RIU_Orders (I).Reached
-               and then RIU_Orders (I).RIU = A),
-            Ending);
+         for I in RIU_Order_Index_T loop
+            pragma Loop_Invariant (True);
+            if RIU_Orders (I).Placed and then RIU_Orders (I).Establish
+              and then not RIU_Orders (I).Reached
+            then
+               Awaited (I) := RIU_Orders (I).RIU;
+            end if;
+         end loop;
+         Reports.Produce_Infill (Ctx, Awaited, Ending);
       end;
       --  3.5.5.2 a: 156 last (3.5.5.3)
       for S in Session_T loop

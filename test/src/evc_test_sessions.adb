@@ -5356,4 +5356,104 @@ package body EVC_Test_Sessions is
              & "R in SH, SB, SM");
    end Scenario_Session_RIU_143;
 
+   --  3.9.3.10, 3.9.3.5 a): two orders for two RIUs read before the
+   --  first location keep two areas, each entered at its own location
+   --  and ended at its own next main signal balise group; a later order
+   --  for the same RIU replaces that RIU's area only
+   procedure Scenario_Session_RIU_Two_Areas is
+      --  the messages 153 on the sessions 1 and 2, by Q_INFILL: their
+      --  count and the group the last one names
+      N : array (1 .. 2, 0 .. 1) of Natural := (others => (others => 0));
+      G : array (1 .. 2, 0 .. 1) of Natural := (others => (others => 0));
+      Ended : Boolean := False;   -- a 156 on the session 1
+      procedure Count is
+         M  : ETCS_Message.Message_T;
+         St : ETCS_Message.Status_T;
+      begin
+         for O in 1 .. Radio_Outputs loop
+            Ended := Ended or else Is_Message (O, 156, 1);
+            for S in 1 .. 2 loop
+               if Is_Message (O, 153, S) then
+                  Decode_Radio_Message (O, M, St, 48, To_RIU => True);
+                  if St = ETCS_Message.Accepted then
+                     declare
+                        Q : constant Natural := Natural
+                          (ETCS_Message.Value (M, ETCS_Variables.Q_INFILL));
+                     begin
+                        N (S, Q) := N (S, Q) + 1;
+                        G (S, Q) := Natural
+                          (ETCS_Message.Value (M, ETCS_Variables.NID_BG));
+                     end;
+                  end if;
+               end if;
+            end loop;
+         end loop;
+      end Count;
+      procedure Drive (From_M, To_M : Integer_64) is
+      begin
+         for D in From_M .. To_M loop
+            Run_X (D * 100, 100);
+            Count;
+         end loop;
+      end Drive;
+      procedure Up (S : Positive) is
+      begin
+         Give_Radio_Event (S, Connection_Set_Up);
+         Stand;
+         Count;
+         Give_Radio_Message (S, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+         Stand;
+         Count;
+         Give_Radio_Message (S, Msg (MCat.Track_M38, Now_T));
+         Stand;
+         Count;
+      end Up;
+   begin
+      --  RIU 1616 ordered at 300 m, its area ending at the group 30 at
+      --  800 m; RIU 1717 ordered at 1200 m by the group 20 (area to the
+      --  group 40 at 1650 m), the order replaced by the group 25 (area
+      --  to the group 45 at 1700 m), all read before 300 m
+      Start_X;
+      Add_Group (Group (5, 50));
+      Carry (Track_N, 0, SSP ((1 => (0, 100, False))));
+      Carry (Track_N, 0, Grad ((1 => (0, 0))));
+      Carry (Track_N, 1, MA_Of ((1800, 400)));
+      RIU_Group (10, 100, 1616, D_M => 200, NMBG => 30);
+      RIU_Group (20, 200, 1717, D_M => 1000, NMBG => 40);
+      RIU_Group (25, 250, 1717, D_M => 950, NMBG => 45);
+      Add_Group (Group (30, 800));
+      Add_Group (Group (40, 1650));
+      Add_Group (Group (45, 1700));
+      Drive (51, 310);
+      Check (RIU_Connecting (1, 1616),
+             "RIU areas: the session with the first RIU set up at its "
+             & "location (3.9.3.5 b))");
+      Up (1);
+      Check (N (1, 0) = 1 and then G (1, 0) = 30 and then N (1, 1) = 0,
+             "RIU areas: the entry of the first RIU's area to it, the "
+             & "later orders for another RIU replacing nothing of it "
+             & "(3.9.3.10 a))");
+      Drive (311, 810);
+      Check (N (1, 1) = 1 and then G (1, 1) = 30,
+             "RIU areas: the exit of the first area at its group "
+             & "(3.9.3.10 b))");
+      Drive (811, 1190);
+      Check (not Ended, "RIU areas: the first session kept before the "
+             & "second location");
+      Drive (1191, 1210);
+      Check (R.Info (1).State /= R.Established and then Ended
+             and then RIU_Connecting (2, 1717),
+             "RIU areas: at the second location the first session "
+             & "terminated, the second RIU's set up (3.9.3.5 a), b))");
+      Up (2);
+      Check (N (2, 0) = 1 and then G (2, 0) = 45 and then N (2, 1) = 0,
+             "RIU areas: the entry of the second RIU's area, the one of "
+             & "its later order (3.9.3.10 a))");
+      Drive (1211, 1710);
+      Check (N (2, 1) = 1 and then G (2, 1) = 45
+             and then N (1, 0) = 1 and then N (1, 1) = 1,
+             "RIU areas: the exit of the second area at the group of its "
+             & "later order, not at the replaced one's (3.9.3.10 b))");
+   end Scenario_Session_RIU_Two_Areas;
+
 end EVC_Test_Sessions;

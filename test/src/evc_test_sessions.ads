@@ -254,4 +254,7 @@ package EVC_Test_Sessions is
    --  and the other terminated; its termination order; its rows
    procedure Scenario_Session_RIU_143;
 
+   --  Two infill areas of two RIUs, each with its order (3.9.3.10)
+   procedure Scenario_Session_RIU_Two_Areas;
+
 end EVC_Test_Sessions;

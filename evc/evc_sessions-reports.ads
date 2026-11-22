@@ -156,20 +156,22 @@ is
 
    --  The radio infill area of an order of a packet 133 to establish a
    --  session with the RIU RIU (EVC_Sessions.Take_RIU_Order), ending at
-   --  its next main signal balise group NMBG (3.9.3.8 b)). It replaces
-   --  the area of an earlier order, unless that one's location is passed
-   --  and its exit not yet reported: then it waits until that exit is
-   --  reported or the session with its RIU is gone (3.9.3.10 b): the
-   --  next main signal balise group may carry the next order), a later
-   --  one replacing it
+   --  its next main signal balise group NMBG (3.9.3.8 b)). An area goes
+   --  with its order: it replaces only the area of an earlier order for
+   --  the same RIU whose location is not passed (as the order replaces
+   --  that order); the areas of other RIUs are kept, each entered at its
+   --  own location. An area of the same RIU whose location is passed and
+   --  whose exit is not yet reported is kept too, the new one waiting
+   --  until that exit is reported or the session with its RIU is gone
+   --  (3.9.3.10 b): the next main signal balise group may carry the next
+   --  order)
    procedure Take_Infill_Area (RIU  : EVC_Radio.RBC_Id_T;
                                NMBG : EVC_Balise_Groups.Identity_T)
      with Global => (In_Out => State);
 
-   --  The RIU of the area whose order's location is not yet passed (the
-   --  waiting area, else the current one)
-   function Awaited_RIU return EVC_Radio.RBC_Id_T
-     with Global => State;
+   --  The RIUs of the orders to establish a session whose location is
+   --  not yet passed, one per place of the orders (none: No_RBC)
+   type Awaited_T is array (RIU_Order_Index_T) of EVC_Radio.RBC_Id_T;
 
    --  The order to establish a session with RIU (every RIU when Every)
    --  deleted or given up: the area whose location is not passed is
@@ -181,12 +183,13 @@ is
                                Every  : Boolean := False)
      with Global => (In_Out => State);
 
-   --  8. Message 153 (8.6.11) to the RIU of the area, its session
-   --  established: Q_INFILL 0 (enter) once the location of its order is
-   --  passed (Placed: an order to establish a session with Awaited_RIU
-   --  still waits for its location), Q_INFILL 1 (exit)
-   --  once its next main signal balise group is read (it becomes the
-   --  LRBG) or is missed (its expectation window ended, 3.16.2.3.1 b)),
+   --  8. Message 153 (8.6.11) to the RIU of each area, the first of its
+   --  RIU, its session established: Q_INFILL 0 (enter) once the location
+   --  of its order is passed (no order to establish a session with its
+   --  RIU in Awaited), Q_INFILL 1 (exit) once its next main signal
+   --  balise group is read (it becomes the LRBG) or is found missed
+   --  (3.16.2.3.1: its expectation window ended, b); a group the linking
+   --  places beyond it read, a), c)),
    --  each once, the exit after the entry; with the identity of that
    --  group and the position report, packet 0 or 1 as the message 136's
    --  (3.6.5.1.2), in the coding of the session's version. Decisions: an
@@ -200,9 +203,9 @@ is
    --  read with the order to terminate at it (3.9.3.10 b), 3.5.5.3)
    --  @req 3.9.3.10, 3.9.3.10 a), 3.9.3.10 b), 3.9.3.11, 3.9.3.11 a)
    --  @req 3.9.3.11 b), 3.9.3.11 c), 3.9.3.11 d)
-   procedure Produce_Infill (Ctx    : EVC_Radio.Context_T;
-                             Placed : Boolean;
-                             Ending : Targets_T)
+   procedure Produce_Infill (Ctx     : EVC_Radio.Context_T;
+                             Awaited : Awaited_T;
+                             Ending  : Targets_T)
      with Global => (In_Out => (State, EVC_Radio.State, EVC_Radio.Queue),
                      Input  => (EVC_Position.State, EVC_Odometry.State,
                                 EVC_Levels.State,

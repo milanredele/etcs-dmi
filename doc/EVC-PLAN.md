@@ -37451,3 +37451,62 @@ stored; stored in FS, then SH: deleted.
 B5786 rewritten to what is left. The runner: 3190 sequences, 1496
 passed, 892 failed, 802 blocked, 0 regressions, 0 improvements, 0
 untriaged: no sequence moved (an EOLM taken changes no output yet).
+
+### Radio infill: the infill area kept with its order; the order to terminate reached while the connection is lost (e7/riu-area) (2026-11-22)
+
+**The area with its order (B6163).** 3.9.3.10 a) informs the RIU as
+soon as the location of *the order* is passed, b) as soon as the next
+main signal balise group of *the order* is read or missed; 3.9.3.8 a), b)
+give each order its own location and group. The premise held at the
+source: `Reports.Take_Infill_Area` replaced the area of any earlier order
+whose location was not passed, while `Take_RIU_Order` replaces only the
+order for the same RIU (`RIU_Order_Slot`). How many areas can be alive:
+the orders are kept in four places (`Max_RIU_Orders`), one order to
+establish per RIU not yet reached, an order to terminate beside them; an
+area is taken only with an order to establish (3.9.3.8 b) is ignored for
+an order to terminate). So at most four areas not started, plus one whose
+location is passed and whose exit is owed (an order executed for another
+RIU terminates its session, 3.9.3.5 a), and the area goes with its exit in
+that cycle; a new order for the same RIU waits behind it): five. Where:
+in `EVC_Sessions.Reports`, keyed by the RIU, as before (the order's
+record lives in the body of `EVC_Sessions`, the private child cannot read
+it, and an area outlives its order, which is deleted once executed: the
+order's record would have to keep the order after its execution, the
+larger change). As built: `Areas`, an array of `Max_RIU_Orders + 1` in
+the order of their taking, kept packed (`Compact`); `Take_Infill_Area`
+writes over the not started area of the same RIU, else at the first free
+place (full: the last); `Produce_Infill (Ctx, Awaited, Ending)` takes the
+RIUs of the orders to establish not reached (`Reports.Awaited_T`, built
+by `EVC_Sessions.Produce`, replacing the Boolean `Placed` and
+`Awaited_RIU`), starts each area whose RIU has none awaited, ends and
+reports (`Report_Area`) the first area of each RIU (a later one of the
+same RIU waits for its exit, as `Next` did), then drops each area exited,
+closing, or whose session is gone: seen alive once started (`Seen`), or
+never seen while a later area of its RIU is taken (was: any later area,
+which would have dropped a started area held by 3.9.3.5 b) at the taking
+of another RIU's order). `Drop_Infill_Area` and `Current_Area_RIU` keep
+their meaning over the array (the current area: the first started, not
+exited, not closing). The heading of `Produce_Infill` now names the three
+cases of 3.16.2.3.1 that `NMBG_Passed` covers since B6123.
+
+**Scenario.** `EVC_Test_Sessions.Scenario_Session_RIU_Two_Areas` (7
+checks): level 1 FS, RIU 1616 ordered at 300 m (its group 30 at 800 m),
+RIU 1717 at 1200 m (group 40 at 1650 m), that order replaced by one for
+1717 at 1200 m with group 45 at 1700 m, all read before 300 m: the entry
+153 to 1616 naming 30 at 300 m, its exit at 800 m, 1616's session kept to
+1190 m and terminated at the second location (3.9.3.5 a)), 1717 set up on
+session 2, its entry and exit naming 45. Run on master's evc/ first: 4 of
+its then 6 checks failed (no entry to 1616: the area held was 1717's);
+the check "kept before the second location" was added after (the front
+reaches 1200 m at 1197 m of the antenna). All pass after;
+`Scenario_Session_RIU_Area` and `_Report` unchanged and green.
+
+**Sequences.** None moved (the corpus has no two orders for two RIUs read
+before the first location among its judged steps): 1500 / 888 / 802, 0
+regressions, 0 improvements, 0 untriaged.
+
+**Proof.** `evc/prove.sh -u evc_sessions evc_sessions-reports`: no
+unproved check, margin at most 6885 of 100000 steps
+(evc_sessions.adb:1182), no check of 16 VCs or more (the largest 9 VCs);
+waited 0 s, ran 101 s. No decode, encode or writer changed: the stack not
+measured.
