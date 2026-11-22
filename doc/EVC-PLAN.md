@@ -38229,3 +38229,23 @@ the package that built it.
 **The record 7** (B6087) is left: the item was not started inside the
 bound. The record judgement still returns "not judged, E7-euroloop" for
 JRU 7.
+
+### The runner: the record 7 judged; a trip after loop messages of older versions traced (e7/runner-loop-2) (2026-11-22)
+
+**The trip at BG4d of 3170200_07** (SV21, SV22, step 71,
+Seb6766c6) does not come from the loop messages of steps 54 to 66,
+nor from the version operated. BG1d's packet 5 (100 m) announces BG4
+(D_LINK 300 after BG3, so at 700 m, NID_C 999, NID_BG 4) with
+Q_LINKORIENTATION 0: the group is seen in reverse (7.5.1.116). BG4d is
+passed nominal: N_PIG 0 at 700 m, then N_PIG 1 at 705 m. So ours
+rejects its message and trips by 3.4.4.4.7, whatever Q_LINKREACTION
+(10, no reaction, is for the consistency errors of 3.16.2.3.1). The
+JRU has the record 4 (linking reaction) with cause 4 (wrong
+direction) and link 3, and TR comes at 708 m. ERA's PDF of the SV21
+form prints the same values. The triage line is now s076, as for
+4080436_03 and 4080443_01, which have the same reversed announcement.
+The SV30 form stops earlier, at step 60 (S86bf37aa). There the JRU
+header after the loop message of 2.0 at step 58 is judged: M_VERSION
+2.2 is expected and ours keeps 1.1. The version operated by a loop
+(3.17.3.3) waits for L5. In the SV21 and SV22 forms that step is not
+judged (another on-board envelope, 6.4.2), so they run on to BG4d.
