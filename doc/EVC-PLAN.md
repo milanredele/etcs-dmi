@@ -37115,3 +37115,24 @@ decision of the model; the narrower rule (no floor once a protection's
 EB has stopped the train, the step then waiting for the release) is
 B6344. Moved: 3170200_11 SV30 failed 113 to passed (Sd1cbbe6b, model);
 the full runner 1500 / 888 / 802, 0 regressions.
+
+**The rule now**, in the same three lines:
+
+1. To a step's location the train runs as before; a step back is taken
+   only to a location the point the step names (the antenna for a
+   balise group) has not reached.
+2. While a timer runs the train stands 1 m short of where the next step
+   naming another location is met; it is still driven on under a
+   commanded brake (B6344).
+3. A reach-point drives the point it names, the front end and the
+   confidence interval following the on-board's orientation, to the
+   step's nominal location.
+
+**3. A location just past a group's window (B6124)**: not taken (the
+bound of the package reached after the second item); B6124 stays open,
+with B6205's second half (9990500_04 step 75).
+
+Sequences moved by the package (old and new step, for the merge's
+baseline): 3050400_02 SV21, SV22, SV30 failed 67 to failed 73;
+3080200_02 SV21, SV22, SV30 failed 77 to passed; 3170200_11 SV30
+failed 113 to passed.
