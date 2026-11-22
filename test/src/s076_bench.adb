@@ -100,6 +100,9 @@ package body S076_Bench is
    Spent      : Boolean := False;   -- Forced_Spent
    Service_On     : Boolean := True;
    Floor_Cms  : Natural := 0;
+   --  EB_Latched: the emergency brake of a protection has stopped the
+   --  train and is still commanded
+   Latched    : Boolean := False;
 
    Max_Balises : constant := 64;
    type Balise_T is record
@@ -795,6 +798,7 @@ package body S076_Bench is
       Spent := False;
       Service_On := True;
       Floor_Cms := 0;
+      Latched := False;
       Dir := 1;
       Odo_Over := 0;
       Odo_Under := 0;
@@ -1434,7 +1438,8 @@ package body S076_Bench is
    function Settled return Natural is
      (if Demand_Cms <= V_Cms then Demand_Cms
       elsif Braking
-      then Natural'Max (V_Cms, Natural'Min (Floor_Cms, Demand_Cms))
+      then Natural'Max (V_Cms, (if Latched then 0
+                                else Natural'Min (Floor_Cms, Demand_Cms)))
       elsif Is_Braked then V_Cms
       else Demand_Cms);
 
@@ -1471,6 +1476,14 @@ package body S076_Bench is
       Floor_Cms := Cms;
    end Set_Brake_Floor;
 
+   function EB_Latched return Boolean is (Latched);
+
+   procedure Stand_Under_Brake is
+   begin
+      Latched := Is_Powered and then Now.EBC
+        and then EVC_Core.Brake_Commands.Protection;
+   end Stand_Under_Brake;
+
    --  B262: the decelerations of the conversion model (A.3.7), cached
    --  per percentage: the emergency brake at Lambda, the service brake
    --  at min (Lambda, 135) (A.3.7.1)
@@ -1500,6 +1513,7 @@ package body S076_Bench is
    procedure Brake_Cycle is
       Per_Cycle : constant Natural := Regain_Mms2 * Cycle_Ms / 10_000;
    begin
+      Latched := Latched and then Now.EBC;
       if Lambda = 0 then
          return;
       elsif Now.Mode = Natural (EVC_DMI_Port.Mode_Code (EVC_Modes.M_TR))
@@ -1510,6 +1524,7 @@ package body S076_Bench is
          --  the train still moving 20 m after the trip, 4080300_03 at
          --  standstill 175 m after it at 52 km/h, 0.6 m/s2)
          Is_Braked := False;
+         Latched := False;
       elsif Now.EBC or else (Now.SBC and then Service_On) then
          declare
             D : constant Natural :=
@@ -1518,8 +1533,10 @@ package body S076_Bench is
                   EVC_Fixed.Num (Natural'Min (V_Cms, EVC_Fixed.Max_Speed))))
                * Cycle_Ms / 100 + 5_000) / 10_000;
          begin
+            Latched := Latched and then EVC_Core.Brake_Commands.Protection;
             V_Cms := Natural'Max ((if V_Cms > D then V_Cms - D else 0),
-                                  Natural'Min (Floor_Cms, Demand_Cms));
+                                  (if Latched then 0
+                                   else Natural'Min (Floor_Cms, Demand_Cms)));
             Is_Braked := V_Cms < Demand_Cms or else Is_Braked;
          end;
       elsif Is_Braked then

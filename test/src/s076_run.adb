@@ -411,6 +411,9 @@ package body S076_Run is
    Both_From      : Natural := 0;
    Step_Start_Ms  : Unsigned_64 := 0;   -- the time the last step ended
    Explicit_Speed : Integer := -1;      -- cm/s set by an ODO input
+   --  the last Drive_To stopped short of its location, held at standstill
+   --  by a protection's emergency brake (S076_Bench.EB_Latched)
+   Latch_Short : Boolean := False;
    Wait_Used      : Natural := 0;       -- cycles waited in the window
    Default_Kmh    : constant := 30;
 
@@ -743,6 +746,8 @@ package body S076_Run is
                      then Held + B.Cycle_Ms else 0);
          end;
       end loop;
+      Latch_Short := B.EB_Latched
+        and then (To_Cm - B.Position) * Integer_64 (Dir) > 0;
       B.Set_Brake_Floor (0);
    end Drive_To;
 
@@ -3460,8 +3465,13 @@ package body S076_Run is
                Move_To (Dist - Off);
                Off := Point_Offset (Point, Ok);
                exit when (B.Position + Off - Dist) * Integer_64 (B.Direction)
-                 >= -50;
+                 >= -50 or else Latch_Short;
             end loop;
+            if Latch_Short then
+               return Fail ("ODO " & W (4) & " at" & Img (Integer (Dist))
+                            & " not reached: held at standstill by the"
+                            & " emergency brake of a protection");
+            end if;
             Reach_Border_Rear (St);
             Reach_EOA_Antenna (St);
             return Pass ("ODO " & W (4) & " at" & Img (Integer (Dist)));
@@ -3469,6 +3479,7 @@ package body S076_Run is
       elsif Same (Kind, "reach") then
          Explicit_Speed := -1;
          B.Set_Speed (0);
+         B.Stand_Under_Brake;
          return Pass ("ODO standstill");
       elsif Same (Kind, "start-moving") then
          Explicit_Speed := -1;

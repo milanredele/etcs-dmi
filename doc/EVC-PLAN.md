@@ -37486,3 +37486,49 @@ wait of the failing step 63, then went back past 479 m, D_NVROLL 100
 m). The full runner: 1500 / 888 / 802, 0 regressions, 0 improvements:
 no outcome moved. B6124 and B6205 done; the triage line `Sdc305d00@9990500_04`
 notes step 75.
+
+**2. The train under a latched emergency brake (B6344).** The bench's
+brake floor of B262 (10 km/h under a brake while the runner drives to a
+location) was tried away where it is not true to a real train: once a
+protection's emergency brake (3.14.2, 3.14.3, 4.4.7.1.5) has stopped
+the train, it stands there until the brake is released (3.14.1.5).
+Counted with a scratch counter (not committed), the `Drive_To` calls
+in which the emergency brake is commanded while the train moves, by
+cause: 1249 with the floor (the curve 529, the reverse movement
+protection 199, Trip with the curve 185, the standstill supervision
+130, the roll-away protection 62, the curve with a failed service brake
+51, Trip with the roll-away 41, Trip with the data entry movement 15,
+others 37). (a) No floor once the bench's own braking model has
+stopped the train under a protection's brake: 1532 drives latched,
+1008 under a commanded brake; 12 regressions, 0 improvements, each
+traced at SV30 to the same cause, the sequence's train still moving
+under the brake where the bench's has stopped (B262's family):
+3040400_05 step 55 (the data entry movement brake at 5 m, ours at
+standstill at 8 m, the sequence's train at 10 m expecting no
+acknowledgement request yet), 3140300_01 step 62 and 3140300_02 step 51
+(BG2d read after the brake, 220 m and 135 m), 4120100_10 step 116 (the
+train rolling back to 340 m under the reverse movement brake): the
+floor kept. (b) Built: the latch on the sequence's word only, an `ODO
+reach` (standstill) while a protection's brake is commanded
+(`S076_Bench.Stand_Under_Brake`, `EB_Latched`, released with the brake,
+cleared in Trip); a reach-point then held short fails "not reached:
+held at standstill by the emergency brake of a protection"
+(`S076_Run.Latch_Short`). 78 drives latched (3040200_01, 4040600_02,
+9990500_05, three forms each, all after their first failure), 1228
+under a commanded brake; no sequence moved, 3 steps after a first
+failure fail; the full runner 1500 / 888 / 802, 0 regressions.
+
+**The rule now**, in the same three lines:
+
+1. To a step's location the train runs as before.
+2. While a timer runs the train stands as before; under a commanded
+   brake it is driven on at the floor, except after the sequence has
+   said the train stands under a protection's emergency brake: then it
+   stands until the brake is released, and a reach-point it cannot
+   make fails with that reason.
+3. A reach-point of the min safe antenna whose comment says the point
+   has passed a group's last possible location is driven past that
+   window (the linking's location, Q_LOCACC, 1.3 m) where the nominal
+   location lies inside it; any other reach-point as before.
+
+Sequences moved by the package: none (the baseline unchanged).
