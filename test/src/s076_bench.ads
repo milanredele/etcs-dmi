@@ -423,6 +423,10 @@ package S076_Bench is
       NID  : Natural := 0;
    end record;
    Max_JRU : constant := 2048;
+   --  the event of a record 7, a loop message received (no event of
+   --  EVC_Ports: 7 is the odometer's accuracy), its three bytes the u24
+   --  NID_C * 2**14 + NID_LOOP
+   Loop_Record_Event : constant := 107;
    function JRU_Count return Natural;
    function JRU (I : Positive) return JRU_Record_T;
    --  the mode of the last JRU event 1 since the power-up, the level

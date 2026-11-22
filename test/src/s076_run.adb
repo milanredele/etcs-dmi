@@ -7053,7 +7053,15 @@ package body S076_Run is
                end if;
             when others =>
                declare
-                  Map : constant JRU_Map_T := Message_Event (Id);
+                  --  the record 7 (SUBSET-027 4.2.4.7, 4.3.1.1): every
+                  --  loop message the loop reader delivered, used or not,
+                  --  as the record 6 of a telegram; its packets are not
+                  --  carried by the view (a field gap, as for the record 6)
+                  Map : constant JRU_Map_T :=
+                    (if Id = 7
+                     then (Event => B.Loop_Record_Event, Sub => -1, B4 => -1,
+                           Known => True)
+                     else Message_Event (Id));
                   Found, Found_Event : Boolean := False;
 
                   --  the record's own fields its event carries
@@ -7123,11 +7131,8 @@ package body S076_Run is
                         end if;
                      end;
                   end if;
-                  --  the records not modelled (SUBSET-027 4.2.4.7, .26):
-                  --  Euroloop (E7), NTC
-                  if Id = 7 then
-                     return NJ (R_Euroloop, "JRU 7");
-                  elsif Id = 26 then
+                  --  the record not modelled (SUBSET-027 4.2.4.26): NTC
+                  if Id = 26 then
                      return NJ (R_NTC, "JRU 26");
                   end if;
                   if not Map.Known then

@@ -468,6 +468,25 @@ package body S076_Bench is
          if JRU_N >= 1 then
             JRU_List (JRU_N).NID := Natural (P (P'First));
          end if;
+      elsif P (P'First) = EVC_JRU_Messages.NID_Loop_Message then
+         --  the record 7 (SUBSET-027 4.2.4.7), which View leaves out: the
+         --  bench's event Loop_Record_Event with the loop's identity from
+         --  the message's header (SUBSET-026 8.4.3.1: NID_C at bit 9,
+         --  NID_LOOP at bit 19), the u24 of the record 6's event 2
+         declare
+            At_Bit : constant Natural := EVC_JRU_Messages.Body_Bit (P);
+            Id : constant Natural :=
+              Natural (EVC_JRU_Messages.Get_Bits (P, At_Bit + 9, 10))
+              * 2**14
+              + Natural (EVC_JRU_Messages.Get_Bits (P, At_Bit + 19, 14));
+         begin
+            Observe_Event ((Byte (Loop_Record_Event), Byte (Id mod 256),
+                            Byte (Id / 256 mod 256),
+                            Byte (Id / 65536 mod 256)));
+            if JRU_N >= 1 then
+               JRU_List (JRU_N).NID := Natural (P (P'First));
+            end if;
+         end;
       end if;
    end Observe_JRU;
 
