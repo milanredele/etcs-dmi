@@ -824,9 +824,24 @@ is
       return Now;
    end Orders_L12_Now;
 
-   --  @req 4.8.3.1.1 Table-footnote [1]
+   --  8.4.1.3.1, 8.4.1.4.4: packet P of taken telegram J is infill
+   --  information, a packet 136 valid for the train's direction coming
+   --  before it in the telegram
+   function Infill_Part (J, P : Positive; Tk : EVC_Position.Taken_T)
+     return Boolean
+   is (for some Q in 1 .. P - 1 =>
+         ETCS_Catalogue."=" (EVC_Position.Taken_Entry (J, Q).Kind,
+                             ETCS_Catalogue.Track_P136)
+         and then EVC_Position.Valid_For
+                    (EVC_Position.Taken_Entry (J, Q).Q_DIR,
+                     Tk.Group.Orientation, Tk.T))
+     with Global => EVC_Position.State,
+          Pre    => P <= EVC_Position.Taken_Packet_Count (J);
+
+   --  @req 4.8.3.1.1 Table-footnote [1], 3.12.4.3.1 c)
    procedure Take_Packets (C : Context_T)
-     with Global => (Input  => EVC_Position.State,
+     with Global => (Input  => (EVC_Position.State,
+                                EVC_Movement_Authority.State),
                      In_Out => (Now_Flags, Stop_On_Desk, SH_List_Known,
                                 SH_List_N, SH_List, Rev, Events, Event_N))
    is
@@ -877,6 +892,17 @@ is
                        and then (E.Kind /= ETCS_Catalogue.Track_P132
                                  or else EVC_Acceptance.Danger_Order_Accepts
                                            (C.Filters, Orders_L12_Now (Tk)))
+                       --  3.12.4.3.1 c): the list of an infill MA that met
+                       --  a supervised SH profile in rear of its reference
+                       --  ignored with its mode profiles (the infill MA was
+                       --  accepted in this cycle's stored information
+                       --  step, before this one). Decision: by the last MA
+                       --  accepted, so the list of a later infill MA that
+                       --  is refused is ignored too
+                       and then (E.Kind /= ETCS_Catalogue.Track_P49
+                                 or else not EVC_Movement_Authority
+                                               .Infill_Profiles_Ignored
+                                 or else not Infill_Part (J, P, Tk))
                      then
                         Take_Packet (E.Kind, J, P, Tk);
                      end if;

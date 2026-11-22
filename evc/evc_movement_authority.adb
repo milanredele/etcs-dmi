@@ -9,7 +9,8 @@ package body EVC_Movement_Authority
        Refined_State => (State => (Current, Main_Known, Main_Speed,
                                    Main_Finish, Main_Open, Trip,
                                    Profiles, Mode_In_Use, Kept_Profiles,
-                                   Ignore_Profiles))
+                                   Ignore_Profiles, Infill_Known,
+                                   Infill_Speed, Infill_Start))
 is
 
    Current     : MA_T;
@@ -26,6 +27,11 @@ is
    --  ignored
    Kept_Profiles   : Natural range 0 .. Max_Mode_Profiles := 0;
    Ignore_Profiles : Boolean := False;
+   --  3.11.6.2: the V_MAIN of an infill MA and the location reference it
+   --  applies from
+   Infill_Known : Boolean := False;
+   Infill_Speed : Speed_Cms_T := 0;
+   Infill_Start : Location_T;
 
    function MA return MA_T is (Current)
      with Refined_Global => Current;
@@ -35,6 +41,14 @@ is
      with Refined_Global => Current;
    function V_Main_Known return Boolean is (Main_Known)
      with Refined_Global => Main_Known;
+   function Infill_Profiles_Ignored return Boolean is (Ignore_Profiles)
+     with Refined_Global => Ignore_Profiles;
+   function V_Main_Infill_Known return Boolean is (Infill_Known)
+     with Refined_Global => Infill_Known;
+   function V_Main_Infill return Speed_Cms_T is (Infill_Speed)
+     with Refined_Global => Infill_Speed;
+   function V_Main_Infill_Start return Location_T is (Infill_Start)
+     with Refined_Global => Infill_Start;
    function V_Main return Speed_Cms_T is (Main_Speed)
      with Refined_Global => Main_Speed;
    function V_Main_Finish return Location_T is (Main_Finish)
@@ -83,6 +97,9 @@ is
       Mode_In_Use := 3;
       Kept_Profiles := 0;
       Ignore_Profiles := False;
+      Infill_Known := False;
+      Infill_Speed := 0;
+      Infill_Start := (others => <>);
    end Clear;
 
    --  A timer running towards a finite time-out reached within Lead_Ms
@@ -201,10 +218,23 @@ is
          Main_Speed := V5_To_Cms (Natural (P.V_MAIN));
          Main_Open := True;
       end if;
+      --  3.11.6.3: a new value replaces the infill one too
+      Infill_Known := False;
    end Take_V_Main;
+
+   procedure Take_Infill_V_Main (P     : ETCS_Track_Packets.P12.Packet_T;
+                                 Start : Location_T)
+   is
+   begin
+      Infill_Known := True;
+      Infill_Speed := V5_To_Cms (Natural (P.V_MAIN));
+      Infill_Start := Start;
+      Main_Open := True;
+   end Take_Infill_V_Main;
 
    procedure Drop_V_Main is
    begin
+      Infill_Known := False;
       Main_Known := False;
       Main_Finish := (others => <>);
       Main_Open := True;
@@ -764,7 +794,13 @@ is
             Profiles (I) := (others => <>);
          end if;
       end loop;
-      if Main_Known
+      --  A.3.4.1.3 [1]: the infill value that starts beyond X deleted
+      if Infill_Known
+        and then A (S, Frame (T, Infill_Start, Estimated_Item)) >= A (S, X)
+      then
+         Infill_Known := False;
+      end if;
+      if (Main_Known or else Infill_Known)
         and then (Main_Open
                   or else A (S, Frame (T, Main_Finish, Estimated_Item))
                           > A (S, X))
@@ -789,6 +825,16 @@ is
             Profiles (I) := (others => <>);
          end if;
       end loop;
+      --  3.11.6.2: the location reference of the infill value (its
+      --  farthest reading) passed by the min safe rear end: the value in
+      --  force wherever the train is
+      if Infill_Known
+        and then A (S, Frame (T, Infill_Start, Min_Item)) <= A (S, Rear)
+      then
+         Main_Known := True;
+         Main_Speed := Infill_Speed;
+         Infill_Known := False;
+      end if;
    end Delete_Behind;
 
    procedure Mark (Marks : in out Origin_Marks_T) is
@@ -804,8 +850,11 @@ is
          Mark (Current.OL, Marks);
          Mark (Current.OL_Start, Marks);
       end if;
-      if Main_Known and then not Main_Open then
+      if (Main_Known or else Infill_Known) and then not Main_Open then
          Mark (Main_Finish, Marks);
+      end if;
+      if Infill_Known then
+         Mark (Infill_Start, Marks);
       end if;
       for I in Profiles'Range loop
          --  not unrolled by the proof, nothing needed after the loop
@@ -938,6 +987,7 @@ is
       Main_Speed := 0;
       Main_Finish := (others => <>);
       Main_Open := True;
+      Infill_Known := False;
       Profiles := (others => No_Mode_Profile);
    end Delete_MA;
 

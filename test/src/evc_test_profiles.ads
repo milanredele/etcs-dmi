@@ -92,5 +92,8 @@ package EVC_Test_Profiles is
    --  3.8.4.6.4: an infill MA whose next main signal's group the linking
    --  does not hold is not evaluated
    procedure Scenario_Infill_MA_Unlinked;
+   --  3.11.6.2: the signalling related speed restriction of an infill MA
+   --  from the next main signal's group on
+   procedure Scenario_Infill_V_Main;
 
 end EVC_Test_Profiles;

@@ -1138,7 +1138,7 @@ is
                   X.D_MAMODE_List (I).M_MAMODE
                              = ETCS_Variables.M_MAMODE_Limited_Supervision));
 
-   --  @req 4.4.19.1.4.8, 4.8.3.1.1 Table, 3.11.6.5
+   --  @req 4.4.19.1.4.8, 4.8.3.1.1 Table, 3.11.6.5, 3.11.6.2
    procedure Take_MA_Packet (K           : MA_Kind_T;
                              R           : in out Reader_T;
                              M           : Message_T;
@@ -1162,16 +1162,18 @@ is
       case K is
          when K12 =>
             declare
-               X : ETCS_Track_Packets.P12.Packet_T;
+               X     : ETCS_Track_Packets.P12.Packet_T;
+               Speed : Boolean;
+               Taken : Boolean := False;
             begin
                ETCS_Track_Packets.P12.Decode (R, X, OK);
                --  4.8.3 [18], 3.11.6.5: an infill restriction of zero is
                --  rejected (not a trip order)
-               if OK and then EVC_Acceptance.Accepted
-                                (EVC_Acceptance.Signalling_Speed, A)
-                 and then not (A.Infill and then X.V_MAIN = 0)
-               then
-                  --  3.11.6.2: taken as soon as received
+               Speed := OK and then EVC_Acceptance.Accepted
+                                      (EVC_Acceptance.Signalling_Speed, A)
+                 and then not (A.Infill and then X.V_MAIN = 0);
+               --  3.11.6.2: taken as soon as received
+               if Speed and then not A.Infill then
                   EVC_Movement_Authority.Take_V_Main (X);
                   if X.V_MAIN = 0 then
                      Record_Event (Info_Signalling_Speed, Change_Trip, 0);
@@ -1186,7 +1188,20 @@ is
                   --  3.8.5.1 b): an infill MA from the next main
                   --  signal's group on
                   Store_MA (EVC_Movement_Authority.From_Packet (X, M), M, T,
-                            Train, MA_Accepted, A.Infill);
+                            Train, Taken, A.Infill);
+                  MA_Accepted := MA_Accepted or else Taken;
+               end if;
+               --  3.11.6.2, 3.8.5.1.1: the value of an infill MA from the
+               --  location reference of the next main signal's group (the
+               --  origin of M), the one in force kept in rear of it.
+               --  Decision: with its infill MA accepted, as the rest of
+               --  the MA's information (3.8.5.1.1)
+               --  (Speed holds no infill V_MAIN of zero)
+               if Speed and then A.Infill and then Taken then
+                  EVC_Movement_Authority.Take_Infill_V_Main
+                    (X, At_Offset (M, 0));
+                  Record_Event (Info_Signalling_Speed, Change_Stored,
+                                Natural (X.V_MAIN));
                end if;
             end;
          when K15 =>
@@ -2973,7 +2988,7 @@ is
    --  at the time stamp (the slot's Start_Ms). Without O (3.8.4.6.4,
    --  3.9.3.15) nothing is taken. The infill MA is level 1 information
    --  (3.9.3.9): not the radio MA of Radio_MA_Accepted
-   --  @req 3.8.4.6.5 c), 3.9.3.9, 3.9.3.14
+   --  @req 3.8.4.6.5 c), 3.9.3.9, 3.9.3.14, 3.12.4.3.1 c)
    procedure Take_Radio_Infill (I      : EVC_Radio_Info.Index_T;
                                 T      : Origin_Table_T;
                                 Train  : Train_Frame_T;
@@ -3023,7 +3038,11 @@ is
             end if;
          end loop;
       end loop;
-      if MA_Accepted then
+      --  3.12.4.3.1 c): with the mode profiles of the infill MA ignored,
+      --  its list of balise groups for the SH area is ignored too
+      if MA_Accepted
+        and then not EVC_Movement_Authority.Infill_Profiles_Ignored
+      then
          Take_Radio_SH_List (I);
       end if;
    end Take_Radio_Infill;
@@ -3223,14 +3242,40 @@ is
          EVC_Track_Description.Speed_Elements
            (T, Ahead, Length, Sources, Only_TSR => True);
       end if;
-      if EVC_Movement_Authority.V_Main_Known
-        and then EVC_Modes.MA_Mode (Mode)
-      then
-         Add (Sources, Axis_Start,
+      if EVC_Modes.MA_Mode (Mode) then
+         declare
+            Finish : constant Dist_T :=
               (if EVC_Movement_Authority.V_Main_Open then Max_Cm
                else A (Ahead, Frame (T, EVC_Movement_Authority.V_Main_Finish,
-                                     Min_Item))),
-              EVC_Movement_Authority.V_Main);
+                                     Min_Item)));
+            Infill : constant Boolean :=
+              EVC_Movement_Authority.V_Main_Infill_Known;
+         begin
+            --  3.11.6.2: with an infill value, the one in force up to its
+            --  location reference (its farthest reading), the infill one
+            --  from it (its nearest reading) on
+            if EVC_Movement_Authority.V_Main_Known then
+               Add (Sources, Axis_Start,
+                    (if Infill
+                     then Dist_T'Min
+                            (Finish,
+                             A (Ahead,
+                                Frame (T,
+                                       EVC_Movement_Authority
+                                         .V_Main_Infill_Start,
+                                       Min_Item)))
+                     else Finish),
+                    EVC_Movement_Authority.V_Main);
+            end if;
+            if Infill then
+               Add (Sources,
+                    A (Ahead, Frame (T,
+                                     EVC_Movement_Authority
+                                       .V_Main_Infill_Start,
+                                     Max_Item)),
+                    Finish, EVC_Movement_Authority.V_Main_Infill);
+            end if;
+         end;
       end if;
    end Build_Speed_Sources;
 
