@@ -38348,3 +38348,63 @@ the corpus has a 180 from an RIU).
 **Left at the bound** (125 calls): B6363 (the area of an overwritten
 order to establish) and B6323 (an order held while a later one for
 another RIU is executed: the decision to take) stay open as written.
+
+### The runner: the record 7 judged; a trip after loop messages of older versions traced (e7/runner-loop-2) (2026-11-22)
+
+**The trip at BG4d of 3170200_07** (SV21, SV22, step 71,
+Seb6766c6) does not come from the loop messages of steps 54 to 66,
+nor from the version operated. BG1d's packet 5 (100 m) announces BG4
+(D_LINK 300 after BG3, so at 700 m, NID_C 999, NID_BG 4) with
+Q_LINKORIENTATION 0: the group is seen in reverse (7.5.1.116). BG4d is
+passed nominal: N_PIG 0 at 700 m, then N_PIG 1 at 705 m. So ours
+rejects its message and trips by 3.4.4.4.7, whatever Q_LINKREACTION
+(10, no reaction, is for the consistency errors of 3.16.2.3.1). The
+JRU has the record 4 (linking reaction) with cause 4 (wrong
+direction) and link 3, and TR comes at 708 m. ERA's PDF of the SV21
+form prints the same values. The triage line is now s076, as for
+4080436_03 and 4080443_01, which have the same reversed announcement.
+The SV30 form stops earlier, at step 60 (S86bf37aa). There the JRU
+header after the loop message of 2.0 at step 58 is judged: M_VERSION
+2.2 is expected and ours keeps 1.1. The version operated by a loop
+(3.17.3.3) waits for L5. In the SV21 and SV22 forms that step is not
+judged (another on-board envelope, 6.4.2), so they run on to BG4d.
+
+**The record 7 judged** (B6087, `S076_Bench.Observe_JRU`,
+`S076_Run.JRU_Window_Expect`). `EVC_JRU_Messages.View` gives no event
+for the record 7, so the bench views it itself: the event
+`Loop_Record_Event` (107), whose three bytes are NID_C * 2**14 +
+NID_LOOP from the message's header (8.4.3.1), as the event 2 of a
+record 6. The record is judged as the record 6: present or not in the
+step's window. Its packets are not carried by the view; they are a
+field gap, as for the 43 steps of record 6 that name packets. So
+4100103_10 step 110 is judged on the record alone. Its NID_PACKET 136
+and 80, which the step's own block does not have, need no rule. A NOT
+step is judged after the three settle cycles of the input: the loop
+message is read in the next cycle, and there is no group passage to
+wait for (`Hold_Negative` is for groups).
+
+| record 7 steps (84 sequences) | passed | failed | after an earlier first failure: passed / failed | not reached |
+|---|---|---|---|---|
+| expected (153) | 82 | 18 | 26 / 24 | 3 |
+| NOT (15) | 3 | 0 | 6 / 3 | 3 |
+
+**Moved** (3190 sequences: 1528 passed, 939 failed, 723 blocked; 18
+regressions, each explained below, the baseline re-recorded). All six
+cases now fail on the same signature, Sb202d950 ("JRU7 as event107, got
+none"). Each case was traced at SV30 and gets one triage line. The
+first five have one thing in common: the on-board tells its loop reader
+no key, because no EOLM is stored. The bench's loop reader then
+receives nothing (B6093), so there is no record. Whether a loop reader
+without a key should still deliver a message is the decision B6584.
+
+| case: old -> new step | cause | category |
+|---|---|---|
+| 3150800_03: failed 97 -> 95 | the EOLM kept over No Power is deleted in the cycle that revalidates it (B6463) | onboard |
+| 4100103_10: passed -> 94 | the cold movement information is not available at step 48, so the EOLM goes from Invalid to Unknown (4.11.1.1; ERA's comment says the same). The sequence expects the message recorded and not used | model (B6584) |
+| 3040500_02, 3090200_01: passed -> 47 | the group with the EOLM (NID_BG 2 resp. 0, Q_LINK 1) stands where BG1d's packet 5 announces NID_BG 3, so its message is rejected (3.4.4.4.2) | s076 |
+| 4080420_02: failed 63 -> 53 | the step (row 10 of its case) expects a record 7 before any loop input; ERA's PDF has the same rows | s076 |
+| 4080425_03: passed -> 128 | BG8d (1450 m), which carries the EOLM, is rejected by a linking reaction with cause 3.16.2.3.1 a) (link 6). It is read where the linking puts it, so the cause was not traced inside the bound (B6585) | onboard |
+
+The 27 failures after an earlier first failure, in 3040500_01,
+3040500_03, 3090200_01, 3150800_03, 4080418_03 and others, are not the
+outcome of their sequence and were not traced.
