@@ -61,6 +61,7 @@ with EVC_Stored_Information;
 with EVC_Supervision_Input;
 with EVC_Text_Messages;
 with EVC_LS_Display;
+with EVC_Loop;
 with EVC_Track_Conditions;
 with EVC_Track_Description;
 with EVC_Train_Data;
@@ -175,7 +176,7 @@ is
                                 EVC_Radio_Authority.State,
                                 EVC_Radio_Info.State,
                                 EVC_System_Version.State,
-                                EVC_VBC.State),
+                                EVC_VBC.State, EVC_Loop.State),
                      Input  => EVC_Config.State,
                      In_Out => EVC_Outbox.Queue),
           Post => Mode = M_NP
@@ -224,7 +225,7 @@ is
                                 EVC_Radio_Authority.State,
                                 EVC_Radio_Info.State,
                                 EVC_System_Version.State,
-                                EVC_VBC.State),
+                                EVC_VBC.State, EVC_Loop.State),
                      Input  => (EVC_Config.State, EVC_Retained.State),
                      In_Out => EVC_Outbox.Queue),
           Post => Mode = M_NP
@@ -328,7 +329,7 @@ is
                                 EVC_Radio_Authority.State,
                                 EVC_Radio_Info.State,
                                 EVC_System_Version.State,
-                                EVC_VBC.State)),
+                                EVC_VBC.State, EVC_Loop.State)),
           Post => Failed = Failed'Old
                   and then
                   (if Failed

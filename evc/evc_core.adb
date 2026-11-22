@@ -308,6 +308,9 @@ is
       EVC_Radio_Authority.Clear;
       --  3.15.9: no Virtual Balise Cover (Power_Up restores them)
       EVC_VBC.Clear;
+      --  3.4.5.1: no EOLM (4.10 column NP: its revalidation over No Power
+      --  is not kept)
+      EVC_Loop.Clear;
       EVC_Outbox.Clear;
    end Start;
 

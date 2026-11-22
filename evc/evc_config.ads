@@ -418,6 +418,12 @@ is
       Supervision      : Onboard_Config_T;
       Antenna_To_Cab_A : Antenna_Offset_T := 300;
       Antenna_To_Cab_B : Antenna_Offset_T := 1_700;
+      --  the Euroloop antenna from each end of the engine, cm (3.4.5.1.6),
+      --  when the configuration has its own (Loop_Own); else it is the
+      --  balise antenna's
+      Loop_Own         : Boolean := False;
+      Loop_To_Cab_A    : Antenna_Offset_T := 300;
+      Loop_To_Cab_B    : Antenna_Offset_T := 1_700;
       --  (see Fixed_Train_T)
       Train            : Fixed_Train_T;
       --  (see Radio_Config_T)
@@ -478,6 +484,9 @@ is
          SB_Failure_Decel_Mms2       => 100),
       Antenna_To_Cab_A => 300,
       Antenna_To_Cab_B => 1_700,
+      Loop_Own         => False,
+      Loop_To_Cab_A    => 300,
+      Loop_To_Cab_B    => 1_700,
       Train            => Default_Fixed_Train,
       Radio            => Default_Radio,
       Zones            => No_Zones);
@@ -656,6 +665,17 @@ is
      with Global => State,
           Post => Current_Radio'Result = Current.Radio;
 
+   --  3.4.5.1.6: the distance from the end of the engine the orientation
+   --  S points to (the front end), to the Euroloop antenna of Current
+   --  (the balise antenna when it has none of its own)
+   function Loop_To_Front (S : Sense_T) return Antenna_Offset_T
+     with Global => State,
+          Post => Loop_To_Front'Result
+                    = (if not Current.Loop_Own
+                       then Front_Offset (Current, S)
+                       elsif S = Plus then Current.Loop_To_Cab_A
+                       else Current.Loop_To_Cab_B);
+
    --  A valid image was loaded since the start (else Current is Default)
    function Loaded return Boolean
      with Global => State;
@@ -758,6 +778,22 @@ is
           Post => Current.Train.Voltages = V
                   and then Current.Radio = Current.Radio'Old
                   and then Current.Supervision = Current.Supervision'Old
+                  and then Loaded = Loaded'Old
+                  and then Report_Pending = Report_Pending'Old;
+
+   --  For the tests of the hosts, not for an on-board in service: the
+   --  Euroloop antenna of the configuration in use becomes To_Cab_A and
+   --  To_Cab_B from the ends of the engine (Own), or the balise antenna
+   --  (not Own); everything else stays
+   procedure Set_Loop_Antenna_For_Test (Own                : Boolean;
+                                        To_Cab_A, To_Cab_B : Antenna_Offset_T)
+     with Global => (In_Out => State),
+          Post => Current.Loop_Own = Own
+                  and then Current.Loop_To_Cab_A = To_Cab_A
+                  and then Current.Loop_To_Cab_B = To_Cab_B
+                  and then Current.Radio = Current.Radio'Old
+                  and then Current.Supervision = Current.Supervision'Old
+                  and then Current.Train = Current.Train'Old
                   and then Loaded = Loaded'Old
                   and then Report_Pending = Report_Pending'Old;
 

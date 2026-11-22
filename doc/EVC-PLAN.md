@@ -37034,3 +37034,84 @@ reason); a rejected loop message has no reaction, so a stop it carries
 would be lost silently (4080425_03 step 127 expects the trip). The
 runner notes each such step in its report (B6086). The balise side
 stays as built.
+
+### Euroloop: the end of loop marker kept, its loop area, the loop antenna (e7/loop-eolm) (2026-11-22)
+
+**The rules as read.** 3.4.5.1.4: one EOLM at a time, a new one
+replaces the stored one. 3.4.5.1.5 (no matrix row): the loop area runs
+from the reference location of the group that gave the EOLM to D_LOOP
++ L_LOOP. 3.6.4.2.4 Table 2a, the EOLM rows: the area's start is a
+"max" location item, its end a "min" one, both for 3.4.5.1.6 with
+3.4.5.1.5; 3.6.4.2.5 relocates them with every location item. 3.4.5.1.6:
+once the min safe loop antenna position (the min safe front end less
+the distance from the active Euroloop antenna to the front end) has
+passed the start, the EOLM is deleted as soon as the loop antenna is
+outside the area: the min safe antenna position moving in the train
+orientation, the max safe one moving against it. 4.8.3, the row "EOLM
+information" (From RBC: No, non-infill): A in levels 0, NTC, 1 and 2,
+so no level rejects it. 4.8.4.2, the same row: NR in NP, SF, IS; R in
+SB, PS, SH, PT; A in SM, FS, AD, LS, SR, OS, SL, NL, UN, TR, SN, RV.
+4.10.1.3: TBR entering NP, D entering PS and SH, U for every other
+mode. A.3.4.1.3: U in its three columns (the start of mission keeps
+it). 3.4.5.1.1: only balise groups send it.
+
+**As built.** A unit of its own, `EVC_Loop` (SPARK, its own state):
+`EOLM_T` (NID_C of the group, NID_LOOP, Q_SSCODE, Q_LOOPDIR, the area
+as `Start_At` and `End_At`, two `EVC_Profiles.Location_T` of the group
+message's origin, and `Sense`, the sense of its distances);
+`Take_EOLM (E)` (the new one replaces the stored one, its area not
+entered); `Evaluate (Mode)`; `Mark (Marks)`; `Clear`; the accessors
+`Stored`, `Current`, `Key` (Q_SSCODE), `NID_Loop`, `Country` (the
+country of its group, for NID_LOOP within NID_C, 7.5.1.89),
+`Loop_Direction` (Q_LOOPDIR), `In_Area` (the min safe loop antenna has
+passed the start). The cycle: `EVC_Stored_Information` takes the
+packet 134 as a kind of its own (`K134`, `EVC_Acceptance.EOLM` with
+the rows of 4.8.3 and 4.8.4 above, a balise group's only) in
+`Take_EOLM_Packet`, keeps it for the cycle (`EOLM_Received`,
+`Received_EOLM`, the last of the cycle's groups) and keeps its origin
+and the stored EOLM's (`Mark_Held`, beside the national values waiting
+for their location); `EVC_Core.Stored.Evaluate_Stored_Information`
+then calls `EVC_Loop.Take_EOLM` and `EVC_Loop.Evaluate (Current_Mode)`.
+The ends are relocated with their origin by `EVC_Position.Set_SOLR`
+(3.6.4.2.5 a) to c)), nothing of `EVC_Loop` does it. Deleted: by the
+loop antenna, in PS and SH (its entry deletes it, and 4.8.4 rejects it
+there: decision, deleted in the first cycle of those modes), when its
+origin is gone, at the start of the on-board (`EVC_Core.Start`; 4.10
+NP's revalidation is B5786). Decision: "outside the area" is judged
+along the area's sense with the antenna's confidence interval: the end
+passed by its less advanced bound, the start not reached by its more
+advanced one, which is the clause's min safe / max safe position for a
+train whose orientation is the one at reception and the same rule
+when the orientation has changed since.
+
+**The loop antenna** (B6085): `EVC_Config.Config_T` has `Loop_Own`,
+`Loop_To_Cab_A`, `Loop_To_Cab_B` (cm from each end of the engine);
+`EVC_Config.Loop_To_Front (S)` is the distance from the front end to
+the loop antenna, the balise antenna's when the configuration has none
+of its own (every image today: no format carries it);
+`Set_Loop_Antenna_For_Test` for the hosts' tests. The byte image
+(format 6, evc_config.py) is left: B6085.
+
+**In numbers** (EVC_Test_EOLM.Scenario_EOLM, level 1 FS, the antenna 3
+m from cab A, Q_NVLOCACC 12 m, an odometer bound of 2 %): a group at
+500 m with D_LOOP 50, L_LOOP 300 (Q_SCALE 1 m): the area 500 m to 850
+m; the min safe antenna x - 12 m - 2 % of (x - 500 m) passes 850 m at
+x = 869.4 m: deleted at 870 m, kept up to there. A second group at 600
+m (D_LOOP 100, L_LOOP 100): it replaces the first, deleted at 817 m
+(816.3 m). A reversal at 700 m back to 600 m: kept; the group then not
+read again (a group read again on the way back gives its EOLM anew,
+3.4.5.1.4, whose area is not entered): the max safe antenna x + 12 m +
+2 % of 200 m + (700 m - x) is before 500 m at x = 479.6 m: deleted at
+479 m. The group at 500 m linked to a group at 600 m: with D_LINK 100
+m deleted at 871 m, with D_LINK 110 m (Q_LOCACC 15 m) at 861 m: the end
+relocated to the new SOLR by the linking distance (3.6.4.2.5 a)). The
+loop antenna 23 m from cab A: deleted at 891 m (20 m later). In SH: not
+stored; stored in FS, then SH: deleted.
+
+**Rows**: 3.4.5.1.4 and 3.4.5.1.6 done (`@req` above
+`EVC_Loop.Take_EOLM` and `EVC_Loop.Evaluate`), their notes naming
+3.4.5.1.3, 3.4.5.1.5 and the EOLM rows of 3.6.4.2.4; 3.4.5.2.1 and
+3.4.5.2.2 stay todo (e7/loop-key). Backlog: B6088 done; B6085, B6089,
+B5786 rewritten to what is left. The runner: 3190 sequences, 1496
+passed, 892 failed, 802 blocked, 0 regressions, 0 improvements, 0
+untriaged: no sequence moved (an EOLM taken changes no output yet).
