@@ -37686,3 +37686,45 @@ its note extended.
 **Checks.** Proof: `evc/prove.sh -u evc_position evc_core-stored`, waited 0 s, ran 321 s, margin at most 4117 of 100000 steps (evc_core-stored.ads:126), 1 of 6 wide (19 VCs, evc_position.ads:495, of master). The stack: 27456 B, margin 5312 B (from
 27432 B). The full runner: 1507 / 885 / 798, 0 regressions, 0
 improvements, 0 untriaged: no sequence moved. B6023 done.
+
+**B5906, the orders at a standstill deletion (A.3.4.1.3).** The table
+(PDF page 223): the row "Radio Infill Area information" is D [1] in the
+situations a) to d), f), n), D [10] (beyond the current max safe front
+end) in e), g) to j), l), m), o), and D in k). The standstill situations
+of A.3.4.1.2: g) an unlinked group inconsistent (3.16.2.5.2), h) a
+linking reaction's service brake (3.16.2.6.2), i) the service brake of
+the safe radio connection's supervision (3.16.3.4.5 b)), l) a RAMS
+related supervision function (3.16.2.7), m) a linked group inconsistent
+with the linking consistency not checked (3.16.2.4.4.2), each at
+standstill. The premise at the source holds: every one of them goes
+through `EVC_Movement_Authority.Shorten_To_Train` (its postcondition:
+`Outcome.Delete`) and `EVC_Stored_Information.Apply`, which sets
+`Cut.RIU` with the max safe front end as `Cut.X`; `Reach_RIU_Order`
+deletes the orders at or beyond it (`Delete_RIU_Orders`). g), h), l)
+and m) by `Linking_Shortening` (an inconsistent message's service brake
+is a linking reaction event of cause `Cause_Inconsistent`, `Message_Reaction`;
+3.16.2.7.1.1 is a linking reaction of cause `Cause_Double_Missed`), i) by
+`Contact_Shortening`, both called from `Brake_Shortenings`. Measured by
+`evc_test Scenario_Session_RIU_Standstill` (EVC_Test_Sessions, at its
+end, its helper `RIU_Group`): level 1 FS, the group 5 at 50 m with an
+MA to 2000 m, the group 10 at 100 m orders the session with the RIU
+1616 at 800 m:
+
+| situation | as built in the scenario | while moving | at standstill |
+|---|---|---|---|
+| g) | the unlinked group 20 at 300 m, its first balise not read | order and MA kept | MA shortened, order deleted |
+| h) | the group 20 announced at 300 m (service brake) missing | order and MA kept | MA shortened, order deleted |
+| i) | not built: the contact supervision is of a supervising RBC (3.16.3.4.1), its shortening the same `Shorten_To_Train` and `Apply` | | |
+| l) | the groups 20 (300 m) and 30 (550 m) announced without a reaction, both missing (3.16.2.7.1.1) | order and MA kept | MA shortened, order deleted |
+| m) | no linking stored, the linked group 20 at 300 m, its first balise not read | order and MA kept | MA shortened, order deleted |
+
+No situation fails to reach the deletion: nothing changed in evc/. The
+scenario passed at its first run with the distances right (its first
+run had the D_LINK steps of h) and l) read as cumulated: the groups at
+350 m and 600 m, the train not yet past their windows: a fault of the
+scenario, not of the on-board). 9990400_30 (three forms) is failed at
+step 76, not blocked (baseline: Seb6766c6, triaged s076: the level 2 MA
+of step 62 comes in level 1 before the order to level 2 and is
+rejected, the train trips at 603 m before BG4d); its step 84 is g) in
+level 2 after an order to level 2, the 133 taken in level 1 at step 67:
+the scenario covers g) in level 1, not that case. B5906 done.

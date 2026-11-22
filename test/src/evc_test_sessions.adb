@@ -5543,4 +5543,74 @@ package body EVC_Test_Sessions is
              & "(3.5.5.2 c))");
    end Scenario_Session_RIU_Terminate_Lost;
 
+   --  Level 1 FS: the group 5 at 50 m gives an MA to 2000 m; the group
+   --  10 at 100 m orders the session with the RIU 1616 at 800 m. Then a
+   --  situation of A.3.4.1.2 brings the service brake and the train to a
+   --  standstill short of 800 m: g) the unlinked group 20 at 300 m
+   --  inconsistent (3.16.2.5.2), h) the group 20 announced at 300 m with
+   --  the service brake as its linking reaction missing (3.16.2.6.2), l)
+   --  the groups 20 (300 m) and 30 (550 m) announced without a reaction
+   --  both missing, no balise between their windows (3.16.2.7.1.1), m)
+   --  no linking stored and the linked group 20 at 300 m inconsistent
+   --  (3.16.2.4.4.2). In each the MA is shortened to the train and the
+   --  order, beyond the max safe front end, deleted (A.3.4.1.3, the row
+   --  Radio Infill Area information, [10])
+   procedure Scenario_Session_RIU_Standstill is
+      type Situation_T is (G, H, L, M);
+
+      procedure Lay (S : Situation_T) is
+      begin
+         Start_X;
+         case S is
+            when G =>
+               Add_Group (With_Links (Group (5, 50),
+                                      Link_To ((1 => 50), (1 => 10), 5, 2)));
+            when H =>
+               Add_Group (With_Links (Group (5, 50),
+                                      Link_To ((50, 200), (10, 20), 5, 1)));
+            when L =>
+               Add_Group (With_Links (Group (5, 50),
+                                      Link_To ((50, 200, 250), (10, 20, 30),
+                                               5, 2)));
+            when M =>
+               Add_Group (Group (5, 50));
+         end case;
+         Carry (Track_N, 0, SSP ((1 => (0, 100, False))));
+         Carry (Track_N, 0, Grad ((1 => (0, 0))));
+         Carry (Track_N, 1, MA_Of ((1 => 1_950)));
+         RIU_Group (10, 100, 1616, D_M => 700);
+         if S in G | M then
+            Add_Group (Group (20, 300));
+            Track (Track_N).Skip := 1;
+            Track (Track_N).Linked := S = M;
+         end if;
+         Run_X (15_000);
+      end Lay;
+
+      Stop_At : constant array (Situation_T) of Integer_64 :=
+        (G | H | M => 34_000, L => 60_000);
+   begin
+      for S in Situation_T loop
+         Lay (S);
+         Check (EVC_Sessions.RIU_Order_Placed
+                and then EVC_Core.Mode = EVC_Modes.M_FS,
+                "RIU standstill " & S'Image & ": the order at 800 m placed, "
+                & "in " & EVC_Core.Mode'Image);
+         Run_X (Stop_At (S));
+         Check (EVC_Sessions.RIU_Order_Placed
+                and then not EVC_Movement_Authority.MA.Withdrawn,
+                "RIU standstill " & S'Image & ": the order and the MA kept "
+                & "while the train moves");
+         Stand;
+         Stand;
+         Check (EVC_Movement_Authority.MA.Withdrawn,
+                "RIU standstill " & S'Image & ": at standstill the MA "
+                & "shortened to the train (A.3.4.1.2)");
+         Check (not EVC_Sessions.RIU_Order_Placed,
+                "RIU standstill " & S'Image & ": the order beyond the max "
+                & "safe front end deleted (A.3.4.1.3, the row Radio Infill "
+                & "Area information, [10])");
+      end loop;
+   end Scenario_Session_RIU_Standstill;
+
 end EVC_Test_Sessions;
