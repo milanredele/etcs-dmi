@@ -32,10 +32,15 @@ section with traction_cut_off_ms and 0 to 8 [[train_set]] tables): the
 image of version 4 with the Train Data sets of the train configurations
 (SUBSET-034 2.6.4.1, the second way: the count and 8 entries of 29
 bytes) between the traction cut-off time and the CRC; 330 to 1540
-bytes. The version is the one the text form names: zones need format 3
-to 5, and an image of version 1 or 2 has none (UTC is the local time);
-the traction cut-off time needs format 4 or 5 (the on-board takes 1 s
-from an image of an earlier version); the sets need format 5. The tool
+bytes. Format version 6 (format = 6, as format 5 with a [loop_antenna]
+section): the image of version 5 with the Euroloop antenna of 3.4.5.1.6
+(two u32 in cm, from cab A and from cab B, at most 100 000) between the
+sets and the CRC; 338 to 1548 bytes. The version is the one the text
+form names: zones need format 3 to 6, and an image of version 1 or 2
+has none (UTC is the local time); the traction cut-off time needs
+format 4 to 6 (the on-board takes 1 s from an image of an earlier
+version); the sets need format 5 or 6; the loop antenna format 6 (the
+on-board takes the balise antenna's from an earlier version). The tool
 validates like the on-board does: every field in its range, the curves
 of their counts with the speeds rising, the fields ending at the CRC,
 and Table 3 of SUBSET-026 3.13.2.2.6.1 (magnetic shoe brake: no
@@ -89,7 +94,15 @@ SETS_MAX = 8                        # EVC_Config.Train_Sets_Max
 SET_IMAGE_LENGTH = 29
 SETS_IMAGE_LENGTH = 1 + SETS_MAX * SET_IMAGE_LENGTH
 MIN_LENGTH_5 = MIN_LENGTH_4 + SETS_IMAGE_LENGTH
-MAX_LENGTH_5 = MAX_LENGTH_4 + SETS_IMAGE_LENGTH   # Max_Image_Length
+MAX_LENGTH_5 = MAX_LENGTH_4 + SETS_IMAGE_LENGTH   # Max_Image_V5_Length
+# format version 6 (EVC_Config.Encode_V6): the image of version 5 with
+# the Euroloop antenna (3.4.5.1.6) from cab A and from cab B, two u32 in
+# cm, between the Train Data sets and the CRC
+VERSION_6 = 6
+LOOP_IMAGE_LENGTH = 8
+MIN_LENGTH_6 = MIN_LENGTH_5 + LOOP_IMAGE_LENGTH
+MAX_LENGTH_6 = MAX_LENGTH_5 + LOOP_IMAGE_LENGTH   # Max_Image_Length
+LOOP_KEYS = ['to_cab_a_cm', 'to_cab_b_cm']
 NO_CONFIGURATION = 255
 NAME_MAX = 16                       # EVC_Config.Train_Type_Name_Max
 # (key, low, high) of a set after its configuration, key and name, in
@@ -103,9 +116,10 @@ SET_KEYS = (['configuration', 'driver_key', 'name']
             + [k for k, _, _ in SET_RANGES])
 # the versions with a [train] section, with zones, with the traction
 # cut-off time
-TRAIN_VERSIONS = (VERSION_2, VERSION_3, VERSION_4, VERSION_5)
-ZONE_VERSIONS = (VERSION_3, VERSION_4, VERSION_5)
-TRACTION_VERSIONS = (VERSION_4, VERSION_5)
+TRAIN_VERSIONS = (VERSION_2, VERSION_3, VERSION_4, VERSION_5, VERSION_6)
+ZONE_VERSIONS = (VERSION_3, VERSION_4, VERSION_5, VERSION_6)
+TRACTION_VERSIONS = (VERSION_4, VERSION_5, VERSION_6)
+SET_VERSIONS = (VERSION_5, VERSION_6)
 MODELS = ['lambda', 'gamma']        # byte 32 (Fixed_Train_T.Model)
 MAX_STEPS = 8                       # EVC_Supervision_Input.Max_Curve_Steps
 MAX_SPEED_CMS = 30_000              # Speed_Cms_T
@@ -229,7 +243,7 @@ to_cab_b_cm = {to_cab_b_cm}
 
 TRAIN_TEMPLATE = '''
 [train]
-# format 2 to 5. 3.13.2.2.3: the braking model, "lambda" (the conversion
+# format 2 to 6. 3.13.2.2.3: the braking model, "lambda" (the conversion
 # model of the brake percentage the driver enters) or "gamma" (the
 # models of the [gamma] section, installation data, 3.18.3.2 c))
 braking_model = "{braking_model}"
@@ -240,7 +254,7 @@ special_brakes = {special_brakes}
 
 SET_TEMPLATE = '''
 [[train_set]]
-# format 5, SUBSET-034 2.6.4.1: a Train Data set of the installation;
+# format 5 and 6, SUBSET-034 2.6.4.1: a Train Data set of the installation;
 # configuration: the "type of train configuration" of the train interface
 # that selects it (0 .. 63), or -1 for none; driver_key: offered as a
 # train type of the driver's fixed entry (DMI 11.3.9.6 a); the name (1
@@ -263,14 +277,23 @@ airtight = {airtight}
 loading_gauge = {loading_gauge}
 '''
 
-TRACTION_TEMPLATE = '''# format 4 and 5, 3.13.2.2.2.1: the traction cut-off time (installation
+TRACTION_TEMPLATE = '''# format 4 to 6, 3.13.2.2.2.1: the traction cut-off time (installation
 # data, 3.18.3.2 c)), ms, 0 .. 10000
 traction_cut_off_ms = {traction_cut_off_ms}
 '''
 
+LOOP_TEMPLATE = '''
+[loop_antenna]
+# format 6, 3.4.5.1.6: the Euroloop antenna, a configuration item of its
+# own: from the cab A end and from the cab B end of the engine, cm, 0 ..
+# 100000 (an image of format 1 to 5 takes the balise antenna's)
+to_cab_a_cm = {to_cab_a_cm}
+to_cab_b_cm = {to_cab_b_cm}
+'''
+
 ZONE_TEMPLATE = '''
 [[zone]]
-# format 3 to 5, 3.18.5.1: the local time where the NID_C of the LRBG is
+# format 3 to 6, 3.18.5.1: the local time where the NID_C of the LRBG is
 # in first .. last (0 .. 1023; the first zone holding it applies): UTC +
 # offset_min (-720 .. 840), + 60 min in the summer time of the rule
 # "eu" (the last Sunday of March 01:00 UTC to the last Sunday of October
@@ -506,14 +529,17 @@ def check(config):
     fmt = config.get('format')
     if fmt not in (VERSION,) + TRAIN_VERSIONS:
         raise Invalid(f'format {fmt!r}: {VERSION}, {VERSION_2}, '
-                      f'{VERSION_3}, {VERSION_4} or {VERSION_5}')
+                      f'{VERSION_3}, {VERSION_4}, {VERSION_5} or '
+                      f'{VERSION_6}')
     expected = ['format'] + list(SECTIONS)
     if fmt in TRAIN_VERSIONS:
         expected += ['train'] + (['gamma'] if gamma_model(config) else [])
     if fmt in ZONE_VERSIONS and 'zone' in config:
         expected += ['zone']
-    if fmt == VERSION_5 and 'train_set' in config:
+    if fmt in SET_VERSIONS and 'train_set' in config:
         expected += ['train_set']
+    if fmt == VERSION_6:
+        expected += ['loop_antenna']
     if set(config) != set(expected):
         raise Invalid('sections: expected ' + ', '.join(expected) +
                       ', got ' + ', '.join(config))
@@ -544,8 +570,16 @@ def check(config):
             check_gamma(config['gamma'])
     if fmt in ZONE_VERSIONS:
         check_zones(config.get('zone', []))
-    if fmt == VERSION_5:
+    if fmt in SET_VERSIONS:
         check_sets(config.get('train_set', []))
+    if fmt == VERSION_6:
+        values = config['loop_antenna']
+        check_keys('loop_antenna', values, LOOP_KEYS)
+        for key in LOOP_KEYS:
+            v = values[key]
+            if type(v) is not int or not 0 <= v <= 100_000:
+                raise Invalid(f'loop_antenna.{key} = {v!r}: an integer '
+                              'in 0 .. 100000')
 
 
 def curve_bytes(c):
@@ -613,7 +647,9 @@ def length_ok(version, length):
             if version == VERSION_3
             else MIN_LENGTH_4 <= length <= MAX_LENGTH_4
             if version == VERSION_4
-            else MIN_LENGTH_5 <= length <= MAX_LENGTH_5)
+            else MIN_LENGTH_5 <= length <= MAX_LENGTH_5
+            if version == VERSION_5
+            else MIN_LENGTH_6 <= length <= MAX_LENGTH_6)
 
 
 def encode(config):
@@ -639,8 +675,11 @@ def encode(config):
             body += zone_bytes(config.get('zone', []))
         if fmt in TRACTION_VERSIONS:
             body += struct.pack('<H', t['traction_cut_off_ms'])
-        if fmt == VERSION_5:
+        if fmt in SET_VERSIONS:
             body += set_bytes(config.get('train_set', []))
+        if fmt == VERSION_6:
+            body += struct.pack('<II', *(config['loop_antenna'][k]
+                                         for k in LOOP_KEYS))
         length = len(body) + 4
         assert length_ok(fmt, length)
         body = body[:6] + struct.pack('<H', length) + body[8:]
@@ -803,8 +842,10 @@ def decode(image):
         'antenna': {'to_cab_a_cm': ant_a, 'to_cab_b_cm': ant_b},
     }
     # the zones end where the CRC is (version 3) or the traction cut-off
-    # time is (version 4)
-    sets_at = length - 4 - (SETS_IMAGE_LENGTH if version == VERSION_5 else 0)
+    # time is (version 4); the sets end where the CRC is (version 5) or
+    # the loop antenna is (version 6)
+    loop_at = length - 4 - (LOOP_IMAGE_LENGTH if version == VERSION_6 else 0)
+    sets_at = loop_at - (SETS_IMAGE_LENGTH if version in SET_VERSIONS else 0)
     zones_end = sets_at - (TRACTION_IMAGE_LENGTH
                            if version in TRACTION_VERSIONS else 0)
     if version in TRAIN_VERSIONS:
@@ -832,10 +873,15 @@ def decode(image):
         zones = decode_zones(image, zones_end - ZONE_IMAGE_LENGTH)
         if zones:
             config['zone'] = zones
-    if version == VERSION_5:
+    if version in SET_VERSIONS:
         sets = decode_sets(image, sets_at)
         if sets:
             config['train_set'] = sets
+    if version == VERSION_6:
+        loop = struct.unpack_from('<II', image, loop_at)
+        if any(x > 100_000 for x in loop):
+            raise Invalid('a field out of its range: the loop antenna')
+        config['loop_antenna'] = dict(zip(LOOP_KEYS, loop))
     try:
         check(config)
     except Invalid as e:
@@ -888,6 +934,8 @@ def text(config):
         out += SET_TEMPLATE.format(
             **{k: (('true' if v else 'false') if type(v) is bool else v)
                for k, v in t.items()})
+    if config['format'] == VERSION_6:
+        out += LOOP_TEMPLATE.format(**config['loop_antenna'])
     return out
 
 

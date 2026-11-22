@@ -258,7 +258,7 @@ package body EVC_Test_Config is
              & "the fields refused, bad length");
       Field (6, (37, 0), CFG.Bad_Length, "length 37");
       Field (6, (16#E1#, 16#04#), CFG.Bad_Length, "length 1249");
-      Field (4, (6, 0), CFG.Bad_Version, "format version 6");
+      Field (4, (7, 0), CFG.Bad_Version, "format version 7");
       All_OK := True;
       for K in 0 .. L - 1 loop
          if Status_Of (Img (1 .. K)) /= CFG.Truncated then
@@ -1202,5 +1202,81 @@ package body EVC_Test_Config is
       end;
       CFG.Load (CFG.Encode (CFG.Default));
    end Scenario_Config_Sets;
+
+   --  3.4.5.1.6: the Euroloop antenna of the image of format version 6
+   --  (the user's decision B6085: a configuration item of its own), 23 m
+   --  from cab A and 5 m from cab B; an image of version 5 the balise
+   --  antenna's
+   procedure Scenario_Config_Loop is
+      C   : CFG.Config_T := CFG.Default;
+      T   : constant CFG.Train_Set_Table_T := Sample_Sets;
+      Img : CFG.Max_Image_T;
+      L   : Natural;
+      D   : CFG.Decoded_T;
+   begin
+      C.Train.T_Traction_Cut_Off := 2_500;
+      C.Loop_Own := True;
+      C.Loop_To_Cab_A := 2_300;
+      C.Loop_To_Cab_B := 500;
+      CFG.Encode_V6 (C, CFG.No_Gamma, T, Img, L);
+      D := CFG.Decoded (Img (1 .. L));
+      Check (L = CFG.Min_Image_V6_Length and then Img (5) = 6
+             and then Img (L - 11 .. L - 4) = (16#FC#, 16#08#, 0, 0,
+                                               16#F4#, 16#01#, 0, 0)
+             and then D.Status = CFG.Accepted and then D.Config = C,
+             "config loop: an image of version 6 carries the loop antenna "
+             & "after the Train Data sets and gives the configuration "
+             & "back, got " & CFG.Status_T'Image (D.Status));
+      Check (File_Bytes ("test/config/loop_v6.img")
+               = Byte_Array (Img (1 .. L)),
+             "config loop: test/config/loop_v6.img (test/tools/"
+             & "evc_config.py of test/config/loop_v6.toml) is the "
+             & "kernel's image of version 6 of this loop antenna");
+      CFG.Load (Img (1 .. L));
+      Check (CFG.Last_Status = CFG.Accepted
+             and then CFG.Loop_To_Front (EVC_Distances.Plus) = 2_300
+             and then CFG.Loop_To_Front (EVC_Distances.Minus) = 500
+             and then CFG.Train_Set_Count = 2
+             and then CFG.Current.Train.T_Traction_Cut_Off = 2_500,
+             "config loop: loaded, the loop antenna 23 m from the front "
+             & "end at cab A, 5 m at cab B (3.4.5.1.6), the sets and the "
+             & "traction cut-off time kept");
+      declare
+         I : Byte_Array := Img (1 .. L);
+      begin
+         --  the loop antenna to cab A 100001 cm
+         I (L - 11 .. L - 8) := (16#A1#, 16#86#, 1, 0);
+         Check (Status_Of (Resealed_V2 (I, L)) = CFG.Bad_Field,
+                "config loop: a loop antenna to cab A above 1 km refused");
+         I (L - 11 .. L - 8) := (16#FC#, 16#08#, 0, 0);
+         I (L - 7 .. L - 4) := (16#A1#, 16#86#, 1, 0);
+         Check (Status_Of (Resealed_V2 (I, L)) = CFG.Bad_Field,
+                "config loop: a loop antenna to cab B above 1 km refused");
+         I (L - 7 .. L - 4) := (16#F4#, 16#01#, 0, 0);
+         --  the length one short of version 6
+         I (7) := Byte ((L - 1) mod 256);
+         I (8) := Byte ((L - 1) / 256);
+         Check (Status_Of (Resealed_V2 (I (1 .. L - 1), L - 1))
+                  = CFG.Bad_Length,
+                "config loop: an image of version 6 cut short refused, "
+                & "bad length");
+         Check (Status_Of (Img (1 .. L - 1)) = CFG.Truncated,
+                "config loop: an image of version 6 one byte short of its "
+                & "length refused, truncated");
+      end;
+      --  an image of version 5: the balise antenna's
+      C.Antenna_To_Cab_A := 400;
+      C.Antenna_To_Cab_B := 1_600;
+      CFG.Encode_V5 (C, CFG.No_Gamma, T, Img, L);
+      CFG.Load (Img (1 .. L));
+      Check (CFG.Last_Status = CFG.Accepted
+             and then not CFG.Current.Loop_Own
+             and then CFG.Loop_To_Front (EVC_Distances.Plus) = 400
+             and then CFG.Loop_To_Front (EVC_Distances.Minus) = 1_600
+             and then CFG.Train_Set_Count = 2,
+             "config loop: an image of version 5 has no loop antenna of "
+             & "its own, the balise antenna's taken");
+      CFG.Load (CFG.Encode (CFG.Default));
+   end Scenario_Config_Loop;
 
 end EVC_Test_Config;

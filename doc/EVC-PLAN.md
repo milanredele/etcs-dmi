@@ -37922,3 +37922,60 @@ steps (evc_stored_information.ads:446), no check of 16 VCs or more (the
 largest 15); waited 0 s, ran 57 s; `evc_stored_information` once more
 after a one-line change of `Take_MA_Packet` for the size rule (its body at
 101 code lines): the same margin, waited 0 s, ran 50 s.
+
+### Euroloop: the loop antenna's position in the byte image of the configuration (e7/loop-config) (2026-11-22)
+
+B6085 (the user's decision: the position of the loop antenna is a
+configuration item of its own, 3.4.5.1.6 "the min safe loop antenna
+position") made true for an on-board in service. `EVC_Config.Config_T`
+had the item (`Loop_Own`, `Loop_To_Cab_A`, `Loop_To_Cab_B`, read by
+`Loop_To_Front (S)`, e7/loop-eolm); no format of the image carried it.
+
+The format's row (the header of evc/evc_config.ads):
+
+| format | what it adds | where | length |
+|---|---|---|---|
+| 6 (`Encode_V6`) | the image of format 5, then the Euroloop antenna from cab A and from cab B, two u32 in cm, 0 .. 100 000 (the range of the balise antenna's, `Antenna_Offset_T`) | L - 12 .. L - 5, before the CRC | 338 (`Min_Image_V6_Length`) to 1548 (`Max_Image_Length`) |
+
+An image of format 6 gives `Loop_Own` with its two values
+(`EVC_Config.Get_Loop`, called by `Decoded` after `Get_Tail`, Bad_Field
+for a value above 1 km); an image of formats 1 to 5 keeps `Loop_Own`
+false and `Loop_To_Front` the balise antenna's, as before. The readers
+of format 5 that sit before the CRC take the 8 bytes into account for
+format 6 (`Tail_Length`, `Get_Tail`, `Load_Gamma`, `Load_Sets`); the
+bounds tables of `Length_OK` have a sixth entry (no new case: its
+postcondition is unchanged); `Max_Image_V5_Length` (1540) is the new
+bound of `Encode_V5`'s postcondition. Every older format decodes as
+before: the fixtures of formats 1, 3, 4 and 5 compare byte for byte
+(check.sh's `evc_config` line, `EVC_Test_Config`); the version-7 image
+is the one refused as Bad_Version now (the check of
+`Scenario_Config_Image_V2` that named version 6). test/tools/evc_config.py
+writes and reads format 6 (`format = 6` with a `[loop_antenna]` section
+`to_cab_a_cm`, `to_cab_b_cm`; a value out of 0 .. 100000 refused), its
+round trip on the new fixture test/config/loop_v6.toml / .img in the
+check.
+
+Scenario `EVC_Test_Config.Scenario_Config_Loop` (an image of format 6
+with the loop antenna 23 m from cab A and 5 m from cab B: the bytes at
+L - 12, decoded equal, the fixture byte for byte, loaded:
+`Loop_To_Front (Plus)` 2300, `(Minus)` 500, the two sets and the
+traction cut-off time kept; either value 100 001 refused Bad_Field; the
+length one short Bad_Length, the bytes one short Truncated; an image of
+format 5 with the balise antenna at 4 m / 16 m: no loop antenna of its
+own, `Loop_To_Front` 400 / 1600); 5 failures before the decoder read the
+format (the fixture absent, the loop antenna not given back), 0 after.
+Row 3.4.5.1.6 noted (`@req` above `Get_Loop`). Runner: 0 moved
+(1507 / 885 / 798). Fuzz raised 0; its configuration phase builds
+format 1 images only (B6543). Proof `evc/prove.sh -u evc_config
+evc_dmi_port evc_core-inputs` (`EVC_Config` the canary): 1315 checks,
+none unproved, margin at most 7616 of 100000 steps
+(evc_dmi_port.adb:66, `Valid_Input_Frame` well inside the margin), no
+check of 16 VCs or more (the largest 11); waited 0 s, ran 146 s. Edits
+outside the units: test/check.sh (the fixture on the `evc_config`
+line), test/src/evc_test.adb (the call), doc/TRACE-SUBSET-026.csv (the
+note of 3.4.5.1.6).
+
+B5403 (the radio configuration in no format) was not the format 6's
+place: it is a part of its own (the sessions, NID_ENGINE, the radio
+systems, the default network, up to four telephone numbers), a format 7
+after the loop antenna, read the same way by an offset before the CRC.
