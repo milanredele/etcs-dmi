@@ -37594,3 +37594,63 @@ sequence moved.
 evc_stored_information`: no unproved check, margin at most 4525 of 100000
 steps (evc_procedures.adb:1905), no check of 16 VCs or more (the largest
 15); waited 0 s, ran 142 s.
+
+**3.11.6.2 (B5784).** Read: the signalling related speed restriction is
+taken into account as soon as it is received, except one from an infill
+device: that one from the location reference of the balise group at the
+next main signal; the one in force stays in rear of it (3.8.5.1 b) with
+3.8.5.1.1: the infill MA replaces the data beyond that group, the V_MAIN
+included); 3.11.6.5 (the infill zero ignored) stands as built. Checked at
+the source: `EVC_Stored_Information.Take_MA_Packet` gave every V_MAIN other
+than an infill zero to `EVC_Movement_Authority.Take_V_Main` at once, so
+the 60 km/h of an infill MA lowered the MRSP in rear of the main signal;
+a message 37 takes the same path (`Take_Radio_Infill` dispatches to
+`Take_MA_Packet` with the acceptance context of infill). The corpus
+(`obj/vmain.py`, a count over the sequences: a packet 12 after a packet
+136 in the same telegram or message whose V_MAIN is not zero and differs
+from that of the last packet 12 not after a 136): SV30 19 sequences, 3 by
+balise group (3110600_01, 4080100_01, 4080417_01), 9 by message 37
+(3070300_04, 3090300_05, 3090300_06, 3110600_02, 4080404_02, 4080445_04,
+4080454_04, 9990400_26, 9990500_04), 7 by Euroloop (not given yet); SV21
+and SV22 10 each (3 balise, 7 loop). Read with VERBOSE: 3110600_01 step 69
+expects "the permitted speed near the signal remains equal to V_MAIN(1)"
+(60 km/h; ours showed perm=80, the infill value, the runner not judging
+the speed of that line), step 76 V_MAIN(2) once the min safe front end
+passes the reference; 3110600_02 steps 93 and 97 the same for a message
+37; 4080100_01 step 114 the infill information not applied before the
+group: no sequence expects the infill value at once. Built:
+`EVC_Movement_Authority.Take_Infill_V_Main` keeps the infill value apart
+(`Infill_Known`, `Infill_Speed`, `Infill_Start`, the location of the
+origin of the infill message, the next main signal's group), deleted with
+the V_MAIN by `Clear`, `Drop_V_Main`, `Delete_MA`, replaced by
+`Take_V_Main` (the group's own packet 12 replaces both, 3.11.6.3) and by
+a later infill value, deleted by `Delete_Beyond` when it starts at or
+beyond the cut, marked by `Mark`, and in force alone (it becomes the
+V_MAIN) once the min safe rear end passes its start (`Delete_Behind`, the
+farthest reading). `EVC_Stored_Information.Take_MA_Packet` takes it after
+its infill MA is accepted (decision: with its MA, as 3.8.5.1.1 counts it
+part of the MA's information; a refused infill MA's V_MAIN is not taken);
+`Build_Speed_Sources` gives the value in force up to the reference (its
+farthest reading, `Min_Item`) and the infill one from it (its nearest,
+`Max_Item`), so both are in force over the reference's uncertainty.
+Scenario: `Scenario_Infill_V_Main` (`EVC_Test_Profiles`): 100 km/h in
+force, the infill 60 km/h of the group 15 at 800 m naming the group 20 at
+1000 m: 100 km/h up to 980 m, 60 km/h from 1020 m on (failing before the
+change: 60 km/h at 980 m); the infill 80 km/h of the group 17 replaces it
+(failing before); the group 20 passed with nothing of its own and the min
+safe rear end beyond it: 80 km/h the V_MAIN alone (passing before the
+change too, the 80 km/h having been taken at once). Not tested: the
+deletion by a shortening in rear of the reference. Row 3.11.6.2 done.
+Runner 1503 / 885 / 802, 0 regressions, no sequence moved; one step moved
+from passed to not judged: 3090300_06 SV30 step 66, the optional record 20
+("only if the SUBSET-027 triggering event is met") after the message 37
+of step 62 (V_MAIN 8, 40 km/h, under the 80 km/h in force): the permitted
+speed no longer changes at the reception (perm 80 at 450 m, the train at
+34 km/h), so no record 20 is written in the window, as 3.11.6.2 has it.
+
+**Proof (item 2).** `evc/prove.sh -u evc_movement_authority
+evc_stored_information`: no unproved check, margin at most 2300 of 100000
+steps (evc_stored_information.ads:446), no check of 16 VCs or more (the
+largest 15); waited 0 s, ran 57 s; `evc_stored_information` once more
+after a one-line change of `Take_MA_Packet` for the size rule (its body at
+101 code lines): the same margin, waited 0 s, ran 50 s.

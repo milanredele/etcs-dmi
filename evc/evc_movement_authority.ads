@@ -174,6 +174,16 @@ is
      with Global => State;
    function V_Main_Open return Boolean
      with Global => State;
+   --  3.11.6.2, 3.8.5.1.1: the signalling related speed restriction of an
+   --  infill MA, in force from the location reference of the next main
+   --  signal's group (V_Main_Infill_Start) up to the end of V_MAIN, the
+   --  one of V_Main in rear of it
+   function V_Main_Infill_Known return Boolean
+     with Global => State;
+   function V_Main_Infill return Speed_Cms_T
+     with Global => State;
+   function V_Main_Infill_Start return Location_T
+     with Global => State;
    --  3.11.6.4: a V_MAIN 0, a train trip order, was received
    --  (EVC_Procedures trips); cleared by Clear_Trip_Order
    --  @req 3.11.6.4
@@ -242,7 +252,18 @@ is
    --  is received; 0 is a trip order (3.11.6.4), not a speed limit
    --  @req 3.11.6.3
    procedure Take_V_Main (P : ETCS_Track_Packets.P12.Packet_T)
-     with Global => (In_Out => State);
+     with Global => (In_Out => State),
+          Post   => not V_Main_Infill_Known;
+   --  3.11.6.2: the V_MAIN of the packet 12 of an infill MA, other than
+   --  zero (3.11.6.5), from Start, the location reference of the next
+   --  main signal's group, on; the V_MAIN in force kept in rear of it
+   --  (3.8.5.1.1); a later infill value replaces it (3.11.6.3)
+   --  @req 3.11.6.2
+   procedure Take_Infill_V_Main (P     : ETCS_Track_Packets.P12.Packet_T;
+                                 Start : Location_T)
+     with Global => (In_Out => State),
+          Pre    => P.V_MAIN /= 0,
+          Post   => V_Main_Infill_Known;
 
    --  3.11.6.3.1: a level 2 MA accepted ends the signalling related
    --  speed restriction of level 1 (a packet 12 kept over the transition)

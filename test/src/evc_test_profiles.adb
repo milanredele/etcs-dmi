@@ -3695,5 +3695,63 @@ package body EVC_Test_Profiles is
              & Finish (2)'Image);
    end Scenario_Infill_MA_Unlinked;
 
+   --  3.11.6.2, 3.8.5.1.1: the group 10 at 100 m gives an MA to 1000 m
+   --  with V_MAIN 100 km/h under an SSP of 150 km/h and links the infill
+   --  groups 15 at 800 m and 17 at 900 m and the next main signal's group
+   --  20 at 1000 m; the group 15 carries a packet 136 naming 20 and an MA
+   --  with V_MAIN 60 km/h: 100 km/h in rear of 1000 m, 60 km/h from it on;
+   --  the group 17 the same with 80 km/h, which replaces the 60; the group
+   --  20 passed (it carries nothing), the 80 km/h in force alone
+   procedure Scenario_Infill_V_Main is
+      --  the MRSP's speed (cm/s) at X (cm), 0 beyond its last segment
+      function Speed_At (X : Integer_64) return Natural is
+         M : constant SIn.Speed_Profile_T := SI.Current.MRSP;
+         V : Natural := 0;
+      begin
+         for K in 1 .. M.Count loop
+            if Integer_64 (M.Segments (K).Start) <= X then
+               V := Natural (M.Segments (K).Speed);
+            end if;
+         end loop;
+         return V;
+      end Speed_At;
+   begin
+      Start_X;
+      Add_Group (With_Links (Group (10, 100),
+                             Link_To ((700, 100, 100), (15, 17, 20),
+                                      Locacc => 12)));
+      Add_Group (Group (15, 800));
+      Add_Group (Group (17, 900));
+      Add_Group (Group (20, 1000));
+      Carry (1, 0, SSP ((1 => (0, 150, False))));
+      Carry (1, 0, Grad ((1 => (0, 0))));
+      Carry (1, 1, MA_Of ((400, 500), V_Main_Kmh => 100));
+      Carry_136 (2, 0, 20);
+      Carry (2, 0, MA_Of ((300, 300), V_Main_Kmh => 60));
+      Carry_136 (3, 0, 20);
+      Carry (3, 0, MA_Of ((300, 300), V_Main_Kmh => 80));
+      Run_X (85_000);
+      Check (Speed_At (85_000) = 2_777 and then Speed_At (98_000) = 2_777
+             and then Speed_At (102_000) = 1_666
+             and then Speed_At (150_000) = 1_666,
+             "infill V_MAIN: 100 km/h in force in rear of the next main "
+             & "signal's group, the infill 60 km/h from it on (3.11.6.2), "
+             & "got" & Speed_At (98_000)'Image & Speed_At (102_000)'Image);
+      Run_X (95_000);
+      Check (Speed_At (98_000) = 2_777 and then Speed_At (102_000) = 2_222
+             and then MAu.V_Main = 2_777,
+             "infill V_MAIN: a second infill of 80 km/h replaces the first, "
+             & "100 km/h kept in rear (3.11.6.3), got"
+             & Speed_At (98_000)'Image & Speed_At (102_000)'Image);
+      Run_X (125_000);
+      Check (MAu.V_Main_Known and then MAu.V_Main = 2_222
+             and then not MAu.V_Main_Infill_Known
+             and then Speed_At (130_000) = 2_222,
+             "infill V_MAIN: the next main signal's group passed, the "
+             & "infill value in force alone, got" & MAu.V_Main'Image
+             & MAu.V_Main_Infill_Known'Image & Speed_At (130_000)'Image
+             & Integer_64 (SI.Current.Train.Est_Front)'Image);
+   end Scenario_Infill_V_Main;
+
 
 end EVC_Test_Profiles;
