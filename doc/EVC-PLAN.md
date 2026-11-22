@@ -37082,3 +37082,36 @@ SV22, SV30) failed 77 to passed (Saeffd85e, model): the 40 s of
 T_SECTIONTIMER at step 73 (750 m) took the train at 35 km/h past the
 850 m of step 77 (to 1009 m before an older fix); it now stands at 849
 m through them, and the T_CYCRQST of step 77 runs from there (951 m).
+
+**2. A step back, and driving under a latched brake (B6143).** The
+backlog's premise (step 99 of 3170200_11 SV30 reaches the max safe
+front end at 550 m with the estimated front end at 531 m) did not hold
+at the source: a probe in `ODO_Input` gave the antenna at 531.97 m,
+`Front_Offset` (Plus) 3 m and `Doubt_Over` 17.69 m: the runner took the
+front and the confidence interval towards increasing distances while
+the on-board's orientation was Minus (the Supervised Manoeuvre opposite
+to cab A, `EVC_Position.Manoeuvre_Orientation`), so the max safe front
+end was driven some 19 m past 550 m, and BG3d at 550 m was then met by
+the step back. The rule now: the points a reach-point names follow the
+on-board's orientation (`Point_Offset`, `Front_Sign`: in the
+orientation Minus the front end is `EVC_Position.Front_Offset (Minus)`
+before the antenna towards decreasing distances, the interval over and
+under with it; the loop of a reach-point ends by the train's direction):
+step 99 places the antenna at 582 m, BG3d is met ahead, no step back,
+no EB of the direction protection, BG4d trips at step 113. A step back
+is not taken to a location the point the step names has reached
+(`Point_Reached`, the antenna for a balise group: a guard by the max
+safe front end for a group regressed 3140300_02, three forms, whose
+BG2d at 135 m is met going forward again from 125 m with the front's
+interval past it). Counted with scratch counters (not committed): step
+backs 29 before, 28 after; reach-points met while the train moves
+towards decreasing distances 108 (orientation Minus or a reverse
+movement); `Drive_To` calls in which the EB is commanded while the
+train moves 1196 before and after. The drive under a commanded EB is
+not changed: the bench's brake floor of B262 (a crawl at 10 km/h
+under a brake while the runner drives to a location the sequence
+reaches, 4120100_03 reading a group 2 m on under the roll-away EB) is a
+decision of the model; the narrower rule (no floor once a protection's
+EB has stopped the train, the step then waiting for the release) is
+B6344. Moved: 3170200_11 SV30 failed 113 to passed (Sd1cbbe6b, model);
+the full runner 1500 / 888 / 802, 0 regressions.

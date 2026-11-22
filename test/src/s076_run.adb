@@ -2675,7 +2675,29 @@ package body S076_Run is
    --  The timer is taken to have started when the step before ended (the
    --  time the train took to reach the step's distance counts), or at
    --  From_Ms when given (not 0)
+   --  The sense of the train's front on the track: 1 towards increasing
+   --  distances, -1 once the on-board's orientation is Minus
+   function Front_Sign return Integer_64 is
+     (if B.Powered and then EVC_Position.Orientation_Known
+        and then EVC_Distances."=" (EVC_Position.Orientation,
+                                    EVC_Distances.Minus)
+      then -1 else 1);
+
    function Point_Offset (Kind : String; Ok : out Boolean) return Integer_64;
+
+   --  B6143: the point Kind of a reach-point (any other name: the
+   --  antenna, which reads a balise group) is at or beyond To_Cm (cm)
+   --  towards increasing distances
+   function Point_Reached (Kind : String; To_Cm : Integer_64) return Boolean
+   is
+      Ok  : Boolean;
+      Off : Integer_64 := Point_Offset (Kind, Ok);
+   begin
+      if not Ok then
+         Off := 0;
+      end if;
+      return B.Position + Off >= To_Cm;
+   end Point_Reached;
 
    --  B6004: the place of the antenna where the next step after the
    --  current one that names another location is met (a reach-point by
@@ -3033,7 +3055,14 @@ package body S076_Run is
    --  input, relative to the antenna, cm
    function Point_Offset (Kind : String; Ok : out Boolean) return Integer_64
    is
-      F : constant Integer_64 := B.Front_Offset;
+      --  B6143: the front points to decreasing distances once the
+      --  on-board's orientation is Minus (a Supervised Manoeuvre opposite
+      --  to cab A, EVC_Position.Manoeuvre_Orientation): the front end is
+      --  the engine's other end and the confidence interval turns with it
+      Sg : constant Integer_64 := Front_Sign;
+      F  : constant Integer_64 :=
+        (if Sg > 0 then B.Front_Offset
+         else -Integer_64 (EVC_Position.Front_Offset (EVC_Distances.Minus)));
    begin
       Ok := True;
       if Same (Kind, "estimated-front-end") then
@@ -3041,15 +3070,15 @@ package body S076_Run is
       elsif Same (Kind, "max-safe-front-end")
         or else Same (Kind, "virtual-max-safe-front-end")
       then
-         return F + B.Doubt_Over;
+         return F + Sg * B.Doubt_Over;
       elsif Same (Kind, "min-safe-front-end") then
-         return F - B.Doubt_Under;
+         return F - Sg * B.Doubt_Under;
       elsif Same (Kind, "min-safe-rear-end") then
-         return F - B.Doubt_Under - Integer_64 (Train_Length_M) * 100;
+         return F - Sg * (B.Doubt_Under + Integer_64 (Train_Length_M) * 100);
       elsif Same (Kind, "min-safe-antenna") then
-         return -B.Doubt_Under;
+         return -(Sg * B.Doubt_Under);
       elsif Same (Kind, "max-safe-antenna") then
-         return B.Doubt_Over;
+         return Sg * B.Doubt_Over;
       end if;
       Ok := False;
       return 0;
@@ -3323,7 +3352,8 @@ package body S076_Run is
             for Round in 1 .. 4 loop
                Move_To (Dist - Off);
                Off := Point_Offset (Point, Ok);
-               exit when B.Position + Off >= Dist - 50;
+               exit when (B.Position + Off - Dist) * Integer_64 (B.Direction)
+                 >= -50;
             end loop;
             Reach_Border_Rear (St);
             Reach_EOA_Antenna (St);
@@ -9071,13 +9101,18 @@ package body S076_Run is
                --  an input placed ahead of a train that goes backwards
                --  (more than 5 m) is met going forward again: the train
                --  returned (9990500_02: reversed at 160 m, back to
-               --  130 m, then BG2d at 180 m); only an input that places
+               --  130 m, then BG2d at 180 m), unless the point the step
+               --  names (the antenna for a balise group) is there
+               --  already (B6143); only an input that places
                --  the train (a balise group, an ODO step), not one that
                --  happens where the train stands (9990500_27 step 47, a
                --  timer at the place of a reach-point of the max safe
                --  front end)
                if St.IO = Input and then B.Direction < 0
                  and then St.Dist_Cm > B.Position + 500
+                 and then not Point_Reached
+                   ((if W (2) = "ODO" and then Same (W (3), "reach-point")
+                     then W (4) else "antenna"), St.Dist_Cm)
                  and then ((W (2) = "BTM" and then Line.Count >= 4)
                            or else (W (2) = "ODO"
                                     and then not Same (W (3),
