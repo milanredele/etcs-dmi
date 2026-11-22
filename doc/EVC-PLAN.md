@@ -37013,3 +37013,12 @@ runner's train during timer waits (B6004, B6124, B6143); the packet 45
 once decided; then Euroloop by the cut of e7/loop-corpus: L1 with L2
 (the port, the parser, the record 7; the EOLM, the area, the key), L3
 to L5 after them.
+
+**Decided by the user (2026-11-22).** The packet 45 of X = 1
+(6.6.3.2.3 [23]): when the same balise group or message carries a
+level transition order with a table of priority, the applicable table
+is the new one. B6083: loop messages come through a port of their own
+(the loop reader is expected to be a different device). B6085: the
+position of the loop antenna is a configuration item of its own.
+B6084 (a loop message whose header bits say down-link or balise) is
+open: the user asked for more on it.
