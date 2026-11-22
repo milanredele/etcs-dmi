@@ -9,9 +9,11 @@ with ETCS_Variables;
 with EVC_Bytes;
 with EVC_Core;
 with EVC_JRU_Messages;
+with EVC_Loop;
 with EVC_Modes;           use EVC_Modes;
 with EVC_Ports;           use EVC_Ports;
 with EVC_Received;
+with EVC_Test_EOLM;
 with EVC_Test_Support;    use EVC_Test_Support;
 with Interfaces;          use Interfaces;
 
@@ -135,10 +137,13 @@ package body EVC_Test_Loop is
       Mode_0  : Mode_T;
       Refused : Natural;
    begin
-      EVC_Core.Initialise;
-      Reset_Capture;
-      EVC_Core.Tick (100);
-      Take;
+      --  level 1 FS, the EOLM of the loop of the test read at 5 m (its
+      --  area to 1005 m), so that the messages of that loop are accepted
+      --  (3.4.5.2.1; the header's NID_C 64 is not the group's 123)
+      Start_X;
+      EVC_Test_EOLM.EOLM_Group (10, 5, NID_LOOP_Of_Test, 0, 1000, 3);
+      Run_X (1_500, 100);
+      Check (EVC_Loop.Stored, "loop: the EOLM of the loop stored");
       Check (not ETCS_Catalogue.Sent_By (ETCS_Catalogue.Track_P16)
                    (ETCS_Catalogue.Euroloop)
              and then ETCS_Catalogue.Sent_By (ETCS_Catalogue.Track_P12)

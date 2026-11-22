@@ -23,7 +23,9 @@
 --    Evaluate   EVC_Core.Stored, next: the deletion by the loop antenna
 --               (3.4.5.1.6) and in the modes whose entry deletes the
 --               EOLM (4.10.1.3: PS, SH): writes State
---  Clear at the start of the on-board (EVC_Core); the accessors are for
+--  Clear at the start of the on-board (EVC_Core); over No Power, Keep
+--  (EVC_Core.Modes.Save_Retained), Hold (EVC_Core.Power_Up) and
+--  Revalidate (EVC_Core.Modes.Revalidate_Kept); the accessors are for
 --  the reader of the loop messages (3.4.5.1.3, 3.4.5.2).
 
 pragma Unevaluated_Use_Of_Old (Allow);
@@ -33,6 +35,7 @@ with EVC_Distances; use EVC_Distances;
 with EVC_Modes;
 with EVC_Profiles;  use EVC_Profiles;
 with EVC_Config;
+with EVC_Location;
 with EVC_Origins;
 with EVC_Position;
 with EVC_Odometry;
@@ -111,5 +114,40 @@ is
    --  The origin the stored EOLM refers to (EVC_Stored_Information)
    procedure Mark (Marks : in out Origin_Marks_T)
      with Global => State;
+
+   --  The EOLM kept over No Power (4.10 column NP: "to be revalidated";
+   --  EVC_Retained holds it): the EOLM, the three location items of its
+   --  origin, all referred to the kept train position's reference, and
+   --  whether its area was entered
+   type Kept_EOLM_T is record
+      Known   : Boolean := False;
+      E       : EOLM_T := (others => <>);
+      Items   : EVC_Origins.Origin_T := (others => <>);
+      Entered : Boolean := False;
+   end record;
+
+   --  The stored EOLM for EVC_Retained, Known only when the three items
+   --  of its origin are referred to Ref, the reference of the train
+   --  position kept (EVC_Position.Keep: the LRBG, or the SOLR). Decision:
+   --  the EOLM is kept with the position only: its area's ends are
+   --  location items, which survive No Power only as distances from the
+   --  group the kept position is referred to
+   procedure Keep (Ref : EVC_Location.Anchor_T; K : out Kept_EOLM_T)
+     with Global => (Input => (State, EVC_Origins.State));
+
+   --  At the power-up: no EOLM stored, the kept one held as invalid
+   --  (4.11.1.1: invalid until the cold movement detection says)
+   procedure Hold (K : Kept_EOLM_T)
+     with Global => (Output => State),
+          Post => not Stored and then not In_Area;
+
+   --  4.11.1.1, 4.11.1.3: once the cold movement detection is known, the
+   --  held EOLM stored again when No_Cold (no cold movement), its origin
+   --  a new one at Ref (the kept reference restored as the SOLR,
+   --  EVC_Position.Restore) with its items' distances; deleted ("unknown")
+   --  otherwise; nothing held after
+   --  @req 4.11.1.1
+   procedure Revalidate (No_Cold : Boolean; Ref : EVC_Location.Anchor_T)
+     with Global => (In_Out => (State, EVC_Origins.State));
 
 end EVC_Loop;

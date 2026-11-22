@@ -96,7 +96,7 @@ is
                                 EVC_Outbox.Queue, EVC_Text_Messages.State,
                                 EVC_LS_Display.State,
                                 EVC_System_Version.State, EVC_VBC.State,
-                                EVC_Loop.State)),
+                                EVC_Loop.State, EVC_Received.Store)),
           Post => EVC_Position.Orientation
                     = EVC_Position.Orientation'Old
                   and then EVC_Position.Manoeuvre_Orientation

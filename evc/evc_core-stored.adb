@@ -13,6 +13,7 @@ with EVC_Acceptance;
 with ETCS_Message;
 with ETCS_Catalogue;
 with ETCS_Bits;
+with ETCS_Variables;
 
 package body EVC_Core.Stored
   with SPARK_Mode => On
@@ -210,6 +211,38 @@ is
       EVC_Train_Data.No_Configuration_Set;
    end Take_Train_Configuration;
 
+   use type ETCS_Variables.NID_LOOP_T;
+
+   --  3.4.5.2.1, 3.4.5.2.2: the loop message held for the cycle
+   --  (EVC_Core.Inputs.Read_Loop_Messages) is accepted only when an EOLM
+   --  is stored after the cycle's groups, the EOLM of this cycle
+   --  counting, and the NID_LOOP of its header is the stored EOLM's;
+   --  else its hold ends here, so that a reader after this step sees an
+   --  accepted message only. Decision: the loop identity is NID_LOOP
+   --  alone: the packet 134 carries no NID_C, its NID_LOOP is numbered
+   --  within the country of the EOLM's group (7.5.1.89), and the
+   --  header's NID_C is not compared (3.4.5.2.1 names the loop identity
+   --  only; SUBSET-076 3170200 takes a message of another NID_C with the
+   --  stored NID_LOOP)
+   --  @req 3.4.5.2.1, 3.4.5.2.2
+   procedure Judge_Loop_Message
+     with Global => (Input  => EVC_Loop.State,
+                     In_Out => EVC_Received.Store),
+          Post   => (if EVC_Received.Has_Loop_Message
+                     then EVC_Loop.Stored
+                          and then EVC_Received.Loop_Header.NID_LOOP
+                                   = EVC_Loop.NID_Loop)
+   is
+   begin
+      if EVC_Received.Has_Loop_Message
+        and then not (EVC_Loop.Stored
+                      and then EVC_Received.Loop_Header.NID_LOOP
+                               = EVC_Loop.NID_Loop)
+      then
+         EVC_Received.Drop_Loop_Message;
+      end if;
+   end Judge_Loop_Message;
+
    procedure Evaluate_Stored_Information is
       Frame : EVC_DMI_Port.Frame_Buffer_T;
       Last  : Natural;
@@ -280,6 +313,7 @@ is
          EVC_Loop.Take_EOLM (EVC_Stored_Information.Received_EOLM);
       end if;
       EVC_Loop.Evaluate (Current_Mode);
+      Judge_Loop_Message;
       Apply_Cut;
       --  3.18.3.7 b): the radio information held for a transition
       if (EVC_Mission.Categories_Changed or else TIU_Categories)

@@ -154,7 +154,8 @@ package body EVC_Test_Core is
       --  3.18.6.1: and the stored values for the DMI's data view, none
       --  DMI 11.3.9.6 a): and the pre-configured train types, once
       --  SUBSET-027 4.2.4.21: and the DMI symbol status at the first cycle
-      Check (Rec_Count = 13, "power-up: thirteen records, got"
+      --  3.4.5.1.3: and no key told to the loop reader (LTM)
+      Check (Rec_Count = 14, "power-up: fourteen records, got"
              & Img (Rec_Count));
       --  MSG_TRAIN_TYPES: two types, "Locomotive" (20 m, 100 %, 80 km/h,
       --  gauge G1) and "Passenger" (200 m, 135 %, 160 km/h, NC_TRAIN 4)

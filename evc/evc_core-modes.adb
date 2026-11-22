@@ -562,6 +562,9 @@ is
          else
             EVC_Levels.Delete_Table;
          end if;
+         EVC_Loop.Revalidate
+           (EVC_Odometry.Cold = EVC_Odometry.No_Cold_Movement,
+            EVC_Position.SOLR);
          Kept_Pending := False;
       end if;
    end Revalidate_Kept;
@@ -587,6 +590,8 @@ is
       --  4.11.1.4: the order of SH, PS or SM not evaluated yet
       EVC_Levels.Keep_Order (K.Order);
       EVC_Position.Keep (K.Position);
+      --  the EOLM, with the position's reference
+      EVC_Loop.Keep (K.Position.Ref, K.EOLM);
       --  the RBC contact information (EVC_Sessions writes it)
       K.RBC := EVC_Radio.Contact;
       --  3.5.6.2

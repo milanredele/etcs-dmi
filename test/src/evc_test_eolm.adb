@@ -1,12 +1,17 @@
 --  ETCS on-board (EVC)
 --  The End Of Loop Marker information (see the spec).
 
+with ETCS_Bits;
 with ETCS_Track_Packets.P134;
 with ETCS_Variables;
+with EVC_Bytes;
 with EVC_Config;
 with EVC_Core;
+with EVC_JRU_Messages;
 with EVC_Loop;
 with EVC_Modes;
+with EVC_Ports;           use EVC_Ports;
+with EVC_Received;
 with EVC_Test_Support;    use EVC_Test_Support;
 with Interfaces;          use Interfaces;
 
@@ -16,10 +21,8 @@ package body EVC_Test_EOLM is
    use type ETCS_Variables.Q_SSCODE_T;
    use type ETCS_Variables.NID_C_T;
    use type ETCS_Variables.Q_LOOPDIR_T;
+   use type EVC_Bytes.Byte_Array;
 
-   --  A group NID at At_M with the EOLM of loop Loop on the key Key, its
-   --  area D_M + L_M metres from the group; Link_M > 0: linked to the
-   --  group Link_NID at Link_M metres (Q_LOCACC Locacc)
    procedure EOLM_Group (NID      : Natural;
                          At_M     : Integer_64;
                          Loop_Id  : Natural;
@@ -180,5 +183,175 @@ package body EVC_Test_EOLM is
       Check (not EVC_Loop.Stored,
              "EOLM: deleted in SH (4.10.1.3, the entry to SH)");
    end Scenario_EOLM;
+
+   --  The key byte of the LTM port in the last Take, -1 when none was
+   --  sent
+   function Key_Told return Integer is
+      K : Integer := -1;
+   begin
+      for I in 1 .. Rec_Count loop
+         if Recs (I).Port = LTM then
+            K := Byte_At (I, 1);
+         end if;
+      end loop;
+      return K;
+   end Key_Told;
+
+   --  The JRU records 7 of the last Take
+   function Records_7 return Natural is
+      N : Natural := 0;
+   begin
+      for I in 1 .. Rec_Count loop
+         if Recs (I).Port = JRU
+           and then JRU_NID (I) = EVC_JRU_Messages.NID_Loop_Message
+         then
+            N := N + 1;
+         end if;
+      end loop;
+      return N;
+   end Records_7;
+
+   --  A loop message of loop Loop_Id (8.4.3.1, system version 3.0, NID_C
+   --  64) with its packet 255 only, as the LTM port gives it
+   function Loop_Message (Loop_Id : Natural) return Byte_Array is
+      W : Writer_T;
+   begin
+      ETCS_Bits.Write (W, 1, 1);
+      ETCS_Bits.Write (W, 7, 48);
+      ETCS_Bits.Write (W, 1, 1);
+      ETCS_Bits.Write (W, 10, 64);
+      ETCS_Bits.Write (W, 14, Unsigned_64 (Loop_Id));
+      ETCS_Bits.Write (W, 8, 255);
+      declare
+         Bits : constant Natural := Natural (ETCS_Bits.Position (W));
+         D    : constant Byte_Array := ETCS_Bits.Data (W);
+      begin
+         return U16 (Unsigned_16 (Bits))
+                & D (D'First .. D'First + (Bits + 7) / 8 - 1);
+      end;
+   end Loop_Message;
+
+   --  The loop message of Loop_Id given in the cycle of a step of Step_Cm
+   procedure Give_Loop (Loop_Id : Natural; Step_Cm : Integer_64 := 100) is
+   begin
+      Input (LTM, Loop_Message (Loop_Id));
+      Step_X (Step_Cm);
+   end Give_Loop;
+
+   procedure Scenario_Loop_Key is
+   begin
+      --  the start of the on-board: no EOLM, the key "none" told
+      Start_X;
+      Check (Key_Told = LTM_No_Key,
+             "loop key: none told to the loop reader in the first cycle "
+             & "(3.4.5.1.3), told" & Integer'Image (Key_Told));
+      Step_X (100);
+      Check (Key_Told = -1, "loop key: told again only when it changes");
+      --  no EOLM: a loop message is recorded, not accepted
+      Give_Loop (7);
+      Check (Records_7 = 1 and then not EVC_Received.Has_Loop_Message,
+             "loop key: without an EOLM a loop message is recorded and "
+             & "not accepted (3.4.5.2.1)");
+      --  the group at 500 m with the EOLM of loop 7 on key 5; a loop
+      --  message of loop 7 in the very cycle of the group's reading
+      EOLM_Group (10, 500, 7, 50, 300, 5);
+      Run_X (49_900, 100);
+      Check (not EVC_Loop.Stored, "loop key: no EOLM before the group");
+      loop
+         Give_Loop (7);
+         exit when EVC_Loop.Stored or else Train_Cm >= 52_000;
+      end loop;
+      Check (EVC_Loop.Stored and then Key_Told = 5,
+             "loop key: the key of the EOLM told in the cycle of its "
+             & "reception (3.4.5.1.3), told" & Integer'Image (Key_Told));
+      Check (EVC_Received.Has_Loop_Message,
+             "loop key: the message of loop 7 accepted from the cycle of "
+             & "the EOLM's reception on (3.4.5.2.2)");
+      Run_X (60_000);
+      Give_Loop (7);
+      Check (Records_7 = 1 and then EVC_Received.Has_Loop_Message,
+             "loop key: a message of the stored loop accepted (3.4.5.2.1)");
+      Give_Loop (8);
+      Check (Records_7 = 1 and then not EVC_Received.Has_Loop_Message,
+             "loop key: a message of another loop recorded and not "
+             & "accepted (3.4.5.2.1)");
+      Step_X (100);
+      Check (not EVC_Received.Has_Loop_Message,
+             "loop key: a message held for its cycle only");
+      --  a second EOLM (loop 8, key 9, the area 650 m to 760 m)
+      EOLM_Group (20, 650, 8, 10, 100, 9);
+      Run_X (64_900, 100);
+      Check (EVC_Loop.NID_Loop = 7, "loop key: the first EOLM still stored");
+      loop
+         Step_X (100);
+         exit when EVC_Loop.NID_Loop = 8 or else Train_Cm >= 67_000;
+      end loop;
+      Check (EVC_Loop.NID_Loop = 8 and then Key_Told = 9,
+             "loop key: the key of the new EOLM told at once (3.4.5.1.4, "
+             & "3.4.5.1.3), told" & Integer'Image (Key_Told));
+      Give_Loop (8);
+      Check (EVC_Received.Has_Loop_Message,
+             "loop key: the new loop's message accepted");
+      Give_Loop (7);
+      Check (not EVC_Received.Has_Loop_Message,
+             "loop key: the replaced loop's message not accepted");
+      --  the loop antenna leaves the area: the EOLM deleted, no key
+      while EVC_Loop.Stored and then Train_Cm < 95_000 loop
+         Step_X (100);
+      end loop;
+      Check (not EVC_Loop.Stored and then Key_Told = LTM_No_Key,
+             "loop key: none told in the cycle the EOLM is deleted "
+             & "(3.4.5.1.6), told" & Integer'Image (Key_Told));
+      Give_Loop (8);
+      Check (Records_7 = 1 and then not EVC_Received.Has_Loop_Message,
+             "loop key: after the deletion a message is not accepted");
+   end Scenario_Loop_Key;
+
+   procedure Scenario_EOLM_Kept is
+      D : Integer_64;
+   begin
+      for Cold in Boolean loop
+         --  the EOLM of loop 7 (key 5) read at 500 m, its area to 850 m;
+         --  the train stands at 600 m, then No Power
+         Start_X;
+         EOLM_Group (10, 500, 7, 50, 300, 5);
+         Run_X (60_000);
+         Stand_X (300);
+         Check (EVC_Loop.Stored and then EVC_Loop.In_Area,
+                "EOLM kept: stored before No Power");
+         EVC_Core.Power_Up;
+         Check (not EVC_Loop.Stored,
+                "EOLM kept: invalid after the power-up, not used (4.10 "
+                & "column NP)");
+         Input (Odometer, Odometer_Payload (0, 0, 0, 0, 0, 0, 0, 1,
+                                            (if Cold then 250 else 100)));
+         Cycle;
+         if Cold then
+            Check (not EVC_Loop.Stored and then Key_Told = LTM_No_Key,
+                   "EOLM kept: a cold movement, the EOLM deleted, no key "
+                   & "told (4.11.1.1, 4.11.1.3)");
+         else
+            Check (EVC_Loop.Stored and then EVC_Loop.NID_Loop = 7
+                   and then EVC_Loop.In_Area and then Key_Told = 5,
+                   "EOLM kept: no cold movement, the EOLM valid again with "
+                   & "its key told (4.11.1.1), told"
+                   & Integer'Image (Key_Told));
+            --  its area's end, 250 m ahead, kept with the position: the
+            --  min safe loop antenna leaves it some 270 m on (the kept
+            --  confidence interval a little wider than before No Power)
+            D := 0;
+            while EVC_Loop.Stored and then D < 40_000 loop
+               D := D + 100;
+               Input (Odometer, Odometer_Payload (D, D / 50, D / 50,
+                                                  1000, 1000, 1000, 1));
+               Cycle;
+            end loop;
+            Check (D >= 26_900 and then D <= 29_500,
+                   "EOLM kept: deleted once the loop antenna has left the "
+                   & "area kept over No Power (3.4.5.1.6), at"
+                   & Integer_64'Image (D));
+         end if;
+      end loop;
+   end Scenario_EOLM_Kept;
 
 end EVC_Test_EOLM;

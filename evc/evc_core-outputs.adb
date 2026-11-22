@@ -1018,6 +1018,17 @@ is
       end if;
    end Send_Remote_Shunting;
 
+   procedure Send_LTM_Key is
+      Key : constant EVC_Bytes.Byte :=
+        (if EVC_Loop.Stored then EVC_Bytes.Byte (EVC_Loop.Key)
+         else LTM_No_Key);
+   begin
+      if Key /= LTM_Key_Sent then
+         EVC_Outbox.Put (LTM, (1 => Key));
+         LTM_Key_Sent := Key;
+      end if;
+   end Send_LTM_Key;
+
    procedure Send_Radio is
       Mark : constant Natural := EVC_Outbox.Used;
       RBCs : EVC_Outbox.RBC_Ids_T;
@@ -1066,6 +1077,7 @@ is
       Send_Supervision (D, Text_SB, Text_EB);
       Send_External_Info;           -- TIU the information of 5.20
       Send_Remote_Shunting;         -- TIU remote shunting
+      Send_LTM_Key;                 -- LTM the key of the stored EOLM
       Record_Actions_Cabs_Conditions;  -- JRU 11, 38, 45
       Record_Inputs_Radio_Data;     -- JRU 30, 31, 39, 48, 51, 124, 132
       Record_Symbols;               -- JRU 21

@@ -364,11 +364,13 @@ is
    --  detected or the information not available, the table of priority
    --  of the trackside supported levels is deleted and the rest stays
    --  invalid until validated otherwise (the start of mission);
-   --  no cold movement, the RBC contact too
+   --  no cold movement, the RBC contact and the EOLM too (EVC_Loop:
+   --  deleted otherwise)
    procedure Revalidate_Kept
      with Global => (Input  => EVC_Odometry.State,
                      In_Out => (Kept_Pending, EVC_Levels.State,
-                                EVC_Position.State, EVC_Radio.State)),
+                                EVC_Position.State, EVC_Radio.State,
+                                EVC_Loop.State, EVC_Origins.State)),
           Post => EVC_Position.Orientation = EVC_Position.Orientation'Old
                   and then EVC_Position.Manoeuvre_Orientation
                              = EVC_Position.Manoeuvre_Orientation'Old
@@ -411,7 +413,8 @@ is
                                 EVC_Odometry.State, EVC_Radio.State,
                                 EVC_System_Version.State,
                                 EVC_National_Values.State,
-                                EVC_VBC.State),
+                                EVC_VBC.State, EVC_Loop.State,
+                                EVC_Origins.State),
                      Output => EVC_Retained.State);
 
 end EVC_Core.Modes;

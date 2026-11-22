@@ -1,8 +1,9 @@
 --  ETCS on-board (EVC)
 --  The last step of the cycle, Produce_Outputs: the DMI frames (the
 --  mode and level, the status, the on-board data, the texts and
---  indications), the TIU outputs, the radio messages drained to the
---  RTM port and the juridical records of the cycle's end. Writes
+--  indications), the TIU outputs, the key told to the loop reader (LTM
+--  port), the radio messages drained to the RTM port and the juridical
+--  records of the cycle's end. Writes
 --  EVC_Outbox.Queue and the parent's "sent" state.
 
 pragma Unevaluated_Use_Of_Old (Allow);
@@ -329,6 +330,22 @@ is
      with Global => (Input  => (Current_Mode, EVC_Position.State),
                      In_Out => (TIU_RS_Sent, EVC_Outbox.Queue));
 
+   --  8k. LTM: the spread spectrum key the loop reader shall receive on
+   --  (3.4.5.1.3): the Q_SSCODE of the stored EOLM, from the cycle it is
+   --  stored in (3.4.5.2.2), a new EOLM's at once (3.4.5.1.4), and
+   --  EVC_Ports.LTM_No_Key while none is stored. Decision: sent when it
+   --  changes and in the first cycle after the start of the on-board
+   --  (Initialise, Power_Up), so that the loop reader, which keeps the
+   --  key last told, never receives on a key of an EOLM the on-board
+   --  does not hold; the port delivers every record, as the TIU's
+   --  @req 3.4.5.2.2
+   procedure Send_LTM_Key
+     with Global => (Input  => EVC_Loop.State,
+                     In_Out => (LTM_Key_Sent, EVC_Outbox.Queue)),
+          Post   => LTM_Key_Sent
+                    = (if EVC_Loop.Stored then EVC_Bytes.Byte (EVC_Loop.Key)
+                       else LTM_No_Key);
+
    --  8l. RTM: the messages and requests of the session half,
    --  then of the authority half (EVC_Radio.Send), moved to the RTM port
    --  as far as they fit (EVC_Radio.Drain)
@@ -363,8 +380,10 @@ is
                                 EVC_Driver_Requests.State,
                                 EVC_Odometry.State,
                                 EVC_Track_Conditions.State,
-                                EVC_Track_Description.State),
+                                EVC_Track_Description.State,
+                                EVC_Loop.State),
                      In_Out => (Reported_Mode, Geo_Sent, EVC_Outbox.Queue,
+                                LTM_Key_Sent,
                                 General_Ms, General_Version, General_Level,
                                 General_Mode, Started_Up,
                                 EVC_JRU_Records.State,
