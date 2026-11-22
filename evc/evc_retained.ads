@@ -20,11 +20,13 @@
 --    - 3.15.9.5: the Virtual Balise Covers (EVC_VBC, the time left of
 --      their periods and the room each takes, the driver's or
 --      trackside's: EVC_VBC.VBC_Max of them);
+--    - the EOLM information, "to be revalidated" (EVC_Loop.Keep: the
+--      EOLM and its loop area, kept with the train position only);
 --  not kept: what 4.10 deletes in NP (Train Data, driver ID, train
 --  running number, the MA and the track description, the RBC/RIU system
---  version, ...). Not kept yet: EOLM information (Euroloop), the radio
---  system used ("unchanged"), the not yet applicable table of priority,
---  the order kept in SH, PS or SM (4.11.1.4).
+--  version, ...). Not kept yet: the radio system used ("unchanged"),
+--  the not yet applicable table of priority, the order kept in SH, PS
+--  or SM (4.11.1.4).
 --
 --  The store is written at the end of every cycle (Save, EVC_Core), so
 --  that it holds the data of the last cycle before the power was lost,
@@ -36,6 +38,7 @@
 --  the empty store of a new on-board (EVC_Core.Initialise).
 
 with EVC_Levels;
+with EVC_Loop;
 with EVC_Modes;    use EVC_Modes;
 with EVC_National_Values;
 with EVC_Position;
@@ -80,6 +83,9 @@ is
       --  3.15.9.5: the Virtual Balise Covers, applicable again
       --  @req 3.15.9.5
       VBC           : EVC_VBC.Kept_T;
+      --  4.10 column NP, 4.11.1.1: the EOLM information, to be
+      --  revalidated
+      EOLM          : EVC_Loop.Kept_EOLM_T;
    end record;
 
    --  The empty store

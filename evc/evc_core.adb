@@ -313,8 +313,7 @@ is
       EVC_Radio_Authority.Clear;
       --  3.15.9: no Virtual Balise Cover (Power_Up restores them)
       EVC_VBC.Clear;
-      --  3.4.5.1: no EOLM (4.10 column NP: its revalidation over No Power
-      --  is not kept)
+      --  3.4.5.1: no EOLM (Power_Up holds the kept one)
       EVC_Loop.Clear;
       EVC_Outbox.Clear;
    end Start;
@@ -346,6 +345,9 @@ is
          --  evaluated now; the result is what 4.11.1.1 revalidates
          EVC_Levels.Restore_Order (K.Order);
          EVC_Position.Restore (K.Position);
+         --  the EOLM, held as invalid until the cold movement detection
+         --  is known (EVC_Core.Modes.Revalidate_Kept)
+         EVC_Loop.Hold (K.EOLM);
          --  3.18.2.7: the national values applicable before No Power
          --  (Start deleted the set not yet applicable, 3.18.2.9)
          EVC_National_Values.Restore (K.National);

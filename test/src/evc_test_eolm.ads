@@ -35,4 +35,9 @@ package EVC_Test_EOLM is
    --  reception on
    procedure Scenario_Loop_Key;
 
+   --  4.10 column NP, 4.11.1.1: the EOLM kept over No Power, invalid at
+   --  the power-up, valid again with its key and its area when no cold
+   --  movement is detected, deleted when one is
+   procedure Scenario_EOLM_Kept;
+
 end EVC_Test_EOLM;

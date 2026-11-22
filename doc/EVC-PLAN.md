@@ -37535,3 +37535,40 @@ first (its header's NID_C 64 against the group's 123: held). The
 runner: 3190 sequences, 1500 passed, 888 failed, 802 blocked, 0
 regressions, 0 improvements, 0 untriaged: no sequence moved (the LTM
 steps keep their block until e7/runner-loop).
+
+**The EOLM over No Power (B5786).** 4.10.1.3, the EOLM row: TBR on
+entering NP. 4.11.1.1 (PDF page 89): set to invalid at No Power; no
+cold movement: valid; a cold movement detected or the information not
+available: unknown (deleted); 4.11.1.3: nothing made valid then. Built:
+`EVC_Loop.Kept_EOLM_T` (the EOLM, the three location items of its
+origin, whether its area was entered) in `EVC_Retained.Kept_T.EOLM`;
+`EVC_Loop.Keep (Ref, K)` from `EVC_Core.Modes.Save_Retained` with the
+reference of the kept position (`K.Position.Ref`); `EVC_Loop.Hold` at
+`EVC_Core.Power_Up` after `Start`, the EOLM invalid, not stored (no key
+told, no message accepted); `EVC_Loop.Revalidate (No_Cold,
+EVC_Position.SOLR)` from `EVC_Core.Modes.Revalidate_Kept` once the cold
+movement detection is known: no cold movement, a new origin at the
+restored SOLR (`EVC_Origins.Allocate`, `Put`) with the kept items'
+distances, the EOLM stored again on it; otherwise nothing; nothing held
+after either. Decision (the ends): the loop area's ends are location
+items, and the origin table is not kept over No Power; they survive as
+distances from the group the kept position is referred to (the LRBG, or
+the SOLR when the LRBG is unknown): the EOLM is kept only when the three
+items of its origin are referred to that group (its identity and frame
+location, its accuracy aside, which `EVC_Position.Keep` widens), which
+is every case where a group became the SOLR after the EOLM's own group
+(the items are relocated to each new SOLR, 3.6.4.2.5) or the EOLM's
+group is the LRBG; otherwise it is not kept (more restrictive: no loop
+message accepted). The restored anchor carries the kept, wider
+accuracy, so the min safe loop antenna leaves the area a little later.
+In numbers (`EVC_Test_EOLM.Scenario_EOLM_Kept`, the area 500 m to 850
+m, the train standing at 600 m): after the power-up not stored; no cold
+movement: stored in the first cycle with its key 5 told, in its area,
+deleted 269 m to 295 m on (the test bounds; 270 m before No Power);
+a cold movement: not stored, 255 told. The scenario could be run before
+the change only as a probe (the power-up hold removed): its two checks
+of the revalidated EOLM fail. What is left of B5786: the non-volatile
+store on the target (E8). Rows: 4.11.1.1 and its Table stay partial
+for that store alone (their notes rewritten; `@req 4.11.1.1` above
+`EVC_Loop.Revalidate`). The runner: unchanged (1500/888/802, 0
+regressions).

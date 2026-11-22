@@ -307,4 +307,51 @@ package body EVC_Test_EOLM is
              "loop key: after the deletion a message is not accepted");
    end Scenario_Loop_Key;
 
+   procedure Scenario_EOLM_Kept is
+      D : Integer_64;
+   begin
+      for Cold in Boolean loop
+         --  the EOLM of loop 7 (key 5) read at 500 m, its area to 850 m;
+         --  the train stands at 600 m, then No Power
+         Start_X;
+         EOLM_Group (10, 500, 7, 50, 300, 5);
+         Run_X (60_000);
+         Stand_X (300);
+         Check (EVC_Loop.Stored and then EVC_Loop.In_Area,
+                "EOLM kept: stored before No Power");
+         EVC_Core.Power_Up;
+         Check (not EVC_Loop.Stored,
+                "EOLM kept: invalid after the power-up, not used (4.10 "
+                & "column NP)");
+         Input (Odometer, Odometer_Payload (0, 0, 0, 0, 0, 0, 0, 1,
+                                            (if Cold then 250 else 100)));
+         Cycle;
+         if Cold then
+            Check (not EVC_Loop.Stored and then Key_Told = LTM_No_Key,
+                   "EOLM kept: a cold movement, the EOLM deleted, no key "
+                   & "told (4.11.1.1, 4.11.1.3)");
+         else
+            Check (EVC_Loop.Stored and then EVC_Loop.NID_Loop = 7
+                   and then EVC_Loop.In_Area and then Key_Told = 5,
+                   "EOLM kept: no cold movement, the EOLM valid again with "
+                   & "its key told (4.11.1.1), told"
+                   & Integer'Image (Key_Told));
+            --  its area's end, 250 m ahead, kept with the position: the
+            --  min safe loop antenna leaves it some 270 m on (the kept
+            --  confidence interval a little wider than before No Power)
+            D := 0;
+            while EVC_Loop.Stored and then D < 40_000 loop
+               D := D + 100;
+               Input (Odometer, Odometer_Payload (D, D / 50, D / 50,
+                                                  1000, 1000, 1000, 1));
+               Cycle;
+            end loop;
+            Check (D >= 26_900 and then D <= 29_500,
+                   "EOLM kept: deleted once the loop antenna has left the "
+                   & "area kept over No Power (3.4.5.1.6), at"
+                   & Integer_64'Image (D));
+         end if;
+      end loop;
+   end Scenario_EOLM_Kept;
+
 end EVC_Test_EOLM;
