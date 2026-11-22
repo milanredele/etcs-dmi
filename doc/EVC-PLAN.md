@@ -38598,3 +38598,143 @@ My calls:
 - 3090300_12 step 62 (3.9.3.6.1, an on-board with one session) remains
   a step this on-board, with two sessions, cannot meet; it is not
   judged, as e7/riu-order-143 says.
+
+### E7 integration after the eighty-eighth round, the thirteenth of E7 (2026-11-22)
+
+Merged, eighteen packages. Radio infill finished: e7/riu-order-143 (the
+order by a packet 143 of a radio infill unit:
+`EVC_Sessions.Take_RIU_Session_Order`, `Make_Room_For_RIU`, the
+acceptance row `EVC_Acceptance.RIU_Session_Order`), e7/riu-area (B6163:
+an infill area stays with its order, five areas keyed by the RIU; the
+order to terminate reached while the connection is lost, B6343),
+e7/riu-symbol (3.5.7.7: with two sessions with RIUs the driver is shown
+the connection of the current infill area's, `EVC_Sessions.Ind_Timer`),
+e7/riu-linking (the packet 5 of a message 37 spliced at the group its
+packet 136 names; the standstill deletions measured), e7/infill-rows
+(3.11.6.2: the V_MAIN of an infill MA from the reference of the next
+main signal's group; 3.12.4.3.1 c): the packet 49 of an infill MA whose
+mode profiles are ignored), e7/riu-rest (the rows 3.9.3.3, 3.9.3.3 b)
+and A.3.5.1's fifth bullet; a packet 180 of an RIU judged as a balise
+group's), e7/traces-88 (a next main signal's group that no linking
+announces cannot be found missed: no rule). The last layout of an older
+version: e7/p45-x1 (the packet 45 of X = 1 by the user's decision: the
+table of a packet 41 or 46 of the same message decides; B5783 and B4703
+closed: every layout of X = 1 and X = 2 the catalogue has is
+translated). Euroloop, the cut's L1 and L2: e7/loop-port (the loop
+message on the port `LTM`, `ETCS_Loop_Message.Parse`, the record 7 for
+every message delivered, held for the cycle in `EVC_Received`),
+e7/loop-eolm (`EVC_Loop`: the EOLM, its loop area, its deletion by the
+loop antenna), e7/loop-key (the key told to the loop reader,
+`EVC_Core.Outputs.Send_LTM_Key`; a loop message held only with the
+NID_LOOP of the stored EOLM, `EVC_Core.Stored.Judge_Loop_Message`; the
+EOLM kept over No Power with the position), e7/loop-config (format 6 of
+the configuration image with the loop antenna). The runner:
+e7/runner-train and e7/runner-train-2 (the train stands short of the
+next location while a timer runs; no step back to a point already
+reached; a reach-point said to be past a group's window driven past
+it), e7/runner-loop and e7/runner-loop-2 (the loop messages given on
+the key told; the record 7 judged), e7/link-window (one trace).
+
+**The round's shape.** Four packages first, three of them proving;
+fourteen follow-ups, each launched when a proving slot freed or when a
+report named work for it; every package merged as it reported, with the
+build, evc_test, the matrix check and the full runner. Twenty-two proof
+runs of the packages: the longest wait 30 s.
+
+**Defects found and fixed inside the round.** (1) B6343, found by
+e7/runner-train once its train stood still during a timer: the
+location of an RIU's order to terminate passed while that session's
+connection is lost: the 156 was repeated with no release; now the
+session is closed and the connection released at once (3.5.4.3 third
+bullet; 3050400_02 passes in its three forms). (2) B6463, found by
+e7/runner-loop at its first power cycle with an EOLM: **every location
+kept over No Power, the train position with them, was restored in the
+wrong odometer frame** whenever the vehicle's odometer does not read
+zero at the power-up (`EVC_Core.Power_Up` restored before the first
+sample, `EVC_Odometry.Apply` then started the frame at that sample's
+reading: 750 m off in 3150800_03); older than the round, never seen
+because every scenario powered up at zero;
+`EVC_Odometry.Start_Frame_At_Zero` at a power-up with kept data. (3) A
+message 37's linking was taken in level 2 as an RBC's (e7/riu-linking).
+(4) The runner's reader of the triage file dropped the lines after the
+512th silently (548 lines; raised to 1024).
+
+**Decisions of the coordinator in the run.** An edit of
+`EVC_Sessions.Ind_Timer` allowed to e7/riu-symbol after e7/riu-area was
+merged. The fix of B6463 given to the agent that built the EOLM over No
+Power (resumed, its worktree recreated on the master of that moment).
+Decided in the run by their packages and agreed by the review: with no
+current infill area the session of the RIU that sent the packet 143 is
+kept; a loop message's identity is its NID_LOOP alone (the EOLM has no
+country of its own; 3170200_07 step 66); an EOLM is kept over No Power
+only with the position it is referred to; in level 1 an RBC session
+beside an RIU's is not shown while the area is current; the infill
+V_MAIN goes with its MA.
+
+**Sequences.** The runner: 1528 / 939 / 723 (from 1496 / 892 / 802).
+At the merges: the runner's train 4 more passed, B6343 3, the packet 45
+of X = 1 4 (1507); the loop messages given took 78 sequences out of
+their block: 33 pass (1540), 30 wait for the infill from a loop (L3), 6
+for the loop's version and the non-infill information (L5), 3 for the
+SR distance from a loop (L4), 3 stop on the sequence's own data, 3 on a
+loop step with no data; the record 7 judged took 12 of the passes back
+(1528): 4080425_03 (BG2d's own linking, released from the transition
+buffer, puts BG8 100 m further than the place the sequence reads it:
+the group and its EOLM rejected: s076, traced by e7/link-window and
+again by the review), 3040500_02 and 3090200_01 (the group with the
+EOLM is not the one the linking announces: s076), 4100103_10 (no cold
+movement information, the EOLM unknown, no key told: the bench's loop
+reader gives nothing: B6584). The first failures by triage: s076 622,
+model 189, curves 80, E7 39, E8 6, NTC 3, onboard 0, runner 0. The
+report's new section lists the loop messages whose header has
+Q_UPDOWN 0 or Q_MEDIA 0: 39 messages in 24 sequences, as B6084 lists
+them.
+
+The review (e7/review-88, the thirty-sixth): nine items, eight agreed,
+one disagreed in part: **B6483**: a session with an RBC whose
+termination starts while its connection is lost: `Terminate_Session`
+stops the set-up attempts at once (the decision of round 65), where
+3.5.4.3 would keep them until the session is considered terminated
+(3.5.5.3.2), so that a repeated 156 could still reach the RBC: a
+decision, pending. Both traces agreed. Thirty-six rounds of reviews:
+309 items, 255 agreed, 55 disagreed, 10 undecided; 76 lines, of which
+27 became fixes and one was refuted at the source; 268.2 USD.
+
+Verification of the merged tree (538c0665, before the review, which
+changed no code): the full chain: the full proof 16701 checks, none
+unproved, margin 47726 steps, the wide checks 4 of 6; cross build
+1208 kB of text; the stack 27456 B of 32768 B, margin 5312 B; wasm and
+both smokes 0 failures; the whole check green, 0 regressions, 0
+untriaged.
+
+Costs (doc/ROUNDS.csv): 173.7 USD with the review (165.3 for the
+seventeen packages, 8.4 the review), 29 of 35 package items done (left:
+B6363 and B6323 of e7/riu-rest; the four others were built by
+follow-ups in the round), 17 of 77 premises wrong, one agent over its
+budget (e7/loop-eolm, 191 of 185 calls, finishing its item). Lessons: a
+runner that stops lying about time and place finds on-board defects (a
+timer wait, a power cycle: two this round); a scenario that powers up
+at odometer zero cannot see a frame error: the kept-data scenarios now
+have one case with the odometer running on; judging a record makes
+passes honest (twelve fewer); a second item is still what a package
+leaves (four of six two-item packages left theirs).
+
+The matrix: done 2347, todo 7, partial 6, deferred 9, n/a 29: 13
+clauses left (from 34): nine of the Euroloop (3.8.4.6.5 b), 3.9.2.11,
+3.17.3.6 with b), 4.4.11.1.3.1 with c), 4.4.11.1.6.7, 4.8.4.2 [6],
+5.8.3.8), the two rows of 4.11.1.1 (the store on the target, E8),
+3.13.2.2.9.1.2 (B4666) and 5.11.4.3 (B4664). Open items:
+doc/BACKLOG.csv (27 open). **Decisions pending for the user**: B6483
+(above: the coordinator recommends the build kept, with its reason
+written into the row 3.5.4.3: the on-board has ended the session, and
+from the driver's seat a connection that the on-board no longer wants
+is not shown as lost for the two minutes of the repetitions); B6584 (a
+loop message on the air while no key is told to the loop reader: the
+bench gives nothing, as built and recommended: 4080424_02 step 133 ties
+the reception to the key; or the reader delivers it on a default code
+and the on-board records it without using it: SUBSET-044 is not
+imported). Next (round 89): the Euroloop finished by the cut of
+e7/loop-corpus: L3 (the infill from a loop: 3.8.4.6.5 b), 3.9.2.11, the
+orientation by Q_LOOPDIR), L4 (the SR distance from a loop), L5 (the
+version operated by a loop, the non-infill information); beside them
+B6363 and B6323, B4664, B4666, B5003; then the closure of E7.
