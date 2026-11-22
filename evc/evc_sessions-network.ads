@@ -91,7 +91,8 @@ is
       Level_Valid : Boolean;
       Level       : Level_T)
      with Global => (In_Out => (State, EVC_Radio.State),
-                     Input  => (EVC_Received.Store, EVC_Position.State)),
+                     Input  => (EVC_Received.Store, EVC_Position.State,
+                                EVC_Levels.State)),
           Post => EVC_Radio.Sessions = EVC_Radio.Sessions'Old
                   and then EVC_Radio."=" (EVC_Radio.Supervising,
                                          EVC_Radio.Supervising'Old)

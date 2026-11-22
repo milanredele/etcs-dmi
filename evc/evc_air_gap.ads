@@ -119,16 +119,70 @@ is
    procedure Network_Type_Of_245 (R : in out ETCS_Bits.Reader;
                                   T : in out ETCS_Variables.Q_NETWORKTYPE_T);
 
+   --  X = 1
+
+   --  6.5.1.5.34.2: the special value of NID_MN of X = 1 (BCD 901999)
+   X1_Special_MN : constant ETCS_Variables.NID_MN_T := 16#90_1999#;
+
+   --  6.6.3.2.3 [23]: what the level transition orders (packets 41, 46)
+   --  of the message of a packet 45 of X = 1 say of level 2: none read,
+   --  the table of the last one including level 2 or not. Decision (the
+   --  user, 2026-11-22): the message is evaluated as a whole, a table it
+   --  brings is the applicable one, wherever it stands in the message and
+   --  whatever its distance
+   type Own_Table_T is (No_Order, With_Level_2, Without_Level_2);
+
+   --  The order that R reads (a packet 41 when P41, else 46, decoded as
+   --  Decode_41, Decode_46): what its table says of level 2 (No_Order
+   --  when not decoded or holding a spare value) and its direction Q_DIR;
+   --  the caller keeps the last one valid for the train's direction
+   procedure Order_Level_2 (R     : in out ETCS_Bits.Reader;
+                            P41   : Boolean;
+                            Found : out Own_Table_T;
+                            Q_DIR : out ETCS_Variables.Q_DIR_T);
+
+   --  What the message of a packet 45 gives it: the type of its packet
+   --  245 of 2.3 (6.6.5.2.6, No_245_Network_Type when none) and, for a
+   --  packet 45 of X = 1, whether level 2 is in the applicable table of
+   --  priority, or, no table applicable, the operated level (6.6.3.2.3
+   --  [23])
+   type Network_Context_T is record
+      Type_245 : ETCS_Variables.Q_NETWORKTYPE_T := No_245_Network_Type;
+      Level_2  : Boolean := False;
+   end record;
+
+   --  6.6.3.2.3 [23]: level 2 by the message's own table, else by
+   --  In_Force (EVC_Levels.Level_2_Supported)
+   function Level_2_Of (Own : Own_Table_T; In_Force : Boolean) return Boolean
+   is (case Own is
+          when No_Order        => In_Force,
+          when With_Level_2    => True,
+          when Without_Level_2 => False);
+
+   --  6.6.3.2.3 [23]: Q_NETWORKTYPE 1 with the GSM-R network stored
+   --  on-board, the order of a packet 45 of X = 1 as Order_Type gives it
+   --  to EVC_Sessions.Take_Network_Order (beyond the 2 bits of the field)
+   Type_1_Stored_MN : constant := 4;
+
+   --  The Q_NETWORKTYPE that a packet 45 decoded by Decode_45 orders:
+   --  Type_1_Stored_MN for type 1 without NID_MN (X = 1)
+   function Order_Type (P : ETCS_Track_Packets.P45.Packet_T) return Natural
+   is (if P.Q_NETWORKTYPE = 1 and then not P.Has_NID_MN
+       then Type_1_Stored_MN else Natural (P.Q_NETWORKTYPE));
+
    --  The packet 45 that R reads in the layout L of its index entry: the
-   --  current layout as it is; a packet 45 of X = 2 with the type T of
-   --  the 245 of its message (No_245_Network_Type when it has none); a
+   --  current layout as it is; a packet 45 of X = 2 with the type C.Type_245
+   --  of the 245 of its message (No_245_Network_Type when it has none); a
    --  packet 245 of 2.3 of type 0 as a packet 45 of type 0, OK false for
-   --  one of type 1 or 2 (its type is in the 45) and for another layout
-   --  or a packet of X = 2 holding a value its version does not define
-   --  @req 6.6.5.2.5, 6.6.5.2.6, 6.6.5.2.7
+   --  one of type 1 or 2 (its type is in the 45); a packet 45 of X = 1 by
+   --  6.6.3.2.3 [23]: NID_MN X1_Special_MN gives type 1 without NID_MN
+   --  (the network stored on-board, Order_Type) when C.Level_2, else type
+   --  0, another NID_MN type 2 with it; OK false for another layout or a
+   --  packet of X = 1 or 2 holding a value its version does not define
+   --  @req 6.6.5.2.5, 6.6.5.2.6, 6.6.5.2.7, 6.6.3.2.3 Table-footnote [23]
    procedure Decode_45 (R  : in out ETCS_Bits.Reader;
                         L  : ETCS_Catalogue.Layout_T;
-                        T  : ETCS_Variables.Q_NETWORKTYPE_T;
+                        C  : Network_Context_T;
                         P  : out ETCS_Track_Packets.P45.Packet_T;
                         OK : out Boolean);
 

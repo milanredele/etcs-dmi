@@ -196,6 +196,11 @@ is
    function Table return Priority_Table_T
      with Global => State;
 
+   --  6.6.3.2.3 [23]: level 2 is in the applicable table of priority, or
+   --  no table is applicable and level 2 is the operated level
+   function Level_2_Supported return Boolean
+     with Global => State;
+
    --  Juridical recording (EVC_Ports, event 40: levels): kind (byte 2),
    --  two bytes (bytes 3 and 4)
 

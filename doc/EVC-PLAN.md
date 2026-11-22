@@ -37451,3 +37451,69 @@ stored; stored in FS, then SH: deleted.
 B5786 rewritten to what is left. The runner: 3190 sequences, 1496
 passed, 892 failed, 802 blocked, 0 regressions, 0 improvements, 0
 untriaged: no sequence moved (an EOLM taken changes no output yet).
+
+### The radio network order of system version 1 (e7/p45-x1) (2026-11-22)
+
+The packet 45 of X = 1 (6.5.1.5.9.1: NID_PACKET, Q_DIR, L_PACKET, NID_MN;
+no Q_NETWORKTYPE) is read as the packet 45 of 4.0.0 (7.4.2.11.1) by the
+footnote [23] of 6.6.3.2.3 (PDF page 62, both columns T [23]). The rule
+as built, NID_MN against level 2 (the NID_MN of X = 1 in BCD, its special
+value 901999 of 6.5.1.5.34.2, `EVC_Air_Gap.X1_Special_MN`):
+
+| NID_MN (X = 1) | level 2 (see below) | Q_NETWORKTYPE | NID_MN used |
+|---|---|---|---|
+| 901999 | in the applicable table, or no table and level 2 operated | 1 | "the GSM-R Radio Network ID currently stored on-board" |
+| 901999 | not in the applicable table, or no table and another level operated | 0 | "deleted" |
+| any other | (not asked) | 2 | as received |
+
+"Level 2": the user's decision (2026-11-22): when the same balise group's
+message or radio message carries a level transition order (packet 41 or
+46) with a table of priority, that table is the applicable one, the
+message evaluated as a whole (whatever the order of its packets and the
+distance of the 41); else the table in force at reception, else the
+operated level (`EVC_Levels.Level_2_Supported`: `Applicable.Count >= 1`
+and level 2 in it, or no table and the level valid and 2).
+
+How the new table is seen: each site already finds the packet 245 of its
+message before it decodes a 45 (6.6.5.2.6); the same finder now gives a
+record, `EVC_Air_Gap.Network_Context_T` (the type of the 245, Level_2),
+looking also at every packet 41 or 46 valid for the train's direction
+(`EVC_Air_Gap.Order_Level_2`: decoded by Decode_41 / Decode_46, M_LEVELTR
+3 in the table; the last one kept, `Level_2_Of`): for a group
+`EVC_Stored_Information.Taken_Network_Type` over the telegrams of the
+group, for a radio message 3 or 33 `Radio_Network_Type`, for a set of the
+transition buffer `Set_Network_Type`, for a message 24
+`EVC_Sessions.Network.Take_Radio_Order` over `EVC_Received`. Each order is
+decoded in its own frame in `EVC_Air_Gap` (no packet 41 beside a 45 at a
+site). `EVC_Air_Gap.Decode_45` reads the layout `Track_P45_V1_0`
+(`Decode_45_X1`) with that context, `ETCS_Packet_Index.Translated_Kind`
+has its line. The type 1 with the stored network has no NID_MN in the
+packet; the order is given on as `EVC_Air_Gap.Type_1_Stored_MN` (beyond
+the two bits of the field, `Order_Type`) and `EVC_Sessions.Network`
+resolves it when it applies the order (`Apply_Order`, `Type_Of`,
+`Order_Unregistered`): the balise site cannot see `EVC_Radio.State`
+without widening the Globals of `EVC_Core.Stored`. The Network child's
+`Take_Radio_Order` takes `EVC_Levels.State` as an Input (its caller,
+`EVC_Sessions.Take_Message`, reads `EVC_Levels` already).
+
+Scenario `EVC_Test_Version.Scenario_Version_Network_X1` (nine checks, all
+failing before the change: the telegram refused whole): by balise, level
+1 and level 2 without a table, another NID_MN, a table in force with and
+without level 2, an own packet 41 adding level 2 in level 1 and one
+dropping it in level 2; by radio from an RBC of 1.1 in level 2 with and
+without an own packet 41 to level 1. `Scenario_Version_Rejections` used
+the 45 of X = 1 as its untranslated layout: no layout of X = 1 is left
+untranslated, its check now finds the message used.
+
+Rows: 6.6.3.2.3 Table-footnote [23] done; 6.6.3.1.1, 6.6.3.1.2 and
+6.6.3.2.3 Table done (every Track_ layout of `ETCS_Catalogue.Old_Layout_T`
+in `Translated_Kind`, checked at the source). Backlog: B5783 and B4703
+done. Proof: `-u evc_air_gap etcs_packet_index evc_levels
+evc_stored_information evc_sessions-network evc_sessions` (margin at most
+6885 steps, no wide check), the re-run of `evc_air_gap` after two
+warnings; stack 27456 B (margin 5312 B). The runner: 3190 sequences, 1504
+passed, 888 failed, 798 blocked, 0 regressions, 4 improvements, 0
+untriaged: 6060302_11 SV21, SV22, SV30 blocked at 47 (E7-version) and
+6060302_12 SV30 blocked at 46 now pass (their packets 45: NID_MN 123457,
+type 2; 901999 after an immediate order to level 2, type 1 with the
+stored network, as the step's comment says).

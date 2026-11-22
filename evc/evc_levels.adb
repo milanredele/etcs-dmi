@@ -103,6 +103,10 @@ is
      with Refined_Global => Kept;
    function Table return Priority_Table_T is (Applicable)
      with Refined_Global => Applicable;
+   function Level_2_Supported return Boolean is
+     (if Applicable.Count >= 1 then Contains (Applicable, L2)
+      else Current_Status = Valid and then Current = L2)
+     with Refined_Global => (Applicable, Current, Current_Status);
    function Event_Count return Natural is (Event_N)
      with Refined_Global => Event_N;
    function Event (I : Positive) return Event_T is (Events (I))

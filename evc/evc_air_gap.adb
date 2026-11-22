@@ -3,6 +3,7 @@
 --  current version (see the specification).
 
 with ETCS_Track_Packets.P44_V1_0;
+with ETCS_Track_Packets.P45_V1_0;
 with ETCS_Track_Packets.P45_V2_0;
 with ETCS_Track_Packets.P245_V2_3;
 with ETCS_Track_Packets.P72_V2_0;
@@ -113,16 +114,88 @@ is
       end if;
    end Network_Type_Of_245;
 
+   --  6.6.3.2.3 [23]: the packet 45 of X = 1 that R reads, Level_2 its
+   --  message's (Network_Context_T)
+   procedure Decode_45_X1 (R       : in out ETCS_Bits.Reader;
+                           Level_2 : Boolean;
+                           P       : out ETCS_Track_Packets.P45.Packet_T;
+                           OK      : out Boolean)
+   is
+      use type ETCS_Variables.NID_MN_T;
+      O : ETCS_Track_Packets.P45_V1_0.Packet_T;
+   begin
+      P := (others => <>);
+      ETCS_Track_Packets.P45_V1_0.Decode (R, O, OK);
+      OK := OK and then ETCS_Track_Packets.P45_V1_0.Valid (O);
+      P.Q_DIR := O.Q_DIR;
+      P.L_PACKET := O.L_PACKET;
+      if O.NID_MN /= X1_Special_MN then
+         P.Q_NETWORKTYPE := 2;
+         P.Has_NID_MN := True;
+         P.NID_MN := O.NID_MN;
+      elsif Level_2 then
+         P.Q_NETWORKTYPE := 1;
+      else
+         P.Q_NETWORKTYPE := 0;
+      end if;
+   end Decode_45_X1;
+
+   procedure Order_Level_2 (R     : in out ETCS_Bits.Reader;
+                            P41   : Boolean;
+                            Found : out Own_Table_T;
+                            Q_DIR : out ETCS_Variables.Q_DIR_T)
+   is
+      pragma Warnings
+        (GNATprove, Off, """Above_3"" is set by ""*"" but not used after*",
+         Reason => "the table's origin is not asked here, only its levels");
+      Above_3 : Boolean;
+      OK      : Boolean;
+      Has     : Boolean;
+   begin
+      Found := No_Order;
+      if P41 then
+         declare
+            X : ETCS_Track_Packets.P41.Packet_T;
+         begin
+            Decode_41 (R, X, Above_3, OK);
+            OK := OK and then ETCS_Track_Packets.P41.Valid (X);
+            Q_DIR := X.Q_DIR;
+            --  M_LEVELTR 3: level 2 (7.5.1.67; the 4 of an older sender
+            --  read as 3, Level_Tr_Of)
+            Has := X.M_LEVELTR = 3
+              or else (for some I in 1 .. Natural (X.N_ITER) =>
+                         X.M_LEVELTR_List (I).M_LEVELTR = 3);
+         end;
+      else
+         declare
+            X : ETCS_Track_Packets.P46.Packet_T;
+         begin
+            Decode_46 (R, X, Above_3, OK);
+            OK := OK and then ETCS_Track_Packets.P46.Valid (X);
+            Q_DIR := X.Q_DIR;
+            Has := X.M_LEVELTR = 3
+              or else (for some I in 1 .. Natural (X.N_ITER) =>
+                         X.M_LEVELTR_List (I).M_LEVELTR = 3);
+         end;
+      end if;
+      if OK then
+         Found := (if Has then With_Level_2 else Without_Level_2);
+      end if;
+   end Order_Level_2;
+
    procedure Decode_45 (R  : in out ETCS_Bits.Reader;
                         L  : ETCS_Catalogue.Layout_T;
-                        T  : ETCS_Variables.Q_NETWORKTYPE_T;
+                        C  : Network_Context_T;
                         P  : out ETCS_Track_Packets.P45.Packet_T;
                         OK : out Boolean)
    is
+      T : constant ETCS_Variables.Q_NETWORKTYPE_T := C.Type_245;
    begin
       case L is
          when ETCS_Catalogue.Current =>
             ETCS_Track_Packets.P45.Decode (R, P, OK);
+         when ETCS_Catalogue.Track_P45_V1_0 =>
+            Decode_45_X1 (R, C.Level_2, P, OK);
          when ETCS_Catalogue.Track_P45_V2_0 =>
             declare
                O : ETCS_Track_Packets.P45_V2_0.Packet_T;

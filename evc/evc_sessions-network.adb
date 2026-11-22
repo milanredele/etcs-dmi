@@ -216,6 +216,10 @@ is
       FRMCS_Reg := Registered;
    end Take_FRMCS;
 
+   --  The Q_NETWORKTYPE of an order as taken (EVC_Air_Gap.Order_Type)
+   function Type_Of (Q_Type : Natural) return Natural is
+     (if Q_Type = EVC_Air_Gap.Type_1_Stored_MN then 1 else Q_Type);
+
    --  3.5.6.1 c), 3.5.6.5: the type stored; the GSM-R network ordered
    --  to the mobiles not registered to it (decision 4: Produce waits for
    --  a session not Idle, 3.5.6.6)
@@ -224,17 +228,21 @@ is
      with Global => (In_Out => (R.State, Due), Input => (Reg, Systems))
    is
       N   : R.Network_T := R.Network;
+      --  6.6.3.2.3 [23]: type 1 with the network stored on-board
+      Stored : constant Boolean := Q_Type = EVC_Air_Gap.Type_1_Stored_MN;
+      MN     : constant ETCS_Variables.NID_MN_T :=
+        (if Stored then N.NID_MN else NID_MN);
       New_MN : Boolean;
    begin
-      if Q_Type > 2 then
+      if Type_Of (Q_Type) > 2 then
          return;
       end if;
-      N.Net_Type := EVC_Config.Network_Type_T'Val (Q_Type);
+      N.Net_Type := EVC_Config.Network_Type_T'Val (Type_Of (Q_Type));
       N.Type_Known := True;
-      if Q_Type in 1 | 2 then
-         New_MN := not N.Known or else N.NID_MN /= NID_MN;
+      if Type_Of (Q_Type) in 1 | 2 then
+         New_MN := not N.Known or else N.NID_MN /= MN;
          N.Known := True;
-         N.NID_MN := NID_MN;
+         N.NID_MN := MN;
          Order (All_Of => New_MN);
       end if;
       Publish (N);
@@ -273,8 +281,11 @@ is
       Rd : ETCS_Bits.Reader (ETCS_Bits.Max_Bytes);
       P  : ETCS_Track_Packets.P45.Packet_T;
       OK : Boolean;
-      T  : ETCS_Variables.Q_NETWORKTYPE_T :=
-        EVC_Air_Gap.No_245_Network_Type;
+      use type EVC_Air_Gap.Own_Table_T;
+      T   : EVC_Air_Gap.Network_Context_T;
+      Own : EVC_Air_Gap.Own_Table_T := EVC_Air_Gap.No_Order;
+      F   : EVC_Air_Gap.Own_Table_T;
+      D   : ETCS_Variables.Q_DIR_T;
       C  : constant EVC_Radio_Acceptance.Context_T :=
         (Mode => Mode_Now, Level_Valid => Level_Valid, Level => Level,
          Cab_Active => Cab_Active, Trip_Exit_Known => Exit_Seen,
@@ -303,16 +314,30 @@ is
       then
          return;
       end if;
-      --  6.6.5.2.6: the type of a packet 245 of 2.3 in the message
+      --  6.6.5.2.6: the type of a packet 245 of 2.3 in the message;
+      --  6.6.3.2.3 [23]: the table of its level transition orders
       for I in 1 .. EVC_Received.Last_Packet_Count loop
          pragma Loop_Invariant (True);
          if EVC_Received.Last_Packet_Layout (I)
            = ETCS_Catalogue.Track_P245_V2_3
          then
             EVC_Received.Open_Message_Packet (I, Rd);
-            EVC_Air_Gap.Network_Type_Of_245 (Rd, T);
+            EVC_Air_Gap.Network_Type_Of_245 (Rd, T.Type_245);
+         elsif EVC_Received.Last_Packet_Kind (I)
+           in ETCS_Catalogue.Track_P41 | ETCS_Catalogue.Track_P46
+         then
+            EVC_Received.Open_Message_Packet (I, Rd);
+            EVC_Air_Gap.Order_Level_2
+              (Rd, EVC_Received.Last_Packet_Kind (I)
+                     = ETCS_Catalogue.Track_P41, F, D);
+            if F /= EVC_Air_Gap.No_Order
+              and then EVC_Position.Radio_Valid_For (Last_LRBG, D)
+            then
+               Own := F;
+            end if;
          end if;
       end loop;
+      T.Level_2 := EVC_Air_Gap.Level_2_Of (Own, EVC_Levels.Level_2_Supported);
       for I in 1 .. EVC_Received.Last_Packet_Count loop
          pragma Loop_Invariant (True);
          if EVC_Received.Last_Packet_Kind (I) = ETCS_Catalogue.Track_P45
@@ -325,7 +350,7 @@ is
             if OK and then ETCS_Track_Packets.P45.Valid (P)
               and then EVC_Position.Radio_Valid_For (Last_LRBG, P.Q_DIR)
             then
-               Take_Order (Natural (P.Q_NETWORKTYPE), P.NID_MN);
+               Take_Order (EVC_Air_Gap.Order_Type (P), P.NID_MN);
             end if;
          end if;
       end loop;
@@ -696,11 +721,12 @@ is
    --  together: the order taken in the cycle of the session order, not
    --  applied yet (Evaluate applies it after the session order)
    function Order_Unregistered return Boolean is
-     (Ordered and then Ord_Type <= 2
+     (Ordered and then Type_Of (Ord_Type) <= 2
       and then not Ready_For
-        (EVC_Config.Network_Type_T'Val (Ord_Type),
+        (EVC_Config.Network_Type_T'Val (Type_Of (Ord_Type)),
          (for some S in R.Session_T => Reg (S) and then not Due (S))
-         and then R.Network.NID_MN = Ord_MN))
+         and then (Ord_Type = EVC_Air_Gap.Type_1_Stored_MN
+                   or else R.Network.NID_MN = Ord_MN)))
      with Refined_Global => (Ordered, Ord_Type, Ord_MN, Reg, Due, Systems,
                              One_Radio, FRMCS_Reg, R.State);
 
