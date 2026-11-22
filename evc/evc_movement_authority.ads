@@ -195,6 +195,11 @@ is
                   = (for some I in 1 .. Max_Mode_Profiles =>
                        Mode_Profiles (I).Used
                        and then Mode_Profiles (I).Mode = 1);
+   --  3.12.4.3.1 c): the last MA accepted was an infill MA whose location
+   --  reference lies in advance of the start of the supervised SH
+   --  profile, its own mode profiles ignored
+   function Infill_Profiles_Ignored return Boolean
+     with Global => State;
 
    --  The effective EOA (or LOA) and SvL locations of X
    function EOA_Location (X : MA_T) return Location_T is

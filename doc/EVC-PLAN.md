@@ -37558,3 +37558,39 @@ more (the largest 9); waited 15 s, ran 28 s.
 (`RIU_Order_Slot`, all taken) leaves the area of the order it overwrote,
 which then counts as started: no sequence has five orders at once
 (B6363).
+
+### Infill by balise group: the list of balise groups of an ignored mode profile; the signalling related speed restriction of an infill MA (e7/infill-rows) (2026-11-22)
+
+**3.12.4.3.1 c) (B5785).** Read: when the infill location reference is in
+advance of the start of a currently supervised SH mode profile, the
+infill MA's mode profiles and, if any, its list of balise groups for SH
+area are ignored, the SH profile kept. Checked at the source: the order of
+the cycle's steps holds what B5785 asked to read: in `EVC_Core.Tick`
+`Evaluate_Stored_Information` (the infill MA accepted by
+`EVC_Stored_Information.Store_MA`, `EVC_Movement_Authority.Accept_MA`,
+`Profiles_At_Infill` setting the flag of c)) runs before
+`Evaluate_Modes_And_Levels`, where `EVC_Procedures.Evaluate` takes the
+packets 49 of the groups read (`Take_Packets`); `Take_Packets` did not
+tell a packet 49 after a packet 136 from the group's own (the test of
+`EVC_Stored_Information.Infill_Packet` lives in that body). Built:
+`EVC_Movement_Authority.Infill_Profiles_Ignored` (the last MA accepted was
+an infill MA whose profiles c) ignored); `EVC_Procedures.Take_Packets`
+leaves out a packet 49 after a packet 136 valid for the direction
+(`Infill_Part`, 8.4.1.3.1) when it holds; by radio infill
+`EVC_Stored_Information.Take_Radio_Infill` takes the message 37's packet
+49 (`Take_Radio_SH_List`) only when its MA is accepted and the flag does
+not hold. Decision: the flag is that of the last MA accepted, so the list
+of a later infill MA that is refused while the flag stands is ignored too
+(a radio infill MA's list is taken only with its MA accepted already).
+Scenario: `Scenario_Infill_Mode_Profiles` (`EVC_Test_Profiles`) with a
+packet 49 after the 136 of the group 15: c) (SH from 900 m, reference
+1000 m) the list not stored, failing before the change; a) (an OS
+profile) the list stored, a guard that passes before and after (b) cannot
+carry it: the SH profile it deletes takes the list with it by 3.12.4.4).
+Row 3.12.4.3.1 c) done. Runner 1503 / 885 / 802, 0 regressions, no
+sequence moved.
+
+**Proof (item 1).** `evc/prove.sh -u evc_movement_authority evc_procedures
+evc_stored_information`: no unproved check, margin at most 4525 of 100000
+steps (evc_procedures.adb:1905), no check of 16 VCs or more (the largest
+15); waited 0 s, ran 142 s.

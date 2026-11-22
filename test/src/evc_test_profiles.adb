@@ -5,6 +5,7 @@ with ETCS_Track_Packets.P136;
 with ETCS_Track_Packets.P141;
 with ETCS_Track_Packets.P39;
 with ETCS_Track_Packets.P3;
+with ETCS_Track_Packets.P49;
 with ETCS_Track_Packets.P51;
 with ETCS_Track_Packets.P65;
 with ETCS_Track_Packets.P66;
@@ -3328,7 +3329,12 @@ package body EVC_Test_Profiles is
          return P;
       end Profile;
 
-      procedure Lay (Mode, D : Natural) is
+      --  With_List: the infill MA carries a list of balise groups for
+      --  the SH area (packet 49) naming the group 30
+      procedure Lay (Mode, D : Natural; With_List : Boolean := False) is
+         P49 : ETCS_Track_Packets.P49.Packet_T;
+         W   : Writer_T;
+         OK  : Boolean;
       begin
          Start_X;
          Add_Group (With_Links (Group (10, 100),
@@ -3343,6 +3349,13 @@ package body EVC_Test_Profiles is
          Carry_136 (2, 0, 20);
          Carry (2, 0, MA_Of ((300, 300)));
          Carry (2, 0, Profile (100, 0, 100));
+         if With_List then
+            P49.Q_DIR := 2;
+            P49.N_ITER := 1;
+            P49.Q_NEWCOUNTRY_List (1).NID_BG := 30;
+            ETCS_Track_Packets.P49.Encode (P49, W, OK);
+            Finish_Carry (2, 0, W, OK);
+         end if;
          Run_X (85_000);
       end Lay;
 
@@ -3365,6 +3378,18 @@ package body EVC_Test_Profiles is
              "infill mode profiles: an SH profile from 900 m kept, the "
              & "infill MA's profile ignored (3.12.4.3.1 c)), got"
              & Count (1)'Image & From'Image & Count (0)'Image);
+      --  c): the list of balise groups for the SH area of the infill MA
+      --  ignored with its profiles; a): taken with the infill MA's
+      --  profiles (b) deletes the SH profile, and the list with it by
+      --  3.12.4.4)
+      Lay (1, 800, With_List => True);
+      Check (not EVC_Procedures.SH_List_Stored,
+             "infill mode profiles: the SH list of an infill MA whose "
+             & "profiles are ignored not taken (3.12.4.3.1 c))");
+      Lay (0, 800, With_List => True);
+      Check (EVC_Procedures.SH_List_Stored,
+             "infill mode profiles: the SH list of an infill MA whose "
+             & "profiles are taken stored (3.12.4.3.1 a))");
    end Scenario_Infill_Mode_Profiles;
 
    --  4.8.4.1.1: the group 10 at 100 m links the infill group 15 at 800 m

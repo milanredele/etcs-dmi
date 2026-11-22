@@ -2914,7 +2914,7 @@ is
    --  at the time stamp (the slot's Start_Ms). Without O (3.8.4.6.4,
    --  3.9.3.15) nothing is taken. The infill MA is level 1 information
    --  (3.9.3.9): not the radio MA of Radio_MA_Accepted
-   --  @req 3.8.4.6.5 c), 3.9.3.9, 3.9.3.14
+   --  @req 3.8.4.6.5 c), 3.9.3.9, 3.9.3.14, 3.12.4.3.1 c)
    procedure Take_Radio_Infill (I      : EVC_Radio_Info.Index_T;
                                 T      : Origin_Table_T;
                                 Train  : Train_Frame_T;
@@ -2964,7 +2964,11 @@ is
             end if;
          end loop;
       end loop;
-      if MA_Accepted then
+      --  3.12.4.3.1 c): with the mode profiles of the infill MA ignored,
+      --  its list of balise groups for the SH area is ignored too
+      if MA_Accepted
+        and then not EVC_Movement_Authority.Infill_Profiles_Ignored
+      then
          Take_Radio_SH_List (I);
       end if;
    end Take_Radio_Infill;

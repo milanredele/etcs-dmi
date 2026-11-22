@@ -35,6 +35,8 @@ is
      with Refined_Global => Current;
    function V_Main_Known return Boolean is (Main_Known)
      with Refined_Global => Main_Known;
+   function Infill_Profiles_Ignored return Boolean is (Ignore_Profiles)
+     with Refined_Global => Ignore_Profiles;
    function V_Main return Speed_Cms_T is (Main_Speed)
      with Refined_Global => Main_Speed;
    function V_Main_Finish return Location_T is (Main_Finish)
