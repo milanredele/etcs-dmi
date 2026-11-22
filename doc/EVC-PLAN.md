@@ -38167,3 +38167,41 @@ Proof `evc/prove.sh -u evc_sessions evc_sessions-network`: margin at
 most 6885 of 100000 steps (evc_sessions.adb:1196), checks of 16 VCs or
 more 0 of 6; waited 0 s, ran 100 s. Runner 1507 / 885 / 798, as master,
 no sequence moved (none of the corpus configures FRMCS only).
+
+**Item 3: a packet 180 of an RIU (B6263).** The rows of 4.8.3
+"LSSMA display toggle on / off order", From RBC: No (a balise group, a
+loop or an RIU, 4.8.3.1.1), Non-infill: on R [1], R [1], A, R [1] and
+off R, R, A, R in levels 0, NTC, 1, 2; an RIU's message 24 may carry a
+180 (8.4.4.4.1). The claim held: every radio 180 was judged by the
+"From RBC: Yes" rows in `EVC_Stored_Information.Take_Radio` (outside
+level 2 held for an announced level 2, else rejected).
+`EVC_Test_Sessions.Scenario_Session_RIU_LSSMA` (level 1 LS, an LS section
+from 50 m to 1050 m, the session with RIU 1616 set up at 300 m, its
+message 24 with a 180 on and T_LSSMA 0) failed before: not toggled on.
+It also failed with the new code and the RIU flag forced off. As built:
+the radio slot no longer lost the sender's kind. The new
+`EVC_Radio_Info.Slot_T.From_RIU` is set by
+`EVC_Radio_Authority.Take_Stored_Information` (a new parameter, given
+for the message 24 by `EVC_Radio.Info (S).Peer = RIU`).
+`EVC_Stored_Information.LS_Way` judges the 180 of a radio slot. An
+RIU's is taken in level 1 (then `Take_LS_Packet`, the third filter and
+4.8.4 as for a balise group's, its timer from the message's time stamp,
+4.4.19.1.4.2 a)), and rejected elsewhere. An RBC's is rejected from the
+Accepting RBC, held outside level 2 ([2]) and taken in level 2, as
+before. `Radio_Not_Taken` leaves an RIU's 180 to `LS_Way`.
+`Hold_LS_Packet` reads the announcement itself, which keeps `Take_Radio`
+under 100 code lines. The RBC case in level 1 with level 2 announced
+(held) is `EVC_Test_LS.Scenario_LS_Radio_Held`, unchanged and passing.
+No matrix row: 4.8.3.1.1 has none of its own. Edits outside the units
+of the brief: `EVC_Radio_Info` (one component) and
+`EVC_Radio_Authority` (the parameter, its assignment, the call of the
+message 24). Proof `evc/prove.sh -u evc_stored_information
+evc_radio_authority evc_radio_info`: margin at most 2539 of 100000 steps
+(evc_radio_authority.adb:1749), checks of 16 VCs or more 0 of 6 (the
+largest 15); waited 0 s, ran 58 s. No decode, encode or writer changed.
+Runner 1507 / 885 / 798, as master, no sequence moved (no sequence of
+the corpus has a 180 from an RIU).
+
+**Left at the bound** (125 calls): B6363 (the area of an overwritten
+order to establish) and B6323 (an order held while a later one for
+another RIU is executed: the decision to take) stay open as written.
