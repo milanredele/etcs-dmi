@@ -594,6 +594,7 @@ begin
    Scenario_MA_Request_Version;
    Scenario_Emergency_Stop_Version;
    Scenario_Infill_MA_By_Radio;
+   Scenario_Infill_Linking_By_Radio;
    --  e5/levels: the level transitions to and from level 2
    Scenario_L2_Buffer_Same_Cycle;
    Scenario_L2_Order_With_L1_MA;

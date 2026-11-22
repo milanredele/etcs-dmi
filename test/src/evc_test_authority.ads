@@ -169,4 +169,9 @@ package EVC_Test_Authority is
    --  read, level 2: not taken
    procedure Scenario_Infill_MA_By_Radio;
 
+   --  3.7.3.1 n): the linking of a message 37 of a radio infill unit
+   --  replaces the stored linking from the group its packet 136 names; a
+   --  group the linking does not hold, level 2: not taken
+   procedure Scenario_Infill_Linking_By_Radio;
+
 end EVC_Test_Authority;

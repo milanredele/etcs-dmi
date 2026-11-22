@@ -37624,3 +37624,65 @@ untriaged: 6060302_11 SV21, SV22, SV30 blocked at 47 (E7-version) and
 6060302_12 SV30 blocked at 46 now pass (their packets 45: NID_MN 123457,
 type 2; 901999 after an immediate order to level 2, type 1 with the
 stored network, as the step's comment says).
+
+### Radio infill: the linking of a message 37; the orders at a standstill deletion (e7/riu-linking) (2026-11-22)
+
+**B6023, 3.7.3.1 n) for a message 37.** The clauses: a message 37 is
+the packet 136, the packet 12 and the optional packets of 8.4.4.4.1,
+the packet 5 among them; 3.7.3.1 n): new linking received as infill
+information replaces the stored linking from the reference location of
+the infill information, the group at the next main signal; 4.8.3, row
+Linking, From RBC "No", Infill: R in levels 0 and NTC, A in level 1,
+R [1] in level 2; 4.8.4.1.1: infill information in FS, AD and LS only;
+3.9.3.15: once the next main signal's group is read or missed, new
+infill information related to it is ignored. The premises at the
+source: `EVC_Core.Stored.Take_Radio_Linking` called
+`EVC_Position.Take_Radio_Linking` in level 2 only, referred to the LRBG
+(true); "the same message in level 2: unchanged from today" was not:
+in level 2 the 37's packet 5 was taken as an RBC's linking, referred to
+the message's LRBG (the scenario before the change: the linking of the
+group 10 replaced by one link, 40 at 600 m from the group 10), against
+the Infill sub-row R [1]. "No sequence carries a packet 5 in a 37"
+holds for the data: the step texts of 3070300_04 (three forms, step 65)
+name "packet 12, packet 136, packet 5", the message of the step holds
+the packets 136 and 12 only (L_MESSAGE 24, its var block); the sequence
+passes before and after.
+
+**The path as built.** In the cycle, `Take_Radio_Linking` (before
+`Evaluate_Stored_Information`, while the origins of the radio slots are
+kept) calls, after the RBC's linking, the new
+`EVC_Position.Take_Radio_Infill_Linking`, accepted by
+`EVC_Acceptance.Accepted (Linking, Acceptance_Context (Infill =>
+True))` and not `Stored` (4.8.3 [1] not applied to a 37, as for its
+other infill information: e7/riu-ma). For each radio slot with an
+origin: the group named by the later valid packet 136 for the
+direction (NID_C of the message's LRBG unless Q_NEWCOUNTRY, as
+`EVC_Stored_Information.Radio_Infill_Origin`), the later packet 5 after
+it; when the stored linking holds the named group among the links not
+yet read or missed (`EVC_Linking.Find (Links, Named, Links.Expected)`,
+3.9.3.15), the packet 5 referred to that group along the message's
+sense (`EVC_Linking.From_Packet`) goes to `Commit_Infill_Linking`, the
+splice of the balise infill (`EVC_Linking.Replace_Infill`: links 1 ..
+K of the stored chain and the SOLR kept, the new links from the named
+group on). A named group the linking does not hold: not taken (B4906's
+decision). `EVC_Position.Take_Radio_Linking` leaves a packet 5 after a
+packet 136 out (the level 2 path). The splice runs before
+`Radio_Infill_Origin`, which then finds the named group at its
+unchanged distance. The procedure is No_Inline (the reader and a
+linking in its own frame).
+
+**Scenario.** `evc_test Scenario_Infill_Linking_By_Radio`
+(EVC_Test_Authority, beside `Scenario_Infill_MA_By_Radio`): level 1
+FS, the group 10 at 100 m links 20 (1000 m) and 30 (1500 m), no
+linking reaction; session 1 an RIU's; a 37 naming 20 with a packet 12
+and a packet 5 linking 40 at +600 m (service brake): the chain 20 at
+90000 cm, 40 at 150000 cm from the group 10 (before: 20, 30 unchanged,
+the check failed); the group 20 read, the group 40 missing: the
+linking reaction 1 (before: none, failed); a 37 naming 50: the chain of
+the group 10 kept (passed before too); the 37 in level 2: the chain
+kept (before: 40 at 60000 cm alone, failed). Row 3.7.3.1 n) (done) has
+its note extended.
+
+**Checks.** Proof: `evc/prove.sh -u evc_position evc_core-stored`, waited 0 s, ran 321 s, margin at most 4117 of 100000 steps (evc_core-stored.ads:126), 1 of 6 wide (19 VCs, evc_position.ads:495, of master). The stack: 27456 B, margin 5312 B (from
+27432 B). The full runner: 1507 / 885 / 798, 0 regressions, 0
+improvements, 0 untriaged: no sequence moved. B6023 done.

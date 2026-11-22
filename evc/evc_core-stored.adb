@@ -483,6 +483,15 @@ is
       EVC_Position.Take_Radio_Linking
         (C.Level_Valid and then C.Level = L2
          and then EVC_Acceptance.Third_Filter (EVC_Acceptance.Linking, C));
+      --  decision: the infill linking of a message 37 is not kept for a
+      --  level 1 announced in level 2 (4.8.3 [1]), as its other infill
+      --  information is not (no session with a radio infill unit there)
+      EVC_Position.Take_Radio_Infill_Linking
+        (EVC_Acceptance.Accepted (EVC_Acceptance.Linking,
+                                  Acceptance_Context (Infill => True))
+         and then not EVC_Acceptance.Stored
+                        (EVC_Acceptance.Linking,
+                         Acceptance_Context (Infill => True)));
    end Take_Radio_Linking;
 
    procedure Take_Radio_Geo is

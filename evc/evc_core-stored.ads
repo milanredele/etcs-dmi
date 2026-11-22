@@ -183,7 +183,9 @@ is
    --  radio messages of the cycle to the position, before any other
    --  location related information (while the origins of their LRBG
    --  are kept): the RBC's in level 2 (4.8.3), in the modes of the row
-   --  Linking of 4.8.4
+   --  Linking of 4.8.4; the infill linking after a packet 136 (a message
+   --  37 of a radio infill unit) in level 1, in FS, AD and LS (4.8.3
+   --  Linking Infill, 4.8.4.1.1, 3.7.3.1 n))
    procedure Take_Radio_Linking
      with Global => (Input  => (Current_Mode, EVC_Levels.State,
                                 EVC_Train_Inputs.State, EVC_Train_Data.State,
