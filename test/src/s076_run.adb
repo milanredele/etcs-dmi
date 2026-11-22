@@ -3281,9 +3281,116 @@ package body S076_Run is
    --  is listed at 3700 m, the location of BG3d (D_LEVELTR 100 m): run
    --  to 3800 m; 4100103_37 step 97 (BG4d 700 m + 150 m) and 4100103_38
    --  step 85 (BG6d 500 m + 300 m) are listed at that sum already
+   --  A reach-point of the min safe antenna whose comment says the point
+   --  has passed the last possible location (or the end of the
+   --  expectation window) of the expected group: the place just past that
+   --  window (3.16.2.3.1.1: the group's location by the linking, plus its
+   --  Q_LOCACC, plus 1.3 m), when the step's nominal location lies inside
+   --  it, the train running towards increasing distances; else Nominal.
+   --  The linking is the packet 5 (Q_DIR nominal or both) of the last
+   --  group fed before step I that carries one, its distances from that
+   --  group's location. Corpus (SV30): 50 such steps, 26 whose nominal
+   --  location lies inside the window (9990500_04 step 74: BG3 at 700 m,
+   --  Q_LOCACC 12 m: 713.3 m, the train under an emergency brake stopping
+   --  short of it on the brake floor)
+   function Field (T : Telegram_T; From, Len : Natural) return Natural;
+   function Past_Window (I : Positive; Nominal : Integer_64)
+     return Integer_64
+   is
+      C : constant String := Image (Seq.Steps (I).Comment);
+      Wording : constant Boolean :=
+        Has (C, "the last possible location")
+        or else Has (C, "nd of the expectation window")
+        or else Has (C, "expectation window related to the BG linked by")
+        or else Has (C, "The balise group missed");
+   begin
+      if not Wording or else B.Direction < 0
+        or else not Same (W (4), "min-safe-antenna")
+      then
+         return Nominal;
+      end if;
+      for K in reverse 1 .. I - 1 loop
+         if Seq.Steps (K).IO = Input
+           and then Starts (Image (Seq.Steps (K).Line) & " ",
+                            "input BTM balise-group ")
+           and then (for some T in 1 .. Seq.Telegram_Count =>
+                       Seq.Telegrams (T).Step = Seq.Steps (K).Number
+                       and then (for some J in 1 .. Seq.Telegrams (T)
+                                   .Packet_Count =>
+                                   Seq.Telegrams (T).Packets (J) = 5))
+         then
+            for T in 1 .. Seq.Telegram_Count loop
+               if Seq.Telegrams (T).Step = Seq.Steps (K).Number
+                 and then Seq.Telegrams (T).Has_Bits
+               then
+                  declare
+                     Tg : Telegram_T renames Seq.Telegrams (T);
+                     P  : Natural := 50;
+                  begin
+                     while P + 23 <= Tg.Bits and then Field (Tg, P, 8) /= 255
+                     loop
+                        if Field (Tg, P, 8) = 5
+                          and then Field (Tg, P + 8, 2) in 1 .. 2
+                        then
+                           declare
+                              Unit : constant Integer_64 :=
+                                (case Field (Tg, P + 23, 2) is
+                                    when 0 => 10, when 1 => 100,
+                                    when others => 1_000);
+                              Q   : Natural := P + 25;
+                              Loc : Integer_64 := Tg.Dist_Cm;
+                              Hit : Integer_64 := -1;
+                              --  one linked group: D_LINK, Q_NEWCOUNTRY
+                              --  (NID_C), NID_BG, Q_LINKORIENTATION,
+                              --  Q_LINKREACTION, Q_LOCACC (7.4.2.1)
+                              procedure One is
+                                 Acc  : Integer_64;
+                                 Last : Integer_64;
+                              begin
+                                 Loc := Loc + Integer_64 (Field (Tg, Q, 15))
+                                   * Unit;
+                                 Q := Q + 16 + 10 * Field (Tg, Q + 15, 1)
+                                   + 14 + 1 + 2;
+                                 Acc := 100 * Integer_64 (Field (Tg, Q, 6));
+                                 Q := Q + 6;
+                                 Last := Loc + Acc + 130;
+                                 if Hit < 0 and then Nominal >= Loc - Acc
+                                   and then Nominal < Last
+                                 then
+                                    Hit := Last + 10;
+                                 end if;
+                              end One;
+                           begin
+                              if Q + 49 <= Tg.Bits then
+                                 One;
+                                 for It in 1 .. Field (Tg, Q, 5) loop
+                                    Q := (if It = 1 then Q + 5 else Q);
+                                    exit when Q + 44 > Tg.Bits;
+                                    One;
+                                 end loop;
+                              end if;
+                              if Hit >= 0 then
+                                 return Hit;
+                              end if;
+                           end;
+                        end if;
+                        P := P + Field (Tg, P + 10, 13);
+                     end loop;
+                  end;
+               end if;
+            end loop;
+            return Nominal;
+         end if;
+      end loop;
+      return Nominal;
+   end Past_Window;
+
    function Reach_Location (I : Positive) return Integer_64 is
       St : Step_T renames Seq.Steps (I);
    begin
+      if Same (W (4), "min-safe-antenna") then
+         return Past_Window (I, St.Dist_Cm);
+      end if;
       if not (Same (W (4), "estimated-front-end")
               and then Has (Image (St.Comment),
                             "Train runs the distance D_LEVELTR"))

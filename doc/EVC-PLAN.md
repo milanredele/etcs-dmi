@@ -37451,3 +37451,38 @@ stored; stored in FS, then SH: deleted.
 B5786 rewritten to what is left. The runner: 3190 sequences, 1496
 passed, 892 failed, 802 blocked, 0 regressions, 0 improvements, 0
 untriaged: no sequence moved (an EOLM taken changes no output yet).
+
+### The runner: a location just past a group's window; the train under a latched emergency brake (e7/runner-train-2) (2026-11-22)
+
+**1. A location just past a group's window (B6124, B6205's rest).**
+The premise checked first: 9990500_04 (three forms) stops at step 63
+(Sdc305d00, s076: a second entry 153 asked for the same location), so
+its steps 74 to 76 run after the first failure. Counted by a script
+over the steps and the telegrams' var rows (SV30): 130 reach-points
+whose text names a window or a missed group; 60 of them name the end
+of a group's expectation window or a missed group (the wordings: "the
+last possible location" 35, "end of the expectation window" 9, "No
+linked balise group ... The balise group missed" 6, "not read" 5 (the
+handover's group, by the min safe rear end), "expectation window
+related to the BG linked by Packet 5 ends" 2, "passes the expectation
+window" 2, "missed" 1); 50 are reach-points of the min safe antenna by
+the four wordings the rule takes, and by the packet 5 of the last group
+fed before them 26 have their nominal location inside the window
+(between the linked location minus Q_LOCACC and plus Q_LOCACC plus 1.3
+m), the others past it, before it (4080402_01 step 128: 2250 m, the
+linked BG333 at 2400 m) or without a packet 5 (SV21 and SV22: 24 of
+47). The rule (`S076_Run.Past_Window`, from `Reach_Location`): such a
+reach-point drives the min safe antenna to the window's end plus 10 cm
+(3.16.2.3.1.1: the last possible location plus 1.3 m; the 100 ms of
+its a) the next step's window), only when the nominal location lies
+inside that window and the train runs towards increasing distances;
+nowhere else. 9990500_04 step 74: BG3 linked from BG2d (100 m) at
+D_LINK 600 m, Q_LOCACC 12 m: the antenna's min safe position at 713.4
+m, the 153 Q_INFILL 1 at 275.8 s, steps 75 and 76 pass in the three
+forms; before, the train stood at 700 m: it crawled there on the brake
+floor under the emergency brake latched since step 68 (the reverse
+movement protection: the train had drifted to 579 m during the 60 s
+wait of the failing step 63, then went back past 479 m, D_NVROLL 100
+m). The full runner: 1500 / 888 / 802, 0 regressions, 0 improvements:
+no outcome moved. B6124 and B6205 done; the triage line `Sdc305d00@9990500_04`
+notes step 75.
