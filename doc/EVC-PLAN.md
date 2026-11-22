@@ -37020,5 +37020,17 @@ level transition order with a table of priority, the applicable table
 is the new one. B6083: loop messages come through a port of their own
 (the loop reader is expected to be a different device). B6085: the
 position of the loop antenna is a configuration item of its own.
-B6084 (a loop message whose header bits say down-link or balise) is
-open: the user asked for more on it.
+B6084 (a loop message whose header bits say down-link or balise): the
+two bits are not judged for a loop message, and the sequences that
+have them are flagged for future reference: eight test cases in their
+three forms (24 sequences, 39 of the 159 loop messages of the corpus):
+3040500_01 (steps 48, 52, 56, 70), 3040500_02 (46, 50), 3040500_03
+(46, 73), 3090200_01 (46), 4080424_02 (133), 4080425_03 (127),
+4080440_02 (52), 4100103_10 (109). The grounds: neither bit can hold a
+spare value (3.16.1.1.1 asks no more); the loop reader's own port gives
+the medium and the direction; no step of the corpus tests the header
+(five expect the message used, eight not used for another named
+reason); a rejected loop message has no reaction, so a stop it carries
+would be lost silently (4080425_03 step 127 expects the trip). The
+runner notes each such step in its report (B6086). The balise side
+stays as built.
