@@ -38717,7 +38717,7 @@ timer wait, a power cycle: two this round); a scenario that powers up
 at odometer zero cannot see a frame error: the kept-data scenarios now
 have one case with the odometer running on; judging a record makes
 passes honest (twelve fewer); a second item is still what a package
-leaves (four of six two-item packages left theirs).
+leaves (five of the twelve packages with more than one item left one).
 
 The matrix: done 2347, todo 7, partial 6, deferred 9, n/a 29: 13
 clauses left (from 34): nine of the Euroloop (3.8.4.6.5 b), 3.9.2.11,
