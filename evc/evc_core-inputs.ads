@@ -65,6 +65,23 @@ is
 
    --  1c. The connection events of the RTM port latched since the last
    --  cycle, in their order, to the session and link half
+   --  1b'. The loop messages latched since the last cycle (EVC_Ports,
+   --  LTM), in the order the loop reader delivered them: each recorded
+   --  on the JRU port as received, accepted or not (SUBSET-027 4.2.4.7,
+   --  4.3.1.1: record 7, its bits after their count), and parsed
+   --  (EVC_Received, ETCS_Loop_Message): the last one accepted is held
+   --  for this cycle, none when none came. 3.17.3.6 c): X above the
+   --  highest of the on-board ignored, no reaction; a message refused
+   --  has no reaction either (3.16.1.4, 3.16 giving none for a loop
+   --  message). Nothing takes its packets here: the NID_LOOP rule
+   --  (3.4.5.2.1) and the readers are later steps'
+   --  @req 3.17.3.6 c)
+   procedure Read_Loop_Messages
+     with Global => (Input  => (Latched_LTM, Clock_Ms),
+                     In_Out => (Latched_LTM_Count, EVC_Received.Store,
+                                EVC_Outbox.Queue)),
+          Post => Latched_LTM_Count = 0;
+
    procedure Read_Radio_Events
      with Global => (Input  => (Latched_Events, Clock_Ms),
                      In_Out => (Latched_Event_Count, EVC_Sessions.State,
@@ -158,7 +175,8 @@ is
                                 Latched_SCL, Clock_Ms, UTC_Known,
                                 UTC_Seconds, Current_Mode, Brake_State,
                                 EVC_Odometry.State, Latched_TIU_Value,
-                                Latched_TIU_Known, Latched_Events),
+                                Latched_TIU_Known, Latched_Events,
+                                Latched_LTM),
                      Output => (Odometer_Now, Odometer_Fresh, TIU_Now,
                                 TIU_Value_Now,
                                 TIU_Known_Now, Brake_Ack_Now,
@@ -166,7 +184,7 @@ is
                      In_Out => (Latched_Odometer_Fresh,
                                 Latched_Brake_Ack, Latched_Integrity,
                                 Latched_SCL_Fresh, EVC_Train_Data.State,
-                                Latched_BTM_Count,
+                                Latched_BTM_Count, Latched_LTM_Count,
                                 Latched_RTM, Latched_RTM_Count,
                                 Latched_Event_Count, EVC_Received.Store,
                                 EVC_Outbox.Queue, EVC_Position.State,

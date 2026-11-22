@@ -771,6 +771,20 @@ private
      with Part_Of => State;
    Config_Seen : Boolean := False
      with Part_Of => State;
+   --  The loop messages latched since the last cycle (EVC_Ports, LTM), as
+   --  they arrived, at most LTM_Latch_Size (an engineering constant: a
+   --  loop repeats its message); more are dropped and counted
+   --  (Overflowed)
+   LTM_Latch_Size : constant := 4;
+   type LTM_Slot_T is record
+      Length : Natural range 0 .. LTM_Max_Length := 0;
+      Data   : EVC_Bytes.Byte_Array (1 .. LTM_Max_Length) := (others => 0);
+   end record;
+   type LTM_Slots_T is array (1 .. LTM_Latch_Size) of LTM_Slot_T;
+   Latched_LTM       : LTM_Slots_T
+     with Part_Of => State;
+   Latched_LTM_Count : Natural range 0 .. LTM_Latch_Size := 0
+     with Part_Of => State;
 
    --  Queries
 

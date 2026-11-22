@@ -356,12 +356,31 @@ procedure EVC_Fuzz is
          when TIU      => TIU_Length,
          when DMI      => EVC_DMI_Port.Header_Length
                           + EVC_DMI_Port.Driver_Action_Length,
+         when LTM      => 2 + (LTM_Max_Bits + 7) / 8,
          when ATO | JRU => Pick (0, 32));
 
    --  The documented shape with random fields
    procedure Shaped (Port : Port_T) is
    begin
       case Port is
+         when LTM =>
+            --  a loop message: its count, then the bits, half of them
+            --  behind a header of 3.0 up-link so that the packets are
+            --  scanned (EVC_Ports, ETCS_Loop_Message)
+            declare
+               Bits : constant Natural :=
+                 (if Chance (90) then Pick (1, LTM_Max_Bits)
+                  else Pick (0, 65_535));
+               Size : constant Natural := Natural'Min ((Bits + 7) / 8, 1000);
+            begin
+               Add_U16 (Bits);
+               if Size > 0 and then Chance (50) then
+                  Add (16#B0#);
+                  Random_Bytes (Size - 1);
+               else
+                  Random_Bytes (Size);
+               end if;
+            end;
          when BTM =>
             if Chance (60) then
                Telegram;

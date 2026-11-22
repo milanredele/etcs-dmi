@@ -1,7 +1,6 @@
 --  ETCS on-board (EVC)
 --  What the on-board received from the track, implementation.
 
-with ETCS_Packet_Index;
 with EVC_Air_Gap;
 
 package body EVC_Received
@@ -14,11 +13,21 @@ package body EVC_Received
                                    Telegram_Counts,
                                    Message_Counts,
                                    Message_Version,
-                                   Message_Sender))
+                                   Message_Sender,
+                                   Loop_Msg,
+                                   Loop_Kept,
+                                   Loop_Counts))
 is
 
    type Telegram_Counts_T is array (ETCS_Telegram.Status_T) of Natural;
    type Message_Counts_T is array (ETCS_Message.Status_T) of Natural;
+   type Loop_Counts_T is array (ETCS_Loop_Message.Status_T) of Natural;
+
+   --  the last loop message parsed (its header whenever it was read),
+   --  held when Loop_Kept
+   Loop_Msg    : ETCS_Loop_Message.Message_T;
+   Loop_Kept   : Boolean := False;
+   Loop_Counts : Loop_Counts_T := (others => 0);
 
    Telegram        : ETCS_Telegram.Telegram_T;
    Telegram_Kept   : Boolean := False;
@@ -135,7 +144,8 @@ is
                                         Message,
                                         Message_Kept, Telegram_Counts,
                                         Message_Counts, Message_Version,
-                                        Message_Sender))
+                                        Message_Sender, Loop_Msg, Loop_Kept,
+                                        Loop_Counts))
    is
    begin
       --  (built in place, not in a local copied: every component of the
@@ -149,6 +159,9 @@ is
       Message_Sender := ETCS_Catalogue.RBC;
       Telegram_Counts := (others => 0);
       Message_Counts := (others => 0);
+      Loop_Msg := (others => <>);
+      Loop_Kept := False;
+      Loop_Counts := (others => 0);
    end Clear;
 
    procedure Receive_Telegram (Payload : EVC_Bytes.Byte_Array;
@@ -213,5 +226,67 @@ is
    begin
       ETCS_Message.Open_Packet (Message, I, R);
    end Open_Message_Packet;
+
+   function Has_Loop_Message return Boolean is (Loop_Kept)
+     with Refined_Global => Loop_Kept;
+
+   function Loop_Count (S : ETCS_Loop_Message.Status_T) return Natural is
+     (Loop_Counts (S))
+     with Refined_Global => Loop_Counts;
+
+   function Loop_Header return ETCS_Loop_Message.Header_T is
+     (Loop_Msg.Header)
+     with Refined_Global => Loop_Msg;
+
+   function Loop_Packet_Count return Natural is
+     (if Loop_Kept then Loop_Msg.Count else 0)
+     with Refined_Global => (Loop_Msg, Loop_Kept);
+
+   function Loop_Packet (I : Positive) return ETCS_Packet_Index.Entry_T is
+     (Loop_Msg.Index (I))
+     with Refined_Global => (Input => Loop_Msg, Proof_In => Loop_Kept);
+
+   --  The loop message parsed is unusable as a whole (the spec)
+   function Loop_Unusable return Boolean is
+     ((Loop_Msg.Unknown > 0
+       and then not Higher_Y (Natural (Loop_Msg.Header.M_VERSION)))
+      or else (for some I in 1 .. Loop_Msg.Count =>
+                 Untranslated (Loop_Msg.Index (I))))
+     with Global => Loop_Msg;
+
+   procedure Receive_Loop_Message (Payload : EVC_Bytes.Byte_Array;
+                                   Status  : out ETCS_Loop_Message.Status_T)
+     with Refined_Global => (Output   => (Loop_Msg, Loop_Kept),
+                             In_Out   => Loop_Counts,
+                             Proof_In => (Telegram_Kept, Message_Kept))
+   is
+      Bits : constant Natural :=
+        Natural (EVC_Bytes.Get_U16 (Payload, Payload'First));
+   begin
+      ETCS_Loop_Message.Parse
+        (Payload (Payload'First + 2 .. Payload'Last), Bits, Loop_Msg, Status);
+      if Status = ETCS_Loop_Message.Accepted and then Loop_Unusable then
+         Status := ETCS_Loop_Message.Unusable;
+      end if;
+      Count (Loop_Counts (Status));
+      Loop_Kept := Status = ETCS_Loop_Message.Accepted;
+   end Receive_Loop_Message;
+
+   procedure Drop_Loop_Message
+     with Refined_Global => (In_Out   => Loop_Kept,
+                             Proof_In => (Telegram_Kept, Message_Kept))
+   is
+   begin
+      if Loop_Kept then
+         Loop_Kept := False;
+      end if;
+   end Drop_Loop_Message;
+
+   procedure Open_Loop_Packet (I : Positive; R : in out ETCS_Bits.Reader)
+     with Refined_Global => (Input => Loop_Msg, Proof_In => Loop_Kept)
+   is
+   begin
+      ETCS_Loop_Message.Open_Packet (Loop_Msg, I, R);
+   end Open_Loop_Packet;
 
 end EVC_Received;

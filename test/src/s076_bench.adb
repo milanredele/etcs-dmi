@@ -602,6 +602,10 @@ package body S076_Bench is
                         Observe_JRU (P);
                      when RTM =>
                         Observe_RTM (P);
+                     when LTM =>
+                        --  the key told to the loop reader: the bench
+                        --  gives no loop message yet
+                        null;
                      when others =>
                         null;
                   end case;

@@ -81,6 +81,8 @@ is
    NID_SB_State       : constant := 4;
    NID_To_RIU         : constant := 5;
    NID_Telegram       : constant := 6;
+   --  SUBSET-027 4.2.4.7: the loop message as received, its bits
+   NID_Loop_Message   : constant := 7;
    NID_From_RIU       : constant := 8;
    NID_From_RBC       : constant := 9;
    NID_To_RBC         : constant := 10;

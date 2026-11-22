@@ -9,6 +9,7 @@ with EVC_JRU_Messages;
 with ETCS_Catalogue;
 with ETCS_Variables;
 with ETCS_Telegram;
+with ETCS_Loop_Message;
 with ETCS_Message;
 
 package body EVC_Core.Inputs
@@ -199,6 +200,39 @@ is
       end loop;
       Latched_BTM_Count := 0;
    end Read_Telegrams;
+
+   procedure Read_Loop_Messages is
+      L_Status : ETCS_Loop_Message.Status_T;
+   begin
+      EVC_Received.Drop_Loop_Message;
+      for I in 1 .. Latched_LTM_Count loop
+         pragma Loop_Invariant (True);
+         declare
+            Slot : LTM_Slot_T renames Latched_LTM (I);
+         begin
+            if Valid_LTM (Slot.Data (1 .. Slot.Length)) then
+               --  SUBSET-027 4.2.4.7: the bits after their count
+               EVC_Outbox.Put_JRU
+                 (EVC_JRU_Messages.NID_Loop_Message, Unsigned_64 (Clock_Ms),
+                  EVC_JRU_Messages.No_Fields,
+                  Slot.Data (3 .. Slot.Length),
+                  Natural (Slot.Data (1)) + 256 * Natural (Slot.Data (2)));
+               --  (the status is counted by the store; nothing here
+               --  depends on it until the loop's information is taken)
+               pragma Warnings
+                 (GNATprove, Off,
+                  "*set by ""Receive_Loop_Message"" but not used",
+                  Reason => "the status is counted by EVC_Received");
+               EVC_Received.Receive_Loop_Message
+                 (Slot.Data (1 .. Slot.Length), L_Status);
+               pragma Warnings
+                 (GNATprove, On,
+                  "*set by ""Receive_Loop_Message"" but not used");
+            end if;
+         end;
+      end loop;
+      Latched_LTM_Count := 0;
+   end Read_Loop_Messages;
 
    procedure Read_Radio_Events is
    begin
@@ -489,6 +523,7 @@ is
       EVC_Levels.Begin_Cycle;
       Take_VBC_Requests;
       Read_Telegrams;
+      Read_Loop_Messages;
       Read_Radio_Events;
       Read_Radio_Messages;
       Read_Released_Messages;

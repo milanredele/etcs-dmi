@@ -1,12 +1,14 @@
 --  ETCS on-board (EVC)
 --  What the on-board received from the track: the last telegram and the
---  last radio message it accepted, and the rejections by reason.
+--  last radio message it accepted, the loop message of the cycle, and the
+--  rejections by reason.
 --
---  EVC_Core hands over the BTM and RTM inputs of a cycle at Read_Ports.
---  A telegram is parsed by ETCS_Telegram, a radio message by
---  ETCS_Message; each is kept as its bits plus the index of its packets
---  (the memory model of doc/EVC-PLAN.md §2: a packet is decoded on
---  demand, Open_*_Packet then the Decode of its package). The last
+--  EVC_Core hands over the BTM, RTM and LTM inputs of a cycle at
+--  Read_Ports. A telegram is parsed by ETCS_Telegram, a radio message by
+--  ETCS_Message, a loop message by ETCS_Loop_Message; each is kept as its
+--  bits plus the index of its packets (the memory model of
+--  doc/EVC-PLAN.md §2: a packet is decoded on demand, Open_*_Packet
+--  then the Decode of its package). The last
 --  accepted one of each is kept; the other units read it from here.
 --
 --  A radio message is read as sent by the peer of its session (an RBC
@@ -21,8 +23,10 @@ pragma Unevaluated_Use_Of_Old (Allow);
 
 with ETCS_Bits;
 with ETCS_Catalogue;
+with ETCS_Loop_Message;
 with ETCS_Message;
 with ETCS_Message_Catalogue;
+with ETCS_Packet_Index;
 with ETCS_Telegram;
 with ETCS_Variables;
 with EVC_Bytes;
@@ -38,6 +42,7 @@ is
 
    use type ETCS_Message.Status_T;
    use type ETCS_Telegram.Status_T;
+   use type ETCS_Loop_Message.Status_T;
    use type ETCS_Message.Message_T;
 
    --  Nothing received, nothing counted
@@ -45,6 +50,7 @@ is
      with Global => (Output => Store),
           Post => not Has_Telegram
                   and then not Has_Message
+                  and then not Has_Loop_Message
                   and then (for all S in ETCS_Telegram.Status_T =>
                               Telegram_Count (S) = 0)
                   and then (for all S in ETCS_Message.Status_T =>
@@ -191,5 +197,61 @@ is
                                   R : in out ETCS_Bits.Reader)
      with Global => Store,
           Pre => I <= Last_Message.Count;
+
+   --  The loop message (ETCS_Loop_Message), a third store beside the
+   --  telegram and the radio message: the one accepted in the cycle, held
+   --  until the next cycle's loop messages are read (Drop_Loop_Message)
+
+   --  An LTM input of the documented shape (EVC_Ports: n_bits u16, then
+   --  the bits): parse it in place, judge whether it is usable as a whole
+   --  (Unusable: an unknown packet when its version differs from the
+   --  highest of the on-board by more than Y, 3.17.3.11 a), 7.3.3.4; a
+   --  packet in an older layout not translated, 3.17.3.6 a), 3.16.1.1),
+   --  count it by status, hold it when accepted; a message refused leaves
+   --  nothing held
+   --  @req 3.17.3.11 a)
+   procedure Receive_Loop_Message (Payload : EVC_Bytes.Byte_Array;
+                                   Status  : out ETCS_Loop_Message.Status_T)
+     with Global => (In_Out => Store),
+          Pre => EVC_Ports.Valid_LTM (Payload),
+          Post => Has_Loop_Message = (Status = ETCS_Loop_Message.Accepted)
+                  and then Has_Telegram = Has_Telegram'Old
+                  and then Has_Message = Has_Message'Old;
+
+   --  The cycle that held a loop message is over
+   procedure Drop_Loop_Message
+     with Global => (In_Out => Store),
+          Post => not Has_Loop_Message
+                  and then Has_Telegram = Has_Telegram'Old
+                  and then Has_Message = Has_Message'Old;
+
+   function Has_Loop_Message return Boolean
+     with Global => Store;
+
+   --  Loop messages received with this status since Clear (saturating)
+   function Loop_Count (S : ETCS_Loop_Message.Status_T) return Natural
+     with Global => Store;
+
+   --  The header of the last loop message whose header was read
+   --  (ETCS_Loop_Message.Header_Read), held or not
+   function Loop_Header return ETCS_Loop_Message.Header_T
+     with Global => Store;
+
+   --  The packets of the loop message held (0 when none is)
+   function Loop_Packet_Count return Natural
+     with Global => Store,
+          Post => Loop_Packet_Count'Result <= ETCS_Loop_Message.Max_Packets
+                  and then (if not Has_Loop_Message
+                            then Loop_Packet_Count'Result = 0);
+
+   --  Packet I of the loop message held: its number, kind and layout
+   function Loop_Packet (I : Positive) return ETCS_Packet_Index.Entry_T
+     with Global => Store,
+          Pre => I <= Loop_Packet_Count;
+
+   --  A reader on packet I of the loop message held
+   procedure Open_Loop_Packet (I : Positive; R : in out ETCS_Bits.Reader)
+     with Global => Store,
+          Pre => I <= Loop_Packet_Count;
 
 end EVC_Received;
