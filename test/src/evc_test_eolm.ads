@@ -5,12 +5,34 @@
 --  Run by evc_test (test/src/evc_test.adb); shared machinery is in
 --  EVC_Test_Support.
 
+with Interfaces;
+
 package EVC_Test_EOLM is
+
+   --  A group NID at At_M with the EOLM of loop Loop on the key Key, its
+   --  area D_M + L_M metres from the group; Link_M > 0: linked to the
+   --  group Link_NID at Link_M metres (Q_LOCACC Locacc); for the track
+   --  of EVC_Test_Support (Start_X)
+   procedure EOLM_Group (NID      : Natural;
+                         At_M     : Interfaces.Integer_64;
+                         Loop_Id  : Natural;
+                         D_M, L_M : Natural;
+                         Key      : Natural;
+                         Link_M   : Natural := 0;
+                         Link_NID : Natural := 0;
+                         Locacc   : Natural := 5;
+                         Q_DIR    : Natural := 2);
 
    --  3.4.5.1.4 one EOLM at a time, 3.4.5.1.5 its area, 3.4.5.1.6 its
    --  deletion by the loop antenna (through, reversing, relocated by
    --  linking, the loop antenna of the configuration), 4.8.4 and
    --  4.10.1.3 the modes
    procedure Scenario_EOLM;
+
+   --  3.4.5.1.3 the key of the stored EOLM told to the loop reader (the
+   --  LTM port's output), 3.4.5.2.1 a loop message accepted only with
+   --  the NID_LOOP of the stored EOLM, 3.4.5.2.2 from the cycle of its
+   --  reception on
+   procedure Scenario_Loop_Key;
 
 end EVC_Test_EOLM;

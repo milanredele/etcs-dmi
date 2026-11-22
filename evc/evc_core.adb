@@ -82,7 +82,8 @@ package body EVC_Core
                                    Types_Sent,
                                    Stored_Sent, Values_Sent, DMI_Restarted,
                                    Config_Last, Config_Seen,
-                                   Latched_LTM, Latched_LTM_Count))
+                                   Latched_LTM, Latched_LTM_Count,
+                                   LTM_Key_Sent))
 is
 
    use type EVC_Bytes.Byte_Array;
@@ -284,6 +285,7 @@ is
       Config_Seen := False;
       Latched_LTM := (others => (Length => 0, Data => (others => 0)));
       Latched_LTM_Count := 0;
+      LTM_Key_Sent := LTM_Key_Unsent;
       EVC_Received.Clear;
       EVC_Position.Clear;
       --  the installation: the antenna of the configuration

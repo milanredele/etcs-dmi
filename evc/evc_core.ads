@@ -786,6 +786,12 @@ private
      with Part_Of => State;
    Latched_LTM_Count : Natural range 0 .. LTM_Latch_Size := 0
      with Part_Of => State;
+   --  The key last told to the loop reader (EVC_Ports, LTM out), or
+   --  LTM_Key_Unsent, neither a key nor LTM_No_Key, before the first
+   --  cycle after the start of the on-board
+   LTM_Key_Unsent : constant := 254;
+   LTM_Key_Sent   : EVC_Bytes.Byte := LTM_Key_Unsent
+     with Part_Of => State;
 
    --  Queries
 

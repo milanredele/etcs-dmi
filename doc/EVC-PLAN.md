@@ -37451,3 +37451,87 @@ stored; stored in FS, then SH: deleted.
 B5786 rewritten to what is left. The runner: 3190 sequences, 1496
 passed, 892 failed, 802 blocked, 0 regressions, 0 improvements, 0
 untriaged: no sequence moved (an EOLM taken changes no output yet).
+
+### Euroloop: the key told to the loop reader; a loop message accepted by its loop identity (e7/loop-key) (2026-11-22)
+
+**The rules as read.** 3.4.5.1.3: the EOLM carries the loop identity
+and the key that selects the spread spectrum key needed to receive the
+loop messages (Q_SSCODE, 7.5.1.133: 0 .. 14, 15 reserved for test
+purposes). 3.4.5.2.1: information from a Euroloop is accepted only when
+the loop identity of the loop message matches the loop identity of the
+EOLM stored on-board. 3.4.5.2.2: accepting starts as soon as the EOLM is
+received. 7.5.1.89: NID_LOOP is the identity number of a loop within the
+country or region given by the NID_C of the EOLM's balise header; the
+packet 134 has no NID_C of its own. 2.5.1.6.2 only says that the
+Euroloop subsystem has an on-board and a trackside part.
+
+**The country.** The loop identity compared is NID_LOOP alone (decision):
+3.4.5.2.1 names the loop identity, the EOLM's identity is its NID_LOOP
+read in the country of its group, and the corpus takes a message of
+another country with the stored NID_LOOP: 3170200_07 step 62 (NID_C(2),
+NID_LOOP B: "ignored because NID_LOOP is not equal"), step 66 (NID_C(2),
+NID_LOOP A: "taken into account because NID_LOOP is equal to the loop
+identity announced in the packet 134"). The header's NID_C stays read
+(`EVC_Received.Loop_Header`), not compared.
+
+**The key** (`EVC_Core.Outputs.Send_LTM_Key`, called by
+`Produce_Outputs` after `Send_Remote_Shunting`; the state
+`EVC_Core.LTM_Key_Sent` at the end of the parent's state). The byte of
+the LTM port's output (`EVC_Ports.Valid_LTM_Key`) is the Q_SSCODE of the
+stored EOLM (`EVC_Loop.Key`), `LTM_No_Key` (255) while none is stored.
+Decision: it is sent when it changes and in the first cycle after the
+start of the on-board (`Initialise`, `Power_Up`: `Start` sets
+`LTM_Key_Unsent`, 254, neither a key nor 255, so the first cycle always
+sends): the loop reader keeps the key last told, starts with the
+on-board, and the port delivers every record, as the TIU's; sending it
+every cycle would add a record per cycle for nothing. So the key of an
+EOLM stored in a cycle is told in that cycle (the outputs come after the
+stored step), the key of a replacing EOLM at once (3.4.5.1.4), and 255
+in the cycle in which the EOLM is deleted (3.4.5.1.6, 4.10.1.3, the
+modes of 4.8.4).
+
+**The message accepted** (`EVC_Core.Stored.Judge_Loop_Message`, in
+`Evaluate_Stored_Information` right after `EVC_Loop.Take_EOLM` and
+`EVC_Loop.Evaluate`). The loop message held for the cycle
+(`EVC_Core.Inputs.Read_Loop_Messages`: recorded as record 7 at
+reception, parsed, the last accepted held) stays held only when an EOLM
+is stored at that point and its header's NID_LOOP is the stored EOLM's;
+else `EVC_Received.Drop_Loop_Message` ends the hold. So the EOLM of the
+cycle's own groups counts for a message of the same cycle (3.4.5.2.2),
+a message after the EOLM's deletion in the same cycle does not, and a
+reader placed after this step (the infill of a loop, its SR distance,
+its other information: later packages) sees `Has_Loop_Message` true for
+an accepted message only: no accessor more is needed. A message refused
+here keeps its record 7 and has no other reaction. Two messages in one
+cycle: the hold is the last one the parser accepted (as e7/loop-port
+built it), judged here alone.
+
+**For e7/runner-loop.** The key byte comes on the LTM port in the cycle
+of the change (and 255 in the first cycle after a start); a loop message
+given on the LTM port is held after the cycle's stored step when an EOLM
+is stored with the same NID_LOOP (`EVC_Received.Has_Loop_Message`), and
+is recorded (record 7) in every case. The runner's model of the loop
+reader (B6086, B6093): give a step's loop message only when the key
+last told is not 255 and is the key the message is sent on (the stored
+EOLM's by default, the comment's where it names another), nothing
+otherwise (no record 7 then).
+
+**Goldens.** Thirteen on-board goldens gain one record, the key byte 255
+on the LTM port in the first cycle (golden_review o1: "7 added 1,
+bytes=ff, cycle group 0", as intended, no side effect); the power-up
+scenario counts fourteen records.
+
+**Rows**: 3.4.5.2.1 and 3.4.5.2.2 done (`@req` above
+`EVC_Core.Stored.Judge_Loop_Message` and `EVC_Core.Outputs.Send_LTM_Key`).
+Scenario: evc_test `EVC_Test_EOLM.Scenario_Loop_Key` (in the package of
+the EOLM groups' helper, `EOLM_Group`, now in its spec; run before the
+change: 8 of its checks failed): the key 255 at the start, a message
+before any EOLM recorded and not held, the key 5 and the message of loop
+7 held in the cycle the EOLM (loop 7, key 5) is read, a message of loop
+8 recorded and not held, a second EOLM (loop 8, key 9): the key 9 at
+once, loop 8 held and loop 7 not, the area left: 255 and nothing held.
+`EVC_Test_Loop.Scenario_Loop_Message` now reads an EOLM of its loop
+first (its header's NID_C 64 against the group's 123: held). The
+runner: 3190 sequences, 1500 passed, 888 failed, 802 blocked, 0
+regressions, 0 improvements, 0 untriaged: no sequence moved (the LTM
+steps keep their block until e7/runner-loop).
