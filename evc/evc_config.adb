@@ -314,10 +314,10 @@ is
    type Bounds_T is array (1 .. Format_Version) of Natural;
    Min_Length : constant Bounds_T :=
      (Image_Length, Min_Image_V2_Length, Min_Image_V3_Length,
-      Min_Image_V4_Length, Min_Image_V5_Length);
+      Min_Image_V4_Length, Min_Image_V5_Length, Min_Image_V6_Length);
    Max_Length : constant Bounds_T :=
      (Image_Length, Max_Image_V2_Length, Max_Image_V3_Length,
-      Max_Image_V4_Length, Max_Image_Length);
+      Max_Image_V4_Length, Max_Image_V5_Length, Max_Image_Length);
    function Length_OK (Version, L : Natural) return Boolean is
      (Version in Bounds_T'Range
       and then L in Min_Length (Version) .. Max_Length (Version))
@@ -483,17 +483,20 @@ is
 
    --  The bytes of an image of format version Version between its
    --  train (the gamma train included) and the CRC: the zones of
-   --  versions 3 to 5, the traction cut-off time of versions 4 and 5 and
-   --  the Train Data sets of version 5
+   --  versions 3 to 6, the traction cut-off time of versions 4 to 6, the
+   --  Train Data sets of versions 5 and 6 and the loop antenna of
+   --  version 6
    function Tail_Length (Version : Natural) return Natural is
      ((if Version >= 3 then Zone_Image_Length else 0)
       + (if Version >= 4 then Traction_Image_Length else 0)
-      + (if Version = 5 then Sets_Image_Length else 0));
+      + (if Version >= 5 then Sets_Image_Length else 0)
+      + (if Version = 6 then Loop_Image_Length else 0));
 
-   --  The train of an image of format version 2 to 5 of length L, the
-   --  zones of versions 3 to 5 after the train, the traction cut-off
-   --  time of versions 4 and 5 after the zones, and the Train Data sets
-   --  of version 5 between it and the CRC (checked here, taken by Load)
+   --  The train of an image of format version 2 to 6 of length L, the
+   --  zones of versions 3 to 6 after the train, the traction cut-off
+   --  time of versions 4 to 6 after the zones, and the Train Data sets
+   --  of versions 5 and 6 after it (checked here, taken by Load), before
+   --  the CRC or the loop antenna of version 6 (Get_Loop)
    --  @req 3.18.3.2 c) 1st bullet
    procedure Get_Tail (Bytes   : Byte_Array;
                        Version : Natural;
@@ -502,14 +505,16 @@ is
                        Z       : out Zone_Table_T;
                        S       : out Field_Status_T)
      with Global => null,
-          Pre  => Version in 2 .. 5 and then L <= Bytes'Length
+          Pre  => Version in 2 .. 6 and then L <= Bytes'Length
                   and then Length_OK (Version, L),
           Post => (if S = Accepted
                    then (for all I in 1 .. Z.Count =>
                            Z.Zones (I).First <= Z.Zones (I).Last))
    is
+      --  the bytes between the traction cut-off time and the CRC
       Sets  : constant Natural :=
-        (if Version = 5 then Sets_Image_Length else 0);
+        (if Version >= 5 then Sets_Image_Length else 0)
+        + (if Version = 6 then Loop_Image_Length else 0);
       V     : Unsigned_16;
       Table : Train_Set_Table_T;
    begin
@@ -531,7 +536,7 @@ is
             T.T_Traction_Cut_Off := Time_Ms_T (V);
          end if;
       end if;
-      if S = Accepted and then Version = 5 then
+      if S = Accepted and then Version >= 5 then
          pragma Warnings
            (GNATprove, Off, """Table"" is set by ""Get_Sets"" but not used*",
             Reason => "the sets are checked here, Load_Sets takes them");
@@ -661,6 +666,32 @@ is
       S := Accepted;
    end Get_Fixed;
 
+   --  The Euroloop antenna of an image of format version 6 of length L
+   --  (from cab A at L - 12, from cab B at L - 8) into C with Loop_Own;
+   --  Bad_Field, C unchanged, when one is out of Antenna_Offset_T
+   --  @req 3.4.5.1.6
+   procedure Get_Loop (Bytes : Byte_Array;
+                       L     : Natural;
+                       C     : in out Config_T;
+                       S     : out Field_Status_T)
+     with Global => null,
+          Pre  => Length_OK (6, L) and then L <= Bytes'Length
+   is
+      A : constant Unsigned_32 := Get_U32 (Bytes, Bytes'First + (L - 12));
+      B : constant Unsigned_32 := Get_U32 (Bytes, Bytes'First + (L - 8));
+   begin
+      if A > Unsigned_32 (Antenna_Offset_T'Last)
+        or else B > Unsigned_32 (Antenna_Offset_T'Last)
+      then
+         S := Bad_Field;
+         return;
+      end if;
+      S := Accepted;
+      C.Loop_Own := True;
+      C.Loop_To_Cab_A := Antenna_Offset_T (A);
+      C.Loop_To_Cab_B := Antenna_Offset_T (B);
+   end Get_Loop;
+
    --  The header, the version 1 fields, the parts of the later formats,
    --  each by its reader; then Table 3 over the whole
    function Decoded (Bytes : Byte_Array) return Decoded_T is
@@ -675,6 +706,9 @@ is
       end if;
       if R.Status = Accepted and then Version >= 2 then
          Get_Tail (Bytes, Version, L, C.Train, C.Zones, R.Status);
+      end if;
+      if R.Status = Accepted and then Version = 6 then
+         Get_Loop (Bytes, L, C, R.Status);
       end if;
       if R.Status /= Accepted then
          return R;
@@ -1032,6 +1066,35 @@ is
       end loop;
    end Encode_V5;
 
+   procedure Encode_V6 (C      : Config_T;
+                        G      : Gamma_T;
+                        T      : Train_Set_Table_T;
+                        Image  : out Max_Image_T;
+                        Length : out Natural)
+   is
+      Pos : Natural;
+      CRC : Unsigned_32;
+   begin
+      Encode_V5 (C, G, T, Image, Length);
+      --  the loop antenna in place of the CRC of version 5
+      Pos := Length - 4;
+      Image (5) := 6;
+      for N in 0 .. 3 loop
+         pragma Loop_Invariant (Pos = Length - 4);
+         Image (Pos + 1 + N) := Byte_Of (Unsigned_64 (C.Loop_To_Cab_A), N);
+         Image (Pos + 5 + N) := Byte_Of (Unsigned_64 (C.Loop_To_Cab_B), N);
+      end loop;
+      Pos := Pos + Loop_Image_Length;
+      Length := Pos + 4;
+      Image (7) := Byte_Of (Unsigned_64 (Length), 0);
+      Image (8) := Byte_Of (Unsigned_64 (Length), 1);
+      CRC := CRC_32 (Image (1 .. Pos));
+      for N in 0 .. 3 loop
+         pragma Loop_Invariant (True);
+         Image (Pos + 1 + N) := Byte_Of (Unsigned_64 (CRC), N);
+      end loop;
+   end Encode_V6;
+
    --  The years of the clock: the seconds since 2000 of an Unsigned_32
    --  end in 2136
    subtype Year_T is Natural range 2000 .. 2137;
@@ -1127,8 +1190,8 @@ is
       end if;
       L := Natural (Get_U16 (Bytes, Bytes'First + 6));
       V := Natural (Get_U16 (Bytes, Bytes'First + 4));
-      --  what versions 3 to 5 carry between the train and the CRC
-      if V in 3 .. 5 and then Length_OK (V, L) then
+      --  what versions 3 to 6 carry between the train and the CRC
+      if V in 3 .. 6 and then Length_OK (V, L) then
          L := L - Tail_Length (V);
       end if;
       if L in Min_Image_V2_Length .. Bytes'Length then
@@ -1139,22 +1202,28 @@ is
       end if;
    end Load_Gamma;
 
-   --  The Train Data sets of an accepted image of version 5, else none
+   --  The Train Data sets of an accepted image of version 5 or 6, else
+   --  none
    procedure Load_Sets (Bytes : Byte_Array)
      with Global => (Output => Sets_In)
    is
       L : Natural;
       S : Field_Status_T;
+      --  the loop antenna of version 6 between the sets and the CRC
+      After : Natural := 0;
    begin
       Sets_In := No_Train_Sets;
       if Bytes'Length < Min_Image_V5_Length
-        or else Get_U16 (Bytes, Bytes'First + 4) /= 5
+        or else Get_U16 (Bytes, Bytes'First + 4) not in 5 .. 6
       then
          return;
       end if;
+      if Get_U16 (Bytes, Bytes'First + 4) = 6 then
+         After := Loop_Image_Length;
+      end if;
       L := Natural (Get_U16 (Bytes, Bytes'First + 6));
-      if L in Min_Image_V5_Length .. Bytes'Length then
-         Get_Sets (Bytes, L - 4 - Sets_Image_Length, Sets_In, S);
+      if L in Min_Image_V5_Length + After .. Bytes'Length then
+         Get_Sets (Bytes, L - 4 - After - Sets_Image_Length, Sets_In, S);
          if S /= Accepted then
             Sets_In := No_Train_Sets;
          end if;

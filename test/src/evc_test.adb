@@ -277,6 +277,7 @@ begin
    Scenario_Config_Zones;
    Scenario_Config_Traction;
    Scenario_Config_Sets;
+   Scenario_Config_Loop;
    EVC_Test_Core.Scenario_Local_Time;
    Scenario_JRU_Format;
    Scenario_JRU_On_Board;

@@ -73,7 +73,7 @@
 --               16#CBF4_3926#)
 --  The bytes after the length are ignored: a block of flash larger than
 --  the image can be handed over whole. A later format gets a new
---  version; versions 1 to 5 are accepted, the version decides the
+--  version; versions 1 to 6 are accepted, the version decides the
 --  length.
 --
 --  The byte image, format version 2 (Encode_V2): the bytes 0 to 31 of
@@ -163,6 +163,14 @@
 --     1   M_LOADINGGAUGE                    0 .. 4
 --  (the ranges of the driver's entry, A.3.11); a configuration number
 --  given to two counted sets is Bad_Field.
+--
+--  The byte image, format version 6 (Encode_V6): the image of version 5
+--  with the Euroloop antenna (3.4.5.1.6) between the Train Data sets and
+--  the CRC, Loop_Image_Length (8) bytes at L - 12:
+--     4   the loop antenna to cab A u32, cm   0 .. 100_000
+--     4   the loop antenna to cab B u32, cm   0 .. 100_000
+--  An image of version 6 gives Loop_Own; an image of version 1 to 5 has
+--  no loop antenna of its own (the balise antenna's is taken).
 --
 --  The state: the configuration in use (Current, the Default until an
 --  image is loaded), whether an image was loaded, the images refused,
@@ -419,8 +427,8 @@ is
       Antenna_To_Cab_A : Antenna_Offset_T := 300;
       Antenna_To_Cab_B : Antenna_Offset_T := 1_700;
       --  the Euroloop antenna from each end of the engine, cm (3.4.5.1.6),
-      --  when the configuration has its own (Loop_Own); else it is the
-      --  balise antenna's
+      --  when the configuration has its own (Loop_Own: an image of
+      --  format version 6); else it is the balise antenna's
       Loop_Own         : Boolean := False;
       Loop_To_Cab_A    : Antenna_Offset_T := 300;
       Loop_To_Cab_B    : Antenna_Offset_T := 1_700;
@@ -493,8 +501,8 @@ is
 
    --  The byte image
 
-   --  the highest format version accepted (1 to 5 are)
-   Format_Version : constant := 5;
+   --  the highest format version accepted (1 to 6 are)
+   Format_Version : constant := 6;
    --  version 1: its length and the bytes its CRC covers
    Image_Length   : constant := 36;
    CRC_Offset     : constant := 32;
@@ -526,7 +534,12 @@ is
    Set_Image_Length    : constant := 29;
    Sets_Image_Length   : constant := 1 + Set_Image_Length * Train_Sets_Max;
    Min_Image_V5_Length : constant := Min_Image_V4_Length + Sets_Image_Length;
-   Max_Image_Length    : constant := Max_Image_V4_Length + Sets_Image_Length;
+   Max_Image_V5_Length : constant := Max_Image_V4_Length + Sets_Image_Length;
+   --  version 6: the image of version 5, then the Euroloop antenna from
+   --  cab A and from cab B (two u32, cm)
+   Loop_Image_Length   : constant := 8;
+   Min_Image_V6_Length : constant := Min_Image_V5_Length + Loop_Image_Length;
+   Max_Image_Length    : constant := Max_Image_V5_Length + Loop_Image_Length;
    subtype Max_Image_T is Byte_Array (1 .. Max_Image_Length);
 
    --  the braking models of a gamma train (3.13.2.2.3, 3.13.2.2.9,
@@ -552,7 +565,7 @@ is
      (Accepted,
       Truncated,           -- shorter than its header or its length
       Bad_Magic,
-      Bad_Version,         -- a format version other than 1 to 5
+      Bad_Version,         -- a format version other than 1 to 6
       --  the length field is not that of the version, or the fields of
       --  version 2 or 3 do not end at the CRC
       Bad_Length,
@@ -628,7 +641,17 @@ is
                         T      : Train_Set_Table_T;
                         Image  : out Max_Image_T;
                         Length : out Natural)
-     with Post => Length in Min_Image_V5_Length .. Max_Image_Length;
+     with Post => Length in Min_Image_V5_Length .. Max_Image_V5_Length;
+
+   --  The image of format version 6 of C, G and T as Encode_V5, and the
+   --  Euroloop antenna C.Loop_To_Cab_A, C.Loop_To_Cab_B (Decoded gives it
+   --  back with Loop_Own whatever C.Loop_Own is)
+   procedure Encode_V6 (C      : Config_T;
+                        G      : Gamma_T;
+                        T      : Train_Set_Table_T;
+                        Image  : out Max_Image_T;
+                        Length : out Natural)
+     with Post => Length in Min_Image_V6_Length .. Max_Image_Length;
 
    --  The calendar of the zones
 

@@ -20,5 +20,8 @@ package EVC_Test_Config is
       --  carries the Train Data sets of the train configurations; a set
       --  out of its ranges or a configuration number twice refuses it
       procedure Scenario_Config_Sets;
+      --  3.4.5.1.6: the image of format version 6 carries the Euroloop
+      --  antenna; version 5 keeps the balise antenna's
+      procedure Scenario_Config_Loop;
 
 end EVC_Test_Config;
