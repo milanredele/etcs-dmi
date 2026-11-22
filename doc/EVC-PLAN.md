@@ -38456,3 +38456,145 @@ places BG8d at 1450 m, where only the RBC's linking puts it.
 
 No code changed and no sequence moved: the baseline stays as it is,
 and there is no scenario and no proof.
+
+### Review of the eighty-eighth round: nine items re-derived blind (e7/review-88) (2026-11-22)
+
+I wrote each verdict below from the clause, the data and the trace
+before reading the authors' record. All nine items were taken, two
+traces run (3090300_01 SV30, 4080425_03 SV30). No code, no triage line
+and no line of the authors was changed. The user's four decisions of
+2026-11-22 (packet 45 of X = 1, the loop port, the loop antenna, the
+loop header bits) are premises; nothing built on them contradicts my
+reading.
+
+1. The order of a packet 143. Message 24 of an RIU (8.4.4.4.1) without
+   area information (3.9.3.8.1), so executed when received (3.9.3.6).
+   (a) With one session (A) kept, one with B set up (a)); no 153 to B,
+   as 3.9.3.10 reports only orders sent via balise groups. (b) With A
+   and B ongoing, A's area current: A kept, B terminated, C set up
+   (b)); with no current area the text decides nothing. (c) Q_RIU 0:
+   the session with the named RIU terminated at once (3.9.3.16). (d)
+   4.8.3 row "Session Management with neighbouring RIU": R, R, A [15],
+   R; 4.8.4: SH rejected, SR (FS, AD, LS, OS) accepted. (e) Ignored only
+   by an on-board with one session (3.9.3.6.1). Author
+   (`EVC_Sessions.Make_Room_For_RIU`, `Take_RIU_Session_Order`,
+   `EVC_Acceptance` RIU_Session_Order, decision: no current area, the
+   sender's session kept): the same, the decision the one I had as
+   candidate. Agree.
+2. Two orders; the termination reached with the connection lost. (a)
+   Both orders kept; at 300 m RIU 1 set up and its entry 153 (Q_INFILL
+   0, G1), the exit at G1 (800 m); at 1200 m RIU 1 terminated (3.9.3.5
+   a)), RIU 2 set up, its entry. (b) At 1450 m the attempts stop (3.5.4.3
+   third bullet); the session can end at once or after the repetitions
+   of the 156 considered as sent (3.5.4.5, 3.5.5.3.1, .2): the text
+   leaves the timing. (c) An RBC: the third bullet is the RIU's only;
+   the attempts go on until the connection is set up or the session is
+   considered terminated (3.5.5.3.2, 3.5.4.2.1). (d) Two RIU sessions:
+   the current area's (3.5.7.7); an RBC beside an RIU in level 1: the
+   text gives the RIU's inside its area only. Author
+   (`Take_Infill_Area` per RIU, `Apply_RIU_Termination` terminated at
+   once with the release, `Ind_Timer` the current area's in level 1):
+   the same for (a), (b), (d). For (c), `Terminate_Session` (the
+   decision of round 65, kept by e7/riu-area) stops the requests and
+   the timer of an RBC session at the start of its termination, while
+   e7/riu-area writes that for an RBC no clause ends the attempts.
+   Disagree in part (B6483).
+3. A loop message. (a) X = 0 (0.x) and the spare values 1.2 to 1.15,
+   2.4 to 2.15: inconsistent (3.17.3.6 a), 3.16.1.1.1), rejected
+   (3.16.1.4), no reaction (3.16.2 is the balise group's); 1.1, 2.1,
+   3.0: in the envelope (6.4.2.2), used; 4.0: ignored, no reaction (c)).
+   (b) The record 7 for every loop message received (SUBSET-027
+   4.2.4.7). (c) Not compliant: rejected, no reaction. (d) An unknown
+   packet of 3.1 ignored, the rest used (3.17.3.11 a)); of 3.0
+   rejected. Author (`ETCS_Loop_Message.Parse`, its `Status_T`,
+   `EVC_Core.Inputs.Read_Loop_Messages` recording every valid frame
+   before the parse): the same. Agree.
+4. The EOLM. (a) Area 500 m to 850 m (3.4.5.1.5); Table 2a: the start
+   a max item, the end a min item; deleted once the min safe antenna
+   passed the start, by the min safe antenna past 850 m, or the max
+   safe antenna back before 500 m moving opposite to the orientation
+   (3.4.5.1.6). (b) Replaced (3.4.5.1.4). (c) 4.8.4: rejected in SB, PS,
+   SH, PT; 4.8.3 A A A A; 4.10.1.3: deleted at PS and SH, NP TBR; A.3.4
+   U. (d) Both ends relocated to the new SOLR (3.6.4.2.5). (e) Invalid
+   over No Power, valid again without cold movement, deleted with one or
+   unknown (4.11.1.1, 4.11.1.3). (f) The kept position and area stay
+   where they were; the odometer's reading after the cycle shifts
+   nothing. Author (`EVC_Loop.Evaluate` along the area's sense,
+   `Keep`, `Hold`, `Revalidate`, `EVC_Odometry.Start_Frame_At_Zero`
+   before `EVC_Position.Restore`): the same; the rule along the area's
+   sense is the clause's in the two cases it names. Agree.
+5. The key and the identity. (a) The stored EOLM's Q_SSCODE from its
+   reception to its deletion (3.4.5.2.2). (b) NID_LOOP alone: the
+   EOLM's "loop identity" (3.4.5.1.3) is NID_LOOP; 7.5.1.89 numbers it
+   within the country of the EOLM's group, but 3.4.5.2.1 compares the
+   identity only, and 3170200_07 step 66 takes a message of NID_C 352
+   with the stored NID_LOOP (64 stored). (c) The EOLM of the same cycle
+   counts; after its deletion nothing is accepted. (d) A message not
+   used still gets its record 7. Author (`EVC_Core.Stored.Judge_Loop_Message`,
+   `EVC_Core.Outputs.Send_LTM_Key`): the same. Agree.
+6. The packet 45 of X = 1. NID_MN other than 901999: Q_NETWORKTYPE 2
+   with it; 901999 and level 2 in the applicable table (or no table and
+   level 2 operated): 1 with the GSM-R network stored; else 0, NID_MN
+   deleted. (a) A packet 41 or 46 of the same group or message valid
+   for the direction brings the new table (5.10.2.2; 5.10.2.8 stores a
+   46's table whether or not it changes the level); one for the other
+   direction none; one 5 km ahead the new one by the user's decision;
+   of two the later. (b) No table: by the operated level. (c) From an
+   RBC of 1.1 the same (T [23] in both columns). Author
+   (`EVC_Air_Gap.Decode_45_X1`, `Order_Level_2`, `Order_Type`,
+   `EVC_Stored_Information.Taken_Network_Type`): the same. Agree.
+7. Two rules of infill information. (a) 100 km/h up to the NMBG's
+   reference, 60 from it on, after the group until a new value
+   (3.11.6.2, .3); refused with its infill MA (3.8.5.1.1); beyond a
+   shortened EOA not supervised; a message 37 the same; zero ignored
+   (3.11.6.5). (b) In advance of the SH profile's start: the infill MA's
+   mode profile and packet 49 ignored, the profile and its list kept
+   (3.12.4.3.1 c)); in rear of it: the profile and its list deleted
+   (b), 3.12.4.4). (c) The 37's linking from the named group on (3.7.3.1
+   n)); the group not held: not taken (3.8.4.6.4); level 2: R. Author
+   (`EVC_Movement_Authority.Take_Infill_V_Main` with the MA accepted,
+   `Infill_Profiles_Ignored` by balise and radio,
+   `EVC_Position.Take_Radio_Infill_Linking`): the same. Agree.
+8. Trace 3090300_01 SV30 step 117. BG2d (100 m) orders RIU 352/1616:
+   session 1, its entry 153 at 30.9 s (step 58). Step 63 (350 m): a 143
+   naming 352/1515: session 2 set up at once, 1616 kept (75, 76 pass).
+   Step 77 (600 m): a 143 naming the third RIU with both ongoing:
+   1616's area current, 1515 terminated (156 at 80.3 s, 39, release),
+   the third set up on session 2 (155 at 80.9 s, 159 at 81.2 s). Step
+   117 expects a 153 with packet 0 "as soon as the location received
+   during preceding TC FT4080429.3 is passed": the rows 2 to 15 of case
+   3090300 1 (steps 48 to 61) copied, rows 10 and 11 left out (in ERA's
+   PDF too). A 143 has no area (3.9.3.8.1) and 3.9.3.10 asks a 153 for
+   orders sent via balise groups only. Verdict: the sequence's data.
+   Author (e7/riu-order-143, Sdc305d00 s076: a copy of step 58 of
+   4080429 3): the same. Agree.
+9. Trace 4080425_03 SV30 step 128. The message 3 (50 m, level 2) links
+   BG7 at 1400 m and BG8 50 m after it (1450 m). BG2d (350 m) carries a
+   41 to level 1 at 850 m and its own packet 5: BG8 150 m after BG7
+   (1550 m), Q_LOCACC 10, Q_LINKREACTION 2. In level 2 that linking is
+   stored (4.8.3 R [1], 4.8.5.1), released at 850 m (4.8.5.5) and
+   replaces the stored linking from BG2 on (3.7.3.1 m)). BG4 and BG6 not
+   given; BG5d (1012 m) and BG7d (1412 m) accepted; BG8d read at 1462 m,
+   in rear of its window (1540 m to 1560 m): rejected (3.4.4.4.3.2,
+   3.16.2.3.1 a), reaction 2: none), its 134 (loop 3) not taken, the key
+   255, the loop message of step 127 not received, no record 7 (128).
+   Verdict: the sequence's data. Author (e7/link-window, s076): the
+   same. Agree.
+
+Counts: nine items, eight agreed, one disagreed in part (item 2 (c),
+the set-up attempts of an RBC session in termination with its
+connection lost), none undecided; one backlog line, B6483.
+
+My calls:
+- B6483 (item 2 (c)): either keep the attempts of an RBC session in
+  termination going until 3.5.5.3.2 or 3.5.4.2.1 ends it (a change of
+  `EVC_Sessions.Terminate_Session` with a scenario), or keep the
+  decision of round 65 with its reason written in the row 3.5.4.3: the
+  sentence of e7/riu-area and the code now say opposite things.
+- B6584 (a loop message with no key told gets no record 7) is next to
+  item 3 (b): the record is due for every message received; whether a
+  reader without a key receives one is the open decision, not the
+  record.
+- 3090300_12 step 62 (3.9.3.6.1, an on-board with one session) remains
+  a step this on-board, with two sessions, cannot meet; it is not
+  judged, as e7/riu-order-143 says.
