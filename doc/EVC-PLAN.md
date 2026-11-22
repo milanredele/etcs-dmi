@@ -37890,3 +37890,28 @@ passed. All pass after.
 (the largest 9 VCs); waited 25 s, ran 97 s. No decode, encode or writer
 changed, so no stack measure. Runner 1507 / 885 / 798 as master, 0
 regressions, 0 improvements, no sequence moved, 0 untriaged.
+
+**Item 2: what B5865 left, three rows re-read.** (a) Packet 45 in an
+RIU's message 24 (8.4.4.4.1). 3.5.6.5 stores a Radio Network transition
+order from any sender, and in 4.8.3 its rows are A in every level, both
+"From RBC: No" (balise group, loop or RIU, 4.8.3.1.1) and "Yes". Ours
+takes it by `EVC_Sessions.Network.Take_Radio_Order`: right. A check was
+added to `Scenario_Session_RIU_Shown` (`R.Network.NID_MN` after an
+RIU's 24 with a 45). It passes; there was no change to run it before.
+Packet 180 in an RIU's message 24. The 4.8.3 rows "LSSMA display toggle
+on / off order", No, Non-infill, are A in level 1 and R in levels 0,
+NTC and 2. Ours judges every radio 180 by the "Yes" rows in
+`EVC_Stored_Information` (outside level 2 held for an announced level
+2, else rejected), so an RIU's toggle is never executed in level 1:
+B6263, small, in a unit of e7/infill-rows. No RIU sequence of the corpus
+has a 180. B5865 is closed. (b) 3.9.3.3 b): `EVC_Sessions.Apply_RIU_Order` asks
+`Network.Ready`, which is 3.5.6.7 by the network type. For an on-board
+with FRMCS only and an FRMCS network registered it holds, and the
+session with the RIU would be set up, against 3.9.3.3 b) and 3.5.6.8
+(GSM-R only for an RIU). This is read from the source, not traced. The
+rows 3.9.3.3 and 3.9.3.3 b) stay todo under B6264. A.3.5.1 fifth bullet:
+built by consumption (an order deleted once executed, the areas'
+entered and exited flags latched), but no scenario drives a reverse
+movement over an executed location. The row stays todo under B6265 (the
+corpus steps that would judge it: 9990500_07 and 9990500_22, cases
+9990500 48 and 51). No `@req` line was added in `EVC_Sessions`.

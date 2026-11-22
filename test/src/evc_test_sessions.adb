@@ -5666,6 +5666,34 @@ package body EVC_Test_Sessions is
       Check (Shown_Is (EVC_Sessions.Connection_Lost),
              "RIU shown: in level 1 the RIU's of the current infill area, "
              & "not the RBC's (3.5.7.7)");
+
+      --  8.4.4.4.1, 3.5.6.5, 4.8.3 (Radio Network transition order, A
+      --  in every level): a packet 45 in a message 24 of the RIU taken
+      Give_Radio_Event (1, Connection_Set_Up);
+      Stand;
+      declare
+         W  : Writer_T;
+         V  : ETCS_Message.Value_Array := (others => 0);
+         N  : ETCS_Track_Packets.P45.Packet_T;
+         OK : Boolean;
+         MN : constant ETCS_Variables.NID_MN_T := 16#456FFF#;
+      begin
+         V (3) := Now_T;
+         V (5) := 123;
+         V (6) := 10;
+         Start_Message (W, MCat.Track_M24, V);
+         N.Q_DIR := 2;
+         N.Q_NETWORKTYPE := 2;
+         N.Has_NID_MN := True;
+         N.NID_MN := MN;
+         ETCS_Track_Packets.P45.Encode (N, W, OK);
+         Check (OK, "RIU shown: packet 45 encoded");
+         Give_Radio_Message (1, Message_Bytes (W));
+         Stand;
+         Check (ETCS_Variables."=" (R.Network.NID_MN, MN),
+                "RIU network: the Radio Network transition order of a "
+                & "message 24 of an RIU stored (3.5.6.5, 8.4.4.4.1)");
+      end;
    end Scenario_Session_RIU_Shown;
 
 end EVC_Test_Sessions;
