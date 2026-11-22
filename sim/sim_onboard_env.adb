@@ -297,6 +297,10 @@ package body Sim_Onboard_Env is
                   if Radio_On then
                      Sim_RBC.Take (Payload);
                   end if;
+               when EVC_Ports.Port_T'Pos (EVC_Ports.LTM) =>
+                  --  the key told to the loop reader: the bench's track
+                  --  has no Euroloop
+                  null;
                when others =>
                   null;
             end case;

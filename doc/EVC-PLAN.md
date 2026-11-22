@@ -37173,3 +37173,98 @@ steps (evc_sessions.adb:1182); no check of 16 VCs or more (the largest 9
 VCs). A new decode site (the 143 in `Take_RIU_Session_Order`): the
 stack 27432 B of 32768 B, margin 5336 B, unchanged. Left: B6323 (a held order to establish not given up by a later one for
 another RIU, no sequence).
+
+### Euroloop: the loop message on a port of its own, its parser and its juridical record (e7/loop-port) (2026-11-22)
+
+One item: a loop message received on its own port is parsed, judged,
+recorded and held for the cycle; nothing takes its packets yet (the
+EOLM and the NID_LOOP rule are e7/loop-eolm's and e7/loop-key's, the
+readers later packages').
+
+**The port** (`EVC_Ports`, B6083 as decided: a port of its own). The
+port is `LTM`, the last literal of `Port_T` (after `JRU`, so the codes
+of the other ports on the wire do not change). In: one loop message as
+the loop reader decoded it, `n_bits` u16 (little endian, like every
+field of the ports), then the `n_bits` user bits, the first bit
+(Q_UPDOWN) in the most significant bit of the first byte, packed into
+`(n_bits + 7) / 8` bytes, the length exactly that; `n_bits` 1 to
+`LTM_Max_Bits` (830). There is no detection stamp: a loop message has
+no location of its own, and its time is the time of reception, the
+cycle's (3.8.4.6.5 b)). `Valid_LTM` is the shape; `Valid_Input (LTM,
+...)` is it. Decision: chapters 7 and 8 give the header of 8.4.3.1 (33
+bits), not the number of user bits of a loop message (SUBSET-044, where
+it would be, is not imported), so the port carries the length with the
+bits, bounded by the user bits of a long balise telegram (SUBSET-036
+4.3.1.2; every loop message of the corpus is given as `bits 830`). A
+message too short for its header or without a packet 255 is the
+parser's to refuse, not the port's. Out (`LTM_Key_Length`, one byte):
+the spread spectrum key the loop reader shall receive on (3.4.5.1.3),
+Q_SSCODE 0 .. 15 of the stored EOLM, or `LTM_No_Key` (255) for none;
+`Valid_LTM_Key` is its shape. Nothing writes it yet: its writer is
+e7/loop-key. `Max_Payload (LTM)` is `LTM_Max_Length` (2 + 104 bytes,
+the larger of the two). The core latches up to `LTM_Latch_Size` (4)
+inputs per cycle (`EVC_Core.Latched_LTM`, at the end of the state),
+more counted as `Overflowed (LTM)`.
+
+**The parser** (`ETCS_Loop_Message`, evc/, hand-written, SPARK, the
+model of `ETCS_Telegram`). `Parse (Data, Bits, M, Status)` writes the
+message in place into the caller's store: the header
+(`Header_T`: Q_UPDOWN, M_VERSION, Q_MEDIA, NID_C, NID_LOOP), then the
+index of the packets by `ETCS_Packet_Index.Scan (Track_To_Train,
+M_VERSION, ..., Sender => Euroloop)` up to the packet 255. B6084 as
+decided: Q_UPDOWN and Q_MEDIA are read into the header and not judged.
+The status values: `Accepted`; `Too_Long` (more than 830 bits);
+`Truncated` (the header, or a packet, past the end of the bits);
+`Higher_Version` (X above 3: 3.17.3.6 c), the information ignored, no
+reaction); `Unsupported_Version` (X = 0, 1.2 .. 1.15, 2.4 .. 2.15: no
+chapter 6 rule interprets them, 3.17.3.6 a): inconsistent);
+`Packet_Structure` (an L_PACKET shorter than the packet header, a known
+packet that does not decode in it); `Too_Many_Packets`; `No_End` (no
+packet 255); `Invalid_Value` (a spare value, 3.16.1.1.1, by the tables
+of the message's version); `Wrong_Sender` (a known packet whose
+"Transmitted by" of 7.4.2 has no loop, e.g. the packet 16); and
+`Unusable`, which `Parse` never returns: the store sets it for a
+message accepted by the parser with an unknown packet and a version
+3.0 or older (7.3.3.4; passed over for 3.Y, Y above 0, 3.17.3.11 a)),
+or with a packet in an older layout whose translation is not built
+(`EVC_Air_Gap.Translated`). As for a balise telegram, no composition
+rule of the trackside is judged. A message refused has no reaction:
+3.16.1.4 rejects it, and 3.16 gives a loop message no reaction of its
+own (3.16.2's are for balise groups).
+
+**What is held** (`EVC_Received`, a third store beside the telegram and
+the radio message). `Receive_Loop_Message (Payload, Status)` (Pre
+`Valid_LTM`) parses in place, judges `Unusable`, counts the status, and
+holds the message when it is `Accepted`; a message refused leaves
+nothing held. `Drop_Loop_Message` ends the cycle's hold. The
+accessors: `Has_Loop_Message`; `Loop_Count (Status)`; `Loop_Header`
+(the header of the last message whose header was read, held or not:
+the NID_LOOP rule of 3.4.5.2.1 reads it); `Loop_Packet_Count` (0 when
+nothing is held); `Loop_Packet (I)` (the index entry: NID, kind,
+layout, offset, length); `Open_Loop_Packet (I, R)` (a reader on the
+packet, then the `Decode` of its package, as for a telegram).
+
+**The cycle** (`EVC_Core.Inputs.Read_Loop_Messages`, called by
+`Read_Ports` right after `Read_Telegrams`): it drops the hold of the
+cycle before, then for each loop message latched, in the order the
+loop reader delivered them, writes the juridical record 7 (SUBSET-027
+4.2.4.7, 4.3.1.1, `EVC_JRU_Messages.NID_Loop_Message`: the user bits
+after their count, as the record 6 of a telegram) and hands it to the
+store: every message received gets its record 7, accepted or not, of
+4.0 too (3170300_02 step 55 expects it); the one held at the end of the
+reading is the last accepted. What the loop reader does not deliver
+(another key, no key) gets no record: that is the key's package.
+
+**Rows**: 3.17.3.6 c) done, 3.17.3.6 a) done (only X = 0 is below the
+lowest X of the envelope, 1, and chapter 6 has nothing to interpret it
+with: inconsistent, rejected whole, no reaction; a reading of the row
+beyond the brief's "as far as built", said so), 3.17.3.6 and b) partial
+under B6092 (rewritten to what is left: the version operated by a loop,
+3.17.3.3, and the loop's packets taken by their readers by version),
+3.9.1.3 done (the on-board is equipped with both infill media, the
+user's decision of 2026-11-15; `@req` above `EVC_Ports.Port_T`),
+3.17.3.11 a) extended to the loop message. Scenario: evc_test
+`EVC_Test_Loop.Scenario_Loop_Message` (could not be run before the
+change: it calls the new port and accessors). The runner: no sequence
+moved (the block of the LTM steps stays until e7/runner-loop); the
+baseline is unchanged.

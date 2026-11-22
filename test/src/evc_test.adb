@@ -101,6 +101,7 @@ with EVC_Test_Manoeuvre;
 with EVC_Test_Network;   use EVC_Test_Network;
 with EVC_Test_Version;   use EVC_Test_Version;
 with EVC_Test_VBC;
+with EVC_Test_Loop;
 with EVC_Test_RBC;       use EVC_Test_RBC;
 with EVC_Test_Authority; use EVC_Test_Authority;
 with EVC_Test_Levels;    use EVC_Test_Levels;
@@ -614,6 +615,7 @@ begin
    Scenario_SH_Order_At_Zero;
    Scenario_SH_Order_Power_Up;
    Scenario_L1_Buffer_Old_Layout;
+   EVC_Test_Loop.Scenario_Loop_Message;
 
    Put_Line ("checks:" & Natural'Image (Checks)
              & "  failures:" & Natural'Image (Failures));

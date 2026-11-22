@@ -128,6 +128,24 @@
 --     installation configuration, 33, at the end of this package (11 is
 --     the driver's actions; 14 to 19 and 25 to 31 are free).
 --     Every input is rejected.
+--  LTM (in and out): the loop reader, a device of its own beside the
+--     BTM (the user's decision B6083). In: one loop message as the loop
+--     reader decoded it: n_bits u16, then the n_bits user bits, the first
+--     bit (Q_UPDOWN, SUBSET-026 8.4.3.1) in the most significant bit of
+--     the first byte, packed into (n_bits + 7) / 8 bytes, the length
+--     exactly that. Decision: chapters 7 and 8 give the header (33 bits)
+--     and not the number of user bits of a loop message (SUBSET-044 is
+--     not in this project), so the port carries the length with the bits,
+--     1 to LTM_Max_Bits, the user bits of a long balise telegram (830,
+--     SUBSET-036 4.3.1.2); a message too short for its header or without
+--     its packet 255 is the parser's to refuse (ETCS_Loop_Message). No
+--     detection stamp: a loop message has no location of its own, its
+--     time is the time of reception, the cycle's (3.8.4.6.5 b). The core
+--     parses it at the next cycle (ETCS_Loop_Message, EVC_Received).
+--     Out (LTM_Key_Length bytes): the spread spectrum key the loop reader
+--     shall receive on (3.4.5.1.3), Q_SSCODE 0 .. 15 (7.5.1.124) of the
+--     stored EOLM, or LTM_No_Key (255) for none: no loop message is then
+--     received.
 
 with EVC_Bytes;
 with EVC_DMI_Port;
@@ -149,7 +167,8 @@ package EVC_Ports
   with SPARK_Mode => On, Pure
 is
 
-   type Port_T is (BTM, RTM, Odometer, TIU, DMI, ATO, JRU);
+   --  @req 3.9.1.3
+   type Port_T is (BTM, RTM, Odometer, TIU, DMI, ATO, JRU, LTM);
 
    subtype Byte is EVC_Bytes.Byte;
    subtype Byte_Array is EVC_Bytes.Byte_Array;
@@ -173,6 +192,11 @@ is
    --  EVC_JRU_Messages.Max_Length: the header, NID_C and NID_RBC, a
    --  radio message of RTM_Max_Length bytes
    JRU_Max_Length : constant := 1100;
+   --  The loop message (above): n_bits and the bits; the key out
+   LTM_Max_Bits   : constant := BTM_Long_Bits;
+   LTM_Max_Length : constant := 2 + (LTM_Max_Bits + 7) / 8;
+   LTM_Key_Length : constant := 1;
+   LTM_No_Key     : constant := 255;
 
    --  A message of a session behind its tag and session
    --  (RTM_Tagged_Header bytes, the end of this package)
@@ -187,7 +211,8 @@ is
       TIU      => TIU_Out_Max_Length,
       DMI      => DMI_Max_Length,
       ATO      => 0,
-      JRU      => JRU_Max_Length);
+      JRU      => JRU_Max_Length,
+      LTM      => LTM_Max_Length);
 
    Largest_Payload : constant := RTM_Input_Max_Length;
 
@@ -242,6 +267,22 @@ is
    function BTM_Alarm_On (Payload : Byte_Array) return Boolean is
      (Payload (Payload'First) = 1)
      with Pre => Valid_BTM_Alarm (Payload);
+
+   --  An LTM input (above): a loop message of n_bits user bits, 1 ..
+   --  LTM_Max_Bits, in (n_bits + 7) / 8 bytes behind its count
+   function Valid_LTM (Payload : Byte_Array) return Boolean is
+     (Payload'Length in 3 .. LTM_Max_Length
+      and then EVC_Bytes.Get_U16 (Payload, Payload'First)
+                 in 1 .. LTM_Max_Bits
+      and then Payload'Length
+                 = 2 + (Natural (EVC_Bytes.Get_U16 (Payload, Payload'First))
+                        + 7) / 8);
+
+   --  The LTM output (above): one byte, a key 0 .. 15 or LTM_No_Key
+   function Valid_LTM_Key (Payload : Byte_Array) return Boolean is
+     (Payload'Length = LTM_Key_Length
+      and then (Payload (Payload'First) <= 15
+                or else Payload (Payload'First) = LTM_No_Key));
 
    --  The message frame of a tagged input: NID_MESSAGE, L_MESSAGE and
    --  the rest, 3 .. 1023 bytes. Its L_MESSAGE is not the port's to
@@ -471,6 +512,7 @@ is
           when Odometer => Valid_Odometer (Payload),
           when TIU      => Valid_TIU (Payload),
           when DMI      => EVC_DMI_Port.Valid_Input_Frame (Payload),
+          when LTM      => Valid_LTM (Payload),
           --  no input is defined on these ports (see above)
           when ATO | JRU => False);
 

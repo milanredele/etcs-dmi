@@ -81,7 +81,8 @@ package body EVC_Core
                                    TC_Sent, Contact_Sent, Version_Sent,
                                    Types_Sent,
                                    Stored_Sent, Values_Sent, DMI_Restarted,
-                                   Config_Last, Config_Seen))
+                                   Config_Last, Config_Seen,
+                                   Latched_LTM, Latched_LTM_Count))
 is
 
    use type EVC_Bytes.Byte_Array;
@@ -281,6 +282,8 @@ is
       EVC_JRU_Records.Reset;
       Config_Last := 0;
       Config_Seen := False;
+      Latched_LTM := (others => (Length => 0, Data => (others => 0)));
+      Latched_LTM_Count := 0;
       EVC_Received.Clear;
       EVC_Position.Clear;
       --  the installation: the antenna of the configuration
@@ -431,6 +434,16 @@ is
             end if;
          when RTM =>
             Latch_RTM (Payload);
+         when LTM =>
+            --  parsed when the ports are read, at the next cycle
+            if Latched_LTM_Count < LTM_Latch_Size then
+               Latched_LTM_Count := Latched_LTM_Count + 1;
+               Latched_LTM (Latched_LTM_Count).Length := Payload'Length;
+               Latched_LTM (Latched_LTM_Count).Data (1 .. Payload'Length) :=
+                 Payload;
+            else
+               Count (Overflow_Count (LTM));
+            end if;
          when ATO | JRU =>
             --  no input is valid on these ports (EVC_Ports.Valid_Input)
             null;
