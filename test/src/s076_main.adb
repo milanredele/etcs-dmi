@@ -148,7 +148,7 @@ package body S076_Main is
    ---------------------------------------------------------------------
 
    Triage_Path : constant String := "test/s076/triage.csv";
-   Max_Triage  : constant := 512;
+   Max_Triage  : constant := 1024;
    type Triage_T is record
       Match, Category, Note : Text_T;
       Names : Text_T;          -- the sequences it holds, '+' between
@@ -676,6 +676,36 @@ package body S076_Main is
    function SV_Index return Natural is
      (case Loaded.SV is when 21 => 0, when 22 => 1, when others => 2);
 
+   --  The loop messages of the corpus with Q_UPDOWN 0 or Q_MEDIA 0
+   --  (S076_Run.Loop_Header_Flagged), reached or not: "name step N: u, m"
+   Max_Loop_Flags : constant := 128;
+   Loop_Flags     : array (1 .. Max_Loop_Flags) of Text_T;
+   Loop_Flags_N   : Natural := 0;
+   Loop_Flag_Seqs : Natural := 0;
+
+   procedure Note_Loop_Flags (Name : String) is
+      Any : Boolean := False;
+   begin
+      for I in 1 .. Loaded.Telegram_Count loop
+         declare
+            T : Telegram_T renames Loaded.Telegrams (I);
+         begin
+            if Loop_Header_Flagged (T) and then Loop_Flags_N < Max_Loop_Flags
+            then
+               Loop_Flags_N := Loop_Flags_N + 1;
+               Loop_Flags (Loop_Flags_N) := To_Text
+                 (Name & " step" & Natural'Image (T.Step) & ":"
+                  & Natural'Image (Natural (T.Data (1)) / 128) & ","
+                  & Natural'Image (Natural (T.Data (2)) / 128));
+               Any := True;
+            end if;
+         end;
+      end loop;
+      if Any then
+         Loop_Flag_Seqs := Loop_Flag_Seqs + 1;
+      end if;
+   end Note_Loop_Flags;
+
    procedure Run_One (Path : String; Is_Fixture : Boolean) is
       Ok : Boolean;
    begin
@@ -717,6 +747,7 @@ package body S076_Main is
                   Add (Features (K).C);
                end if;
             end;
+            Note_Loop_Flags (Name);
             for I in 1 .. Loaded.Step_Count loop
                declare
                   R : Result_T renames Results (I);
@@ -984,6 +1015,14 @@ package body S076_Main is
                Put_Line (F, "        e.g. " & Image (Sigs (I).Examples));
             end if;
          end;
+      end loop;
+      Put_Line (F, "");
+      Put_Line (F, "## Loop messages with Q_UPDOWN 0 or Q_MEDIA 0, "
+                & Loop_Flag_Note & ": " & Img (Loop_Flags_N)
+                & " messages in" & Natural'Image (Loop_Flag_Seqs)
+                & " sequences (step: Q_UPDOWN, Q_MEDIA)");
+      for I in 1 .. Loop_Flags_N loop
+         Put_Line (F, "      " & Image (Loop_Flags (I)));
       end loop;
       Put_Line (F, "");
       Put_Line (F, "## Per feature");

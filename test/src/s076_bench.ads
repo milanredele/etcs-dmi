@@ -270,6 +270,16 @@ package S076_Bench is
    --  one-byte input, 1 raised, 0 ended; it holds between the two)
    procedure BTM_Alarm (Raised : Boolean);
 
+   --  The loop reader of the LTM port (EVC_Ports): the spread spectrum
+   --  key the on-board last told it (Q_SSCODE, 3.4.5.1.3;
+   --  EVC_Ports.LTM_No_Key when none), and a loop message of Bits bits
+   --  (Data, Q_UPDOWN in the msb of the first byte) sent on the key Key:
+   --  received and given on the LTM port only when Key is the key told
+   --  (Given), else not received at all
+   function LTM_Key return Natural;
+   procedure Loop_Message (Key : Natural; Bits : Natural;
+                           Data : Byte_Array; Given : out Boolean);
+
    --  The TIU input of the safe consist length (EVC_Ports signal 15):
    --  available with the lengths in metres in front of the engine
    --  (nominal, min, max) and in rear of it, or not available; a

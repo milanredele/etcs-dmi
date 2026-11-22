@@ -121,6 +121,16 @@ package S076_Run is
    --  when a sequence both failed and was blocked later
    Blocked_Too  : Boolean := False;
 
+   --  A loop message (a telegram tagged LOOP) whose header has Q_UPDOWN
+   --  0 or Q_MEDIA 0, the first and the ninth bit (8.4.3.1): given like
+   --  any other, the two bits not judged by the user's decision on
+   --  B6084, the step flagged in the report
+   function Loop_Header_Flagged (T : Telegram_T) return Boolean is
+     (T.Loop_Tag and then T.Has_Bits and then T.Bits >= 9
+      and then (Natural (T.Data (1)) < 128
+                or else Natural (T.Data (2)) < 128));
+   Loop_Flag_Note : constant String := "8.4.3.1: not judged (B6084)";
+
    --  Replay S076_Sequences.Loaded; Verbose prints a line per step
    procedure Run_Loaded (Verbose : Boolean);
 

@@ -4453,6 +4453,135 @@ package body S076_Run is
 
    function Radio_Expect (St : Step_T) return Judgement_T is separate;
 
+   --  The value of Width bits of telegram T from bit At_Bit on (the first
+   --  bit in the msb of its first byte)
+   function Telegram_Bits (T : Telegram_T; At_Bit, Width : Natural)
+                           return Natural is
+      V : Natural := 0;
+   begin
+      for K in At_Bit .. At_Bit + Width - 1 loop
+         V := V * 2;
+         if K / 8 < T.Data'Length
+           and then (Natural (T.Data (T.Data'First + K / 8))
+                     / 2 ** (7 - K mod 8)) mod 2 = 1
+         then
+            V := V + 1;
+         end if;
+      end loop;
+      return V;
+   end Telegram_Bits;
+
+   --  The Q_SSCODE of the packet 134 of balise telegram T (7.4.2.30: the
+   --  70 bits of NID_PACKET .. Q_LOOPDIR before it), -1 when it has none;
+   --  the packets walked from the header's 50 bits by their L_PACKET
+   function EOLM_Key (T : Telegram_T) return Integer is
+      P : Natural := 50;
+   begin
+      while P + 23 <= T.Bits loop
+         declare
+            Nid : constant Natural := Telegram_Bits (T, P, 8);
+            Len : constant Natural := Telegram_Bits (T, P + 10, 13);
+         begin
+            if Nid = 255 or else Len < 23 then
+               return -1;
+            elsif Nid = 134 then
+               return (if P + 74 <= T.Bits
+                       then Telegram_Bits (T, P + 70, 4) else -1);
+            end if;
+            P := P + Len;
+         end;
+      end loop;
+      return -1;
+   end EOLM_Key;
+
+   --  The spread spectrum key the loop message of step St is sent on
+   --  (B6093: the corpus writes it in the comment only): "NOT decoded by
+   --  means of Q_SSCODE" a key other than the one told; "the spread
+   --  spectrum key shall be SS<L>" the Q_SSCODE of the packet 134 of the
+   --  last step before St whose text names "Q_SSCODE=<SS<L>>"; else
+   --  (and "decoded by means of Q_SSCODE", "the Euroloop code shall be
+   --  equal to Q_SSCODE received from ...") the key told
+   function Loop_Message_Key (St : Step_T) return Natural is
+      C : constant String := Up (Image (St.Comment));
+      Told : constant Natural := B.LTM_Key;
+      Other : constant Natural := (if Told = 0 then 1 else 0);
+      Named : constant String := "SPREAD SPECTRUM KEY SHALL BE SS";
+      At_Named : constant Natural := Ada.Strings.Fixed.Index (C, Named);
+   begin
+      if Ada.Strings.Fixed.Index (C, "NOT DECODED BY MEANS OF Q_SSCODE") > 0
+      then
+         return Other;
+      elsif At_Named > 0 then
+         declare
+            First : constant Positive := At_Named + Named'Length;
+            Last  : Natural := First - 1;
+         begin
+            while Last < C'Last
+              and then C (Last + 1) in 'A' .. 'Z' | '0' .. '9'
+            loop
+               Last := Last + 1;
+            end loop;
+            for J in reverse 1 .. Seq.Step_Count loop
+               if Seq.Steps (J).Number < St.Number
+                 and then Has (Image (Seq.Steps (J).Text),
+                               "Q_SSCODE=<SS" & C (First .. Last) & ">")
+               then
+                  for K in 1 .. Seq.Telegram_Count loop
+                     if Seq.Telegrams (K).Step = Seq.Steps (J).Number
+                       and then EOLM_Key (Seq.Telegrams (K)) >= 0
+                     then
+                        return EOLM_Key (Seq.Telegrams (K));
+                     end if;
+                  end loop;
+               end if;
+            end loop;
+         end;
+      end if;
+      return Told;
+   end Loop_Message_Key;
+
+   --  The loop message of an LTM input (the step's telegram tagged
+   --  LOOP), given to the loop reader of the bench on the key it is sent
+   --  on (Loop_Message_Key): received only on the key the on-board told
+   function LTM_Input (St : Step_T) return Judgement_T is
+   begin
+      for I in 1 .. Seq.Telegram_Count loop
+         declare
+            T : Telegram_T renames Seq.Telegrams (I);
+         begin
+            if T.Loop_Tag and then T.Step = St.Number then
+               if not T.Has_Bits then
+                  return NJ (R_Extractor, "loop message refused by the "
+                             & "extractor");
+               end if;
+               declare
+                  Key  : constant Natural := Loop_Message_Key (St);
+                  Data : B.Byte_Array (1 .. Max_Bytes);
+                  Given : Boolean;
+                  Note : constant String :=
+                    (if Loop_Header_Flagged (T)
+                     then "; Q_UPDOWN"
+                          & Natural'Image (Natural (T.Data (1)) / 128)
+                          & ", Q_MEDIA"
+                          & Natural'Image (Natural (T.Data (2)) / 128)
+                          & ", " & Loop_Flag_Note
+                     else "");
+               begin
+                  for J in Data'Range loop
+                     Data (J) := T.Data (J);
+                  end loop;
+                  B.Loop_Message (Key, T.Bits, Data, Given);
+                  return Pass ("LTM loop message "
+                               & (if Given then "given" else "not received")
+                               & " (key" & Natural'Image (Key) & ", told"
+                               & Natural'Image (B.LTM_Key) & ")" & Note);
+               end;
+            end if;
+         end;
+      end loop;
+      return NJ (R_Extractor, "LTM: no loop message at the step");
+   end LTM_Input;
+
    function Apply_Input (St : Step_T) return Judgement_T is
       Iface : constant String := W (2);
       Kind  : constant String := W (3);
@@ -4534,7 +4663,7 @@ package body S076_Run is
       elsif Iface = "RTM" then
          return Radio_Input (St);
       elsif Iface = "LTM" then
-         return NJ (R_Euroloop, "LTM");
+         return LTM_Input (St);
       elsif Iface = "ATO" then
          return NJ (R_ATO, "ATO " & Kind);
       end if;
