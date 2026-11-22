@@ -418,6 +418,7 @@ begin
    Scenario_Session_RIU_Terminate_Lost;
    Scenario_Session_RIU_Standstill;
    Scenario_Session_RIU_Shown;
+   Scenario_Session_RIU_Reverse;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;

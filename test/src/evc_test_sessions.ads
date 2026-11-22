@@ -270,4 +270,10 @@ package EVC_Test_Sessions is
    --  one of the current infill area (3.5.7.7)
    procedure Scenario_Session_RIU_Shown;
 
+   --  An order of a packet 133 to establish, then one to terminate, each
+   --  executed at its location, the train reversing to in rear of the
+   --  location and running over it again: neither executed twice
+   --  (A.3.5.1 fifth bullet)
+   procedure Scenario_Session_RIU_Reverse;
+
 end EVC_Test_Sessions;

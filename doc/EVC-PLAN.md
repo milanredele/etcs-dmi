@@ -38115,3 +38115,25 @@ entered and exited flags latched), but no scenario drives a reverse
 movement over an executed location. The row stays todo under B6265 (the
 corpus steps that would judge it: 9990500_07 and 9990500_22, cases
 9990500 48 and 51). No `@req` line was added in `EVC_Sessions`.
+
+### Radio infill: three rows closed, three small rules (e7/riu-rest) (2026-11-22)
+
+**Item 1: A.3.5.1 fifth bullet (B6265).** The clause: an action
+related to a radio infill area (3.9.3.5, 3.9.3.10 a) and b), 3.9.3.15,
+3.9.3.16) is neither reverted nor executed twice when a reverse
+movement or a relocation puts the train in rear of its location. The
+claim of B6265 (built by consumption) held: `EVC_Sessions.Apply_RIU_Order`
+and `Apply_RIU_Termination` delete an order once executed, and the
+areas of `EVC_Sessions.Reports` are latched entered and exited. The
+scenario `EVC_Test_Sessions.Scenario_Session_RIU_Reverse`: the session
+with RIU 1616 set up at its location 300 m, its entry 153 sent; the
+train 40 m back and 60 m forward: one set-up request, one entry 153,
+session 2 idle. Then an order to terminate at 600 m executed (one 156,
+acknowledged by a 39), 20 m back and 40 m forward: no second 156, no
+set-up request. It passed with no change of the code. The corpus steps
+that judge this (9990500_07 case 48, steps 117 to 119; 9990500_22 case
+51, steps 78 to 80) are not reached: both sequences fail before them
+(at 58, S831bbce1, and at 69, Sd3781b01, as in the baseline). The row is
+done, with `@req A.3.5.1 5th bullet` above `Apply_RIU_Order` (a comment
+change only, proved with the next item's run of `evc_sessions`).
+Runner 1507 / 885 / 798, as master, 0 regressions, 0 untriaged.

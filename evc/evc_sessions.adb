@@ -1510,8 +1510,11 @@ is
    --  network not registered to: rejected. 3.5.6.8: no request without a
    --  registered mobile; decision: judged when the location is reached,
    --  the order then dropped (no request later), as an RBC's trackside
-   --  order under 3.5.6.7 in Apply_Order
+   --  order under 3.5.6.7 in Apply_Order. Executed, the order is deleted,
+   --  so a reverse movement or a relocation in rear of its location does
+   --  not execute it again
    --  @req 3.9.3.5 a), 3.9.3.5 b), 3.5.6.8
+   --  @req A.3.5.1 5th bullet
    procedure Apply_RIU_Order (I : RIU_Order_Index_T; Now : Time_Ms_T)
      with Global => (In_Out => (RIU_Orders, Links, R.State, Ind, Requesting,
                                 Timer_On, Reports.State),

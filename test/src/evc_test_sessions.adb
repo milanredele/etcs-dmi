@@ -5766,4 +5766,102 @@ package body EVC_Test_Sessions is
       end;
    end Scenario_Session_RIU_Shown;
 
+   procedure Scenario_Session_RIU_Reverse is
+      --  on the session 1: the set-up requests, the 156, the entries 153
+      Asked, Sent_156 : Natural := 0;
+      Entries         : Natural := 0;
+      procedure Note is
+         M  : ETCS_Message.Message_T;
+         St : ETCS_Message.Status_T;
+      begin
+         for O in 1 .. Radio_Outputs loop
+            Asked := Asked + (if Is_Request (O, 1, 1) then 1 else 0);
+            Sent_156 := Sent_156 + (if Is_Message (O, 156, 1) then 1 else 0);
+            if Is_Message (O, 153, 1) then
+               Decode_Radio_Message (O, M, St, 48, To_RIU => True);
+               if St = ETCS_Message.Accepted
+                 and then ETCS_Message.Value (M, ETCS_Variables.Q_INFILL) = 0
+               then
+                  Entries := Entries + 1;
+               end if;
+            end if;
+         end loop;
+      end Note;
+      procedure Drive (From_M, To_M : Integer_64) is
+      begin
+         for D in From_M .. To_M loop
+            Run_X (D * 100, 100);
+            Note;
+         end loop;
+      end Drive;
+      procedure Back (From_M, To_M : Integer_64) is
+      begin
+         for D in reverse To_M .. From_M loop
+            Run_X (D * 100, 100);
+            Note;
+         end loop;
+      end Back;
+      procedure Up is
+      begin
+         Give_Radio_Event (1, Connection_Set_Up);
+         Stand;
+         Note;
+         Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+         Stand;
+         Note;
+         Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
+         Stand;
+         Note;
+      end Up;
+      procedure Start is
+      begin
+         Start_X;
+         Add_Group (Group (5, 50));
+         Carry (Track_N, 0, SSP ((1 => (0, 100, False))));
+         Carry (Track_N, 0, Grad ((1 => (0, 0))));
+         Carry (Track_N, 1, MA_Of ((1500, 400)));
+      end Start;
+   begin
+      --  RIU 1616 ordered at 300 m by the group 10 at 100 m
+      Start;
+      RIU_Group (10, 100, 1616, D_M => 200, NMBG => 30);
+      Drive (51, 320);
+      Up;
+      Check (Asked = 1 and then Entries = 1
+             and then R.Info (1).State = R.Established,
+             "RIU reverse: the session set up once at the location, its "
+             & "entry 153 sent (3.9.3.5 b), 3.9.3.10 a))");
+      Back (319, 280);
+      Drive (281, 340);
+      Check (Asked = 1 and then Entries = 1
+             and then R.Info (1).State = R.Established
+             and then R.Info (2).State = R.Idle,
+             "RIU reverse: run over the location again after a reverse "
+             & "movement, no second set-up, no second entry 153 "
+             & "(A.3.5.1 fifth bullet)");
+
+      --  the session with RIU 1616 set up at 100 m, the order to
+      --  terminate it at 600 m read at 400 m
+      Start;
+      RIU_Group (10, 100, 1616, NMBG => 30);
+      RIU_Group (20, 400, 1616, D_M => 200, Q_RIU => 0);
+      Drive (51, 110);
+      Up;
+      Drive (111, 610);
+      Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T));
+      Stand;
+      Note;
+      Check (Asked = 2 and then Sent_156 = 1
+             and then R.Info (1).State = R.Idle,
+             "RIU reverse: the session terminated once at the location of "
+             & "the order to terminate (3.9.3.16)");
+      Back (609, 590);
+      Drive (591, 630);
+      Check (Asked = 2 and then Sent_156 = 1
+             and then (for all S in R.Session_T => R.Info (S).State = R.Idle),
+             "RIU reverse: run over the location to terminate again after "
+             & "a reverse movement, no 156, no set-up (A.3.5.1 fifth "
+             & "bullet)");
+   end Scenario_Session_RIU_Reverse;
+
 end EVC_Test_Sessions;
