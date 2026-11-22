@@ -156,6 +156,8 @@ package body S076_Bench is
    --  the last balise group whose telegram was accepted, No_Value before
    LRBG_Id, Last_BG_Id : Natural := No_Value;
    TC_Phase   : array (0 .. 255) of Integer := (others => -1);
+   --  the spread spectrum key the on-board last told the loop reader
+   Loop_Key : Natural := EVC_Ports.LTM_No_Key;
 
    Texts   : array (1 .. Max_Events) of Text_Event_T;
    Texts_N : Natural := 0;
@@ -606,9 +608,10 @@ package body S076_Bench is
                      when RTM =>
                         Observe_RTM (P);
                      when LTM =>
-                        --  the key told to the loop reader: the bench
-                        --  gives no loop message yet
-                        null;
+                        --  the key told to the loop reader (3.4.5.1.3)
+                        if P'Length = EVC_Ports.LTM_Key_Length then
+                           Loop_Key := Natural (P (P'First));
+                        end if;
                      when others =>
                         null;
                   end case;
@@ -821,6 +824,7 @@ package body S076_Bench is
       LRBG_Id := No_Value;
       Last_BG_Id := No_Value;
       TC_Phase := (others => -1);
+      Loop_Key := EVC_Ports.LTM_No_Key;
       Change_Head := 0;
       Changes_Kept := 0;
       Prev_Status := EVC_SDM.NoS;
@@ -1810,6 +1814,22 @@ package body S076_Bench is
          EVC_Core.Handle_Input (BTM, (1 => (if Raised then 1 else 0)));
       end if;
    end BTM_Alarm;
+
+   function LTM_Key return Natural is (Loop_Key);
+
+   procedure Loop_Message (Key : Natural; Bits : Natural;
+                           Data : Byte_Array; Given : out Boolean) is
+      N : constant Natural :=
+        Natural'Min ((Bits + 7) / 8, EVC_Ports.LTM_Max_Length - 2);
+   begin
+      Given := Is_Powered and then Loop_Key /= EVC_Ports.LTM_No_Key
+        and then Key = Loop_Key and then Bits in 1 .. EVC_Ports.LTM_Max_Bits
+        and then Data'Length >= N;
+      if Given then
+         EVC_Core.Handle_Input
+           (LTM, U16 (Bits) & Data (Data'First .. Data'First + N - 1));
+      end if;
+   end Loop_Message;
 
    procedure TIU_Safe_Consist (Available : Boolean;
                                Front, Rear : Natural := 0;

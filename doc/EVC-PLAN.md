@@ -38172,3 +38172,60 @@ B5403 (the radio configuration in no format) was not the format 6's
 place: it is a part of its own (the sessions, NID_ENGINE, the radio
 systems, the default network, up to four telephone numbers), a format 7
 after the loop antenna, read the same way by an offset before the CRC.
+
+### The runner: the loop messages given; the record 7 judged (e7/runner-loop) (2026-11-22)
+
+**The loop reader of the bench** (`S076_Bench.LTM_Key`,
+`Loop_Message`). It keeps the key the on-board last told on the LTM
+port (the one-byte output, `EVC_Ports.LTM_No_Key` 255 at the start).
+An LTM input gives the step's telegram tagged LOOP on the LTM port in
+the port's format (n_bits u16, then the bits), and only when a key is
+told and it is the key the message is sent on. Otherwise the message is
+not received, so it gets no record 7.
+The key of a message (`S076_Run.Loop_Message_Key`, B6093) comes from
+its step's comment. "NOT decoded by means of Q_SSCODE" (4080424_02 step
+133) is a key other than the one told. "The spread spectrum key shall
+be SS<L>" is the Q_SSCODE of the packet 134 of the last step whose text
+names `Q_SSCODE=<SS<L>>` (3040500_01 step 48: SSX, key 1 against the
+told 2, not received; step 52: SSY, key 2, given, recorded, not held by
+its NID_LOOP). In every other case the key is the one told ("decoded by
+means of Q_SSCODE", 4080440_02 step 52; "the Euroloop code shall be
+equal to Q_SSCODE received from BGa", 3040500_02). 4080440_02 step 57
+has no LOOP block: it is blocked as extractor. The block "E7-euroloop"
+stays only for the tag `BTM LOOP`, which no sequence of the corpus
+uses.
+
+**The flag of B6084.** A section of obj/evc_s076_run.txt, "Loop
+messages with Q_UPDOWN 0 or Q_MEDIA 0, 8.4.3.1: not judged (B6084)",
+lists them over the corpus as loaded, reached or not, as name, step and
+the two bits: 39 messages in 24 sequences, the same as B6084's list.
+VERBOSE prints the note at the step. The reader of the triage file kept
+512 lines and silently dropped the rest (the file has 548 now): its
+maximum is now 1024 (`S076_Main.Max_Triage`).
+
+**Moved** (3190 sequences: 1540 passed, 927 failed, 723 blocked; 0
+regressions; 78 sequences left the block at their first LTM step).
+Every family was traced at SV30 and its line was written
+(`id@names`).
+
+| waits for | sequences (case: old block step -> new step) |
+|---|---|
+| L3, the infill from a loop | 3040500_01 (48 -> 65), 3110600_04 (60 -> 68), 3170300_02 (44 -> 49, also L5: 1.1), 4080418_03 (50 -> 65, also L5: 2.0), 4080420_02 (56 -> 63), 4080424_02 (50 -> 58), 4080445_03 (56 -> 59), 4080454_03 (56 -> 60), 6060302_03 (50 -> 52, also L5: 1.1), 9990400_39 (46 -> 48): 30 sequences |
+| L4, the SR distance from a loop | 3150800_03 (94 -> 97), after B6463 (onboard): 3 sequences |
+| L5, the loop's version, non-infill | 3170200_07 SV30 (54 -> 60: the version operated by a loop), 6060500_03 (46 -> 48: 207 and 70 without a 136); 3170200_07 SV21, SV22 (54 -> 71, a trip at BG4d, not traced to its cause): 6 sequences |
+| s076 | 4080300_06 (68 -> 111: Override EoA at 24 km/h, V_NVALLOWOVTRP 0, 5.8.2.1 a)): 3 sequences |
+| extractor | 4080440_02 (52 -> 57, no LOOP block): 3 sequences |
+| pass | 3040500_02, 3090200_01, 3090200_02, 4041100_07, 4041100_09, 4080425_03, 4100103_10, 5080300_03, 9990400_35, 9990400_38, 9990400_40: 33 sequences |
+
+**Found (B6463, onboard).** The EOLM kept over No Power is deleted in
+the cycle that revalidates it. In 3150800_03 the train stands at 750 m
+inside the area (500 m to 1100 m) through steps 54 to 57, with no cold
+movement. Probed from the bench: `EVC_Loop.Keep` gives Known at
+power-off. After the first cycle one origin is in use and the EOLM is
+not stored; after the second no origin is in use. So the key 255 is
+told and step 94's message is not received (4.11.1.1). The fix goes to
+the package that built it.
+
+**The record 7** (B6087) is left: the item was not started inside the
+bound. The record judgement still returns "not judged, E7-euroloop" for
+JRU 7.
