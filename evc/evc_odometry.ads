@@ -168,6 +168,17 @@ is
                   and then not Safety_Exceeded
                   and then Cold = Cold_Unknown;
 
+   --  At a power-up with the data kept over No Power (EVC_Core.Power_Up,
+   --  after Clear): the frame starts at 0 at the first sample instead
+   --  of at its reading, so that the kept data, restored before any
+   --  sample in the frame of Position = 0 (EVC_Position.Restore: the
+   --  SOLR and the train at their kept distance; EVC_Loop.Revalidate),
+   --  stay where they were: the reading of an odometer after a power
+   --  cycle says nothing of the train's place
+   procedure Start_Frame_At_Zero
+     with Global => (In_Out => State),
+          Post => Check_Frame = Check_Frame'Old;
+
    --  One sample of the odometer port. Applying the same sample twice
    --  changes nothing the second time.
    procedure Apply (Sample : Odometer_Sample_T)

@@ -37827,6 +37827,35 @@ for that store alone (their notes rewritten; `@req 4.11.1.1` above
 `EVC_Loop.Revalidate`). The runner: unchanged (1500/888/802, 0
 regressions).
 
+**The kept data in the frame of the first sample (B6463, found by
+e7/runner-loop).** SUBSET-076 3150800_03 step 94: the train stood at
+750 m inside the area of BG1d's EOLM (500 m to 1100 m, key 15) over a
+No Power without cold movement; after the power-up the EOLM was
+restored and deleted in the same cycle, 255 told. Probed in
+`Scenario_EOLM_Kept` with the bench's odometer giving its own counters
+at the power-up (the runner's `S076_Bench.Sample`: d_est 75000 cm, the
+counters run on over the power cycle): the train's distance from the
+restored SOLR was 653 m before No Power and 1403 m after the first
+sample. Cause: `EVC_Position.Restore` (and so `EVC_Loop.Revalidate`'s
+origin, at that SOLR) places the kept reference at the kept distance
+behind `EVC_Odometry.Position`, 0 before any sample, and
+`EVC_Odometry.Apply` then starts the frame at the first sample's
+reading: every kept location moved back by the reading, here 750 m, so
+the min safe loop antenna was past the area's end at once (3.4.5.1.6
+then deletes it; the position was off by as much). The first cases of
+the scenario gave d_est 0 at the power-up, as `Scenario_Kept_Unlinked`
+does, which hides the shift. Fix: `EVC_Odometry.Start_Frame_At_Zero`,
+called by `EVC_Core.Power_Up` when data were kept, before
+`EVC_Position.Restore`: the first sample then starts the frame at 0,
+the frame the kept data were restored in (the reading of an odometer
+after a power cycle says nothing of the train's place; 4.11.1.1 makes
+them valid again without a cold movement, with their places). The
+scenario's new case (the desk closed, SR, the group unlinked, the
+odometer's own counters at the power-up) failed before the fix (255
+told, not stored in the first and second cycle) and passes after. The
+runner on master: 1507/885/798, 0 regressions, 0 improvements (the
+loop steps are still blocked here).
+
 ### Infill by balise group: the list of balise groups of an ignored mode profile; the signalling related speed restriction of an infill MA (e7/infill-rows) (2026-11-22)
 
 **3.12.4.3.1 c) (B5785).** Read: when the infill location reference is in

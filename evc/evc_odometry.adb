@@ -4,6 +4,7 @@
 package body EVC_Odometry
   with SPARK_Mode => On,
        Refined_State => (State => (Known_Flag,
+                                   Zero_Start,
                                    Raw,
                                    X,
                                    Low_Acc,
@@ -38,6 +39,8 @@ is
    type Ring_T is array (Ring_Index_T) of Slot_T;
 
    Known_Flag     : Boolean := False;
+   --  the first sample starts the frame at 0 (Start_Frame_At_Zero)
+   Zero_Start     : Boolean := False;
    --  the last sample, its counters as they came
    Raw            : Odometer_Sample_T := Standstill_Sample;
    Last           : Odometer_Sample_T := Standstill_Sample;
@@ -117,7 +120,8 @@ is
      with Refined_Global => (Known_Flag, X, Raw);
 
    procedure Clear
-     with Refined_Global => (Output => (Known_Flag, Raw, X, Low_Acc,
+     with Refined_Global => (Output => (Known_Flag, Zero_Start, Raw, X,
+                                        Low_Acc,
                                         High_Acc, Over_Acc, Under_Acc,
                                         Travel_Acc, Last, Last_Dir,
                                         Anomaly_Count, Ring, Ring_Next,
@@ -152,7 +156,13 @@ is
       Sum_Under := 0;
       Cold_Status := Cold_Unknown;
       Check_Active := True;
+      Zero_Start := False;
    end Clear;
+
+   procedure Start_Frame_At_Zero is
+   begin
+      Zero_Start := not Known_Flag;
+   end Start_Frame_At_Zero;
 
    --  3.6.8
 
@@ -288,7 +298,7 @@ is
                                         Good_Distance, Impaired_Flag,
                                         Safety_Flag, Sum_Over, Sum_Under,
                                         Cold_Status),
-                             Input  => Check_Active)
+                             Input  => (Check_Active, Zero_Start))
    is
       Delta_X : Dist_T;
       D_Over  : Dist_T;
@@ -308,7 +318,7 @@ is
          --  the first sample after power-up: the frame starts at its
          --  reading, and the cold movement detection is read (3.15.8.2)
          Known_Flag := True;
-         X := Signed (Sample.D_Est);
+         X := (if Zero_Start then 0 else Signed (Sample.D_Est));
          Cold_Status :=
            (if not Sample.Cold_Available then Cold_Not_Available
             elsif Natural (Sample.Cold_Distance) > Cold_Allowance_Cm
