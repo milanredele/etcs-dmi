@@ -764,12 +764,35 @@ package body S076_Run is
    --  metres beyond the workbook's
    Hold_Speed : Boolean := False;
 
+   --  B6004: while a timer runs (Run_Timer) the train does not take its
+   --  antenna past Wait_Cap_Cm, the place where the next step that names
+   --  another location would be met: it runs at its speed and stands
+   --  there (the sequences list a timer's step at the location where it
+   --  expires, and what the next location starts must not come during
+   --  the wait)
+   Wait_Capped : Boolean := False;
+   Wait_Cap_Cm : Integer_64 := 0;
+
    procedure Wait_Cycle is
    begin
       Follow_Curve;
       Force_Explicit;
       if Explicit_Speed < 0 and then B.Speed > 0 and then not Hold_Speed then
          Arrive;
+      end if;
+      if Wait_Capped and then B.Speed > 0 then
+         declare
+            Left : constant Integer_64 :=
+              (Wait_Cap_Cm - B.Position) * Integer_64 (B.Direction);
+            Full : constant Integer_64 :=
+              Integer_64 (B.Speed) * B.Cycle_Ms / 1000;
+         begin
+            if Left < Full then
+               B.Cycle (Integer_64'Max (Left, 0));
+               B.Set_Speed (0);
+               return;
+            end if;
+         end;
       end if;
       B.Cycle;
    end Wait_Cycle;
@@ -2652,6 +2675,40 @@ package body S076_Run is
    --  The timer is taken to have started when the step before ended (the
    --  time the train took to reach the step's distance counts), or at
    --  From_Ms when given (not 0)
+   function Point_Offset (Kind : String; Ok : out Boolean) return Integer_64;
+
+   --  B6004: the place of the antenna where the next step after the
+   --  current one that names another location is met (a reach-point by
+   --  the point it names, any other step by the antenna), 1 m short of
+   --  it; False when there is none ahead of the train in its direction
+   function Next_Location_Cap (Cap : out Integer_64) return Boolean is
+      Here : constant Integer_64 := Seq.Steps (Cur).Dist_Cm;
+      Ok   : Boolean;
+      Off  : Integer_64 := 0;
+   begin
+      Cap := 0;
+      for K in Cur + 1 .. Seq.Step_Count loop
+         declare
+            Next : Step_T renames Seq.Steps (K);
+            L    : constant String := Image (Next.Line) & " ";
+            Head : constant String := "input ODO reach-point ";
+         begin
+            if Next.Dist_Cm /= Here then
+               if Starts (L, Head) then
+                  Off := Point_Offset
+                    (L (L'First + Head'Length .. L'Last - 1), Ok);
+                  if not Ok then
+                     Off := 0;
+                  end if;
+               end if;
+               Cap := Next.Dist_Cm - Off - 100 * Integer_64 (B.Direction);
+               return (Cap - B.Position) * Integer_64 (B.Direction) > -100;
+            end if;
+         end;
+      end loop;
+      return False;
+   end Next_Location_Cap;
+
    procedure Run_Timer (Seconds : Natural; From_Ms : Unsigned_64 := 0) is
       Start   : constant Unsigned_64 :=
         (if From_Ms in 1 .. B.Time_Ms then From_Ms else Step_Start_Ms);
@@ -2659,6 +2716,8 @@ package body S076_Run is
       Due     : constant Unsigned_64 := Unsigned_64 (Seconds) * 1000 + 200;
       Was     : array (SS_Start_T'Range) of Boolean;
    begin
+      Wait_Capped := Cur in 1 .. Seq.Step_Count
+        and then Next_Location_Cap (Wait_Cap_Cm);
       Timer_Expiry_Ms := Start + Unsigned_64 (Seconds) * 1000;
       Timer_Period_Ms := Unsigned_64 (Seconds) * 1000;
       for E in Was'Range loop
@@ -2678,6 +2737,7 @@ package body S076_Run is
             end loop;
          end loop;
       end if;
+      Wait_Capped := False;
    end Run_Timer;
 
    --  The start of the display of the system status message of the step

@@ -37034,3 +37034,51 @@ reason); a rejected loop message has no reaction, so a stop it carries
 would be lost silently (4080425_03 step 127 expects the trip). The
 runner notes each such step in its report (B6086). The balise side
 stays as built.
+
+### The runner: the train between the steps (e7/runner-train) (2026-11-22)
+
+**The rule as it was** (`S076_Run`, the step loop, `Move_To`,
+`Drive_To`, `Wait_Cycle`, `ODO_Input`, `BTM_Input`):
+
+1. To a step's location the train runs at the chart's speed (or the
+   step's explicit one), forwards in its direction only (`Move_To`: more
+   than 0.5 m ahead); an input placed more than 5 m ahead of a train
+   going backwards turns it forwards (the step back).
+2. While the runner waits (a timer, an output step's wait) the train
+   keeps its speed wherever it takes it, and it is driven on while the
+   on-board commands a brake (the bench's braking model lowers its
+   speed).
+3. A reach-point drives the point it names to the step's nominal
+   location; a balise group input drives the antenna 1 m past the
+   group's last balise.
+
+**1. A timer that runs (B6004).** The only input of the corpus that
+waits for a time is `INT timer-expires` (358 steps in SV30; `INT
+btm-alarm`, 44, and `TIU train-integrity`, 27, wait for nothing),
+run by `Run_Timer` cycle by cycle. The rule now: while a timer runs the
+train does not take its antenna past the place where the next step
+that names another location is met (`Next_Location_Cap`: a reach-point
+by the point it names, `Point_Offset`, any other step by the antenna, 1
+m short); it runs at its speed and stands there (`Wait_Cycle`), and the
+next step that names the location drives it on. Stand rather than
+creep: the sequences list a timer's step at the location where it
+expires, so what the next location starts must not come during the
+wait; 47 steps of 25 sequences (SV30) expect the speed and distance
+monitoring displayed after a timer at its location, none expects a
+speed: all still pass. The example, 3050400_02 SV30 (36 km/h): x 958 m
+at step 61 (the next location 1000 m), 1413 m at step 63 and 1446 m at
+steps 66 to 69 (the estimated front end 1 m before the 1450 m of the
+packet 133 Q_RIU 0 of BG2d); before, 1498 m from step 66, the order's
+location passed during the wait.
+
+Moved (the full runner: 1499 / 889 / 802 from 1496 / 892 / 802, 0
+regressions, 6 improvements): 3050400_02 (SV21, SV22, SV30) failed 67
+to failed 73 (S9435519c, its line `S9435519c@3050400_02` onboard,
+B6343): at 1450 m ours sends the 156 over the lost connection (3.5.5.2
+a) with 3.5.4.5) and requests no release; the step expects
+SA-DISCONNECT.Request at once (3.5.4.3 third bullet against 3.5.5.2 /
+3.5.5.3.1: to decide at the source, EVC_Sessions). 3080200_02 (SV21,
+SV22, SV30) failed 77 to passed (Saeffd85e, model): the 40 s of
+T_SECTIONTIMER at step 73 (750 m) took the train at 35 km/h past the
+850 m of step 77 (to 1009 m before an older fix); it now stands at 849
+m through them, and the T_CYCRQST of step 77 runs from there (951 m).
