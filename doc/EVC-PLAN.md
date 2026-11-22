@@ -38137,3 +38137,33 @@ that judge this (9990500_07 case 48, steps 117 to 119; 9990500_22 case
 done, with `@req A.3.5.1 5th bullet` above `Apply_RIU_Order` (a comment
 change only, proved with the next item's run of `evc_sessions`).
 Runner 1507 / 885 / 798, as master, 0 regressions, 0 untriaged.
+
+**Item 2: 3.9.3.3 b) and 3.5.6.8 (B6264).** The clauses: 3.9.3.3 b) an
+order to establish a session with an RIU is ignored when the GSM-R radio
+system is not installed on-board; 3.9.3.4 the session is set up as in
+level 2 when it is; 3.5.6.8 no request to set up a connection with an
+RIU without a GSM-R Mobile Terminal registered to a GSM-R network
+(3.5.6.7, by the stored network type, is for an RBC). The claim of B6264
+held: `EVC_Sessions.Apply_RIU_Order` asked `Network.Ready`, which is
+3.5.6.7 for the stored type. The new scenario
+`EVC_Test_Sessions.Scenario_Session_RIU_GSMR` (the type FRMCS stored,
+FRMCS registered, the RIU 1616 ordered at 300 m) failed before the
+change in two cases: FRMCS only, and both systems with no GSM-R mobile
+registered (the test support's automatic answer to a registration
+request off). In both, a set-up to the RIU was requested at the
+location. The 3.5.6.8 case was run again with only the `Ready` line
+put back, after the fix, and it failed there too. As built:
+`EVC_Sessions.Network` exports `GSMR_Installed` and `GSMR_Registered`
+(they were body functions). `Apply_RIU_Order` drops a placed order to
+establish, with its infill area (`Reports.Drop_Infill_Area`, Ending
+False), at its first Evaluate when GSM-R is not installed, whether its
+location is reached or not; an order of a packet 143 cannot come then,
+as no session with an RIU exists. At the location the order is judged
+by `GSMR_Registered`, not `Ready`, and then dropped as before. A third
+case (both systems, a GSM-R mobile registered) sets the session up. The
+rows 3.9.3.3 and 3.9.3.3 b) are done, the note of 3.5.6.8 is
+re-written, and `@req 3.9.3.3, 3.9.3.3 b)` is above `Apply_RIU_Order`.
+Proof `evc/prove.sh -u evc_sessions evc_sessions-network`: margin at
+most 6885 of 100000 steps (evc_sessions.adb:1196), checks of 16 VCs or
+more 0 of 6; waited 0 s, ran 100 s. Runner 1507 / 885 / 798, as master,
+no sequence moved (none of the corpus configures FRMCS only).

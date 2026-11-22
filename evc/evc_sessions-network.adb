@@ -131,10 +131,9 @@ is
       FRMCS_Told := False;
    end Clear;
 
-   --  at least one GSM-R Mobile Terminal registered
    function GSMR_Registered return Boolean is
      (for some S in R.Session_T => Reg (S))
-     with Global => Reg;
+     with Refined_Global => Reg;
 
    --  the FRMCS on-board registered to the FRMCS Radio Network, by its
    --  latest report (the port's events 7 and 8), FRMCS installed
@@ -144,7 +143,7 @@ is
 
    function GSMR_Installed return Boolean is
      (Systems /= EVC_Config.FRMCS_Only)
-     with Global => Systems;
+     with Refined_Global => Systems;
 
    --  EVC_Radio.Network with Registered from the mobiles
    procedure Publish (N : R.Network_T)

@@ -276,4 +276,9 @@ package EVC_Test_Sessions is
    --  (A.3.5.1 fifth bullet)
    procedure Scenario_Session_RIU_Reverse;
 
+   --  An order of a packet 133 to establish a session with an RIU on an
+   --  on-board with FRMCS only, ignored (3.9.3.3 b)); with both systems
+   --  and FRMCS registered but no GSM-R mobile, no set-up (3.5.6.8)
+   procedure Scenario_Session_RIU_GSMR;
+
 end EVC_Test_Sessions;

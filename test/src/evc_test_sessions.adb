@@ -5864,4 +5864,62 @@ package body EVC_Test_Sessions is
              & "bullet)");
    end Scenario_Session_RIU_Reverse;
 
+   procedure Scenario_Session_RIU_GSMR is
+      Asked : Boolean := False;
+      procedure Drive (From_M, To_M : Integer_64) is
+      begin
+         for D in From_M .. To_M loop
+            Run_X (D * 100, 100);
+            for O in 1 .. Radio_Outputs loop
+               Asked := Asked or else Is_Request (O, 1, 1)
+                 or else Is_Request (O, 1, 2);
+            end loop;
+         end loop;
+      end Drive;
+      --  RIU 1616 ordered at 300 m by the group 10 at 100 m, the radio
+      --  systems Systems, the type FRMCS stored, FRMCS registered, the
+      --  GSM-R mobiles reported registered when GSMR
+      procedure Run (Systems : EVC_Config.Radio_Systems_T; GSMR : Boolean)
+      is
+      begin
+         Auto_Register := GSMR;
+         EVC_Config.Set_Radio_For_Test
+           ((Systems => Systems, Default_Type => EVC_Config.FRMCS,
+             others  => <>));
+         Start_X;
+         Give_Radio_Event (1, FRMCS_Registered);
+         for S in 1 .. 2 loop
+            Give_Radio_Event
+              (S, (if GSMR then Registered else Registration_Failed));
+         end loop;
+         Stand;
+         Add_Group (Group (5, 50));
+         Carry (Track_N, 0, SSP ((1 => (0, 100, False))));
+         Carry (Track_N, 0, Grad ((1 => (0, 0))));
+         Carry (Track_N, 1, MA_Of ((1500, 400)));
+         RIU_Group (10, 100, 1616, D_M => 200, NMBG => 30);
+         Asked := False;
+         Drive (51, 320);
+      end Run;
+   begin
+      Run (EVC_Config.FRMCS_Only, GSMR => False);
+      Check (not Asked and then not EVC_Sessions.RIU_Order_Placed
+             and then (for all S in R.Session_T => R.Info (S).State = R.Idle),
+             "RIU GSM-R: FRMCS the only radio system, FRMCS registered: "
+             & "the order to establish a session with the RIU ignored, no "
+             & "set-up (3.9.3.3 b))");
+      Run (EVC_Config.Both_Systems, GSMR => False);
+      Check (not Asked
+             and then (for all S in R.Session_T => R.Info (S).State = R.Idle),
+             "RIU GSM-R: both systems, FRMCS registered, no GSM-R mobile "
+             & "registered: no set-up at the location (3.5.6.8)");
+      Run (EVC_Config.Both_Systems, GSMR => True);
+      Check (Asked and then RIU_Connecting (1, 1616),
+             "RIU GSM-R: both systems, a GSM-R mobile registered: the "
+             & "session with the RIU set up at the location (3.9.3.4, "
+             & "3.9.3.5 b))");
+      Auto_Register := True;
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+   end Scenario_Session_RIU_GSMR;
+
 end EVC_Test_Sessions;
