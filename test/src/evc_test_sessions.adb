@@ -13,6 +13,8 @@ with ETCS_Track_Packets.P74;
 with ETCS_Track_Packets.P131;
 with ETCS_Track_Packets.P133;
 with ETCS_Track_Packets.P140;
+with ETCS_Track_Packets.P143;
+with EVC_Acceptance;
 with ETCS_Train_Packets.P5;
 with ETCS_Train_Packets.P11;
 with ETCS_Bits;
@@ -5247,5 +5249,111 @@ package body EVC_Test_Sessions is
              & "the next main signal balise group: that group missed, the "
              & "exit reported (3.9.3.10 b), 3.16.2.3.1 c))");
    end Scenario_Session_RIU_Area;
+
+   procedure Scenario_Session_RIU_143 is
+      --  Message 24 referred to the group 10 of country 123 with a packet
+      --  143 naming the RIU NID_RIU of country 5 on 16#0088#
+      function Order_143 (NID_RIU : Natural;
+                          Q_RIU   : ETCS_Variables.Q_RIU_T := 1)
+                          return Byte_Array
+      is
+         P  : ETCS_Track_Packets.P143.Packet_T;
+         W  : Writer_T;
+         V  : ETCS_Message.Value_Array := (others => 0);
+         OK : Boolean;
+      begin
+         V (3) := Now_T;
+         V (5) := 123;
+         V (6) := 10;
+         Start_Message (W, MCat.Track_M24, V);
+         P.Q_DIR := 2;
+         P.Q_RIU := Q_RIU;
+         P.NID_C := 5;
+         P.NID_RIU := ETCS_Variables.NID_RIU_T (NID_RIU);
+         P.NID_RADIO := 16#0088#;
+         ETCS_Track_Packets.P143.Encode (P, W, OK);
+         Check (OK, "RIU 143: packet 143 encoded");
+         return Message_Bytes (W);
+      end Order_143;
+      function With_RIU (S : R.Session_T; NID_RIU : Natural)
+        return Boolean
+      is (R.Info (S).State = R.Established
+          and then R.Info (S).RBC
+                     = (NID_C   => 5,
+                        NID_RBC => ETCS_Variables.NID_RBC_T (NID_RIU)));
+      function Sent_156 (S : Natural) return Boolean is
+        (for some N in 1 .. Radio_Outputs => Is_Message (N, 156, S));
+      procedure Up (S : Positive) is
+      begin
+         Give_Radio_Event (S, Connection_Set_Up);
+         Stand;
+         Give_Radio_Message (S, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+         Stand;
+         Give_Radio_Message (S, Msg (MCat.Track_M38, Now_T));
+         Stand;
+      end Up;
+      function Accepts (M : EVC_Modes.Mode_T; L : EVC_Modes.Level_T)
+        return Boolean
+      is (EVC_Acceptance.Accepted
+            (EVC_Acceptance.RIU_Session_Order,
+             (Mode => M, Level_Valid => True, Level => L, others => <>)));
+      Ended : Boolean := False;
+   begin
+      --  the area of the group at 100 m to the RIU 1616 ends at the
+      --  group 30 at 600 m; its session established at 110 m
+      Start_X;
+      Add_Group (Group (5, 50));
+      Carry (Track_N, 0, SSP ((1 => (0, 100, False))));
+      Carry (Track_N, 0, Grad ((1 => (0, 0))));
+      Carry (Track_N, 1, MA_Of ((1200, 400)));
+      RIU_Group (10, 100, 1616, NMBG => 30, Link_M => 500);
+      Add_Group (Group (30, 600));
+      for D in Integer_64 range 51 .. 110 loop
+         Run_X (D * 100, 100);
+      end loop;
+      Up (1);
+      Check (With_RIU (1, 1616),
+             "RIU 143: the session with the RIU of the current area");
+      Give_Radio_Message (1, Order_143 (1515));
+      Stand;
+      Check (With_RIU (1, 1616) and then not Sent_156 (1)
+             and then RIU_Connecting (2, 1515),
+             "RIU 143: one session with an RIU ongoing: it is kept and "
+             & "one is set up with the RIU of the order at once "
+             & "(3.9.3.6 a), 3.9.3.8.1)");
+      Up (2);
+      Check (With_RIU (2, 1515)
+             and then ETCS_Catalogue."=" (R.Info (2).Peer,
+                                          ETCS_Catalogue.RIU),
+             "RIU 143: the session with that RIU established");
+      Give_Radio_Message (2, Order_143 (1717));
+      Stand;
+      Ended := Sent_156 (2);
+      Check (With_RIU (1, 1616) and then not Sent_156 (1) and then Ended
+             and then R.Info (2).State = R.Terminating,
+             "RIU 143: two sessions with RIUs ongoing: the one of the "
+             & "current area kept, the other terminated (3.9.3.6 b))");
+      Give_Radio_Message (2, Msg (MCat.Track_M39, Now_T));
+      Stand;
+      Stand;
+      Check (With_RIU (1, 1616) and then RIU_Connecting (2, 1717),
+             "RIU 143: its termination over, a session set up with the "
+             & "RIU of the order (3.9.3.6 b))");
+      Give_Radio_Message (1, Order_143 (1616, Q_RIU => 0));
+      Stand;
+      Check (R.Info (1).State = R.Terminating and then Sent_156 (1),
+             "RIU 143: Q_RIU 0, the session with the RIU it names "
+             & "terminated at once (3.9.3.16, 3.9.3.8.1)");
+      Check (Accepts (EVC_Modes.M_FS, EVC_Modes.L1)
+             and then Accepts (EVC_Modes.M_SR, EVC_Modes.L1)
+             and then Accepts (EVC_Modes.M_OS, EVC_Modes.L1)
+             and then not Accepts (EVC_Modes.M_FS, EVC_Modes.L2)
+             and then not Accepts (EVC_Modes.M_FS, EVC_Modes.L0)
+             and then not Accepts (EVC_Modes.M_SH, EVC_Modes.L1)
+             and then not Accepts (EVC_Modes.M_SB, EVC_Modes.L1)
+             and then not Accepts (EVC_Modes.M_SM, EVC_Modes.L1),
+             "RIU 143: 4.8.3 R R A R by level, 4.8.4.2 A in FS, SR, OS, "
+             & "R in SH, SB, SM");
+   end Scenario_Session_RIU_143;
 
 end EVC_Test_Sessions;

@@ -71,6 +71,16 @@ function Radio_Input (St : Step_T) return Judgement_T is
                return Cand;
             end if;
          end loop;
+         --  a session the on-board ended (its 156 sent, the release
+         --  requested) and set up again: a new RIU on the freed session
+         --  (3.9.3.6 b)), whose release the sequence gives as an output
+         for Cand in 1 .. 2 loop
+            if B.Last_Request (Cand) = Set_Up
+              and then B.T_Train_Of (Cand, 156) >= 0
+            then
+               return Cand;
+            end if;
+         end loop;
          return Radio_Session;
       elsif Same (Kind, "disconnect") then
          for Cand in 1 .. 2 loop

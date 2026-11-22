@@ -258,4 +258,9 @@ is
      with Global => (Input  => (EVC_Position.State, EVC_Radio.State),
                      In_Out => State);
 
+   --  3.9.3.6 b): the RIU of the current radio infill area, the location
+   --  of its order passed and its exit not reported (none: No_RBC)
+   function Current_Area_RIU return EVC_Radio.RBC_Id_T
+     with Global => State;
+
 end EVC_Sessions.Reports;
