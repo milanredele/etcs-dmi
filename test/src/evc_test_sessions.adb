@@ -5456,4 +5456,91 @@ package body EVC_Test_Sessions is
              & "later order, not at the replaced one's (3.9.3.10 b))");
    end Scenario_Session_RIU_Two_Areas;
 
+   --  3.5.4.3 third bullet, 3.9.3.16: the location of the order to
+   --  terminate the session with an RIU passed while its safe radio
+   --  connection is lost: the attempts stop, the release requested in
+   --  that cycle, the session over, no 156 repeated; with the connection
+   --  up: the 156, its acknowledgement, then the release (3.5.5.2)
+   procedure Scenario_Session_RIU_Terminate_Lost is
+      Released, Sent_156, Asked : Boolean := False;
+      procedure Note is
+      begin
+         for O in 1 .. Radio_Outputs loop
+            Released := Released or else Is_Request (O, 2, 1);
+            Asked := Asked or else Is_Request (O, 1, 1);
+            Sent_156 := Sent_156 or else Is_Message (O, 156, 1);
+         end loop;
+      end Note;
+      procedure Drive (From_M, To_M : Integer_64) is
+      begin
+         for D in From_M .. To_M loop
+            Run_X (D * 100, 100);
+            Note;
+         end loop;
+      end Drive;
+      procedure Up is
+      begin
+         Give_Radio_Event (1, Connection_Set_Up);
+         Stand;
+         Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+         Stand;
+         Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
+         Stand;
+      end Up;
+      --  the session with RIU 1616 set up at 100 m, the order to
+      --  terminate it at 600 m read at 400 m
+      procedure Start (Lost : Boolean) is
+      begin
+         Start_X;
+         Add_Group (Group (5, 50));
+         Carry (Track_N, 0, SSP ((1 => (0, 100, False))));
+         Carry (Track_N, 0, Grad ((1 => (0, 0))));
+         Carry (Track_N, 1, MA_Of ((1200, 400)));
+         RIU_Group (10, 100, 1616, NMBG => 30);
+         RIU_Group (20, 400, 1616, D_M => 200, Q_RIU => 0);
+         Drive (51, 110);
+         Up;
+         if Lost then
+            Give_Radio_Event (1, Connection_Lost);
+            Stand;
+         end if;
+         Drive (111, 590);
+         Released := False;
+         Sent_156 := False;
+         Asked := False;
+      end Start;
+   begin
+      Start (Lost => True);
+      Check (R.Info (1).State = R.Connection_Lost,
+             "RIU terminate lost: the connection lost before the location");
+      Drive (591, 610);
+      Check (Released and then R.Info (1).State = R.Idle,
+             "RIU terminate lost: at the location the attempts stop and "
+             & "the release is requested, the session over (3.5.4.3, "
+             & "3.9.3.16)");
+      Released := False;
+      for K in 1 .. 4 loop
+         Sample (0);
+         EVC_Core.Tick (15_000);
+         Take;
+         Note;
+      end loop;
+      Check (not Sent_156 and then not Asked and then not Released,
+             "RIU terminate lost: no 156 repeated, no set-up requested "
+             & "after it (3.5.4.3, 3.5.5.3)");
+
+      Start (Lost => False);
+      Drive (591, 610);
+      Check (Sent_156 and then not Released
+             and then R.Info (1).State = R.Terminating,
+             "RIU terminate: the connection up, the 156 sent and its "
+             & "acknowledgement awaited (3.5.5.2 a))");
+      Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T));
+      Stand;
+      Note;
+      Check (Released and then R.Info (1).State = R.Idle,
+             "RIU terminate: acknowledged, the release requested "
+             & "(3.5.5.2 c))");
+   end Scenario_Session_RIU_Terminate_Lost;
+
 end EVC_Test_Sessions;

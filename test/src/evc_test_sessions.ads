@@ -257,4 +257,8 @@ package EVC_Test_Sessions is
    --  Two infill areas of two RIUs, each with its order (3.9.3.10)
    procedure Scenario_Session_RIU_Two_Areas;
 
+   --  The order to terminate an RIU session reached with its connection
+   --  lost (3.5.4.3)
+   procedure Scenario_Session_RIU_Terminate_Lost;
+
 end EVC_Test_Sessions;

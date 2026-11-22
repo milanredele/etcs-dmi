@@ -37510,3 +37510,51 @@ unproved check, margin at most 6885 of 100000 steps
 (evc_sessions.adb:1182), no check of 16 VCs or more (the largest 9 VCs);
 waited 0 s, ran 101 s. No decode, encode or writer changed: the stack not
 measured.
+
+**The order to terminate reached with the connection lost (B6343).**
+3050400_02 (three forms) step 73: the RIU session is established, its
+safe radio connection lost at 550 m (step 59), the attempts repeated
+(steps 60 to 69); at 1450 m the train passes the location of the order to
+terminate (BG2d's packet 133, Q_RIU 0, D_INFILL 1000 m). Step 70's
+comment: "the on-board equipment then stops to try to set-up a new radio
+connection"; steps 73 and 74 expect SA-DISCONNECT.Request and no new
+SA-CONNECT.Request. Ours sent the 156 (considered as sent, 3.5.4.5) and
+waited for its acknowledgement with the repetitions of 3.5.5.3.1. By the
+clauses: 3.5.4.3 repeats the attempts until (third bullet) the train
+passes the location of the RIU order "Terminate the communication
+session": the attempts end there. 3.5.5.2 c) ends the session at the
+acknowledgement, which needs the connection; 3.5.5.3.1 repeats the 156
+"in case a communication session is established" while waiting for it.
+With the attempts ended, no connection can come back and no
+acknowledgement with it: the repetitions would only delay the end
+3.5.5.3.2 gives anyway. Decision: the session is considered terminated at
+once and the attempt in progress released (SA-DISCONNECT), as 3.5.4.4 and
+3.5.3.8 g) release an attempt stopped. The precedent of round 65 in
+`EVC_Sessions.Terminate_Session` (an RBC's order to terminate with the
+connection lost: the requests and the timer stopped, the 156 considered
+as sent and repeated until 3.5.5.3.2) is kept: for an RBC no clause ends
+the attempts at a location; only the third bullet of 3.5.4.3 does, and
+only for the RIU's order. As built: `EVC_Sessions.Apply_RIU_Termination`
+closes a session in `Connection_Lost` with its release
+(`Close (S, Release => True)`), the others go to `Terminate_Session` as
+before. Scenario `EVC_Test_Sessions.Scenario_Session_RIU_Terminate_Lost`
+(5 checks): the connection lost, the location passed: the release
+requested and the session idle in the cycles to 610 m, then 60 s with no
+156, no set-up, no second release; the connection up: the 156 and the
+session terminating, its 39, then the release. Run before the fix: the
+two checks of the lost case failed; all pass after. Row 3.5.4.3 3rd
+bullet: the note names the scenario.
+
+**Sequences.** 3050400_02 (SV21, SV22, SV30): failed at step 73
+(S9435519c) -> passed whole; its triage line `S9435519c@3050400_02`
+marked "no sequence left". Runner 1503 / 885 / 802, 0 regressions, 3
+improvements, 0 untriaged.
+
+**Proof.** `evc/prove.sh -u evc_sessions`: no unproved check, margin at
+most 6885 of 100000 steps (evc_sessions.adb:1182), no check of 16 VCs or
+more (the largest 9); waited 15 s, ran 28 s.
+
+**Left.** An order overwriting the last of the four places
+(`RIU_Order_Slot`, all taken) leaves the area of the order it overwrote,
+which then counts as started: no sequence has five orders at once
+(B6363).

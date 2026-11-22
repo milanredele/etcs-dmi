@@ -1557,7 +1557,12 @@ is
    --  3.9.3.16, 3.5.4.3 third bullet: the order of a packet 133 with
    --  Q_RIU 0 once its location is reached: the session with the RIU it
    --  names terminated (being established: aborted, its set-up attempts
-   --  stopped), and an order to establish one with that RIU held given up
+   --  stopped), and an order to establish one with that RIU held given up.
+   --  Its safe radio connection lost: the attempts to set it up again
+   --  end at this location (3.5.4.3 third bullet), the attempt in
+   --  progress released; decision: the session is considered terminated
+   --  at once, as no acknowledgement of a 156 can come without the
+   --  connection (3.5.5.2 c)), so no 156 is repeated (3.5.5.3.1)
    --  @req 3.9.3.16, 3.5.4.3 3rd bullet
    procedure Apply_RIU_Termination (I : RIU_Order_Index_T; Now : Time_Ms_T)
      with Global => (In_Out => (RIU_Orders, Links, R.State, Ind, Requesting,
@@ -1574,7 +1579,11 @@ is
             if R.Info (S).Peer = ETCS_Catalogue.RIU
               and then R.Info (S).RBC = O.RIU
             then
-               Terminate_Session (S, Now);
+               if R.Info (S).State = R.Connection_Lost then
+                  Close (S, Release => True);
+               else
+                  Terminate_Session (S, Now);
+               end if;
             end if;
          end loop;
          for J in RIU_Order_Index_T loop
