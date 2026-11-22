@@ -248,4 +248,10 @@ package EVC_Test_Sessions is
    --  is passed never reported
    procedure Scenario_Session_RIU_Area;
 
+   --  3.9.3.6 a), b), 3.9.3.16, 3.9.3.8.1, 4.8.3, 4.8.4.2: the order of a
+   --  packet 143 of an RIU executed at once: with one session with an
+   --  RIU a second one set up, with two the one of the current area kept
+   --  and the other terminated; its termination order; its rows
+   procedure Scenario_Session_RIU_143;
+
 end EVC_Test_Sessions;

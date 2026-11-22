@@ -853,4 +853,10 @@ is
       end if;
    end Request_Balise_Errors;
 
+   function Current_Area_RIU return EVC_Radio.RBC_Id_T is
+     (if Area.Taken and then Area.Started and then not Area.Exited
+        and then not Area.Closing
+      then Area.RIU else R.No_RBC)
+     with Refined_Global => Area;
+
 end EVC_Sessions.Reports;

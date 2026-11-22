@@ -109,7 +109,10 @@ is
       LSSMA_Toggle,           -- 180
       --  3.8.2.4: track ahead free up to the level 2
       --  transition location
-      Track_Ahead_Free_L2);   -- 90
+      Track_Ahead_Free_L2,    -- 90
+      --  from an RIU (message 24): the session management with a
+      --  neighbouring RIU (3.9.3.6)
+      RIU_Session_Order);     -- 143
 
    --  @req 4.8.3.1.1 Table-footnote [9]
    type Context_T is record
@@ -210,7 +213,10 @@ is
           when Reversing_Area | Reversing_Supervision =>
              L = L1 or else C.L1_Announced,
           --  4.8.3: A [9] A [9] A [9] R
-          when Track_Ahead_Free_L2 => L /= L2 and then C.L2_Announced));
+          when Track_Ahead_Free_L2 => L /= L2 and then C.L2_Announced,
+          --  4.8.3: R R A [15] R (the exception [15] in
+          --  EVC_Sessions.Apply_RIU_Order)
+          when RIU_Session_Order => L = L1));
 
    --  4.8.3 [13]: the danger for SH information in level 0 or NTC is
    --  rejected unless its group also gives an immediate level transition
@@ -258,7 +264,8 @@ is
                  when Movement_Authority =>
                     C.Train_Data_Valid and then C.TRN_Valid,     -- [4][11]
                  when Danger_For_SH | Stop_SH_On_Desk | Stop_If_In_SR
-                    | LSSMA_Toggle | Repositioning | Radio_Infill_Area =>
+                    | LSSMA_Toggle | Repositioning | Radio_Infill_Area
+                    | RIU_Session_Order =>
                     False,
                  when others => C.Train_Data_Valid),             -- [4]
           when M_PS =>
@@ -277,13 +284,14 @@ is
                     | Danger_For_SH | Stop_SH_On_Desk | Stop_If_In_SR
                     | Reversing_Area | Reversing_Supervision
                     | LSSMA_Toggle | Repositioning | Track_Ahead_Free_L2
-                    | Radio_Infill_Area,
+                    | Radio_Infill_Area | RIU_Session_Order,
           when M_FS | M_AD | M_LS | M_OS | M_UN | M_SN =>
              I not in Danger_For_SH | Stop_SH_On_Desk | Stop_If_In_SR
              and then not (C.Mode in M_UN | M_SN
                            and then I in RBC_Transition_Order
                                        | Repositioning
-                                       | Radio_Infill_Area),
+                                       | Radio_Infill_Area
+                                       | RIU_Session_Order),
           when M_SR =>
              I not in Danger_For_SH | Stop_SH_On_Desk | Repositioning,
           when M_SL =>

@@ -37093,3 +37093,83 @@ order taken before level 2 was entered. Verdict: no rule; B6043 done.
 **Records.** No code changed, no proof, no sequence moved (the runner's
 baseline unchanged); the triage line `S831bbce1@9990500_07` notes step
 64; B6205 keeps the 9990500_04 half, B6043 closed.
+
+### Radio infill: the order by a packet 143 of a radio infill unit, built (e7/riu-order-143) (2026-11-22)
+
+**The clauses, read.** The packet 143 (7.4.2.37.1, transmitted by an
+RIU) holds Q_DIR, Q_RIU, NID_C, NID_RIU, NID_RADIO; 3.9.3.8.1: no radio
+infill area information, so no location (executed at once) and no next
+main signal group; it comes in a message 24 of an RIU (8.4.4.4.1: 44,
+45, 143, 180, 254). 4.8.3 (page read): R R A [15] R by level, no [1];
+4.8.4.2 (page read): A in FS, AD, LS, SR, OS, R in SB, PS, SH, SM, SL,
+NL, UN, TR, PT, SN, RV, NR in NP, SF, IS. 3.9.3.6 a): one RIU session
+ongoing, kept, a new one with the RIU named; b): two ongoing, the one
+"related to the current infill area" kept, the other terminated, the
+new one established; 3.9.3.6.1 is for an on-board that handles one
+session (B5903): not this one. Q_RIU 0 in a 143: 3.9.3.16 terminates a
+session "according to the orders received from the trackside (balise
+group or Radio Infill units)", so it is the order to terminate, at once.
+6.5.1.5.20: the 143 does not apply to X = 1 (its number is not in the
+list of 1.x: the scan's rule, nothing added).
+
+**As built.** `EVC_Sessions.Take_Message` gives the message 24 of a
+session whose peer is an RIU to `Take_RIU_Session_Order` (the packet
+42 reader `Take_Radio_Order` stays for an RBC's): each packet 143 valid
+for the train orientation relative to the message's LRBG (3.6.3.1.3)
+is kept in `RIU_Orders` as reached, fresh, `By_RIU`, with its sender
+(the place chosen by `RIU_Order_Slot`, now shared with
+`Take_RIU_Order`). The next `Evaluate` (`Apply_RIU_Orders`, given the
+mode) judges a fresh order of a 143 by `EVC_Acceptance.RIU_Session_Order`
+(a new literal at the end of `Info_T`, its rows in `Level_Accepts` and
+`Third_Filter`) in the level and mode of that cycle and deletes it when
+rejected; 4.8.3 [15] is the existing check of a fresh order in
+`Apply_RIU_Order` (`Network.Order_Unregistered`, the packet 45 of the
+same message). An order to establish then goes to `Apply_RIU_Order`,
+where `Make_Room_For_RIU` replaces the 3.9.3.5 a) termination: nothing
+when a session with the RIU named is ongoing or not every session is
+an ongoing RIU session (a)); with two, the session whose RIU is
+`Reports.Current_Area_RIU` (new, the one accessor at the end of the
+spec: the area taken, its location passed, its exit not reported, not
+closing) is kept and the other terminated; decision: with no current
+area or none of the two its, the sender's session is kept. The order is
+held until a session is free (3.9.3.5 b) by B5903), then set up as for a
+133. An order to terminate goes to `Apply_RIU_Termination` unchanged.
+The current area in 3090300_01 step 77 is RIU 352/1616's (BG2d's, its
+NMBG 64/3 not read), and the 156 goes to 352/1515 as step 79 expects.
+
+**Scenario.** `EVC_Test_Sessions.Scenario_Session_RIU_143` (its own
+helpers; `RIU_Group` for the area): a session with RIU 1616 established
+in its area; a 143 naming 1515: 1616 kept, 1515 set up at once,
+established; a 143 from 1515 naming 1717: 1616 (the current area's)
+kept, 1515 terminated (156), after its 39 1717 set up on the freed
+session; a 143 with Q_RIU 0 naming 1616: terminated at once; the rows
+by level and mode (FS, SR, OS in L1 accepted; L2, L0, SH, SB, SM not).
+Run with the dispatch to the reader switched off: 5 of its checks
+failed; all pass with it.
+
+**Sequences.** 3090300_01 (three forms) from step 65 (Sa8a3ba1a) to step
+117 (Sdc305d00, s076): steps 63 to 114 pass (a), b), the 156, 39 and
+release, the third set-up); step 117 expects a 153 with Q_INFILL 0 to
+the third RIU, which 3.9.3.10 a), b) give only for an order sent via
+balise groups (3.9.3.11 to 3.9.3.16 ask none at an establishment); the
+step is a copy of step 58 of the joined case 4080429 3 (the same
+comment, and ERA's PDF has the same values: NID_BG 3, LRBG BG2 with
+D_LRBG 0 at 600 m, "RBC n° 1"). A runner fix that this needs
+(`S076_Run.Radio_Input.Route`, 9 lines): a connect goes to the session
+that asked for a set-up after the on-board ended it (its 156 sent),
+where the sequence gives that release as an output only (step 83), so
+the bench still held it alive and sent the connect to session 1. The
+other sequences with a 143 (a count: 9 sequences, 18 steps): 4080300_01
+steps 62 (with a packet 45 of FRMCS not registered: [15], the
+registration of step 66 shows the 45 taken), 74 (level 2) and 95 (TR):
+no connect, as before; 3090300_12 step 62 (3.9.3.6.1, an on-board with
+one session) expects no 156 only: ours sets up a second session there
+(B5903), not judged by the step. Runner 1496 / 892 / 802, 3
+improvements, 0 regressions, 0 untriaged.
+
+**Proof.** `evc/prove.sh -u evc_sessions evc_acceptance
+evc_sessions-reports`: no unproved check, margin at most 6882 of 100000
+steps (evc_sessions.adb:1182); no check of 16 VCs or more (the largest 9
+VCs). A new decode site (the 143 in `Take_RIU_Session_Order`): the
+stack 27432 B of 32768 B, margin 5336 B, unchanged. Left: B6323 (a held order to establish not given up by a later one for
+another RIU, no sequence).

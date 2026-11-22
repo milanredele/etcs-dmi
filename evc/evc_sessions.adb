@@ -10,9 +10,11 @@ with ETCS_Message;
 with ETCS_Message_Catalogue; use ETCS_Message_Catalogue;
 with ETCS_Track_Packets.P42;
 with ETCS_Track_Packets.P131;
+with ETCS_Track_Packets.P143;
 with ETCS_Train_Packets.P2;
 with ETCS_Train_Packets.P3_V1_0;
 with ETCS_Variables;         use ETCS_Variables;
+with EVC_Acceptance;
 with EVC_DMI_Port;
 with EVC_Radio_Acceptance;
 with EVC_Radio_Authority;
@@ -134,7 +136,8 @@ is
    --  The order of a packet 133 to establish a session with an RIU
    --  (3.9.3.5), or to terminate it (Establish False, 3.9.3.16): placed
    --  at its location until it is reached, then held until a session can
-   --  be handled; Fresh: taken in this cycle, for 4.8.3 [15]
+   --  be handled; Fresh: taken in this cycle, for 4.8.3 [15]; By_RIU: the
+   --  order of a packet 143 of the RIU Sender (3.9.3.6), reached at once
    type RIU_Order_T is record
       Placed    : Boolean := False;
       Reached   : Boolean := False;
@@ -144,6 +147,8 @@ is
       Radio   : NID_RADIO_T := 0;
       At_Loc  : EVC_Profiles.Location_T := (others => <>);
       Sense   : EVC_Distances.Sense_T := EVC_Distances.Plus;
+      By_RIU  : Boolean := False;
+      Sender  : R.RBC_Id_T := R.No_RBC;
    end record;
 
    --  3.16.3.5: the acknowledgements owed (T_TRAIN of the message)
@@ -541,11 +546,12 @@ is
       Handover.Take_Order (RBC, Radio, Ref, D);
    end Take_Transition;
 
-   procedure Take_RIU_Order (RIU       : EVC_Radio.RBC_Id_T;
-                             Radio     : ETCS_Variables.NID_RADIO_T;
-                             At_Loc    : EVC_Profiles.Location_T;
-                             Sense     : EVC_Distances.Sense_T;
-                             Establish : Boolean := True)
+   --  The place of a new order of the kind Establish for RIU: the one
+   --  not yet executed of that kind for that RIU, else the first free,
+   --  else the last
+   function RIU_Order_Slot (RIU       : R.RBC_Id_T;
+                            Establish : Boolean) return RIU_Order_Index_T
+     with Global => RIU_Orders
    is
       Slot : RIU_Order_Index_T := Max_RIU_Orders;
    begin
@@ -564,14 +570,27 @@ is
             Slot := I;
          end if;
       end loop;
-      RIU_Orders (Slot) := (Placed    => True,
-                            Reached   => False,
-                            Fresh     => Establish,
-                            Establish => Establish,
-                            RIU       => RIU,
-                            Radio     => Radio,
-                            At_Loc    => At_Loc,
-                            Sense     => Sense);
+      return Slot;
+   end RIU_Order_Slot;
+
+   procedure Take_RIU_Order (RIU       : EVC_Radio.RBC_Id_T;
+                             Radio     : ETCS_Variables.NID_RADIO_T;
+                             At_Loc    : EVC_Profiles.Location_T;
+                             Sense     : EVC_Distances.Sense_T;
+                             Establish : Boolean := True)
+   is
+   begin
+      RIU_Orders (RIU_Order_Slot (RIU, Establish)) :=
+        (Placed    => True,
+         Reached   => False,
+         Fresh     => Establish,
+         Establish => Establish,
+         RIU       => RIU,
+         Radio     => Radio,
+         At_Loc    => At_Loc,
+         Sense     => Sense,
+         By_RIU    => False,
+         Sender    => R.No_RBC);
    end Take_RIU_Order;
 
    function RIU_Order_Placed return Boolean is
@@ -982,6 +1001,56 @@ is
       end loop;
    end Take_Radio_Order;
 
+   --  3.9.3.6, 3.9.3.16: the packets 143 of a General message (24) of
+   --  the RIU Sender, an order to establish (Q_RIU 1) or to terminate
+   --  (Q_RIU 0) a session with the RIU it names; 3.9.3.8.1: without a
+   --  location, so kept as reached, judged by 4.8 and executed by the
+   --  next Evaluate (Apply_RIU_Orders). 3.6.3.1.3: only an order valid
+   --  for the train orientation relative to the LRBG of the message.
+   --  Decision: as for a packet 133, a later order of the same kind for
+   --  the same RIU replaces one not yet executed
+   procedure Take_RIU_Session_Order (Sender : R.RBC_Id_T)
+     with Global => (In_Out => RIU_Orders,
+                     Input  => (EVC_Received.Store, EVC_Position.State))
+   is
+      pragma Warnings
+        (GNATprove, Off, """Rd"" is set by ""Decode"" but not used after*",
+         Reason => "the reader of one packet is not used after it");
+      Rd : ETCS_Bits.Reader (ETCS_Bits.Max_Bytes);
+      P  : ETCS_Track_Packets.P143.Packet_T;
+      OK : Boolean;
+   begin
+      for I in 1 .. EVC_Received.Last_Packet_Count loop
+         pragma Loop_Invariant (True);
+         if EVC_Received.Last_Packet_Kind (I) = ETCS_Catalogue.Track_P143
+         then
+            EVC_Received.Open_Message_Packet (I, Rd);
+            ETCS_Track_Packets.P143.Decode (Rd, P, OK);
+            if OK and then ETCS_Track_Packets.P143.Valid (P)
+              and then EVC_Position.Radio_Valid_For (Last_LRBG, P.Q_DIR)
+            then
+               declare
+                  RIU : constant R.RBC_Id_T :=
+                    (NID_C   => P.NID_C,
+                     NID_RBC => ETCS_Variables.NID_RBC_T (P.NID_RIU));
+               begin
+                  RIU_Orders (RIU_Order_Slot (RIU, P.Q_RIU = 1)) :=
+                    (Placed    => True,
+                     Reached   => True,
+                     Fresh     => True,
+                     Establish => P.Q_RIU = 1,
+                     RIU       => RIU,
+                     Radio     => P.NID_RADIO,
+                     At_Loc    => (others => <>),
+                     Sense     => EVC_Distances.Plus,
+                     By_RIU    => True,
+                     Sender    => Sender);
+               end;
+            end if;
+         end if;
+      end loop;
+   end Take_RIU_Session_Order;
+
    --  3.15.1.3: packet 131 of a message of the supervising
    --  RBC, the border referred to the LRBG of the message (8.4.2.1);
    --  4.8.2.1 c) exception 2: not from the Accepting RBC (the caller);
@@ -1167,7 +1236,9 @@ is
             end if;
             --  3.6.5.1.5: the position report parameters
             Reports.Take_Message;
-            if Kind = Track_M24 then
+            if Kind = Track_M24 and then Info.Peer = ETCS_Catalogue.RIU then
+               Take_RIU_Session_Order (Info.RBC);
+            elsif Kind = Track_M24 then
                Take_Radio_Order;
             end if;
             --  packet 45 filtered by 4.8 (and message
@@ -1375,6 +1446,46 @@ is
       Order := (others => <>);
    end Apply_Order;
 
+   --  3.9.3.6: the order O of a packet 143 to establish a session with an
+   --  RIU: a) with one session with an RIU ongoing, it is kept; b) with
+   --  two, the one related to the current infill area is kept
+   --  (Reports.Current_Area_RIU) and the other terminated. Decisions: an
+   --  order naming an RIU already in session terminates nothing; with no
+   --  current area or none of the two its, the session of the RIU that
+   --  sent the order is kept. 3.9.3.6.1 is for an on-board that handles a
+   --  single session: this one handles two (EVC_Ports.RTM_Max_Sessions)
+   --  @req 3.9.3.6, 3.9.3.6 a), 3.9.3.6 b), 3.9.3.6.1
+   procedure Make_Room_For_RIU (O : RIU_Order_T; Now : Time_Ms_T)
+     with Global => (In_Out => (Links, R.State, Ind, Requesting, Timer_On),
+                     Input  => Reports.State),
+          Post => R.Sessions = R.Sessions'Old
+   is
+      function Ongoing (S : Session_T) return Boolean is
+        (R.Info (S).State not in R.Idle | R.Terminating
+         and then R.Info (S).Peer = ETCS_Catalogue.RIU)
+        with Global => R.State;
+      N    : constant R.Session_Count_T := R.Sessions;
+      Keep : R.RBC_Id_T := Reports.Current_Area_RIU;
+   begin
+      if (for some S in Session_T =>
+            Ongoing (S) and then R.Info (S).RBC = O.RIU)
+        or else not (for all S in Session_T => Ongoing (S))
+      then
+         return;
+      elsif not (for some S in Session_T =>
+                   R.Info (S).RBC = Keep)
+      then
+         Keep := O.Sender;
+      end if;
+      for S in Session_T loop
+         pragma Loop_Invariant (R.Sessions = N);
+         if R.Info (S).RBC /= Keep then
+            Terminate_Session (S, Now);
+            return;
+         end if;
+      end loop;
+   end Make_Room_For_RIU;
+
    --  3.9.3.5: the order of a packet 133 once its location is reached:
    --  a) the sessions with RIUs it does not name terminated; b) the
    --  session with its RIU established as soon as a new session can be
@@ -1406,15 +1517,19 @@ is
          Reports.Drop_Infill_Area (O.RIU, Ending => False);
          RIU_Orders (I) := (others => <>);
       else
-         for S in Session_T loop
-            pragma Loop_Invariant (R.Sessions = N);
-            if R.Info (S).State not in R.Idle | R.Terminating
-              and then R.Info (S).Peer = ETCS_Catalogue.RIU
-              and then R.Info (S).RBC /= O.RIU
-            then
-               Terminate_Session (S, Now);
-            end if;
-         end loop;
+         if O.By_RIU then
+            Make_Room_For_RIU (O, Now);
+         else
+            for S in Session_T loop
+               pragma Loop_Invariant (R.Sessions = N);
+               if R.Info (S).State not in R.Idle | R.Terminating
+                 and then R.Info (S).Peer = ETCS_Catalogue.RIU
+                 and then R.Info (S).RBC /= O.RIU
+               then
+                  Terminate_Session (S, Now);
+               end if;
+            end loop;
+         end if;
          if (for some S in Session_T =>
                R.Info (S).State not in R.Idle | R.Terminating
                and then R.Info (S).Peer = ETCS_Catalogue.RIU
@@ -1474,18 +1589,31 @@ is
       end if;
    end Apply_RIU_Termination;
 
-   --  The orders of packets 133 kept, each by its kind
-   procedure Apply_RIU_Orders (Now : Time_Ms_T)
+   --  The orders of packets 133 and 143 kept, each by its kind; 4.8.3,
+   --  4.8.4.2, the row "Session Management with neighbouring RIU": an
+   --  order of a packet 143 judged in the level and the Mode of its
+   --  first Evaluate (EVC_Acceptance), deleted when rejected
+   procedure Apply_RIU_Orders (Now : Time_Ms_T; Mode : Mode_T)
      with Global => (In_Out => (RIU_Orders, Links, R.State, Ind, Requesting,
                                 Timer_On, Reports.State),
-                     Input  => Network.State),
+                     Input  => (Network.State, EVC_Levels.State)),
           Post => R.Sessions = R.Sessions'Old
    is
       N : constant R.Session_Count_T := R.Sessions;
+      C : constant EVC_Acceptance.Context_T :=
+        (Mode        => Mode,
+         Level_Valid => EVC_Levels.Valid,
+         Level       => EVC_Levels.Level,
+         others      => <>);
    begin
       for I in RIU_Order_Index_T loop
          pragma Loop_Invariant (R.Sessions = N);
-         if RIU_Orders (I).Establish then
+         if RIU_Orders (I).By_RIU and then RIU_Orders (I).Fresh
+           and then not EVC_Acceptance.Accepted
+                          (EVC_Acceptance.RIU_Session_Order, C)
+         then
+            RIU_Orders (I) := (others => <>);
+         elsif RIU_Orders (I).Establish then
             Apply_RIU_Order (I, Now);
          else
             Apply_RIU_Termination (I, Now);
@@ -1878,7 +2006,7 @@ is
       Mode_Session_Order;
       Apply_Order (Ctx.Now_Ms, Ctx.Mode);
       End_RIU_Sessions (Ctx.Now_Ms);
-      Apply_RIU_Orders (Ctx.Now_Ms);
+      Apply_RIU_Orders (Ctx.Now_Ms, Ctx.Mode);
       for S in Session_T loop
          pragma Loop_Invariant (R.Sessions = N);
          if R.Usable (S) then
