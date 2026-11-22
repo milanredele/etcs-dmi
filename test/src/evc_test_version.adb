@@ -822,7 +822,7 @@ package body EVC_Test_Version is
    --  carries a packet number the list of its version does not have is
    --  not used, unless the version only differs by Y above the highest of
    --  the on-board; a radio message of an RBC of 1.0 carrying a packet in
-   --  the layout of X = 1 (not translated) is inconsistent, M_ERROR 3
+   --  the layout of X = 1 (the 45, translated) is used
    procedure Scenario_Version_Rejections is
       procedure Group_With_Unknown (Tel   : ETCS_Variables.M_VERSION_T;
                                     Taken : Boolean;
@@ -880,16 +880,18 @@ package body EVC_Test_Version is
       Stand;
       Balise_Error_Reports (From, Count, Error);
       --  the codec accepts it (its packet indexed with the layout of
-      --  X = 1), the acceptance finds it unusable: the branch of
-      --  EVC_Core.Inputs.Read_Radio_Messages that reports M_ERROR 3
-      --  (Scenario of the error reports in EVC_Test_Sessions)
+      --  X = 1); every layout of X = 1 is translated now (the packet 45
+      --  by 6.6.3.2.3 [23]): the message is usable, no M_ERROR 3 (the
+      --  branch of EVC_Core.Inputs.Read_Radio_Messages that reports it
+      --  for an untranslated layout: Scenario of the error reports in
+      --  EVC_Test_Sessions)
       Check (OK
              and then MCat."=" (EVC_Received.Last_Kind, MCat.Track_M24)
-             and then EVC_Received.Last_Message_Unusable (16),
+             and then not EVC_Received.Last_Message_Unusable (16)
+             and then Count = 0,
              "version rejections: message 24 of an RBC of 1.0 with a packet "
-             & "45 of X = 1, its translation not built: unusable as a whole "
-             & "(3.17.3.5 b), 3.16.1.1), reports" & Natural'Image (Count)
-             & Natural'Image (Error));
+             & "45 of X = 1, translated: used (6.6.3.2.3 [23]), reports"
+             & Natural'Image (Count) & Natural'Image (Error));
       EVC_Core.Initialise;
    end Scenario_Version_Rejections;
 
@@ -3522,5 +3524,177 @@ package body EVC_Test_Version is
              & "3.0 refused (7.5.1.92: left adjusted), got"
              & I'Image & T'Image);
    end Scenario_Version_TRN_X1;
+
+   --  A packet 41 of Q_DIR 2 to the level First (M_LEVELTR) then Second
+   --  (none when 0), at D metres (0: now)
+   function Level_Table (First, Second : ETCS_Variables.M_LEVELTR_T;
+                         D             : Natural)
+     return ETCS_Track_Packets.P41.Packet_T
+   is
+      use type ETCS_Variables.M_LEVELTR_T;
+      P : ETCS_Track_Packets.P41.Packet_T := Level_Now (First);
+   begin
+      P.Q_DIR := 2;
+      if D > 0 then
+         P.D_LEVELTR := ETCS_Variables.D_LEVELTR_T (D);
+      end if;
+      if Second /= 0 then
+         P.N_ITER := 1;
+         P.M_LEVELTR_List (1) :=
+           (M_LEVELTR => Second, Has_NID_NTC => False, NID_NTC => 0,
+            L_ACKLEVELTR => 0);
+      end if;
+      return P;
+   end Level_Table;
+
+   --  6.6.3.2.3 [23]: a telegram of 1.0 with a packet 45 of NID_MN MN at
+   --  200 m in the level L; a group of 3.0 at 100 m with an immediate
+   --  packet 41 to level 1 before it (Prior_2: level 2 then, 0 none,
+   --  -1 no group); in the telegram of 1.0 after the 45 a packet 41 at
+   --  2000 m (Own_First, Own_Second; Own_First 0 none). Before the
+   --  network before the telegram, N after it
+   procedure Network_X1_Run (L         : Level_T;
+                             MN        : ETCS_Variables.NID_MN_T;
+                             Prior_2   : Integer;
+                             Own_First : ETCS_Variables.M_LEVELTR_T;
+                             Own_Second : ETCS_Variables.M_LEVELTR_T;
+                             Before    : out R.Network_T;
+                             N         : out R.Network_T)
+   is
+      use type ETCS_Variables.M_LEVELTR_T;
+      W  : Writer_T;
+      OK : Boolean := True;
+      G  : Boolean := True;
+      P  : ETCS_Track_Packets.P45_V1_0.Packet_T;
+   begin
+      EVC_Config.Set_Radio_For_Test
+        ((Sessions => 1, Engine_Id => 76_000, others => <>));
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_SR, L);
+      Stand_X (50);
+      if Prior_2 >= 0 then
+         Add_Version_Group (10, 100, 16#30#);
+         Carry (Track_N, 0,
+                Level_Table (2, ETCS_Variables.M_LEVELTR_T (Prior_2), 0));
+      end if;
+      Run_X (6_000);
+      Before := R.Network;
+      Add_Version_Group (20, 200, 16#10#);
+      P.Q_DIR := 2;
+      P.NID_MN := MN;
+      ETCS_Track_Packets.P45_V1_0.Encode (P, W, G);
+      OK := G;
+      if Own_First /= 0 then
+         ETCS_Track_Packets.P41.Encode
+           (Level_Table (Own_First, Own_Second, 2_000), W, G);
+         OK := OK and then G;
+      end if;
+      Finish_Carry (Track_N, 0, W, OK);
+      Add_Version_Group (30, 300, 16#10#);
+      Run_X (25_000);
+      N := R.Network;
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+      EVC_Core.Initialise;
+   end Network_X1_Run;
+
+   --  The same by a message 24 of an RBC of 1.1 (the session of Open_With,
+   --  level 2, SR); its packet 41 at 2000 m to Own_First (none when 0)
+   procedure Network_X1_Radio_Run (Own_First : ETCS_Variables.M_LEVELTR_T;
+                                   Before    : out R.Network_T;
+                                   N         : out R.Network_T)
+   is
+      use type ETCS_Variables.M_LEVELTR_T;
+      W      : Writer_T;
+      Values : ETCS_Message.Value_Array := (others => 0);
+      OK     : Boolean;
+      P      : ETCS_Track_Packets.P45_V1_0.Packet_T;
+   begin
+      Open_With (16#11#);
+      EVC_Core.Set_Mode_For_Test (M_SR, L2);
+      Stand;
+      Before := R.Network;
+      Values (3) := Now_T;
+      Start_Message (W, MCat.Track_M24, Values);
+      P.Q_DIR := 2;
+      P.NID_MN := 16#90_1999#;
+      ETCS_Track_Packets.P45_V1_0.Encode (P, W, OK);
+      Check (OK, "version network X = 1: the packet encoded");
+      if Own_First /= 0 then
+         ETCS_Track_Packets.P41.Encode (Level_Table (Own_First, 0, 2_000),
+                                        W, OK);
+      end if;
+      Give_Radio_Message (1, Message_Bytes (W));
+      for K in 1 .. 10 loop
+         Stand;
+      end loop;
+      N := R.Network;
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+      EVC_Core.Initialise;
+   end Network_X1_Radio_Run;
+
+   --  6.6.3.2.3 [23]: Q_NETWORKTYPE of a packet 45 of X = 1 from NID_MN
+   --  and the applicable table of priority (the user's decision of
+   --  2026-11-22: a table brought by the same message is the applicable
+   --  one) or, without a table, the operated level
+   procedure Scenario_Version_Network_X1 is
+      use type EVC_Config.Network_Type_T;
+      use type ETCS_Variables.NID_MN_T;
+      B, N : R.Network_T;
+
+      function Kept (B, N : R.Network_T) return Boolean is
+        (N.Type_Known and then N.NID_MN = B.NID_MN);
+   begin
+      Network_X1_Run (L1, 16#90_1999#, -1, 0, 0, B, N);
+      Check (Kept (B, N) and then N.Net_Type = EVC_Config.FRMCS,
+             "version network X = 1: 901999 in level 1 without a table: "
+             & "Q_NETWORKTYPE 0 (6.6.3.2.3 [23]), got " & N.Type_Known'Image
+             & N.Net_Type'Image & N.NID_MN'Image);
+      Network_X1_Run (L2, 16#90_1999#, -1, 0, 0, B, N);
+      Check (Kept (B, N) and then N.Net_Type = EVC_Config.FRMCS_GSMR,
+             "version network X = 1: 901999 in level 2 without a table: "
+             & "Q_NETWORKTYPE 1, the stored GSM-R network (6.6.3.2.3 [23]), "
+             & "got " & N.Type_Known'Image & N.Net_Type'Image
+             & N.NID_MN'Image);
+      Network_X1_Run (L1, 16#123456#, -1, 0, 0, B, N);
+      Check (N.Type_Known and then N.Net_Type = EVC_Config.GSMR
+             and then N.NID_MN = 16#123456#,
+             "version network X = 1: another NID_MN: Q_NETWORKTYPE 2 with "
+             & "it (6.6.3.2.3 [23]), got " & N.Type_Known'Image
+             & N.Net_Type'Image & N.NID_MN'Image);
+      Network_X1_Run (L1, 16#90_1999#, 3, 0, 0, B, N);
+      Check (Kept (B, N) and then N.Net_Type = EVC_Config.FRMCS_GSMR,
+             "version network X = 1: 901999, the applicable table "
+             & "includes level 2: Q_NETWORKTYPE 1 (6.6.3.2.3 [23]), got "
+             & N.Type_Known'Image & N.Net_Type'Image & N.NID_MN'Image);
+      Network_X1_Run (L1, 16#90_1999#, 0, 0, 0, B, N);
+      Check (Kept (B, N) and then N.Net_Type = EVC_Config.FRMCS,
+             "version network X = 1: 901999, the applicable table "
+             & "without level 2: Q_NETWORKTYPE 0 (6.6.3.2.3 [23]), got "
+             & N.Type_Known'Image & N.Net_Type'Image & N.NID_MN'Image);
+      Network_X1_Run (L1, 16#90_1999#, 0, 3, 2, B, N);
+      Check (Kept (B, N) and then N.Net_Type = EVC_Config.FRMCS_GSMR,
+             "version network X = 1: 901999 with a packet 41 in the same "
+             & "telegram whose table adds level 2: the new table decides, "
+             & "Q_NETWORKTYPE 1 (6.6.3.2.3 [23]), got " & N.Type_Known'Image
+             & N.Net_Type'Image & N.NID_MN'Image);
+      Network_X1_Run (L2, 16#90_1999#, -1, 2, 0, B, N);
+      Check (Kept (B, N) and then N.Net_Type = EVC_Config.FRMCS,
+             "version network X = 1: 901999 in level 2 with a packet 41 in "
+             & "the same telegram whose table drops level 2: Q_NETWORKTYPE "
+             & "0 (6.6.3.2.3 [23]), got " & N.Type_Known'Image
+             & N.Net_Type'Image & N.NID_MN'Image);
+      Network_X1_Radio_Run (0, B, N);
+      Check (Kept (B, N) and then N.Net_Type = EVC_Config.FRMCS_GSMR,
+             "version network X = 1: 901999 from an RBC of 1.1 in level 2: "
+             & "Q_NETWORKTYPE 1, the stored GSM-R network (6.6.3.2.3 [23]), "
+             & "got " & N.Type_Known'Image & N.Net_Type'Image
+             & N.NID_MN'Image);
+      Network_X1_Radio_Run (2, B, N);
+      Check (Kept (B, N) and then N.Net_Type = EVC_Config.FRMCS,
+             "version network X = 1: 901999 from an RBC of 1.1 with a "
+             & "packet 41 to level 1 alone in the message: Q_NETWORKTYPE 0 "
+             & "(6.6.3.2.3 [23]), got " & N.Type_Known'Image
+             & N.Net_Type'Image & N.NID_MN'Image);
+   end Scenario_Version_Network_X1;
 
 end EVC_Test_Version;

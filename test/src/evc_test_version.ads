@@ -197,4 +197,9 @@ package EVC_Test_Version is
    --  6.6.3.2.3 [10]: NID_OPERATIONAL of a packet 140 from an RBC of 1.1
    --  with its F digits shifted to the right; of 3.0 left adjusted
    procedure Scenario_Version_TRN_X1;
+
+   --  6.6.3.2.3 [23]: the packet 45 of X = 1, its Q_NETWORKTYPE from
+   --  NID_MN and the applicable table of priority or the operated level,
+   --  a table of the same message deciding; by balise and by radio
+   procedure Scenario_Version_Network_X1;
 end EVC_Test_Version;
