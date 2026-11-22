@@ -37061,3 +37061,35 @@ keeps its 9990500_04 half (e7/runner-train's, with B6124). Seen on the
 way: the heading of `EVC_Sessions.Reports.Produce_Infill` still says
 "missed (its expectation window ended, 3.16.2.3.1 b))", not the a) and
 c) of `NMBG_Passed` (a comment of a unit not mine, reported).
+
+**A next main signal's group that no linking announces (B6043 (4)).**
+Can it be "missed" in the sense of 3.9.3.10 b)? No. An expected balise
+group is an announced one whose expectation window is supervised
+(3.4.4.4.1); linking consistency is checked only with linking stored
+(3.4.4.2.1.1 a)); the three cases of 3.16.2.3.1 (a) detected in rear of
+the window, b) not detected inside it, with 3.16.2.3.1.1's last
+possible location, c) another announced group read inside it) all
+concern the expected group. A group the linking in force does not hold
+has no window, so the on-board has no location at which to find it
+missed: 3.9.3.10 b) is met only by its reading. What bounds the area
+otherwise: D_INFILL places its start alone (3.9.3.8 a)), the end is
+the group's reference location (the note of 3.9.3.8 b)), unknown until
+read; the MA does not end it; the area goes with its order (a later
+order to the same RIU, Q_RIU 0 by 3.9.3.16, A.3.4.1.3, level 1 left,
+End of Mission: built by e7/riu-143 as B6043 (2), (3)). As built:
+`EVC_Sessions.Reports.Produce_Infill` sees the missed group only when
+it was announced. The corpus, counted by a script over each packet 133
+with Q_RIU 1 against the packets 5 of its group and before it (the
+same in SV21, SV22 and SV30): 42 sequences with a packet 133, 59 orders
+to establish, 48 name a group of the linking in force, 11 (in 8
+sequences: 3040400_09, 3050700_01 four times, 3070300_04, 3090300_04,
+4080404_02, 4080429_01, 9990400_26, 9990400_30) one it does not hold;
+2 of those groups are read later (3040400_09 step 63, 9990400_26 steps
+72 and 85), 9 never. No step after any of the 11 expects a 153 with
+Q_INFILL 1 (the 153s asked after them are entries, Q_INFILL 0), and the
+only NOT-153 step among them, 9990400_30 step 108, is the entry of an
+order taken before level 2 was entered. Verdict: no rule; B6043 done.
+
+**Records.** No code changed, no proof, no sequence moved (the runner's
+baseline unchanged); the triage line `S831bbce1@9990500_07` notes step
+64; B6205 keeps the 9990500_04 half, B6043 closed.
