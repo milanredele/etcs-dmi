@@ -130,7 +130,7 @@ clause,chapter,onboard,trackside,definition,informative,others,phase,status,note
 3.5.7.6,3,x,,,,,E5,done,"EVC_Sessions.Ind_Timer (the session indicated: the supervising RBC's once established, or when the one shown is over); evc_test handover_indication [E5 session]"
 3.5.7.6 a),3,x,,,,,E5,done,EVC_Sessions.Ind_Timer: the Accepting RBC supervising (3.15.1.3.5) and its session established; evc_test handover_indication [E5 session]
 3.5.7.6 b),3,x,,,,,E5,done,"EVC_Sessions.Ind_Timer: the session shown over (released at its termination, ordered at the rear end, 3.15.1.3.5); evc_test handover_indication [E5 session]"
-3.5.7.7,3,x,,,,,E5,todo,RIU (radio infill) is phase E7 [E5 session]
+3.5.7.7,3,x,,,,,E5,done,"EVC_Sessions.Ind_Timer: in level 1 the session of the RIU of the current infill area (EVC_Sessions.Reports.Current_Area_RIU) indicated before any other, an RBC session beside it included; evc_test Scenario_Session_RIU_Shown [E5 session]"
 3.6.1.4,3,x,,,,,E2,done,EVC_Position.Evaluate (Status Valid when an LRBG or ORBG is passed); evc_test position_first_group
 3.6.1.5,3,x,,,,,E2,done,"EVC_Position.Update (orientation from the cab status, proven: Update and EVC_Core.Tick postconditions); evc_test position_orientation"
 3.6.1.5.1,3,x,,,,,E2,done,"EVC_Position.Manoeuvre_Orientation: set by EVC_Position.Shift_For_Manoeuvre at every Supervised Manoeuvre authorisation taken (EVC_Core.Modes.Adjust_For_Manoeuvre), the orientation that of its MA (turned when opposite), kept against the cab inputs (EVC_Position.Kept_By_Manoeuvre) until EVC_Position.End_Manoeuvre at the end of the mission or in Non Leading; evc_test Scenario_SM_Authorisation (same direction and opposite), Scenario_SM_Gamma (Non Leading ends it)"
