@@ -1021,10 +1021,41 @@ is
    --  From the message First of the table on (4.8.5.5: the sets of the
    --  transition buffer released at the level 2 transition, after the
    --  cycle's own messages; 4.8.3, Linking From RBC: A in level 2, R [2]
-   --  in the other levels, the caller decides Accepted)
+   --  in the other levels, the caller decides Accepted). A packet 5 after
+   --  a packet 136 of the message is infill information, left to
+   --  Take_Radio_Infill_Linking (4.8.3 Linking Infill: R [1] in level 2)
    --  @req 4.8.1.6, 4.8.4.2 Table
    procedure Take_Radio_Linking (Accepted : Boolean; First : Positive := 1)
      with Global => (In_Out => State,
+                     Input  => (EVC_Radio_Info.State, EVC_Origins.State,
+                                EVC_Odometry.State)),
+          Post => Status = Status'Old and then LRBG = LRBG'Old
+                  and then SOLR = SOLR'Old
+                  and then Orientation = Orientation'Old
+                  and then Manoeuvre_Orientation
+                             = Manoeuvre_Orientation'Old
+                  and then Orientation_Known = Orientation_Known'Old
+                  and then Doubt_Over = Doubt_Over'Old
+                  and then Doubt_Under = Doubt_Under'Old
+                  and then Active_Cab = Active_Cab'Old;
+
+   --  3.7.3.1 n), 3.6.2.3.1, 8.4.4.4.1: the linking (packet 5) after
+   --  the packet 136 of a radio message of the cycle (a message 37 of a
+   --  radio infill unit), infill information: referred to the group the
+   --  packet 136 names (the later of two, of the country of the
+   --  message's LRBG unless Q_NEWCOUNTRY), its distances along the
+   --  message's sense, spliced into the stored linking from that group
+   --  on with the SOLR kept (Commit_Infill_Linking), when Accepted
+   --  (4.8.3 Linking, Infill: A in level 1, R in the other levels; 4.8.4
+   --  row Linking, 4.8.4.1.1). Not taken when the named group is no
+   --  longer among the linked groups not yet read or missed (3.9.3.15),
+   --  as the infill data of the message are not
+   --  (EVC_Stored_Information.Radio_Infill_Origin); of two packets 5
+   --  for the direction the later
+   --  @req 3.7.3.1 n)
+   procedure Take_Radio_Infill_Linking (Accepted : Boolean)
+     with No_Inline,
+          Global => (In_Out => State,
                      Input  => (EVC_Radio_Info.State, EVC_Origins.State,
                                 EVC_Odometry.State)),
           Post => Status = Status'Old and then LRBG = LRBG'Old

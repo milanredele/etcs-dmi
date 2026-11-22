@@ -2812,12 +2812,16 @@ is
       O  : EVC_Origins.Origin_T;
       OK : Boolean;
       K  : EVC_Linking.Link_Count_T;
+      After_136 : Boolean;
    begin
       if not Accepted or else not SOLR_A.Valid then
          return;
       end if;
       for I in First .. EVC_Radio_Info.Count loop
          pragma Loop_Invariant (True);
+         --  a packet 5 after a packet 136 is infill information
+         --  (Take_Radio_Infill_Linking)
+         After_136 := False;
          for J in 1 .. EVC_Radio_Info.Packet_Count (I) loop
             pragma Loop_Invariant (True);
             declare
@@ -2825,7 +2829,13 @@ is
                E  : constant ETCS_Packet_Index.Entry_T :=
                  EVC_Radio_Info.Packet_Entry (I, J);
             begin
+               if E.Kind = ETCS_Catalogue.Track_P136
+                 and then Valid_For (E.Q_DIR, Sl.G, Sl.T)
+               then
+                  After_136 := True;
+               end if;
                if E.Kind = ETCS_Catalogue.Track_P5 and then Sl.Origin /= 0
+                 and then not After_136
                  and then Valid_For (E.Q_DIR, Sl.G, Sl.T)
                then
                   O := EVC_Origins.Get (Sl.Origin);
@@ -2853,6 +2863,73 @@ is
          end loop;
       end loop;
    end Take_Radio_Linking;
+
+   --  3.7.3.1 n), 3.9.3.15
+   procedure Take_Radio_Infill_Linking (Accepted : Boolean) is
+      pragma Warnings
+        (GNATprove, Off, """R"" is set by ""*"" but not used after*",
+         Reason => "the reader of one packet is not used after it");
+      R        : ETCS_Bits.Reader (ETCS_Bits.Max_Bytes);
+      P        : ETCS_Track_Packets.P5.Packet_T;
+      L        : EVC_Linking.Linking_T;
+      OK       : Boolean;
+      Named    : Identity_T;
+      Named_OK : Boolean;
+      Link_J   : Natural;
+   begin
+      if not Accepted then
+         return;
+      end if;
+      for I in 1 .. EVC_Radio_Info.Count loop
+         pragma Loop_Invariant (True);
+         Named := (others => <>);
+         Named_OK := False;
+         Link_J := 0;
+         for J in 1 .. EVC_Radio_Info.Packet_Count (I) loop
+            pragma Loop_Invariant
+              (Link_J <= EVC_Radio_Info.Packet_Count (I));
+            declare
+               Sl : constant EVC_Radio_Info.Slot_T := EVC_Radio_Info.Slot (I);
+               E  : constant ETCS_Packet_Index.Entry_T :=
+                 EVC_Radio_Info.Packet_Entry (I, J);
+               X  : ETCS_Track_Packets.P136.Packet_T;
+            begin
+               if Sl.Origin /= 0 and then Valid_For (E.Q_DIR, Sl.G, Sl.T)
+               then
+                  if E.Kind = ETCS_Catalogue.Track_P136 then
+                     EVC_Radio_Info.Open_Packet (I, J, R);
+                     ETCS_Track_Packets.P136.Decode (R, X, OK);
+                     if OK and then ETCS_Track_Packets.P136.Valid (X) then
+                        Named :=
+                          (NID_C  =>
+                             (if X.Has_NID_C then X.NID_C
+                              else EVC_Origins.Get (Sl.Origin)
+                                     .Est.Ref.Id.NID_C),
+                           NID_BG => X.NID_BG);
+                        Named_OK := True;
+                     end if;
+                  elsif E.Kind = ETCS_Catalogue.Track_P5 and then Named_OK
+                  then
+                     Link_J := J;
+                  end if;
+               end if;
+            end;
+         end loop;
+         if Link_J /= 0 and then Links.Stored
+           and then EVC_Linking.Find (Links, Named, Links.Expected) /= 0
+         then
+            EVC_Radio_Info.Open_Packet (I, Link_J, R);
+            ETCS_Track_Packets.P5.Decode (R, P, OK);
+            if OK then
+               EVC_Linking.From_Packet
+                 (P, Named, EVC_Radio_Info.Slot (I).S, L, OK);
+            end if;
+            if OK then
+               Commit_Infill_Linking (L);
+            end if;
+         end if;
+      end loop;
+   end Take_Radio_Infill_Linking;
 
    procedure Delete_Linking is
    begin

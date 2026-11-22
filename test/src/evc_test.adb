@@ -416,6 +416,7 @@ begin
    Scenario_Session_RIU_143;
    Scenario_Session_RIU_Two_Areas;
    Scenario_Session_RIU_Terminate_Lost;
+   Scenario_Session_RIU_Standstill;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;
@@ -595,6 +596,7 @@ begin
    Scenario_MA_Request_Version;
    Scenario_Emergency_Stop_Version;
    Scenario_Infill_MA_By_Radio;
+   Scenario_Infill_Linking_By_Radio;
    --  e5/levels: the level transitions to and from level 2
    Scenario_L2_Buffer_Same_Cycle;
    Scenario_L2_Order_With_L1_MA;

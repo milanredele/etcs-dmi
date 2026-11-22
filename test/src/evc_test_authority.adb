@@ -3988,4 +3988,117 @@ package body EVC_Test_Authority is
       EVC_Core.Initialise;
    end Scenario_Infill_MA_By_Radio;
 
+   --  Level 1 FS: the group 10 at 100 m gives an MA to 1000 m and links
+   --  the next main signal's group 20 at 1000 m and the group 30 at
+   --  1500 m (no linking reaction); session 1 is established with an RIU.
+   --  Its message 37 names the group 20 and carries a packet 12 and a
+   --  packet 5 linking the group 40 at 600 m after the group 20 (the
+   --  service brake as its reaction): the stored linking then holds 20
+   --  at 900 m from the group 10, unchanged, then 40 at 1500 m, the group
+   --  30 gone (3.7.3.1 n)); the group 20 read, the group 40 missing in
+   --  its window brings the reaction of the 37's linking (3.16.2.6). A 37
+   --  naming the group 50 the linking does not hold, and a 37 in level
+   --  2: the linking of the group 10 kept
+   procedure Scenario_Infill_Linking_By_Radio is
+      function M37 (NID_BG : Natural) return Byte_Array is
+         W  : Writer_T;
+         V  : ETCS_Message.Value_Array := (others => 0);
+         OK : Boolean;
+         P  : ETCS_Track_Packets.P136.Packet_T;
+      begin
+         V (3) := Unsigned_64 (Stamp);
+         V (5) := 123;
+         V (6) := 10;
+         Start_Message (W, MCat.Track_M37, V);
+         P.Q_DIR := 2;
+         P.NID_BG := ETCS_Variables.NID_BG_T (NID_BG);
+         ETCS_Track_Packets.P136.Encode (P, W, OK);
+         T12.Encode (MA_Of ((300, 600)), W, OK);
+         Put (W, Link_To ((1 => 600), (1 => 40), Locacc => 12,
+                          Reaction => 1));
+         Check (OK, "infill linking by radio: message 37 encoded");
+         return Message_Bytes (W);
+      end M37;
+
+      procedure Lay is
+      begin
+         Start_X;
+         Add_Group (With_Links (Group (10, 100),
+                                Link_To ((900, 500), (20, 30),
+                                         Locacc => 12, Reaction => 2)));
+         Add_Group (Group (20, 1000));
+         Carry (1, 0, SSP ((1 => (0, 100, False))));
+         Carry (1, 0, Grad ((1 => (0, 0))));
+         Carry (1, 1, MA_Of ((400, 500)));
+         Run_X (15_000);
+         EVC_Radio.Set_Peer (1, (NID_C => 123, NID_RBC => 77), 0,
+                             ETCS_Catalogue.RIU);
+         EVC_Radio.Set_State (1, EVC_Radio.Established);
+         EVC_Radio.Set_Version (1, 48);
+      end Lay;
+
+      function Is_Link (I : Positive; Id : Natural; D_Cm : Integer_64)
+        return Boolean
+      is (I <= EVC_Position.Linking.Count
+          and then Natural (EVC_Position.Linking.Links (I).Id.NID_BG) = Id
+          and then Integer_64 (EVC_Position.Linking.Links (I).D) = D_Cm);
+
+      function Link_Image return String is
+         L : constant EVC_Linking.Linking_T := EVC_Position.Linking;
+         function Rest (I : Positive) return String is
+           (if I > L.Count then ""
+            else " " & L.Links (I).Id.NID_BG'Image & "@"
+                 & L.Links (I).D'Image & Rest (I + 1));
+      begin
+         return EVC_Core.Mode'Image & ", links" & L.Count'Image
+           & ", SOLR" & L.Solr'Image & ", expected" & L.Expected'Image
+           & ":" & Rest (1);
+      end Link_Image;
+
+      function Own_Kept return Boolean is
+        (EVC_Position.Linking.Count = 2 and then Is_Link (1, 20, 90_000)
+         and then Is_Link (2, 30, 140_000));
+
+      X        : Integer_64 := 105_000;
+      Reaction : Boolean := False;
+   begin
+      Lay;
+      Check (Own_Kept, "infill linking by radio: the linking of the group "
+             & "10, " & Link_Image);
+      Give_Radio_Message (1, M37 (20));
+      Stand_X (300);
+      Check (EVC_Position.Linking.Count = 2 and then Is_Link (1, 20, 90_000)
+             and then Is_Link (2, 40, 150_000),
+             "infill linking by radio: the linking of the message 37 "
+             & "replaces the stored one from the group its packet 136 "
+             & "names (3.7.3.1 n)), " & Link_Image);
+      Run_X (X);
+      Check (Natural (EVC_Position.SOLR.Id.NID_BG) = 20,
+             "infill linking by radio: the group 20 read, " & Link_Image);
+      while X < 170_000 and then not Reaction loop
+         X := X + 1_000;
+         Run_X (X);
+         Reaction := EVC_Position.Linking_Reaction_Requested
+                       and then Natural (EVC_Position.Reaction) = 1;
+      end loop;
+      Check (Reaction,
+             "infill linking by radio: the group 40 missing in its window, "
+             & "the reaction of the 37's linking (3.16.2.6), at"
+             & X'Image & ", " & Link_Image);
+
+      Lay;
+      Give_Radio_Message (1, M37 (50));
+      Stand_X (300);
+      Check (Own_Kept, "infill linking by radio: a group the linking does "
+             & "not hold, the linking not taken, " & Link_Image);
+
+      Lay;
+      EVC_Core.Set_Mode_For_Test (M_FS, L2);
+      Give_Radio_Message (1, M37 (20));
+      Stand_X (300);
+      Check (Own_Kept, "infill linking by radio: not taken in level 2 "
+             & "(4.8.3), " & Link_Image);
+      EVC_Core.Initialise;
+   end Scenario_Infill_Linking_By_Radio;
+
 end EVC_Test_Authority;

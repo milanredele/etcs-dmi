@@ -261,4 +261,9 @@ package EVC_Test_Sessions is
    --  lost (3.5.4.3)
    procedure Scenario_Session_RIU_Terminate_Lost;
 
+   --  The orders of the packet 133 deleted by the standstill situations
+   --  g), h), l), m) of A.3.4.1.2 (A.3.4.1.3, Radio Infill Area
+   --  information, [10])
+   procedure Scenario_Session_RIU_Standstill;
+
 end EVC_Test_Sessions;
