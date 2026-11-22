@@ -38408,3 +38408,51 @@ without a key should still deliver a message is the decision B6584.
 The 27 failures after an earlier first failure, in 3040500_01,
 3040500_03, 3090200_01, 3150800_03, 4080418_03 and others, are not the
 outcome of their sequence and were not traced.
+
+### A linked balise group read where its linking puts it, rejected as early (e7/link-window) (2026-11-22)
+
+The trace of B6585: 4080425_03 (SV21, SV22, SV30) fails at step 128.
+There the loop message of step 127 has no record 7, because BG8d's
+EOLM was not taken at step 115: BG8d (1450 m) is rejected as detected
+in rear of its expectation window (3.4.4.4.3.2, 3.16.2.3.1 a); JRU 4
+with Q_LINKREACTION 2, cause 1, link 6). The cause is not ours and not
+the runner's: it is the sequence's data, triaged s076.
+
+**The window, by a probe** (a scratch line in
+`EVC_Position.Check_Window`, not committed), is the same at the three
+forms. At BG8d's reading the expected link is 6 (1-based; the record
+counts from 0), at D 1200 m from the origin of the stored linking. The
+SOLR is link 5, BG7d read at 1400 m, at D 1050 m. So the window runs
+from 140 m to 160 m beyond BG7 (Q_LOCACC 10), that is 1540 m to
+1560 m. The antenna is 39.5 m to 60.5 m beyond BG7, so the max safe
+antenna lies 79.5 m before the window's first possible location. The
+window is measured from the SOLR (3.4.4.4.3.1, 3.6.4), as built. The
+two candidates of the backlog line, the link's numbering and the
+origin of the measurement, are not the cause.
+
+**The linking that holds there is BG2d's.** The message 3 at 50 m
+(from BG1) puts BG8 50 m after BG7 (1450 m, Q_LOCACC 12). BG2d
+(350 m, step 67; ERA's PDF, page 32) carries a packet 41 (to level 1
+at 850 m), its own packet 5 and the level 1 MA. Its packet 5 puts BG8
+150 m after BG7 (1550 m, Q_LOCACC 10). The neighbouring clauses read
+first:
+
+- Read in level 2 beside an order to level 1 at a further location,
+  that linking is stored in the transition buffer (4.8.3, Linking from
+  a balise, level 2: R [1], with the exception [1]; 4.8.5.1).
+- No later order deletes the buffer (4.8.5.4).
+- At the transition at 850 m it is released and re-evaluated as new
+  information (4.8.5.5, 4.8.5.6 b)).
+- It then replaces the stored linking from BG2 on (3.7.3.1 m)).
+
+The probe shows that replacement: from BG5d's reading on, the stored
+link distances are BG2d's. The sequence relies on the same buffer for
+the level 1 MA of BG2d, which gives FS in level 1 at 850 m. It still
+places BG8d at 1450 m, where only the RBC's linking puts it.
+
+| sequence: old -> new step | cause | triage |
+|---|---|---|
+| 4080425_03 (three forms): 128 -> 128 | BG2d's packet 5 (D_LINK 150 for BG8 after BG7), taken through the transition buffer, replaces the RBC's linking (BG8 at 1450 m); BG8d read 80 m in rear of its window | s076 (was onboard) |
+
+No code changed and no sequence moved: the baseline stays as it is,
+and there is no scenario and no proof.
