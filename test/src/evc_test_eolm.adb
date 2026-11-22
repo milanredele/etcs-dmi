@@ -352,6 +352,31 @@ package body EVC_Test_EOLM is
                    & Integer_64'Image (D));
          end if;
       end loop;
+
+      --  the train stands at 750 m inside the area of an EOLM read at 100
+      --  m (500 m to 1100 m, key 15); the desk closed, then No Power (as
+      --  SUBSET-076 3150800_03 before its step 94)
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_SR, EVC_Modes.L1);
+      EOLM_Group (10, 100, 7, 400, 600, 15);
+      Track (Track_N).Linked := False;
+      Run_X (75_000);
+      Stand_X (300);
+      Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 0));
+      Stand_X (300);
+      Check (EVC_Loop.Stored and then EVC_Loop.In_Area,
+             "EOLM kept: stored inside its area, the desk closed");
+      EVC_Core.Power_Up;
+      for I in 1 .. 2 loop
+         Input (Odometer, Odometer_Payload (Odo_D, Odo_Over, Odo_Under,
+                                            0, 0, 0, 0, 1, 100));
+         Cycle;
+         Check (EVC_Loop.Stored and then EVC_Loop.In_Area
+                and then (I > 1 or else Key_Told = 15),
+                "EOLM kept: no cold movement, valid again inside its area "
+                & "with no desk open (4.11.1.1, 3.4.5.1.6), cycle"
+                & Integer'Image (I) & ", told" & Integer'Image (Key_Told));
+      end loop;
    end Scenario_EOLM_Kept;
 
 end EVC_Test_EOLM;

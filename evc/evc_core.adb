@@ -344,6 +344,10 @@ is
          --  4.11.1.4: the order of SH, PS or SM left to No Power,
          --  evaluated now; the result is what 4.11.1.1 revalidates
          EVC_Levels.Restore_Order (K.Order);
+         --  the kept data restored in the frame before the first sample:
+         --  the frame starts at 0 there (the odometer's reading after the
+         --  power cycle tells nothing of the train's place)
+         EVC_Odometry.Start_Frame_At_Zero;
          EVC_Position.Restore (K.Position);
          --  the EOLM, held as invalid until the cold movement detection
          --  is known (EVC_Core.Modes.Revalidate_Kept)
