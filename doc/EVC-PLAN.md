@@ -37034,3 +37034,30 @@ reason); a rejected loop message has no reaction, so a stop it carries
 would be lost silently (4080425_03 step 127 expects the trip). The
 runner notes each such step in its report (B6086). The balise side
 stays as built.
+
+### Radio infill: a next main signal's group found missed, two questions traced (e7/traces-88) (2026-11-22)
+
+**9990500_07, the exit at the group found missed (B6205, its first
+half).** Re-run on master (fb39f487) in the three forms with `VERBOSE=1
+DEBUG=1`: the sequence stops at step 58 as in the baseline (S831bbce1,
+s076: the block of the entry 153 has Q_INFILL 1), and step 64 passes in
+SV21, SV22 and SV30: the 153 at 126.4 s, x 1074 m, Q_INFILL 1 judged
+against the step's message 64. The data (BG1d at 100 m): packet 5
+links BG2 at D_LINK 1000 (1100 m) and BG3 at +50 m (1150 m), both
+Q_LOCACC 63 m, BG4 at +150 m and BG5 at +500 m (Q_LOCACC 10 m), all
+Q_LINKREACTION 2; packet 133 Q_RIU 1, RIU 352/1515, D_INFILL 500, NMBG
+64/2. BG3d (a single telegram, NID_BG 3) is read at 1070 m inside BG2's
+window: 3.16.2.3.1 c) (JRU event 4 cause 3, no reaction by
+Q_LINKREACTION 2); BG2 is thereby detected missed, which 3.9.3.10 b)
+asks to be reported. `EVC_Sessions.Reports.NMBG_Passed` (since
+e7/riu-143, B6123) takes a new LRBG that the linking chain places
+beyond the area's group (`EVC_Position.Linking_Distance (NMBG,
+LRBG).Known`), so the exit goes in the cycle of the reading. The step's
+block names NID_BG 3, the group read, where 3.9.3.11 c) and 3.9.3.8 b)
+name the order's group, BG2: that pair is not judged by the runner's
+rule of S3c7beb31 (a block naming no next main signal group of a packet
+133 given). The brief's "BGc 170 m further" is the data's +50 m. B6205
+keeps its 9990500_04 half (e7/runner-train's, with B6124). Seen on the
+way: the heading of `EVC_Sessions.Reports.Produce_Infill` still says
+"missed (its expectation window ended, 3.16.2.3.1 b))", not the a) and
+c) of `NMBG_Passed` (a comment of a unit not mine, reported).
