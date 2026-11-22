@@ -218,6 +218,21 @@ package S076_Bench is
    --  under the runaway EB); 0 otherwise. Reset sets 0
    procedure Set_Brake_Floor (Cms : Natural);
 
+   --  True while an emergency brake of a protection (3.14.2, 3.14.3,
+   --  4.4.7.1.5) under which the sequence has said the train reaches
+   --  standstill (Stand_Under_Brake) is still commanded: no brake floor
+   --  then, the train stands until the brake is released (3.14.1.5).
+   --  decision: only on the sequence's word: where the runner's braking
+   --  model alone stops the train, the sequences' trains still move
+   --  (they brake more gently: 3040400_05, 3140300_01, 3140300_02,
+   --  4120100_10 read a group or move on under the brake after ours
+   --  would have stood)
+   function EB_Latched return Boolean;
+
+   --  The sequence says the train is at standstill: the emergency brake
+   --  of a protection commanded now latches it there
+   procedure Stand_Under_Brake;
+
    --  Move to the track position To_Cm (cm) at Cms (at least 1 cm/s),
    --  in whole cycles; stops at the cycle that reaches it. Max_Ms bounds
    --  the time (a target the train cannot reach in that time is not
