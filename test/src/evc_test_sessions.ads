@@ -270,4 +270,20 @@ package EVC_Test_Sessions is
    --  one of the current infill area (3.5.7.7)
    procedure Scenario_Session_RIU_Shown;
 
+   --  An order of a packet 133 to establish, then one to terminate, each
+   --  executed at its location, the train reversing to in rear of the
+   --  location and running over it again: neither executed twice
+   --  (A.3.5.1 fifth bullet)
+   procedure Scenario_Session_RIU_Reverse;
+
+   --  An order of a packet 133 to establish a session with an RIU on an
+   --  on-board with FRMCS only, ignored (3.9.3.3 b)); with both systems
+   --  and FRMCS registered but no GSM-R mobile, no set-up (3.5.6.8)
+   procedure Scenario_Session_RIU_GSMR;
+
+   --  A packet 180 in an RIU's message 24 judged as from a balise group
+   --  (4.8.3.1.1, From RBC: No): in level 1 LS the toggle on taken; the
+   --  RBC's in level 1: Scenario_LS_Radio_Held
+   procedure Scenario_Session_RIU_LSSMA;
+
 end EVC_Test_Sessions;

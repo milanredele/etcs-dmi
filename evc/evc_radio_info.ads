@@ -87,6 +87,9 @@ is
       --  6.6.3.2.3: a message of an RBC of X = 1 (its packets 68 read by
       --  [8], [9], also when released from the transition buffer)
       X1_Sender          : Boolean := False;
+      --  4.8.3.1.1: a message of a radio infill unit, its information on
+      --  the rows "From RBC: No"
+      From_RIU           : Boolean := False;
    end record;
 
    function Count return Count_T

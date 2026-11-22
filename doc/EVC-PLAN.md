@@ -38258,3 +38258,93 @@ the package that built it.
 **The record 7** (B6087) is left: the item was not started inside the
 bound. The record judgement still returns "not judged, E7-euroloop" for
 JRU 7.
+
+### Radio infill: three rows closed, three small rules (e7/riu-rest) (2026-11-22)
+
+**Item 1: A.3.5.1 fifth bullet (B6265).** The clause: an action
+related to a radio infill area (3.9.3.5, 3.9.3.10 a) and b), 3.9.3.15,
+3.9.3.16) is neither reverted nor executed twice when a reverse
+movement or a relocation puts the train in rear of its location. The
+claim of B6265 (built by consumption) held: `EVC_Sessions.Apply_RIU_Order`
+and `Apply_RIU_Termination` delete an order once executed, and the
+areas of `EVC_Sessions.Reports` are latched entered and exited. The
+scenario `EVC_Test_Sessions.Scenario_Session_RIU_Reverse`: the session
+with RIU 1616 set up at its location 300 m, its entry 153 sent; the
+train 40 m back and 60 m forward: one set-up request, one entry 153,
+session 2 idle. Then an order to terminate at 600 m executed (one 156,
+acknowledged by a 39), 20 m back and 40 m forward: no second 156, no
+set-up request. It passed with no change of the code. The corpus steps
+that judge this (9990500_07 case 48, steps 117 to 119; 9990500_22 case
+51, steps 78 to 80) are not reached: both sequences fail before them
+(at 58, S831bbce1, and at 69, Sd3781b01, as in the baseline). The row is
+done, with `@req A.3.5.1 5th bullet` above `Apply_RIU_Order` (a comment
+change only, proved with the next item's run of `evc_sessions`).
+Runner 1507 / 885 / 798, as master, 0 regressions, 0 untriaged.
+
+**Item 2: 3.9.3.3 b) and 3.5.6.8 (B6264).** The clauses: 3.9.3.3 b) an
+order to establish a session with an RIU is ignored when the GSM-R radio
+system is not installed on-board; 3.9.3.4 the session is set up as in
+level 2 when it is; 3.5.6.8 no request to set up a connection with an
+RIU without a GSM-R Mobile Terminal registered to a GSM-R network
+(3.5.6.7, by the stored network type, is for an RBC). The claim of B6264
+held: `EVC_Sessions.Apply_RIU_Order` asked `Network.Ready`, which is
+3.5.6.7 for the stored type. The new scenario
+`EVC_Test_Sessions.Scenario_Session_RIU_GSMR` (the type FRMCS stored,
+FRMCS registered, the RIU 1616 ordered at 300 m) failed before the
+change in two cases: FRMCS only, and both systems with no GSM-R mobile
+registered (the test support's automatic answer to a registration
+request off). In both, a set-up to the RIU was requested at the
+location. The 3.5.6.8 case was run again with only the `Ready` line
+put back, after the fix, and it failed there too. As built:
+`EVC_Sessions.Network` exports `GSMR_Installed` and `GSMR_Registered`
+(they were body functions). `Apply_RIU_Order` drops a placed order to
+establish, with its infill area (`Reports.Drop_Infill_Area`, Ending
+False), at its first Evaluate when GSM-R is not installed, whether its
+location is reached or not; an order of a packet 143 cannot come then,
+as no session with an RIU exists. At the location the order is judged
+by `GSMR_Registered`, not `Ready`, and then dropped as before. A third
+case (both systems, a GSM-R mobile registered) sets the session up. The
+rows 3.9.3.3 and 3.9.3.3 b) are done, the note of 3.5.6.8 is
+re-written, and `@req 3.9.3.3, 3.9.3.3 b)` is above `Apply_RIU_Order`.
+Proof `evc/prove.sh -u evc_sessions evc_sessions-network`: margin at
+most 6885 of 100000 steps (evc_sessions.adb:1196), checks of 16 VCs or
+more 0 of 6; waited 0 s, ran 100 s. Runner 1507 / 885 / 798, as master,
+no sequence moved (none of the corpus configures FRMCS only).
+
+**Item 3: a packet 180 of an RIU (B6263).** The rows of 4.8.3
+"LSSMA display toggle on / off order", From RBC: No (a balise group, a
+loop or an RIU, 4.8.3.1.1), Non-infill: on R [1], R [1], A, R [1] and
+off R, R, A, R in levels 0, NTC, 1, 2; an RIU's message 24 may carry a
+180 (8.4.4.4.1). The claim held: every radio 180 was judged by the
+"From RBC: Yes" rows in `EVC_Stored_Information.Take_Radio` (outside
+level 2 held for an announced level 2, else rejected).
+`EVC_Test_Sessions.Scenario_Session_RIU_LSSMA` (level 1 LS, an LS section
+from 50 m to 1050 m, the session with RIU 1616 set up at 300 m, its
+message 24 with a 180 on and T_LSSMA 0) failed before: not toggled on.
+It also failed with the new code and the RIU flag forced off. As built:
+the radio slot no longer lost the sender's kind. The new
+`EVC_Radio_Info.Slot_T.From_RIU` is set by
+`EVC_Radio_Authority.Take_Stored_Information` (a new parameter, given
+for the message 24 by `EVC_Radio.Info (S).Peer = RIU`).
+`EVC_Stored_Information.LS_Way` judges the 180 of a radio slot. An
+RIU's is taken in level 1 (then `Take_LS_Packet`, the third filter and
+4.8.4 as for a balise group's, its timer from the message's time stamp,
+4.4.19.1.4.2 a)), and rejected elsewhere. An RBC's is rejected from the
+Accepting RBC, held outside level 2 ([2]) and taken in level 2, as
+before. `Radio_Not_Taken` leaves an RIU's 180 to `LS_Way`.
+`Hold_LS_Packet` reads the announcement itself, which keeps `Take_Radio`
+under 100 code lines. The RBC case in level 1 with level 2 announced
+(held) is `EVC_Test_LS.Scenario_LS_Radio_Held`, unchanged and passing.
+No matrix row: 4.8.3.1.1 has none of its own. Edits outside the units
+of the brief: `EVC_Radio_Info` (one component) and
+`EVC_Radio_Authority` (the parameter, its assignment, the call of the
+message 24). Proof `evc/prove.sh -u evc_stored_information
+evc_radio_authority evc_radio_info`: margin at most 2539 of 100000 steps
+(evc_radio_authority.adb:1749), checks of 16 VCs or more 0 of 6 (the
+largest 15); waited 0 s, ran 58 s. No decode, encode or writer changed.
+Runner 1507 / 885 / 798, as master, no sequence moved (no sequence of
+the corpus has a 180 from an RIU).
+
+**Left at the bound** (125 calls): B6363 (the area of an overwritten
+order to establish) and B6323 (an order held while a later one for
+another RIU is executed: the decision to take) stay open as written.

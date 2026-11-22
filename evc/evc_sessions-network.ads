@@ -167,6 +167,15 @@ is
    function Ready return Boolean
      with Global => (State, EVC_Radio.State);
 
+   --  The GSM-R radio system installed on-board (EVC_Config.Radio_Systems_T)
+   function GSMR_Installed return Boolean
+     with Global => State;
+
+   --  At least one GSM-R Mobile Terminal registered to a GSM-R Radio
+   --  Network
+   function GSMR_Registered return Boolean
+     with Global => State;
+
    --  4.8.3 [15]: a Radio Network transition order taken and not applied
    --  yet whose Radio Network type needs a radio system not registered
    --  to the ordered network (3.5.6.7 a to d for the ordered type and,

@@ -1507,11 +1507,17 @@ is
    --  session with this RIU terminating, until it is over, 3.5.3.4.2;
    --  with one being established or established, nothing, 3.5.3.4.1).
    --  4.8.3 [15]: received with a Radio Network transition order to a
-   --  network not registered to: rejected. 3.5.6.8: no request without a
-   --  registered mobile; decision: judged when the location is reached,
-   --  the order then dropped (no request later), as an RBC's trackside
-   --  order under 3.5.6.7 in Apply_Order
-   --  @req 3.9.3.5 a), 3.9.3.5 b), 3.5.6.8
+   --  network not registered to: rejected. 3.9.3.3 b): without the GSM-R
+   --  radio system installed, ignored (dropped at its first Evaluate).
+   --  3.5.6.8: no request without a GSM-R Mobile Terminal registered,
+   --  whatever the Radio Network type stored (an RIU is reached by GSM-R
+   --  only, 3.9.3.4); decision: judged when the location is reached, the
+   --  order then dropped (no request later), as an RBC's trackside order
+   --  under 3.5.6.7 in Apply_Order. Executed, the order is deleted, so a
+   --  reverse movement or a relocation in rear of its location does not
+   --  execute it again
+   --  @req 3.9.3.5 a), 3.9.3.5 b), 3.5.6.8, 3.9.3.3, 3.9.3.3 b)
+   --  @req A.3.5.1 5th bullet
    procedure Apply_RIU_Order (I : RIU_Order_Index_T; Now : Time_Ms_T)
      with Global => (In_Out => (RIU_Orders, Links, R.State, Ind, Requesting,
                                 Timer_On, Reports.State),
@@ -1522,12 +1528,15 @@ is
       O : constant RIU_Order_T := RIU_Orders (I);
    begin
       RIU_Orders (I).Fresh := False;
-      if O.Fresh and then Network.Order_Unregistered then
+      if O.Placed and then not Network.GSMR_Installed then
+         Reports.Drop_Infill_Area (O.RIU, Ending => False);
+         RIU_Orders (I) := (others => <>);
+      elsif O.Fresh and then Network.Order_Unregistered then
          Reports.Drop_Infill_Area (O.RIU, Ending => False);
          RIU_Orders (I) := (others => <>);
       elsif not (O.Placed and then O.Reached) then
          null;
-      elsif not Network.Ready then
+      elsif not Network.GSMR_Registered then
          Reports.Drop_Infill_Area (O.RIU, Ending => False);
          RIU_Orders (I) := (others => <>);
       else

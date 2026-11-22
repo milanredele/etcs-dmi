@@ -606,7 +606,8 @@ is
       Reversed    : Boolean := False;
       Part        : Boolean := False;
       TD_Unacked  : Boolean := False;
-      SCL_Unacked : Boolean := False)
+      SCL_Unacked : Boolean := False;
+      From_RIU    : Boolean := False)
      with Global => (Input  => (EVC_Received.Store, EVC_Position.State,
                                 EVC_Odometry.State, Emergency),
                      In_Out => (EVC_Origins.State, EVC_Radio_Info.State))
@@ -631,6 +632,7 @@ is
       Sl.Consist_Unacked := SCL_Unacked;
       Sl.Old_Level_Coding := EVC_Received.Last_Old_Level_Coding;
       Sl.X1_Sender := EVC_Received.Last_Version in 16 .. 17;
+      Sl.From_RIU := From_RIU;
       --  3.10.2.4: no MA while an emergency stop is not revoked
       Sl.MA_Allowed := not Any_Stop;
       --  3.10.2.2: the stop location of message 15 from the shifted
@@ -1224,10 +1226,13 @@ is
          --  kept for level 2 when announced, To_Buffer); or linking
          --  (packet 5, EVC_Position.Take_Radio_Linking).
          --  Not taken: packets 3, 57, 138, 139
-         Take_Stored_Information (False, Now_Ms, Accepting => Accepting,
-                                  Part => Part,
-                                  TD_Unacked  => C.Train_Data_Unacked,
-                                  SCL_Unacked => C.Consist_Unacked);
+         Take_Stored_Information
+           (False, Now_Ms, Accepting => Accepting,
+            Part        => Part,
+            TD_Unacked  => C.Train_Data_Unacked,
+            SCL_Unacked => C.Consist_Unacked,
+            From_RIU    => ETCS_Catalogue."=" (EVC_Radio.Info (S).Peer,
+                                               ETCS_Catalogue.RIU));
 
       end if;
    end Take_Message;

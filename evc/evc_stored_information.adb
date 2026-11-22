@@ -1535,9 +1535,13 @@ is
    --  (EVC_LS_Display.Hold_Order; judged in the mode of the transition,
    --  EVC_Core.Release_LS_Held), the toggle off order is R
    --  @req 4.8.3.1.1 Table-footnote [2]
-   procedure Hold_LS_Packet (R : in out Reader_T; L2_Announced : Boolean)
-     with Global => (In_Out => (EVC_LS_Display.State, Events, Event_N))
+   procedure Hold_LS_Packet (R : in out Reader_T)
+     with Global => (Input  => EVC_Levels.State,
+                     In_Out => (EVC_LS_Display.State, Events, Event_N))
    is
+      L2_Announced : constant Boolean :=
+        EVC_Levels.Announced
+        and then EVC_Modes."=" (EVC_Levels.Announced_Level, EVC_Modes.L2);
       X  : ETCS_Track_Packets.P180.Packet_T;
       OK : Boolean;
    begin
@@ -2770,12 +2774,16 @@ is
    --  in the transition buffer, EVC_Radio_Authority.Keep_Level_2_Part,
    --  taken at the release); Order: a level transition order in the
    --  same message. Then 4.8.3 [3] and [17] for the packet alone, in the
-   --  context of its message Sl (EVC_Radio_Acceptance.Packet_Rejected)
+   --  context of its message Sl (EVC_Radio_Acceptance.Packet_Rejected).
+   --  The packet 180 of an RIU is on the rows "From RBC: No" (LS_Way)
    function Radio_Not_Taken (P     : ETCS_Catalogue.Packet_Kind_T;
                              A     : EVC_Acceptance.Context_T;
                              Order : Boolean;
                              Sl    : EVC_Radio_Info.Slot_T) return Boolean
-   is (EVC_Radio_Acceptance."/="
+   is (not (ETCS_Catalogue."=" (P, ETCS_Catalogue.Track_P180)
+            and then Sl.From_RIU)
+       and then
+       (EVC_Radio_Acceptance."/="
          (EVC_Radio_Acceptance.Packet_Filter
             (P, A.Level_Valid, A.Level,
              L2_Announced     =>
@@ -2785,8 +2793,24 @@ is
              Order_In_Message => Order),
           EVC_Radio_Acceptance.Accepted)
        or else EVC_Radio_Acceptance.Packet_Rejected
-                 (P, Sl.Train_Data_Unacked, Sl.Consist_Unacked))
+                 (P, Sl.Train_Data_Unacked, Sl.Consist_Unacked)))
      with Global => EVC_Levels.State;
+
+   --  4.8.3 for the packet 180 of a radio message of the slot Sl in the
+   --  context A. From an RIU (4.8.3.1.1, From RBC: No, as a balise
+   --  group's): taken in level 1, else rejected. From an RBC: rejected
+   --  from the Accepting RBC (4.8.2.1 c) exception 2), held outside
+   --  level 2 ([2], Hold_LS_Packet), else taken by its row
+   type LS_Way_T is (LS_Filtered, LS_Held, LS_Taken);
+   function LS_Way (Sl : EVC_Radio_Info.Slot_T;
+                    A  : EVC_Acceptance.Context_T) return LS_Way_T
+   is (if Sl.From_RIU
+       then (if A.Level_Valid and then EVC_Modes."=" (A.Level, EVC_Modes.L1)
+             then LS_Taken else LS_Filtered)
+       elsif Sl.From_Accepting then LS_Filtered
+       elsif A.Level_Valid and then EVC_Modes."=" (A.Level, EVC_Modes.L2)
+       then LS_Taken
+       else LS_Held);
 
    --  8.4.1.3.1: packet P of the radio message I is infill information, a
    --  packet 136 coming before it (the message 37 of a radio infill unit,
@@ -2939,23 +2963,16 @@ is
                      null;
                   elsif K = K15 and then not Sl.MA_Allowed then
                      Record_Event (Info_MA, Change_Rejected, M.Msg);
-                  elsif K in K131 | K180 and then Sl.From_Accepting then
-                     --  4.8.2.1 c) exception 2 (the RBC
-                     --  transition order)
-                     Record_Event (Info_Group, Change_Filtered, NID_Of (K));
-                  elsif K = K180
-                    and then not (A.Level_Valid
-                                  and then EVC_Modes."=" (A.Level,
-                                                          EVC_Modes.L2))
+                  elsif (K = K131 and then Sl.From_Accepting)
+                    or else (K = K180 and then LS_Way (Sl, A) = LS_Filtered)
                   then
+                     --  4.8.2.1 c) exception 2 (the RBC
+                     --  transition order); the packet 180 by LS_Way
+                     Record_Event (Info_Group, Change_Filtered, NID_Of (K));
+                  elsif K = K180 and then LS_Way (Sl, A) = LS_Held then
                      --  4.8.3 [2]
                      EVC_Radio_Info.Open_Packet (I, P, R);
-                     Hold_LS_Packet
-                       (R, L2_Announced =>
-                             EVC_Levels.Announced
-                             and then EVC_Modes."="
-                                        (EVC_Levels.Announced_Level,
-                                         EVC_Modes.L2));
+                     Hold_LS_Packet (R);
                   elsif Radio_Not_Taken (E.Kind, A, Order, Sl) then
                      --  4.8.3, From RBC: R [2] outside level 2 (Stored:
                      --  the set kept in the transition buffer, 4.8.5.1);

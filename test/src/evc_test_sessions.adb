@@ -8,6 +8,8 @@ with ETCS_Track_Packets.P2;
 with ETCS_Track_Packets.P15;
 with ETCS_Track_Packets.P42;
 with ETCS_Track_Packets.P45;
+with ETCS_Track_Packets.P80;
+with ETCS_Track_Packets.P180;
 with ETCS_Track_Packets.P58;
 with ETCS_Track_Packets.P74;
 with ETCS_Track_Packets.P131;
@@ -27,6 +29,7 @@ with EVC_Bytes;
 with EVC_Levels;
 with EVC_Mission;
 with EVC_National_Values;
+with EVC_LS_Display;
 with EVC_Modes;
 with EVC_Position;
 with EVC_Train_Data;
@@ -5765,5 +5768,210 @@ package body EVC_Test_Sessions is
                 & "message 24 of an RIU stored (3.5.6.5, 8.4.4.4.1)");
       end;
    end Scenario_Session_RIU_Shown;
+
+   procedure Scenario_Session_RIU_Reverse is
+      --  on the session 1: the set-up requests, the 156, the entries 153
+      Asked, Sent_156 : Natural := 0;
+      Entries         : Natural := 0;
+      procedure Note is
+         M  : ETCS_Message.Message_T;
+         St : ETCS_Message.Status_T;
+      begin
+         for O in 1 .. Radio_Outputs loop
+            Asked := Asked + (if Is_Request (O, 1, 1) then 1 else 0);
+            Sent_156 := Sent_156 + (if Is_Message (O, 156, 1) then 1 else 0);
+            if Is_Message (O, 153, 1) then
+               Decode_Radio_Message (O, M, St, 48, To_RIU => True);
+               if St = ETCS_Message.Accepted
+                 and then ETCS_Message.Value (M, ETCS_Variables.Q_INFILL) = 0
+               then
+                  Entries := Entries + 1;
+               end if;
+            end if;
+         end loop;
+      end Note;
+      procedure Drive (From_M, To_M : Integer_64) is
+      begin
+         for D in From_M .. To_M loop
+            Run_X (D * 100, 100);
+            Note;
+         end loop;
+      end Drive;
+      procedure Back (From_M, To_M : Integer_64) is
+      begin
+         for D in reverse To_M .. From_M loop
+            Run_X (D * 100, 100);
+            Note;
+         end loop;
+      end Back;
+      procedure Up is
+      begin
+         Give_Radio_Event (1, Connection_Set_Up);
+         Stand;
+         Note;
+         Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+         Stand;
+         Note;
+         Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
+         Stand;
+         Note;
+      end Up;
+      procedure Start is
+      begin
+         Start_X;
+         Add_Group (Group (5, 50));
+         Carry (Track_N, 0, SSP ((1 => (0, 100, False))));
+         Carry (Track_N, 0, Grad ((1 => (0, 0))));
+         Carry (Track_N, 1, MA_Of ((1500, 400)));
+      end Start;
+   begin
+      --  RIU 1616 ordered at 300 m by the group 10 at 100 m
+      Start;
+      RIU_Group (10, 100, 1616, D_M => 200, NMBG => 30);
+      Drive (51, 320);
+      Up;
+      Check (Asked = 1 and then Entries = 1
+             and then R.Info (1).State = R.Established,
+             "RIU reverse: the session set up once at the location, its "
+             & "entry 153 sent (3.9.3.5 b), 3.9.3.10 a))");
+      Back (319, 280);
+      Drive (281, 340);
+      Check (Asked = 1 and then Entries = 1
+             and then R.Info (1).State = R.Established
+             and then R.Info (2).State = R.Idle,
+             "RIU reverse: run over the location again after a reverse "
+             & "movement, no second set-up, no second entry 153 "
+             & "(A.3.5.1 fifth bullet)");
+
+      --  the session with RIU 1616 set up at 100 m, the order to
+      --  terminate it at 600 m read at 400 m
+      Start;
+      RIU_Group (10, 100, 1616, NMBG => 30);
+      RIU_Group (20, 400, 1616, D_M => 200, Q_RIU => 0);
+      Drive (51, 110);
+      Up;
+      Drive (111, 610);
+      Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T));
+      Stand;
+      Note;
+      Check (Asked = 2 and then Sent_156 = 1
+             and then R.Info (1).State = R.Idle,
+             "RIU reverse: the session terminated once at the location of "
+             & "the order to terminate (3.9.3.16)");
+      Back (609, 590);
+      Drive (591, 630);
+      Check (Asked = 2 and then Sent_156 = 1
+             and then (for all S in R.Session_T => R.Info (S).State = R.Idle),
+             "RIU reverse: run over the location to terminate again after "
+             & "a reverse movement, no 156, no set-up (A.3.5.1 fifth "
+             & "bullet)");
+   end Scenario_Session_RIU_Reverse;
+
+   procedure Scenario_Session_RIU_GSMR is
+      Asked : Boolean := False;
+      procedure Drive (From_M, To_M : Integer_64) is
+      begin
+         for D in From_M .. To_M loop
+            Run_X (D * 100, 100);
+            for O in 1 .. Radio_Outputs loop
+               Asked := Asked or else Is_Request (O, 1, 1)
+                 or else Is_Request (O, 1, 2);
+            end loop;
+         end loop;
+      end Drive;
+      --  RIU 1616 ordered at 300 m by the group 10 at 100 m, the radio
+      --  systems Systems, the type FRMCS stored, FRMCS registered, the
+      --  GSM-R mobiles reported registered when GSMR
+      procedure Run (Systems : EVC_Config.Radio_Systems_T; GSMR : Boolean)
+      is
+      begin
+         Auto_Register := GSMR;
+         EVC_Config.Set_Radio_For_Test
+           ((Systems => Systems, Default_Type => EVC_Config.FRMCS,
+             others  => <>));
+         Start_X;
+         Give_Radio_Event (1, FRMCS_Registered);
+         for S in 1 .. 2 loop
+            Give_Radio_Event
+              (S, (if GSMR then Registered else Registration_Failed));
+         end loop;
+         Stand;
+         Add_Group (Group (5, 50));
+         Carry (Track_N, 0, SSP ((1 => (0, 100, False))));
+         Carry (Track_N, 0, Grad ((1 => (0, 0))));
+         Carry (Track_N, 1, MA_Of ((1500, 400)));
+         RIU_Group (10, 100, 1616, D_M => 200, NMBG => 30);
+         Asked := False;
+         Drive (51, 320);
+      end Run;
+   begin
+      Run (EVC_Config.FRMCS_Only, GSMR => False);
+      Check (not Asked and then not EVC_Sessions.RIU_Order_Placed
+             and then (for all S in R.Session_T => R.Info (S).State = R.Idle),
+             "RIU GSM-R: FRMCS the only radio system, FRMCS registered: "
+             & "the order to establish a session with the RIU ignored, no "
+             & "set-up (3.9.3.3 b))");
+      Run (EVC_Config.Both_Systems, GSMR => False);
+      Check (not Asked
+             and then (for all S in R.Session_T => R.Info (S).State = R.Idle),
+             "RIU GSM-R: both systems, FRMCS registered, no GSM-R mobile "
+             & "registered: no set-up at the location (3.5.6.8)");
+      Run (EVC_Config.Both_Systems, GSMR => True);
+      Check (Asked and then RIU_Connecting (1, 1616),
+             "RIU GSM-R: both systems, a GSM-R mobile registered: the "
+             & "session with the RIU set up at the location (3.9.3.4, "
+             & "3.9.3.5 b))");
+      Auto_Register := True;
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+   end Scenario_Session_RIU_GSMR;
+
+   procedure Scenario_Session_RIU_LSSMA is
+      W  : Writer_T;
+      V  : ETCS_Message.Value_Array := (others => 0);
+      OK : Boolean;
+   begin
+      --  in LS (an LS section from the group 5 at 50 m to 1050 m), the
+      --  session with RIU 1616 set up at 300 m (the group 10 at 100 m)
+      EVC_LS_Display.Clear;
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_LS, EVC_Modes.L1);
+      Add_Group (Group (5, 50));
+      Carry (Track_N, 0, SSP ((1 => (0, 100, False))));
+      Carry (Track_N, 0, Grad ((1 => (0, 0))));
+      Carry (Track_N, 0, ETCS_Track_Packets.P80.Packet_T'
+               (Q_DIR       => 1, Q_SCALE => 1, D_MAMODE => 0,
+                M_MAMODE    => ETCS_Variables.M_MAMODE_Limited_Supervision,
+                V_MAMODE    => 8, L_MAMODE => 1000, L_ACKMAMODE => 100,
+                Q_MAMODE    => 0, N_ITER => 0, others => <>));
+      Carry (Track_N, 1, MA_Of ((1500, 400)));
+      RIU_Group (10, 100, 1616, D_M => 200, NMBG => 30);
+      for D in Integer_64 range 51 .. 320 loop
+         Run_X (D * 100, 100);
+      end loop;
+      Give_Radio_Event (1, Connection_Set_Up);
+      Stand;
+      Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+      Stand;
+      Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
+      Stand;
+      V (3) := Now_T;
+      V (5) := 123;
+      V (6) := 10;
+      Start_Message (W, MCat.Track_M24, V);
+      ETCS_Track_Packets.P180.Encode
+        ((Q_DIR => 2, Q_LSSMA => 1, Has_T_LSSMA => True, T_LSSMA => 0,
+          others => <>), W, OK);
+      Check (OK, "RIU LSSMA: packet 180 encoded");
+      Give_Radio_Message (1, Message_Bytes (W));
+      Stand;
+      Check (EVC_Modes."=" (EVC_Core.Mode, EVC_Modes.M_LS)
+             and then R.Info (1).State = R.Established,
+             "RIU LSSMA: in LS, the session with the RIU established, got "
+             & EVC_Core.Mode'Image & " " & R.Info (1).State'Image);
+      Check (EVC_LS_Display.Toggled_On or else EVC_LS_Display.Order_Pending,
+             "RIU LSSMA: in level 1 LS the toggle on order of an RIU's "
+             & "message 24 taken as a balise group's (4.8.3.1.1, From RBC: "
+             & "No, A in level 1; 8.4.4.4.1)");
+   end Scenario_Session_RIU_LSSMA;
 
 end EVC_Test_Sessions;
