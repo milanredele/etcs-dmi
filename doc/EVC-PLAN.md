@@ -39048,3 +39048,89 @@ orientations of the LRBG unused) and a global not read; after the fix
 margin 5144 B. Rows 3.8.4.6.5 b) and 3.9.2.11 done (`@req` above
 `Take_Loop_Message` and `Loop_Infill_Origin`). Backlog: B6089 done,
 B6090 more exact, B6623 to B6626 new.
+
+### Euroloop: the SR distance from a loop (e7/loop-sr) (2026-11-23)
+
+**The rules as read.** 4.4.11.1.3.1 c): the distance of a loop is
+referred to one or more reference groups, evaluated by matching them
+with the LRBG; 4.4.11.1.3.1.1: its end, referred to the LRBG at the
+reception, can be relocated afterwards to a SOLR that is none of them.
+7.4.2.3.1 (packet 13): the main signal's group (Q_NEWCOUNTRY, NID_C,
+NID_BG), then the reference groups with their D_SR (one, then N_ITER
+more); D_SR 32767 is "infinite" (7.5.1.25). 4.8.3, row "SR distance
+information from loop": R, R, A, R in levels 0, NTC, 1, 2, no
+exception, its Infill sub-row empty (judged by its row wherever it is
+in the message); 4.8.4.2, its row: A [6] in SR only, [6] "rejected if
+override is active", as 5.8.3.8 ("As long as the Override function is
+active, new SR distance information received from Euroloop shall be
+rejected"). 4.4.11.1.6.4: in SR the last value received among the
+driver's and the trackside's applies; 4.4.11.1.6.5: Override deletes
+it. 4.4.11.1.6.7: in SR, after an SR distance from a loop, once the
+main signal's group of that information is detected, any new one from
+that loop is ignored. 6.5.1.5.5: no packet 13 in X = 1 (the scan's
+packet list of the sender's version refuses it, B4783).
+
+**As built.** `EVC_Acceptance.SR_Distance_Loop` at the end of `Info_T`
+(level 1 only; in SR only by the third filter) and `Loop_SR_Accepted (C,
+Override_Active)` for [6] and 5.8.3.8; the override comes in the stored
+context (`EVC_Stored_Information.Mode_Context_T.Override_Active`, set
+by `EVC_Core.Stored.Stored_Context` and the context of the transition
+buffer's release from `EVC_Procedures.Override_Active`: the spec of
+`EVC_Stored_Information` cannot name `EVC_Procedures`, whose spec
+depends on it). The dispatch: in `Take_Loop_Message`, after the kinds of
+`Order_Kind_T`, every packet 13 valid for the train by the loop's
+orientation goes to `Take_Loop_SR (P, Context)`: accepted, a valid
+LRBG, the packet decoded in place; its distance is the one of the
+reference group that is the LRBG (the country of the header unless
+Q_NEWCOUNTRY), the remaining distance D_SR less the estimated front end
+against the LRBG (`EVC_Position.Estimated_Front`), started as a virtual
+distance from here in the train's orientation, so that its end is the
+LRBG's location reference plus D_SR, a frame position that a new LRBG
+does not move (4.4.11.1.3.1.1); D_SR infinite: no SR distance. It goes
+to `EVC_Mission.Take_Loop_SR (S, V, Mode)` with the loop, the main
+signal's group and the order of reception of the LRBG
+(`EVC_Mission.Loop_SR`); `Take_National_SR` no longer moves the end
+while it is given; it is cleared on entering SR, by Override
+(`Start_National_SR`) and on leaving SR. 4.4.11.1.6.7: a packet 13 of
+the same loop is ignored when the LRBG or the previous LRBG is that
+main signal's group read after the LRBG the last one was referred to.
+The LRBG in none of the entries: nothing taken. Decision: the
+under-reading of the odometer before the reception is not added to the
+safe end (the virtual distance accumulates from its start, 3.6.7.3 b));
+the end itself is placed by the estimated front end against the LRBG.
+`EVC_Core.Stored.Evaluate_Stored_Information` writes `EVC_Mission.State`
+now (In_Out, was Input). What the driver is shown: the SR distance in
+force (`EVC_Core.Stored.SR_End`), as for the other sources.
+
+**Scenario.** `EVC_Test_EOLM.Scenario_Loop_SR` (with the loop helpers):
+level 1 SR, the group 10 at 100 m with the EOLM of loop 7, the group
+20 at 1000 m; a packet 13 (main 20; references 5 with 200 m, 10 with
+400 m): the end at 500 m; references 5 and 6: kept; in FS (10 with 700
+m): kept; in level 2: no SR distance; back in SR level 1, 10 with 1400
+m: the end at 1500 m, kept after the group 20 is read (new LRBG), and a
+packet 13 naming 20 with 300 m then ignored; with Override active:
+rejected. Run before the change: six of its checks failed (the end
+at 500 m, the LRBG not listed, FS, the end at 1500 m, the end over the
+new LRBG, the group read: each compares with an end taken first); the
+level 2, the override and the set-up checks passed before as they must.
+
+**The corpus.** 3190 sequences: 1538 passed, 927 failed, 725 blocked, 0
+regressions, 0 improvements, 0 untriaged: nothing moved; the baseline
+unchanged. The six cases: 3150800_03 stays at step 97 with a new cause
+(traced at SV30: the 13 of step 94 taken, target speed monitoring to
+1250 m; the step expects M_SDMTYPE=2, release speed monitoring by
+SUBSET-027 4.2.4.20, while its comment says target speed monitoring:
+triaged s076, B6684); 4041100_07, 4041100_09, 5080300_03 pass as
+before; 4080300_06 fails at step 111 as before (its 13 in TR, step 68,
+and in level 2, step 145, rejected by the rows); 4100103_10 at step 94
+(B6584, left).
+
+**Checks.** Proof: `evc/prove.sh -u evc_mission evc_acceptance
+evc_stored_information evc_core-stored evc_core`, one run, proved at
+first: margin at most 10636 of 100000 steps (evc_core.ads:333); checks
+of 16 VCs or more: evc_core.ads:333 (21 VCs) only, master's. Stack:
+27624 B, margin 5144 B. Rows 4.4.11.1.3.1 (with c)), 4.4.11.1.6.7,
+4.8.4.2 Table-footnote [6], 5.8.3.8 done. Backlog: B6091 done; B6683 (an
+SR authorisation of the RBC kept in level 1 would hide the loop's,
+EVC_Radio_Authority) and B6684 (runner, M_SDMTYPE 2 read as target
+speed monitoring by eleven step comments) new.

@@ -2,6 +2,7 @@
 --  The End Of Loop Marker information (see the spec).
 
 with ETCS_Bits;
+with ETCS_Track_Packets.P13;
 with ETCS_Track_Packets.P134;
 with ETCS_Track_Packets.P2;
 
@@ -12,8 +13,12 @@ with EVC_Config;
 with EVC_Core;
 with EVC_JRU_Messages;
 with EVC_Loop;
+with EVC_Mission;
 with EVC_Modes;           use EVC_Modes;
 with EVC_Movement_Authority;
+with EVC_Odometry;
+with EVC_Position;
+with EVC_Procedures;
 with EVC_Ports;           use EVC_Ports;
 with EVC_Received;
 with EVC_System_Version;
@@ -621,5 +626,130 @@ package body EVC_Test_EOLM is
              & "direction taken (3.6.3.1.1 c)), got" & Last_Finish'Image);
       EVC_Core.Initialise;
    end Scenario_Loop_Infill;
+
+   procedure Scenario_Loop_SR is
+      type Ref_T is record
+         NID_BG : Natural := 0;
+         D_M    : Natural := 0;
+      end record;
+      type Refs_T is array (Positive range <>) of Ref_T;
+
+      --  A loop message of loop 7 (country 123) with a packet 13 for the
+      --  main signal's group Main and the reference groups Refs
+      function SR_Loop (Main : Natural; Refs : Refs_T) return Byte_Array is
+         W  : Writer_T;
+         OK : Boolean := True;
+         P  : ETCS_Track_Packets.P13.Packet_T;
+      begin
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 7, 48);
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 10, 123);
+         ETCS_Bits.Write (W, 14, 7);
+         P.Q_DIR := 2;
+         P.Q_SCALE := 1;
+         P.NID_BG := ETCS_Variables.NID_BG_T (Main);
+         P.NID_BG_2 := ETCS_Variables.NID_BG_T (Refs (Refs'First).NID_BG);
+         P.D_SR := ETCS_Variables.D_SR_T (Refs (Refs'First).D_M);
+         P.N_ITER := ETCS_Variables.N_ITER_T (Refs'Length - 1);
+         for K in Refs'First + 1 .. Refs'Last loop
+            P.Q_NEWCOUNTRY_List (K - Refs'First).NID_BG :=
+              ETCS_Variables.NID_BG_T (Refs (K).NID_BG);
+            P.Q_NEWCOUNTRY_List (K - Refs'First).D_SR :=
+              ETCS_Variables.D_SR_T (Refs (K).D_M);
+         end loop;
+         ETCS_Track_Packets.P13.Encode (P, W, OK);
+         ETCS_Bits.Write (W, 8, 255);
+         Check (OK, "loop SR: the loop message encoded");
+         declare
+            Bits : constant Natural := Natural (ETCS_Bits.Position (W));
+            D    : constant Byte_Array := ETCS_Bits.Data (W);
+         begin
+            return U16 (Unsigned_16 (Bits))
+                   & D (D'First .. D'First + (Bits + 7) / 8 - 1);
+         end;
+      end SR_Loop;
+
+      --  The frame position of the end of the SR distance (-1: none)
+      function SR_End return Integer_64 is
+        (if EVC_Mission.SR_Distance.Active
+         then Integer_64 (EVC_Position.Front_X)
+              + Integer_64 (EVC_Odometry.Remaining_Estimated
+                              (EVC_Mission.SR_Distance))
+         else -1);
+
+      function Near (A, B : Integer_64) return Boolean is
+        (abs (A - B) <= 100);
+
+      procedure Give_SR (Main : Natural; Refs : Refs_T) is
+      begin
+         Input (LTM, SR_Loop (Main, Refs));
+         Stand_X (300);
+      end Give_SR;
+
+      --  Level 1 SR at 150 m, the LRBG the group 10 at 100 m giving the
+      --  EOLM of loop 7 (area 100 m to 1600 m), the group 20 at 1000 m
+      procedure SR_Track is
+      begin
+         Start_X;
+         EVC_Core.Set_Mode_For_Test (M_SR, L1);
+         EOLM_Group (10, 100, 7, 0, 1500, 5);
+         Add_Group (Group (20, 1000));
+         Run_X (15_000);
+         Check (EVC_Loop.Stored and then not EVC_Mission.SR_Distance.Active,
+                "loop SR: the EOLM, SR on the national values (no SR "
+                & "distance)");
+      end SR_Track;
+
+      E : Integer_64;
+   begin
+      SR_Track;
+      Give_SR (20, ((5, 200), (10, 400)));
+      E := SR_End;
+      Check (Near (E, 50_000),
+             "loop SR: the distance of the LRBG among the reference groups, "
+             & "from its location reference (4.4.11.1.3.1 c)), got"
+             & E'Image);
+      Give_SR (20, ((5, 200), (6, 300)));
+      Check (Near (SR_End, 50_000),
+             "loop SR: the LRBG not among the reference groups, the SR "
+             & "distance kept, got" & SR_End'Image);
+      EVC_Core.Set_Mode_For_Test (M_FS, L1);
+      Give_SR (20, (1 => (10, 700)));
+      Check (Near (SR_End, 50_000),
+             "loop SR: not taken in FS (4.8.4), got" & SR_End'Image);
+      EVC_Core.Set_Mode_For_Test (M_SR, L2);
+      Give_SR (20, (1 => (10, 700)));
+      Check (SR_End = -1,
+             "loop SR: not taken in level 2 (4.8.3), got" & SR_End'Image);
+
+      --  the main signal's group read: the end kept over the new LRBG, a
+      --  new SR distance from the loop ignored (4.4.11.1.6.7)
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      Give_SR (20, (1 => (10, 1400)));
+      Check (Near (SR_End, 150_000),
+             "loop SR: the SR distance to 1500 m, got" & SR_End'Image);
+      Run_X (105_000);
+      Check (Near (SR_End, 150_000),
+             "loop SR: the end kept over a new LRBG, not restarted "
+             & "(4.4.11.1.3.1.1), got" & SR_End'Image);
+      Give_SR (20, (1 => (20, 300)));
+      Check (Near (SR_End, 150_000),
+             "loop SR: the main signal's group read, a new SR distance "
+             & "from the loop ignored (4.4.11.1.6.7), got" & SR_End'Image);
+
+      --  override active: rejected (4.8.4 [6], 5.8.3.8)
+      SR_Track;
+      Input (DMI, (16#41#, 6, 0, 0, 0, 1, 4, 49, 50, 51, 52));
+      Stand_X (100);
+      Input (DMI, (16#40#, 3, 0, 0, 0, 6, 0, 0));
+      Stand_X (200);
+      Check (EVC_Procedures.Override_Active, "loop SR: override active");
+      Give_SR (20, (1 => (10, 400)));
+      Check (SR_End = -1,
+             "loop SR: override active, the SR distance from the loop "
+             & "rejected (5.8.3.8), got" & SR_End'Image);
+      EVC_Core.Initialise;
+   end Scenario_Loop_SR;
 
 end EVC_Test_EOLM;

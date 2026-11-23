@@ -289,7 +289,8 @@ is
        TSR_Estimated => EVC_Core.Modes.Version_Rules.TSR_Estimated,
        ASP_Lower_Categories =>
          EVC_Core.Modes.Version_Rules.ASP_Lower_Categories,
-       X1_Operated => EVC_System_Version.Operated = 1));
+       X1_Operated => EVC_System_Version.Operated = 1,
+       Override_Active => EVC_Procedures.Override_Active));
 
    procedure Evaluate_Stored_Information is
       Frame : EVC_DMI_Port.Frame_Buffer_T;
@@ -482,7 +483,8 @@ is
          TSR_Estimated => EVC_Core.Modes.Version_Rules.TSR_Estimated,
          ASP_Lower_Categories =>
            EVC_Core.Modes.Version_Rules.ASP_Lower_Categories,
-         X1_Operated => EVC_System_Version.Operated = 1);
+         X1_Operated => EVC_System_Version.Operated = 1,
+         Override_Active => EVC_Procedures.Override_Active);
    begin
       --  4.8.5.5: the sets of balise groups kept for
       --  the transition to level 1 (4.8.3 [1]), released and taken in

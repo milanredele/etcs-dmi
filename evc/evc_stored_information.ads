@@ -67,6 +67,7 @@ with EVC_Levels;
 with EVC_Modes;
 with EVC_LS_Display;
 with EVC_Loop;
+with EVC_Mission;
 with EVC_Movement_Authority;
 with EVC_National_Values;
 with EVC_Odometry;
@@ -312,6 +313,8 @@ is
       --  6.6.3.2.3 [1a]: X = 1 is operated (a packet 3 of X = 1 gives the
       --  defaults of Q_NVLOCACC and V_NVLIMSUPERV, not the values in use)
       X1_Operated : Boolean := False;
+      --  5.8.3.8, 4.8.4 [6]: the Override function is active
+      Override_Active : Boolean := False;
    end record;
 
    --  4.6.3 [10], [25], [31], [32]: "MA + SSP + gradient are on-board"
@@ -511,7 +514,7 @@ is
                                 EVC_Text_Messages.State,
                                 EVC_National_Values.State,
                                 EVC_Levels.State, EVC_Sessions.State,
-                                EVC_LS_Display.State),
+                                EVC_LS_Display.State, EVC_Mission.State),
                      Input  => (EVC_Position.State, EVC_Odometry.State,
                                 EVC_Train_Data.State,
                                 EVC_Received.Store, EVC_Loop.State));

@@ -189,6 +189,33 @@ is
    function SR_Distance_Passed return Boolean
      with Global => (State, EVC_Odometry.State);
 
+   --  The SR distance last taken from a loop in SR (4.4.11.1.3.1 c)): the
+   --  loop (NID_LOOP), the main signal's group its packet 13 names, and
+   --  the order of reception (EVC_Location.Anchor_T.Seq) of the LRBG it
+   --  was referred to, so that the group read after it is known
+   --  (4.4.11.1.6.7); not Given outside SR and after Override
+   type Loop_SR_T is record
+      Given   : Boolean := False;
+      NID_Loop : Natural := 0;
+      Main_C  : Natural := 0;
+      Main_BG : Natural := 0;
+      Seq     : Natural := 0;
+   end record;
+   function Loop_SR return Loop_SR_T
+     with Global => State;
+
+   --  4.4.11.1.3.1 c), 4.4.11.1.6.4 b): in SR, the SR distance V given by
+   --  the loop S (its end referred to the LRBG, kept as a frame position
+   --  over a new LRBG, 4.4.11.1.3.1.1; not Active for D_SR "infinite")
+   --  applies as the last value given by trackside; the national D_NVSTFF
+   --  no longer changes it (4.4.11.1.6.4)
+   --  @req 4.4.11.1.3.1 c)
+   procedure Take_Loop_SR (S : Loop_SR_T; V : EVC_Odometry.Virtual_T;
+                           M : Mode_T)
+     with Global => (In_Out => State),
+          Post => (if M = M_SR then Loop_SR = S
+                                and then EVC_Odometry."=" (SR_Distance, V));
+
    --  4.4.20.1.5 to 4.4.20.1.7: the function "Continue Shunting on desk
    --  closure", enabled by the driver in SH (MSG_DRIVER_ACTION 19), active
    --  until SH is left (4.6.3 [26], [27])

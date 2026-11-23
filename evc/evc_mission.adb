@@ -15,7 +15,7 @@ package body EVC_Mission
                                    Acked_M, Desk_Closed_Now, D2_Now,
                                    SR_V, SR_D,
                                    SR_Origin, SR_Driver, SR_Nat_D,
-                                   Continue_On, NL_Lost, NL_Input,
+                                   SR_Loop, Continue_On, NL_Lost, NL_Input,
                                    TD_Now, TD_Entry, SoM_TD_Entry,
                                    SR_Entry, RBC_Wait,
                                    RBC_Wait_Count,
@@ -55,6 +55,7 @@ is
    SR_Origin       : EVC_Odometry.Virtual_T;
    SR_Driver       : Boolean := False;
    SR_Nat_D        : Length_T := Max_Cm;
+   SR_Loop         : Loop_SR_T;
    Continue_On     : Boolean := False;
    --  4.4.15.1.1.3: the input lost in this cycle, the input of the last
    NL_Lost         : Boolean := False;
@@ -147,6 +148,8 @@ is
      with Refined_Global => SR_V;
    function SR_Distance return EVC_Odometry.Virtual_T is (SR_D)
      with Refined_Global => SR_D;
+   function Loop_SR return Loop_SR_T is (SR_Loop)
+     with Refined_Global => SR_Loop;
    function SR_Distance_Passed return Boolean is
      (SR_D.Active and then EVC_Odometry.Remaining_Estimated (SR_D) < 0)
      with Refined_Global => (SR_D, EVC_Odometry.State);
@@ -194,6 +197,7 @@ is
       SR_Origin := (others => <>);
       SR_Driver := False;
       SR_Nat_D := Max_Cm;
+      SR_Loop := (others => <>);
       Continue_On := False;
       NL_Lost := False;
       NL_Input := False;
@@ -473,10 +477,11 @@ is
    --  @req 4.4.11.1.6.2
    procedure Start_National_SR (C : Context_T)
      with Global => (Output => (SR_V, SR_D, SR_Origin, SR_Driver,
-                                SR_Nat_D),
+                                SR_Nat_D, SR_Loop),
                      Input  => EVC_Odometry.State)
    is
    begin
+      SR_Loop := (others => <>);
       SR_V := C.V_NVSTFF;
       SR_Origin := EVC_Odometry.Start_Virtual (C.D_NVSTFF, C.Sense);
       SR_Driver := False;
@@ -497,12 +502,12 @@ is
    --  @req 4.4.11.1.3.1 a)
    procedure Take_National_SR (C : Context_T; M : Mode_T)
      with Global => (In_Out => (SR_V, SR_D, SR_Nat_D),
-                     Input  => (SR_Origin, SR_Driver))
+                     Input  => (SR_Origin, SR_Driver, SR_Loop))
    is
    begin
       if M = M_SR and then not SR_Driver then
          SR_V := C.V_NVSTFF;
-         if C.D_NVSTFF /= SR_Nat_D then
+         if C.D_NVSTFF /= SR_Nat_D and then not SR_Loop.Given then
             SR_Nat_D := C.D_NVSTFF;
             if C.D_NVSTFF < Max_Cm then
                SR_D := SR_Origin;
@@ -807,6 +812,17 @@ is
       Take_Start (C, M);
    end Evaluate;
 
+   procedure Take_Loop_SR (S : Loop_SR_T; V : EVC_Odometry.Virtual_T;
+                           M : Mode_T)
+     with Refined_Global => (In_Out => (SR_D, SR_Loop))
+   is
+   begin
+      if M = M_SR then
+         SR_D := V;
+         SR_Loop := S;
+      end if;
+   end Take_Loop_SR;
+
    procedure Override_In_SR (C : Context_T) is
    begin
       Start_National_SR (C);
@@ -886,6 +902,7 @@ is
       elsif To /= M_PT then
          SR_V := 0;
          SR_D := (others => <>);
+         SR_Loop := (others => <>);
       end if;
    end Mode_Entered;
 

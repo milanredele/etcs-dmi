@@ -114,7 +114,9 @@ is
       --  neighbouring RIU (3.9.3.6)
       RIU_Session_Order,      -- 143
       --  3.4.5.1: the End Of Loop Marker
-      EOLM);                  -- 134
+      EOLM,                   -- 134
+      --  4.4.11.1.3.1 c): the SR distance from a loop
+      SR_Distance_Loop);      -- 13
 
    --  @req 4.8.3.1.1 Table-footnote [9]
    type Context_T is record
@@ -220,7 +222,9 @@ is
           --  EVC_Sessions.Apply_RIU_Order)
           when RIU_Session_Order => L = L1,
           --  4.8.3: A A A A
-          when EOLM => True));
+          when EOLM => True,
+          --  4.8.3 "SR distance information from loop": R R A R
+          when SR_Distance_Loop => L = L1));
 
    --  4.8.3 [13]: the danger for SH information in level 0 or NTC is
    --  rejected unless its group also gives an immediate level transition
@@ -270,7 +274,7 @@ is
                  when Danger_For_SH | Stop_SH_On_Desk | Stop_If_In_SR
                     | LSSMA_Toggle | Repositioning | Radio_Infill_Area
                     | RIU_Session_Order
-                    | EOLM =>
+                    | EOLM | SR_Distance_Loop =>
                     False,
                  when others => C.Train_Data_Valid),             -- [4]
           when M_PS =>
@@ -289,9 +293,11 @@ is
                     | Danger_For_SH | Stop_SH_On_Desk | Stop_If_In_SR
                     | Reversing_Area | Reversing_Supervision
                     | LSSMA_Toggle | Repositioning | Track_Ahead_Free_L2
-                    | Radio_Infill_Area | RIU_Session_Order,
+                    | Radio_Infill_Area | RIU_Session_Order
+                    | SR_Distance_Loop,
           when M_FS | M_AD | M_LS | M_OS | M_UN | M_SN =>
              I not in Danger_For_SH | Stop_SH_On_Desk | Stop_If_In_SR
+                    | SR_Distance_Loop
              and then not (C.Mode in M_UN | M_SN
                            and then I in RBC_Transition_Order
                                        | Repositioning
@@ -329,6 +335,16 @@ is
 
    function Accepted (I : Info_T; C : Context_T) return Boolean is
      (First_Filter (I, C) and then Third_Filter (I, C));
+
+   --  4.8.3 and 4.8.4 for the SR distance from a loop (level 1, SR), and
+   --  the footnote [6] of its row in SR, "rejected if override is
+   --  active", which 5.8.3.8 says too: "As long as the Override function
+   --  is active, new SR distance information received from Euroloop
+   --  shall be rejected"
+   --  @req 4.8.4.2 Table-footnote [6], 5.8.3.8
+   function Loop_SR_Accepted (C : Context_T; Override_Active : Boolean)
+     return Boolean
+   is (Accepted (SR_Distance_Loop, C) and then not Override_Active);
 
    --  4.8.3 [1] "stored onboard if an order to switch
    --  to level 1 at a further location has been received", in the level

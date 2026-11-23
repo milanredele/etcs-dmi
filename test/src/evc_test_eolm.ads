@@ -57,4 +57,12 @@ package EVC_Test_EOLM is
    --  not taken
    procedure Scenario_Loop_Infill;
 
+   --  4.4.11.1.3.1 c), 4.4.11.1.3.1.1, 4.4.11.1.6.7, 4.8.3, 4.8.4.2 [6],
+   --  5.8.3.8: the SR distance of a packet 13 of an accepted loop message
+   --  taken in level 1 SR by the reference group that is the LRBG,
+   --  counted from its location reference and kept over a new LRBG; the
+   --  LRBG not listed, FS, level 2, the main signal's group read and
+   --  override active: not taken
+   procedure Scenario_Loop_SR;
+
 end EVC_Test_EOLM;

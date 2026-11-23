@@ -34,6 +34,7 @@ with ETCS_Track_Packets.P71;
 with ETCS_Track_Packets.P80;
 with ETCS_Track_Packets.P88;
 with ETCS_Track_Packets.P90;
+with ETCS_Track_Packets.P13;
 with ETCS_Track_Packets.P134;
 with ETCS_Track_Packets.P141;
 with ETCS_Variables;         use ETCS_Variables;
@@ -3256,6 +3257,106 @@ is
       end case;
    end Take_Loop_Packet;
 
+   --  The anchor A is the main signal's group of the SR distance S of a
+   --  loop, read after the LRBG S was referred to
+   function Read_After (A : EVC_Location.Anchor_T;
+                        S : EVC_Mission.Loop_SR_T) return Boolean
+   is (A.Valid and then A.Seq > S.Seq
+       and then Natural (A.Id.NID_C) = S.Main_C
+       and then Natural (A.Id.NID_BG) = S.Main_BG);
+
+   --  The anchor A is the group of country C and identity BG
+   function Is_Group (A  : EVC_Location.Anchor_T;
+                      C  : ETCS_Variables.NID_C_T;
+                      BG : ETCS_Variables.NID_BG_T) return Boolean
+   is (A.Valid and then A.Id.NID_C = C and then A.Id.NID_BG = BG);
+
+   --  4.4.11.1.3.1 c): the packet P, a packet 13 of the held loop
+   --  message, accepted by 4.8.3 and 4.8.4 with [6] (level 1, SR, not
+   --  under override: EVC_Acceptance.Loop_SR_Accepted): its distance for
+   --  the reference group that is the LRBG (of the country of the loop
+   --  message's header unless Q_NEWCOUNTRY), counted from the LRBG's
+   --  location reference, to EVC_Mission as the SR distance in force; the
+   --  LRBG among none of its reference groups: nothing taken. 4.4.11.1.6.7:
+   --  once the main signal's group of the SR distance last taken from the
+   --  same loop is read, a new one from that loop is ignored
+   --  @req 4.4.11.1.6.7
+   procedure Take_Loop_SR (P : Positive; Ctx : Mode_Context_T)
+     with Pre => P <= EVC_Received.Loop_Packet_Count
+   is
+      pragma Warnings
+        (GNATprove, Off, """R"" is set by ""*"" but not used after*",
+         Reason => "the reader of one packet is not used after it");
+      L       : constant EVC_Location.Anchor_T := EVC_Position.LRBG;
+      Old     : constant EVC_Mission.Loop_SR_T := EVC_Mission.Loop_SR;
+      Loop_Id : constant Natural :=
+        Natural (EVC_Received.Loop_Header.NID_LOOP);
+      C0      : constant ETCS_Variables.NID_C_T :=
+        EVC_Received.Loop_Header.NID_C;
+      X       : ETCS_Track_Packets.P13.Packet_T;
+      R       : Reader_T;
+      OK      : Boolean;
+      D       : Natural := 0;
+      Found   : Boolean := False;
+   begin
+      if not EVC_Acceptance.Loop_SR_Accepted
+               (Acceptance (Ctx, True, False), Ctx.Override_Active)
+      then
+         Record_Event (Info_Group, Change_Filtered, 13);
+         return;
+      end if;
+      if not L.Valid
+        or else (Old.Given and then Old.NID_Loop = Loop_Id
+                 and then (Read_After (L, Old)
+                           or else Read_After
+                                     (EVC_Position.Previous_LRBG, Old)))
+      then
+         return;
+      end if;
+      EVC_Received.Open_Loop_Packet (P, R);
+      ETCS_Track_Packets.P13.Decode (R, X, OK);
+      if not OK or else not ETCS_Track_Packets.P13.Valid (X)
+        or else not Valid_Scale (Natural (X.Q_SCALE))
+      then
+         return;
+      end if;
+      if Is_Group (L, (if X.Has_NID_C_2 then X.NID_C_2 else C0), X.NID_BG_2)
+      then
+         D := Natural (X.D_SR);
+         Found := True;
+      end if;
+      for K in 1 .. Natural (X.N_ITER) loop
+         pragma Loop_Invariant (D <= 32767);
+         if not Found
+           and then Is_Group
+                      (L,
+                       (if X.Q_NEWCOUNTRY_List (K).Has_NID_C
+                        then X.Q_NEWCOUNTRY_List (K).NID_C else C0),
+                       X.Q_NEWCOUNTRY_List (K).NID_BG)
+         then
+            D := Natural (X.Q_NEWCOUNTRY_List (K).D_SR);
+            Found := True;
+         end if;
+      end loop;
+      if not Found then
+         return;
+      end if;
+      EVC_Mission.Take_Loop_SR
+        ((Given    => True,
+          NID_Loop => Loop_Id,
+          Main_C   => Natural (if X.Has_NID_C then X.NID_C else C0),
+          Main_BG  => Natural (X.NID_BG),
+          Seq      => L.Seq),
+         (if D = Natural (ETCS_Variables.D_SR_Infinite)
+          then (others => <>)
+          else EVC_Odometry.Start_Virtual
+                 (Clamp_Length
+                    (Diff (Scaled (D, Natural (X.Q_SCALE)),
+                           EVC_Position.Estimated_Front)),
+                  EVC_Position.Orientation)),
+         Ctx.Mode);
+   end Take_Loop_SR;
+
    --  3.4.5.2.3, 3.8.4.6.5 b): the held loop message, its packets valid
    --  for the train (by the loop's orientation, 3.6.3.1.1 c)) in the
    --  order of the kinds, each by its part (Take_Loop_Packet); the infill
@@ -3306,6 +3407,17 @@ is
                   P, M, T, Train, A, MA_Accepted, Context, Now_Ms);
             end if;
          end loop;
+      end loop;
+      --  the SR distance (packet 13: its row of 4.8.3 has no Infill
+      --  sub-row, it is judged by its own row wherever it is)
+      for P in 1 .. EVC_Received.Loop_Packet_Count loop
+         pragma Loop_Invariant (True);
+         if EVC_Received.Loop_Packet (P).Kind = ETCS_Catalogue.Track_P13
+           and then EVC_Position.Valid_For
+                      (EVC_Received.Loop_Packet (P).Q_DIR, G, Tr)
+         then
+            Take_Loop_SR (P, Context);
+         end if;
       end loop;
    end Take_Loop_Message;
 

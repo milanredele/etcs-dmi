@@ -1218,10 +1218,10 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 4.4.11.1.3 c),4,x,,,,,E4,done,"packet 63 of message 2 (EVC_Radio_Authority.Take_SR_List), 4.6.3 [36] (Group_Not_Listed, trip reason SR_Balise_Not_Listed in EVC_Procedures); evc_test Scenario_SR_Authorisation, Scenario_SR_Stop_Listed (a stop if in SR group in the list passed, not in it tripped) [E5 authority]"
 4.4.11.1.3 d),4,x,,,,,E4,done,"the order of packet 137 trips ([54], EVC_Procedures), except for a group in the list of the RBC (Context_T.SR_Listed from EVC_Radio_Authority.Groups_Passed_Listed); evc_test Scenario_SR_Stop_Listed: the group in the list passed in SR in level 2, without a list the trip by the order [E5 authority]"
 4.4.11.1.3 e),4,x,,,,,E4,done,EVC_Brake_Commands: unauthorised direction protection in SR against the train orientation
-4.4.11.1.3.1,4,x,,,,,E4,todo,"a) b) done (EVC_Mission, EVC_Radio_Authority; evc_test E4_SR_Distance, Scenario_SR_Authorisation); c) [E7 Euroloop]"
+4.4.11.1.3.1,4,x,,,,,E4,done,"a) b) done (EVC_Mission, EVC_Radio_Authority; evc_test E4_SR_Distance, Scenario_SR_Authorisation); c) done (EVC_Mission, EVC_Stored_Information; evc_test Loop_SR)"
 4.4.11.1.3.1 a),4,x,,,,,E4,done,"EVC_Mission: the distance from the entry of SR or from the driver's entry (override: the procedures half); national values taken in SR give the end from the entry of SR or of Override (EVC_Mission.Take_National_SR); evc_test E4_SR_Distance, SR_National_Distance"
 4.4.11.1.3.1 b),4,x,,,,,E4,done,EVC_Mission: the distance from the entry of SR or from the driver's entry (override: the procedures half); evc_test E4_SR_Distance
-4.4.11.1.3.1 c),4,x,x,,,,E4,todo,E7 (Euroloop)
+4.4.11.1.3.1 c),4,x,x,,,,E4,done,"EVC_Stored_Information.Take_Loop_SR: the packet 13 of an accepted loop message, its distance for the reference group that is the LRBG counted from the LRBG's location reference, given to EVC_Mission.Take_Loop_SR as the SR distance in force (a frame position, kept over a new LRBG: 4.4.11.1.3.1.1); the LRBG not listed: nothing taken; evc_test Loop_SR"
 4.4.11.1.5,4,x,,,,,E4,done,"EVC_Mission: MSG_DRIVER_DATA kind 3 in SR at standstill, refused otherwise (JRU 41 kind 4); evc_test E4_SR_Distance"
 4.4.11.1.5.1,4,x,,,,,E4,done,"EVC_Mission.Entering_SR_Data from the DMI's driver actions 23 (SR speed / distance window opened) to 24 (left) or the data entered, in SR; EVC_Core passes it to EVC_Brake_Commands (reason Data_Entry_Movement); evc_test Scenario_SR_Data_Movement [B015, e4/protocol-items]"
 4.4.11.1.5.2,4,x,,,,,E4,done,"EVC_Mission: 5 .. 600 km/h, 0 .. 65535 m as the DMI sends them (A.3.11)"
@@ -1233,7 +1233,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 4.4.11.1.6.4 b),4,x,,,,,E4,done,"message 2 D_SR (EVC_Radio_Authority.Take_SR_Authorisation) supervised from its reception (4.4.11.1.3.1 b), EVC_Core.Stored.SR_Distance / SR_End / [42]; the driver's later entry replaces it; evc_test Scenario_SR_Authorisation [E5 authority]"
 4.4.11.1.6.5,4,x,,,,,E4,done,"EVC_Mission.Override_In_SR, called by EVC_Core.Modes.Run_Procedures on [37] in SR (the distance counted from the selection, 4.4.11.1.3.1 a); evc_test_procedures Integration_SR_Override_Trip"
 4.4.11.1.6.6,4,x,,,,,E4,done,the RBC list replaced or deleted by a new message 2 (EVC_Radio_Authority.Take_SR_Authorisation); evc_test SR_Authorisation [E5 authority]
-4.4.11.1.6.7,4,x,,,,,E4,todo,Euroloop is phase E7 [E7 Euroloop] [E5 authority]
+4.4.11.1.6.7,4,x,,,,,E4,done,"EVC_Stored_Information.Take_Loop_SR: the main signal's group of the SR distance last taken from the same loop (EVC_Mission.Loop_SR) read after its LRBG: a new SR distance from that loop ignored; evc_test Loop_SR"
 4.4.11.1.7,4,x,,,,,E4,done,MSG_SPEED_STATE every cycle (the DMI shows the permitted speed on request); the override in MSG_MODE_LEVEL (5.8.3.7)
 4.4.11.1.8,4,x,,,,,E4,done,the SR distance is a virtual position of 3.6.7 (EVC_Odometry.Virtual_T)
 4.4.11.1.9,4,x,,,,,E4,done,"the request of message 34 shown to the driver from its display location (EVC_Radio_Authority.Take_TAF, EVC_Radio_Authority.Evaluate_TAF); evc_test Track_Ahead_Free [E5 authority]"
@@ -1375,7 +1375,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 4.8.4.2 Table-footnote [3],4,x,,,,,E4,done,EVC_Sessions.Apply_Order: in SH and PS the order to establish a session stores the RBC contact without the session (e5/mode-change-session); evc_test session_mode_change [E5 session]
 4.8.4.2 Table-footnote [4],4,x,,,,,E4,done,"EVC_Acceptance (first and third filter), EVC_Stored_Information.Take_Packet; evc_test E4_Acceptance"
 4.8.4.2 Table-footnote [5],4,x,,,,,E4,done,"in PT the immediate and the conditional level transition orders rejected, the announcement taken (EVC_Levels.Take_Order, Take_Conditional; an order at D_LEVELTR 0 is an immediate one); a balise group's are rejected by [1] already (EVC_Acceptance); evc_test Radio_Level_Orders [E5 session]"
-4.8.4.2 Table-footnote [6],4,x,,,,,E4,todo,the SR distance of a loop (Euroloop) is phase E7 [E7 Euroloop] [E5 session]
+4.8.4.2 Table-footnote [6],4,x,,,,,E4,done,"EVC_Acceptance.Loop_SR_Accepted (the row SR distance information from loop: level 1, SR, not under override), from the stored context (EVC_Stored_Information.Mode_Context_T.Override_Active); evc_test Loop_SR"
 4.8.4.2 Table-footnote [7],4,x,,,,,E4,done,"EVC_Acceptance (first and third filter), EVC_Stored_Information.Take_Packet; the immediate order kept in EVC_Levels.Take_Order, an order at D_LEVELTR 0 one too; evc_test E4_Acceptance, SH_Order_At_Zero"
 4.8.4.2 Table-footnote [8],4,x,,,,,E4,done,"in SH and PS only an RBC transition order with null distance is taken, for the RBC contact (EVC_Sessions.Handover.Evaluate, EVC_Sessions.Handover.Take_Order); evc_test Session_Order_Rows (an announcement in SH rejected, an order at once in SH and in PS stores the contact, no handover stored, no session) (e6/released-sets) [E5 session]"
 4.8.4.2 Table-footnote [9],4,x,,,,,E4,done,"the LSSMA display toggle on order outside LS taken only when the train position confidence interval overlaps the LS area of a mode profile of the same message, the furthest it overlaps (EVC_Stored_Information.LS_Area_Furthest in Take_LS_Packet, over EVC_Movement_Authority.Mode_Profile with its Msg); evc_test LS_Order_Area, LS_Order_Buffered (B093, e4/ls-display-3)"
@@ -1548,7 +1548,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 5.8.3.7,5,x,,,,,E4,done,MSG_MODE_LEVEL override (EVC_Procedures.Override_Indicated); evc_test_procedures Scenario_Override
 5.8.3.7.1,5,x,,,,,E4,n/a,an override activated by an STM: National Systems are out of scope (EVC-PLAN §1)
 5.8.3.7.2,5,x,,,,,E4,done,not indicated in level NTC (EVC_Procedures.Override_Indicated)
-5.8.3.8,5,x,,,,,E4,todo,E7 (Euroloop)
+5.8.3.8,5,x,,,,,E4,done,"EVC_Acceptance.Loop_SR_Accepted: a packet 13 of a loop rejected while the Override function is active (EVC_Procedures.Override_Active through EVC_Stored_Information.Mode_Context_T); evc_test Loop_SR"
 5.8.3.9,5,x,,,,,E4,done,selected again: the time and the distance restart (EVC_Procedures.Override_Step); JRU 23 kind 2 byte 3 1
 5.8.4.1,5,x,,,,,E4,done,"the end of the override, a) to i): see their rows; EVC_Procedures.Override_Step (f) on Context_T.Radio_MA_L2, g) on the SH list and Context_T.SR_Unlisted), EVC_Procedures.Mode_Changed (i); evc_test Scenario_Override, Scenario_Override_Ends_By_Radio"
 5.8.4.1 a),5,x,,,,,E4,done,"EVC_Procedures.Override_Step (JRU 23 kind 3, byte 3 the condition); evc_test_procedures Scenario_Override"
