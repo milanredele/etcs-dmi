@@ -38828,3 +38828,100 @@ encode or writer changed: no stack run. Rows 3.17.2.3 and 3.17.2.6
 (done, notes with the loop), 3.17.3.6 and 3.17.3.6 b) partial: left the
 loop's packets taken by their readers by the version of the message
 (B6092, rewritten: e7/loop-infill, B6090).
+
+### Radio infill: an order overwritten at the last place; an order held when a later one is executed (e7/riu-orders) (2026-11-23)
+
+**Item 1: an order overwritten at the last place (B6363).** The
+clauses: 3.9.3.10 a) informs the RIU as soon as the location given in
+the order is passed; 3.9.3.8 a), b) give each order its own location
+and next main signal group. The claim held at the source and by a run:
+`EVC_Sessions.RIU_Order_Slot` gives a new order the place of the order
+of the same kind for the same RIU not yet reached, else the first free
+place, else the last. The order written there by `Take_RIU_Order` (a
+packet 133) or `Take_RIU_Session_Order` (a packet 143) left the area
+of the order it replaced in `EVC_Sessions.Reports`. No order was then
+awaited for that RIU, so `Produce_Infill` started the area at once, and
+its entry 153 went to the RIU as soon as a session with it was
+established. As built: `EVC_Sessions.Overwrite_RIU_Order` is called by
+both writers before they write the place. An order to establish that
+is overwritten drops its area (`Reports.Drop_Infill_Area`). This is not
+done when the new order replaces it (the same RIU, the same kind, not
+reached): there `Take_Infill_Area` replaces the area. `Ending` is False
+for an order not reached, whose area is not started, and True for an
+order held at its location, whose area is entered. **Decision** on the
+place to overwrite: no clause gives the number of orders kept, nor
+which one to give up (3.9.3.8; A.3.4.1.3 has no count). The last place
+stays, as built. The oldest order was read first along the route, so
+it is the one needed first. The furthest would need the train's
+position, which `EVC_Sessions` does not hold (the locations are
+compared in `EVC_Stored_Information`). With the area dropped, any
+choice only loses infill information; none reports an area that was
+not entered. Found, not built (B6663): a 143 naming an RIU whose 133
+order is placed and not reached replaces that order (the decision in
+the heading of `Take_RIU_Session_Order`). The 133's area then counts
+as entered at the 143's session, before its location (read at the
+source, not run).
+
+**Scenario.** `EVC_Test_Sessions.Scenario_Session_RIU_Overwritten` (8
+checks besides the encoding ones, level 1 FS): orders for the RIUs 1601 to 1605 read before
+300 m. 1601's is at 300 m, its area ending at the group 30 at 1700 m;
+the others are at about 1150 m to 1280 m. The fifth takes 1604's place.
+At 300 m the session with 1601 is set up and its entry sent. A 143 on
+it naming 1604 sets session 2 up (3.9.3.6 a)): no entry 153 to 1604.
+The group 15 at 320 m fills the free place, and a 143 naming 1607 then
+takes 1605's place. Session 2 is terminated and 1607 set up on it
+(3.9.3.6 b), 1601's area is the current one); then the same with a 143
+naming 1605: no entry 153 to 1605. Run on master's evc/: the 1604 check
+failed (one entry). With the fix of `Take_RIU_Order` alone, the 1605
+check failed (one entry). All pass with both.
+
+**Sequences.** None moved: 1528 / 939 / 723, 0 regressions, 0
+improvements, 0 untriaged (no sequence of the corpus has five orders
+at once).
+
+**Proof.** `evc/prove.sh -u evc_sessions`: no unproved check, margin
+at most 6885 of 100000 steps (evc_sessions.adb:1224), checks of 16 VCs
+or more 0 of 6 (the largest 9 VCs); waited 0 s, ran 80 s. No decode,
+encode or writer changed: the stack was not measured.
+
+**Item 2: an order held when a later one is executed (B6323).** The
+clauses: 3.9.3.5 says that once the location of an order is reached,
+a) the sessions with the RIUs it does not name are terminated, and b)
+the session with its RIU is established as soon as a new session can
+be handled (held, by B5903). 3.9.3.6 a), b) are the same for a 143,
+which keeps the session of the current area. **Decision**: an order
+held at its location is given up, with its area, when a later order
+for another RIU is executed. The later order's a) would terminate a
+session with the earlier RIU as soon as it exists, and the train is
+then in the later order's area. The claim held, and more:
+`Apply_RIU_Orders` executes the held orders in the order of their
+places, every cycle. Case in metres: 1616 at 150 m and 1717 at 300 m,
+both sessions established. 1919's order (500 m) is read at 350 m into
+the lower place, then 1818's (400 m) at 380 m. At 400 m both sessions
+are terminated (a)) and 1818 is held. 1919's location is reached while
+both sessions still terminate. At the first 39, the freed session was
+set up for 1919. In the same cycle, 1818's a) aborted it and 1818 was
+set up: the train in 1919's area had a session with 1818. With the
+places the other way round, 1818's set-up was aborted in the same cycle
+and 1919 won with no output; a first form of the scenario, built that
+way, passed before the change. As built (17 lines):
+`EVC_Sessions.Give_Up_Held_RIU_Orders`, called by `Apply_RIU_Order`
+when an order is executed (a 133 or a 143). Every order to establish
+for another RIU held at its location is deleted, and its area dropped
+(`Ending` True: entered). Two locations passed in one cycle: the order
+in the lower place is executed first and gives up the other.
+
+**Scenario.** `EVC_Test_Sessions.Scenario_Session_RIU_Held_Given_Up`
+(4 checks): the case above. The first freed session is set up with
+1919, and the second, freed, stays idle. It failed before the change
+("got CONNECTING to 1818", and the second check) and passes after.
+Row 3.9.3.5 b): the note names the subprogram and the scenario.
+
+**Sequences.** None moved: 1528 / 939 / 723, 0 regressions, 0
+untriaged.
+
+**Proof.** `evc/prove.sh -u evc_sessions`: no unproved check, margin
+at most 6885 of 100000 steps (evc_sessions.adb:1224), checks of 16 VCs
+or more 0 of 6 (the largest 9 VCs); waited 165 s (behind another
+package's run), ran 60 s. No decode, encode or writer changed: the
+stack was not measured.

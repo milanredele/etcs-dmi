@@ -5974,4 +5974,178 @@ package body EVC_Test_Sessions is
              & "No, A in level 1; 8.4.4.4.1)");
    end Scenario_Session_RIU_LSSMA;
 
+   procedure Scenario_Session_RIU_Overwritten is
+      --  the entries 153 (Q_INFILL 0) on the sessions 1 and 2
+      N : array (1 .. 2) of Natural := (others => 0);
+      procedure Count is
+         M  : ETCS_Message.Message_T;
+         St : ETCS_Message.Status_T;
+      begin
+         for O in 1 .. Radio_Outputs loop
+            for S in 1 .. 2 loop
+               if Is_Message (O, 153, S) then
+                  Decode_Radio_Message (O, M, St, 48, To_RIU => True);
+                  if St = ETCS_Message.Accepted
+                    and then ETCS_Message.Value (M, ETCS_Variables.Q_INFILL)
+                             = 0
+                  then
+                     N (S) := N (S) + 1;
+                  end if;
+               end if;
+            end loop;
+         end loop;
+      end Count;
+      procedure Drive (From_M, To_M : Integer_64) is
+      begin
+         for D in From_M .. To_M loop
+            Run_X (D * 100, 100);
+            Count;
+         end loop;
+      end Drive;
+      procedure Up (S : Positive) is
+      begin
+         Give_Radio_Event (S, Connection_Set_Up);
+         Stand;
+         Count;
+         Give_Radio_Message (S, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+         Stand;
+         Count;
+         Give_Radio_Message (S, Msg (MCat.Track_M38, Now_T));
+         Stand;
+         Count;
+      end Up;
+      --  a message 24 on session 1 (LRBG the group 10) with a packet 143
+      --  naming the RIU NID_RIU
+      procedure Order_143 (NID_RIU : Natural) is
+         P  : ETCS_Track_Packets.P143.Packet_T;
+         W  : Writer_T;
+         V  : ETCS_Message.Value_Array := (others => 0);
+         OK : Boolean;
+      begin
+         V (3) := Now_T;
+         V (5) := 123;
+         V (6) := 10;
+         Start_Message (W, MCat.Track_M24, V);
+         P.Q_DIR := 2;
+         P.Q_RIU := 1;
+         P.NID_C := 5;
+         P.NID_RIU := ETCS_Variables.NID_RIU_T (NID_RIU);
+         P.NID_RADIO := 16#0088#;
+         ETCS_Track_Packets.P143.Encode (P, W, OK);
+         Check (OK, "RIU overwritten: packet 143 encoded");
+         Give_Radio_Message (1, Message_Bytes (W));
+         Stand;
+         Count;
+      end Order_143;
+      --  the session 2 terminated by 3.9.3.6 b), acknowledged, and set up
+      --  again with the RIU NID_RIU
+      procedure Replace_2 (NID_RIU : Natural) is
+      begin
+         Order_143 (NID_RIU);
+         Give_Radio_Message (2, Msg (MCat.Track_M39, Now_T));
+         Stand;
+         Stand;
+         Count;
+         Check (RIU_Connecting (2, NID_RIU),
+                "RIU overwritten: the session 2 set up with the RIU"
+                & NID_RIU'Image & " of a packet 143 (3.9.3.6 b))");
+      end Replace_2;
+   begin
+      --  five orders to establish for the RIUs 1601 to 1605 read before
+      --  the first location (300 m): the fifth takes the last of the
+      --  four places, 1604's; the area of 1601 ends at the group 30 at
+      --  1700 m, so it stays the current area
+      Start_X;
+      Add_Group (Group (5, 50));
+      Carry (Track_N, 0, SSP ((1 => (0, 100, False))));
+      Carry (Track_N, 0, Grad ((1 => (0, 0))));
+      Carry (Track_N, 1, MA_Of ((1800, 400)));
+      RIU_Group (10, 100, 1601, D_M => 200, NMBG => 30);
+      RIU_Group (11, 150, 1602, D_M => 1000, NMBG => 31);
+      RIU_Group (12, 200, 1603, D_M => 1000, NMBG => 32);
+      RIU_Group (13, 250, 1604, D_M => 1000, NMBG => 33);
+      RIU_Group (14, 280, 1605, D_M => 1000, NMBG => 34);
+      RIU_Group (15, 320, 1606, D_M => 1000, NMBG => 35);
+      Add_Group (Group (30, 1700));
+      Drive (51, 310);
+      Check (RIU_Connecting (1, 1601),
+             "RIU overwritten: the session with 1601 set up at its "
+             & "location (3.9.3.5 b))");
+      Up (1);
+      Check (N (1) = 1, "RIU overwritten: the entry of 1601's area");
+      --  a packet 143 naming 1604, whose order was overwritten: a place
+      --  is free (1601's executed)
+      Order_143 (1604);
+      Check (RIU_Connecting (2, 1604),
+             "RIU overwritten: the session 2 set up with 1604 (3.9.3.6 a))");
+      Up (2);
+      Check (N (2) = 0,
+             "RIU overwritten: no entry 153 to 1604, its order (and its "
+             & "area) overwritten by a packet 133 before its location "
+             & "(3.9.3.10 a), 3.9.3.8 a)); got" & N (2)'Image);
+      --  the group 15 takes the free place; a packet 143 naming 1607
+      --  then takes the last, 1605's; then a packet 143 naming 1605
+      Drive (311, 330);
+      Replace_2 (1607);
+      Up (2);
+      N (2) := 0;
+      Replace_2 (1605);
+      Up (2);
+      Check (N (2) = 0,
+             "RIU overwritten: no entry 153 to 1605, its order (and its "
+             & "area) overwritten by a packet 143 (3.9.3.10 a), 3.9.3.8 a)); "
+             & "got" & N (2)'Image);
+      Check (N (1) = 1, "RIU overwritten: 1601's entry sent once");
+   end Scenario_Session_RIU_Overwritten;
+
+   procedure Scenario_Session_RIU_Held_Given_Up is
+      procedure Up (S : Positive) is
+      begin
+         Give_Radio_Event (S, Connection_Set_Up);
+         Stand;
+         Give_Radio_Message (S, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+         Stand;
+         Give_Radio_Message (S, Msg (MCat.Track_M38, Now_T));
+         Stand;
+      end Up;
+   begin
+      --  level 1 FS: 1616 at 150 m, 1717 at 300 m, both sessions then
+      --  established; 1919's order (500 m) read at 350 m before 1818's
+      --  (400 m) at 380 m, so it holds the lower place; at 400 m both
+      --  sessions terminated (3.9.3.5 a)), 1818's order held; 1919's
+      --  location reached while both still terminate
+      Start_X;
+      RIU_Group (10, 100, 1616, D_M => 50);
+      Run_X (17_000);
+      Up (1);
+      RIU_Group (20, 300, 1717);
+      Run_X (31_000);
+      Up (2);
+      RIU_Group (30, 350, 1919, D_M => 150);
+      RIU_Group (35, 380, 1818, D_M => 20);
+      Run_X (41_000);
+      Check (R.Info (1).State = R.Terminating
+             and then R.Info (2).State = R.Terminating,
+             "RIU held: at 410 m both sessions terminating, 1818 held");
+      Run_X (51_000);
+      Check (R.Info (1).State = R.Terminating
+             and then R.Info (2).State = R.Terminating,
+             "RIU held: at 510 m both sessions still terminating, got "
+             & R.Info (1).State'Image & " " & R.Info (2).State'Image);
+      Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T (1)));
+      Stand;
+      Stand;
+      Check (RIU_Connecting (1, 1919),
+             "RIU held: the first session freed set up with 1919, the "
+             & "order for 1818 given up at 1919's location (3.9.3.5 a), "
+             & "b)); got " & R.Info (1).State'Image & " to"
+             & R.Info (1).RBC.NID_RBC'Image);
+      Give_Radio_Message (2, Msg (MCat.Track_M39, Now_T (1)));
+      Stand;
+      Stand;
+      Check (R.Info (2).State = R.Idle and then RIU_Connecting (1, 1919),
+             "RIU held: the second session freed stays idle, no set-up "
+             & "with 1818; got " & R.Info (2).State'Image);
+   end Scenario_Session_RIU_Held_Given_Up;
+
 end EVC_Test_Sessions;

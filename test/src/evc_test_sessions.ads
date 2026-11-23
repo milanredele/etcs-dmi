@@ -286,4 +286,15 @@ package EVC_Test_Sessions is
    --  RBC's in level 1: Scenario_LS_Radio_Held
    procedure Scenario_Session_RIU_LSSMA;
 
+   --  3.9.3.10 a), 3.9.3.8: an order to establish overwritten at the last
+   --  of the places kept, by a packet 133 and by a packet 143, takes its
+   --  infill area with it: a session with its RIU set up later by a
+   --  packet 143 gets no entry 153 for that area
+   procedure Scenario_Session_RIU_Overwritten;
+
+   --  3.9.3.5 a), b): an order held at its location (no session free)
+   --  is given up when the location of a later order for another RIU is
+   --  reached: the first session freed goes to the later order's RIU
+   procedure Scenario_Session_RIU_Held_Given_Up;
+
 end EVC_Test_Sessions;
