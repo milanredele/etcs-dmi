@@ -423,6 +423,7 @@ begin
    Scenario_Session_RIU_GSMR;
    Scenario_Session_RIU_LSSMA;
    Scenario_Session_RIU_Overwritten;
+   Scenario_Session_RIU_Held_Given_Up;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;

@@ -38793,3 +38793,45 @@ at once).
 at most 6885 of 100000 steps (evc_sessions.adb:1224), checks of 16 VCs
 or more 0 of 6 (the largest 9 VCs); waited 0 s, ran 80 s. No decode,
 encode or writer changed: the stack was not measured.
+
+**Item 2: an order held when a later one is executed (B6323).** The
+clauses: 3.9.3.5 says that once the location of an order is reached,
+a) the sessions with the RIUs it does not name are terminated, and b)
+the session with its RIU is established as soon as a new session can
+be handled (held, by B5903). 3.9.3.6 a), b) are the same for a 143,
+which keeps the session of the current area. **Decision**: an order
+held at its location is given up, with its area, when a later order
+for another RIU is executed. The later order's a) would terminate a
+session with the earlier RIU as soon as it exists, and the train is
+then in the later order's area. The claim held, and more:
+`Apply_RIU_Orders` executes the held orders in the order of their
+places, every cycle. Case in metres: 1616 at 150 m and 1717 at 300 m,
+both sessions established. 1919's order (500 m) is read at 350 m into
+the lower place, then 1818's (400 m) at 380 m. At 400 m both sessions
+are terminated (a)) and 1818 is held. 1919's location is reached while
+both sessions still terminate. At the first 39, the freed session was
+set up for 1919. In the same cycle, 1818's a) aborted it and 1818 was
+set up: the train in 1919's area had a session with 1818. With the
+places the other way round, 1818's set-up was aborted in the same cycle
+and 1919 won with no output; a first form of the scenario, built that
+way, passed before the change. As built (17 lines):
+`EVC_Sessions.Give_Up_Held_RIU_Orders`, called by `Apply_RIU_Order`
+when an order is executed (a 133 or a 143). Every order to establish
+for another RIU held at its location is deleted, and its area dropped
+(`Ending` True: entered). Two locations passed in one cycle: the order
+in the lower place is executed first and gives up the other.
+
+**Scenario.** `EVC_Test_Sessions.Scenario_Session_RIU_Held_Given_Up`
+(4 checks): the case above. The first freed session is set up with
+1919, and the second, freed, stays idle. It failed before the change
+("got CONNECTING to 1818", and the second check) and passes after.
+Row 3.9.3.5 b): the note names the subprogram and the scenario.
+
+**Sequences.** None moved: 1528 / 939 / 723, 0 regressions, 0
+untriaged.
+
+**Proof.** `evc/prove.sh -u evc_sessions`: no unproved check, margin
+at most 6885 of 100000 steps (evc_sessions.adb:1224), checks of 16 VCs
+or more 0 of 6 (the largest 9 VCs); waited 165 s (behind another
+package's run), ran 60 s. No decode, encode or writer changed: the
+stack was not measured.

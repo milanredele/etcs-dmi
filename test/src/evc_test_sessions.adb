@@ -6098,4 +6098,54 @@ package body EVC_Test_Sessions is
       Check (N (1) = 1, "RIU overwritten: 1601's entry sent once");
    end Scenario_Session_RIU_Overwritten;
 
+   procedure Scenario_Session_RIU_Held_Given_Up is
+      procedure Up (S : Positive) is
+      begin
+         Give_Radio_Event (S, Connection_Set_Up);
+         Stand;
+         Give_Radio_Message (S, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+         Stand;
+         Give_Radio_Message (S, Msg (MCat.Track_M38, Now_T));
+         Stand;
+      end Up;
+   begin
+      --  level 1 FS: 1616 at 150 m, 1717 at 300 m, both sessions then
+      --  established; 1919's order (500 m) read at 350 m before 1818's
+      --  (400 m) at 380 m, so it holds the lower place; at 400 m both
+      --  sessions terminated (3.9.3.5 a)), 1818's order held; 1919's
+      --  location reached while both still terminate
+      Start_X;
+      RIU_Group (10, 100, 1616, D_M => 50);
+      Run_X (17_000);
+      Up (1);
+      RIU_Group (20, 300, 1717);
+      Run_X (31_000);
+      Up (2);
+      RIU_Group (30, 350, 1919, D_M => 150);
+      RIU_Group (35, 380, 1818, D_M => 20);
+      Run_X (41_000);
+      Check (R.Info (1).State = R.Terminating
+             and then R.Info (2).State = R.Terminating,
+             "RIU held: at 410 m both sessions terminating, 1818 held");
+      Run_X (51_000);
+      Check (R.Info (1).State = R.Terminating
+             and then R.Info (2).State = R.Terminating,
+             "RIU held: at 510 m both sessions still terminating, got "
+             & R.Info (1).State'Image & " " & R.Info (2).State'Image);
+      Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T (1)));
+      Stand;
+      Stand;
+      Check (RIU_Connecting (1, 1919),
+             "RIU held: the first session freed set up with 1919, the "
+             & "order for 1818 given up at 1919's location (3.9.3.5 a), "
+             & "b)); got " & R.Info (1).State'Image & " to"
+             & R.Info (1).RBC.NID_RBC'Image);
+      Give_Radio_Message (2, Msg (MCat.Track_M39, Now_T (1)));
+      Stand;
+      Stand;
+      Check (R.Info (2).State = R.Idle and then RIU_Connecting (1, 1919),
+             "RIU held: the second session freed stays idle, no set-up "
+             & "with 1818; got " & R.Info (2).State'Image);
+   end Scenario_Session_RIU_Held_Given_Up;
+
 end EVC_Test_Sessions;

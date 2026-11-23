@@ -1528,6 +1528,30 @@ is
       end loop;
    end Make_Room_For_RIU;
 
+   --  3.9.3.5 a), b): the order in place I, for RIU, executed: an order
+   --  to establish a session with another RIU held at its location (no
+   --  session free) is given up with its area (entered). Decision: by
+   --  3.9.3.5 a) of the later order a session with that RIU would be
+   --  terminated as soon as it exists, so it is never set up; two
+   --  locations passed in one cycle: the order in the lower place is
+   --  executed first and gives up the other
+   --  @req 3.9.3.5 b)
+   procedure Give_Up_Held_RIU_Orders (I : RIU_Order_Index_T; RIU : R.RBC_Id_T)
+     with Global => (In_Out => (RIU_Orders, Reports.State))
+   is
+   begin
+      for J in RIU_Order_Index_T loop
+         pragma Loop_Invariant (True);
+         if J /= I and then RIU_Orders (J).Placed
+           and then RIU_Orders (J).Reached and then RIU_Orders (J).Establish
+           and then RIU_Orders (J).RIU /= RIU
+         then
+            Reports.Drop_Infill_Area (RIU_Orders (J).RIU, Ending => True);
+            RIU_Orders (J) := (others => <>);
+         end if;
+      end loop;
+   end Give_Up_Held_RIU_Orders;
+
    --  3.9.3.5: the order of a packet 133 once its location is reached:
    --  a) the sessions with RIUs it does not name terminated; b) the
    --  session with its RIU established as soon as a new session can be
@@ -1568,6 +1592,7 @@ is
          Reports.Drop_Infill_Area (O.RIU, Ending => False);
          RIU_Orders (I) := (others => <>);
       else
+         Give_Up_Held_RIU_Orders (I, O.RIU);
          if O.By_RIU then
             Make_Room_For_RIU (O, Now);
          else

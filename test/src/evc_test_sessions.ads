@@ -292,4 +292,9 @@ package EVC_Test_Sessions is
    --  packet 143 gets no entry 153 for that area
    procedure Scenario_Session_RIU_Overwritten;
 
+   --  3.9.3.5 a), b): an order held at its location (no session free)
+   --  is given up when the location of a later order for another RIU is
+   --  reached: the first session freed goes to the later order's RIU
+   procedure Scenario_Session_RIU_Held_Given_Up;
+
 end EVC_Test_Sessions;
