@@ -3,6 +3,7 @@
 
 with ETCS_Bits;
 with ETCS_Track_Packets.P134;
+with ETCS_Track_Packets.P2;
 with ETCS_Variables;
 with EVC_Bytes;
 with EVC_Config;
@@ -12,8 +13,10 @@ with EVC_Loop;
 with EVC_Modes;
 with EVC_Ports;           use EVC_Ports;
 with EVC_Received;
+with EVC_System_Version;
 with EVC_Test_Support;    use EVC_Test_Support;
 with Interfaces;          use Interfaces;
+with Sim_Telegrams;
 
 package body EVC_Test_EOLM is
 
@@ -378,5 +381,89 @@ package body EVC_Test_EOLM is
                 & Integer'Image (I) & ", told" & Integer'Image (Key_Told));
       end loop;
    end Scenario_EOLM_Kept;
+
+   --  A loop message of loop Loop_Id (8.4.3.1) with M_VERSION V and NID_C
+   --  C in its header, its packet 255 only, as the LTM port gives it
+   function Loop_Message_Of (Loop_Id : Natural; V, C : Unsigned_64)
+     return Byte_Array
+   is
+      W : Writer_T;
+   begin
+      ETCS_Bits.Write (W, 1, 1);
+      ETCS_Bits.Write (W, 7, V);
+      ETCS_Bits.Write (W, 1, 1);
+      ETCS_Bits.Write (W, 10, C);
+      ETCS_Bits.Write (W, 14, Unsigned_64 (Loop_Id));
+      ETCS_Bits.Write (W, 8, 255);
+      declare
+         Bits : constant Natural := Natural (ETCS_Bits.Position (W));
+         D    : constant Byte_Array := ETCS_Bits.Data (W);
+      begin
+         return U16 (Unsigned_16 (Bits))
+                & D (D'First .. D'First + (Bits + 7) / 8 - 1);
+      end;
+   end Loop_Message_Of;
+
+   procedure Scenario_Loop_Version is
+      package SV renames EVC_System_Version;
+      P2 : ETCS_Track_Packets.P2.Packet_T;
+      W  : Writer_T;
+      OK : Boolean;
+
+      --  The loop message given in a step of a metre; Accepted whether it
+      --  is held after the cycle's judgement of the loop identity
+      procedure Give (Loop_Id : Natural; V, C : Unsigned_64;
+                      Accepted : Boolean; What : String) is
+      begin
+         Input (LTM, Loop_Message_Of (Loop_Id, V, C));
+         Step_X (100);
+         Check (EVC_Received.Has_Loop_Message = Accepted,
+                "loop version: " & What & ": the message "
+                & (if Accepted then "accepted" else "not accepted"));
+      end Give;
+   begin
+      --  the EOLM of loop 7 (key 5, its area 500 m to 850 m) in a group
+      --  of the country 123 that orders 1.1 and gives national values of
+      --  that country
+      Start_X;
+      EOLM_Group (10, 500, 7, 50, 300, 5);
+      P2.Q_DIR := 2;
+      P2.M_VERSION := 16#11#;
+      ETCS_Track_Packets.P2.Encode (P2, W, OK);
+      Finish_Carry (Track_N, 0, W, OK);
+      Carry (Track_N, 1, Sim_Telegrams.National_Values (123));
+      Run_X (60_000);
+      Check (EVC_Loop.Stored and then SV.Operated = 1,
+             "loop version: 1.1 operated by the group's order (3.17.2.5), "
+             & "X" & Natural'Image (SV.Operated));
+      Give (8, 16#20#, 123, False, "2.0 of another loop");
+      Check (SV.Operated = 1,
+             "loop version: a message of another loop changes nothing "
+             & "(3.4.5.2.1, Table 17), X" & Natural'Image (SV.Operated));
+      Give (7, 16#40#, 123, False, "4.0 of the stored loop");
+      Check (SV.Operated = 1,
+             "loop version: an X above the on-board's ignored, no "
+             & "reaction (3.17.3.6 c), X" & Natural'Image (SV.Operated));
+      Give (7, 16#20#, 123, True, "2.0 of the stored loop");
+      Check (SV.Operated = 2 and then JRU_Header.M_Version = 35,
+             "loop version: the loop's X operated, higher (3.17.2.3), from "
+             & "the cycle of its message (3.17.3.3): JRU header 2.3 "
+             & "(3.17.2.1.1), X" & Natural'Image (SV.Operated) & ", header"
+             & Natural'Image (Natural (JRU_Header.M_Version)));
+      Give (7, 16#10#, 123, True, "1.0 of the country of the values");
+      Check (SV.Operated = 2,
+             "loop version: a lower X of the country of the national "
+             & "values changes nothing (3.17.2.3), X"
+             & Natural'Image (SV.Operated));
+      Give (7, 16#10#, 64, True, "1.0 of another country");
+      Check (SV.Operated = 1 and then JRU_Header.M_Version = 17,
+             "loop version: at a country mismatch the loop's X operated, "
+             & "lower (3.17.2.6), X" & Natural'Image (SV.Operated)
+             & ", header" & Natural'Image (Natural (JRU_Header.M_Version)));
+      Give (7, 16#30#, 123, True, "3.0 of the stored loop");
+      Check (SV.Operated = 3,
+             "loop version: 3.0 operated, higher (3.17.2.3), X"
+             & Natural'Image (SV.Operated));
+   end Scenario_Loop_Version;
 
 end EVC_Test_EOLM;

@@ -277,6 +277,27 @@ is
                        then Major (V)
                        else Operated'Old);
 
+   --  3.17.2.3, 3.17.2.6, 3.17.3.6 b): the system version V of a loop
+   --  message accepted in level 1 (its loop identity the stored EOLM's,
+   --  the one check of Table 17's column "Message" for a loop; its X
+   --  within the on-board's, 3.17.3.6 c) refused by the parser); Mismatch
+   --  its NID_C not among the countries of the national values in use
+   --  (3.17.2.6). Its X operated when higher than the X operated, or at
+   --  a mismatch; while the RBC governs (3.17.2.8) nothing changes. 3.17.3.3:
+   --  called before the message's packets are read, so they are read
+   --  under the X then operated; no later check rejects the message, so
+   --  there is nothing to revoke (3.17.3.4)
+   --  @req 3.17.2.3, 3.17.2.6
+   --  @req 3.17.3.6, 3.17.3.6 b)
+   procedure Take_Loop (V : M_VERSION_T; Mismatch : Boolean)
+     with Global => (In_Out => State),
+          Post => By_RBC = By_RBC'Old
+                  and then Operated
+                    = (if not By_RBC and then Compatible (V)
+                         and then (Mismatch or else Major (V) > Operated'Old)
+                       then Major (V)
+                       else Operated'Old);
+
    --  3.17.2.8, once a cycle: Level_2 the level operated, Session a
    --  communication session established with the supervising RBC, whose
    --  version V is known

@@ -38738,3 +38738,93 @@ e7/loop-corpus: L3 (the infill from a loop: 3.8.4.6.5 b), 3.9.2.11, the
 orientation by Q_LOOPDIR), L4 (the SR distance from a loop), L5 (the
 version operated by a loop, the non-infill information); beside them
 B6363 and B6323, B4664, B4666, B5003; then the closure of E7.
+
+### Euroloop: the system version operated by a loop (e7/loop-version) (2026-11-23)
+
+**The rule, read.** 3.17.2.3: in relation to the non-RBC constituents
+the operated X is the highest X of a balise group message, "or ... the
+system version number X transmitted by a loop whose message is not
+ignored as per a clause referred to in the column "Message" of the
+Table 17, or ... by an RIU, if this system version number X is higher
+than the currently operated one". Table 17's column "Message" has one
+check for a loop: "EOLM vs loop identity" (3.4.5.2.1), the one
+`EVC_Core.Stored.Judge_Loop_Message` makes; a loop message of an X
+above 3 is refused by the parser and has no effect (3.17.3.6 c), 3.17.2.7).
+3.17.2.6: at a mismatch between the country read from a balise group or
+loop and the identifiers of the national values in use, the loop's X is
+"considered as the operated one" (so a lower X too). 3.17.2.5: after a
+balise group's order, 3.17.2.3 and 3.17.2.6 apply again for any further
+loop message. 3.17.2.8: an RBC's X takes precedence (nothing changes
+while it governs). 3.17.3.3: the version is determined "prior to any
+further checks ... and evaluation of the other data included in a
+balise group/loop message"; 3.17.3.4.1: the other information is then
+evaluated under the new X; 3.17.3.4: a later rejection of the whole
+message revokes the change, but no check of the column "Message"
+follows the loop identity, so there is nothing to revoke. 3.17.3.6 and
+3.4.5 (title: "Euroloop (level 1 only)"): the X of a loop is checked in
+level 1. Chapter 6 gives no rule of its own for the version operated by
+a loop (6.5.2.3.10: the old level coding of the text packets for loop
+messages of 2.0 to 2.3, a reader's rule).
+
+**As built.** `EVC_System_Version.Take_Loop (V, Mismatch)`: Major (V)
+operated when compatible and either higher than the X operated or at a
+mismatch; nothing while the RBC governs (postcondition by these cases).
+`EVC_Core.Stored.Take_Loop_Version`, called right after
+`Judge_Loop_Message`: for the loop message held (so accepted) in level
+1, Mismatch is "the national values in use came from the trackside and
+none of their countries is the header's NID_C" (the same test as
+`EVC_National_Values.Check_Country`'s Reverted). Decision: the loop is
+not one of the balise groups of 3.18.2.4, so the national values
+themselves are kept; only the version follows the loop's country. The
+Globals of `Evaluate_Stored_Information` are unchanged (it already
+writes `EVC_System_Version.State` and reads the others). The record 7
+and every record of the cycle carry the new X (the JRU header is
+written by `EVC_Core.Records.Flush_Juridical`, after the step), and the
+DMI's system version indication follows `Operated_Version`.
+
+**The order of the two call lines** (told to the coordinator):
+`Judge_Loop_Message; Take_Loop_Version;` then e7/loop-infill's taker of
+the loop's packets (3.17.3.3, 3.17.3.4.1). The mode context that
+`Evaluate_Stored_Information` builds before (TSR_Estimated,
+ASP_Lower_Categories, X1_Operated) holds the X before the loop's: a
+taker that passes it should rebuild it when the X changed, as
+`EVC_Stored_Information.Take_Version_Context` does for a group.
+
+**The brief's states.** Level 1, 1.1 operated by a group's order: a
+loop message of 2.0 accepted: 2.3 operated (3.17.2.1.1) from its own
+cycle, its record 7 and the DMI with it; 1.0 while 2 is operated: no
+change, unless its NID_C mismatches national values from the trackside:
+then 1.1; not accepted (another NID_LOOP, no EOLM): no change; 3.1: 3.0
+operated; 4.0: refused by the parser, no change, no reaction; level 2
+with a session: the RBC governs, no change; another level: not taken.
+
+**Scenario.** `EVC_Test_EOLM.Scenario_Loop_Version` (the loop helpers
+are in `EVC_Test_EOLM`, not in `EVC_Test_Version`; a new helper
+`Loop_Message_Of` with the header's version and country; 13 checks):
+the EOLM group of country 123 ordering 1.1 with national values of 123;
+a 2.0 of another loop, a 4.0 of the stored loop: X 1; a 2.0 of the
+stored loop: X 2, JRU header 2.3; a 1.0 of 123: X 2; a 1.0 of 64: X 1,
+JRU header 1.1; a 3.0: X 3. Run before the change: 3 failed (the 2.0,
+the "kept 2" and the 3.0 checks; the mismatch check passed only because
+X stayed 1); all pass after.
+
+**Sequences.** Runner 1528 / 939 / 723, 0 regressions, 1 improvement,
+0 untriaged. 3170200_07 SV30: failed 60 (S86bf37aa) -> failed 71
+(Seb6766c6): steps 58 to 70 pass (the 2.0 of loop 5 operated at step
+58, the 1.0 of NID_C 352 against the values of 64 at step 66 by
+3.17.2.6), and at 71 it trips at BG4d as its SV21 and SV22 forms (traced
+with DEBUG: the same packet 5 with Q_LINKORIENTATION 0 for NID_BG 4,
+N_PIG 0 then 1, JRU 4 cause 4 link 3, TR at 708 m): the triage line
+`Seb6766c6@3170200_07`, s076, now names the three forms, and the line
+of S86bf37aa says no sequence is left. Not moved: 3170300_02 (49,
+S3372f797), 4080418_03 (65, S9f4f23d2), 6060302_03 (52) and 6060500_03
+(48, S40db9a42): each waits for the packets of the loop message, e7/loop-infill
+or B6090 (their triage lines, E7, stand).
+
+**Proof.** `evc/prove.sh -u evc_system_version evc_core-stored`, one
+run: margin at most 4757 of 100000 steps (evc_core-stored.ads:126), 0
+of 6 wide (the largest 9 VCs); waited 0 s, ran 271 s. No decode,
+encode or writer changed: no stack run. Rows 3.17.2.3 and 3.17.2.6
+(done, notes with the loop), 3.17.3.6 and 3.17.3.6 b) partial: left the
+loop's packets taken by their readers by the version of the message
+(B6092, rewritten: e7/loop-infill, B6090).

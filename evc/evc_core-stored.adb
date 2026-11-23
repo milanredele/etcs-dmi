@@ -243,6 +243,40 @@ is
       end if;
    end Judge_Loop_Message;
 
+   --  3.17.2.3, 3.17.2.6, 3.17.3.3: the system version of the loop
+   --  message accepted by Judge_Loop_Message, taken before its packets
+   --  are read; in level 1 only (3.17.3.6, 3.4.5: a loop serves level 1).
+   --  The mismatch of 3.17.2.6: the national values in use were received
+   --  from the trackside and none of their countries is the header's
+   --  NID_C. Decision: the loop is not one of 3.18.2.4's balise groups,
+   --  so the values themselves are kept (EVC_National_Values.Check_Country
+   --  is not called); only the version follows the loop's country
+   procedure Take_Loop_Version
+     with Global => (Input  => (EVC_Received.Store, EVC_Levels.State,
+                                EVC_National_Values.State),
+                     In_Out => EVC_System_Version.State)
+   is
+      use type ETCS_Variables.NID_C_T;
+      NV       : constant EVC_National_Values.Set_T :=
+        EVC_National_Values.Current;
+      C        : constant ETCS_Variables.NID_C_T :=
+        EVC_Received.Loop_Header.NID_C;
+      Mismatch : Boolean := NV.From_Trackside;
+   begin
+      if EVC_Received.Has_Loop_Message
+        and then EVC_Modes."=" (EVC_Levels.Level, EVC_Modes.L1)
+      then
+         for I in 1 .. NV.Country_Count loop
+            pragma Loop_Invariant (True);
+            if NV.Countries (I) = C then
+               Mismatch := False;
+            end if;
+         end loop;
+         EVC_System_Version.Take_Loop
+           (EVC_Received.Loop_Header.M_VERSION, Mismatch);
+      end if;
+   end Take_Loop_Version;
+
    procedure Evaluate_Stored_Information is
       Frame : EVC_DMI_Port.Frame_Buffer_T;
       Last  : Natural;
@@ -314,6 +348,7 @@ is
       end if;
       EVC_Loop.Evaluate (Current_Mode);
       Judge_Loop_Message;
+      Take_Loop_Version;
       Apply_Cut;
       --  3.18.3.7 b): the radio information held for a transition
       if (EVC_Mission.Categories_Changed or else TIU_Categories)

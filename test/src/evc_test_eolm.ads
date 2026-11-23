@@ -40,4 +40,10 @@ package EVC_Test_EOLM is
    --  movement is detected, deleted when one is
    procedure Scenario_EOLM_Kept;
 
+   --  3.17.2.3, 3.17.2.6, 3.17.3.3, 3.17.3.6: the system version operated
+   --  after a loop message: the X of an accepted one when higher, or at a
+   --  country mismatch; another loop's message, or one of a higher X than
+   --  the on-board's, changes nothing; the JRU header with the X operated
+   procedure Scenario_Loop_Version;
+
 end EVC_Test_EOLM;
