@@ -39134,3 +39134,158 @@ of 16 VCs or more: evc_core.ads:333 (21 VCs) only, master's. Stack:
 SR authorisation of the RBC kept in level 1 would hide the loop's,
 EVC_Radio_Authority) and B6684 (runner, M_SDMTYPE 2 read as target
 speed monitoring by eleven step comments) new.
+
+### Review of the eighty-ninth round: seven items re-derived blind (e7/review-89) (2026-11-23)
+
+I wrote each verdict below from the clause, the data and the trace
+before reading the authors' record. All seven items were taken, the
+two open traces run (3040500_01 SV30, 4080424_02 SV30). No code, no
+triage line and no line of the authors was changed. The premises of
+round 88 (the loop port, the parser, the EOLM, the key, the identity
+rule) and the user's decisions of 2026-11-22 are not contradicted by
+anything below.
+
+1. The infill information of a loop message. (a) In level 1 FS with
+   the EOLM of the loop stored (3.4.5.2.1, .2), the 12, 21, 27, 65 and
+   68 after the 136 are infill information (3.4.5.2.3 b); 4.8.3 Infill
+   sub-rows, level 1: A, the 12 with [4] and [18]), located from the
+   reference location of the group B the 136 names, oriented by the
+   loop (8.4.1.3.1, 3.6.2.3.1, 3.6.3.1.1 c)); the section timers start
+   at the reception of the loop message (3.8.4.6.5 b)). (b) B read or
+   missed: ignored (3.9.2.11); B not in the stored linking: not
+   evaluated (3.8.4.6.4). (c) Q_LOOPDIR 0: the loop's nominal direction
+   is the reverse of the EOLM group's, so for a train running in the
+   group's nominal direction Q_DIR 0 and 2 are valid. (d) SR: rejected
+   (4.8.4.1.1, 3.8.4.6.2); level 2: R; level 2 with level 1 announced:
+   R [1], "stored onboard", a set of the transition buffer (4.8.5.1)
+   released and re-evaluated at the transition (4.8.5.5, 4.8.5.6 b)).
+   (e) Before the 136: non-infill (3.4.5.2.3 a)), each by its own row;
+   with no 136 the message carries no infill. Author
+   (`EVC_Stored_Information.Take_Loop_Message`, `Loop_Infill_Origin`,
+   `Take_Loop_Packet`, `EVC_Test_EOLM.Scenario_Loop_Infill`): the same
+   for (a), (b), (c), (e) and for SR and level 2; for level 2 with
+   level 1 announced a decision: not taken (no set of the transition
+   buffer holds a loop's information; more restrictive; B6623). Agree
+   except (d) last case: 4.8.3 [1] says stored, and the author's own
+   B6623 says so too; the built behaviour is an interim. B6703.
+2. The system version operated by a loop. (a) X = 1, the EOLM's loop,
+   a message of 2.0: X = 2 (3.17.2.3), determined before the rest is
+   read (3.17.3.3); revoked only if a "Message" check of Table 17
+   rejects the message (3.17.3.4). (b) Another NID_LOOP (3.4.5.2.1, a
+   "Message" check) or no EOLM (3.4.5.2.2): no change; a higher X than
+   supported: ignored (3.17.3.6 c)). (c) A 1.0 message while 2 is
+   operated: no change (3.17.2.3 takes a higher X only); its NID_C not
+   among the countries of the national values received: X = 1 by
+   3.17.2.6; the national values themselves stay (3.18.2.4, 3.18.2.5
+   and 3.18.2.10 name the balise group only). (d) Level 2 with an RBC of
+   3.0: the RBC's X (3.17.2.8 b)); 3.17.3.6 is a level 1 check. Author
+   (`EVC_System_Version.Take_Loop`, `EVC_Core.Stored.Take_Loop_Version`,
+   `EVC_Test_EOLM.Scenario_Loop_Version`): the same, the national values
+   kept by a decision on 3.18.2.4. Agree.
+3. The orders of radio infill when their places run out, and a held
+   order. (a) No clause bounds the orders kept (Table 2a of 3.6.4.2.4:
+   each is a location item reached by the estimated front end, 3.9.3.5);
+   which one a fifth order gives up is a decision. I would have given
+   up the farthest; the author overwrites the last place
+   (`EVC_Sessions.Overwrite_RIU_Order`, the decision of
+   `RIU_Order_Slot`). What must not happen for the RIU given up is the
+   same in both: no session set up at its location and no 153 for its
+   area (3.9.3.10 a)), which `Reports.Drop_Infill_Area` ensures and
+   `EVC_Test_Sessions.Scenario_Session_RIU_Overwritten` shows. (b) C
+   held at 400 m, D reached at 500 m: 3.9.3.5 a) of D's order terminates
+   every RIU session not D, the pending one with C included, and b)
+   sets up D when a session frees; C's order is given up. Author
+   (`Give_Up_Held_RIU_Orders`, `Scenario_Session_RIU_Held_Given_Up`):
+   the same. Agree (the choice in (a) is free; both meet the clauses).
+4. The SR distance from a loop. (a) LRBG G2: 250 m from G2, matched by
+   the LRBG (4.4.11.1.3.1 c)), the SR distance in force as the last
+   received (4.4.11.1.6.4 b)); the LRBG in neither: nothing taken;
+   D_SR 32767: infinite, no end supervised. (b) FS, TR: rejected (4.8.4
+   row, A [6] in SR only); level 2: rejected (4.8.3, no [1]); override
+   active: rejected ([6], 5.8.3.8). (c) After the packet's main signal
+   group is read: ignored (4.4.11.1.6.7). (d) A new LRBG does not move
+   the end (4.4.11.1.3.1.1); a driver's entry after it applies, from its
+   entry (4.4.11.1.6.4, 4.4.11.1.3.1 b)). (e) 3.6.7.1 g) lists the SR
+   distances of the national value, the RBC and the driver as distances
+   not referred to balise groups, supervised on a virtual train position
+   that counts the odometer error from the start (3.6.7.3); the loop's is
+   not among them: it is referred to the LRBG (4.4.11.1.3.1 c), its
+   relocation to the SOLR 4.4.11.1.3.1.1, its location items in Table 2a
+   of 3.6.4.2.4), so its end is compared with the max safe front end
+   against the LRBG, whose confidence interval includes the under-reading
+   accumulated between the LRBG and the reception. Author
+   (`EVC_Stored_Information.Take_Loop_SR`, `EVC_Mission.Take_Loop_SR`,
+   `EVC_Acceptance.Loop_SR_Accepted`, `EVC_Test_EOLM.Scenario_Loop_SR`):
+   the same for (a) to (d); for (e) a decision: the end placed by the
+   estimated front end against the LRBG and started as a virtual
+   distance from the reception (`EVC_Odometry.Start_Virtual`), so the
+   under-reading before the reception is not counted, read by 3.6.7.3 b).
+   Agree on (a) to (d); disagree on (e): 3.6.7.3 serves only the
+   distances of 3.6.7.1, and the omission is on the permissive side by
+   the under-reading since the LRBG. B6704.
+5. A record the corpus expects. SUBSET-027 4.2.4.23: "Route unsuitable
+   - loading gauge" shown is bit 21 of record 23 (DMI system status
+   message); record 16 (4.2.4.16) is a fixed text of the trackside with
+   its Q_TEXT being shown. Step 53 of 6060302_03 expects record 16 after
+   the status message of step 52, with no packet 76 given: the step's
+   datum is not what the record is for. Author (triage S5191b158,
+   s076): the same. Agree.
+6. Trace 3040500_01 SV30, step 65 (open; mine is the first verdict).
+   BG1d (NID_BG 1, 50 m): a 12 of V_MAIN 16 and L_ENDSECTION 500, a 21
+   and a 27 both ending at 5000 m from BG1 (G_A 255, V_STATIC 127: the
+   profiles end at 5050 m), a 5 announcing NID_BG 3, 3, 4 at D_LINK 50,
+   50, 550 (BG4 at 700 m, Q_LOCACC 30). The groups placed: BG2d (NID 2,
+   100 m, EOLM of loop 1, D_LOOP 100, L_LOOP 50), BG3d (NID 3, 150 m,
+   EOLM of loop 2, D_LOOP 250, L_LOOP 100, Q_LOOPDIR 1), BG4d (NID 4,
+   600 m, an EOLM of loop 3), BG5d (650 m), BG6d (800 m). The loop
+   messages: step 48 (loop 1 on the key of loop 1, after the EOLM was
+   replaced: not received, no record 7, as expected), step 52 (loop 1 on
+   the key of loop 2: received, record 7, not accepted by 3.4.5.2.1),
+   step 56 (loop 2, the stored EOLM's: accepted, record 7; a 136 naming
+   BG4 and a 12 of V_MAIN 20, L_ENDSECTION 10000 with Q_SCALE 1 m, and
+   no 21 or 27). Ours records the infill MA rejected (Info_MA, change
+   rejected) and keeps the EOA of BG1d at about 596 m (ma 145 at 451 m);
+   the emergency brake comes from the window of step 58 and the train is
+   in TR at 657 m, where steps 60 to 65 expect FS (step 58 only asks for
+   the speed and distance shown). Verdict: the sequence's data. The
+   infill MA reaches BG4 plus 10000 m, beyond 10600 m, while the only
+   SSP and gradient on board end at 5050 m and the loop message gives
+   none: 4.8.3 [4] rejects it in level 1 whatever else holds (the
+   probes of e7/loop-infill on the join rule, the linking and the filter
+   changed nothing, as they must). A triage s076 for the three forms
+   (the same data) is my call.
+7. Trace 4080424_02 SV30, step 58 (open; mine is the first verdict).
+   BG1d (NID_BG 1, 50 m, NID_C 352): a 12 of 15000 m, a 21 and a 27, a 5
+   announcing BG2 (100 m), BG4 (400), BG5 (500), BG6 (600), BG7 (900),
+   BG8 (1050), BG9 (1100), BG10 (1150): no BG3. BG2d (100 m): the EOLM
+   of loop 1. The loop message of step 50 (loop 1, accepted, record 7):
+   a 136 naming NID_BG 3, a 12 (V_MAIN 20, 5000 m), a 21, a 27 and an
+   80 (D_MAMODE 100, M_MAMODE LS, V_MAMODE 18, L_MAMODE 1000,
+   L_ACKMAMODE 50). No group 3 is placed anywhere (BG4d at 350 m); ERA's
+   PDF of the sequence has the same 136 and the same linking. Ours, in
+   L1 FS: the infill origin not found, the MA rejected with its mode
+   profile; no LS acknowledgement is asked at 200 m, where step 58
+   expects it (the expected LS start at 250 m is 100 m from the loop's
+   reception point, from no group). Verdict: the sequence's data: the
+   infill names a group the stored linking does not hold (3.8.4.6.4)
+   and the track does not have, and the 80's locations refer to it
+   (8.4.1.3.1, 3.6.2.3.1); the MA and its mode profile are one row of
+   4.8.3. A triage s076 for the three forms is my call.
+
+Counts: seven items, five agreed (2, 3, 5 and the two traces, which
+had no verdict before and are decided: the sequence's data both; item
+3 with a free choice made differently), two disagreed in part (1 (d)
+last case, 4 (e)), none undecided. Two backlog lines, B6703 and B6704.
+
+My calls:
+- B6703 (item 1 (d)): build B6623 (a loop's infill information read in
+  level 2 with level 1 announced stored as a set of the transition
+  buffer) or write the decision of not taking it into the row 4.8.3
+  with its reason; "more restrictive" holds for an MA, not for the TSR
+  or the track conditions the same filter drops.
+- B6704 (item 4 (e)): the end of the loop's SR distance a location of
+  the LRBG's frame supervised against the max safe front end, in place
+  of the virtual distance from the reception.
+- 3040500_01 and 4080424_02 (the lines of Seb6766c6 and S82794294 that
+  name them, E7, and B6626): triage s076 with the values above; B6626
+  keeps its third family, 4080418_03, untraced.
