@@ -39289,3 +39289,113 @@ My calls:
 - 3040500_01 and 4080424_02 (the lines of Seb6766c6 and S82794294 that
   name them, E7, and B6626): triage s076 with the values above; B6626
   keeps its third family, 4080418_03, untraced.
+
+### E7 integration after the eighty-ninth round, the fourteenth of E7 (2026-11-23)
+
+A small round by the user's budget, four packages and the review, run
+as a trial of a general guide (below). Merged: e7/loop-infill (the
+infill information of an accepted loop message taken through the path
+of infill by balise group: `EVC_Stored_Information.Take_Loop_Message`,
+`Loop_Infill_Origin`, the dispatch `Take_Loop_Packet`; the orientation
+by Q_LOOPDIR, `EVC_Loop.Loop_Orientation`; the section timers from the
+cycle of the reception, 3.8.4.6.5 b); ignored once the group it names
+is read or missed, 3.9.2.11), e7/loop-version (the system version
+operated by a loop, 3.17.2.3 and 3.17.2.6: `EVC_System_Version.Take_Loop`,
+taken by `EVC_Core.Stored.Take_Loop_Version` before the loop's packets
+are read), e7/loop-sr (the SR distance of a packet 13 from a loop:
+`EVC_Mission.Take_Loop_SR`, `EVC_Stored_Information.Take_Loop_SR`, the
+row `EVC_Acceptance.SR_Distance_Loop` with [6] and 5.8.3.8; five rows
+done), e7/riu-orders (B6363: the area of an order overwritten at the
+last place dropped with it; B6323: a held order given up when a later
+one for another RIU is executed: the defect was worse than its line: a
+session set up with the wrong RIU).
+
+**Sequences.** The runner: 1538 / 927 / 725 (from 1528 / 939 / 723):
+ten more pass with the loop's infill (3110600_04, 4080454_03,
+9990400_39 in three forms, 3170300_02 SV30). The first failures by
+triage: s076 635, model 189, curves 80, E7 11, E8 6, NTC 3, runner 3
+(4080445_03: the window of a record 45, B6624), onboard 0. At the merge
+a triage line of e7/loop-sr named the id its failure had before the
+change (3150800_03 fell to a general line of the curves for one run):
+corrected.
+
+The review (e7/review-89, the thirty-seventh): seven items, five
+agreed, two disagreed in part, both agreed by the coordinator as build
+items: a loop's infill received in level 2 with level 1 announced is
+to be kept for the transition (4.8.3 [1]; the package's "not taken" was
+an interim: B6623; "more restrictive" does not hold for a TSR or a
+track condition the same filter drops); the end of the SR distance from
+a loop is a location of the LRBG's frame, not a distance counted from
+the reception, which is permissive by the odometer's under-reading
+before it (B6704). Its two traces were the two families e7/loop-infill
+left untraced at its bound, and gave their first verdicts: 3040500_01
+step 65 (the loop's infill MA reaches beyond the profiles on board,
+rejected by 4.8.3 [4]) and 4080424_02 step 58 (the packet 136 names a
+group no linking holds, 3.8.4.6.4): the sequences' data. Thirty-seven
+rounds of reviews: 316 items, 260 agreed, 57 disagreed, 10 undecided;
+78 lines, of which 27 became fixes and one was refuted at the source;
+276.1 USD.
+
+Verification of the merged tree (813dac64, before the review and two
+record commits, which changed no code): the full chain: the full proof
+16772 checks, none unproved, margin 47726 steps, the wide checks 4 of
+6; cross build 1217 kB of text; the stack 27624 B of 32768 B, margin
+5144 B; wasm and both smokes 0 failures; the whole check green, 0
+regressions, 0 untriaged. Six proof runs of the packages, the longest
+wait 165 s.
+
+**The trial.** A general guide to work of this kind (a skill distilled
+from this project for other Ada / SPARK projects, kept outside the
+repository) was given to two of the four packages to read before their
+brief (its main file and its references on proof and on embedded
+constraints), drawn by a coin within two pairs of like size; the other
+two were not told of it.
+
+| | with the guide | | without | |
+|---|---|---|---|---|
+| package | loop-infill | riu-orders | loop-sr | loop-version |
+| calls of budget | 147 of 195 | 96 of 135 | 130 of 190 | 99 of 160 |
+| cost, USD | 15.8 | 6.9 | 11.5 | 7.5 |
+| minutes | 29 | 20 | 21 | 17 |
+| proof runs, failed at first | 2, 1 | 2, 0 | 1, 0 | 1, 0 |
+| scenario seen to fail before | yes | yes, one rewritten because it passed | yes | yes |
+| premises wrong of stated | 2 of 5 | 0 of 2 | 0 of 6 | 2 of 5 |
+| left at the bound | two families untraced | nothing | a 25 m difference untraced | nothing |
+| found at the merge | nothing | nothing | a triage id | nothing |
+| the review | disagree in part (an interim it had filed itself) | agree | disagree in part (a permissive reading) | agree |
+
+No difference that two packages a side can carry: the cost and the
+calls follow the size of the item, each side has one item the review
+disagreed with in part, and every package ran its scenario before its
+fix (the project's method asks for it already). What the two packages
+with the guide said it changed: the test-fails-first rule made one
+re-write a scenario that passed before the fix until it showed the real
+defect, and made it try one fix alone to see that the second was
+needed; the rule that a candidate cause is probed made the other test
+three causes, find all three refuted, and file the family as untraced
+instead of naming a cause. Both found its reference on embedded
+constraints of no use where no decode or frame was involved, and its
+proof advice the project's own. So the guide costs three reads and
+changes little here, as expected of a project whose method it was
+distilled from; whether it helps a project without that method this
+trial cannot say.
+
+Costs (doc/ROUNDS.csv): 49.6 USD with the review (41.7 for the four
+packages, 7.9 the review), 5 of 5 package items done, 4 of 18 premises
+wrong, no agent over budget. Lessons: a fix that changes what is
+written at the failing step renames the failure's id: the triage line
+is re-keyed with it, and the first-failure counts by category are
+compared before and after a merge; families left untraced by a package
+are good trace items for the blind review (a first verdict from someone
+who has not seen the package's guesses).
+
+The matrix: done 2354, partial 6, deferred 9, n/a 29, no todo: 6
+clauses left: 3.17.3.6 with b) (the loop's packets by their readers by
+version: what is left is the non-infill information, B6090), 4.11.1.1
+with its Table (the store on the target, E8), 3.13.2.2.9.1.2 (B4666),
+5.11.4.3 (B4664). Open items: doc/BACKLOG.csv (31 open). **Decisions
+pending for the user**: B6483 and B6584, as after round 88 (both
+recommended as built). Next (round 90): B6704 and B6623 (the review's
+two), the non-infill loop information (B6090) and the infill linking
+of a loop (B6625), 4080418_03 traced (B6626), the runner's B6624 and
+B6684, B6663, B6683, B4664, B4666, B5003; then the closure of E7.
