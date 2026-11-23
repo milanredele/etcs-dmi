@@ -4,16 +4,21 @@
 with ETCS_Bits;
 with ETCS_Track_Packets.P134;
 with ETCS_Track_Packets.P2;
+
+with ETCS_Track_Packets.P136;
 with ETCS_Variables;
 with EVC_Bytes;
 with EVC_Config;
 with EVC_Core;
 with EVC_JRU_Messages;
 with EVC_Loop;
-with EVC_Modes;
+with EVC_Modes;           use EVC_Modes;
+with EVC_Movement_Authority;
 with EVC_Ports;           use EVC_Ports;
 with EVC_Received;
 with EVC_System_Version;
+
+with EVC_Stored_Information;
 with EVC_Test_Support;    use EVC_Test_Support;
 with Interfaces;          use Interfaces;
 with Sim_Telegrams;
@@ -26,15 +31,16 @@ package body EVC_Test_EOLM is
    use type ETCS_Variables.Q_LOOPDIR_T;
    use type EVC_Bytes.Byte_Array;
 
-   procedure EOLM_Group (NID      : Natural;
-                         At_M     : Integer_64;
-                         Loop_Id  : Natural;
-                         D_M, L_M : Natural;
-                         Key      : Natural;
-                         Link_M   : Natural := 0;
-                         Link_NID : Natural := 0;
-                         Locacc   : Natural := 5;
-                         Q_DIR    : Natural := 2)
+   procedure EOLM_Group (NID       : Natural;
+                         At_M      : Integer_64;
+                         Loop_Id   : Natural;
+                         D_M, L_M  : Natural;
+                         Key       : Natural;
+                         Link_M    : Natural := 0;
+                         Link_NID  : Natural := 0;
+                         Locacc    : Natural := 5;
+                         Q_DIR     : Natural := 2;
+                         Q_LOOPDIR : Natural := 1)
    is
       W   : Writer_T;
       Got : Boolean := True;
@@ -52,7 +58,7 @@ package body EVC_Test_EOLM is
       P.NID_LOOP := ETCS_Variables.NID_LOOP_T (Loop_Id);
       P.D_LOOP := ETCS_Variables.D_LOOP_T (D_M);
       P.L_LOOP := ETCS_Variables.L_LOOP_T (L_M);
-      P.Q_LOOPDIR := 1;
+      P.Q_LOOPDIR := ETCS_Variables.Q_LOOPDIR_T (Q_LOOPDIR);
       P.Q_SSCODE := ETCS_Variables.Q_SSCODE_T (Key);
       ETCS_Track_Packets.P134.Encode (P, W, Got);
       Check (Got, "EOLM: packet 134 encoded");
@@ -465,5 +471,155 @@ package body EVC_Test_EOLM is
              "loop version: 3.0 operated, higher (3.17.2.3), X"
              & Natural'Image (SV.Operated));
    end Scenario_Loop_Version;
+
+   --  Level 1 FS: the group 10 at 100 m gives the EOLM of loop 7 (key 5,
+   --  its area 100 m to 1600 m, Q_LOOPDIR as given), an MA of two
+   --  sections to 500 m and to the EOA at 1000 m, and links the next
+   --  main signal's group 20 at 1000 m. The loop message of loop 7 holds
+   --  a packet 136 naming NID_BG, a packet 12 (V_MAIN 60 km/h, a first
+   --  section of 300 m with a section timer of 100 s, then Last_M; its
+   --  Q_DIR as given), a packet 21 and a packet 27 (40 km/h)
+   procedure Scenario_Loop_Infill is
+      function Infill_Loop (NID_BG : Natural; Last_M : Natural;
+                            MA_Dir : Natural := 1) return Byte_Array
+      is
+         W   : Writer_T;
+         OK  : Boolean := True;
+         P   : ETCS_Track_Packets.P136.Packet_T;
+         X   : T12.Packet_T := MA_Of ((300, Last_M), V_Main_Kmh => 60);
+         G   : T21.Packet_T := Grad ((1 => (0, 5)));
+         S   : T27.Packet_T := SSP ((1 => (0, 40, False)));
+      begin
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 7, 48);
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 10, 123);
+         ETCS_Bits.Write (W, 14, 7);
+         P.Q_DIR := 2;
+         P.NID_BG := ETCS_Variables.NID_BG_T (NID_BG);
+         ETCS_Track_Packets.P136.Encode (P, W, OK);
+         X.Q_DIR := ETCS_Variables.Q_DIR_T (MA_Dir);
+         X.L_SECTION_List (1).Q_SECTIONTIMER := 1;
+         X.L_SECTION_List (1).Has_T_SECTIONTIMER := True;
+         X.L_SECTION_List (1).T_SECTIONTIMER := 100;
+         X.L_SECTION_List (1).D_SECTIONTIMERSTOPLOC := 250;
+         T12.Encode (X, W, OK);
+         G.Q_DIR := ETCS_Variables.Q_DIR_T (MA_Dir);
+         T21.Encode (G, W, OK);
+         S.Q_DIR := ETCS_Variables.Q_DIR_T (MA_Dir);
+         T27.Encode (S, W, OK);
+         ETCS_Bits.Write (W, 8, 255);
+         Check (OK, "loop infill: the loop message encoded");
+         declare
+            Bits : constant Natural := Natural (ETCS_Bits.Position (W));
+            D    : constant Byte_Array := ETCS_Bits.Data (W);
+         begin
+            return U16 (Unsigned_16 (Bits))
+                   & D (D'First .. D'First + (Bits + 7) / 8 - 1);
+         end;
+      end Infill_Loop;
+
+      function Last_Finish return Integer_64 is
+        (if EVC_Movement_Authority.MA.Count > 0
+         then Est (EVC_Movement_Authority.MA.Sections
+                     (EVC_Movement_Authority.MA.Count).Finish)
+         else -1);
+
+      function Finish (I : Positive) return Integer_64 is
+        (if I <= EVC_Movement_Authority.MA.Count
+         then Est (EVC_Movement_Authority.MA.Sections (I).Finish)
+         else -1);
+
+      procedure Loop_Track (Q_LOOPDIR : Natural) is
+      begin
+         Start_X;
+         EOLM_Group (10, 100, 7, 0, 1500, 5, Link_M => 900, Link_NID => 20,
+                     Locacc => 12, Q_LOOPDIR => Q_LOOPDIR);
+         Add_Group (Group (20, 1000));
+         Carry (1, 0, SSP ((1 => (0, 100, False))));
+         Carry (1, 0, Grad ((1 => (0, 0))));
+         Carry (1, 1, MA_Of ((400, 500)));
+         Run_X (15_000);
+         Check (EVC_Loop.Stored
+                and then EVC_Movement_Authority.MA.Count = 2
+                and then Last_Finish = 100_000,
+                "loop infill: the EOLM and the MA of the group 10 to 1000 m");
+      end Loop_Track;
+
+      procedure Give_Loop_Message (Payload : Byte_Array) is
+      begin
+         Input (LTM, Payload);
+         Stand_X (300);
+      end Give_Loop_Message;
+
+      At_Loop : Unsigned_64;
+   begin
+      Loop_Track (1);
+      At_Loop := Unsigned_64 (EVC_Core.Time_Ms);
+      Give_Loop_Message (Infill_Loop (20, 300));
+      Check (EVC_Movement_Authority.MA.Count = 4
+             and then Finish (1) = 50_000 and then Finish (2) = 100_000
+             and then Finish (3) = 130_000 and then Finish (4) = 160_000,
+             "loop infill: the infill MA of the loop joined from the next "
+             & "main signal's group on (3.4.5.2.3 b), 3.6.2.3.1), got"
+             & EVC_Movement_Authority.MA.Count'Image & Finish (1)'Image
+             & Finish (2)'Image & Finish (3)'Image & Finish (4)'Image);
+      Check (EVC_Movement_Authority.MA.Count >= 3
+             and then EVC_Movement_Authority.MA.Sections (3).Timer.Given
+             and then EVC_Movement_Authority.MA.Sections (3).Timer.Running
+             and then EVC_Movement_Authority.MA.Sections (3).Timer.Started
+                        >= At_Loop
+             and then EVC_Movement_Authority.MA.Sections (3).Timer.Started
+                        <= At_Loop + 100,
+             "loop infill: the section timer started at the reception of "
+             & "the loop message (3.8.4.6.5 b)), from" & At_Loop'Image);
+      Check (EVC_Movement_Authority.V_Main_Infill_Known
+             and then EVC_Movement_Authority.V_Main_Infill = Cms (60.0)
+             and then Est (EVC_Movement_Authority.V_Main_Infill_Start)
+                        = 100_000,
+             "loop infill: V_MAIN of the infill MA from the next main "
+             & "signal's group on");
+      Check ((for some K in 1 .. EVC_Stored_Information.Current.MRSP.Count =>
+                Integer_64 (EVC_Stored_Information.Current.MRSP.Segments (K).Start) = 100_000
+                and then EVC_Stored_Information.Current.MRSP.Segments (K).Speed = Cms (40.0)),
+             "loop infill: the static speed profile of the loop from the "
+             & "next main signal's group on");
+
+      Give_Loop_Message (Infill_Loop (40, 600));
+      Check (Last_Finish = 160_000,
+             "loop infill: a group the linking does not hold, the MA kept "
+             & "(3.8.4.6.4), got" & Last_Finish'Image);
+
+      Run_X (105_000);
+      Give_Loop_Message (Infill_Loop (20, 600));
+      Check (Last_Finish = 160_000,
+             "loop infill: the next main signal's group read, the loop's "
+             & "infill ignored (3.9.2.11), got" & Last_Finish'Image);
+
+      --  the loop's orientation opposite to the group's: a packet for the
+      --  nominal direction is not for the train, one for the reverse is
+      Loop_Track (0);
+      Give_Loop_Message (Infill_Loop (20, 300));
+      Check (Last_Finish = 100_000,
+             "loop infill: Q_LOOPDIR 0, the packets for the loop's nominal "
+             & "direction not for the train (3.6.3.1.1 c)), got"
+             & Last_Finish'Image);
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      Give_Loop_Message (Infill_Loop (20, 300, MA_Dir => 0));
+      Check (Last_Finish = 100_000,
+             "loop infill: not taken in SR (3.8.4.6.2, 4.8.4.1.1), got"
+             & Last_Finish'Image);
+      EVC_Core.Set_Mode_For_Test (M_FS, L2);
+      Give_Loop_Message (Infill_Loop (20, 300, MA_Dir => 0));
+      Check (Last_Finish = 100_000,
+             "loop infill: not taken in level 2 (4.8.3), got"
+             & Last_Finish'Image);
+      EVC_Core.Set_Mode_For_Test (M_FS, L1);
+      Give_Loop_Message (Infill_Loop (20, 300, MA_Dir => 0));
+      Check (Last_Finish = 160_000,
+             "loop infill: Q_LOOPDIR 0, the packets for the loop's reverse "
+             & "direction taken (3.6.3.1.1 c)), got" & Last_Finish'Image);
+      EVC_Core.Initialise;
+   end Scenario_Loop_Infill;
 
 end EVC_Test_EOLM;

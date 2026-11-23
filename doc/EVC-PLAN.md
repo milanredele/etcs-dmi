@@ -38925,3 +38925,126 @@ at most 6885 of 100000 steps (evc_sessions.adb:1224), checks of 16 VCs
 or more 0 of 6 (the largest 9 VCs); waited 165 s (behind another
 package's run), ran 60 s. No decode, encode or writer changed: the
 stack was not measured.
+
+### Euroloop: the infill information of a loop message (e7/loop-infill) (2026-11-23)
+
+**The rules as read.** 3.4.5.2.3: the information of a Euroloop is
+non-infill (a)) or infill (b)). 8.4.1.3.1 with 3.6.2.3.1: the packets
+after a packet 136 are the infill information, referred to the
+location reference of the next main signal's group the 136 names and to
+the orientation given by the infill device; 3.6.2.3.1.2 and 3.6.3.1.1 c):
+for a loop that orientation is the loop's, which refers to the
+orientation of the group that gave the EOLM, the same with Q_LOOPDIR 1
+and the opposite with Q_LOOPDIR 0 (7.5.1.118, 3.4.5.1.3, 8.4.1.3.2).
+4.8.3.1.1: "No" in the column "From RBC" is information from a balise
+group, a loop or an RIU: the packets after the 136 are judged on the
+Infill sub-rows (A in level 1, R in levels 0 and NTC, R [1] in level 2;
+the Temporary Speed Restriction has an Infill row too, A in level 1,
+so a 65 there is infill information) and, by 4.8.4.1.1, in FS, AD and
+LS only (3.8.4.6.2). 3.8.4.6.4: an infill MA is evaluated only with the
+linking of its main signal's group. 3.8.4.6.5 b): the section timers
+from the reception of the loop message. 3.9.2.11: once the next main
+signal's group is read or found missed, new infill information from
+the loop is ignored (the precedent of 3.9.3.15 for a message 37).
+
+**The taker and its dispatch, as built** (for the packages after this
+one). `EVC_Stored_Information.Take_Loop_Message (Now_Ms, Context)`,
+called by `EVC_Core.Stored.Evaluate_Stored_Information` right after
+`Judge_Loop_Message` (so it sees `EVC_Received.Has_Loop_Message` only for
+an accepted message) and before `Apply_Cut`; it runs after `Evaluate`,
+so, as for `Evaluate_Released`, the snapshot (`Current`) built from what
+it stores is the next cycle's. Its origin table is a fresh
+`Origin_Table`; it numbers the message (`Msg_Count`). The orientation:
+`EVC_Loop.EOLM_T.Group_Dir` (new, the orientation of the EOLM's group as
+a direction on the axis, set by `Take_Group` after its packets when the
+EOLM it read is its own: `EOLM_Got.Start_At.Origin = Tk.Origin`) and
+`EVC_Loop.Loop_Orientation` (that orientation, the opposite with
+Q_LOOPDIR 0, unknown with it); a packet is valid for the train by
+`EVC_Position.Valid_For (Q_DIR, Loop_Orientation, the train's
+direction)` (3.6.3.1.3; unknown: Q_DIR 2 only, 3.6.3.1.4). The origin:
+`Loop_Infill_Origin` decodes the last valid packet 136 in place from the
+held message (`EVC_Received.Open_Loop_Packet`; the country of the loop
+message's header unless Q_NEWCOUNTRY), requires the named group among
+the linked groups not yet read or missed (`EVC_Linking.Find (L, Id,
+L.Expected)`, 3.9.2.11, 3.8.4.6.4), refers the message to the LRBG
+(`EVC_Position.Radio_Origin` of `EVC_Position.LRBG`, as a message 37
+is) and places the named group by `Infill_Origin`, the machinery of the
+infill balise group; it is `No_Inline` (the copy of the linking). The
+dispatch: the packets valid for the train in the order of the kinds
+(`Order_Kind_T`, as `Take_Group`), each through `Take_Loop_Packet (K,
+Part, P, ...)`, whose `case Part` is the place for the other kinds of
+information: `Loop_Infill` (the packets after a valid 136,
+`Loop_Infill_Packet`): no origin, nothing; judged by
+`EVC_Acceptance.Accepted` with `Acceptance (Context, True, False, Infill
+=> True)` (the signalling related speed restriction of a 12 apart from
+its MA, as `Take_Packet`), then `Dispatch (..., From_Balise => False,
+Layout => the packet's layout, ...)` with the message's Start_Ms the
+cycle's time; `Loop_Other` (every packet before a 136 or in a message
+without one: non-infill information, 3.4.5.2.3 a), B6090): not taken.
+A kind outside `Order_Kind_T` (the packet 13 of e7/loop-sr, the 5, 49,
+138, 139) is not dispatched: a package that takes one adds its arm
+there. Decision: infill information that 4.8.3 [1] stores in level 2
+with level 1 announced is not taken (`EVC_Acceptance.Stored`: no set of
+the transition buffer holds a loop's information; more restrictive;
+B6623). The infill MA joins as an infill balise group's (`Store_MA
+(..., Infill)`, `Joinable`, B4683) and its V_MAIN applies from the named
+group (`Take_Infill_V_Main`); `EVC_Movement_Authority` is not changed:
+`Accept_MA` starts the section timers at the message's Start_Ms, here
+the time of the cycle that holds the loop message (3.8.4.6.5 b)).
+
+**The context** (the note of e7/loop-version, checked at the source):
+the `Mode_Context_T` of the stored information is the expression
+function `EVC_Core.Stored.Stored_Context`, evaluated at each call: the
+one of `Evaluate` and the one of `Take_Loop_Message`, so a version
+taken between `Judge_Loop_Message` and the taker (its `X1_Operated`,
+`TSR_Estimated`, `ASP_Lower_Categories` from `EVC_System_Version` and
+`EVC_Core.Modes.Version_Rules`) is the one the taker sees; no copy is
+made before.
+
+**Scenario.** `EVC_Test_EOLM.Scenario_Loop_Infill` (in the package of
+the helper `EOLM_Group`, which takes a Q_LOOPDIR now): level 1 FS, the
+group 10 at 100 m with the EOLM of loop 7 (area 100 m to 1600 m), an MA
+to 500 and 1000 m and the linking of the group 20 at 1000 m; a loop
+message of loop 7 with a 136 naming 20, a 12 (V_MAIN 60 km/h, a first
+section of 300 m with a timer of 100 s, then 300 m), a 21 and a 27 (40
+km/h): four sections to 500, 1000, 1300, 1600 m, the timer of the third
+running from the cycle of the loop message, V_MAIN 60 km/h from 1000 m,
+the MRSP at 40 km/h from 1000 m; a 136 naming the group 40 the linking
+does not hold, and a message after the group 20 is read: the EOA kept.
+With Q_LOOPDIR 0: the packets for the loop's nominal direction not
+taken, those for its reverse direction not taken in SR nor in level 2,
+taken in level 1 FS. Run before the change: 7 of its checks failed (the
+four of the infill taken, the two refusals that need it, the reverse
+direction taken); the SR, level 2 and nominal direction refusals passed
+before as they must.
+
+**The runner** (one fix under 20 lines in `S076_Run.LTM_Input`): a loop
+message of X 3 whose step comment says it is above the highest version
+(the SV21 and SV22 forms, 6.4.2) is blocked as another on-board envelope,
+as `Above_Envelope` does for a balise group. 3190 sequences: 1538 passed,
+927 failed, 725 blocked (from 1528 / 939 / 723), 0 regressions, 18
+improvements, 0 untriaged; the baseline re-recorded. Moved:
+
+| sequences | old | new | cause |
+|---|---|---|---|
+| 3110600_04, 4080454_03, 9990400_39 (three forms each) | failed 68, 60, 48 | passed | the loop's infill MA, track condition 68 and section timer taken |
+| 3170300_02 SV30 | failed 49 | passed | the 68 of the loop of 1.1 taken |
+| 3170300_02 SV21, SV22 | failed 49 | blocked 54, envelope | the runner's fix (the loop of X 3 above the envelope of 2.1 / 2.2) |
+| 4080445_03 (three forms) | failed 59 | failed 70, Sde8c9ad3, runner | the record 45 of phase 1 written at 704 m in the window of step 69, step 70 placed at 1000 m (B6624) |
+| 6060302_03 (three forms) | failed 52 | failed 53, S5191b158, s076 | Route unsuitable - loading gauge shown; record 16 is a trackside fixed text, the status is bit 21 of record 23 |
+
+Not moved (their lines say so): 4080420_02 (the infill linking of a
+loop, B6625), 4080418_03 (a loop of 2.0, with e7/loop-version), and two
+families not traced inside the bound, to trace at the merge (B6626):
+3040500_01 step 65 (three probes, the join rule, the linking condition
+and the 4.8 filter, changed nothing) and 4080424_02 step 58.
+
+**Checks.** Proof: `evc/prove.sh -u evc_stored_information
+evc_core-stored evc_loop` failed at first on two flow warnings (the
+orientations of the LRBG unused) and a global not read; after the fix
+`-u evc_stored_information`: margin at most 2301 of 100000 steps
+(evc_stored_information.ads:447), the first run's 4757
+(evc_core-stored.ads:126); 0 checks of 16 VCs or more. Stack: 27624 B,
+margin 5144 B. Rows 3.8.4.6.5 b) and 3.9.2.11 done (`@req` above
+`Take_Loop_Message` and `Loop_Infill_Origin`). Backlog: B6089 done,
+B6090 more exact, B6623 to B6626 new.

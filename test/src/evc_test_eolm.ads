@@ -11,17 +11,19 @@ package EVC_Test_EOLM is
 
    --  A group NID at At_M with the EOLM of loop Loop on the key Key, its
    --  area D_M + L_M metres from the group; Link_M > 0: linked to the
-   --  group Link_NID at Link_M metres (Q_LOCACC Locacc); for the track
-   --  of EVC_Test_Support (Start_X)
-   procedure EOLM_Group (NID      : Natural;
-                         At_M     : Interfaces.Integer_64;
-                         Loop_Id  : Natural;
-                         D_M, L_M : Natural;
-                         Key      : Natural;
-                         Link_M   : Natural := 0;
-                         Link_NID : Natural := 0;
-                         Locacc   : Natural := 5;
-                         Q_DIR    : Natural := 2);
+   --  group Link_NID at Link_M metres (Q_LOCACC Locacc); Q_LOOPDIR the
+   --  loop's orientation against the group's; for the track of
+   --  EVC_Test_Support (Start_X)
+   procedure EOLM_Group (NID       : Natural;
+                         At_M      : Interfaces.Integer_64;
+                         Loop_Id   : Natural;
+                         D_M, L_M  : Natural;
+                         Key       : Natural;
+                         Link_M    : Natural := 0;
+                         Link_NID  : Natural := 0;
+                         Locacc    : Natural := 5;
+                         Q_DIR     : Natural := 2;
+                         Q_LOOPDIR : Natural := 1);
 
    --  3.4.5.1.4 one EOLM at a time, 3.4.5.1.5 its area, 3.4.5.1.6 its
    --  deletion by the loop antenna (through, reversing, relocated by
@@ -45,5 +47,14 @@ package EVC_Test_EOLM is
    --  country mismatch; another loop's message, or one of a higher X than
    --  the on-board's, changes nothing; the JRU header with the X operated
    procedure Scenario_Loop_Version;
+
+   --  3.4.5.2.3 b), 3.6.2.3.1, 3.8.4.6.5 b), 3.9.2.11: the infill
+   --  information of an accepted loop message (the packets after its
+   --  packet 136) taken from the next main signal's group the 136 names
+   --  as an infill balise group's, oriented by the loop's Q_LOOPDIR
+   --  (3.6.3.1.1 c)), the section timers started at its reception; a
+   --  group the linking does not hold, the group read, SR and level 2:
+   --  not taken
+   procedure Scenario_Loop_Infill;
 
 end EVC_Test_EOLM;

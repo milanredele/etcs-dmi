@@ -77,6 +77,7 @@ with EVC_Profile;
 with EVC_Position;
 with EVC_Profiles;           use EVC_Profiles;
 with EVC_Radio_Info;
+with EVC_Received;
 with EVC_Sessions;
 with EVC_Supervision_Input;  use EVC_Supervision_Input;
 with EVC_Track_Conditions;
@@ -491,6 +492,29 @@ is
                      Input  => (EVC_Origins.State, EVC_Position.State,
                                 EVC_Odometry.State, EVC_Train_Data.State,
                                 EVC_Radio_Info.State));
+
+   --  3.4.5.2.3: the loop message the cycle holds (EVC_Received, held
+   --  after EVC_Core.Stored judged its loop identity, 3.4.5.2.1), after
+   --  Evaluate, its packets dispatched by the part they are in: the
+   --  packets after a packet 136 valid for the train, infill information
+   --  (3.4.5.2.3 b)), taken as an infill balise group's from the next
+   --  main signal's group the 136 names; every other packet, non-infill
+   --  information (3.4.5.2.3 a)), not taken. As for Evaluate_Released,
+   --  the snapshot is the next cycle's. Context: the mode and the inputs
+   --  of 4.8 at the call
+   procedure Take_Loop_Message (Now_Ms  : Unsigned_64;
+                                Context : Mode_Context_T)
+     with Global => (In_Out => (State, EVC_Origins.State,
+                                EVC_Track_Description.State,
+                                EVC_Movement_Authority.State,
+                                EVC_Track_Conditions.State,
+                                EVC_Text_Messages.State,
+                                EVC_National_Values.State,
+                                EVC_Levels.State, EVC_Sessions.State,
+                                EVC_LS_Display.State),
+                     Input  => (EVC_Position.State, EVC_Odometry.State,
+                                EVC_Train_Data.State,
+                                EVC_Received.Store, EVC_Loop.State));
 
    --  the sets of the balise transition buffer (4.8.3
    --  [1], 4.8.5.1: level 1 information of groups read in level 0 or 2
