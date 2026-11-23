@@ -587,14 +587,39 @@ is
       return Slot;
    end RIU_Order_Slot;
 
+   --  3.9.3.10, 3.9.3.8: the order in place K overwritten by a new order
+   --  of the kind Establish for RIU. Unless the new order replaces it
+   --  (an order to establish for the same RIU, not reached), an order to
+   --  establish goes with its infill area, which would otherwise count
+   --  as entered and be reported to its RIU (3.9.3.10 a)); held at its
+   --  location, the area is entered and goes as at the end of its
+   --  session. Decision: with every place in use the last place is
+   --  overwritten, as RIU_Order_Slot says
+   --  @req 3.9.3.10 a)
+   procedure Overwrite_RIU_Order (K         : RIU_Order_Index_T;
+                                  RIU       : R.RBC_Id_T;
+                                  Establish : Boolean)
+     with Global => (Input => RIU_Orders, In_Out => Reports.State)
+   is
+      O : constant RIU_Order_T := RIU_Orders (K);
+   begin
+      if O.Placed and then O.Establish
+        and then not (Establish and then O.RIU = RIU and then not O.Reached)
+      then
+         Reports.Drop_Infill_Area (O.RIU, Ending => O.Reached);
+      end if;
+   end Overwrite_RIU_Order;
+
    procedure Take_RIU_Order (RIU       : EVC_Radio.RBC_Id_T;
                              Radio     : ETCS_Variables.NID_RADIO_T;
                              At_Loc    : EVC_Profiles.Location_T;
                              Sense     : EVC_Distances.Sense_T;
                              Establish : Boolean := True)
    is
+      K : constant RIU_Order_Index_T := RIU_Order_Slot (RIU, Establish);
    begin
-      RIU_Orders (RIU_Order_Slot (RIU, Establish)) :=
+      Overwrite_RIU_Order (K, RIU, Establish);
+      RIU_Orders (K) :=
         (Placed    => True,
          Reached   => False,
          Fresh     => Establish,
@@ -1024,7 +1049,7 @@ is
    --  Decision: as for a packet 133, a later order of the same kind for
    --  the same RIU replaces one not yet executed
    procedure Take_RIU_Session_Order (Sender : R.RBC_Id_T)
-     with Global => (In_Out => RIU_Orders,
+     with Global => (In_Out => (RIU_Orders, Reports.State),
                      Input  => (EVC_Received.Store, EVC_Position.State))
    is
       pragma Warnings
@@ -1047,8 +1072,11 @@ is
                   RIU : constant R.RBC_Id_T :=
                     (NID_C   => P.NID_C,
                      NID_RBC => ETCS_Variables.NID_RBC_T (P.NID_RIU));
+                  K   : constant RIU_Order_Index_T :=
+                    RIU_Order_Slot (RIU, P.Q_RIU = 1);
                begin
-                  RIU_Orders (RIU_Order_Slot (RIU, P.Q_RIU = 1)) :=
+                  Overwrite_RIU_Order (K, RIU, P.Q_RIU = 1);
+                  RIU_Orders (K) :=
                     (Placed    => True,
                      Reached   => True,
                      Fresh     => True,
