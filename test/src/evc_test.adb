@@ -631,6 +631,7 @@ begin
    EVC_Test_EOLM.Scenario_EOLM;
    EVC_Test_EOLM.Scenario_Loop_Key;
    EVC_Test_EOLM.Scenario_EOLM_Kept;
+   EVC_Test_EOLM.Scenario_Loop_Infill;
 
    Put_Line ("checks:" & Natural'Image (Checks)
              & "  failures:" & Natural'Image (Failures));

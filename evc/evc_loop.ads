@@ -60,6 +60,8 @@ is
       Start_At  : Location_T := (others => <>);
       End_At    : Location_T := (others => <>);
       Sense     : Sense_T := Plus;
+      --  the orientation of the group, a direction on the axis
+      Group_Dir : Direction_T := Unknown;
    end record;
 
    --  An EOLM is stored
@@ -80,6 +82,18 @@ is
      with Global => State;
    function Loop_Direction return ETCS_Variables.Q_LOOPDIR_T is
      (Current.Q_LOOPDIR)
+     with Global => State;
+
+   --  3.6.3.1.1 c), 3.6.2.3.1.2: the loop's orientation (its nominal
+   --  direction) on the axis: the orientation of the EOLM's group, the
+   --  opposite one with Q_LOOPDIR 0 (7.5.1.118); unknown with the group's
+   function Loop_Orientation return Direction_T is
+     (case Current.Group_Dir is
+         when Unknown => Unknown,
+         when Plus    =>
+           (if ETCS_Variables."=" (Current.Q_LOOPDIR, 1) then Plus else Minus),
+         when Minus   =>
+           (if ETCS_Variables."=" (Current.Q_LOOPDIR, 1) then Minus else Plus))
      with Global => State;
 
    --  The min safe loop antenna position has passed the start of the

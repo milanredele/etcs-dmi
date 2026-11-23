@@ -4554,6 +4554,15 @@ package body S076_Run is
                   return NJ (R_Extractor, "loop message refused by the "
                              & "extractor");
                end if;
+               --  X 3 in a form whose comment says it is above the
+               --  highest version of the sequence's on-board (6.4.2): its
+               --  reaction is 3.17.3.6 c), ours takes the message, as for
+               --  a balise group (Above_Envelope)
+               if Above_Envelope (St, (Natural (T.Data (1)) mod 128) / 16)
+               then
+                  return NJ (R_Envelope, "loop message of system version 3."
+                             & Img (Natural (T.Data (1)) mod 16));
+               end if;
                declare
                   Key  : constant Natural := Loop_Message_Key (St);
                   Data : B.Byte_Array (1 .. Max_Bytes);

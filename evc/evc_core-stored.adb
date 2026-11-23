@@ -243,6 +243,20 @@ is
       end if;
    end Judge_Loop_Message;
 
+   --  The mode and the inputs of 4.8 and the SR distance for the stored
+   --  information, as they are at the call (the version operated, read
+   --  for its rules, may change within the step)
+   function Stored_Context return EVC_Stored_Information.Mode_Context_T is
+     ((Mode        => Current_Mode,
+       Cab_Active  => EVC_Train_Inputs.Desk_Open,
+       TRN_Valid   => EVC_Mission.TRN_Status = EVC_Mission.Valid,
+       SR_Distance => Current_Mode = M_SR and then SR_Distance.Active,
+       SR_End      => SR_End,
+       TSR_Estimated => EVC_Core.Modes.Version_Rules.TSR_Estimated,
+       ASP_Lower_Categories =>
+         EVC_Core.Modes.Version_Rules.ASP_Lower_Categories,
+       X1_Operated => EVC_System_Version.Operated = 1));
+
    procedure Evaluate_Stored_Information is
       Frame : EVC_DMI_Port.Frame_Buffer_T;
       Last  : Natural;
@@ -291,17 +305,7 @@ is
             EVC_Supervision_Input.Electro_Pneumatic =>
               TIU_Now (EP_Brake_Active)),
          Additional     => TIU_Now (Additional_Brake_Active),
-         Context        =>
-           (Mode        => Current_Mode,
-            Cab_Active  => EVC_Train_Inputs.Desk_Open,
-            TRN_Valid   => EVC_Mission.TRN_Status = EVC_Mission.Valid,
-            SR_Distance => Current_Mode = M_SR
-                           and then SR_Distance.Active,
-            SR_End      => SR_End,
-            TSR_Estimated => EVC_Core.Modes.Version_Rules.TSR_Estimated,
-            ASP_Lower_Categories =>
-              EVC_Core.Modes.Version_Rules.ASP_Lower_Categories,
-            X1_Operated => EVC_System_Version.Operated = 1),
+         Context        => Stored_Context,
          Virtual_Last   => SDM_Result.Virtual);
       --  3.18.3.7 a): after the Train Data entered in the last cycle, or
       --  changed by the train interface (5.17.2.2 A7)
@@ -314,6 +318,10 @@ is
       end if;
       EVC_Loop.Evaluate (Current_Mode);
       Judge_Loop_Message;
+      --  3.4.5.2.3: the packets of the loop message accepted, by the
+      --  context of now
+      EVC_Stored_Information.Take_Loop_Message
+        (Unsigned_64 (Clock_Ms), Stored_Context);
       Apply_Cut;
       --  3.18.3.7 b): the radio information held for a transition
       if (EVC_Mission.Categories_Changed or else TIU_Categories)
