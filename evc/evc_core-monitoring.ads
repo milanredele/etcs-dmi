@@ -30,6 +30,23 @@ is
                                 EVC_Stored_Information.State),
                      In_Out => Snapshot);
 
+   --  3.14.1.2: the service brake commanded by a source other than the
+   --  speed and distance monitoring, on a train with its interface
+   --  (3.13.10.2.3): the level (5.10.4.2), the procedures, the texts
+   --  (3.12.3.4.7), the safe radio connection (3.16.3.4.2 b)). Read
+   --  before the modes and the procedures of the cycle: their demands of
+   --  the previous cycle after this cycle's inputs, as the train
+   --  interface was given them
+   function SB_Commanded_Elsewhere return Boolean is
+     (EVC_Config.Service_Brake_Interface
+      and then (EVC_Levels.Ack_Brake
+                or else EVC_Procedures.Brake_Demand.SB
+                or else EVC_Text_Messages.Service_Brake
+                or else EVC_Sessions.Service_Brake))
+     with Global => (EVC_Config.State, EVC_Levels.State,
+                     EVC_Procedures.State, EVC_Text_Messages.State,
+                     EVC_Sessions.State);
+
    --  4. Speed and distance monitoring (3.13, EVC_SDM) and the brake
    --  commands (3.14, EVC_Brake_Commands) on the snapshot the stored
    --  information built at the third step (or the tests' one), with the
@@ -41,7 +58,9 @@ is
                                 TIU_Value_Now, TIU_Known_Now, Brake_Ack_Now,
                                 Current_Mode, EVC_Levels.State,
                                 EVC_Position.State, EVC_Mission.State,
-                                EVC_Stored_Information.State),
+                                EVC_Stored_Information.State,
+                                EVC_Config.State, EVC_Procedures.State,
+                                EVC_Text_Messages.State, EVC_Sessions.State),
                      In_Out => (Snapshot, SDM_Work, SDM_State, Brake_State,
                                 Brake_Output),
                      Output => (SDM_Result, Speed_State,
@@ -49,12 +68,21 @@ is
           --  the contracts of EVC_SDM.Step and EVC_Brake_Commands.Step on
           --  the state of the cycle: the demands of the supervision given
           --  (3.14.1.4), the emergency brake on a failed service brake
-          --  (3.14.1.2), a protection's brake released only at standstill
+          --  (3.14.1.2), commanded alone by any source and not applied,
+          --  a protection's brake released only at standstill
           --  with the acknowledgement (3.14.1.5), the emergency brake of
           --  the supervision revoked only by Tables 6, 10, 11, 14
           Post => (if SDM_Result.EB then Brake_Output.EB)
                   and then (if SDM_Result.SB then Brake_Output.SB)
                   and then (if Brake_State.SB_Failed then Brake_Output.EB)
+                  and then (if (SDM_Result.SB or else SB_Commanded_Elsewhere)
+                              and then not SDM_Result.EB
+                              and then EVC_Brake_Commands.SB_Not_Applied
+                                         (Brake_State.SB_Ms,
+                                          SDM_Work.Model.Service_Target
+                                            .Build_Up,
+                                          SDM_State.A_Est, Snapshot)
+                            then Brake_Output.EB)
                   and then Protections_Released
                              (Brake_State'Old, Brake_State,
                               Snapshot.Train.Standstill, Brake_Ack_Now)

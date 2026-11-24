@@ -337,6 +337,7 @@ begin
    Scenario_E4_Level_Transition_0;
    Scenario_E4_Level_0_Ack_In_SH;
    Scenario_Level_Ack_No_SB_Interface;
+   Scenario_Level_Ack_SB_Failed;
    Scenario_E4_Level_Ack_Again;
    Scenario_E4_Level_Orders;
    Scenario_E4_Acceptance;

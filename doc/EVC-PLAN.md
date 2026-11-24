@@ -39668,3 +39668,70 @@ clauses before any body changed (the ghosts `SB_Specified`,
 - **Traction cut-off**: the supervision's (3.13.10, Table 5,
   `Brake_Output.TCO`).
 - None in IS (4.4.3.1.1).
+
+**3.13.10.2.3, every service brake on a train without its interface.**
+The configuration is read through a new accessor,
+`EVC_Config.Service_Brake_Interface` (Current's `Supervision.
+Service_Brake_Command` without copying the configuration). With the
+ghosts above, the Post of `EVC_Core.Outputs.TIU_Commands` was proved
+against master's body first: it failed at its emergency brake conjunct
+(`= EB_Demanded (D, Text_SB, Text_EB)`, the 3.13.10.2.3 term). The body
+then gives the emergency brake bit for every service brake specified
+and no service brake bit on such a train; proved. `Tick`'s
+`TIU_Commands_Queued`: the emergency brake is now one-sided for the safe
+radio connection's service brake (read before `Send_Radio` changes it,
+as the service brake was already), exact for every other source.
+Scenario `EVC_Test_Modes.Scenario_Level_Ack_No_SB_Interface` (the level
+transition not acknowledged within T_ACK on a train configured without
+the interface: the emergency brake, released by the acknowledgement):
+on master TIU 8194 (the service brake bit), the emergency brake now.
+The fuzzer's TIU check restates the sources from the public accessors
+(the ghosts are not compiled in the host build): the emergency brake of
+every source, the service brake with its interface, no service brake
+bit without it, nothing in IS.
+
+**3.14.1.2, the failed service brake.** "In case only the application of
+(the non-vital) service brake has been commanded and the service brake
+fails to be applied": no source is named, so every service brake
+commanded; how a failure is seen is left to the implementation
+(3.14.1.1): the train not decelerating by the installation's value
+`SB_Failure_Time_Ms` beyond T_bs, not at standstill (EVC_Config). On
+master `EVC_Brake_Commands.Step` timed the supervision's service brake
+only (the review's claim, true). `Inputs_T` has `Service_Brake`, the
+service brake of the other sources, given by `EVC_Core.Monitoring.
+SB_Commanded_Elsewhere`: on a train with the interface, the level's,
+the procedures', the texts' and the safe radio connection's demands as
+the monitoring reads them, before the modes and the procedures of the
+cycle, that is the demands of the previous cycle after this cycle's
+inputs (those the train interface was given). Step's Post, written
+first and proved against master's body (failed, the Post of Step at its
+line), then built: the time of the service brake commanded alone
+(`SB_Alone`) and, when it is not applied (`SB_Not_Applied`), the
+emergency brake. The detection is a helper with its own contract
+(`Supervise_Service_Brake`), so Step's paths did not grow.
+`Monitor_Speed_And_Distance` lifts it onto the state of the cycle.
+Scenario `EVC_Test_Modes.Scenario_Level_Ack_SB_Failed` (the level's
+service brake while the train keeps its speed: the emergency brake with
+reason 'service brake failed', both released by the acknowledgement):
+on master TIU 8194 only. The two conjuncts of Step on the time and the
+failure are what the body does, stated over every source.
+
+Sequences: 3131040_54 (three system versions) moves from step 53 to 57:
+the service brake of a procedure (reason bit 'procedure') is commanded
+in SR while the runner's train keeps the sequence's speed, so the
+emergency brake of 3.14.1.2 is now given where the sequence expects the
+emergency brake at its EBI; the sequence still fails later at the same
+kind of curve step (S7af6e191, triaged model by its text line).
+
+Proof runs: four, by unit (`-u`), two of them on master's bodies and
+failing as intended (the Post of `TIU_Commands`, the Post of
+`EVC_Brake_Commands.Step`), two proving every check: `evc_core-outputs`,
+`evc_config`, `evc_core` (1441 checks, margin 13315 of 100000 steps at
+`evc_core.ads:335`), then `evc_brake_commands`, `evc_core-monitoring`,
+`evc_core` (1469 checks, margin 13567). The wide checks: `Tick`'s Post
+(`evc_core.ads:335`, 27 VCs on master, 29 now: the emergency brake
+conjunct of `TIU_Commands_Queued` is two implications) and `Step`'s Post
+(`evc_brake_commands.ads:159`, the line of master's 136, 22 VCs as on
+master), none new. The stack is left to the coordinator's measure at
+the merge (one small helper on the cycle's path, `Supervise_Service_
+Brake`, its snapshot by reference).
