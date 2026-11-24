@@ -39609,3 +39609,29 @@ sources and the `Take` conjunct); B6745 is a decision for the
 coordinator (the platform's liveness, or a held EB record in
 `Enter_Failure`); B6746 strengthens the SDM revocation conjunct and joins
 B6723.
+
+### The decisions after the review of proof/brake-chain (2026-11-24)
+
+B6745, decided by the user as recommended. The failed on-board commands
+the emergency brake as far as it can, and the train interface can tell
+a silent on-board from a quiet one. The TIU command record is sent every
+cycle, the zero command included: a heartbeat that the platform's watchdog
+supervises. `Enter_Failure` leaves an emergency brake command record in
+the cleared outbox before the on-board falls silent. The platform's part
+goes into the host contract of the TIU port: no command record within
+the watchdog's period means the emergency brake. On-board goldens that
+record the TIU output change by those records and are reviewed as such.
+
+The review's candidate about Table 4.12.1.2 (the coordinator, page 91 of
+SUBSET-026-4 rendered) is refuted: the R of Standstill Supervision stands
+under SL alone, and NL is a column of its own, so the code follows the
+table.
+
+Three packages follow. proof/sb-interface (B6743): 3.13.10.2.3 and
+3.14.1.2 for every service brake source, with the ghosts of the command
+byte written from the clauses. proof/release (B6746 with B6723): the
+supervision's revocation by Tables 6, 10 and 11 with the National Value,
+and the release across a mode change at `Tick`. proof/tiu-live (B6745
+and B6744): the heartbeat, the record at failure, and the conjunct of
+`Take`. proof/tiu-live starts after proof/sb-interface is merged, since
+both touch `EVC_Core.Outputs`.
