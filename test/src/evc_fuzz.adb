@@ -2015,6 +2015,18 @@ begin
                              & "estimated front end", Step);
                end if;
                Check_Supervision (Step);
+               --  3.14.1, 4.4.5.1.2: the emergency brake of the cycle is
+               --  in the TIU command record of the outbox, full or not
+               if EVC_Core.Mode /= M_IS
+                 and then (EVC_Core.Brake_Commands.EB
+                           or else EVC_Core.Mode = M_SF)
+                 and then not (EVC_Outbox.TIU_Command_Held
+                               and then (EVC_Outbox.TIU_Command (1)
+                                         and TIU_EBC) /= 0)
+               then
+                  Violation ("emergency brake not in the TIU command "
+                             & "record", Step);
+               end if;
             end if;
          end if;
       exception
@@ -2034,8 +2046,31 @@ begin
                else Pick (0, 3 * EVC_Outbox.Capacity / 2));
             Output : Byte_Array (First .. First + Size - 1);
             O_Last : Natural;
+            Held   : constant Boolean := EVC_Outbox.TIU_Command_Held;
+            Held_Command : constant Byte := EVC_Outbox.TIU_Command (1);
+            Pos    : Natural := First;
+            Found  : Boolean := False;
          begin
             EVC_Core.Take_Outputs (Output, O_Last);
+            --  the TIU command record taken is in the output
+            if Held and then not EVC_Outbox.TIU_Command_Held then
+               while Pos + 2 <= O_Last loop
+                  if Output (Pos) = Port_T'Pos (TIU)
+                    and then Output (Pos + 1) = TIU_Output_Length
+                    and then Output (Pos + 2) = 0
+                    and then Pos + 3 <= O_Last
+                    and then Output (Pos + 3) = Held_Command
+                  then
+                     Found := True;
+                  end if;
+                  Pos := Pos + 3 + Natural (Output (Pos + 1))
+                         + 256 * Natural (Output (Pos + 2));
+               end loop;
+               if not Found then
+                  Violation ("TIU command record taken but not output",
+                             Step);
+               end if;
+            end if;
             if O_Last < First - 1 or else O_Last > Output'Last then
                Violation ("Take_Outputs: Last out of the buffer", Step);
             elsif not Whole_Records (Output (First .. O_Last)) then

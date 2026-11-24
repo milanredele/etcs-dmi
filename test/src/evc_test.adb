@@ -137,6 +137,7 @@ begin
    Scenario_Outbox;
    Scenario_Failure;
    Scenario_End_To_End;
+   Scenario_Outbox_TIU_Command;
    Scenario_Packet_Round_Trips;
    Scenario_Telegram;
    Scenario_Telegram_Versions;
@@ -348,6 +349,7 @@ begin
    Scenario_JRU_Inputs;
    Scenario_JRU_Level_Again;
    Scenario_TR_Desk_Closed;
+   Scenario_TIU_Full_Outbox;
    EVC_Test_LS.Scenario_LS_Display;
    EVC_Test_LS.Scenario_LS_Order_Buffered;
    EVC_Test_LS.Scenario_LS_Marker_Deleted;

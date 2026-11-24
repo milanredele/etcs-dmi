@@ -133,6 +133,21 @@ is
    function Brake_Commands return EVC_Brake_Commands.Commands_T is
      (Brake_Output);
 
+   function TIU_Commands_Queued return Boolean is
+     (((TIU_Sent and TIU_EBC) /= 0)
+        = EB_Demanded (EVC_Procedures.Brake_Demand,
+                       EVC_Text_Messages.Emergency_Brake)
+      and then ((TIU_Sent and TIU_TCO) /= 0) = TCO_Demanded
+      and then (if SB_Demanded (EVC_Procedures.Brake_Demand,
+                                EVC_Text_Messages.Service_Brake)
+                then (TIU_Sent and TIU_SBC) /= 0)
+      and then (if TIU_Sent /= 0
+                then EVC_Outbox.TIU_Command_Held
+                     and then EVC_Outbox.TIU_Command (1) = TIU_Sent))
+     with Refined_Global => (TIU_Sent, Current_Mode, Brake_Output,
+                             EVC_Outbox.Command, EVC_Levels.State,
+                             EVC_Procedures.State, EVC_Text_Messages.State);
+
    procedure Set_UTC (Seconds : Interfaces.Unsigned_32) is
    begin
       UTC_Known := True;

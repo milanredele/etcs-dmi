@@ -11,6 +11,7 @@ with EVC_DMI_Port;
 with EVC_Brake_Commands;
 with EVC_Mission;
 with EVC_Movement_Authority;
+with EVC_Outbox;
 with EVC_Train_Data;
 with EVC_Modes;
 with EVC_Ports;
@@ -1494,5 +1495,46 @@ package body EVC_Test_Modes is
              "3.18.4.6.2.1: the desk opened again in TR, the adhesion "
              & "choice taken");
    end Scenario_TR_Desk_Closed;
+
+   --  4.4.5.1.2 (3.14.1): a host that does not take the outputs for a
+   --  while fills the outbox; the emergency brake of SF ordered then
+   --  still reaches the train interface: the TIU command record is never
+   --  dropped, and the latest one is the one taken
+   procedure Scenario_TIU_Full_Outbox is
+      Dropped_Before_SF : Natural;
+   begin
+      Mission (L1_Code);
+      Bound_Per_Mille := 350;
+      Run_X (400_000);
+      Check (ML (1) /= SF_Code and then Last_TIU mod 256 = 0,
+             "TIU full outbox: no command at 4000 m");
+      --  the host stops taking: 20 s at standstill fill the outbox
+      for I in 1 .. 200 loop
+         Sample (0);
+         EVC_Core.Tick (100);
+      end loop;
+      Dropped_Before_SF := EVC_Outbox.Dropped;
+      Check (Dropped_Before_SF > 0,
+             "TIU full outbox: records dropped at standstill:"
+             & Img (Dropped_Before_SF));
+      while Train_Cm < 500_000 and then EVC_Core.Mode /= M_SF loop
+         Feed_X (1_000);
+         Sample (1);
+         EVC_Core.Tick (100);
+      end loop;
+      Check (EVC_Core.Mode = M_SF,
+             "TIU full outbox: SF at" & Integer_64'Image (Train_Cm) & " cm");
+      EVC_Core.Tick (100);
+      --  the host takes again: what it takes first holds the command
+      --  record of SF, the emergency brake
+      Last_TIU := 0;
+      for I in 1 .. 3 loop
+         Take;
+         Collect_E4;
+      end loop;
+      Check (Last_TIU mod 2 = 1,
+             "TIU full outbox: the emergency brake of SF taken from the "
+             & "full outbox (4.4.5.1.2), TIU" & Img (Last_TIU));
+   end Scenario_TIU_Full_Outbox;
 
 end EVC_Test_Modes;

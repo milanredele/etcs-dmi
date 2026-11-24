@@ -7,7 +7,8 @@ package body EVC_Outbox
   with SPARK_Mode => On,
        Refined_State => (Queue => (Data, Count, Dropped_Count,
                                    Kept, Kept_Count, Lost_Count, Msg,
-                                   Status_N, Status_List))
+                                   Status_N, Status_List),
+                        Command => (Cmd_Held, Cmd_Payload, Cmd_At))
 is
 
    Data          : Byte_Array (1 .. Capacity) := (others => 0);
@@ -27,6 +28,12 @@ is
    Lost_Count  : Natural := 0;
    --  The message Flush_JRU builds
    Msg : Byte_Array (1 .. EVC_JRU_Messages.Max_Length) := (others => 0);
+
+   --  The TIU command record held, and the bytes of Data queued before
+   --  the first one not taken (its place in the order of the records)
+   Cmd_Held    : Boolean := False;
+   Cmd_Payload : TIU_Output_T := (others => 0);
+   Cmd_At      : Natural range 0 .. Capacity := 0;
 
    function Used return Natural is (Count)
      with Refined_Global => Count;
@@ -48,11 +55,20 @@ is
       Status_N := 0;
    end Clear_Status;
 
+   function TIU_Command_Held return Boolean is (Cmd_Held)
+     with Refined_Global => Cmd_Held;
+
+   function TIU_Command return TIU_Output_T is (Cmd_Payload)
+     with Refined_Global => Cmd_Payload;
+
    procedure Clear
      with Refined_Global => (Output => (Count, Dropped_Count,
-                                        Kept_Count, Lost_Count, Status_N))
+                                        Kept_Count, Lost_Count, Status_N,
+                                        Cmd_Held, Cmd_At))
    is
    begin
+      Cmd_Held := False;
+      Cmd_At := 0;
       Status_N := 0;
       Count := 0;
       Dropped_Count := 0;
@@ -98,33 +114,75 @@ is
       Count := Count + Record_Header + Length;
    end Put;
 
-   procedure Take (Buffer : out Byte_Array; Last : out Natural)
-     with Refined_Global => (In_Out => (Data, Count))
+   procedure Put_TIU_Command (Payload : TIU_Output_T)
+     with Refined_Global => (Input  => Count,
+                             In_Out => (Cmd_Held, Cmd_At),
+                             Output => Cmd_Payload)
    is
-      Taken  : Natural := 0;  -- bytes moved from Data to Buffer
-      Length : Natural;       -- of the record at Data (Taken + 1)
+   begin
+      if not Cmd_Held then
+         Cmd_Held := True;
+         Cmd_At := Count;
+      end if;
+      Cmd_Payload := Payload;
+   end Put_TIU_Command;
+
+   procedure Take (Buffer : out Byte_Array; Last : out Natural)
+     with Refined_Global => (In_Out => (Data, Count, Cmd_Held, Cmd_At),
+                             Input  => Cmd_Payload)
+   is
+      Taken   : Natural := 0;  -- bytes moved from Data to Buffer
+      Written : Natural := 0;  -- bytes written to Buffer
+      Cmd_Out : Boolean := False;  -- the command record written
+      Length  : Natural;       -- of the record at Data (Taken + 1)
    begin
       Buffer := (others => 0);
-      while Count - Taken >= Record_Header loop
+      loop
          pragma Loop_Invariant (Taken <= Count);
-         pragma Loop_Invariant (Taken <= Buffer'Length);
+         pragma Loop_Invariant (Written <= Buffer'Length);
+         pragma Loop_Invariant
+           (Written = Taken + (if Cmd_Out then TIU_Command_Room else 0));
          pragma Loop_Invariant (Count = Count'Loop_Entry);
-         pragma Loop_Variant (Increases => Taken);
+         pragma Loop_Invariant (if Cmd_Out then Cmd_Held);
+         pragma Loop_Variant (Increases => Written);
+         --  the command record at its place among the others
+         if Cmd_Held and then not Cmd_Out and then Cmd_At <= Taken then
+            exit when TIU_Command_Room > Buffer'Length - Written;
+            Buffer (Buffer'First + Written) := Port_T'Pos (TIU);
+            Buffer (Buffer'First + Written + 1) := TIU_Output_Length;
+            Buffer (Buffer'First + Written + 2) := 0;
+            Buffer (Buffer'First + Written + Record_Header
+                    .. Buffer'First + Written + (TIU_Command_Room - 1)) :=
+              Cmd_Payload;
+            Written := Written + TIU_Command_Room;
+            Cmd_Out := True;
+         end if;
+         exit when Count - Taken < Record_Header;
          Length := Record_Header
                    + Natural (Data (Taken + 2))
                    + 256 * Natural (Data (Taken + 3));
          --  a record that does not fit stays queued, and so do those
          --  behind it: the order of the outputs is kept
          exit when Length > Count - Taken
-           or else Length > Buffer'Length - Taken;
-         Buffer (Buffer'First + Taken .. Buffer'First + (Taken + Length - 1))
+           or else Length > Buffer'Length - Written;
+         Buffer (Buffer'First + Written
+                 .. Buffer'First + (Written + Length - 1))
            := Data (Taken + 1 .. Taken + Length);
          Taken := Taken + Length;
+         Written := Written + Length;
       end loop;
-      Last := Buffer'First - 1 + Taken;
+      Last := Buffer'First - 1 + Written;
       if Taken > 0 then
          Data (1 .. Count - Taken) := Data (Taken + 1 .. Count);
          Count := Count - Taken;
+      end if;
+      if Cmd_Out then
+         Cmd_Held := False;
+         Cmd_At := 0;
+      elsif Cmd_At > Taken then
+         Cmd_At := Cmd_At - Taken;
+      else
+         Cmd_At := 0;
       end if;
    end Take;
 

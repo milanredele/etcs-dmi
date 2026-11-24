@@ -943,7 +943,7 @@ is
       if Commands /= 0 or else Commands /= TIU_Sent
         or else Why /= TIU_Reasons_Sent
       then
-         EVC_Outbox.Put (TIU, TIU_Output (Commands, Why));
+         EVC_Outbox.Put_TIU_Command (TIU_Output (Commands, Why));
       end if;
       TIU_Sent := Commands;
       TIU_Reasons_Sent := Why;
