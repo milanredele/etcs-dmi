@@ -835,9 +835,13 @@ is
      (if Current_Mode = M_IS then 0
        else (if Brake_Output.EB or else Current_Mode = M_SF
                 or else D.EB or else Text_EB
+                or else (not EVC_Config.Service_Brake_Interface
+                         and then (Brake_Output.SB or else EVC_Levels.Ack_Brake
+                                   or else D.SB or else Text_SB))
              then TIU_EBC else 0)
-            or (if Brake_Output.SB or else EVC_Levels.Ack_Brake
-                   or else D.SB or else Text_SB
+            or (if EVC_Config.Service_Brake_Interface
+                   and then (Brake_Output.SB or else EVC_Levels.Ack_Brake
+                             or else D.SB or else Text_SB)
                 then TIU_SBC else 0)
             or (if Brake_Output.TCO then TIU_TCO else 0));
 

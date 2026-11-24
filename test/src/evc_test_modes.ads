@@ -21,6 +21,8 @@ package EVC_Test_Modes is
       procedure Scenario_Driver_Level_Table;
       procedure Scenario_E4_Level_Transition_0;
       procedure Scenario_E4_Level_0_Ack_In_SH;
+      procedure Scenario_Level_Ack_No_SB_Interface;
+      procedure Scenario_Level_Ack_SB_Failed;
       procedure Scenario_E4_Level_Ack_Again;
       procedure Scenario_E4_Level_Orders;
       procedure Scenario_E4_Acceptance;

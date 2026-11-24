@@ -27,6 +27,9 @@ is
      with Refined_Global => Cfg;
    function Current_Zones return Zone_Table_T is (Cfg.Zones)
      with Refined_Global => Cfg;
+   function Service_Brake_Interface return Boolean is
+     (Cfg.Supervision.Service_Brake_Command)
+     with Refined_Global => Cfg;
    function Loop_To_Front (S : Sense_T) return Antenna_Offset_T is
      (if not Cfg.Loop_Own
       then (if S = Plus then Cfg.Antenna_To_Cab_A else Cfg.Antenna_To_Cab_B)

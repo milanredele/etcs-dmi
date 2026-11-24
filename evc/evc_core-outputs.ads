@@ -268,14 +268,18 @@ is
    --  monitoring and the protections (3.13, 3.14); the service brake of
    --  5.10.4.2 (the levels), in SF the emergency brake,
    --  permanently (4.4.5.1.2), the brakes of the procedures and of the
-   --  text messages (D, Text_SB, Text_EB); in IS no command (4.4.3.1.1)
-   --  @req 3.14.1.2, 4.4.5.1.2
+   --  text messages (D, Text_SB, Text_EB); on a train without the service
+   --  brake interface every service brake as the emergency brake; in IS
+   --  no command (4.4.3.1.1)
+   --  @req 3.13.10.2.3, 3.14.1.2, 4.4.5.1.2
    function TIU_Commands (D                : EVC_Procedures.Brake_Demand_T;
                           Text_SB, Text_EB : Boolean)
      return EVC_Bytes.Byte
-     with Global => (Current_Mode, Brake_Output, EVC_Levels.State),
+     with Global => (Current_Mode, Brake_Output, EVC_Levels.State,
+                     EVC_Config.State),
           Post =>
-            ((TIU_Commands'Result and TIU_EBC) /= 0) = EB_Demanded (D, Text_EB)
+            ((TIU_Commands'Result and TIU_EBC) /= 0)
+              = EB_Demanded (D, Text_SB, Text_EB)
             and then ((TIU_Commands'Result and TIU_SBC) /= 0)
                        = SB_Demanded (D, Text_SB)
             and then ((TIU_Commands'Result and TIU_TCO) /= 0) = TCO_Demanded
@@ -303,7 +307,7 @@ is
      with Global => (Input  => (Current_Mode, Clock_Ms,
                                 SDM_Result, Brake_Output, Speed_State,
                                 Status_TTI_Sent, EVC_Levels.State,
-                                EVC_Procedures.State),
+                                EVC_Procedures.State, EVC_Config.State),
                      In_Out => (TIU_Sent, TIU_Reasons_Sent,
                                 Supervision_Reported, SDM_Shown_Reported,
                                 Overrun_Reported, EVC_Outbox.Queue,

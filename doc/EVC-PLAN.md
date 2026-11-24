@@ -39635,3 +39635,36 @@ and the release across a mode change at `Tick`. proof/tiu-live (B6745
 and B6744): the heartbeat, the record at failure, and the conjunct of
 `Take`. proof/tiu-live starts after proof/sb-interface is merged, since
 both touch `EVC_Core.Outputs`.
+
+### Every service brake without its interface, the failed service brake (proof/sb-interface) (2026-11-24)
+
+The sources of the three bits of the TIU command byte, read from the
+clauses before any body changed (the ghosts `SB_Specified`,
+`EB_Demanded`, `SB_Demanded`, `TCO_Demanded` in the private part of
+`EVC_Core`, one comment per term):
+
+- **Emergency brake.** SF, permanently (4.4.5.1.2); the supervision's
+  EBI (3.13.10.2 to 3.13.10.4, Tables 5, 10, 11; the SBI in RV,
+  4.4.18.1.6), a failed service brake (3.14.1.2), the protections and a
+  movement while the driver enters data (3.14.1.5, 3.18.3.3.1,
+  4.4.11.1.5.1), all in `Brake_Output.EB`; the trip (4.4.13.1.2, with
+  3.16.3.4.2 a) among its conditions) and the RV distance (4.4.18.1.3 b),
+  4.4.18.1.4), in `EVC_Procedures.Brake_Demand.EB`; a text not
+  acknowledged with the emergency brake (3.12.3.4.7,
+  `EVC_Text_Messages.Emergency_Brake`); and, on a train without an
+  on-board interface with the service brake, every service brake
+  specified (3.13.10.2.3, `EVC_Config.Service_Brake_Interface`).
+- **Service brake** (`SB_Specified`, given only with the interface,
+  3.13.10.2.3): the supervision's SBI (3.13.10, `Brake_Output.SB`; the
+  National Value Q_NVSBTSMPERM of 3.13.10.2.3 is of Target speed
+  monitoring only and stays in `EVC_SDM`); the level transition not
+  acknowledged within T_ACK (5.10.4.2, `EVC_Levels.Ack_Brake`); the
+  procedures' (`Brake_Demand.SB`: the balise group message consistency
+  3.16.2.4.4, 3.16.2.5.1, a trackside mode change not acknowledged
+  3.14.1.7.3, the Train Data changed 5.17.2.2 S2, S4, the PT reverse
+  distance 4.4.14.1.3, the safe consist length lost 4.4.21.1.12); a text
+  not acknowledged with the service brake (3.12.3.4.7); the safe radio
+  connection (3.16.3.4.2 b), `EVC_Sessions.Service_Brake`).
+- **Traction cut-off**: the supervision's (3.13.10, Table 5,
+  `Brake_Output.TCO`).
+- None in IS (4.4.3.1.1).
