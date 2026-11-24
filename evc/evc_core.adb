@@ -134,9 +134,15 @@ is
      (Brake_Output);
 
    function TIU_Commands_Queued return Boolean is
-     (((TIU_Sent and TIU_EBC) /= 0)
-        = EB_Demanded (EVC_Procedures.Brake_Demand,
+     ((if EB_Demanded (EVC_Procedures.Brake_Demand,
+                       EVC_Text_Messages.Service_Brake,
                        EVC_Text_Messages.Emergency_Brake)
+       then (TIU_Sent and TIU_EBC) /= 0)
+      --  the safe radio connection's service brake, read before the
+      --  radio's outputs, as any value
+      and then (if (TIU_Sent and TIU_EBC) /= 0
+                then EB_Demanded (EVC_Procedures.Brake_Demand, True,
+                                  EVC_Text_Messages.Emergency_Brake))
       and then ((TIU_Sent and TIU_TCO) /= 0) = TCO_Demanded
       and then (if SB_Demanded (EVC_Procedures.Brake_Demand,
                                 EVC_Text_Messages.Service_Brake)
@@ -146,7 +152,8 @@ is
                      and then EVC_Outbox.TIU_Command (1) = TIU_Sent))
      with Refined_Global => (TIU_Sent, Current_Mode, Brake_Output,
                              EVC_Outbox.Command, EVC_Levels.State,
-                             EVC_Procedures.State, EVC_Text_Messages.State);
+                             EVC_Procedures.State, EVC_Text_Messages.State,
+                             EVC_Config.State);
 
    procedure Set_UTC (Seconds : Interfaces.Unsigned_32) is
    begin

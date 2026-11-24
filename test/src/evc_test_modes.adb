@@ -9,6 +9,7 @@ with EVC_Core;
 with EVC_JRU_Messages;
 with EVC_DMI_Port;
 with EVC_Brake_Commands;
+with EVC_Config;
 with EVC_Mission;
 with EVC_Movement_Authority;
 with EVC_Outbox;
@@ -1049,6 +1050,78 @@ package body EVC_Test_Modes is
       Check (ML (5) = 0 and then Last_TIU = 0,
              "level ack in SH: the acknowledgement taken in SH (5.10.4.1)");
    end Scenario_E4_Level_0_Ack_In_SH;
+
+   --  3.13.10.2.3, 5.10.4.2: on a train without an on-board interface
+   --  with the service brake, the service brake of the level transition
+   --  not acknowledged within T_ACK is the emergency brake, released by
+   --  the acknowledgement (the configuration stays over Initialise)
+   procedure Scenario_Level_Ack_No_SB_Interface is
+      C : EVC_Config.Config_T := EVC_Config.Default;
+   begin
+      C.Supervision.Service_Brake_Command := False;
+      EVC_Core.Initialise;
+      EVC_Core.Configure (EVC_Config.Encode (C));
+      Mission (L1_Code);
+      Check (EVC_Core.Configured
+             and then not EVC_Core.Configuration.Supervision
+                            .Service_Brake_Command,
+             "no SB interface: the configuration without the service brake "
+             & "command (3.13.2.2.7.1)");
+      Group_With_MA (10, 100, (900, 400));
+      Add_Group (Group (20, 300));
+      Carry (2, 0, Order_41 ((1 => Lv_0), 400, Ack_M => 150));
+      Run_X (71_000);
+      Stand_X (100);
+      Stand_X (5_000);
+      Check (ML (2) = L0_Code and then ML (5) = 1
+             and then Last_TIU = Integer (TIU_EBC) + 256 * 32,
+             "no SB interface: level 0 not acknowledged within T_ACK, the "
+             & "emergency brake instead of the service brake (3.13.10.2.3, "
+             & "5.10.4.2), TIU" & Integer'Image (Last_TIU));
+      Send (Ack_Of (0));
+      Check (Last_TIU = 0 and then ML (5) = 0,
+             "no SB interface: the acknowledgement releases it "
+             & "(3.14.1.7.3)");
+      EVC_Core.Initialise;
+      EVC_Core.Configure (EVC_Config.Encode (EVC_Config.Default));
+   end Scenario_Level_Ack_No_SB_Interface;
+
+   --  3.14.1.2, 5.10.4.2: the service brake of the level transition not
+   --  acknowledged within T_ACK, commanded alone, fails to be applied
+   --  (the train keeps its speed): the emergency brake, released with
+   --  the service brake command by the acknowledgement
+   procedure Scenario_Level_Ack_SB_Failed is
+      Both_At : Integer_64 := -1;
+   begin
+      Mission (L1_Code);
+      Group_With_MA (10, 100, (900, 400));
+      Add_Group (Group (20, 300));
+      Carry (2, 0, Order_41 ((1 => Lv_0), 400, Ack_M => 150));
+      Run_X (71_000);
+      Check (ML (2) = L0_Code and then ML (5) = 1 and then Last_TIU = 0,
+             "SB failed: level 0 at the transition location, the "
+             & "acknowledgement asked, no brake yet");
+      while Train_Cm < 101_000 and then Both_At < 0 loop
+         Step_X (100);
+         if Last_TIU mod 4 = Integer (TIU_EBC or TIU_SBC) then
+            Both_At := Train_Cm;
+         end if;
+      end loop;
+      Check (Both_At > 0
+             and then (Last_TIU / 256 / Integer (TIU_Reason_SB_Failed))
+                      mod 2 = 1
+             and then (Last_TIU / 256 / Integer (TIU_Reason_Level_Ack))
+                      mod 2 = 1,
+             "SB failed: the level's service brake not applied, the "
+             & "emergency brake with it (3.14.1.2), TIU"
+             & Integer'Image (Last_TIU) & " at"
+             & Integer_64'Image (Both_At) & " cm");
+      Stand_X (100);
+      Send (Ack_Of (0));
+      Stand_X (100);
+      Check (Last_TIU = 0 and then ML (5) = 0,
+             "SB failed: the acknowledgement releases both (3.14.1.7.3)");
+   end Scenario_Level_Ack_SB_Failed;
 
    --  5.10.4.1.3: a new announcement to the level of one the driver
    --  acknowledged keeps the acknowledgement only when its area is

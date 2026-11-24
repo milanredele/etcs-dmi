@@ -688,6 +688,13 @@ is
      with Global => State,
           Post => Current_Radio'Result = Current.Radio;
 
+   --  3.13.10.2.3: the train has an on-board interface with the service
+   --  brake (of Current, without copying the whole configuration)
+   function Service_Brake_Interface return Boolean
+     with Global => State,
+          Post => Service_Brake_Interface'Result
+                    = Current.Supervision.Service_Brake_Command;
+
    --  3.4.5.1.6: the distance from the end of the engine the orientation
    --  S points to (the front end), to the Euroloop antenna of Current
    --  (the balise antenna when it has none of its own)

@@ -78,6 +78,7 @@ with EVC_Config;
 with EVC_Core;
 with EVC_Distances;
 with EVC_DMI_Port;
+with EVC_Levels;
 with EVC_Limits;
 with EVC_Modes;    use EVC_Modes;
 with EVC_Outbox;
@@ -90,6 +91,7 @@ with EVC_Profiles;
 with EVC_SDM;
 with EVC_Stored_Information;
 with EVC_Supervision_Input;
+with EVC_Text_Messages;
 with EVC_Track_Description;
 with Interfaces;   use Interfaces;
 
@@ -999,6 +1001,52 @@ procedure EVC_Fuzz is
       T.Max_Safe_Front := EVC_Distances.Clamp (T.Max_Safe_Front + D);
       T.Min_Safe_Front := EVC_Distances.Clamp (T.Min_Safe_Front + D);
    end Move_On;
+
+   --  The TIU command record of the outbox after a cycle, full or not,
+   --  against the brake demands of every source, restated from the
+   --  clauses: the emergency brake of the supervision and the
+   --  protections (3.14.1), of SF (4.4.5.1.2), of the procedures (the
+   --  trip, 4.4.13.1.2) and of the texts (3.12.3.4.7); the service brake
+   --  of the supervision, the level's acknowledgement (5.10.4.2), the
+   --  procedures and the texts, given as the emergency brake on a train
+   --  without the service brake interface (3.13.10.2.3); none in IS
+   --  (4.4.3.1.1). The safe radio connection's service brake (EVC_
+   --  Sessions) is read by the cycle before its radio outputs change it:
+   --  it is left out here
+   procedure Check_TIU_Command (Step : Natural) is
+      B   : constant EVC_Brake_Commands.Commands_T := EVC_Core.Brake_Commands;
+      D   : constant EVC_Procedures.Brake_Demand_T :=
+        EVC_Procedures.Brake_Demand;
+      Cmd : constant Byte :=
+        (if EVC_Outbox.TIU_Command_Held then EVC_Outbox.TIU_Command (1)
+         else 0);
+      Interface_SB : constant Boolean := EVC_Config.Service_Brake_Interface;
+      Specified    : constant Boolean :=
+        B.SB or else EVC_Levels.Ack_Brake or else D.SB
+        or else EVC_Text_Messages.Service_Brake;
+      Not_IS : constant Boolean := EVC_Core.Mode /= M_IS;
+   begin
+      if Not_IS
+        and then (B.EB or else EVC_Core.Mode = M_SF or else D.EB
+                  or else EVC_Text_Messages.Emergency_Brake
+                  or else (Specified and then not Interface_SB))
+        and then (Cmd and TIU_EBC) = 0
+      then
+         Violation ("emergency brake not in the TIU command record", Step);
+      end if;
+      if Not_IS and then Specified and then Interface_SB
+        and then (Cmd and TIU_SBC) = 0
+      then
+         Violation ("service brake not in the TIU command record", Step);
+      end if;
+      if (Cmd and TIU_SBC) /= 0 and then not Interface_SB then
+         Violation ("service brake commanded without its interface "
+                    & "(3.13.10.2.3)", Step);
+      end if;
+      if not Not_IS and then Cmd /= 0 then
+         Violation ("a brake commanded in IS (4.4.3.1.1)", Step);
+      end if;
+   end Check_TIU_Command;
 
    --  The supervision after a cycle, against its limits
    procedure Check_Supervision (Step : Natural) is
@@ -2015,18 +2063,7 @@ begin
                              & "estimated front end", Step);
                end if;
                Check_Supervision (Step);
-               --  3.14.1, 4.4.5.1.2: the emergency brake of the cycle is
-               --  in the TIU command record of the outbox, full or not
-               if EVC_Core.Mode /= M_IS
-                 and then (EVC_Core.Brake_Commands.EB
-                           or else EVC_Core.Mode = M_SF)
-                 and then not (EVC_Outbox.TIU_Command_Held
-                               and then (EVC_Outbox.TIU_Command (1)
-                                         and TIU_EBC) /= 0)
-               then
-                  Violation ("emergency brake not in the TIU command "
-                             & "record", Step);
-               end if;
+               Check_TIU_Command (Step);
             end if;
          end if;
       exception

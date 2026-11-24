@@ -481,18 +481,22 @@ is
      with Global => State;
 
    --  After a cycle: the command byte of the TIU output (EVC_Ports
-   --  TIU_EBC, TIU_SBC, TIU_TCO) has the emergency brake and the traction
-   --  cut-off exactly when they are demanded (EB_Demanded, TCO_Demanded of
-   --  the private part: the supervision and the protections, SF, the
-   --  procedures, the texts; none in IS), the service brake whenever it is
-   --  demanded by any source but the safe radio connection (whose demand
-   --  Produce_Outputs reads before the radio's outputs of the cycle), and
+   --  TIU_EBC, TIU_SBC, TIU_TCO) has the traction cut-off exactly when it
+   --  is demanded (TCO_Demanded of the private part), the emergency brake
+   --  and the service brake whenever they are demanded by any source but
+   --  the safe radio connection (EB_Demanded, SB_Demanded: the
+   --  supervision and the protections, SF, the procedures, the level, the
+   --  texts, the emergency brake instead of the service brake on a train
+   --  without its interface; none in IS), the emergency brake only when
+   --  demanded by one of them or by the radio's service brake (whose
+   --  demand Produce_Outputs reads before the radio's outputs), and
    --  while a command is given the outbox holds the TIU command record
    --  with that byte, never dropped (EVC_Outbox.Put_TIU_Command)
    function TIU_Commands_Queued return Boolean
      with Ghost,
           Global => (State, EVC_Outbox.Command, EVC_Levels.State,
-                     EVC_Procedures.State, EVC_Text_Messages.State);
+                     EVC_Procedures.State, EVC_Text_Messages.State,
+                     EVC_Config.State);
 
 private
 
@@ -873,28 +877,74 @@ private
    procedure Count (Counter : in out Natural);
 
    --  The demands on the train interface, one per bit of its command
-   --  byte (EVC_Ports TIU_EBC, TIU_SBC, TIU_TCO), by their sources: the
-   --  speed and distance monitoring and the protections (Brake_Output,
-   --  3.14.1.4, 3.14.1.2, 3.14.1.5), the service brake of the level's
-   --  acknowledgement (5.10.4.2), the emergency brake of SF, permanently
-   --  (4.4.5.1.2), the brakes of the procedures (D) and of the text
-   --  messages and the safe radio connection (Text_SB, Text_EB, as
-   --  EVC_Core.Outputs.Produce_Outputs reads them); none in IS, isolated
-   --  from the brakes (4.4.3.1.1)
+   --  byte (EVC_Ports TIU_EBC, TIU_SBC, TIU_TCO), by the sources the
+   --  clauses name. D is the procedures' demand (EVC_Procedures.
+   --  Brake_Demand), Text_EB the texts' emergency brake (EVC_Text_
+   --  Messages.Emergency_Brake), Text_SB the texts' service brake or the
+   --  safe radio connection's (EVC_Text_Messages.Service_Brake,
+   --  EVC_Sessions.Service_Brake), as EVC_Core.Outputs.Produce_Outputs
+   --  reads them before the radio's outputs of the cycle.
+
+   --  A service brake command is specified by one of its sources
+   function SB_Specified (D       : EVC_Procedures.Brake_Demand_T;
+                          Text_SB : Boolean) return Boolean is
+     --  3.13.10.2, 3.13.10.3, 3.13.10.4: the speed and distance
+     --  monitoring (EVC_SDM, the SBI of Tables 5, 10, 11, as given by
+     --  EVC_Brake_Commands)
+     (Brake_Output.SB
+      --  5.10.4.2: the level transition not acknowledged in time
+      or else EVC_Levels.Ack_Brake
+      --  3.16.2.4.4, 3.16.2.5.1 the balise group message consistency,
+      --  3.14.1.7.3 a trackside mode change not acknowledged, 5.17.2.2 S2
+      --  and S4 the Train Data changed, 4.4.14.1.3 the PT reverse
+      --  distance, 4.4.21.1.12 the safe consist length lost
+      or else D.SB
+      --  3.12.3.4.7 a text not acknowledged, 3.16.3.4.2 b) the safe
+      --  radio connection
+      or else Text_SB)
+     with Ghost, Global => (Brake_Output, EVC_Levels.State);
+
+   --  The emergency brake; none in IS, isolated from the brakes
+   --  (4.4.3.1.1)
    function EB_Demanded (D       : EVC_Procedures.Brake_Demand_T;
+                         Text_SB : Boolean;
                          Text_EB : Boolean) return Boolean is
      (Current_Mode /= M_IS
-      and then (Brake_Output.EB or else Current_Mode = M_SF
-                or else D.EB or else Text_EB))
-     with Ghost, Global => (Current_Mode, Brake_Output);
+      --  4.4.5.1.2: in SF, permanently
+      and then (Current_Mode = M_SF
+                --  3.13.10.2 to 3.13.10.4 the EBI (4.4.18.1.6 the SBI in
+                --  RV), 3.14.1.2 a failed service brake, 3.14.1.5 the
+                --  protections and the movements while the driver
+                --  enters data (EVC_Brake_Commands)
+                or else Brake_Output.EB
+                --  4.4.13.1.2 the trip (3.16.3.4.2 a) among its
+                --  conditions), 4.4.18.1.3 b) and 4.4.18.1.4 the RV
+                --  distance
+                or else D.EB
+                --  3.12.3.4.7: a text not acknowledged
+                or else Text_EB
+                --  3.13.10.2.3: no on-board interface with the service
+                --  brake, the emergency brake instead of every service
+                --  brake command specified
+                or else (not EVC_Config.Service_Brake_Interface
+                         and then SB_Specified (D, Text_SB))))
+     with Ghost,
+          Global => (Current_Mode, Brake_Output, EVC_Levels.State,
+                     EVC_Config.State);
 
+   --  The service brake: one specified, on a train with its interface
+   --  (3.13.10.2.3); none in IS (4.4.3.1.1)
    function SB_Demanded (D       : EVC_Procedures.Brake_Demand_T;
                          Text_SB : Boolean) return Boolean is
      (Current_Mode /= M_IS
-      and then (Brake_Output.SB or else EVC_Levels.Ack_Brake
-                or else D.SB or else Text_SB))
-     with Ghost, Global => (Current_Mode, Brake_Output, EVC_Levels.State);
+      and then EVC_Config.Service_Brake_Interface
+      and then SB_Specified (D, Text_SB))
+     with Ghost,
+          Global => (Current_Mode, Brake_Output, EVC_Levels.State,
+                     EVC_Config.State);
 
+   --  The traction cut-off: the speed and distance monitoring's (3.13.10,
+   --  Table 5); none in IS (4.4.3.1.1)
    function TCO_Demanded return Boolean is
      (Current_Mode /= M_IS and then Brake_Output.TCO)
      with Ghost, Global => (Current_Mode, Brake_Output);

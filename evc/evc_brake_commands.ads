@@ -103,6 +103,10 @@ is
       --  4.4.11.1.5.1: the driver is entering the SR speed / distance
       --  limits (EVC_Mission)
       Entering_SR_Data : Boolean := False;
+      --  3.14.1.2: the service brake commanded by a source other than
+      --  the speed and distance monitoring (the level, the procedures,
+      --  the texts, the safe radio connection: EVC_Core)
+      Service_Brake    : Boolean := False;
    end record;
 
    --  @req 3.14.1.9
@@ -123,6 +127,25 @@ is
    function Direction_Mode (M : Mode_T) return Boolean is
      (M in M_SM | M_FS | M_AD | M_LS | M_SR | M_OS | M_PT | M_RV);
 
+   --  3.14.1.2: only the application of the service brake is commanded,
+   --  by the speed and distance monitoring or by another source, without
+   --  the monitoring's emergency brake
+   function SB_Alone (SDM : EVC_SDM.Result_T; Inputs : Inputs_T)
+     return Boolean is
+     ((SDM.SB or else Inputs.Service_Brake) and then not SDM.EB);
+
+   --  3.14.1.2: the service brake commanded alone for SB_Ms fails to be
+   --  applied: SB_Failure_Time_Ms beyond its build up time T_Bs the train
+   --  does not decelerate by SB_Failure_Decel_Mms2 and is not at
+   --  standstill (3.14.1.1 leaves the detection to the implementation:
+   --  the installation's values, EVC_Config)
+   function SB_Not_Applied (SB_Ms, T_Bs : Time_T;
+                            A_Est       : Accel_T;
+                            S           : Snapshot_T) return Boolean is
+     (SB_Ms > Min (T_Bs + Num (S.Extra.Config.SB_Failure_Time_Ms), Max_Time)
+      and then A_Est > -Num (S.Extra.Config.SB_Failure_Decel_Mms2)
+      and then not S.Train.Standstill);
+
    --  @req 3.14.1.2, 4.12.1.2 Table
    procedure Step (S      : Snapshot_T;
                    SDM    : EVC_SDM.Result_T;
@@ -137,6 +160,16 @@ is
        and then (if SDM.SB then Output.SB)
        and then (if SDM.TCO then Output.TCO)
        and then (if State.SB_Failed then Output.EB)
+       --  3.14.1.2: the time of the service brake commanded alone, by any
+       --  source, and its failure to be applied gives the emergency brake
+       and then State.SB_Ms
+                  = (if SB_Alone (SDM, Inputs)
+                     then Min (State.SB_Ms'Old + Num (Inputs.Dt_Ms), Max_Time)
+                     else 0)
+       and then (if SB_Alone (SDM, Inputs)
+                   and then SB_Not_Applied (State.SB_Ms, Inputs.T_Bs,
+                                            Inputs.A_Est, S)
+                 then Output.EB)
        --  3.14.1.5: a protection's brake is released only at standstill
        --  and after the acknowledgement
        and then (if State.Roll_Away.Braking'Old
