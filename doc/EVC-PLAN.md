@@ -40314,3 +40314,83 @@ The wide checks:
 
 `evc_core` was not re-proved: neither its spec nor a Global of a child
 changed.
+
+### No emergency brake record in SL, NL, PS; the take on a record boundary (proof/tiu-platform) (2026-11-24)
+
+**B6826, as the user decided.** The clauses: 4.4.6.1.6, 4.4.15.1.5 and
+4.4.20.1.10 ("if possible, the train must not be stopped due to a safety
+critical fault" in a sleeping, non leading or Passive Shunting engine),
+4.4.3.1.1 (IS isolated from the brakes) and 4.4.5.1.2. The contract
+first: `EVC_Core.Enter_Failure`'s Post says no command record is held
+when the failure comes in IS, SL, NL or PS (`Mode'Old`), the emergency
+brake record (reason bit 6) in every other mode. Proved against
+master's body with `--limit-subp`: it failed at evc_core.ads:453
+(`not EVC_Outbox.TIU_Command_Held`, the record put in SL, NL and PS).
+The body then leaves the record outside IS, SL, NL and PS only; the JRU
+message 27 of those modes stays (SUBSET-027 4.2.4.27); proved. `Tick`'s
+failed branch needs no change (it keeps the held command as it is, here
+none). Scenario: `EVC_Test_JRU.Scenario_JRU_Failure` checks the TIU
+records taken after the failure: none in SL, NL and PS, the one
+emergency brake record in FS; on master's body the three fail ("1 TIU
+records"). The fuzzer checks the held command after each
+`Enter_Failure` it calls by the same four modes.
+
+The platform's part, in `EVC_Ports` at the TIU output and in
+`ports/tms570/README.md`: the watchdog's brake is gated by the train
+interface inputs Sleeping "Sleeping requested" (SUBSET-034 2.2.1),
+Passive shunting "Passive shunting permitted" (2.2.2) and Non-Leading
+"Non-leading permitted" (2.2.3), the signals `Sleeping_Requested`,
+`Passive_Shunting_Permitted` and `Non_Leading_Permitted`: the modes'
+clauses support it, the gate by these inputs is the platform's own
+design. From power-up until the first command record the emergency
+brake is applied: the platform's own (SUBSET-034 2.3.3.1 defines the
+two values only). A host that takes the outputs later than the
+watchdog's period trips it, the safe reaction: the period is the
+platform's quantity. Found: each input is only one of the conditions of
+its transition (2.2.1.2, 2.2.2.2, 2.2.3.2), so the gate is wider than
+the modes; B6863 puts it to the user with the power-up case.
+
+The matrix has no rows for 4.4.6.1.6, 4.4.15.1.5 and 4.4.20.1.10; the
+note of 4.4.5.1.2 names the exception list, the proof, the scenario and
+the platform's assumptions.
+
+**B6827, the take on a record boundary.** `EVC_Outbox.Take`'s Post now
+says that Buffer holds whole records only, in a form that states the
+boundaries: a ghost sequence of the record starts the take wrote
+(`Taken_Count`, `Taken_Start`), `Whole_Records (Buffer, Last)` (the
+first at `Buffer'First`, the header of each in Buffer, each starting
+where the one before it ends, the last ending at `Last`; none and
+`Last = Buffer'First - 1` when nothing is taken), and the command record
+taken is one of those records (`Command_Taken`: its port, its length
+3, 0 and its payload), in place of "some index P". Against master's
+body, with only the ghost bookkeeping added: it failed, not because the
+body writes off a boundary (it does not), but because the loop wrote two
+records in one iteration and the provers could not carry the chain over
+both writes and the update of the ghost starts (the invariant of the
+chain not preserved, evc_outbox.adb:177, and 60000 steps exceeded). The
+loop now writes one record an iteration (the command record at its
+place, else the next record of the queue: the same records in the same
+order), and the append of a start is a ghost procedure with its own
+contract (`Append_Start`); proved, margin 17227 steps. `Record_Length`
+is total (0 when the header is outside Buffer), which keeps
+`Whole_Records` short enough that `Take`'s Post stays under 16 VCs (a
+first form had 17). `EVC_Core.Take_Outputs`' Post carries both
+conjuncts its heading cites (`--limit-subp`, proved).
+
+The stall is written in `Take_Outputs`' heading and in the platform's
+part at `EVC_Ports`' TIU output and `ports/tms570/README.md`: a record
+that does not fit stays queued with those behind it, so a host buffer
+smaller than a record queued takes nothing from that record on, the
+command record behind it is replaced every cycle and never taken, and
+the watchdog brakes. The minimum host buffer is `Capacity +
+TIU_Command_Room` = 2054 bytes, which takes everything queued in one
+take. The hosts meet it: `Sim_Onboard_Env.Outputs`, `EVC_Test_Support`
+and `EVC_Test_Procedures` with that size, `S076_Bench` with `Capacity +
+16` taken until empty; the fuzzer's buffers of `Capacity` and of random
+sizes are on purpose. Scenario: `EVC_Test_Core.Scenario_Outbox` ends
+with three cycles taken with a 10-byte buffer (nothing taken, the
+command record held) and then a full take (the queue and the one command
+record). Not a behaviour change, so it passes on master too.
+
+Runner: 0 regressions, 0 improvements; no golden changed. Rows: the note
+of 4.4.5.1.2. B6827 closed; B6863 open (a decision).

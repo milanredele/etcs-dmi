@@ -657,10 +657,38 @@ package body EVC_Test_JRU is
    --  in SL, NL or PS, where SUBSET-026 4.6.2 has no transition to SF, is
    --  recorded as the message 27 (viewed as event 127), the last output
    --  of the on-board, which then falls silent; in FS the mode becomes
-   --  SF (4.6.3 [13]) and no message 27 comes
+   --  SF (4.6.3 [13]) and no message 27 comes. In SL, NL and PS the fault
+   --  shall not stop the train if possible (4.4.6.1.6, 4.4.15.1.5,
+   --  4.4.20.1.10): no emergency brake record is left; in FS the record
+   --  of the emergency brake for the failure is (4.4.5.1.2)
    procedure Scenario_JRU_Failure is
       Modes : constant array (1 .. 4) of Mode_T := (M_SL, M_NL, M_PS, M_FS);
       Base  : Natural;
+      --  the TIU records of the last take, all of them and those that are
+      --  the emergency brake for the failure
+      function TIU_Records return Natural is
+         N : Natural := 0;
+      begin
+         for I in 1 .. Rec_Count loop
+            if Recs (I).Port = TIU then
+               N := N + 1;
+            end if;
+         end loop;
+         return N;
+      end TIU_Records;
+      function EB_Records return Natural is
+         N : Natural := 0;
+      begin
+         for I in 1 .. Rec_Count loop
+            if Recs (I).Port = TIU
+              and then Out_Buf (Recs (I).First .. Recs (I).Last)
+                       = TIU_Output (TIU_EBC, TIU_Reason_Failure)
+            then
+               N := N + 1;
+            end if;
+         end loop;
+         return N;
+      end EB_Records;
    begin
       for M of Modes loop
          EVC_Test_Modes.Start_E4;
@@ -672,6 +700,15 @@ package body EVC_Test_JRU is
                 "4.4.5.1.1: the failure in " & M'Image & ", the mode "
                 & EVC_Core.Mode'Image);
          Stand_X (100);
+         Check (Parsed
+                and then (if M = M_FS
+                          then TIU_Records = 1 and then EB_Records = 1
+                          else TIU_Records = 0),
+                (if M = M_FS
+                 then "4.4.5.1.2: the emergency brake record left in FS"
+                 else "4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: no emergency "
+                      & "brake record left in " & M'Image)
+                & "," & TIU_Records'Image & " TIU records");
          Check (JRU_Seen (127) = Base + (if M = M_FS then 0 else 1),
                 "4.2.4.27: " & (if M = M_FS then "no message 27 in FS"
                                 else "message 27 recorded in " & M'Image));

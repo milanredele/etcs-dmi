@@ -402,10 +402,17 @@ is
    --  Move the queued outputs to Buffer: records (port u8, length u16,
    --  payload) as EVC_Outbox describes, as many whole records as fit;
    --  the others stay queued. Last is Buffer'First - 1 when nothing is
-   --  pending. The queue holds up to EVC_Outbox.Capacity bytes and the
-   --  TIU command record beside them (EVC_Outbox.TIU_Command_Room): a
-   --  buffer of Capacity + TIU_Command_Room bytes takes everything. A
-   --  command record taken is in Buffer (EVC_Outbox.Take's Post).
+   --  pending. Buffer holds whole records only, one after the other
+   --  (EVC_Outbox.Whole_Records), and a command record taken is one of
+   --  them (EVC_Outbox.Command_Taken). The queue holds up to
+   --  EVC_Outbox.Capacity bytes and the TIU command record beside them
+   --  (EVC_Outbox.TIU_Command_Room): a buffer of Capacity +
+   --  TIU_Command_Room bytes (2054) takes everything in one take. A
+   --  record that does not fit stays queued and so do those behind it,
+   --  the order being kept: with a buffer smaller than a record queued,
+   --  no record is taken from that one on, the command record behind it
+   --  is replaced every cycle and never taken, and the platform's
+   --  watchdog applies the emergency brake (EVC_Ports at the TIU output).
    --  (Buffer'First >= 1 holds for any buffer but a null one declared
    --  with a lower bound below 1.)
    procedure Take_Outputs (Buffer : out EVC_Bytes.Byte_Array;
@@ -413,7 +420,13 @@ is
      with Global => (In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command)),
           Pre => Buffer'First >= 1,
           Post => Last >= Buffer'First - 1
-                  and then Last - (Buffer'First - 1) <= Buffer'Length;
+                  and then Last - (Buffer'First - 1) <= Buffer'Length
+                  and then EVC_Outbox.Whole_Records (Buffer, Last)
+                  and then
+                  (if EVC_Outbox.TIU_Command_Held'Old
+                     and then not EVC_Outbox.TIU_Command_Held
+                   then EVC_Outbox.Command_Taken
+                          (Buffer, Last, EVC_Outbox.TIU_Command));
 
    --  Containment of internal failures, as DMI_Core has it. The host
    --  calls Enter_Failure when any operation above failed (exception
@@ -432,10 +445,14 @@ is
    --  4.4.5.1.1). In SL, NL and PS, where 4.6.2 has no transition to SF,
    --  the fault is recorded (SUBSET-027 4.2.4.27) as the last output: the
    --  JRU message 27 stays in the outbox for Take_Outputs. Decision
-   --  (4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10): the host calls this after an
-   --  operation failed, so going on with the fault memorised is not
-   --  possible; the on-board falls silent in those modes too and no error
-   --  is reported to the RBC.
+   --  (4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: if possible, the train must not
+   --  be stopped by a safety critical fault in those modes): no emergency
+   --  brake record is left there, as in IS, and the platform's watchdog
+   --  brake is gated by the train interface inputs that put the on-board
+   --  in those modes (EVC_Ports at the TIU output). The host calls this
+   --  after an operation failed, so going on with the fault memorised is
+   --  not possible; the on-board falls silent in those modes too and no
+   --  error is reported to the RBC.
    --  @req 4.4.5.1.1, 4.6.3 Table, 4.4.5.1.2
    procedure Enter_Failure
      with Global => (Input  => (EVC_Position.State, EVC_Odometry.State,
@@ -446,8 +463,10 @@ is
           Post => Failed
                   and then (if Mode not in M_SL | M_NL | M_PS
                             then EVC_Outbox.Used = 0)
-                  --  the emergency brake record left, never dropped
-                  and then (if Mode = M_IS
+                  --  the emergency brake record left, never dropped, but in
+                  --  the modes where a failure does not stop the train
+                  --  (4.4.3.1.1; 4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10)
+                  and then (if Mode'Old in M_IS | M_SL | M_NL | M_PS
                             then not EVC_Outbox.TIU_Command_Held
                             else EVC_Outbox.Holds_TIU_Command
                                    (TIU_Output (TIU_EBC, TIU_Reason_Failure)))

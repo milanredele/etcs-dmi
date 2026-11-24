@@ -7,9 +7,16 @@ package body EVC_Outbox
   with SPARK_Mode => On,
        Refined_State => (Queue => (Data, Count, Dropped_Count,
                                    Kept, Kept_Count, Lost_Count, Msg,
-                                   Status_N, Status_List),
+                                   Status_N, Status_List,
+                                   Taken_N, Taken_Starts),
                         Command => (Cmd_Held, Cmd_Payload, Cmd_At))
 is
+
+   --  The first byte of each record the last Take wrote (Taken_Start)
+   Taken_N      : Natural range 0 .. Max_Taken := 0
+     with Ghost;
+   Taken_Starts : array (1 .. Max_Taken) of Positive := (others => 1)
+     with Ghost;
 
    Data          : Byte_Array (1 .. Capacity) := (others => 0);
    Count         : Natural range 0 .. Capacity := 0;
@@ -34,6 +41,11 @@ is
    Cmd_Held    : Boolean := False;
    Cmd_Payload : TIU_Output_T := (others => 0);
    Cmd_At      : Natural range 0 .. Capacity := 0;
+
+   function Taken_Count return Natural is (Taken_N)
+     with Refined_Global => Taken_N;
+   function Taken_Start (J : Positive) return Positive is (Taken_Starts (J))
+     with Refined_Global => (Input => Taken_Starts, Proof_In => Taken_N);
 
    function Used return Natural is (Count)
      with Refined_Global => Count;
@@ -127,8 +139,36 @@ is
       Cmd_Payload := Payload;
    end Put_TIU_Command;
 
+   --  Taken_Start of one more record of Buffer, at At_Byte, where the
+   --  last one ends; the starts before it kept
+   procedure Append_Start (Buffer : Byte_Array; At_Byte : Positive)
+     with Ghost,
+          Global => (In_Out => (Taken_N, Taken_Starts)),
+          Pre  => Taken_N < Max_Taken
+                  and then
+                  (for all J in 1 .. Taken_N =>
+                     Record_Length (Buffer, Taken_Starts (J))
+                     = (if J < Taken_N
+                        then Taken_Starts (J + 1) - Taken_Starts (J)
+                        else At_Byte - Taken_Starts (J))),
+          Post => Taken_N = Taken_N'Old + 1
+                  and then Taken_Starts (Taken_N) = At_Byte
+                  and then (for all J in 1 .. Taken_N'Old =>
+                              Taken_Starts (J) = Taken_Starts'Old (J))
+                  and then
+                  (for all J in 1 .. Taken_N - 1 =>
+                     Record_Length (Buffer, Taken_Starts (J))
+                     = Taken_Starts (J + 1) - Taken_Starts (J))
+   is
+   begin
+      Taken_N := Taken_N + 1;
+      Taken_Starts (Taken_N) := At_Byte;
+   end Append_Start;
+
    procedure Take (Buffer : out Byte_Array; Last : out Natural)
-     with Refined_Global => (In_Out => (Data, Count, Cmd_Held, Cmd_At),
+     with Refined_Global => (In_Out => (Data, Count, Cmd_Held, Cmd_At,
+                                        Taken_Starts),
+                             Output => Taken_N,
                              Input  => Cmd_Payload)
    is
       Taken   : Natural := 0;  -- bytes moved from Data to Buffer
@@ -136,9 +176,12 @@ is
       Cmd_Out : Boolean := False;  -- the command record written
       Cmd_Pos : Positive := Buffer'First  -- where it was written
         with Ghost;
+      Cmd_J   : Positive := 1  -- and which record of Buffer it is
+        with Ghost;
       Length  : Natural;       -- of the record at Data (Taken + 1)
    begin
       Buffer := (others => 0);
+      Taken_N := 0;
       loop
          pragma Loop_Invariant (Taken <= Count);
          pragma Loop_Invariant (Written <= Buffer'Length);
@@ -146,6 +189,23 @@ is
            (Written = Taken + (if Cmd_Out then TIU_Command_Room else 0));
          pragma Loop_Invariant (Count = Count'Loop_Entry);
          pragma Loop_Invariant (if Cmd_Out then Cmd_Held);
+         --  the records written are whole, one after the other
+         pragma Loop_Invariant (Taken_N * Record_Header <= Written);
+         pragma Loop_Invariant
+           (if Taken_N = 0 then Written = 0
+            else Taken_Starts (1) = Buffer'First);
+         pragma Loop_Invariant
+           (for all J in 1 .. Taken_N =>
+              Taken_Starts (J) >= Buffer'First
+              and then Taken_Starts (J) - Buffer'First + 2 < Written);
+         pragma Loop_Invariant
+           (for all J in 1 .. Taken_N =>
+              Record_Length (Buffer, Taken_Starts (J))
+              = (if J < Taken_N then Taken_Starts (J + 1) - Taken_Starts (J)
+                 else Written - (Taken_Starts (J) - Buffer'First)));
+         pragma Loop_Invariant
+           (if Cmd_Out then Cmd_J <= Taken_N
+                            and then Taken_Starts (Cmd_J) = Cmd_Pos);
          --  the command record written stays in Buffer below Written
          pragma Loop_Invariant
            (if Cmd_Out
@@ -159,9 +219,11 @@ is
                              Buffer (Cmd_Pos + (Record_Header - 1) + K)
                              = Cmd_Payload (K)));
          pragma Loop_Variant (Increases => Written);
-         --  the command record at its place among the others
+         --  one record an iteration: the command record at its place
+         --  among the others, else the next record of the queue
          if Cmd_Held and then not Cmd_Out and then Cmd_At <= Taken then
             exit when TIU_Command_Room > Buffer'Length - Written;
+            Length := TIU_Command_Room;
             Cmd_Pos := Buffer'First + Written;
             Buffer (Buffer'First + Written) := Port_T'Pos (TIU);
             Buffer (Buffer'First + Written + 1) := TIU_Output_Length;
@@ -169,21 +231,31 @@ is
             Buffer (Buffer'First + Written + Record_Header
                     .. Buffer'First + Written + (TIU_Command_Room - 1)) :=
               Cmd_Payload;
-            Written := Written + TIU_Command_Room;
+            Cmd_J := Taken_N + 1;
             Cmd_Out := True;
+         else
+            exit when Count - Taken < Record_Header;
+            Length := Record_Header
+                      + Natural (Data (Taken + 2))
+                      + 256 * Natural (Data (Taken + 3));
+            --  a record that does not fit stays queued, and so do those
+            --  behind it: the order of the outputs is kept
+            exit when Length > Count - Taken
+              or else Length > Buffer'Length - Written;
+            Buffer (Buffer'First + Written
+                    .. Buffer'First + (Written + Length - 1))
+              := Data (Taken + 1 .. Taken + Length);
+            Taken := Taken + Length;
          end if;
-         exit when Count - Taken < Record_Header;
-         Length := Record_Header
-                   + Natural (Data (Taken + 2))
-                   + 256 * Natural (Data (Taken + 3));
-         --  a record that does not fit stays queued, and so do those
-         --  behind it: the order of the outputs is kept
-         exit when Length > Count - Taken
-           or else Length > Buffer'Length - Written;
-         Buffer (Buffer'First + Written
-                 .. Buffer'First + (Written + Length - 1))
-           := Data (Taken + 1 .. Taken + Length);
-         Taken := Taken + Length;
+         --  the records before it are below Written, as they were
+         pragma Assert
+           (for all J in 1 .. Taken_N =>
+              Record_Length (Buffer, Taken_Starts (J))
+              = (if J < Taken_N then Taken_Starts (J + 1) - Taken_Starts (J)
+                 else Written - (Taken_Starts (J) - Buffer'First)));
+         pragma Assert
+           (Record_Length (Buffer, Buffer'First + Written) = Length);
+         Append_Start (Buffer, Buffer'First + Written);
          Written := Written + Length;
       end loop;
       Last := Buffer'First - 1 + Written;

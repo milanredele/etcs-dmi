@@ -2163,6 +2163,20 @@ begin
                Messages_Seen := 0;
             else
                EVC_Core.Enter_Failure;
+               --  the emergency brake record for the failure (4.4.5.1.2),
+               --  none in IS (4.4.3.1.1), SL, NL and PS (4.4.6.1.6,
+               --  4.4.15.1.5, 4.4.20.1.10)
+               if EVC_Core.Mode in M_IS | M_SL | M_NL | M_PS then
+                  if EVC_Outbox.TIU_Command_Held then
+                     Violation ("Enter_Failure: a command record in "
+                                & EVC_Core.Mode'Image, Step);
+                  end if;
+               elsif not EVC_Outbox.Holds_TIU_Command
+                           (TIU_Output (TIU_EBC, TIU_Reason_Failure))
+               then
+                  Violation ("Enter_Failure: no emergency brake record",
+                             Step);
+               end if;
             end if;
          exception
             when E : others =>
