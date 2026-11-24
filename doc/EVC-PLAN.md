@@ -39735,3 +39735,122 @@ conjunct of `TIU_Commands_Queued` is two implications) and `Step`'s Post
 master), none new. The stack is left to the coordinator's measure at
 the merge (one small helper on the cycle's path, `Supervise_Service_
 Brake`, its snapshot by reference).
+
+### The release of the emergency brake by the tables and across a mode change (proof/release) (2026-11-24)
+
+The readings first (SUBSET-026-3 pages 161, 171, 174; SUBSET-026-4
+pages 90 to 92 rendered; 7.5.1.123):
+
+- **Table 6** (ceiling speed monitoring). r0: standstill revokes the EB.
+  r1: V_est <= V_MRSP revokes the SB, and the EB only if the National
+  Value allows it.
+- **Table 10** (target speed monitoring, MRSP target or LOA). r0 as
+  above. r1: V_est <= V_target revokes TCO and SB, and the EB, when
+  V_target is not 0, only if the National Value allows it. r3: V_target
+  < V_est <= V_MRSP with the max safe front end at or before d_P(V_est)
+  revokes TCO and SB, and the EB only if the National Value allows it.
+- **Table 11** (EOA/SvL with a release speed). The same with V_release
+  for V_target; the location of r3 is the max safe front for the SvL and
+  the estimated front for the EOA. 3.13.10.4.13: V_release 0 without a
+  supervised release speed or with one at or above V_MRSP; .13.1 the SR
+  distance's end as SvL. 3.13.10.4.14: revoked only when a revocation
+  condition holds for every supervised target.
+- **Table 14** (release speed monitoring). r0 revokes the EB; r1
+  (V_est <= V_release) the statuses only, no EB.
+- **Q_NVEMRRLS** (7.5.1.123): 0 revokes the EB at standstill, 1 when the
+  Permitted speed is no longer exceeded (ceiling and target speed
+  monitoring).
+- **4.12.1.2 c)**: TBR, the speed and distance monitoring's reason
+  re-evaluated on the entered mode's data. The decision of
+  `EVC_SDM.Set_Commands`, kept: in that first supervision the EB goes on
+  its r1/r3 whatever Q_NVEMRRLS, which restricts the release of a command
+  triggered in the mode.
+- **V_target in TSM**: with V_target (or V_release) 0, r1 is V_est <= 0,
+  standstill: no National Value term. The body revokes on r1/r3 only with
+  Q_NVEMRRLS or the re-evaluation and else at standstill only, which is
+  the same or stricter.
+
+So the supervision's EB may stop at standstill (every table), or, where
+Q_NVEMRRLS is 1 or the monitoring is re-evaluated, in ceiling or target
+speed monitoring at or below V_MRSP (r1 and r3 both imply it), never by
+Table 14. With nothing supervised (no ceiling speed) the monitoring is
+off and its commands go (3.13.10.2, the mode's rows of 4.4).
+
+The table of 4.12.1.2 (pages 91, 92; SL and NL are columns of their own,
+the review's candidate refuted as the coordinator found), the rows whose
+state the cycle keeps in `Brake_State` and `SDM_State`:
+
+| reason | R | M | TBR |
+|---|---|---|---|
+| Speed & distance monitoring | NP, SB, TR | | SH, SM, FS, LS, SR, OS, UN, SN |
+| Roll away | NP, SB, TR, SN (SM [2]) | SH, SM, FS, LS, SR, OS, UN | |
+| Unauthorised direction | NP, SB, SH, UN, TR, SN (SM [2]; FS, LS, SR, OS from PT [1]) | SM, FS, LS, SR, OS | |
+| Standstill supervision | NP, SH, SM, FS, LS, SR, OS, SL, UN, TR, SN | | |
+| Movement while modifying the Train Data | NP, SB, SH | FS, LS, SR, OS, UN, TR, SN | |
+| Movement while entering the SR limits | NP, SB, SH, FS, LS, OS, UN, TR, SN | | |
+
+The grey cells (d, e) are the body's decisions: IS revokes the
+protections and the data entries (4.4.3.1.1), the SR limits' reason goes
+in every mode but SR. The body of `Revoke_Brake_Reasons` follows the
+table cell by cell: no difference found.
+
+Proved, none justified:
+
+- **The supervision's revocation** (Tables 6, 10, 11, 14, 7.5.1.123,
+  4.12.1.2 c). `EVC_SDM.Step`'s Post, `Revoked_By_Tables`: the EB of the
+  supervision stops only as `EVC_SDM.Revocable` says (standstill, or
+  Q_NVEMRRLS or the re-evaluation, outside RSM, at or below V_MRSP), or
+  with the monitoring not active, which holds only when `Unsupervised`:
+  the snapshot gives no ceiling speed of the mode (`Mode_Speed`) and no
+  MRSP supervised (`Supervise`, a mode of 4.4 with the static speed
+  profile and valid Train Data, or no element where the train is).
+  `Set_Commands`, `Configure` and `Monitoring_Type` carry the national
+  value and the re-evaluation to it. Lifted onto the cycle's state by
+  `EVC_Core.Monitoring.Monitor_Speed_And_Distance` (one conjunct).
+- **The release across a mode change** (3.14.1.11.1, 3.14.1.11.2,
+  4.12.1.2 a) to c), Table, footnotes [1], [2]).
+  `EVC_Core.Modes.Revoke_Brake_Reasons` and `Enter_Mode` (Pre: a mode
+  change) have the Post `Mode_Revoked`: each reason of the rows above
+  stops where `Revoked_In` (the table's R cells, written from the pages)
+  says, is unchanged elsewhere, the monitoring's commands kept and
+  `Reevaluate` set where its cell is TBR.
+- **The cycle**. `EVC_Core.Tick` (not failed) has the conjunct
+  `Brakes_Released (Brake_Reasons'Old, Mode'Old)`: between two cycles a
+  protection's brake or a data entry's stops only at standstill with the
+  acknowledgement (what the monitoring saw: the ghost `Monitored`, set
+  after the monitoring) or by entering a mode whose cell is R (footnote
+  [2] counted, the orientation of the last SM authorisation not being
+  kept to the end of the cycle); the supervision's EB only as the tables
+  allow, with nothing supervised, or by entering NP, SB or TR.
+
+Where the proof failed first: nowhere on master's body. Every conjunct
+proved against the unchanged bodies (only ghost code and contracts were
+added; the body of `Revoke_Brake_Reasons` follows the table, and
+`Set_Commands` applies Q_NVEMRRLS as the tables say). They are proofs
+from the clauses: the R cells and the table conditions are written from
+the pages, not from the code.
+The run did turn up two issues of the encoding. The ghost `Monitored`
+must be set at power-up (`Start`). Also, an expression function in a
+Post is unfolded into one VC per conjunct: `Revoke_Brake_Reasons` had 23
+VCs and `Enter_Mode` 30, and with `Mode_Revoked` given by its Post that
+check alone had 24. The table's definition, `Entered_By_Table`, is hidden
+(`Hide_Info`) except in `Revoke_Brake_Reasons` and `Tick`, and
+`Brakes_Released` is defined by its `Refined_Post`.
+
+Not proved (backlog):
+
+- B6783: the monitoring not active is tied to the snapshot
+  (`Unsupervised`: the mode's speed and its static speed profile
+  supervised), not to the mode itself. No contract of the stored
+  information ties those two fields of the snapshot to the current mode.
+- B6784: the location of r3 and "for every supervised target"
+  (3.13.10.4.14) are in the Post only as V_est <= V_MRSP. The per-target
+  condition comes from the curves of the body (`EVC_SDM.Flags_Of`) and
+  needs a model of the Permitted curve (candidate 5 of this section).
+
+Scenario: `EVC_Test_Manoeuvre.Scenario_Brake_Reason_Mode_Change` (the
+roll away protection's brake kept into SM by an authorisation in the
+train orientation, M [2]; revoked into SB by the desk closed, R), each
+with its check before the change. It passes on master: it tests the
+body, which follows the table. The runner's baseline and the goldens are
+unchanged (1538/927/725, 0 regressions); `obj/evc_fuzz` raised 0.

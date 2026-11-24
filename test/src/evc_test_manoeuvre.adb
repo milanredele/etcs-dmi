@@ -1183,6 +1183,55 @@ package body EVC_Test_Manoeuvre is
              & ", EB " & Boolean'Image (Cmd.EB) & Reasons_Image);
    end Scenario_SM_Brake_Reasons;
 
+   --  3.14.1.11.1, 3.14.1.11.2, 4.12.1.2 Table, "Roll Away Protection":
+   --  the train rolls back in FS and the protection brakes; at standstill
+   --  without the acknowledgement, an SM authorisation in the train
+   --  orientation enters SM, where the cell is M [2]: the brake is kept;
+   --  again from FS, the desk closed enters SB, where the cell is R: the
+   --  brake is revoked
+   procedure Scenario_Brake_Reason_Mode_Change is
+      T : Unsigned_64;
+
+      procedure Roll_Back (What : String) is
+      begin
+         Start_L2_SM;
+         Input (TIU, (Byte (TIU_Signal_T'Pos (Direction_Controller) + 1), 1));
+         Run_X (Train_Cm - 400, 100);
+         Stand_X (300);
+         Check (EVC_Core.Mode = M_FS and then Cmd.EB
+                and then Cmd.Reasons (EVC_Brake_Commands.Roll_Away),
+                "brake reason over a mode change, " & What & ": the train "
+                & "rolls back 4 m in FS, the roll away protection brakes "
+                & "(3.14.2); mode " & Mode_T'Image (EVC_Core.Mode) & ", EB "
+                & Boolean'Image (Cmd.EB));
+      end Roll_Back;
+   begin
+      Roll_Back ("M");
+      Select_SM;
+      T := Wait_For (MCat.Train_M131, 1_000);
+      Give_Radio_Message (1, SM_Authorisation (T));
+      Stand_X (300);
+      Check (EVC_Core.Mode = M_SM
+             and then not EVC_Radio_Authority.SM_Opposite
+             and then Cmd.Reasons (EVC_Brake_Commands.Roll_Away)
+             and then Cmd.EB,
+             "brake reason over a mode change, M: SM entered by an "
+             & "authorisation in the train orientation keeps the roll away "
+             & "protection's brake (4.12.1.2 Table: M [2]); mode "
+             & Mode_T'Image (EVC_Core.Mode) & ", EB "
+             & Boolean'Image (Cmd.EB));
+      Roll_Back ("R");
+      Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 0));
+      Stand_X (300);
+      Check (EVC_Core.Mode = M_SB
+             and then not Cmd.Reasons (EVC_Brake_Commands.Roll_Away)
+             and then not Cmd.EB,
+             "brake reason over a mode change, R: SB entered by the desk "
+             & "closed revokes the roll away protection's brake (4.12.1.2 "
+             & "Table: R in SB); mode " & Mode_T'Image (EVC_Core.Mode)
+             & ", EB " & Boolean'Image (Cmd.EB));
+   end Scenario_Brake_Reason_Mode_Change;
+
    procedure Scenario_SM_Request is
       T : Unsigned_64;
    begin

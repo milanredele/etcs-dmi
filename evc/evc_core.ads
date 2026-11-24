@@ -355,7 +355,11 @@ is
                      and then not Isolation_Requested
                      --  3.14.1, 4.4.5.1.2, 4.4.3.1.1: the commands of the
                      --  cycle are queued for the train interface
-                     and then TIU_Commands_Queued)
+                     and then TIU_Commands_Queued
+                     --  3.14.1.5, 3.14.1.11, 4.12.1.2, Tables 6, 10, 11,
+                     --  14: a brake stopped only by its release conditions
+                     --  or by the mode entered
+                     and then Brakes_Released (Brake_Reasons'Old, Mode'Old))
                   --  SUBSET-026 3.6.1.5: the orientation changes only
                   --  with the cab status, to the cab that is active, or
                   --  with a Supervised Manoeuvre authorisation (3.6.1.5.1)
@@ -497,6 +501,32 @@ is
           Global => (State, EVC_Outbox.Command, EVC_Levels.State,
                      EVC_Procedures.State, EVC_Text_Messages.State,
                      EVC_Config.State);
+
+   --  The brake command reasons the cycle keeps: the protections' and the
+   --  data entries' (Brakes), the supervision's emergency brake and its
+   --  re-evaluation after a mode change (4.12.1.2 c)
+   type Brake_Reasons_T is record
+      Brakes     : EVC_Brake_Commands.State_T;
+      SDM_EB     : Boolean := False;
+      Reevaluate : Boolean := False;
+   end record
+     with Ghost;
+
+   function Brake_Reasons return Brake_Reasons_T
+     with Ghost, Global => State;
+
+   --  After a cycle that began with the reasons Before in Mode_Before
+   --  (3.14.1.5, 3.14.1.11, 4.12.1.2, Tables 6, 10, 11, 14): a
+   --  protection's brake or a data entry's stopped only at standstill with
+   --  the driver's acknowledgement, or by entering a mode whose cell of
+   --  the table of 4.12.1.2 is R; the supervision's emergency brake only
+   --  as Tables 6, 10, 11, 14 allow (EVC_SDM.Revocable, Q_NVEMRRLS or the
+   --  re-evaluation), with nothing supervised, or by entering a mode whose
+   --  cell is R
+   --  @req 3.14.1.11.1, 3.14.1.11.2, 4.12.1.2
+   function Brakes_Released (Before      : Brake_Reasons_T;
+                             Mode_Before : Mode_T) return Boolean
+     with Ghost, Global => State;
 
 private
 
@@ -684,6 +714,18 @@ private
      with Part_Of => State;
    Brake_Output : EVC_Brake_Commands.Commands_T
      with Part_Of => State;
+
+   --  What the monitoring of the cycle saw for the release of a brake, for
+   --  Tick's Post: the standstill of its snapshot, the national value
+   --  Q_NVEMRRLS, nothing supervised (EVC_SDM.Unsupervised)
+   type Monitored_T is record
+      Standstill   : Boolean := False;
+      EMRRLS       : Boolean := False;
+      Unsupervised : Boolean := False;
+   end record
+     with Ghost;
+   Monitored    : Monitored_T
+     with Ghost, Part_Of => State;
    --  MSG_SPEED_STATE of the cycle
    Speed_State  : Speed_State_T
      with Part_Of => State;
@@ -964,6 +1006,115 @@ private
          or else (Before.Data_Entry and then not After.Data_Entry)
          or else (Before.SR_Entry and then not After.SR_Entry)
       then Standstill and then Ack)
+     with Ghost, Global => null;
+
+   --  The brake command reasons of the table of 4.12.1.2 whose state the
+   --  cycle keeps: the speed and distance monitoring (SDM_State), the roll
+   --  away, unauthorised direction and standstill protections, the train
+   --  movement while the driver modifies the Train Data and while he
+   --  enters the SR limits (Brake_State)
+   type Brake_Reason_T is
+     (R_Speed_Distance, R_Roll_Away, R_Direction, R_Standstill,
+      R_Data_Entry, R_SR_Entry)
+     with Ghost;
+
+   --  4.12.1.2 Table (SUBSET-026-4 pages 91, 92): the cells R of the row of
+   --  reason R for the entered mode To, From the mode left (footnote [1]:
+   --  R from PT), Turned the SM authorisation changing the train
+   --  orientation (footnote [2]); TBR of the speed and distance monitoring
+   --  is not R (re-evaluated, 4.12.1.2 c). Decision for the cells the
+   --  table leaves grey (d, e): IS revokes the protections and the data
+   --  entries (4.4.3.1.1: the on-board is isolated from the brakes), and
+   --  the reason of the SR limits is revoked in every mode but SR
+   function Revoked_In (R      : Brake_Reason_T;
+                        From   : Mode_T;
+                        To     : Mode_T;
+                        Turned : Boolean) return Boolean is
+     (case R is
+        when R_Speed_Distance => To in M_NP | M_SB | M_TR,
+        when R_Roll_Away =>
+          To in M_NP | M_SB | M_TR | M_SN | M_IS
+          or else (To = M_SM and then Turned),
+        when R_Direction =>
+          To in M_NP | M_SB | M_SH | M_UN | M_TR | M_SN | M_IS
+          or else (From = M_PT and then To in M_FS | M_LS | M_SR | M_OS)
+          or else (To = M_SM and then Turned),
+        when R_Standstill =>
+          To in M_NP | M_SH | M_SM | M_FS | M_LS | M_SR | M_OS | M_SL
+              | M_UN | M_TR | M_SN | M_IS,
+        when R_Data_Entry => To in M_NP | M_SB | M_SH | M_IS,
+        when R_SR_Entry => To /= M_SR)
+     with Ghost, Global => null;
+
+   --  A protection from P to Q on entering a mode: stopped when Revoked,
+   --  else unchanged
+   function Protection_Entered
+     (P, Q : EVC_Brake_Commands.Protection_T; Revoked : Boolean)
+      return Boolean is
+     (if Revoked then not Q.Braking else EVC_Brake_Commands."=" (Q, P))
+     with Ghost, Global => null;
+
+   --  4.12.1.2 a), b), c): on entering To from From the reasons revoked
+   --  there (Revoked_In) stop, the others are kept (M), the speed and
+   --  distance monitoring's commands are kept and re-evaluated (TBR) where
+   --  not revoked; from Before, SDM_Before to After, SDM_After
+   function Entered_By_Table (Before, After     : EVC_Brake_Commands.State_T;
+                          SDM_Before, SDM_After : EVC_SDM.State_T;
+                          From, To              : Mode_T;
+                          Turned                : Boolean) return Boolean is
+     (Protection_Entered (Before.Roll_Away, After.Roll_Away,
+                          Revoked_In (R_Roll_Away, From, To, Turned))
+      and then Protection_Entered
+                 (Before.Direction, After.Direction,
+                  Revoked_In (R_Direction, From, To, Turned))
+      and then Protection_Entered
+                 (Before.Standstill, After.Standstill,
+                  Revoked_In (R_Standstill, From, To, Turned))
+      and then (if Revoked_In (R_Data_Entry, From, To, Turned)
+                then not After.Data_Entry
+                else After.Data_Entry = Before.Data_Entry)
+      and then (if Revoked_In (R_SR_Entry, From, To, Turned)
+                then not After.SR_Entry
+                else After.SR_Entry = Before.SR_Entry)
+      and then After.SB_Ms = Before.SB_Ms
+      and then After.SB_Failed = Before.SB_Failed
+      and then (if Revoked_In (R_Speed_Distance, From, To, Turned)
+                then not SDM_After.EB and then not SDM_After.SB
+                     and then not SDM_After.TCO
+                     and then not SDM_After.EB_For_SB
+                else SDM_After.EB = SDM_Before.EB
+                     and then SDM_After.SB = SDM_Before.SB
+                     and then SDM_After.TCO = SDM_Before.TCO
+                     and then SDM_After.EB_For_SB = SDM_Before.EB_For_SB
+                     and then SDM_After.Reevaluate))
+     with Ghost, Global => null;
+   --  its definition hidden but where a proof needs it (Unhide_Info in
+   --  Revoke_Brake_Reasons and Tick): a check naming it is one VC
+   pragma Annotate (GNATprove, Hide_Info, "Expression_Function_Body",
+                    Entered_By_Table);
+
+   --  Entered_By_Table as one premise: its definition is its Post, so a
+   --  contract that names it is one check, not one per reason
+   function Mode_Revoked (Before, After         : EVC_Brake_Commands.State_T;
+                          SDM_Before, SDM_After : EVC_SDM.State_T;
+                          From, To              : Mode_T;
+                          Turned                : Boolean) return Boolean
+     with Ghost, Global => null,
+          Post => Mode_Revoked'Result
+                  = Entered_By_Table (Before, After, SDM_Before, SDM_After,
+                                      From, To, Turned);
+
+   --  A brake of reason R stopped from Before to After within the cycle:
+   --  at standstill with the acknowledgement (3.14.1.5), or by entering a
+   --  mode To other than From whose cell is R (Turned unknown at the end
+   --  of the cycle: the footnote [2] counted)
+   function Stopped_By_Rules (Before, After, Standstill_Ack : Boolean;
+                              R                             : Brake_Reason_T;
+                              From, To                      : Mode_T)
+                              return Boolean is
+     (if Before and then not After
+      then Standstill_Ack
+           or else (To /= From and then Revoked_In (R, From, To, True)))
      with Ghost, Global => null;
 
 end EVC_Core;

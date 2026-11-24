@@ -352,6 +352,8 @@ is
    end Delete_On_Mode_Entry;
 
    procedure Revoke_Brake_Reasons (From, To : Mode_T) is
+      pragma Annotate (GNATprove, Unhide_Info, "Expression_Function_Body",
+                       Entered_By_Table);
       --  4.12.1.2 Table-footnote [2]: the SM authorisation changes the
       --  train orientation (SM is entered by an authorisation only, 4.6.3
       --  [81], and this is the last one taken)

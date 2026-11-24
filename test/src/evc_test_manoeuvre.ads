@@ -59,6 +59,10 @@ package EVC_Test_Manoeuvre is
    procedure Scenario_SM_Direction;
    procedure Scenario_SM_Brake_Reasons;
 
+   --  3.14.1.11.1, 3.14.1.11.2, 4.12.1.2 Table: a protection's brake over
+   --  a mode change, kept where the cell is M, revoked where it is R
+   procedure Scenario_Brake_Reason_Mode_Change;
+
    --  4.8.4 [1]: in PT the exit from TR with a more recent time stamp
    procedure Scenario_SM_Post_Trip;
 
