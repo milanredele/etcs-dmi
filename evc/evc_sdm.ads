@@ -267,6 +267,45 @@ is
       MRSP     : Element_Array := (others => No_Element);
    end record;
 
+   --  Tables 6, 10, 11, 14: the emergency brake of the supervision may be
+   --  revoked at standstill (r0 of each) or, where Allowed (Q_NVEMRRLS,
+   --  7.5.1.123, or the re-evaluation after a mode change, 4.12.1.2 c),
+   --  by r1 or r3 of ceiling or target speed monitoring, each of which
+   --  holds only at or below V_MRSP; release speed monitoring has no
+   --  other (Table 14)
+   --  @req 3.13.10.4.10.1 Table 10, 3.13.10.4.10.1 Table 11
+   function Revocable (Standstill, Allowed : Boolean;
+                       R                   : Result_T) return Boolean is
+     (Standstill
+      or else (Allowed and then R.Monitoring /= RSM
+               and then R.V_Est <= R.V_MRSP))
+     with Ghost;
+
+   --  Nothing to supervise (3.13.10.2): no ceiling speed, the mode giving
+   --  none (Mode_Speed, 3.11.7) and no static speed profile supervised
+   --  (Supervise: a mode of 4.4 that supervises the MRSP, with valid
+   --  Train Data) or none of its Elements where the train is
+   function Unsupervised (S : Snapshot_T; Elements : Natural) return Boolean
+   is (S.Mode_Speed >= No_Speed_Limit
+       and then (not S.Supervise or else Elements = 0))
+     with Ghost;
+
+   --  The emergency brake of the supervision, from EB_Before to EB_After,
+   --  revoked only as Revocable says or with nothing supervised, which
+   --  holds only when Unsupervised
+   function Revoked_By_Tables
+     (EB_Before, EB_After, Standstill, Allowed, Unsupervised : Boolean;
+      R : Result_T) return Boolean
+   is ((if EB_Before and then not EB_After
+        then Revocable (Standstill, Allowed, R) or else not R.Active)
+       and then (if not R.Active then Unsupervised))
+     with Ghost;
+
+   --  The speeds shown are ordered: Permitted, Warning, SBI
+   function Shown_Ordered (R : Result_T) return Boolean is
+     (R.V_Perm <= R.V_Warning and then R.V_Warning <= R.V_SBI)
+     with Ghost;
+
    --  @req 3.13.8.2.1, 3.13.8.2.1 a), 3.13.8.2.1 b), 3.13.8.2.1 c)
    --  @req 3.13.8.2.1 d), 3.13.8.2.2, 3.13.8.2.3, 3.13.9.4.4, 3.13.9.4.9
    --  @req 3.13.10.2.2, 3.13.10.2.3, 3.13.10.2.4, 3.13.10.2.5, 3.13.10.3.1
@@ -294,20 +333,24 @@ is
        --  the emergency brake is commanded whenever one of its
        --  triggering conditions holds (Tables 5, 8, 9, 13)
        and then (if Result.EB_Triggered then Result.EB)
-       --  and revoked only at standstill or, outside release speed
-       --  monitoring, when the speed is back at or below V_MRSP (Tables
-       --  6, 10, 11, 14), unless nothing is supervised any more (the
-       --  mode, 3.14.1.11)
-       and then (if State.EB'Old and then not State.EB
-                 then not Result.Active
-                      or else S.Train.Standstill
-                      or else (Result.Monitoring /= RSM
-                               and then Result.V_Est <= Result.V_MRSP))
+       --  and revoked only (Tables 6, 10, 11, 14): at standstill (r0 of
+       --  each); by r1 or r3, outside release speed monitoring (Table 14
+       --  has no other) and so at or below V_MRSP, only where the national
+       --  value allows it (Q_NVEMRRLS, 7.5.1.123) or on the re-evaluation
+       --  after a mode change (4.12.1.2 c); or when nothing is supervised
+       --  any more
+       and then Revoked_By_Tables
+                  (EB_Before    => State.EB'Old,
+                   EB_After     => State.EB,
+                   Standstill   => S.Train.Standstill,
+                   Allowed      => S.National.Q_NVEMRRLS
+                                   or else State.Reevaluate'Old,
+                   Unsupervised => Unsupervised (S, Work.Elements),
+                   R            => Result)
        --  release speed monitoring only with a release speed
        and then (if Result.Monitoring = RSM then Result.Release_Exists)
        --  the speeds shown are ordered
-       and then Result.V_Perm <= Result.V_Warning
-       and then Result.V_Warning <= Result.V_SBI
+       and then Shown_Ordered (Result)
        and then Result.SB = State.SB
        and then Result.EB = (State.EB or else State.EB_For_SB);
 

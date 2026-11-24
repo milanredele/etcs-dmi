@@ -58,6 +58,7 @@ package body EVC_Core
                                    SDM_Result,
                                    Brake_State,
                                    Brake_Output,
+                                   Monitored,
                                    Speed_State,
                                    Status_Brake_Sent,
                                    Status_TTI_Sent,
@@ -147,6 +148,70 @@ is
      with Refined_Global => (TIU_Sent, Current_Mode, Brake_Output,
                              EVC_Outbox.Command, EVC_Levels.State,
                              EVC_Procedures.State, EVC_Text_Messages.State);
+
+   function Brake_Reasons return Brake_Reasons_T is
+     ((Brakes     => Brake_State,
+       SDM_EB     => SDM_State.EB,
+       Reevaluate => SDM_State.Reevaluate))
+     with Refined_Global => (Brake_State, SDM_State);
+
+   function Mode_Revoked (Before, After         : EVC_Brake_Commands.State_T;
+                          SDM_Before, SDM_After : EVC_SDM.State_T;
+                          From, To              : Mode_T;
+                          Turned                : Boolean) return Boolean
+   is
+   begin
+      return Entered_By_Table (Before, After, SDM_Before, SDM_After,
+                               From, To, Turned);
+   end Mode_Revoked;
+
+   --  The definition of Brakes_Released
+   function Released_By_Rules (Before      : Brake_Reasons_T;
+                               Mode_Before : Mode_T) return Boolean is
+     (Stopped_By_Rules (Before.Brakes.Roll_Away.Braking,
+                        Brake_State.Roll_Away.Braking,
+                        Monitored.Standstill and then Brake_Ack_Now,
+                        R_Roll_Away, Mode_Before, Current_Mode)
+      and then Stopped_By_Rules (Before.Brakes.Direction.Braking,
+                                 Brake_State.Direction.Braking,
+                                 Monitored.Standstill and then Brake_Ack_Now,
+                                 R_Direction, Mode_Before, Current_Mode)
+      and then Stopped_By_Rules (Before.Brakes.Standstill.Braking,
+                                 Brake_State.Standstill.Braking,
+                                 Monitored.Standstill and then Brake_Ack_Now,
+                                 R_Standstill, Mode_Before, Current_Mode)
+      and then Stopped_By_Rules (Before.Brakes.Data_Entry,
+                                 Brake_State.Data_Entry,
+                                 Monitored.Standstill and then Brake_Ack_Now,
+                                 R_Data_Entry, Mode_Before, Current_Mode)
+      and then Stopped_By_Rules (Before.Brakes.SR_Entry,
+                                 Brake_State.SR_Entry,
+                                 Monitored.Standstill and then Brake_Ack_Now,
+                                 R_SR_Entry, Mode_Before, Current_Mode)
+      and then
+      (if Before.SDM_EB and then not SDM_State.EB
+       then EVC_SDM.Revocable
+              (Monitored.Standstill,
+               Monitored.EMRRLS or else Before.Reevaluate, SDM_Result)
+            or else (not SDM_Result.Active and then Monitored.Unsupervised)
+            or else (Current_Mode /= Mode_Before
+                     and then Revoked_In (R_Speed_Distance, Mode_Before,
+                                          Current_Mode, True))))
+     with Ghost,
+          Global => (Brake_State, SDM_State, SDM_Result, Monitored,
+                     Brake_Ack_Now, Current_Mode);
+
+   --  Released_By_Rules as one premise: Tick's Post names it as one check
+   function Brakes_Released (Before      : Brake_Reasons_T;
+                             Mode_Before : Mode_T) return Boolean
+     with Refined_Global => (Brake_State, SDM_State, SDM_Result, Monitored,
+                             Brake_Ack_Now, Current_Mode),
+          Refined_Post   => Brakes_Released'Result
+                            = Released_By_Rules (Before, Mode_Before)
+   is
+   begin
+      return Released_By_Rules (Before, Mode_Before);
+   end Brakes_Released;
 
    procedure Set_UTC (Seconds : Interfaces.Unsigned_32) is
    begin
@@ -278,6 +343,7 @@ is
       SDM_Result := (others => <>);
       Brake_State := (others => <>);
       Brake_Output := (others => <>);
+      Monitored := (others => <>);
       Speed_State := (others => <>);
       Status_Brake_Sent := Brake_None;
       Status_TTI_Sent := TTI_None;
@@ -477,6 +543,8 @@ is
    end Handle_Input;
 
    procedure Tick (Dt_Ms : Natural) is
+      pragma Annotate (GNATprove, Unhide_Info, "Expression_Function_Body",
+                       Entered_By_Table);
       L_0 : constant EVC_Location.Anchor_T := EVC_Position.LRBG with Ghost;
       O_0 : constant EVC_Distances.Sense_T := EVC_Position.Orientation
         with Ghost;
@@ -510,6 +578,10 @@ is
       Take_Radio_Linking;
       Evaluate_Stored_Information;
       Monitor_Speed_And_Distance (Dt_Ms);
+      Monitored :=
+        (Standstill   => Snapshot.Train.Standstill,
+         EMRRLS       => Snapshot.National.Q_NVEMRRLS,
+         Unsupervised => EVC_SDM.Unsupervised (Snapshot, SDM_Work.Elements));
       Evaluate_Modes_And_Levels;
       Release_Transition_Buffer;
       Release_LS_Held;

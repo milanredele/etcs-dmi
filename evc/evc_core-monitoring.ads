@@ -11,8 +11,6 @@ private package EVC_Core.Monitoring
   with SPARK_Mode => On
 is
 
-   use type EVC_SDM.Monitoring_T;
-
    --  MSG_SPEED_STATE from the result of the speed and distance
    --  monitoring (dmi_protocol.ads: the DMI derives nothing): speeds in
    --  km/h to the nearest, the distance in m rounded down; the dial range
@@ -59,11 +57,15 @@ is
                              (Brake_State'Old, Brake_State,
                               Snapshot.Train.Standstill, Brake_Ack_Now)
                   and then (if SDM_State.EB'Old and then not SDM_State.EB
-                            then not SDM_Result.Active
-                                 or else Snapshot.Train.Standstill
-                                 or else (SDM_Result.Monitoring /= EVC_SDM.RSM
-                                          and then SDM_Result.V_Est
-                                                   <= SDM_Result.V_MRSP));
+                            then EVC_SDM.Revocable
+                                   (Snapshot.Train.Standstill,
+                                    Snapshot.National.Q_NVEMRRLS
+                                    or else SDM_State.Reevaluate'Old,
+                                    SDM_Result)
+                                 or else (not SDM_Result.Active
+                                          and then EVC_SDM.Unsupervised
+                                                     (Snapshot,
+                                                      SDM_Work.Elements)));
 
    --  7f. 3.15.7: the safety reaction to the BTM alarm of the port, after
    --  the procedures and the mode machine (the inhibition of 5.22 and the

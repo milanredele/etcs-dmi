@@ -1444,6 +1444,7 @@ is
                         State  : in out State_T;
                         C      : in out Ctx_T)
      with Post => Same_Basis (C, C'Old) and then State.EB = State.EB'Old
+                  and then State.Reevaluate = State.Reevaluate'Old
    is
       NV     : National_Values_T renames S.National;
       Config : Onboard_Config_T renames S.Extra.Config;
@@ -1728,6 +1729,7 @@ is
                               Mon       : out Monitoring_T)
      with Pre  => (if Cond_2 then C.Has_Release),
           Post => State.EB = State.EB'Old
+                  and then State.Reevaluate = State.Reevaluate'Old
                   and then (if Mon = RSM then C.Has_Release)
    is
       --  [1]
@@ -1834,7 +1836,9 @@ is
                   and then not EB_Triggered,
           Post => (if EB'Old and then not EB
                    then C.Standstill
-                        or else (Mon /= RSM and then C.V <= C.V_MRSP))
+                        or else ((S.National.Q_NVEMRRLS or else Reevaluate'Old)
+                                 and then Mon /= RSM
+                                 and then C.V <= C.V_MRSP))
                   and then (if EB_Triggered then EB)
                   and then Brake = (SB or else EB or else EB_For_SB)
    is
@@ -2526,6 +2530,7 @@ is
       --  the emergency brake command on entry, for the proof of the
       --  revocation (the postcondition)
       EB_In  : constant Boolean := State.EB with Ghost;
+      Re_In  : constant Boolean := State.Reevaluate with Ghost;
 
       --  the EOA target (0: none), see Supervised_Targets
       EOA_Index     : Target_Count_T := 0;
@@ -2600,7 +2605,9 @@ is
                     State.Reevaluate);
       pragma Assert (if EB_In and then not State.EB
                      then C.Standstill
-                          or else (Mon /= RSM and then C.V <= C.V_MRSP));
+                          or else ((S.National.Q_NVEMRRLS or else Re_In)
+                                   and then Mon /= RSM
+                                   and then C.V <= C.V_MRSP));
       Supervision_Status (C, Mon, Sv, Brake, State.Status, State.V_MRSP,
                           Status);
       Most_Relevant_Target (Work, C, Mon, Sv, EOA_Index, State.MRDT,
@@ -2629,7 +2636,8 @@ is
                      then Result.SB or else Result.EB);
       pragma Assert (if EB_In and then not State.EB
                      then S.Train.Standstill
-                          or else (Result.Monitoring /= RSM
+                          or else ((S.National.Q_NVEMRRLS or else Re_In)
+                                   and then Result.Monitoring /= RSM
                                    and then Result.V_Est <= Result.V_MRSP));
 
       Passed_Locations (S, Inputs, Work, C, Result.EOA_Passed,

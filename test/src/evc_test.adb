@@ -457,6 +457,7 @@ begin
    EVC_Test_Manoeuvre.Scenario_SM_Border_Engine;
    EVC_Test_Manoeuvre.Scenario_SM_Direction;
    EVC_Test_Manoeuvre.Scenario_SM_Brake_Reasons;
+   EVC_Test_Manoeuvre.Scenario_Brake_Reason_Mode_Change;
    EVC_Test_Manoeuvre.Scenario_SM_Post_Trip;
    EVC_Test_Manoeuvre.Scenario_SM_Start_Of_Mission;
    EVC_Test_Manoeuvre.Scenario_SM_Session_Order;
