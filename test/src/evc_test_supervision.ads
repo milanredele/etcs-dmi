@@ -31,5 +31,6 @@ package EVC_Test_Supervision is
       procedure Scenario_SDM_Masking;
       procedure Scenario_SDM_SR;
       procedure Scenario_SDM_Seams;
+      procedure Scenario_SB_Feedback;
 
 end EVC_Test_Supervision;

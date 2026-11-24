@@ -63,9 +63,8 @@
 --    19     1   regenerative needs catenary   0 / 1
 --    20     4   antenna to cab A u32, cm      0 .. 100_000
 --    24     4   antenna to cab B u32, cm      0 .. 100_000
---    28     2   SB failure time u16, ms       0 .. 60_000
---    30     2   SB failure deceleration u16,  0 .. 3_000
---               mm/s²
+--    28     4   reserved: written as 0, read and ignored (an image
+--               of an earlier encoder holds 2000 and 100 there)
 --    32     4   CRC-32 u32 of bytes 0 .. 31: the CRC of IEEE 802.3
 --               (polynomial 16#04C1_1DB7#, reflected 16#EDB8_8320#,
 --               initial value and final xor 16#FFFF_FFFF#; the CRC of
@@ -188,7 +187,7 @@ with EVC_Supervision_Input; use EVC_Supervision_Input;
 with Interfaces;            use Interfaces;
 
 --  @req 3.13.2.2.6.1, 3.13.2.2.6.4, 3.13.2.2.7.1, 3.13.2.2.7.2, 3.13.2.2.8.1
---  @req 3.14.1.2, A.3.10.3
+--  @req A.3.10.3
 package EVC_Config
   with SPARK_Mode => On,
        Abstract_State => State,
@@ -487,9 +486,7 @@ is
             Magnetic_Shoe     => Emergency_Only,
             Electro_Pneumatic => Emergency_And_Service),
          Additional_Brake_Allowed    => False,
-         Regenerative_Needs_Catenary => True,
-         SB_Failure_Time_Ms          => 2_000,
-         SB_Failure_Decel_Mms2       => 100),
+         Regenerative_Needs_Catenary => True),
       Antenna_To_Cab_A => 300,
       Antenna_To_Cab_B => 1_700,
       Loop_Own         => False,

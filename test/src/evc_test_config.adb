@@ -2,7 +2,6 @@ with EVC_Test_Support;  use EVC_Test_Support;
 with Ada.Directories;
 with Ada.Streams.Stream_IO;
 with Ada.Streams;
-with EVC_Brake_Commands;
 with EVC_Braking;
 with EVC_Bytes;
 with EVC_Config;
@@ -11,7 +10,6 @@ with EVC_Curves;
 with EVC_DMI_Port;
 with EVC_Distances;
 with EVC_Fixed;
-with EVC_Modes;
 with EVC_PBD;
 with EVC_Ports;
 with EVC_Position;
@@ -29,7 +27,6 @@ package body EVC_Test_Config is
    package SI renames EVC_Stored_Information;
    package SIn renames EVC_Supervision_Input;
    package SDM renames EVC_SDM;
-   package BC renames EVC_Brake_Commands;
    package CFG renames EVC_Config;
 
    use type EVC_Distances.Cm_T;
@@ -45,7 +42,6 @@ package body EVC_Test_Config is
    use type CFG.Config_T;
    use type CFG.Status_T;
    use Ada.Streams;
-   use EVC_Modes;
    use EVC_Ports;
    use Interfaces;
 
@@ -399,10 +395,9 @@ package body EVC_Test_Config is
              "antenna to cab B 1000 m");
       Field (24, (0, 0, 0, 1), CFG.Bad_Field, "antenna to cab B 2**24 cm");
       Field (20, (0, 0, 0, 0), CFG.Accepted, "antenna to cab A 0");
-      Field (28, (16#61#, 16#EA#), CFG.Bad_Field, "SB failure 60.001 s");
-      Field (28, (16#60#, 16#EA#), CFG.Accepted, "SB failure 60 s");
-      Field (30, (16#B9#, 16#0B#), CFG.Bad_Field, "SB failure 3.001 m/s²");
-      Field (30, (16#B8#, 16#0B#), CFG.Accepted, "SB failure 3 m/s²");
+      --  the reserved bytes 28 to 31: any value accepted
+      Field (28, (16#FF#, 16#FF#), CFG.Accepted, "reserved bytes 28, 29");
+      Field (30, (16#FF#, 16#FF#), CFG.Accepted, "reserved bytes 30, 31");
 
       --  3.13.2.2.6.1 Table 3, stated here again from the PDF (page 122
       --  of SUBSET-026-3): every combination of a brake and an interface
@@ -463,8 +458,6 @@ package body EVC_Test_Config is
             end loop;
             S.Additional_Brake_Allowed := Next (2) = 1;
             S.Regenerative_Needs_Catenary := Next (2) = 1;
-            S.SB_Failure_Time_Ms := Next (60_001);
-            S.SB_Failure_Decel_Mms2 := Next (3_001);
             X.Antenna_To_Cab_A := CFG.Antenna_Offset_T (Next (100_001));
             X.Antenna_To_Cab_B := CFG.Antenna_Offset_T (Next (100_001));
             CFG.Decode (CFG.Encode (X), C, OK);
@@ -868,56 +861,26 @@ package body EVC_Test_Config is
       Check (M.Redadh = 100 * 700 and then V1 > 0,
              "config behaviour: not allowed: A_NVMAXREDADH2 (0.7 m/s²)");
 
-      --  3.14.1.2: the service brake failure, after T_bs + the time
-      --  without the deceleration of the configuration
+      --  the bytes 28 to 31 of every format are reserved: written as 0,
+      --  read and ignored (the image of an earlier encoder with 2000 and
+      --  100 there stays valid and gives the same configuration)
       declare
-         function Failed_After (C : CFG.Config_T; A_Est : Accel_T)
-           return Natural
-         is
-            S     : SIn.Snapshot_T;
-            R     : SDM.Result_T;
-            State : BC.State_T;
-            Out_C : BC.Commands_T;
-         begin
-            Load_Config (C);
-            S := Configured (Base_Snapshot);
-            Place (S, 100_000, Cms (100.0));
-            R.SB := True;
-            for Ms in 1 .. 300 loop
-               BC.Step (S, R,
-                        (Mode       => M_FS,
-                         Controller => BC.Forwards,
-                         Ack        => False,
-                         Dt_Ms      => 100,
-                         A_Est      => A_Est,
-                         T_Bs       => 3_000,
-                         Modifying_Data => False, Entering_SR_Data => False,
-                         Service_Brake => False),
-                        State, Out_C);
-               if State.SB_Failed then
-                  return Ms * 100;
-               end if;
-            end loop;
-            return 0;
-         end Failed_After;
-
-         T_Default, T_Longer, Decel_Default, Decel_Higher : Natural;
+         Img : CFG.Image_T := CFG.Encode (CFG.Default);
+         CRC : Unsigned_32;
+         Got : CFG.Config_T;
+         OK  : Boolean;
       begin
-         T_Default := Failed_After (CFG.Default, 0);
-         C := CFG.Default;
-         C.Supervision.SB_Failure_Time_Ms := 5_000;
-         T_Longer := Failed_After (C, 0);
-         Decel_Default := Failed_After (CFG.Default, -150);
-         C := CFG.Default;
-         C.Supervision.SB_Failure_Decel_Mms2 := 200;
-         Decel_Higher := Failed_After (C, -150);
-         Check (T_Default = 5_100 and then T_Longer = 8_100,
-                "config behaviour: service brake failure 2 s after T_bs "
-                & "(3 s) without deceleration," & Img (T_Default)
-                & " ms; with 5 s," & Img (T_Longer) & " ms (3.14.1.2)");
-         Check (Decel_Default = 0 and then Decel_Higher = 5_100,
-                "config behaviour: 0.15 m/s² of deceleration is braking "
-                & "against 0.1 m/s², a failure against 0.2 m/s²");
+         Check (Img (29 .. 32) = (0, 0, 0, 0),
+                "config image: the reserved bytes 28 to 31 written as 0");
+         Img (29 .. 32) := (16#D0#, 16#07#, 100, 0);
+         CRC := CFG.CRC_32 (Img (1 .. 32));
+         for K in 0 .. 3 loop
+            Img (33 + K) := Byte (Shift_Right (CRC, 8 * K) and 16#FF#);
+         end loop;
+         CFG.Decode (Img, Got, OK);
+         Check (OK and then Got = CFG.Default,
+                "config image: the reserved bytes read and ignored, an "
+                & "image with 2000 and 100 there accepted as the default");
       end;
 
       --  3.6.1.3.4: the antenna, the front end of the engine against

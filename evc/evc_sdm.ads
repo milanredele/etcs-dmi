@@ -66,6 +66,9 @@ is
 
    --  Inputs besides the snapshot
 
+   --  SUBSET-034 2.3.2: the brake pressure, kPa
+   subtype Pressure_Kpa_T is Natural range 0 .. 1_100;
+
    --  @req 4.4.18.1.6
    type Inputs_T is record
       Dt_Ms          : Natural := 0;
@@ -74,7 +77,7 @@ is
       Additional     : Boolean := False;
       --  SUBSET-034 2.3.2: the brake pressure, kPa, when acquired
       Pressure_Known : Boolean := False;
-      Pressure       : Natural range 0 .. 1_100 := 0;
+      Pressure       : Pressure_Kpa_T := 0;
       --  the level is 1 (alpha of 3.13.9.4.8.2, 3.13.10.2.7)
       Level_1        : Boolean := False;
       --  the distance from the active antenna to the front end
@@ -101,6 +104,57 @@ is
       --  display locks
       Ratio_Prev   : Factor_T := 1_000;
    end record;
+
+   --  A.3.10.3, A.3.10.4: a main brake pipe pressure, tenths of kPa
+   subtype Pressure_T is Num range 0 .. 11_000;
+
+   --  A.3.10.2: the service brake feedback is acquired: implemented
+   --  (3.13.2.2.7.2), its use not inhibited by the national value
+   --  (3.13.2.3.7.4, Q_NVSBFBPERM), and the brake pressure input known
+   --  (SUBSET-034 2.3.2)
+   --  @req A.3.10.2, A.3.10.2 a), A.3.10.2 b)
+   function Feedback_Acquired (S : Snapshot_T; Pressure_Known : Boolean)
+     return Boolean is
+     (S.Extra.Config.Service_Brake_Feedback and then S.National.Q_NVSBFBPERM
+      and then Pressure_Known);
+
+   --  A.3.10.3: the main brake pipe pressure p of the brake pressure
+   --  input (kPa), fictive for a brake cylinder pressure, p = 500 -
+   --  p_cylinder / k1; p limited to 550 kPa (A.3.10.4)
+   --  @req A.3.10.3
+   function Pipe_Pressure (Config   : Onboard_Config_T;
+                           Pressure : Natural) return Pressure_T is
+     (Max (Min ((if Config.Feedback_From_Cylinder
+                 then 5_000 - Div_Floor (Min (Num (Pressure), 1_100) * 10_000,
+                                         Num (Config.K1_Milli))
+                 else Min (Num (Pressure), 1_100) * 10),
+                5_500),
+           0));
+
+   --  A.3.10.4: p1, the pressure at which the train starts to brake,
+   --  p0 - 30 kPa
+   --  @req A.3.10.4
+   function P1_Of (P0 : Pressure_T) return Num is (P0 - 300);
+
+   --  A.3.10: the service brake feedback of a cycle, as the supervision
+   --  takes it: available for use (A.3.10.2) once the reference pressure
+   --  p0 is set (A.3.10.4: the first stable pressure, then adapted), the
+   --  pressure p and p0
+   --  @req A.3.10.2, A.3.10.4
+   type Pressure_Feedback_T is record
+      Available : Boolean := False;
+      P         : Pressure_T := 0;
+      P0        : Pressure_T := 5_000;
+   end record;
+
+   function Pressure_Feedback (S              : Snapshot_T;
+                               Pressure_Known : Boolean;
+                               Pressure       : Natural;
+                               F              : Feedback_T)
+     return Pressure_Feedback_T is
+     ((Available => Feedback_Acquired (S, Pressure_Known) and then F.P0_Known,
+       P         => Pipe_Pressure (S.Extra.Config, Pressure),
+       P0        => F.P0));
 
    --  @req 3.13.10.2.2
    type State_T is record

@@ -58,34 +58,51 @@ is
 
    --  3.14.1.2: the service brake commanded alone (Alone, by any
    --  source), not applied: the emergency brake (SB_Failed), released
-   --  with the service brake command; SB_Ms the time it has been
-   --  commanded alone
+   --  with the service brake command; SB_Ms the time since it went out
+   --  to the train interface, SB_Out whether it was commanded alone
    procedure Supervise_Service_Brake (Alone     : Boolean;
-                                      S         : Snapshot_T;
                                       Inputs    : Inputs_T;
                                       SB_Ms     : in out Time_T;
+                                      SB_Out    : in out Boolean;
                                       SB_Failed : in out Boolean)
      with Post =>
-       SB_Ms = (if Alone then Min (SB_Ms'Old + Num (Inputs.Dt_Ms), Max_Time)
-                else 0)
+       SB_Ms = SB_Time (Alone, SB_Out'Old, Inputs.Service_Brake, SB_Ms'Old,
+                        Inputs.Dt_Ms)
+       and then SB_Out = Alone
        and then SB_Failed
                   = (Alone
                      and then (SB_Failed'Old
                                or else SB_Not_Applied
-                                         (SB_Ms, Inputs.T_Bs, Inputs.A_Est,
-                                          S)))
+                                         (SB_Ms, Inputs.T_Bs,
+                                          Inputs.Feedback)))
    is
    begin
+      SB_Ms := SB_Time (Alone, SB_Out, Inputs.Service_Brake, SB_Ms,
+                        Inputs.Dt_Ms);
+      SB_Out := Alone;
       if Alone then
-         SB_Ms := Min (SB_Ms + Num (Inputs.Dt_Ms), Max_Time);
-         if SB_Not_Applied (SB_Ms, Inputs.T_Bs, Inputs.A_Est, S) then
+         if SB_Not_Applied (SB_Ms, Inputs.T_Bs, Inputs.Feedback) then
             SB_Failed := True;
          end if;
       else
-         SB_Ms := 0;
          SB_Failed := False;
       end if;
    end Supervise_Service_Brake;
+
+   function SB_Failure_Given (Alone       : Boolean;
+                              F           : EVC_SDM.Pressure_Feedback_T;
+                              T_Bs, SB_Ms : Time_T;
+                              Failed_Old  : Boolean;
+                              Output      : Commands_T) return Boolean is
+     ((if Alone and then F.Available and then SB_Ms >= T_Bs
+         and then F.P > EVC_SDM.P1_Of (F.P0)
+       then Output.EB and then Output.Reasons (Service_Brake_Failed))
+      and then (if Output.Reasons (Service_Brake_Failed)
+                then Alone
+                     and then (Failed_Old
+                               or else (F.Available and then SB_Ms >= T_Bs
+                                        and then F.P
+                                          > EVC_SDM.P1_Of (F.P0)))));
 
    procedure Step (S      : Snapshot_T;
                    SDM    : EVC_SDM.Result_T;
@@ -169,7 +186,8 @@ is
       end if;
 
       Supervise_Service_Brake
-        (SB_Alone (SDM, Inputs), S, Inputs, State.SB_Ms, State.SB_Failed);
+        (SB_Alone (SDM, Inputs), Inputs, State.SB_Ms, State.SB_Out,
+         State.SB_Failed);
 
       Output.Reasons :=
         (Speed_Distance         => SDM.EB or else SDM.SB,

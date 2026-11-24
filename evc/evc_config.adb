@@ -642,9 +642,7 @@ is
               and then At_Offset (14) <= 3 and then At_Offset (15) <= 3
               and then At_Offset (16) <= 3 and then At_Offset (17) <= 3
               and then U32 (20) <= Unsigned_32 (Antenna_Offset_T'Last)
-              and then U32 (24) <= Unsigned_32 (Antenna_Offset_T'Last)
-              and then U16 (28) <= 60_000
-              and then U16 (30) <= 3_000)
+              and then U32 (24) <= Unsigned_32 (Antenna_Offset_T'Last))
       then
          S := Bad_Field;
          return;
@@ -661,9 +659,7 @@ is
             Magnetic_Shoe     => Interface_Of (16),
             Electro_Pneumatic => Interface_Of (17)),
          Additional_Brake_Allowed    => Flag (18),
-         Regenerative_Needs_Catenary => Flag (19),
-         SB_Failure_Time_Ms          => Natural (U16 (28)),
-         SB_Failure_Decel_Mms2       => Natural (U16 (30)));
+         Regenerative_Needs_Catenary => Flag (19));
       C.Antenna_To_Cab_A := Antenna_Offset_T (U32 (20));
       C.Antenna_To_Cab_B := Antenna_Offset_T (U32 (24));
       S := Accepted;
@@ -778,8 +774,7 @@ is
       Image (20) := Flag (S.Regenerative_Needs_Catenary);
       Put_U32 (20, Unsigned_32 (C.Antenna_To_Cab_A));
       Put_U32 (24, Unsigned_32 (C.Antenna_To_Cab_B));
-      Put_U16 (28, Unsigned_16 (S.SB_Failure_Time_Ms));
-      Put_U16 (30, Unsigned_16 (S.SB_Failure_Decel_Mms2));
+      Put_U32 (28, 0);   -- reserved
       Put_U32 (CRC_Offset, CRC_32 (Image (1 .. CRC_Offset)));
       return Image;
    end Encode;

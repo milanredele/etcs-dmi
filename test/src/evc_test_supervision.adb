@@ -1857,6 +1857,98 @@ package body EVC_Test_Supervision is
              & "catenary is kept");
    end Scenario_SDM_Seams;
 
+   --  3.14.1.2 with A.3.10: the service brake of the ceiling speed
+   --  monitoring commanded alone (148 km/h on an MRSP of 140: over the
+   --  SBI, under the EBI, 3.13.9.2) while the train keeps its speed, as
+   --  on a downgrade that cancels the service brake (the measured
+   --  deceleration has no gradient term). The service brake feedback
+   --  configured (Feedback, 3.13.2.2.7.2) and permitted by Q_NVSBFBPERM,
+   --  the brake pressure P_Kpa (TIU input 12) from 4 s before the command
+   --  (p0 is then set, A.3.10.4), Applied_Kpa from the first cycle of the
+   --  command on (0: never). EB_Ms the time from the command to the
+   --  emergency brake (-1: none within 20 s), Failed its reason 'service
+   --  brake failed', T_Bs the expected brake build up time of the train
+   --  (EVC_Braking, 3.13.6.3.2.4)
+   procedure SB_Failure_Run (Feedback    : Boolean;
+                             P_Kpa       : Natural;
+                             Applied_Kpa : Natural;
+                             EB_Ms       : out Integer;
+                             Failed      : out Boolean;
+                             T_Bs        : out Natural)
+   is
+      S     : SIn.Snapshot_T := Base_Snapshot;
+      X     : Integer_64 := 100_000;
+      V     : constant SIn.Speed_Cms_T := Cms (148.0);
+      SB_Ms : Integer := -1;
+      M     : EVC_Braking.Model_T;
+   begin
+      S.Extra.Config.Service_Brake_Feedback := Feedback;
+      S.National.Q_NVSBFBPERM := True;
+      EVC_Braking.Build (S, (others => False), False, M);
+      T_Bs := Natural (M.Service_Target.Build_Up);
+      Place (S, X, 0);
+      Sup_Start (S);
+      Input (TIU, (12, Byte (P_Kpa / 4)));
+      for K in 1 .. 40 loop
+         Sup_Cycle;
+      end loop;
+      EB_Ms := -1;
+      Failed := False;
+      for K in 1 .. 200 loop
+         X := X + Integer_64 (V) / 10;
+         Move (X, V);
+         Sup_Cycle;
+         if SB_Ms >= 0 then
+            SB_Ms := SB_Ms + 100;
+         elsif Cmd.SB then
+            SB_Ms := 0;
+            if Applied_Kpa > 0 then
+               Input (TIU, (12, Byte (Applied_Kpa / 4)));
+            end if;
+         end if;
+         if Cmd.EB then
+            EB_Ms := SB_Ms;
+            Failed := Cmd.Reasons (BC.Service_Brake_Failed);
+            exit;
+         end if;
+      end loop;
+   end SB_Failure_Run;
+
+   procedure Scenario_SB_Feedback is
+      EB_Ms  : Integer;
+      Failed : Boolean;
+      T_Bs   : Natural;
+   begin
+      --  the pressure stays at p0: not at or below p1 at T_bs, the
+      --  emergency brake then: in the first cycle in which T_bs has
+      --  elapsed since the command went out (the end of the cycle that
+      --  commanded it)
+      SB_Failure_Run (True, 500, 0, EB_Ms, Failed, T_Bs);
+      Check (EB_Ms = (T_Bs + 99) / 100 * 100 and then Failed,
+             "SB feedback: the pressure at p0, the emergency brake at T_bs"
+             & Img (T_Bs) & " ms after the service brake, at"
+             & Integer'Image (EB_Ms) & " ms, reason 'service brake failed' "
+             & Boolean'Image (Failed) & " (3.14.1.2, A.3.10.4)");
+      --  just above p1 = p0 - 30 kPa (472 kPa): not applied
+      SB_Failure_Run (True, 500, 472, EB_Ms, Failed, T_Bs);
+      Check (EB_Ms = (T_Bs + 99) / 100 * 100 and then Failed,
+             "SB feedback: 472 kPa, above p1, the emergency brake at"
+             & Integer'Image (EB_Ms) & " ms");
+      --  the pressure below p1 before T_bs (468 kPa): the service brake
+      --  is applied, no emergency brake while the train keeps its speed
+      SB_Failure_Run (True, 500, 468, EB_Ms, Failed, T_Bs);
+      Check (EB_Ms = -1,
+             "SB feedback: 468 kPa before T_bs, at or below p1, the service "
+             & "brake applied: no emergency brake (EB at" & Integer'Image (EB_Ms)
+             & " ms)");
+      --  an interface without the feedback: 3.14.1.2 is not judged (the
+      --  on-board has no information that the service brake is applied)
+      SB_Failure_Run (False, 500, 0, EB_Ms, Failed, T_Bs);
+      Check (EB_Ms = -1,
+             "SB feedback: without the feedback no emergency brake for the "
+             & "train keeping its speed (EB at" & Integer'Image (EB_Ms) & " ms)");
+   end Scenario_SB_Feedback;
+
    ---------------------------------------------------------------------
    --  The mission of the mock (dmi_test Scenario_Mission) with the
    --  on-board's speed and distance monitoring

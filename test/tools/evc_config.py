@@ -150,15 +150,12 @@ RANGES = {
     ('brakes', 'k1_milli'): (1000, 5000),
     ('antenna', 'to_cab_a_cm'): (0, 100_000),
     ('antenna', 'to_cab_b_cm'): (0, 100_000),
-    ('service_brake_failure', 'time_ms'): (0, 60_000),
-    ('service_brake_failure', 'decel_mms2'): (0, 3_000),
 }
 SECTIONS = {
     'brakes': ['service_brake_command', 'service_brake_feedback',
                'feedback_from_cylinder', 'k1_milli', 'traction_cut_off',
                'additional_brake_allowed', 'regenerative_needs_catenary'],
     'special_brakes': BRAKES,
-    'service_brake_failure': ['time_ms', 'decel_mms2'],
     'antenna': ['to_cab_a_cm', 'to_cab_b_cm'],
 }
 
@@ -173,7 +170,6 @@ DEFAULT = {
                'regenerative_needs_catenary': True},
     'special_brakes': {'regenerative': 'both', 'eddy_current': 'both',
                        'magnetic_shoe': 'emergency', 'ep': 'both'},
-    'service_brake_failure': {'time_ms': 2000, 'decel_mms2': 100},
     'antenna': {'to_cab_a_cm': 300, 'to_cab_b_cm': 1700},
 }
 
@@ -222,14 +218,6 @@ regenerative = "{regenerative}"
 eddy_current = "{eddy_current}"
 magnetic_shoe = "{magnetic_shoe}"
 ep = "{ep}"
-
-[service_brake_failure]
-# 3.14.1.2 (3.14.1.1 leaves the detection to the implementation): the
-# service brake failed when, time_ms (0 .. 60000) beyond its build up
-# time T_bs after the command, the train does not decelerate by at least
-# decel_mms2 (mm/s², 0 .. 3000); the emergency brake is then commanded
-time_ms = {time_ms}
-decel_mms2 = {decel_mms2}
 
 [antenna]
 # 3.6.1.3.4: the front end is the end of the engine the orientation
@@ -656,14 +644,15 @@ def encode(config):
     check(config)
     fmt = config['format']
     b, s = config['brakes'], config['special_brakes']
-    f, a = config['service_brake_failure'], config['antenna']
+    a = config['antenna']
+    # the bytes 28 to 31 are reserved: written as 0
     body = MAGIC + struct.pack(
-        '<HHBBBBH4BBBIIHH', fmt, LENGTH if fmt == VERSION else 0,
+        '<HHBBBBH4BBBIII', fmt, LENGTH if fmt == VERSION else 0,
         b['service_brake_command'], b['service_brake_feedback'],
         b['feedback_from_cylinder'], b['traction_cut_off'], b['k1_milli'],
         *(INTERFACES.index(s[k]) for k in BRAKES),
         b['additional_brake_allowed'], b['regenerative_needs_catenary'],
-        a['to_cab_a_cm'], a['to_cab_b_cm'], f['time_ms'], f['decel_mms2'])
+        a['to_cab_a_cm'], a['to_cab_b_cm'], 0)
     assert len(body) == CRC_OFFSET
     if fmt in TRAIN_VERSIONS:
         t = config['train']
@@ -819,13 +808,13 @@ def decode(image):
     crc, = struct.unpack_from('<I', image, length - 4)
     if zlib.crc32(image[:length - 4]) != crc:
         raise Invalid('bad CRC')
-    (sbc, sbf, cyl, tco, k1, i0, i1, i2, i3, add, cat, ant_a, ant_b,
-     t_ms, decel) = struct.unpack_from('<BBBBH4BBBIIHH', image, 8)
+    # the bytes 28 to 31 are reserved: read and ignored
+    (sbc, sbf, cyl, tco, k1, i0, i1, i2, i3, add, cat, ant_a,
+     ant_b) = struct.unpack_from('<BBBBH4BBBII', image, 8)
     flags = [sbc, sbf, cyl, tco, add, cat]
     if (any(x > 1 for x in flags) or not 1000 <= k1 <= 5000
             or any(i > 3 for i in (i0, i1, i2, i3))
-            or ant_a > 100_000 or ant_b > 100_000
-            or t_ms > 60_000 or decel > 3_000):
+            or ant_a > 100_000 or ant_b > 100_000):
         raise Invalid('a field out of its range')
     config = {
         'format': version,
@@ -838,7 +827,6 @@ def decode(image):
                    'regenerative_needs_catenary': cat == 1},
         'special_brakes': {k: INTERFACES[i] for k, i in
                            zip(BRAKES, (i0, i1, i2, i3))},
-        'service_brake_failure': {'time_ms': t_ms, 'decel_mms2': decel},
         'antenna': {'to_cab_a_cm': ant_a, 'to_cab_b_cm': ant_b},
     }
     # the zones end where the CRC is (version 3) or the traction cut-off
