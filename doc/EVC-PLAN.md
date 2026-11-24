@@ -39947,3 +39947,173 @@ IS leaves no emergency brake record. The on-board is physically isolated
 from the brakes there (4.4.3.1.1), and `TIU_Commands` gives no command in
 IS. The user's decision of B6745 applies in every mode in which the
 on-board commands the brakes.
+
+### Review of round proof-2: six items re-derived blind (proof/review-2) (2026-11-24)
+
+The reviewer read the clauses first (3.13.10.2, 3.14.1 whole, 4.4.3.1.1,
+4.4.4.1, 4.4.5, 4.4.6.1, 4.4.11.1.5.1, 4.4.13.1, 4.4.15.1, 4.4.18.1,
+4.4.20.1, 4.4.21.1.12, 5.10.4.2, 3.12.3.4.7, 3.16.2.3, 3.16.2.4.4,
+3.16.2.7, 3.16.3.4.2, the procedures that command a brake, Tables 5, 6,
+10, 11, 13, 14 on pages 161 to 173, A.3.2 and 7.5.1.123, the table of
+4.12.1.2 rendered on pages 91 to 93 of SUBSET-026-4, SUBSET-034 2.3.3),
+wrote a reading per item, then compared it with the contracts and, last,
+with the three subsections above.
+
+1. **The sources of the command byte** (B6823). Reviewer: agree on (a)
+   and (b), disagree on (c). Every source of the clauses reaches a term:
+   the trip by `EVC_Procedures.Finish_Cycle` (Post `Mode = M_TR` gives
+   `Brake_Demand.EB`), the linking reaction and the repositioning errors
+   (3.16.2.3, 3.16.2.7.1.1, 3.16.2.7.2.2) through `Brake_Demand` (the
+   comment of `SB_Specified` does not name them), and the National Value
+   of 3.13.10.2.3 inside `EVC_SDM` in target speed monitoring only
+   (`Configure`: `SB_Avail`; the ceiling speed branch reads the
+   configuration alone), as the clause says. 3.13.10.2.3 now covers every
+   service brake source in `EVC_Core.Outputs.TIU_Commands`. The ghosts
+   read each source through its owner's accessor, but at `TIU_Commands`
+   they are the body's formula term by term: there the proof shows the
+   encoding, and the value comes at `Tick`, where the same ghosts are
+   read on the state after the cycle. The authors' Post on master failed
+   at the 3.13.10.2.3 term, which supports the claim that the ghosts were
+   written from the clauses. (c): the reason given in the comment of
+   `TIU_Commands_Queued` ("read before `Send_Radio` changes it") is not
+   true of the value. `EVC_Sessions.Service_Brake` (`NV.SB`) is written by
+   `Supervise_Contact` in `Evaluate` (the modes step), by
+   `Revoke_Contact_Brake` at a mode change and by `Clear` at power-up.
+   `Produce` does not write it, but its contract has no Post that says
+   so. With the weaker form, `Tick` proves nothing about the radio's
+   service brake reaching the byte (the SBC bit, or the EBC bit on a
+   train without the interface). That is proved only inside
+   `Produce_Outputs`, through `'Old`. A frame condition on
+   `EVC_Sessions.Produce` (and on `EVC_Radio_Authority.Produce` if it
+   writes the session state) would make the conjunct exact.
+2. **The failed service brake** (B6824). Reviewer: agree on (a) and (b),
+   undecided on (c). 3.14.1.2 names no source and no means: every
+   service brake commanded, detection by the implementation (3.14.1.1);
+   judging it after T_bs is the right start. A demand read from the
+   previous cycle is the command the train interface was given, so the
+   reading is allowed (a one-cycle lag at both ends, harmless). `SB_Alone`
+   covers the supervision's SBI and every other source, the radio's
+   included, with the interface only (none is commanded without it). It
+   excludes only the supervision's EB, not the trip's or a text's, which
+   is harmless. The two Post conjuncts are what the body does: the
+   counter is the body's formula, and the failure is the body's predicate
+   `SB_Not_Applied` leading to the EB. The authors say as much.
+   (c): `A_Est` is the measured acceleration, with no gradient term.
+   Take a train whose full service brake gives 0.35 m/s² on the level,
+   on a 27 permille downgrade (g x 0.027 = 0.26 m/s²): it decelerates by
+   0.09 m/s², less than `SB_Failure_Decel_Mms2` = 100 mm/s². The
+   emergency brake then comes T_bs + 2 s after a service brake that is
+   applied. The same holds for 0.45 m/s² on 40 permille. The low-speed
+   cases do not trip: a train that reaches standstill first is excluded
+   by `not S.Train.Standstill`. This is safe-side, a matter of
+   availability. Whether the detection takes the gradient or the expected
+   deceleration into account is a decision.
+3. **The supervision's emergency brake revoked by the tables**.
+   Reviewer: agree with the authors' account and their limits (B6783,
+   B6784). Rows: Table 6 r0 and r1 (any location, Q_NVEMRRLS) are exact
+   in `EVC_SDM.Revocable`. Table 14 (r0 only) is exact. In Tables 10 and
+   11, r1 and r3 enter only as their common upper bound V_est <= V_MRSP:
+   V_est <= V_target / V_release, the location of r3 (max safe front for
+   an MRSP target and the SvL, estimated front for the EOA) and "every
+   supervised target" (3.13.10.4.14) are missing. So a body that released
+   in target speed monitoring above V_target with the max safe front
+   beyond d_P(V_est) would still prove. The body revokes per target
+   (`Survey_Target`: `Rev_All and F.Rev`). "Not active only when
+   unsupervised" is defined from the snapshot, not from the clauses. It
+   agrees with 4.12.1.2 a) and c) on a mode change, but it has no
+   premise of a mode change: a release by `Deactivate` inside a
+   supervised mode with no MRSP element under the train (FS) is allowed
+   by the ghost and by no row (3.13.10.2.2). That is B6783 as written.
+   The authors' "the table conditions are written from the pages" holds
+   for the National Value and the speed bound only, as their B6784 says.
+4. **Each brake reason over a mode change** (B6825). Reviewer: agree on
+   (a) and (b), disagree on (c). Every cell of the six rows in
+   `Revoked_In` matches pages 91 and 92 (with SL and NL as separate
+   columns), [1] and [2] included. The grey cells the code fills, one
+   by one:
+   - IS is R for roll away, unauthorised direction, standstill and the
+     data entries (written as a decision; nothing is commanded in IS).
+   - The SR limits' reason is R in PS, SM, AD, SL, NL, PT, SF, IS, RV
+     (written). By 4.12.1.2 d) these transitions cannot happen while the
+     reason applies, so R changes nothing there. M would be the safe
+     fill.
+   - The speed and distance monitoring is kept with `Reevaluate` in PS,
+     AD, SL, NL, PT, SF, IS, RV (not named; safe, the EB is kept).
+   - Standstill supervision is kept into SB (grey, not named; safe).
+   - The data entry reason is kept into SM and SL (grey, not named;
+     safe).
+
+   (c): `Brakes_Released` proves, between two cycles, that a protection
+   or data entry brake stops only at standstill with the acknowledgement
+   or by an R cell, and the supervision's EB only by `Revocable`, by
+   nothing supervised, or by NP, SB or TR. Because `Turned` is fixed to
+   True ("footnote [2] counted"), entering SM releases the roll away and
+   unauthorised direction brakes whatever the orientation. The table's
+   M [2] (an SM authorisation in the train orientation) is therefore
+   unproved at `Tick`. It is exact at `Revoke_Brake_Reasons`, but no
+   backlog line names the gap. `Mode_Before` and `Current_Mode` are also
+   the cycle's first and last modes, so two transitions in one cycle
+   would be judged as one. Besides, the matrix note of 4.12.1.2 says
+   "proved: ... each reason of the table stopped where its cell is R".
+   The proof covers 6 of the 17 rows in scope, plus T_NVCONTACT one-sided
+   (`Revoke_Contact_Brake`: the R cells only). The procedures' rows
+   (trip, linking, BG message, RAMS, the RV and PT distances, the Train
+   Data changed, the consist length, the mode acknowledgements), the
+   texts' and the levels' rows have no Post on the table, though
+   `EVC_Procedures.Mode_Changed` and `EVC_Levels` carry its `@req`.
+5. **The command every cycle and the record at failure** (B6826).
+   Reviewer: agree on (a) for every mode but SL, NL and PS (undecided
+   there), mostly agree on (b). The contracts carry the decision:
+   `Send_Supervision` holds the record every cycle without a condition,
+   `Enter_Failure` holds the emergency brake record (reason bit 6)
+   outside IS, and `Tick`'s failed branch keeps it until taken and adds
+   nothing. The IS exception follows 4.4.3.1.1 (there is no IS -> SF
+   transition, and nothing is commanded in IS). SUBSET-034 2.3.3 says
+   nothing about the output's fail-safe state, so the watchdog is
+   rightly the platform's assumption. In SL, NL and PS, however,
+   4.4.6.1.6, 4.4.15.1.5 and 4.4.20.1.10 say "if possible, the train must
+   not be stopped due to a safety critical fault" in that engine, and
+   ask the on-board to memorise the fault. The decision in
+   `Enter_Failure`'s heading answers only that going on is not possible.
+   It does not weigh the emergency brake record it leaves in those
+   modes, and the platform's watchdog stops the train there anyway. The
+   platform's part (EVC_Ports, `ports/tms570/README.md`) states what
+   (a watchdog apart from the software; no record within the period
+   means EBC commanded, de-energised), until when (a restart) and what
+   is left (the period). It does not state the EBC's state from power-up
+   to the first record (implied by "de-energised" only), that the
+   records reach the watchdog through the host's take (a late take trips
+   it), or the SL, NL and PS case.
+6. **The take** (B6827). Reviewer: disagree on (a), agree on (b), and
+   (c) is unwritten. "Some index P" is enough against loss: a body that
+   drops the record fails the proof. It is not enough for a host that
+   reads records in order, because P is not tied to a record boundary
+   and the Post says nothing of the other records being whole and in
+   order. A body that wrote the six bytes inside another record's
+   payload would prove, and the host would lose the command and misread
+   the rest. The body does place it on a boundary (`Cmd_At` and `Taken`
+   move by whole records), but only the fuzzer's "not whole records"
+   check covers this, not the proof. The length bytes (3, 0) and "no
+   split" (`Last - P >= TIU_Command_Room - 1`) are in the Post. There
+   cannot be two command records in one take (one is held, and a later
+   one replaces it). No record is emitted twice: `Cmd_Held` is cleared
+   only when it is written. "Never" is possible by design: the command
+   waits at `Cmd_At` behind the records queued before it. (c): a host
+   buffer smaller than the record header plus the largest record of the
+   queue stalls the queue for good. The command behind it is replaced
+   every cycle and never taken, so the platform's watchdog applies the
+   emergency brake. That is safe, but neither `Take_Outputs`' heading
+   nor EVC_Ports says so. The hosts are sized correctly
+   (`Sim_Onboard_Env` Capacity + Room, `S076_Bench` Capacity + 16, the
+   fuzzer's random sizes on purpose). `EVC_Core.Take_Outputs`' Post
+   carries only the bounds, not `Take`'s conjunct that its heading cites.
+
+Counts: 1 agreed (3), 3 disagreed (1, 4, 6), 2 undecided (2, 5).
+Calls: B6823 (a frame condition on the session state's service brake at
+`EVC_Sessions.Produce`, then the radio's term exact at `Tick`), B6825
+(the orientation of the SM authorisation kept as a ghost for `Tick`, and
+the 4.12.1.2 note limited to the six rows proved, or Posts for the other
+rows) and B6827 (`Take`'s P on a record boundary of a whole-record
+Buffer; `Take_Outputs`' Post; the stall written in the heading) are
+contract gaps to build. B6824 (the detection's gradient) and B6826 (the
+emergency brake record at a failure in SL, NL and PS) are decisions.
