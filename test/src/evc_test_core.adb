@@ -155,7 +155,8 @@ package body EVC_Test_Core is
       --  DMI 11.3.9.6 a): and the pre-configured train types, once
       --  SUBSET-027 4.2.4.21: and the DMI symbol status at the first cycle
       --  3.4.5.1.3: and no key told to the loop reader (LTM)
-      Check (Rec_Count = 14, "power-up: fourteen records, got"
+      --  4.4.5.1.2: and the TIU command record, the zero command
+      Check (Rec_Count = 15, "power-up: fifteen records, got"
              & Img (Rec_Count));
       --  MSG_TRAIN_TYPES: two types, "Locomotive" (20 m, 100 %, 80 km/h,
       --  gauge G1) and "Passenger" (200 m, 135 %, 160 km/h, NC_TRAIN 4)
@@ -230,10 +231,12 @@ package body EVC_Test_Core is
       for I in 2 .. 5 loop
          EVC_Core.Tick (100);
          Take;
-         Check (Parsed and then Rec_Count = 3
+         Check (Parsed and then Rec_Count = 4
                 and then Count_Port (DMI) = 3
+                and then Count_Port (TIU) = 1
                 and then DMI_Mode_Byte = 1,
-                "power-up: cycle" & Img (I) & " sends SB to the DMI only");
+                "power-up: cycle" & Img (I) & " sends SB to the DMI and "
+                & "the zero command to the TIU only");
       end loop;
       Check (EVC_Core.Mode = M_SB and then EVC_Core.Cycle = 5,
              "power-up: SB after 5 cycles");
@@ -560,9 +563,14 @@ package body EVC_Test_Core is
              and then Out_Last <= EVC_Outbox.Capacity,
              "outbox: whole records, " & Img (Rec_Count) & " records in"
              & Img (Out_Last) & " bytes");
-      Check (EVC_Outbox.Used = 0, "outbox: empty after a full take");
+      --  a buffer of Capacity + TIU_Command_Room bytes takes the queue
+      --  and the command record held beside it (EVC_Core.Take_Outputs)
+      Check (EVC_Outbox.Used = 0 and then not EVC_Outbox.TIU_Command_Held
+             and then Count_Port (TIU) >= 1,
+             "outbox: empty after a full take, the TIU command record in"
+             & " it");
 
-      EVC_Core.Tick (100);  -- 17 + 19 + 29 bytes
+      EVC_Core.Tick (100);  -- 17 + 19 + 29 + 6 bytes
       EVC_Core.Take_Outputs (Tiny, Last);
       Check (Last = 0, "outbox: no record fits 10 bytes");
       EVC_Core.Take_Outputs (Small, Last);
@@ -574,11 +582,13 @@ package body EVC_Test_Core is
       EVC_Core.Take_Outputs (Offset, Last);
       --  and the juridical messages kept while the outbox was full (the
       --  general message every 5 s, SUBSET-027 4.3.1.1) as they fit
-      Check (Last >= 97 and then Offset (53) = EVC_DMI_Port.MSG_ONBOARD
+      Check (Last >= 103 and then Offset (53) = EVC_DMI_Port.MSG_ONBOARD
              and then Offset (72) = EVC_DMI_Port.MSG_SPEED_STATE
-             and then (Last = 97 or else Offset (98) = Port_T'Pos (JRU)),
-             "outbox: a buffer from index 50 takes the MSG_ONBOARD and the"
-             & " MSG_SPEED_STATE records");
+             and then Offset (98) = Port_T'Pos (TIU)
+             and then Offset (101) = 0
+             and then (Last = 103 or else Offset (104) = Port_T'Pos (JRU)),
+             "outbox: a buffer from index 50 takes the MSG_ONBOARD, the"
+             & " MSG_SPEED_STATE and the TIU command records");
       EVC_Core.Take_Outputs (Offset, Last);
       Check (Last = 49 or else Offset (50) = Port_T'Pos (JRU),
              "outbox: then only juridical messages are left");
@@ -596,7 +606,15 @@ package body EVC_Test_Core is
       Check (EVC_Core.Failed and then EVC_Core.Mode = M_SF,
              "failure: failed, mode SF (SB -> SF, 4.6.3 [13])");
       Take;
-      Check (Out_Last = 0, "failure: the pending outputs are dropped");
+      --  4.4.5.1.2: the failed on-board commands the emergency brake as
+      --  far as it can: the pending outputs are dropped and one TIU
+      --  command record is left, the emergency brake for the failure
+      Check (Parsed and then Rec_Count = 1 and then Recs (1).Port = TIU
+             and then Rec_Length (1) = TIU_Output_Length
+             and then Out_Buf (Recs (1).First .. Recs (1).Last)
+                        = TIU_Output (TIU_EBC, TIU_Reason_Failure),
+             "failure: the pending outputs dropped, the emergency brake "
+             & "record left," & Img (Rec_Count) & " records");
       Input (DMI, Isolate);
       Input (TIU, (5, 1));
       for I in 1 .. 10 loop
@@ -621,8 +639,14 @@ package body EVC_Test_Core is
       --  isolated, the on-board stays in IS (no transition IS -> SF)
       Input (DMI, Isolate);
       EVC_Core.Tick (100);
+      Take;
       EVC_Core.Enter_Failure;
       Check (EVC_Core.Mode = M_IS, "failure: in IS the mode stays IS");
+      --  4.4.3.1.1: isolated from the brakes, the on-board commands none
+      Take;
+      Check (Parsed and then Rec_Count = 0,
+             "failure: in IS no TIU command record is left,"
+             & Img (Rec_Count) & " records");
       EVC_Core.Initialise;
    end Scenario_Failure;
 
@@ -877,5 +901,41 @@ package body EVC_Test_Core is
              & Img (Natural (Commands)));
       Check (EVC_Outbox.Used = 0, "outbox TIU: all taken");
    end Scenario_Outbox_TIU_Command;
+
+   --  4.4.5.1.2 with the platform's watchdog (EVC_Ports, the TIU output):
+   --  in Stand By at standstill nothing is commanded, and every cycle
+   --  still gives one TIU command record, the zero command; a silent
+   --  TIU port means a failed on-board
+   procedure Scenario_TIU_Heartbeat is
+      Found : Natural;
+      Quiet : Natural := 0;
+   begin
+      EVC_Core.Initialise;
+      for C in 1 .. 5 loop
+         EVC_Core.Tick (100);
+         Take;
+         Found := 0;
+         for I in 1 .. Rec_Count loop
+            if Recs (I).Port = TIU
+              and then Rec_Length (I) = TIU_Output_Length
+              and then Byte_At (I, 1) /= Natural (TIU_TC_Tag)
+            then
+               Found := Found + 1;
+               if Byte_At (I, 1) = 0 and then Byte_At (I, 2) = 0
+                 and then Byte_At (I, 3) = 0
+               then
+                  Quiet := Quiet + 1;
+               end if;
+            end if;
+         end loop;
+         Check (Parsed and then Found = 1,
+                "TIU heartbeat: one command record in cycle" & Img (C)
+                & ", found" & Img (Found));
+      end loop;
+      Check (EVC_Core.Mode = M_SB and then Quiet = 5,
+             "TIU heartbeat: the zero command in each of the 5 quiet "
+             & "cycles of SB, found" & Img (Quiet));
+      EVC_Core.Initialise;
+   end Scenario_TIU_Heartbeat;
 
 end EVC_Test_Core;

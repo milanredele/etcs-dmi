@@ -104,7 +104,20 @@ is
                             then Last = Buffer'First - 1)
                   --  the command record held stays as it was until taken
                   and then TIU_Command = TIU_Command'Old
-                  and then (if TIU_Command_Held then TIU_Command_Held'Old);
+                  and then (if TIU_Command_Held then TIU_Command_Held'Old)
+                  --  never lost at the take: a command record taken is in
+                  --  Buffer, its port, its length and its payload
+                  and then
+                  (if TIU_Command_Held'Old and then not TIU_Command_Held
+                   then (for some P in Buffer'First .. Last =>
+                           Last - P >= TIU_Command_Room - 1
+                           and then Buffer (P) = Port_T'Pos (TIU)
+                           and then Buffer (P + 1) = TIU_Output_Length
+                           and then Buffer (P + 2) = 0
+                           and then
+                           (for all K in 1 .. TIU_Output_Length =>
+                              Buffer (P + (Record_Header - 1) + K)
+                              = TIU_Command (K))));
 
    --  The juridical messages (SUBSET-027 4.2, EVC_JRU_Messages): Put_JRU
    --  keeps one with the on-board time of its event, its complementary

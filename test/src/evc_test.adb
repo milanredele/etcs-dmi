@@ -138,6 +138,7 @@ begin
    Scenario_Failure;
    Scenario_End_To_End;
    Scenario_Outbox_TIU_Command;
+   Scenario_TIU_Heartbeat;
    Scenario_Packet_Round_Trips;
    Scenario_Telegram;
    Scenario_Telegram_Versions;

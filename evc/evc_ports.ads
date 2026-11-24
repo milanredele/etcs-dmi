@@ -658,17 +658,27 @@ is
    --  protection, 3.14.3; bit 4 standstill supervision, 4.4.7.1.5;
    --  bit 5 the service brake of a level transition not acknowledged,
    --  3.14.1.7.2, 5.10.4.2; bit 6 the emergency brake that System Failure
-   --  commands permanently, 4.4.5.1.2, entered by 4.6.3 [84] (a failure of
-   --  the host is EVC_Core.Enter_Failure, which falls silent); bit 7 the
+   --  commands permanently, 4.4.5.1.2, entered by 4.6.3 [84], and of the
+   --  last record EVC_Core.Enter_Failure leaves); bit 7 the
    --  train trip, 3.14.1.3, 4.4.13.1.2; bit 8 an acknowledgement of a
    --  mode or of a text message ordered by trackside missing, 3.14.1.7.3,
    --  3.14.1.7.5; bit 9 another brake reason of the procedures: the
    --  service brake of a linking reaction 3.14.1.6, the reverse movement
    --  distances of PT and RV 3.14.1.7.1 and 3.14.1.7.4, the Train Data
-   --  changed by another source 5.17.2.2 S2, S4). Sent when it changes
-   --  and in every cycle while a command is given; the train interface is
-   --  fail safe (EVC_Core.Enter_Failure: silence applies the emergency
-   --  brake). Its first byte is never TIU_TC_Tag (the second TIU output,
+   --  changed by another source 5.17.2.2 S2, S4). Sent in every cycle
+   --  while the on-board runs, the zero command included; a failure
+   --  leaves one last record, the emergency brake with bit 6
+   --  (EVC_Core.Enter_Failure), and the port falls silent; in IS no
+   --  brake is commanded (4.4.3.1.1). The host's part (an assumption of
+   --  the platform, not proved here; ports/tms570/README.md): a watchdog
+   --  apart from the on-board's software supervises these records, and
+   --  no record within its period means the emergency brake commanded
+   --  (SUBSET-034 2.3.3.3.1) until the on-board restarts. The period is
+   --  the platform's, from its cycle time and its safety case: no clause
+   --  of SUBSET-026, SUBSET-034 or SUBSET-041 fixes it. A host that takes
+   --  the outputs less often than once a cycle sees the latest command
+   --  only (a record not taken is replaced, EVC_Outbox.Put_TIU_Command).
+   --  Its first byte is never TIU_TC_Tag (the second TIU output,
    --  at the end of this package, which a host tells apart by it:
    --  Is_TIU_TC_Output).
    TIU_Output_Length : constant := 3;

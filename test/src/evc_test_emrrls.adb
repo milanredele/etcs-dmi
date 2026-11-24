@@ -224,7 +224,7 @@ package body EVC_Test_EMRRLS is
                if EM_V > 0 then
                   if Q = 1 then
                      After_OK := After_OK and then not Cmd.EB
-                                 and then TIU_Out = 16#FFFF#
+                                 and then TIU_Out = 0
                                  and then No_Record;
                   else
                      After_OK := After_OK and then Cmd.EB
@@ -238,7 +238,7 @@ package body EVC_Test_EMRRLS is
             end loop;
             Check (After_OK,
                    Tag & (if Q = 1 then "nothing commanded any more on the "
-                          & "way to the stop, no TIU output"
+                          & "way to the stop, the zero command on the TIU"
                           else "the EB held every cycle while moving, the "
                           & "TIU output repeated"));
             if Q = 0 then
@@ -251,7 +251,7 @@ package body EVC_Test_EMRRLS is
                       & "TIU output 0 once, JRU 20 (0, 0), MSG_STATUS "
                       & "brake 0");
             else
-               Check (Rev_OK and then TIU_Out = 16#FFFF# and then No_Record,
+               Check (Rev_OK and then TIU_Out = 0 and then No_Record,
                       Tag & "at standstill nothing left to revoke");
             end if;
             Check (not EM_Asked and then not Cmd.Ack_Required
@@ -263,7 +263,7 @@ package body EVC_Test_EMRRLS is
             Input (DMI, Frame (EVC_DMI_Port.MSG_DRIVER_ACTION,
                                (2, 5, 0, 0, 0)));
             EM_Cycle;
-            Check (not Cmd.EB and then TIU_Out = 16#FFFF# and then No_Record
+            Check (not Cmd.EB and then TIU_Out = 0 and then No_Record
                    and then EM_Brake = 0,
                    Tag & "an acknowledgement (kind 5) without a request "
                    & "changes nothing");
@@ -356,7 +356,7 @@ package body EVC_Test_EMRRLS is
                elsif Rev_Done then
                   Held := Held
                     and then (if Q = 1
-                              then not Cmd.EB and then TIU_Out = 16#FFFF#
+                              then not Cmd.EB and then TIU_Out = 0
                               else Cmd.EB and then TIU_Out = TIU (1, 1))
                     and then No_Record;
                end if;
@@ -378,7 +378,7 @@ package body EVC_Test_EMRRLS is
                       Tag & "r0: the EB revoked at standstill; TIU output 0 "
                       & "once, JRU 20 (0, 0), MSG_STATUS brake 0");
             else
-               Check (Stop_OK and then TIU_Out = 16#FFFF# and then No_Record,
+               Check (Stop_OK and then TIU_Out = 0 and then No_Record,
                       Tag & "at standstill nothing left to revoke");
             end if;
             Check (not EM_Asked and then not Cmd.Ack_Required,
@@ -491,7 +491,7 @@ package body EVC_Test_EMRRLS is
                elsif Rev_Done then
                   Held := Held
                     and then (if Q = 1
-                              then not Cmd.EB and then TIU_Out = 16#FFFF#
+                              then not Cmd.EB and then TIU_Out = 0
                               else Cmd.EB and then TIU_Out = TIU (1, 1))
                     and then No_Record;
                end if;
@@ -507,7 +507,7 @@ package body EVC_Test_EMRRLS is
                                   and then Brake_Record.Found
                                   and then Brake_Record.Commands = 0
                                   and then Brake_Record.Reasons = 0
-                             else TIU_Out = 16#FFFF# and then No_Record),
+                             else TIU_Out = 0 and then No_Record),
                    Tag & (if Q = 0 then "r0: the EB revoked at standstill"
                           & " (" & SDM.Monitoring_T'Image (Res.Monitoring)
                           & "); TIU output 0 once, JRU 20 (0, 0)"
@@ -741,8 +741,8 @@ package body EVC_Test_EMRRLS is
                    Tag & "the acknowledgement (kind 5) releases the EB; "
                    & "TIU output 0 once, JRU 20 (0, 0), MSG_STATUS brake 0");
             EM_Cycle;
-            Check (not Cmd.EB and then TIU_Out = 16#FFFF#,
-                   Tag & "then nothing on the TIU");
+            Check (not Cmd.EB and then TIU_Out = 0,
+                   Tag & "then the zero command on the TIU");
          end;
       end loop;
    end Scenario_EMRRLS_Acknowledgement;

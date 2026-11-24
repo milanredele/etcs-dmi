@@ -1046,6 +1046,10 @@ procedure EVC_Fuzz is
       if not Not_IS and then Cmd /= 0 then
          Violation ("a brake commanded in IS (4.4.3.1.1)", Step);
       end if;
+      --  the heartbeat of the platform's watchdog: a record every cycle
+      if not EVC_Core.Failed and then not EVC_Outbox.TIU_Command_Held then
+         Violation ("no TIU command record in a cycle", Step);
+      end if;
    end Check_TIU_Command;
 
    --  The supervision after a cycle, against its limits
@@ -2112,12 +2116,29 @@ begin
                Violation ("Take_Outputs: Last out of the buffer", Step);
             elsif not Whole_Records (Output (First .. O_Last)) then
                Violation ("Take_Outputs: not whole records", Step);
-            elsif EVC_Core.Failed and then O_Last /= First - 1
-              --  the JRU message 27 of a failure in SL, NL or PS
-              --  (SUBSET-027 4.2.4.27) is the only output after it
-              and then Output (First) /= EVC_Ports.Port_T'Pos (EVC_Ports.JRU)
-            then
-               Violation ("Take_Outputs: output after a failure", Step);
+            elsif EVC_Core.Failed then
+               --  after a failure only the emergency brake record of
+               --  Enter_Failure (4.4.5.1.2) and the JRU message 27 of a
+               --  failure in SL, NL or PS (SUBSET-027 4.2.4.27)
+               Pos := First;
+               while Pos + 2 <= O_Last loop
+                  if Output (Pos) /= Port_T'Pos (JRU)
+                    and then not
+                      (Output (Pos) = Port_T'Pos (TIU)
+                       and then Output (Pos + 1) = TIU_Output_Length
+                       and then Output (Pos + 2) = 0
+                       and then Pos + 5 <= O_Last
+                       and then (for all K in 1 .. TIU_Output_Length =>
+                                   Output (Pos + 2 + K)
+                                   = TIU_Output (TIU_EBC, TIU_Reason_Failure)
+                                       (K)))
+                  then
+                     Violation ("Take_Outputs: output after a failure",
+                                Step);
+                  end if;
+                  Pos := Pos + 3 + Natural (Output (Pos + 1))
+                         + 256 * Natural (Output (Pos + 2));
+               end loop;
             end if;
          exception
             when E : others =>

@@ -148,9 +148,9 @@ is
       and then (if SB_Demanded (EVC_Procedures.Brake_Demand,
                                 EVC_Text_Messages.Service_Brake)
                 then (TIU_Sent and TIU_SBC) /= 0)
-      and then (if TIU_Sent /= 0
-                then EVC_Outbox.TIU_Command_Held
-                     and then EVC_Outbox.TIU_Command (1) = TIU_Sent))
+      --  every cycle, the zero command included
+      and then EVC_Outbox.TIU_Command_Held
+      and then EVC_Outbox.TIU_Command (1) = TIU_Sent)
      with Refined_Global => (TIU_Sent, Current_Mode, Brake_Output,
                              EVC_Outbox.Command, EVC_Levels.State,
                              EVC_Procedures.State, EVC_Text_Messages.State,
@@ -625,8 +625,9 @@ is
                            Last   : out Natural)
    is
    begin
-      --  after Enter_Failure the outbox holds at most the record of the
-      --  fault: the cycle and the inputs put nothing more
+      --  after Enter_Failure the outbox holds at most the emergency brake
+      --  record and the record of the fault: the cycle and the inputs put
+      --  nothing more
       EVC_Outbox.Take (Buffer, Last);
    end Take_Outputs;
 
@@ -637,6 +638,12 @@ is
          Current_Mode := M_SF;
       end if;
       EVC_Outbox.Clear;
+      --  4.4.5.1.2: the emergency brake as far as the failed on-board
+      --  can command it; none in IS (4.4.3.1.1)
+      if Current_Mode /= M_IS then
+         EVC_Outbox.Put_TIU_Command
+           (TIU_Output (TIU_EBC, TIU_Reason_Failure));
+      end if;
       if Current_Mode in M_SL | M_NL | M_PS then
          Record_Fault;
       end if;

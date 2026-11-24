@@ -24,5 +24,8 @@ package EVC_Test_Core is
       procedure Scenario_Failure;
       procedure Scenario_End_To_End;
       procedure Scenario_Outbox_TIU_Command;
+      --  The TIU command record every cycle, the zero command included
+      --  (the heartbeat of the platform's watchdog, 4.4.5.1.2)
+      procedure Scenario_TIU_Heartbeat;
 
 end EVC_Test_Core;

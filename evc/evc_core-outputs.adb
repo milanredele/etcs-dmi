@@ -944,11 +944,9 @@ is
          end if;
       end loop;
       Overrun_Reported := Overrun;
-      if Commands /= 0 or else Commands /= TIU_Sent
-        or else Why /= TIU_Reasons_Sent
-      then
-         EVC_Outbox.Put_TIU_Command (TIU_Output (Commands, Why));
-      end if;
+      --  every cycle, the zero command included: the heartbeat the
+      --  platform's watchdog supervises (EVC_Ports, the TIU output)
+      EVC_Outbox.Put_TIU_Command (TIU_Output (Commands, Why));
       TIU_Sent := Commands;
       TIU_Reasons_Sent := Why;
    end Send_Supervision;

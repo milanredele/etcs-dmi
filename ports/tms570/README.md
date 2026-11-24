@@ -180,6 +180,24 @@ heap beyond what the linker script leaves, `Ada.Text_IO` on SCI1/LIN1 at
   errors and clock faults reported and mapped to a safe reaction (trip,
   brakes) and to the nERROR pin.
 - **Watchdog.** The digital windowed watchdog (DWD) fed from the tick.
+- **The TIU command watchdog (the platform's part of 4.4.5.1.2).** The
+  on-board puts one TIU command record (`EVC_Ports`, the TIU output:
+  the command byte and the reasons) in every cycle while it runs, the
+  zero command included: it is the heartbeat of the train interface.
+  When the on-board fails, `EVC_Core.Enter_Failure` leaves one last
+  record, the emergency brake with the reason "failure", and the port
+  falls silent. The platform shall supervise these records with a
+  watchdog distinct from the software: no TIU command record within the
+  watchdog's period means "emergency brake commanded" (SUBSET-034
+  2.3.3.3.1), held until the on-board is restarted; the EBC output is
+  de-energised, not commanded by the failed software. The period is a
+  quantity of the platform, set in its safety case from the cycle time
+  of the executive (the RTI tick) and the reaction the vehicle's hazard
+  analysis allows: no clause of SUBSET-026, SUBSET-034 or SUBSET-041
+  fixes it (SUBSET-041 5.2 gives the delays of the functions that
+  apply the emergency brake, not of a failed on-board), so the code
+  takes no value for it. In Isolation the on-board is physically
+  isolated from the brakes (4.4.3.1.1), the watchdog's output with it.
 - **DMI link.** Ethernet (EMAC and PHY of the LaunchPad) with a small
   UDP/IP or a raw frame format, with CRC and sequence numbers; the SCI
   (115200 baud through the XDS110 USB bridge) as the first, slower link.

@@ -130,7 +130,8 @@ package EVC_Test_Support is
    --  the digest of Capture
    ---------------------------------------------------------------------
 
-   Out_Buf  : Byte_Array (1 .. EVC_Outbox.Capacity);
+   Out_Buf  : Byte_Array
+     (1 .. EVC_Outbox.Capacity + EVC_Outbox.TIU_Command_Room);
    Out_Last : Natural := 0;
 
    Capture      : Byte_Array (1 .. 256 * 1024);
