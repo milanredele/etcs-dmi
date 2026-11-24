@@ -269,10 +269,18 @@ is
    --  5.10.4.2 (the levels), in SF the emergency brake,
    --  permanently (4.4.5.1.2), the brakes of the procedures and of the
    --  text messages (D, Text_SB, Text_EB); in IS no command (4.4.3.1.1)
+   --  @req 3.14.1.2, 4.4.5.1.2
    function TIU_Commands (D                : EVC_Procedures.Brake_Demand_T;
                           Text_SB, Text_EB : Boolean)
      return EVC_Bytes.Byte
-     with Global => (Current_Mode, Brake_Output, EVC_Levels.State);
+     with Global => (Current_Mode, Brake_Output, EVC_Levels.State),
+          Post =>
+            ((TIU_Commands'Result and TIU_EBC) /= 0) = EB_Demanded (D, Text_EB)
+            and then ((TIU_Commands'Result and TIU_SBC) /= 0)
+                       = SB_Demanded (D, Text_SB)
+            and then ((TIU_Commands'Result and TIU_TCO) /= 0) = TCO_Demanded
+            and then (TIU_Commands'Result
+                      and not (TIU_EBC or TIU_SBC or TIU_TCO)) = 0;
 
    --  The reasons of the TIU output, each its bit (EVC_Ports), the same
    --  sources as TIU_Commands; none in IS (4.4.3.1.1)
@@ -298,7 +306,14 @@ is
                                 EVC_Procedures.State),
                      In_Out => (TIU_Sent, TIU_Reasons_Sent,
                                 Supervision_Reported, SDM_Shown_Reported,
-                                Overrun_Reported, EVC_Outbox.Queue));
+                                Overrun_Reported, EVC_Outbox.Queue,
+                                EVC_Outbox.Command)),
+          --  the command record queued is the one of TIU_Commands, never
+          --  dropped (EVC_Outbox.Put_TIU_Command)
+          Post => TIU_Sent = TIU_Commands (D, Text_SB, Text_EB)
+                  and then (if TIU_Sent /= 0 or else TIU_Sent /= TIU_Sent'Old
+                            then EVC_Outbox.Holds_TIU_Command
+                                   (TIU_Output (TIU_Sent, TIU_Reasons_Sent)));
 
    --  5.20.2.4: a distance, cm, within the i32 range below TIU_TC_None,
    --  or TIU_TC_None when Present is False, little endian at Last + 1
@@ -383,6 +398,7 @@ is
                                 EVC_Track_Description.State,
                                 EVC_Loop.State),
                      In_Out => (Reported_Mode, Geo_Sent, EVC_Outbox.Queue,
+                                EVC_Outbox.Command,
                                 LTM_Key_Sent,
                                 General_Ms, General_Version, General_Level,
                                 General_Mode, Started_Up,
@@ -401,6 +417,19 @@ is
                                 Stored_Sent, Values_Sent, DMI_Restarted,
                                 EVC_Radio_Authority.State,
                                 EVC_Radio.State, EVC_Radio.Queue,
-                                EVC_VBC.State));
+                                EVC_VBC.State)),
+          --  3.14.1, 4.4.5.1.2, 4.4.3.1.1: the TIU command record of the
+          --  cycle's demands (TIU_Commands, the brake demands of the
+          --  procedures and of the texts as the cycle read them) is queued
+          --  when a command is given or it changed
+          Post => TIU_Sent
+                    = TIU_Commands
+                        (EVC_Procedures.Brake_Demand,
+                         EVC_Text_Messages.Service_Brake
+                         or else EVC_Sessions.Service_Brake'Old,
+                         EVC_Text_Messages.Emergency_Brake)
+                  and then (if TIU_Sent /= 0 or else TIU_Sent /= TIU_Sent'Old
+                            then EVC_Outbox.Holds_TIU_Command
+                                   (TIU_Output (TIU_Sent, TIU_Reasons_Sent)));
 
 end EVC_Core.Outputs;

@@ -8,6 +8,11 @@
 --     payload
 --  Capacity bytes of static storage; a record that does not fit is
 --  dropped whole and counted (Dropped), the queue never overflows.
+--  The record of the commands to the train interface (port TIU,
+--  EVC_Ports.TIU_Output_T) is held apart, in the state Command: it is
+--  never dropped, a later one replaces one not taken yet (the TIU output
+--  is a state, the latest command is the one in force), and Take gives
+--  it at the place of the first one among the other records.
 
 pragma Unevaluated_Use_Of_Old (Allow);
 
@@ -17,14 +22,16 @@ with Interfaces; use Interfaces;
 
 package EVC_Outbox
   with SPARK_Mode => On,
-       Abstract_State => Queue,
-       Initializes => Queue
+       Abstract_State => (Queue, Command),
+       Initializes => (Queue, Command)
 is
+
+   use type EVC_Ports.Byte_Array;
 
    Capacity      : constant := 2048;
    Record_Header : constant := 3;
 
-   --  Bytes queued
+   --  Bytes queued, the TIU command record held apart not counted
    function Used return Natural
      with Global => Queue,
           Post => Used'Result <= Capacity;
@@ -33,15 +40,35 @@ is
    function Dropped return Natural
      with Global => Queue;
 
+   --  The TIU command record held, and its payload
+   function TIU_Command_Held return Boolean
+     with Global => Command;
+   function TIU_Command return TIU_Output_T
+     with Global => Command;
+   function Holds_TIU_Command (Payload : TIU_Output_T) return Boolean is
+     (TIU_Command_Held and then TIU_Command = Payload)
+     with Global => Command;
+
+   --  The bytes of the TIU command record as Take gives it
+   TIU_Command_Room : constant := Record_Header + TIU_Output_Length;
+
    procedure Clear
-     with Global => (In_Out => Queue),
-          Post => Used = 0 and then Dropped = 0;
+     with Global => (In_Out => (Queue, Command)),
+          Post => Used = 0 and then Dropped = 0
+                  and then not TIU_Command_Held;
 
    --  Queue one record, or count it as dropped when it does not fit
    procedure Put (Port : Port_T; Payload : Byte_Array)
      with Global => (In_Out => Queue),
           Pre => Payload'Length <= Max_Payload (Port),
           Post => Used >= Used'Old;
+
+   --  Hold the TIU command record (3.14.1, 4.4.5.1.2): never dropped; one
+   --  not taken yet is replaced in its place
+   --  @req 3.14.1.2, 4.4.5.1.2
+   procedure Put_TIU_Command (Payload : TIU_Output_T)
+     with Global => (Input => Queue, In_Out => Command),
+          Post => Holds_TIU_Command (Payload);
 
    --  The events of the DMI's system status messages (EVC_DMI_Port
    --  MSG_SYSTEM_STATUS: catalogue entry, event) that Put queued since
@@ -63,16 +90,21 @@ is
           Post => Status_Count = 0;
 
    --  Move the queued records to Buffer, as many whole records as fit,
-   --  in their order; those that do not fit stay queued. Last is the
-   --  index of the last byte written, Buffer'First - 1 when none: Last -
-   --  (Buffer'First - 1) bytes are written.
+   --  in their order, the TIU command record held in its place; those
+   --  that do not fit stay queued. Last is the index of the last byte
+   --  written, Buffer'First - 1 when none: Last - (Buffer'First - 1)
+   --  bytes are written.
    procedure Take (Buffer : out Byte_Array; Last : out Natural)
-     with Global => (In_Out => Queue),
+     with Global => (In_Out => (Queue, Command)),
           Pre => Buffer'First >= 1,
           Post => Last >= Buffer'First - 1
                   and then Last - (Buffer'First - 1) <= Buffer'Length
                   and then Used <= Used'Old
-                  and then (if Used'Old = 0 then Last = Buffer'First - 1);
+                  and then (if Used'Old = 0 and then not TIU_Command_Held'Old
+                            then Last = Buffer'First - 1)
+                  --  the command record held stays as it was until taken
+                  and then TIU_Command = TIU_Command'Old
+                  and then (if TIU_Command_Held then TIU_Command_Held'Old);
 
    --  The juridical messages (SUBSET-027 4.2, EVC_JRU_Messages): Put_JRU
    --  keeps one with the on-board time of its event, its complementary

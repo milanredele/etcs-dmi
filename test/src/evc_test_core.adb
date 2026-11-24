@@ -840,4 +840,42 @@ package body EVC_Test_Core is
              "DMI restart: once only, not in the next cycle");
    end Scenario_End_To_End;
 
+   --  The TIU command record in a full outbox (3.14.1, 4.4.5.1.2): the
+   --  room left smaller than the record, the emergency brake commanded
+   --  is still queued, and a later command replaces it until taken
+   procedure Scenario_Outbox_TIU_Command is
+      Last   : Natural;
+      Found  : Natural := 0;
+      Commands : Byte := 0;
+      Pos    : Natural := 0;
+   begin
+      EVC_Core.Initialise;
+      --  records of 4 bytes until one is dropped: less than 4 bytes left
+      while EVC_Outbox.Dropped = 0 loop
+         EVC_Outbox.Put (DMI, (1 => 0));
+      end loop;
+      Check (EVC_Outbox.Used > EVC_Outbox.Capacity - 4,
+             "outbox TIU: full," & Img (EVC_Outbox.Used) & " bytes");
+      EVC_Outbox.Put_TIU_Command (TIU_Output (TIU_EBC, TIU_Reason_Failure));
+      EVC_Outbox.Put_TIU_Command
+        (TIU_Output (TIU_EBC or TIU_SBC, TIU_Reason_Failure));
+      for I in 1 .. 2 loop
+         EVC_Outbox.Take (Out_Buf, Last);
+         Pos := 0;
+         while Pos + 3 <= Last loop
+            if Out_Buf (Pos + 1) = Port_T'Pos (TIU) then
+               Found := Found + 1;
+               Commands := Out_Buf (Pos + 4);
+            end if;
+            Pos := Pos + 3 + Natural (Out_Buf (Pos + 2))
+                   + 256 * Natural (Out_Buf (Pos + 3));
+         end loop;
+      end loop;
+      Check (Found = 1 and then Commands = (TIU_EBC or TIU_SBC),
+             "outbox TIU: the command record kept in the full outbox, the "
+             & "later one in force:" & Img (Found) & " records, commands"
+             & Img (Natural (Commands)));
+      Check (EVC_Outbox.Used = 0, "outbox TIU: all taken");
+   end Scenario_Outbox_TIU_Command;
+
 end EVC_Test_Core;

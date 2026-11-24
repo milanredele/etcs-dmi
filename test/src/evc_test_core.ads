@@ -23,5 +23,6 @@ package EVC_Test_Core is
       procedure Scenario_Outbox;
       procedure Scenario_Failure;
       procedure Scenario_End_To_End;
+      procedure Scenario_Outbox_TIU_Command;
 
 end EVC_Test_Core;

@@ -178,7 +178,7 @@ is
                                 EVC_System_Version.State,
                                 EVC_VBC.State, EVC_Loop.State),
                      Input  => EVC_Config.State,
-                     In_Out => EVC_Outbox.Queue),
+                     In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command)),
           Post => Mode = M_NP
                   and then not Failed
                   and then Level_Status = Unknown
@@ -227,7 +227,7 @@ is
                                 EVC_System_Version.State,
                                 EVC_VBC.State, EVC_Loop.State),
                      Input  => (EVC_Config.State, EVC_Retained.State),
-                     In_Out => EVC_Outbox.Queue),
+                     In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command)),
           Post => Mode = M_NP
                   and then not Failed
                   and then Cycle = 0
@@ -304,8 +304,10 @@ is
    --  One cycle of the on-board, Dt_Ms milliseconds after the previous
    --  one (any value: 0 and the largest are allowed)
    --  @req 3.6.1.5, 3.6.4.1.5, 3.6.4.1.5 a), 3.6.4.1.5 b), 4.4.19.1.4.6
+   --  @req 3.14.1.2, 4.4.5.1.2
    procedure Tick (Dt_Ms : Natural)
-     with Global => (In_Out => (State, EVC_Outbox.Queue, EVC_Retained.State,
+     with Global => (In_Out => (State, EVC_Outbox.Queue, EVC_Outbox.Command,
+                                 EVC_Retained.State,
                                 EVC_Received.Store, EVC_Position.State,
                                 EVC_Odometry.State, EVC_Origins.State,
                                 EVC_Stored_Information.State,
@@ -350,7 +352,10 @@ is
                      and then (if Mode'Old = M_NP
                                then Mode = (if Isolation_Requested'Old
                                             then M_IS else M_SB))
-                     and then not Isolation_Requested)
+                     and then not Isolation_Requested
+                     --  3.14.1, 4.4.5.1.2, 4.4.3.1.1: the commands of the
+                     --  cycle are queued for the train interface
+                     and then TIU_Commands_Queued)
                   --  SUBSET-026 3.6.1.5: the orientation changes only
                   --  with the cab status, to the cab that is active, or
                   --  with a Supervised Manoeuvre authorisation (3.6.1.5.1)
@@ -393,7 +398,7 @@ is
    --  with a lower bound below 1.)
    procedure Take_Outputs (Buffer : out EVC_Bytes.Byte_Array;
                            Last   : out Natural)
-     with Global => (In_Out => EVC_Outbox.Queue),
+     with Global => (In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command)),
           Pre => Buffer'First >= 1,
           Post => Last >= Buffer'First - 1
                   and then Last - (Buffer'First - 1) <= Buffer'Length;
@@ -418,10 +423,15 @@ is
      with Global => (Input  => (EVC_Position.State, EVC_Odometry.State,
                                 EVC_Levels.State, EVC_Mission.State,
                                 EVC_Radio.State, EVC_System_Version.State),
-                     In_Out => (State, EVC_Outbox.Queue)),
+                     In_Out => (State, EVC_Outbox.Queue,
+                                EVC_Outbox.Command)),
+          --  the failed on-board falls silent, the TIU command record
+          --  too: the train interface applies the emergency brake when the
+          --  on-board is silent (an assumption on the platform, not proved)
           Post => Failed
                   and then (if Mode not in M_SL | M_NL | M_PS
                             then EVC_Outbox.Used = 0)
+                  and then not EVC_Outbox.TIU_Command_Held
                   and then (if Transition_Exists (Mode'Old, M_SF)
                             then Mode = M_SF else Mode = Mode'Old);
 
@@ -469,6 +479,20 @@ is
    --  The commands to the train interface of the last cycle (3.14.1)
    function Brake_Commands return EVC_Brake_Commands.Commands_T
      with Global => State;
+
+   --  After a cycle: the command byte of the TIU output (EVC_Ports
+   --  TIU_EBC, TIU_SBC, TIU_TCO) has the emergency brake and the traction
+   --  cut-off exactly when they are demanded (EB_Demanded, TCO_Demanded of
+   --  the private part: the supervision and the protections, SF, the
+   --  procedures, the texts; none in IS), the service brake whenever it is
+   --  demanded by any source but the safe radio connection (whose demand
+   --  Produce_Outputs reads before the radio's outputs of the cycle), and
+   --  while a command is given the outbox holds the TIU command record
+   --  with that byte, never dropped (EVC_Outbox.Put_TIU_Command)
+   function TIU_Commands_Queued return Boolean
+     with Ghost,
+          Global => (State, EVC_Outbox.Command, EVC_Levels.State,
+                     EVC_Procedures.State, EVC_Text_Messages.State);
 
 private
 
@@ -847,5 +871,49 @@ private
                      EVC_Sessions.State, EVC_Train_Data.State);
 
    procedure Count (Counter : in out Natural);
+
+   --  The demands on the train interface, one per bit of its command
+   --  byte (EVC_Ports TIU_EBC, TIU_SBC, TIU_TCO), by their sources: the
+   --  speed and distance monitoring and the protections (Brake_Output,
+   --  3.14.1.4, 3.14.1.2, 3.14.1.5), the service brake of the level's
+   --  acknowledgement (5.10.4.2), the emergency brake of SF, permanently
+   --  (4.4.5.1.2), the brakes of the procedures (D) and of the text
+   --  messages and the safe radio connection (Text_SB, Text_EB, as
+   --  EVC_Core.Outputs.Produce_Outputs reads them); none in IS, isolated
+   --  from the brakes (4.4.3.1.1)
+   function EB_Demanded (D       : EVC_Procedures.Brake_Demand_T;
+                         Text_EB : Boolean) return Boolean is
+     (Current_Mode /= M_IS
+      and then (Brake_Output.EB or else Current_Mode = M_SF
+                or else D.EB or else Text_EB))
+     with Ghost, Global => (Current_Mode, Brake_Output);
+
+   function SB_Demanded (D       : EVC_Procedures.Brake_Demand_T;
+                         Text_SB : Boolean) return Boolean is
+     (Current_Mode /= M_IS
+      and then (Brake_Output.SB or else EVC_Levels.Ack_Brake
+                or else D.SB or else Text_SB))
+     with Ghost, Global => (Current_Mode, Brake_Output, EVC_Levels.State);
+
+   function TCO_Demanded return Boolean is
+     (Current_Mode /= M_IS and then Brake_Output.TCO)
+     with Ghost, Global => (Current_Mode, Brake_Output);
+
+   --  3.14.1.5: a protection's brake (roll away, unauthorised direction,
+   --  standstill supervision, a movement while the driver modifies the
+   --  Train Data or enters the SR limits) released from Before to After
+   --  only at standstill and with the driver's acknowledgement
+   function Protections_Released
+     (Before, After     : EVC_Brake_Commands.State_T;
+      Standstill, Ack   : Boolean) return Boolean is
+     (if (Before.Roll_Away.Braking and then not After.Roll_Away.Braking)
+         or else (Before.Direction.Braking
+                  and then not After.Direction.Braking)
+         or else (Before.Standstill.Braking
+                  and then not After.Standstill.Braking)
+         or else (Before.Data_Entry and then not After.Data_Entry)
+         or else (Before.SR_Entry and then not After.SR_Entry)
+      then Standstill and then Ack)
+     with Ghost, Global => null;
 
 end EVC_Core;

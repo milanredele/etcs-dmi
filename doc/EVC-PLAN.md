@@ -39442,3 +39442,82 @@ which nothing is sent, the on-board failed (`Enter_Failure` clears the
 queue), relies on the platform: the train interface applies the
 emergency brake when the on-board is silent; this is an assumption of
 the proof, written as such.
+
+### The brake chain end to end (proof/brake-chain) (2026-11-24)
+
+Proved, none justified, by auto-active proof in the run of
+`evc/prove.sh`:
+
+- **P1, the command byte** (3.14.1.2, 3.14.1.4, 3.14.1.5, 4.4.5.1.2,
+  4.4.3.1.1). `EVC_Core.Outputs.TIU_Commands` has a Post bit by bit:
+  `(Result and TIU_EBC) /= 0 = EB_Demanded (D, Text_EB)`, the same for
+  `TIU_SBC` with `SB_Demanded (D, Text_SB)` and `TIU_TCO` with
+  `TCO_Demanded`, no other bit. The three ghost expression functions are in
+  the private part of `EVC_Core`, where every child's contract can name
+  them: the emergency brake when not IS and (`Brake_Output.EB` or SF or the
+  procedures' `D.EB` or the texts' `Text_EB`); the service brake when not
+  IS and (`Brake_Output.SB` or the level's `EVC_Levels.Ack_Brake` of
+  5.10.4.2 or `D.SB` or `Text_SB`); the traction cut-off when not IS and
+  `Brake_Output.TCO`.
+- **P2, the record reaches the queue** (the coordinator's decision of
+  §17). `EVC_Outbox` has a second abstract state, `Command`: the TIU
+  command record is held apart from the byte queue (`Put_TIU_Command`,
+  Post `Holds_TIU_Command (Payload)`), never dropped, a later one replacing
+  one not taken yet; `Take` gives it at the place of the first one among
+  the other records (the bytes queued before it, `Cmd_At`), so the stream
+  of a host that takes every cycle is unchanged (every golden of
+  `evc_test` and the runner's baseline the same) and a small buffer still
+  takes whole records in their order. `Take` keeps the payload and never
+  makes a record appear (`TIU_Command = TIU_Command'Old`, held after only
+  if held before); `Clear` empties it. The frame condition of every other
+  writer of the queue (`Put`, the JRU, `EVC_Radio.Drain`) is its Global:
+  none names `Command`. `Used` counts the byte queue only (the room of
+  `EVC_Radio.Drain` and the mark of `Put_JRU_Sent` are offsets in it), so
+  the queue is 2048 + 6 bytes at most.
+- **P3, the cycle**. `Send_Supervision` and `Produce_Outputs` state that
+  `TIU_Sent` is `TIU_Commands` of the cycle's demands and that, when it is
+  not 0 or changed, the outbox holds the record `TIU_Output (TIU_Sent,
+  TIU_Reasons_Sent)`. `EVC_Core.Tick` (not failed) has one conjunct more,
+  the ghost `TIU_Commands_Queued`: the emergency brake and traction cut-off
+  bits are exactly `EB_Demanded` / `TCO_Demanded` of the state after the
+  cycle, the service brake bit is set whenever a source other than the safe
+  radio connection demands it (the radio's demand, `EVC_Sessions.Service_
+  Brake`, is read before `Send_Radio` changes the session state: exact in
+  `Produce_Outputs`' Post by `'Old`), and while the byte is not 0 the
+  outbox holds the TIU command record with it.
+  `EVC_Core.Monitoring.Monitor_Speed_And_Distance` lifts the unit
+  contracts onto the state of the cycle: the supervision's EB and SB
+  given, the EB of a failed service brake, a protection's brake released
+  only at standstill with the acknowledgement (ghost `Protections_Released`
+  over `Brake_State'Old`, `Brake_State`, `Snapshot.Train.Standstill`,
+  `Brake_Ack_Now`), the supervision's EB revoked only by Tables 6, 10, 11,
+  14.
+
+The assumption of the platform: the failed on-board sends nothing
+(`Enter_Failure` clears the queue and the held command, its Post says
+`not EVC_Outbox.TIU_Command_Held`); the train interface applies the
+emergency brake when the on-board is silent. Not proved, an assumption.
+
+Not proved: the release of `Brake_Output.EB` between two cycles at the
+level of `Tick` (B6723): the mode machine resets the protections' state on
+a mode change (`EVC_Core.Modes.Revoke_Brake_Reasons`, 3.14.1.11, 4.12.1.2)
+after the monitoring of the same cycle, without a contract saying when, so
+`Tick` cannot carry the monitoring's release property across the cycle;
+it needs a Post of the mode change's resets in `EVC_Core.Modes`.
+
+Numbers: the largest cycle the runner queues (sv30, the bytes pending
+before the take) is 1291 of 2048 bytes; a host that does not take fills
+the queue at standstill in FS (`Scenario_TIU_Full_
+Outbox`: 601 records dropped in 200 cycles); master's `Put` then dropped a
+TIU record only when less than its 6 bytes were left, which the unit
+scenario `EVC_Test_Core.Scenario_Outbox_TIU_Command` builds (4-byte
+records until one is dropped): on master no TIU record was taken; the
+modes scenario passed on master too (the 6-byte record squeezed in after
+larger ones were dropped). The fuzzer checks after every cycle that an
+emergency brake of `Brake_Commands` or SF is in the held record, and that
+a held record taken is in the output. The proof: `Tick`'s Post stays the
+one wide check of `evc_core.ads` (21 VCs on master, 27 with the
+conjunct); `Monitor_Speed_And_Distance`'s Post is 11 VCs (the release of
+any of the five protections in one premise, `Protections_Released`, not
+five implications: 22 VCs). The stack: 27624 of 32768 bytes (margin
+5144, master about 5300). The full proof: 16826 checks, none unproved, margin at most 47726 of 100000 steps (etcs_bits.adb:69, as on master), the four wide checks of master and no other.

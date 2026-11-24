@@ -11,6 +11,8 @@ private package EVC_Core.Monitoring
   with SPARK_Mode => On
 is
 
+   use type EVC_SDM.Monitoring_T;
+
    --  MSG_SPEED_STATE from the result of the speed and distance
    --  monitoring (dmi_protocol.ads: the DMI derives nothing): speeds in
    --  km/h to the nearest, the distance in m rounded down; the dial range
@@ -33,6 +35,7 @@ is
    --  information built at the third step (or the tests' one), with the
    --  inputs of the train interface and the driver's acknowledgement of
    --  the cycle
+   --  @req 3.14.1.2, 3.14.1.5
    procedure Monitor_Speed_And_Distance (Dt_Ms : Natural)
      with Global => (Input  => (Test_Snapshot_Set, TIU_Now,
                                 TIU_Value_Now, TIU_Known_Now, Brake_Ack_Now,
@@ -42,7 +45,25 @@ is
                      In_Out => (Snapshot, SDM_Work, SDM_State, Brake_State,
                                 Brake_Output),
                      Output => (SDM_Result, Speed_State,
-                                Ack_For_Protection));
+                                Ack_For_Protection)),
+          --  the contracts of EVC_SDM.Step and EVC_Brake_Commands.Step on
+          --  the state of the cycle: the demands of the supervision given
+          --  (3.14.1.4), the emergency brake on a failed service brake
+          --  (3.14.1.2), a protection's brake released only at standstill
+          --  with the acknowledgement (3.14.1.5), the emergency brake of
+          --  the supervision revoked only by Tables 6, 10, 11, 14
+          Post => (if SDM_Result.EB then Brake_Output.EB)
+                  and then (if SDM_Result.SB then Brake_Output.SB)
+                  and then (if Brake_State.SB_Failed then Brake_Output.EB)
+                  and then Protections_Released
+                             (Brake_State'Old, Brake_State,
+                              Snapshot.Train.Standstill, Brake_Ack_Now)
+                  and then (if SDM_State.EB'Old and then not SDM_State.EB
+                            then not SDM_Result.Active
+                                 or else Snapshot.Train.Standstill
+                                 or else (SDM_Result.Monitoring /= EVC_SDM.RSM
+                                          and then SDM_Result.V_Est
+                                                   <= SDM_Result.V_MRSP));
 
    --  7f. 3.15.7: the safety reaction to the BTM alarm of the port, after
    --  the procedures and the mode machine (the inhibition of 5.22 and the
