@@ -72,7 +72,7 @@ is
                  TIU_Now (EP_Brake_Active)),
             Additional     => TIU_Now (Additional_Brake_Active),
             Pressure_Known => TIU_Known_Now (Brake_Pressure),
-            Pressure       => Natural (TIU_Value_Now (Brake_Pressure)) * 4,
+            Pressure       => Pressure_Now,
             Level_1        => EVC_Levels.Valid
                               and then EVC_Levels.Level = L1,
             Antenna_Offset =>
@@ -88,11 +88,11 @@ is
              Controller => Controller,
              Ack        => Brake_Ack_Now,
              Dt_Ms      => Dt_Ms,
-             A_Est      => SDM_State.A_Est,
              T_Bs       => SDM_Work.Model.Service_Target.Build_Up,
              Modifying_Data   => EVC_Mission.Modifying_Train_Data,
              Entering_SR_Data => EVC_Mission.Entering_SR_Data,
-             Service_Brake    => SB_Commanded_Elsewhere),
+             Service_Brake    => SB_Commanded_Elsewhere,
+             Feedback         => Feedback_Now),
             Brake_State, Brake_Output);
          Speed_State := To_Speed_State (S, SDM_Result);
       end Run;

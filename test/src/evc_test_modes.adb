@@ -1087,11 +1087,14 @@ package body EVC_Test_Modes is
    end Scenario_Level_Ack_No_SB_Interface;
 
    --  3.14.1.2, 5.10.4.2: the service brake of the level transition not
-   --  acknowledged within T_ACK, commanded alone, fails to be applied
-   --  (the train keeps its speed): the emergency brake, released with
-   --  the service brake command by the acknowledgement
-   procedure Scenario_Level_Ack_SB_Failed is
-      Both_At : Integer_64 := -1;
+   --  acknowledged within T_ACK, commanded alone, while the train keeps
+   --  its speed; the national values inhibit the service brake feedback
+   --  (Q_NVSBFBPERM 0, A.3.10.2): the on-board has no information that
+   --  the service brake is applied, 3.14.1.2 is not judged, no emergency
+   --  brake; the acknowledgement releases the service brake
+   procedure Scenario_Level_Ack_SB_No_Feedback is
+      EB_At : Integer_64 := -1;
+      SB_On : Boolean := False;
    begin
       Mission (L1_Code);
       Group_With_MA (10, 100, (900, 400));
@@ -1099,29 +1102,33 @@ package body EVC_Test_Modes is
       Carry (2, 0, Order_41 ((1 => Lv_0), 400, Ack_M => 150));
       Run_X (71_000);
       Check (ML (2) = L0_Code and then ML (5) = 1 and then Last_TIU = 0,
-             "SB failed: level 0 at the transition location, the "
+             "SB no feedback: level 0 at the transition location, the "
              & "acknowledgement asked, no brake yet");
-      while Train_Cm < 101_000 and then Both_At < 0 loop
+      while Train_Cm < 101_000 and then EB_At < 0 loop
          Step_X (100);
-         if Last_TIU mod 4 = Integer (TIU_EBC or TIU_SBC) then
-            Both_At := Train_Cm;
+         if Last_TIU mod 4 = Integer (TIU_SBC) then
+            SB_On := True;
+         end if;
+         if Last_TIU mod 2 = Integer (TIU_EBC) then
+            EB_At := Train_Cm;
          end if;
       end loop;
-      Check (Both_At > 0
-             and then (Last_TIU / 256 / Integer (TIU_Reason_SB_Failed))
-                      mod 2 = 1
+      Check (SB_On and then EB_At < 0
+             and then Last_TIU mod 4 = Integer (TIU_SBC)
              and then (Last_TIU / 256 / Integer (TIU_Reason_Level_Ack))
                       mod 2 = 1,
-             "SB failed: the level's service brake not applied, the "
-             & "emergency brake with it (3.14.1.2), TIU"
-             & Integer'Image (Last_TIU) & " at"
-             & Integer_64'Image (Both_At) & " cm");
+             "SB no feedback: the level's service brake for 30 s of the "
+             & "train keeping its speed, no emergency brake (3.14.1.2 not "
+             & "judged without the feedback, A.3.10.2), TIU"
+             & Integer'Image (Last_TIU) & ", EB at"
+             & Integer_64'Image (EB_At) & " cm");
       Stand_X (100);
       Send (Ack_Of (0));
       Stand_X (100);
       Check (Last_TIU = 0 and then ML (5) = 0,
-             "SB failed: the acknowledgement releases both (3.14.1.7.3)");
-   end Scenario_Level_Ack_SB_Failed;
+             "SB no feedback: the acknowledgement releases the service "
+             & "brake (3.14.1.7.3)");
+   end Scenario_Level_Ack_SB_No_Feedback;
 
    --  5.10.4.1.3: a new announcement to the level of one the driver
    --  acknowledged keeps the acknowledgement only when its area is

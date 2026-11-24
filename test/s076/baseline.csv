@@ -943,9 +943,9 @@ Subset-076-6-3_3131040_52_v400_SV30,passed,0,-
 Subset-076-6-3_3131040_53_v400_SV21,passed,0,-
 Subset-076-6-3_3131040_53_v400_SV22,passed,0,-
 Subset-076-6-3_3131040_53_v400_SV30,passed,0,-
-Subset-076-6-3_3131040_54_v400_SV21,failed,57,S7af6e191
-Subset-076-6-3_3131040_54_v400_SV22,failed,57,S7af6e191
-Subset-076-6-3_3131040_54_v400_SV30,failed,57,S7af6e191
+Subset-076-6-3_3131040_54_v400_SV21,failed,53,Sc8c5aedc
+Subset-076-6-3_3131040_54_v400_SV22,failed,53,Sc8c5aedc
+Subset-076-6-3_3131040_54_v400_SV30,failed,53,Sc8c5aedc
 Subset-076-6-3_3131040_55_v400_SV21,passed,0,-
 Subset-076-6-3_3131040_55_v400_SV22,passed,0,-
 Subset-076-6-3_3131040_55_v400_SV30,passed,0,-
@@ -2549,9 +2549,9 @@ Subset-076-6-3_5110200_01_v400_SV30,blocked,40,S076-defect
 Subset-076-6-3_5110200_02_v400_SV30,blocked,40,S076-defect
 Subset-076-6-3_5110200_03_v400_SV30,blocked,40,S076-defect
 Subset-076-6-3_5110200_04_v400_SV30,blocked,40,S076-defect
-Subset-076-6-3_5110400_01_v400_SV21,blocked,78,runner
-Subset-076-6-3_5110400_01_v400_SV22,blocked,78,runner
-Subset-076-6-3_5110400_01_v400_SV30,blocked,78,runner
+Subset-076-6-3_5110400_01_v400_SV21,blocked,76,placement
+Subset-076-6-3_5110400_01_v400_SV22,blocked,76,placement
+Subset-076-6-3_5110400_01_v400_SV30,blocked,76,placement
 Subset-076-6-3_5110400_02_v400_SV21,passed,0,-
 Subset-076-6-3_5110400_02_v400_SV22,passed,0,-
 Subset-076-6-3_5110400_02_v400_SV30,passed,0,-

@@ -256,6 +256,7 @@ begin
    Scenario_SDM_Masking;
    Scenario_SDM_SR;
    Scenario_SDM_Seams;
+   Scenario_SB_Feedback;
    Scenario_SDM_Mission;
    Scenario_SDM_Build_Up;
    Scenario_PBD_Precision;
@@ -338,7 +339,7 @@ begin
    Scenario_E4_Level_Transition_0;
    Scenario_E4_Level_0_Ack_In_SH;
    Scenario_Level_Ack_No_SB_Interface;
-   Scenario_Level_Ack_SB_Failed;
+   Scenario_Level_Ack_SB_No_Feedback;
    Scenario_E4_Level_Ack_Again;
    Scenario_E4_Level_Orders;
    Scenario_E4_Acceptance;

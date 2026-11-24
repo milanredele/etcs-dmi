@@ -40152,3 +40152,153 @@ The deceleration criterion and its configuration items
 not in the text. The rule of the round: where the letter decides, no
 criterion of ours is added; where it is silent, the gap is named with
 the quantity of the specification that closes it and put to the user.
+
+### The failed service brake by the service brake feedback (proof/sb-feedback) (2026-11-24)
+
+B6824 as the user decided it: 3.14.1.2 judged by the service brake
+feedback only. The three cases of the decision, each with its clauses:
+- **No service brake interface** (3.13.2.2.7.1): every service brake
+  is the emergency brake (3.13.10.2.3), so 3.14.1.2 never arises.
+  `EVC_Core.Monitoring.SB_Commanded_Elsewhere` gives no other source
+  without the interface, and the SDM's service brake is its emergency
+  brake there (`EB_For_SB`).
+- **An interface without the feedback available for use** (3.13.2.2.7.2;
+  A.3.10.2 a) implemented, b) not inhibited by Q_NVSBFBPERM,
+  3.13.2.3.7.4): 3.14.1.2 is not judged, because the on-board has no
+  information that the service brake is applied. The EBI stops the
+  train.
+- **The feedback available for use:** from T_bs after the command on,
+  for as long as the service brake is commanded alone, a main brake
+  pipe pressure above p1 = p0 - 30 kPa ("the pressure at which the train
+  starts to brake", A.3.10.4) gives the emergency brake. For a brake
+  cylinder pressure, the pressure is the fictive one of A.3.10.3.
+  Reason: 'service brake failed', TIU reason bit 1, kept until the
+  command ends.
+
+The readings, each sent to the coordinator before it was built:
+- **T_bs** is T_brake_service of 3.13.6.3.2.4 (`Model.Service_Target.
+  Build_Up`), not T_bs1 or T_bs2. Those two are the SBI's times, set
+  from T_bs by 3.13.9.3.3.3 to .5. The text decides this; the
+  coordinator agreed.
+- **p0 is measured**, not configured. `EVC_SDM.Update_Feedback` takes
+  the first pressure between 400 and 550 kPa that stays within 20 kPa
+  for 3 s, then adapts it once a second (A.3.10.4, its table). The
+  clause defines p0 as "reference pressure when not braking", set on
+  starting. The 500 kPa of `Feedback_T` is only the initial value of a
+  field marked not known. Before p0 is set, p1 is undefined, so the
+  feedback is not available and 3.14.1.2 is not judged. This is the
+  SDM's own availability for T_bs1 and T_bs2 (`Configure`,
+  `C.Feedback`). The same holds when no brake pressure is acquired
+  (SUBSET-034 2.3.2). Both points were accepted by the coordinator.
+- **"At T_bs"** is read as "from T_bs on, for as long as the service
+  brake is commanded alone": decided by the user on 2026-11-24. The
+  alternative was a single sample.
+
+**The contract, from the clauses.** `EVC_Brake_Commands.SB_Failure_Given`
+is one predicate in two directions, taken by both Step's Post and
+`Monitor_Speed_And_Distance`'s Post:
+- If the service brake is commanded alone, the feedback is available,
+  T_bs has elapsed, and the pressure is above p1, then the emergency
+  brake is given with that reason.
+- The reason is given only while the service brake is commanded alone,
+  and only on the cycle where those conditions held or after it.
+
+The feedback is the speed and distance monitoring's own,
+`EVC_SDM.Pressure_Feedback` (availability, p, p0), lifted in
+`EVC_Core.Monitoring.Feedback_Now`. First stated as three assertions at
+the end of master's body of `Step`, all three failed there
+(`evc_brake_commands.adb:198`, `:204`, `:206`):
+- the emergency brake was not given at T_bs, because master waited
+  T_bs + 2 s for a deceleration below 0.1 m/s²;
+- the reason was not given there either;
+- the reason was given without the feedback.
+
+**The body.** `SB_Not_Applied` now holds: the feedback is available,
+`SB_Ms >= T_Bs`, and p > `EVC_SDM.P1_Of (p0)`. Removed:
+- the deceleration criterion, the standstill exception and `A_Est` in
+  `Inputs_T`;
+- `SB_Failure_Time_Ms` and `SB_Failure_Decel_Mms2` (`EVC_Supervision_
+  Input.Onboard_Config_T`).
+
+`EVC_SDM` gains `Feedback_Acquired`, `Pipe_Pressure` (A.3.10.3), `P1_Of`
+and `Pressure_Feedback`. `Update_Feedback` and `Configure` now use them
+in place of their local formulas, with no change of behaviour.
+`EVC_Core.Monitoring.Pressure_Now` is the brake pressure input in kPa,
+for both the SDM's inputs and the feedback.
+
+**The image.** No new format version, by the coordinator's decision.
+Bytes 28 to 31 of every format are reserved: written as 0, read and
+ignored. An image of the earlier encoder, which holds 2000 and 100
+there, stays valid. Re-encoded: `test/config/zones_v3.img`,
+`traction_v4.img`, `sets_v5.img`, `loop_v6.img` and
+`test/wasm/onboard.cfg` (from `ports/hosted/evc.cfg`). Their text forms
+lost the section `[service_brake_failure]`. The tool
+`test/tools/evc_config.py` and the heading of `EVC_Config` say so.
+
+**Scenarios**, each run on master's body first:
+- `EVC_Test_Supervision.Scenario_SB_Feedback`: the ceiling speed
+  monitoring's service brake commanded alone, at 148 km/h on an MRSP of
+  140, with the train keeping its speed. T_bs of the base train is
+  12720 ms.
+  - The pressure at p0: the emergency brake at T_bs, reason 'service
+    brake failed'. On master at 14700 ms: failed.
+  - 472 kPa, above p1: the same. On master at 14700 ms: failed.
+  - 468 kPa before T_bs: no emergency brake. On master at 14700 ms:
+    failed.
+  - Configured without the feedback: none. On master at 14700 ms:
+    failed.
+- `EVC_Test_Modes.Scenario_Level_Ack_SB_No_Feedback` (was
+  `Level_Ack_SB_Failed`): the level's service brake for 30 s with
+  Q_NVSBFBPERM 0, as the national values default it. No emergency
+  brake, and the acknowledgement releases the service brake. On master
+  the emergency brake came, at TIU 8707: failed.
+- `EVC_Test_Config`: the reserved bytes written as 0, and any value
+  there accepted. Its earlier check of the deceleration criterion is
+  gone.
+
+**Fuzzer.** The two configuration items are gone. `Check_TIU_Command`
+adds one violation: the reason 'service brake failed' without the
+feedback configured.
+
+**Sequences.** Six regressions, all explained and re-recorded. Both
+families carry Q_NVSBFBPERM 0 in their national values, and the bench
+gives no brake pressure. So 3.14.1.2 is not judged, and the emergency
+brake the sequences expect is the EBI's.
+- 3131040_54, three system versions: from failed at 57 (S7af6e191)
+  back to failed at 53 (Sc8c5aedc, triaged model: the runner's train
+  does not reach the EBI the step expects). This is where it was before
+  proof/sb-interface. Its move at that merge came from the deceleration
+  criterion alone.
+- 5110400_01, three system versions: from blocked at 78 to blocked at
+  76 by placement. Our EBI is at the workbook's 2 m, while the
+  sequence's location is 20 m off its own workbook. Before, at step 76
+  the 3.14.1.2 emergency brake came while the runner's train crawled
+  at a constant 4 km/h under the service brake.
+
+**A finding for the coordinator, not built.** `SB_Ms` counts the
+command's first cycle, so the supervision's own service brake is
+judged one cycle before T_bs has elapsed since it went out. A service
+brake of another source, read from the previous cycle, is judged on
+time. This is visible in `Scenario_SB_Feedback`, which allows the one
+cycle.
+
+**Proof runs: six, by unit.**
+- Two on master's body, failing as intended: the Post of `Step`, then
+  the three assertions.
+- Four proving every check:
+  - `evc_brake_commands`, `evc_sdm`, `evc_core-monitoring`;
+  - those three again with `evc_config` and `evc_supervision_input`,
+    twice;
+  - `evc_brake_commands` and `evc_core-monitoring` last.
+
+The wide checks:
+- With the lifted conjuncts, the Post of `Monitor_Speed_And_Distance`
+  became a new wide check: 18 VCs, then 17 with `SB_Failure_Given` as
+  an expression function, whose definition gnatprove unfolds.
+- As a function with its contract (the definition is its Post, the
+  body in the .adb), it stays one goal and the check is no longer wide.
+- The wide list of the units is the same as master's:
+  `evc_brake_commands.ads` Step's Post (22) and `evc_sdm.adb:384` (20).
+
+`evc_core` was not re-proved: neither its spec nor a Global of a child
+changed.

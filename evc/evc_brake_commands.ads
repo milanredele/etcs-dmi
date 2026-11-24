@@ -92,8 +92,6 @@ is
       --  acknowledgement kind 5)
       Ack        : Boolean := False;
       Dt_Ms      : Natural := 0;
-      --  the measured acceleration (EVC_SDM), mm/s²
-      A_Est      : Accel_T := 0;
       --  the expected brake build up time of the service brake, T_bs
       --  (EVC_Braking)
       T_Bs       : Time_T := 0;
@@ -107,6 +105,8 @@ is
       --  the speed and distance monitoring (the level, the procedures,
       --  the texts, the safe radio connection: EVC_Core)
       Service_Brake    : Boolean := False;
+      --  A.3.10: the service brake feedback of the cycle (EVC_SDM)
+      Feedback         : EVC_SDM.Pressure_Feedback_T := (others => <>);
    end record;
 
    --  @req 3.14.1.9
@@ -135,16 +135,46 @@ is
      ((SDM.SB or else Inputs.Service_Brake) and then not SDM.EB);
 
    --  3.14.1.2: the service brake commanded alone for SB_Ms fails to be
-   --  applied: SB_Failure_Time_Ms beyond its build up time T_Bs the train
-   --  does not decelerate by SB_Failure_Decel_Mms2 and is not at
-   --  standstill (3.14.1.1 leaves the detection to the implementation:
-   --  the installation's values, EVC_Config)
+   --  applied: the service brake feedback F is available for use
+   --  (A.3.10.2) and, from the expected brake build up time T_Bs
+   --  (3.13.6.3.2.4) after the command on, the main brake pipe pressure
+   --  is not at or below p1, the pressure at which the train starts to
+   --  brake (A.3.10.4). Without the feedback the on-board has no
+   --  information that the service brake is applied: not judged
+   --  @req 3.14.1.2
    function SB_Not_Applied (SB_Ms, T_Bs : Time_T;
-                            A_Est       : Accel_T;
-                            S           : Snapshot_T) return Boolean is
-     (SB_Ms > Min (T_Bs + Num (S.Extra.Config.SB_Failure_Time_Ms), Max_Time)
-      and then A_Est > -Num (S.Extra.Config.SB_Failure_Decel_Mms2)
-      and then not S.Train.Standstill);
+                            F           : EVC_SDM.Pressure_Feedback_T)
+     return Boolean is
+     (F.Available and then SB_Ms >= T_Bs and then F.P > EVC_SDM.P1_Of (F.P0));
+
+   --  3.14.1.2 with A.3.10.2, A.3.10.4: the service brake commanded
+   --  alone (Alone) for SB_Ms fails to be applied when, from its build
+   --  up time T_Bs after the command on, the feedback F is available for
+   --  use and the main brake pipe pressure is not at or below p1, the
+   --  pressure at which the train starts to brake: the emergency brake,
+   --  for that reason (Output). And only then: the reason is given while
+   --  the service brake is commanded alone, from the cycle it failed on
+   --  (Failed_Old: it had failed before); without the feedback the
+   --  on-board has no information that the service brake is applied
+   function SB_Failure_Given (Alone       : Boolean;
+                              F           : EVC_SDM.Pressure_Feedback_T;
+                              T_Bs, SB_Ms : Time_T;
+                              Failed_Old  : Boolean;
+                              Output      : Commands_T) return Boolean
+     --  a function with its contract, not an expression: a Post that
+     --  takes it stays one goal (the wide checks)
+     with Post =>
+       SB_Failure_Given'Result
+       = ((if Alone and then F.Available and then SB_Ms >= T_Bs
+             and then F.P > EVC_SDM.P1_Of (F.P0)
+           then Output.EB and then Output.Reasons (Service_Brake_Failed))
+          and then (if Output.Reasons (Service_Brake_Failed)
+                    then Alone
+                         and then (Failed_Old
+                                   or else (F.Available
+                                            and then SB_Ms >= T_Bs
+                                            and then F.P
+                                              > EVC_SDM.P1_Of (F.P0)))));
 
    --  @req 3.14.1.2, 4.12.1.2 Table
    procedure Step (S      : Snapshot_T;
@@ -161,15 +191,15 @@ is
        and then (if SDM.TCO then Output.TCO)
        and then (if State.SB_Failed then Output.EB)
        --  3.14.1.2: the time of the service brake commanded alone, by any
-       --  source, and its failure to be applied gives the emergency brake
+       --  source
        and then State.SB_Ms
                   = (if SB_Alone (SDM, Inputs)
                      then Min (State.SB_Ms'Old + Num (Inputs.Dt_Ms), Max_Time)
                      else 0)
-       and then (if SB_Alone (SDM, Inputs)
-                   and then SB_Not_Applied (State.SB_Ms, Inputs.T_Bs,
-                                            Inputs.A_Est, S)
-                 then Output.EB)
+       --  3.14.1.2: the emergency brake of a failed service brake
+       and then SB_Failure_Given (SB_Alone (SDM, Inputs), Inputs.Feedback,
+                                  Inputs.T_Bs, State.SB_Ms,
+                                  State.SB_Failed'Old, Output)
        --  3.14.1.5: a protection's brake is released only at standstill
        --  and after the acknowledgement
        and then (if State.Roll_Away.Braking'Old

@@ -423,14 +423,6 @@ is
       --  depends on the voltage of the catenary, so a powerless section
       --  inhibits it
       Regenerative_Needs_Catenary : Boolean := True;
-      --  3.14.1.2 (with the configuration): the service
-      --  brake failed when, SB_Failure_Time_Ms beyond its build up time
-      --  T_bs after the command, the train does not decelerate by at
-      --  least SB_Failure_Decel_Mms2 (3.14.1.1 leaves the detection to
-      --  the implementation; how fast a vehicle's brake answers is a
-      --  property of the vehicle)
-      SB_Failure_Time_Ms       : Natural range 0 .. 60_000 := 2_000;
-      SB_Failure_Decel_Mms2    : Natural range 0 .. 3_000 := 100;
    end record;
 
    --  A combination of special brakes in use: bit 0 regenerative, bit 1

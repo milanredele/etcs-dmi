@@ -45,6 +45,19 @@ is
                      EVC_Procedures.State, EVC_Text_Messages.State,
                      EVC_Sessions.State);
 
+   --  SUBSET-034 2.3.2: the brake pressure input of the cycle, kPa
+   function Pressure_Now return EVC_SDM.Pressure_Kpa_T is
+     (EVC_SDM.Pressure_Kpa_T (TIU_Value_Now (Brake_Pressure)) * 4)
+     with Global => TIU_Value_Now;
+
+   --  A.3.10: the service brake feedback of the cycle as the speed and
+   --  distance monitoring took it (EVC_SDM.Pressure_Feedback): available
+   --  for use, the main brake pipe pressure, p0
+   function Feedback_Now return EVC_SDM.Pressure_Feedback_T is
+     (EVC_SDM.Pressure_Feedback (Snapshot, TIU_Known_Now (Brake_Pressure),
+                                 Pressure_Now, SDM_State.Feedback))
+     with Global => (Snapshot, TIU_Known_Now, TIU_Value_Now, SDM_State);
+
    --  4. Speed and distance monitoring (3.13, EVC_SDM) and the brake
    --  commands (3.14, EVC_Brake_Commands) on the snapshot the stored
    --  information built at the third step (or the tests' one), with the
@@ -66,21 +79,23 @@ is
           --  the contracts of EVC_SDM.Step and EVC_Brake_Commands.Step on
           --  the state of the cycle: the demands of the supervision given
           --  (3.14.1.4), the emergency brake on a failed service brake
-          --  (3.14.1.2), commanded alone by any source and not applied,
+          --  (3.14.1.2), commanded alone by any source and, from T_bs
+          --  after the command on, the main brake pipe pressure of the
+          --  feedback available for use above p1 (A.3.10.2, A.3.10.4),
+          --  and only then,
           --  a protection's brake released only at standstill
           --  with the acknowledgement (3.14.1.5), the emergency brake of
           --  the supervision revoked only by Tables 6, 10, 11, 14
           Post => (if SDM_Result.EB then Brake_Output.EB)
                   and then (if SDM_Result.SB then Brake_Output.SB)
                   and then (if Brake_State.SB_Failed then Brake_Output.EB)
-                  and then (if (SDM_Result.SB or else SB_Commanded_Elsewhere)
-                              and then not SDM_Result.EB
-                              and then EVC_Brake_Commands.SB_Not_Applied
-                                         (Brake_State.SB_Ms,
-                                          SDM_Work.Model.Service_Target
-                                            .Build_Up,
-                                          SDM_State.A_Est, Snapshot)
-                            then Brake_Output.EB)
+                  and then EVC_Brake_Commands.SB_Failure_Given
+                             ((SDM_Result.SB or else SB_Commanded_Elsewhere)
+                              and then not SDM_Result.EB,
+                              Feedback_Now,
+                              SDM_Work.Model.Service_Target.Build_Up,
+                              Brake_State.SB_Ms, Brake_State.SB_Failed'Old,
+                              Brake_Output)
                   and then Protections_Released
                              (Brake_State'Old, Brake_State,
                               Snapshot.Train.Standstill, Brake_Ack_Now)

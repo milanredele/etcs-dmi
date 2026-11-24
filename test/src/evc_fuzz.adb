@@ -1012,7 +1012,10 @@ procedure EVC_Fuzz is
    --  without the service brake interface (3.13.10.2.3); none in IS
    --  (4.4.3.1.1). The safe radio connection's service brake (EVC_
    --  Sessions) is read by the cycle before its radio outputs change it:
-   --  it is left out here
+   --  it is left out here. The emergency brake of a failed service brake
+   --  (3.14.1.2) only with the service brake feedback implemented
+   --  (3.13.2.2.7.2, A.3.10.2): without it the on-board has no
+   --  information that the service brake is applied
    procedure Check_TIU_Command (Step : Natural) is
       B   : constant EVC_Brake_Commands.Commands_T := EVC_Core.Brake_Commands;
       D   : constant EVC_Procedures.Brake_Demand_T :=
@@ -1042,6 +1045,12 @@ procedure EVC_Fuzz is
       if (Cmd and TIU_SBC) /= 0 and then not Interface_SB then
          Violation ("service brake commanded without its interface "
                     & "(3.13.10.2.3)", Step);
+      end if;
+      if B.Reasons (EVC_Brake_Commands.Service_Brake_Failed)
+        and then not EVC_Core.Configuration.Supervision.Service_Brake_Feedback
+      then
+         Violation ("service brake failed without the service brake "
+                    & "feedback (3.14.1.2, A.3.10.2)", Step);
       end if;
       if not Not_IS and then Cmd /= 0 then
          Violation ("a brake commanded in IS (4.4.3.1.1)", Step);
@@ -1690,8 +1699,6 @@ procedure EVC_Fuzz is
                end loop;
                S.Additional_Brake_Allowed := Chance (50);
                S.Regenerative_Needs_Catenary := Chance (50);
-               S.SB_Failure_Time_Ms := Pick (0, 60_000);
-               S.SB_Failure_Decel_Mms2 := Pick (0, 3_000);
                C.Antenna_To_Cab_A := EVC_Config.Antenna_Offset_T
                  (Pick (0, 100_000));
                C.Antenna_To_Cab_B := EVC_Config.Antenna_Offset_T

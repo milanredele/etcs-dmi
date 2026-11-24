@@ -597,10 +597,11 @@ is
    is
       Config    : Onboard_Config_T renames S.Extra.Config;
       Available : constant Boolean :=
-        Config.Service_Brake_Feedback and then S.National.Q_NVSBFBPERM
-        and then Inputs.Pressure_Known;
+        Feedback_Acquired (S, Inputs.Pressure_Known);
       Dt        : constant Time_T := Min (Num (Inputs.Dt_Ms), Max_Time);
-      P         : Num;   -- tenths of kPa
+      --  A.3.10.3, tenths of kPa
+      P         : constant Pressure_T :=
+        Pipe_Pressure (Config, Inputs.Pressure);
    begin
       Ratio := 1_000;
       Lock := False;
@@ -610,16 +611,6 @@ is
          F.Ratio_Prev := 1_000;
          return;
       end if;
-      --  A.3.10.3: a brake cylinder pressure as a fictive brake pipe
-      --  pressure, p = 500 - p_cylinder / k1; p limited to 550 kPa
-      if Config.Feedback_From_Cylinder then
-         P := 5_000 - Div_Floor (Num (Inputs.Pressure) * 10_000,
-                                 Num (Config.K1_Milli));
-      else
-         P := Num (Inputs.Pressure) * 10;
-      end if;
-      P := Max (Min (P, 5_500), 0);
-
       --  the reference pressure p0: the first value between 400 and
       --  550 kPa stable within 20 kPa for 3 s, then adapted once a
       --  second (A.3.10.4, table of conditions)
@@ -659,7 +650,7 @@ is
       end if;
 
       declare
-         P1 : constant Num := F.P0 - 300;
+         P1 : constant Num := P1_Of (F.P0);
          P2 : constant Num := F.P0 - 600;
          P3 : constant Num := F.P0 - 1_500;
       begin
@@ -1464,10 +1455,9 @@ is
          Update_Feedback (State.Feedback, S, Inputs,
                           State.Active and then State.Monitoring /= CSM,
                           Ratio, Lock);
-         C.Feedback := Config.Service_Brake_Feedback
-                       and then NV.Q_NVSBFBPERM
-                       and then Inputs.Pressure_Known
-                       and then State.Feedback.P0_Known;
+         C.Feedback := Pressure_Feedback (S, Inputs.Pressure_Known,
+                                          Inputs.Pressure,
+                                          State.Feedback).Available;
          C.Fb_Active := State.Feedback.Active;
          C.Fb_Locked := State.Feedback.Locked;
          C.Fb_Ratio := Ratio;
