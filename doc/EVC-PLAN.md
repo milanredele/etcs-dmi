@@ -40420,3 +40420,41 @@ the first run (`-u evc_sessions evc_core-outputs`, margin 6885 steps;
 command of the cycle with the T_NVCONTACT brake (the service brake bit,
 or the emergency brake without its interface, 3.13.10.2.3); not a
 behaviour change, so it passes on master too.
+
+**B6825, the SM release at `Tick` by the orientation.** Footnote [2] of
+the table of 4.12.1.2 (PDF page 93, its cells on page 91): "R in case the SM authorisation
+changes the train orientation", on the SM cells M [2] of the roll away
+and unauthorised direction protections (and of the linking, BG message
+and RAMS rows). `Brakes_Released` counted it as always true, so Tick's
+Post allowed entering SM to release both protections whatever the
+orientation. A ghost `Entered_Turned` (EVC_Core, Part_Of `State`) now
+keeps the value the mode change used: `EVC_Core.Modes.Revoke_Brake_Reasons`
+writes it from `EVC_Radio_Authority.SM_Opposite` before revoking, and
+its Post and `Enter_Mode`'s say `Entered_Turned = SM_Opposite and then
+Mode_Revoked (..., Entered_Turned)`; `Stopped_By_Rules` takes it as its
+`Turned`. With the ghost read and not written (master's body), Tick's
+Post failed at `Brakes_Released (Brake_Reasons'Old, Mode'Old)`
+(evc_core.ads:367); with the assignment it is proved. Two mode changes
+in one cycle are not possible: `Current_Mode` is written once a cycle,
+by `Run_Mode_Machine` (its highest priority transition); the other
+writers are the power-up, `Enter_Failure` (outside the non-failed branch
+of Tick's Post) and a test setter. So `Mode'Old` and `Mode` are the one
+change, and one Boolean is the record of it. Scenarios:
+`Scenario_Brake_Reason_Mode_Change` (the roll away brake kept into SM by
+an authorisation in the train orientation, M [2]) and
+`Scenario_SM_Brake_Reasons` (revoked by one opposite to it); they pass on
+master too.
+
+The note of 4.12.1.2 is limited to what is proved, counted on the
+table: 23 rows, 20 in scope (the two STM rows and "Change to level NTC"
+are NTC). Proved, at the mode change and at Tick: Speed & Distance
+monitoring, Roll Away, Unauthorised Direction (with [1] and [2]),
+Standstill, the movement while the driver modifies the Train Data, the
+movement while he enters the SR limits (6). T_NVCONTACT is proved for
+its R cells only (`EVC_Sessions.Revoke_Contact_Brake`). By scenario
+only: T_NVCONTACT, Change of Train Data from other sources, Safe consist
+length, Change to level 0 (4). Neither: Trip, Linking, BG message, RAMS,
+the RV and PT reverse distances, Text message, the three mode change
+acknowledgements (10). Posts for those rows would be in
+`EVC_Procedures.Mode_Changed`, `EVC_Text_Messages.Mode_Changed` and
+`EVC_Levels.Mode_Entered`, which are not this package's units.

@@ -51,6 +51,7 @@ package body EVC_Core
                                    TIU_Value_Now,
                                    TIU_Known_Now,
                                    Brake_Ack_Now,
+                                  Entered_Turned,
                                    Snapshot,
                                    Test_Snapshot_Set,
                                    SDM_Work,
@@ -175,23 +176,28 @@ is
      (Stopped_By_Rules (Before.Brakes.Roll_Away.Braking,
                         Brake_State.Roll_Away.Braking,
                         Monitored.Standstill and then Brake_Ack_Now,
-                        R_Roll_Away, Mode_Before, Current_Mode)
+                        R_Roll_Away, Mode_Before, Current_Mode,
+                        Entered_Turned)
       and then Stopped_By_Rules (Before.Brakes.Direction.Braking,
                                  Brake_State.Direction.Braking,
                                  Monitored.Standstill and then Brake_Ack_Now,
-                                 R_Direction, Mode_Before, Current_Mode)
+                                 R_Direction, Mode_Before, Current_Mode,
+                                 Entered_Turned)
       and then Stopped_By_Rules (Before.Brakes.Standstill.Braking,
                                  Brake_State.Standstill.Braking,
                                  Monitored.Standstill and then Brake_Ack_Now,
-                                 R_Standstill, Mode_Before, Current_Mode)
+                                 R_Standstill, Mode_Before, Current_Mode,
+                                 Entered_Turned)
       and then Stopped_By_Rules (Before.Brakes.Data_Entry,
                                  Brake_State.Data_Entry,
                                  Monitored.Standstill and then Brake_Ack_Now,
-                                 R_Data_Entry, Mode_Before, Current_Mode)
+                                 R_Data_Entry, Mode_Before, Current_Mode,
+                                 Entered_Turned)
       and then Stopped_By_Rules (Before.Brakes.SR_Entry,
                                  Brake_State.SR_Entry,
                                  Monitored.Standstill and then Brake_Ack_Now,
-                                 R_SR_Entry, Mode_Before, Current_Mode)
+                                 R_SR_Entry, Mode_Before, Current_Mode,
+                                 Entered_Turned)
       and then
       (if Before.SDM_EB and then not SDM_State.EB
        then EVC_SDM.Revocable
@@ -203,13 +209,13 @@ is
                                           Current_Mode, True))))
      with Ghost,
           Global => (Brake_State, SDM_State, SDM_Result, Monitored,
-                     Brake_Ack_Now, Current_Mode);
+                     Brake_Ack_Now, Current_Mode, Entered_Turned);
 
    --  Released_By_Rules as one premise: Tick's Post names it as one check
    function Brakes_Released (Before      : Brake_Reasons_T;
                              Mode_Before : Mode_T) return Boolean
      with Refined_Global => (Brake_State, SDM_State, SDM_Result, Monitored,
-                             Brake_Ack_Now, Current_Mode),
+                             Brake_Ack_Now, Current_Mode, Entered_Turned),
           Refined_Post   => Brakes_Released'Result
                             = Released_By_Rules (Before, Mode_Before)
    is

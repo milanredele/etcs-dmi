@@ -554,7 +554,9 @@ is
    --  (3.14.1.5, 3.14.1.11, 4.12.1.2, Tables 6, 10, 11, 14): a
    --  protection's brake or a data entry's stopped only at standstill with
    --  the driver's acknowledgement, or by entering a mode whose cell of
-   --  the table of 4.12.1.2 is R; the supervision's emergency brake only
+   --  the table of 4.12.1.2 is R (an SM cell M [2] by the orientation of
+   --  the SM authorisation the mode change used); the supervision's
+   --  emergency brake only
    --  as Tables 6, 10, 11, 14 allow (EVC_SDM.Revocable, Q_NVEMRRLS or the
    --  re-evaluation), with nothing supervised, or by entering a mode whose
    --  cell is R
@@ -1053,6 +1055,13 @@ private
       R_Data_Entry, R_SR_Entry)
      with Ghost;
 
+   --  4.12.1.2 Table-footnote [2]: whether the SM authorisation changed
+   --  the train orientation, as the last mode change used it
+   --  (EVC_Core.Modes.Revoke_Brake_Reasons; the mode changes at most
+   --  once a cycle, Run_Mode_Machine)
+   Entered_Turned : Boolean := False
+     with Ghost, Part_Of => State;
+
    --  4.12.1.2 Table (SUBSET-026-4 pages 91, 92): the cells R of the row of
    --  reason R for the entered mode To, From the mode left (footnote [1]:
    --  R from PT), Turned the SM authorisation changing the train
@@ -1141,15 +1150,16 @@ private
 
    --  A brake of reason R stopped from Before to After within the cycle:
    --  at standstill with the acknowledgement (3.14.1.5), or by entering a
-   --  mode To other than From whose cell is R (Turned unknown at the end
-   --  of the cycle: the footnote [2] counted)
+   --  mode To other than From whose cell is R, Turned the SM
+   --  authorisation's orientation of the change (footnote [2])
    function Stopped_By_Rules (Before, After, Standstill_Ack : Boolean;
                               R                             : Brake_Reason_T;
-                              From, To                      : Mode_T)
+                              From, To                      : Mode_T;
+                              Turned                        : Boolean)
                               return Boolean is
      (if Before and then not After
       then Standstill_Ack
-           or else (To /= From and then Revoked_In (R, From, To, True)))
+           or else (To /= From and then Revoked_In (R, From, To, Turned)))
      with Ghost, Global => null;
 
 end EVC_Core;
