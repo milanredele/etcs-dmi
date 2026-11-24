@@ -299,8 +299,9 @@ is
    --  or any of the information displayed to the driver (record 20 of
    --  SUBSET-027 4.2.3, 4.2.4.20; at most one a cycle), 22 an overrun of
    --  the EOA or the SvL); the commands to the train
-   --  interface (the TIU output) when they change, and every cycle while
-   --  a command is given. D, Text_SB, Text_EB: as Send_Status.
+   --  interface (the TIU output) every cycle, the zero command included:
+   --  the heartbeat the platform's watchdog supervises (EVC_Ports, the
+   --  TIU output). D, Text_SB, Text_EB: as Send_Status.
    procedure Send_Supervision
      (D                : EVC_Procedures.Brake_Demand_T;
       Text_SB, Text_EB : Boolean)
@@ -312,12 +313,11 @@ is
                                 Supervision_Reported, SDM_Shown_Reported,
                                 Overrun_Reported, EVC_Outbox.Queue,
                                 EVC_Outbox.Command)),
-          --  the command record queued is the one of TIU_Commands, never
-          --  dropped (EVC_Outbox.Put_TIU_Command)
+          --  the command record queued every cycle is the one of
+          --  TIU_Commands, never dropped (EVC_Outbox.Put_TIU_Command)
           Post => TIU_Sent = TIU_Commands (D, Text_SB, Text_EB)
-                  and then (if TIU_Sent /= 0 or else TIU_Sent /= TIU_Sent'Old
-                            then EVC_Outbox.Holds_TIU_Command
-                                   (TIU_Output (TIU_Sent, TIU_Reasons_Sent)));
+                  and then EVC_Outbox.Holds_TIU_Command
+                             (TIU_Output (TIU_Sent, TIU_Reasons_Sent));
 
    --  5.20.2.4: a distance, cm, within the i32 range below TIU_TC_None,
    --  or TIU_TC_None when Present is False, little endian at Last + 1
@@ -425,15 +425,14 @@ is
           --  3.14.1, 4.4.5.1.2, 4.4.3.1.1: the TIU command record of the
           --  cycle's demands (TIU_Commands, the brake demands of the
           --  procedures and of the texts as the cycle read them) is queued
-          --  when a command is given or it changed
+          --  every cycle, the zero command included
           Post => TIU_Sent
                     = TIU_Commands
                         (EVC_Procedures.Brake_Demand,
                          EVC_Text_Messages.Service_Brake
                          or else EVC_Sessions.Service_Brake'Old,
                          EVC_Text_Messages.Emergency_Brake)
-                  and then (if TIU_Sent /= 0 or else TIU_Sent /= TIU_Sent'Old
-                            then EVC_Outbox.Holds_TIU_Command
-                                   (TIU_Output (TIU_Sent, TIU_Reasons_Sent)));
+                  and then EVC_Outbox.Holds_TIU_Command
+                             (TIU_Output (TIU_Sent, TIU_Reasons_Sent));
 
 end EVC_Core.Outputs;

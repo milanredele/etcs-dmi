@@ -338,6 +338,11 @@ is
                    then Mode = Mode'Old
                         and then Cycle = Cycle'Old
                         and then EVC_Outbox.Used = EVC_Outbox.Used'Old
+                        --  the record Enter_Failure left stays until taken
+                        and then EVC_Outbox.TIU_Command_Held
+                                   = EVC_Outbox.TIU_Command_Held'Old
+                        and then EVC_Bytes."=" (EVC_Outbox.TIU_Command,
+                                                EVC_Outbox.TIU_Command'Old)
                    else
                      Cycle = Cycle'Old + 1
                      --  the on-board runs, so it is powered: condition
@@ -406,32 +411,39 @@ is
    --  Containment of internal failures, as DMI_Core has it. The host
    --  calls Enter_Failure when any operation above failed (exception
    --  handler in a full runtime, last chance handler or trap handler
-   --  otherwise). From then on and until Initialise, inputs and time are
-   --  ignored and nothing is output: the on-board falls silent, the DMI
-   --  shows SF when its link supervision expires, and the train
-   --  interface, which is fail-safe, applies the emergency brake. The
-   --  mode becomes System Failure where 4.6.2 has that transition
-   --  (condition [13], 4.4.5.1.1). In SL, NL and PS, where 4.6.2 has no
-   --  transition to SF, the fault is recorded (SUBSET-027 4.2.4.27) as
-   --  the last output: the JRU message 27 stays in the outbox for
-   --  Take_Outputs. Decision (4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10): the
-   --  host calls this after an operation failed, so going on with the
-   --  fault memorised is not possible; the on-board falls silent in
-   --  those modes too and no error is reported to the RBC.
-   --  @req 4.4.5.1.1, 4.6.3 Table
+   --  otherwise). The pending outputs are dropped and the on-board
+   --  commands the emergency brake as far as it can (4.4.5.1.2,
+   --  4.4.5.3.1): one TIU command record is left, the emergency brake for
+   --  the failure (EVC_Ports TIU_Reason_Failure). From then on and until
+   --  Initialise, inputs and time are ignored and nothing more is output:
+   --  the on-board falls silent, the DMI shows SF when its link
+   --  supervision expires, and the platform's watchdog, which sees no
+   --  more TIU command records, keeps the emergency brake (the platform's
+   --  part, EVC_Ports at the TIU output). Decision (4.4.3.1.1): in IS,
+   --  isolated from the brakes, no record is left. The mode becomes
+   --  System Failure where 4.6.2 has that transition (condition [13],
+   --  4.4.5.1.1). In SL, NL and PS, where 4.6.2 has no transition to SF,
+   --  the fault is recorded (SUBSET-027 4.2.4.27) as the last output: the
+   --  JRU message 27 stays in the outbox for Take_Outputs. Decision
+   --  (4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10): the host calls this after an
+   --  operation failed, so going on with the fault memorised is not
+   --  possible; the on-board falls silent in those modes too and no error
+   --  is reported to the RBC.
+   --  @req 4.4.5.1.1, 4.6.3 Table, 4.4.5.1.2
    procedure Enter_Failure
      with Global => (Input  => (EVC_Position.State, EVC_Odometry.State,
                                 EVC_Levels.State, EVC_Mission.State,
                                 EVC_Radio.State, EVC_System_Version.State),
                      In_Out => (State, EVC_Outbox.Queue,
                                 EVC_Outbox.Command)),
-          --  the failed on-board falls silent, the TIU command record
-          --  too: the train interface applies the emergency brake when the
-          --  on-board is silent (an assumption on the platform, not proved)
           Post => Failed
                   and then (if Mode not in M_SL | M_NL | M_PS
                             then EVC_Outbox.Used = 0)
-                  and then not EVC_Outbox.TIU_Command_Held
+                  --  the emergency brake record left, never dropped
+                  and then (if Mode = M_IS
+                            then not EVC_Outbox.TIU_Command_Held
+                            else EVC_Outbox.Holds_TIU_Command
+                                   (TIU_Output (TIU_EBC, TIU_Reason_Failure)))
                   and then (if Transition_Exists (Mode'Old, M_SF)
                             then Mode = M_SF else Mode = Mode'Old);
 
@@ -490,8 +502,9 @@ is
    --  without its interface; none in IS), the emergency brake only when
    --  demanded by one of them or by the radio's service brake (whose
    --  demand Produce_Outputs reads before the radio's outputs), and
-   --  while a command is given the outbox holds the TIU command record
-   --  with that byte, never dropped (EVC_Outbox.Put_TIU_Command)
+   --  the outbox holds the TIU command record with that byte every
+   --  cycle, the zero command included (the heartbeat of the platform's
+   --  watchdog), never dropped (EVC_Outbox.Put_TIU_Command)
    function TIU_Commands_Queued return Boolean
      with Ghost,
           Global => (State, EVC_Outbox.Command, EVC_Levels.State,

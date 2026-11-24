@@ -39735,3 +39735,70 @@ conjunct of `TIU_Commands_Queued` is two implications) and `Step`'s Post
 master), none new. The stack is left to the coordinator's measure at
 the merge (one small helper on the cycle's path, `Supervise_Service_
 Brake`, its snapshot by reference).
+
+### The TIU command every cycle, the record at failure, the take (proof/tiu-live) (2026-11-24)
+
+B6745 as the user decided it, (b) with (c).
+
+**The heartbeat.** The sources: 4.4.5.1.2 (SF commands the emergency
+brake permanently) and SUBSET-034 2.3.3.1 (the EBC output is a two-state
+output) ask the on-board to command; a fail-safe output that a watchdog
+de-energises satisfies them only when the watchdog can tell a failed
+on-board from a quiet one. The contracts, written first: the Post of
+`EVC_Core.Outputs.Send_Supervision` and of `Produce_Outputs` say
+`EVC_Outbox.Holds_TIU_Command (TIU_Output (TIU_Sent, TIU_Reasons_Sent))`
+without a condition; `EVC_Core.TIU_Commands_Queued` (the conjunct of
+`Tick`'s Post in the running branch) says the command held is
+`TIU_Sent` without "while not 0". Proved against master's body first:
+`Send_Supervision`'s Post failed (evc_core-outputs.ads:319, cannot
+prove `TIU_Command_Held`). The body then puts the record every cycle;
+proved. Scenario `EVC_Test_Core.Scenario_TIU_Heartbeat` (five cycles of
+SB at standstill: one TIU command record each, the zero command): on
+master none in any of the five cycles.
+
+**The record at failure.** `EVC_Core.Enter_Failure` clears the outbox
+and then holds `TIU_Output (TIU_EBC, TIU_Reason_Failure)`: the
+emergency brake with reason bit 6, the bit `EVC_Ports` gives to the
+emergency brake of System Failure (4.4.5.1.2); in SL, NL and PS the JRU
+message 27 follows it as before. Decision (4.4.3.1.1): in IS, where the
+on-board is physically isolated from the brakes and `TIU_Commands`
+gives no command, no record is left. Its Post: `Holds_TIU_Command` of
+that record outside IS, `not TIU_Command_Held` in IS. Proved against
+master's body first (`--limit-subp` on `Enter_Failure`): failed at
+evc_core.ads:446 (`TIU_Command_Held`); then built and proved. `Tick`'s
+Post in the failed branch now states that the held command is unchanged
+(held as before, the same bytes), so the record of `Enter_Failure` stays
+until taken. Scenario: `EVC_Test_Core.Scenario_Failure` extended (after
+the failure in SB one record is taken, the emergency brake record; in
+IS none): on master no record. The fuzzer's checks follow: after a
+failure only that record and the JRU message 27 are output; in every
+cycle of a running on-board the command is held.
+
+**The platform's part** is written in `EVC_Ports` at the TIU output and
+in `ports/tms570/README.md` (bring-up list): a watchdog apart from the
+on-board's software supervises the TIU command records; no record
+within its period means the emergency brake commanded (SUBSET-034
+2.3.3.3.1) until a restart. The period is a quantity of the platform
+(its cycle time and its safety case); no clause of SUBSET-026,
+SUBSET-034 or SUBSET-041 fixes it (SUBSET-041 5.2 gives the delays of
+functions that apply the emergency brake, not of a failed on-board), so
+the code takes no value for it. It is an assumption, not proved.
+
+**The outbox.** The record is held apart from the byte queue
+(`EVC_Outbox.Put` counts only `Data`; `Put_TIU_Command` reads `Count`
+for its place only), so the 6 bytes a cycle drop nothing else: the
+largest cycle measured by proof/brake-chain (1291 of 2048 bytes) keeps
+its room, and a take of that cycle is 1297 bytes.
+
+Goldens: 14 on-board goldens change (13 groups of `golden_review.py`
+against master): in each, TIU records `000000` added, one per cycle
+group (5, 1, 23, 43, 111, 61, 21, 31, 4, 22, 371, 3, 2 records), nothing
+replaced or removed: as intended. No golden holds a failure. Tests that
+expected "no TIU record without a command" (`EVC_Test_Supervision` CSM,
+`EVC_Test_EMRRLS`, `EVC_Test_Core` power-up and outbox) now expect the
+zero command. Runner: 0 regressions, 0 improvements (the bench's
+`Observe_TIU` keeps the last command as a state: a repeated record
+changes nothing). Proof: `evc_core` (Tick's Post 28 VCs, one more than
+27, the same wide check) and `evc_core-outputs`, no unproved check.
+Row 4.4.5.1.2's note names the proofs, the scenarios and the
+assumption; 4.4.5.3.1 has no row (chapter 9 classes it informative).

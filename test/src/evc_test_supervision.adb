@@ -419,7 +419,7 @@ package body EVC_Test_Supervision is
              and then F.Status = 0,
              "CSM: MSG_SPEED_STATE 120 / 140, warning 145, SBI 147 (146.85)"
              & ", dial 180 km/h");
-      Check (TIU_Out = 16#FFFF#, "CSM: no TIU output without a command");
+      Check (TIU_Out = 0, "CSM: the zero command on the TIU without a command");
 
       Move (100_300, Cms (143.0));
       Sup_Cycle;
@@ -457,7 +457,7 @@ package body EVC_Test_Supervision is
              "CSM r0: at standstill everything is revoked");
       Check (TIU_Out = 0, "CSM: the TIU output says so once");
       Sup_Cycle;
-      Check (TIU_Out = 16#FFFF#, "CSM: then nothing on the TIU");
+      Check (TIU_Out = 0, "CSM: then the zero command on the TIU");
 
       --  Q_NVEMRRLS = 1: the emergency brake revoked with the Permitted
       --  speed
