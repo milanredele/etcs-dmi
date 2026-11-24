@@ -71,8 +71,12 @@ is
       Roll_Away   : Protection_T;
       Direction   : Protection_T;
       Standstill  : Protection_T;
-      --  3.14.1.2: how long the service brake alone has been commanded
+      --  3.14.1.2: how long ago the service brake commanded alone went
+      --  out to the train interface, whether it was commanded alone in
+      --  the last cycle (so it went out at that cycle's end), and its
+      --  failure
       SB_Ms       : Time_T := 0;
+      SB_Out      : Boolean := False;
       SB_Failed   : Boolean := False;
       --  3.18.3.3.1: a movement while the driver modifies or revalidates
       --  the Train Data commanded the brake, until standstill and
@@ -141,6 +145,21 @@ is
    --  is not at or below p1, the pressure at which the train starts to
    --  brake (A.3.10.4). Without the feedback the on-board has no
    --  information that the service brake is applied: not judged
+   --  3.14.1.2: the time since the service brake commanded alone (Alone)
+   --  went out to the train interface, at the end of the cycle that
+   --  commanded it: commanded alone in the last cycle (Was_Alone), the
+   --  last time and Dt_Ms more; else the speed and distance monitoring's
+   --  of this cycle goes out at its end (0), and another source's
+   --  (Elsewhere), read as the previous cycle left it, went out at the
+   --  end of that cycle (Dt_Ms)
+   function SB_Time (Alone, Was_Alone, Elsewhere : Boolean;
+                     Old_Ms                      : Time_T;
+                     Dt_Ms                       : Natural) return Time_T is
+     (if not Alone then 0
+      elsif Was_Alone then Min (Old_Ms + Num (Dt_Ms), Max_Time)
+      elsif Elsewhere then Min (Num (Dt_Ms), Max_Time)
+      else 0);
+
    --  @req 3.14.1.2
    function SB_Not_Applied (SB_Ms, T_Bs : Time_T;
                             F           : EVC_SDM.Pressure_Feedback_T)
@@ -190,12 +209,13 @@ is
        and then (if SDM.SB then Output.SB)
        and then (if SDM.TCO then Output.TCO)
        and then (if State.SB_Failed then Output.EB)
-       --  3.14.1.2: the time of the service brake commanded alone, by any
-       --  source
+       --  3.14.1.2: the time since the service brake commanded alone, by
+       --  any source, went out to the train interface
        and then State.SB_Ms
-                  = (if SB_Alone (SDM, Inputs)
-                     then Min (State.SB_Ms'Old + Num (Inputs.Dt_Ms), Max_Time)
-                     else 0)
+                  = SB_Time (SB_Alone (SDM, Inputs), State.SB_Out'Old,
+                             Inputs.Service_Brake, State.SB_Ms'Old,
+                             Inputs.Dt_Ms)
+       and then State.SB_Out = SB_Alone (SDM, Inputs)
        --  3.14.1.2: the emergency brake of a failed service brake
        and then SB_Failure_Given (SB_Alone (SDM, Inputs), Inputs.Feedback,
                                   Inputs.T_Bs, State.SB_Ms,

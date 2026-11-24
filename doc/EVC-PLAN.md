@@ -40275,21 +40275,33 @@ brake the sequences expect is the EBI's.
   the 3.14.1.2 emergency brake came while the runner's train crawled
   at a constant 4 km/h under the service brake.
 
-**A finding for the coordinator, not built.** `SB_Ms` counts the
-command's first cycle, so the supervision's own service brake is
-judged one cycle before T_bs has elapsed since it went out. A service
-brake of another source, read from the previous cycle, is judged on
-time. This is visible in `Scenario_SB_Feedback`, which allows the one
-cycle.
+**The time from the command, exact** (the coordinator: judging one
+cycle early is a deviation from the letter). At first, `SB_Ms` counted
+the command's first cycle, so the supervision's own service brake was
+judged one cycle before T_bs had elapsed since it went out. It now
+counts from the end of the cycle that commanded it, when the command
+goes out to the train interface (`EVC_Brake_Commands.SB_Time`, with
+`State_T.SB_Out`, "commanded alone in the last cycle"):
+- commanded alone in the last cycle: the previous time plus Dt;
+- else the supervision's own of this cycle: 0;
+- else another source's, read as the previous cycle left it: Dt, since
+  it went out at the end of that cycle.
 
-**Proof runs: six, by unit.**
-- Two on master's body, failing as intended: the Post of `Step`, then
-  the three assertions.
-- Four proving every check:
+The new Post of `Supervise_Service_Brake` and of `Step` failed on the
+previous body (`evc_brake_commands.adb:69`, the `SB_Ms` conjunct), then
+proved. `Scenario_SB_Feedback` now asks for the emergency brake in the
+first cycle in which T_bs has elapsed: 12800 ms for T_bs = 12720 ms,
+with no allowance.
+
+**Proof runs: eight, by unit.**
+- Three failing as intended: on master's body the Post of `Step`, then
+  the three assertions; on the previous body the exact time.
+- Five proving every check:
   - `evc_brake_commands`, `evc_sdm`, `evc_core-monitoring`;
   - those three again with `evc_config` and `evc_supervision_input`,
     twice;
-  - `evc_brake_commands` and `evc_core-monitoring` last.
+  - `evc_brake_commands` and `evc_core-monitoring`, twice (the last
+    run with the exact time).
 
 The wide checks:
 - With the lifted conjuncts, the Post of `Monitor_Speed_And_Distance`

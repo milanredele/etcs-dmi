@@ -1920,17 +1920,18 @@ package body EVC_Test_Supervision is
       T_Bs   : Natural;
    begin
       --  the pressure stays at p0: not at or below p1 at T_bs, the
-      --  emergency brake then (the cycle's time counts the command's
-      --  first cycle: within one cycle of T_bs)
+      --  emergency brake then: in the first cycle in which T_bs has
+      --  elapsed since the command went out (the end of the cycle that
+      --  commanded it)
       SB_Failure_Run (True, 500, 0, EB_Ms, Failed, T_Bs);
-      Check (EB_Ms in T_Bs - 100 .. T_Bs and then Failed,
+      Check (EB_Ms = (T_Bs + 99) / 100 * 100 and then Failed,
              "SB feedback: the pressure at p0, the emergency brake at T_bs"
              & Img (T_Bs) & " ms after the service brake, at"
              & Integer'Image (EB_Ms) & " ms, reason 'service brake failed' "
              & Boolean'Image (Failed) & " (3.14.1.2, A.3.10.4)");
       --  just above p1 = p0 - 30 kPa (472 kPa): not applied
       SB_Failure_Run (True, 500, 472, EB_Ms, Failed, T_Bs);
-      Check (EB_Ms in T_Bs - 100 .. T_Bs and then Failed,
+      Check (EB_Ms = (T_Bs + 99) / 100 * 100 and then Failed,
              "SB feedback: 472 kPa, above p1, the emergency brake at"
              & Integer'Image (EB_Ms) & " ms");
       --  the pressure below p1 before T_bs (468 kPa): the service brake
