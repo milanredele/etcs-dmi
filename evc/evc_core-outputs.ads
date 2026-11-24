@@ -376,7 +376,9 @@ is
                                 EVC_Text_Messages.State, EVC_Mission.State),
                      In_Out => (EVC_Sessions.State,
                                 EVC_Radio_Authority.State, EVC_Radio.State,
-                                EVC_Radio.Queue, EVC_Outbox.Queue));
+                                EVC_Radio.Queue, EVC_Outbox.Queue)),
+          Post   => EVC_Sessions.Service_Brake
+                      = EVC_Sessions.Service_Brake'Old;
 
    --  8. Produce the outputs of the cycle, port by port in this order
    --  (the goldens are their byte stream)
@@ -425,13 +427,17 @@ is
           --  3.14.1, 4.4.5.1.2, 4.4.3.1.1: the TIU command record of the
           --  cycle's demands (TIU_Commands, the brake demands of the
           --  procedures and of the texts as the cycle read them) is queued
-          --  every cycle, the zero command included
+          --  every cycle, the zero command included; the safe radio
+          --  connection's service brake is the one of the command (the
+          --  radio's outputs do not change it, EVC_Sessions.Produce)
           Post => TIU_Sent
                     = TIU_Commands
                         (EVC_Procedures.Brake_Demand,
                          EVC_Text_Messages.Service_Brake
-                         or else EVC_Sessions.Service_Brake'Old,
+                         or else EVC_Sessions.Service_Brake,
                          EVC_Text_Messages.Emergency_Brake)
+                  and then EVC_Sessions.Service_Brake
+                             = EVC_Sessions.Service_Brake'Old
                   and then EVC_Outbox.Holds_TIU_Command
                              (TIU_Output (TIU_Sent, TIU_Reasons_Sent));
 

@@ -40394,3 +40394,29 @@ record). Not a behaviour change, so it passes on master too.
 
 Runner: 0 regressions, 0 improvements; no golden changed. Rows: the note
 of 4.4.5.1.2. B6827 closed; B6863 open (a decision).
+
+### The radio's service brake exact at Tick, the SM release by the orientation (proof/tick-exact) (2026-11-24)
+
+**B6823, the safe radio connection's service brake at `Tick`.** The
+review's reading holds at the source. `EVC_Sessions.Service_Brake` (the
+service brake of T_NVCONTACT, 3.16.3.4.2 b) is written by
+`Supervise_Contact` (the expiry and its release, in `Evaluate`), by
+`Revoke_Contact_Brake` (at a mode change, 4.12.1.2) and at power-up,
+never by `EVC_Sessions.Produce`; `EVC_Radio_Authority.Produce` has the
+sessions' state in no Global. The cycle's last writer of the session
+state is `EVC_Core.Outputs.Send_Radio` (it calls `Produce`), after the
+TIU command is built in `Produce_Outputs`; after `Produce_Outputs` only
+`Save_Retained` runs, which reads no session state. The contracts:
+`Service_Brake = Service_Brake'Old` on `EVC_Sessions.Produce`, on
+`Send_Radio` and on `Produce_Outputs`, whose TIU_Sent Post now names the
+value at its end; `TIU_Commands_Queued` states the emergency and the
+service brake bits equal to `EB_Demanded` and `SB_Demanded` with the
+texts' or the radio's service brake as at the end of the cycle (the two
+implications of the emergency brake and the one of the service brake
+replaced by two equalities). Contracts only: proved on master's body at
+the first run (`-u evc_sessions evc_core-outputs`, margin 6885 steps;
+`-u evc_core --limit-subp` on `Tick`, margin 18825 steps, `Tick`'s Post
+27 VCs). Scenario: `Scenario_Session_NVCONTACT_Brake` checks the TIU
+command of the cycle with the T_NVCONTACT brake (the service brake bit,
+or the emergency brake without its interface, 3.13.10.2.3); not a
+behaviour change, so it passes on master too.

@@ -521,21 +521,21 @@ is
    --  After a cycle: the command byte of the TIU output (EVC_Ports
    --  TIU_EBC, TIU_SBC, TIU_TCO) has the traction cut-off exactly when it
    --  is demanded (TCO_Demanded of the private part), the emergency brake
-   --  and the service brake whenever they are demanded by any source but
-   --  the safe radio connection (EB_Demanded, SB_Demanded: the
-   --  supervision and the protections, SF, the procedures, the level, the
-   --  texts, the emergency brake instead of the service brake on a train
-   --  without its interface; none in IS), the emergency brake only when
-   --  demanded by one of them or by the radio's service brake (whose
-   --  demand Produce_Outputs reads before the radio's outputs), and
-   --  the outbox holds the TIU command record with that byte every
-   --  cycle, the zero command included (the heartbeat of the platform's
-   --  watchdog), never dropped (EVC_Outbox.Put_TIU_Command)
+   --  and the service brake exactly when they are demanded by their
+   --  sources (EB_Demanded, SB_Demanded: the supervision and the
+   --  protections, SF, the procedures, the level, the texts, the safe
+   --  radio connection (3.16.3.4.2 b), EVC_Sessions.Service_Brake as at
+   --  the end of the cycle: the radio's outputs do not change it), the
+   --  emergency brake instead of the service brake on a train without
+   --  its interface; none in IS), and the outbox holds the TIU command
+   --  record with that byte every cycle, the zero command included (the
+   --  heartbeat of the platform's watchdog), never dropped
+   --  (EVC_Outbox.Put_TIU_Command)
    function TIU_Commands_Queued return Boolean
      with Ghost,
           Global => (State, EVC_Outbox.Command, EVC_Levels.State,
                      EVC_Procedures.State, EVC_Text_Messages.State,
-                     EVC_Config.State);
+                     EVC_Sessions.State, EVC_Config.State);
 
    --  The brake command reasons the cycle keeps: the protections' and the
    --  data entries' (Brakes), the supervision's emergency brake and its

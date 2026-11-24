@@ -306,13 +306,16 @@ is
      with Global => (In_Out => (State, EVC_Radio.State)),
           Post => EVC_Radio.Sessions = EVC_Radio.Sessions'Old;
 
-   --  8. The messages and requests of the cycle (EVC_Radio.Send)
+   --  8. The messages and requests of the cycle (EVC_Radio.Send); the
+   --  service brake of the safe radio connection (3.16.3.4.2 b) is not
+   --  changed by them: it is the one the cycle commanded
    --  @req 3.5.5.3, 3.16.3.5.3
    procedure Produce (Ctx : EVC_Radio.Context_T)
      with Global => (In_Out => (State, EVC_Radio.State, EVC_Radio.Queue),
                      Input  => (EVC_Position.State, EVC_Odometry.State,
                                 EVC_Levels.State, EVC_Train_Data.State,
-                                EVC_Text_Messages.State, EVC_Mission.State));
+                                EVC_Text_Messages.State, EVC_Mission.State)),
+          Post   => Service_Brake = Service_Brake'Old;
 
    --  The level 2 start of mission (5.4.3.2, EVC_Sessions.Mission), for
    --  EVC_Core after Evaluate: A35 the RBC confirmed the position
