@@ -40191,3 +40191,44 @@ the modes; B6863 puts it to the user with the power-up case.
 The matrix has no rows for 4.4.6.1.6, 4.4.15.1.5 and 4.4.20.1.10; the
 note of 4.4.5.1.2 names the exception list, the proof, the scenario and
 the platform's assumptions.
+
+**B6827, the take on a record boundary.** `EVC_Outbox.Take`'s Post now
+says that Buffer holds whole records only, in a form that states the
+boundaries: a ghost sequence of the record starts the take wrote
+(`Taken_Count`, `Taken_Start`), `Whole_Records (Buffer, Last)` (the
+first at `Buffer'First`, the header of each in Buffer, each starting
+where the one before it ends, the last ending at `Last`; none and
+`Last = Buffer'First - 1` when nothing is taken), and the command record
+taken is one of those records (`Command_Taken`: its port, its length
+3, 0 and its payload), in place of "some index P". Against master's
+body, with only the ghost bookkeeping added: it failed, not because the
+body writes off a boundary (it does not), but because the loop wrote two
+records in one iteration and the provers could not carry the chain over
+both writes and the update of the ghost starts (the invariant of the
+chain not preserved, evc_outbox.adb:177, and 60000 steps exceeded). The
+loop now writes one record an iteration (the command record at its
+place, else the next record of the queue: the same records in the same
+order), and the append of a start is a ghost procedure with its own
+contract (`Append_Start`); proved, margin 17227 steps. `Record_Length`
+is total (0 when the header is outside Buffer), which keeps
+`Whole_Records` short enough that `Take`'s Post stays under 16 VCs (a
+first form had 17). `EVC_Core.Take_Outputs`' Post carries both
+conjuncts its heading cites (`--limit-subp`, proved).
+
+The stall is written in `Take_Outputs`' heading and in the platform's
+part at `EVC_Ports`' TIU output and `ports/tms570/README.md`: a record
+that does not fit stays queued with those behind it, so a host buffer
+smaller than a record queued takes nothing from that record on, the
+command record behind it is replaced every cycle and never taken, and
+the watchdog brakes. The minimum host buffer is `Capacity +
+TIU_Command_Room` = 2054 bytes, which takes everything queued in one
+take. The hosts meet it: `Sim_Onboard_Env.Outputs`, `EVC_Test_Support`
+and `EVC_Test_Procedures` with that size, `S076_Bench` with `Capacity +
+16` taken until empty; the fuzzer's buffers of `Capacity` and of random
+sizes are on purpose. Scenario: `EVC_Test_Core.Scenario_Outbox` ends
+with three cycles taken with a 10-byte buffer (nothing taken, the
+command record held) and then a full take (the queue and the one command
+record). Not a behaviour change, so it passes on master too.
+
+Runner: 0 regressions, 0 improvements; no golden changed. Rows: the note
+of 4.4.5.1.2. B6827 closed; B6863 open (a decision).

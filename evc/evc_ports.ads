@@ -698,7 +698,16 @@ is
    --    period being the platform's quantity). A host that takes them
    --    less often than once a cycle but within the period sees the
    --    latest command only (a record not taken is replaced,
-   --    EVC_Outbox.Put_TIU_Command).
+   --    EVC_Outbox.Put_TIU_Command);
+   --  - the host's buffer: a take moves whole records in their order, and
+   --    a record that does not fit stays queued with those behind it. A
+   --    buffer smaller than a record queued therefore takes nothing from
+   --    that record on, and the command record behind it is never taken:
+   --    the watchdog brakes. A buffer of EVC_Outbox.Capacity +
+   --    EVC_Outbox.TIU_Command_Room bytes (2054) takes everything queued
+   --    in one take (EVC_Core.Take_Outputs); the hosts of this repository
+   --    take with that buffer (Sim_Onboard_Env) or a larger one taken
+   --    until empty (S076_Bench).
    --  Its first byte is never TIU_TC_Tag (the second TIU output,
    --  at the end of this package, which a host tells apart by it:
    --  Is_TIU_TC_Output).

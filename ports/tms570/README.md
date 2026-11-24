@@ -220,6 +220,18 @@ heap beyond what the linker script leaves, `Ada.Text_IO` on SCI1/LIN1 at
     than the watchdog's period trips the watchdog, and that is the safe
     reaction: the emergency brake (the period being the platform's
     quantity).
+  - *The host's buffer.* A take moves whole records in their order; a
+    record that does not fit stays queued with those behind it. A host
+    buffer smaller than a record queued takes nothing from that record
+    on, so the command record behind it is replaced every cycle and
+    never taken, and the watchdog brakes. The minimum host buffer is
+    `EVC_Outbox.Capacity + EVC_Outbox.TIU_Command_Room` = 2048 + 6 =
+    2054 bytes: it takes everything queued in one take. The hosts of
+    the repository meet it: `Sim_Onboard_Env` (the bench environment) with
+    that size, the test buffers `EVC_Test_Support` and
+    `EVC_Test_Procedures` with that size, `S076_Bench` with
+    `Capacity + 16` taken until empty; the fuzzer takes buffers of
+    `Capacity` and of random sizes on purpose.
 - **DMI link.** Ethernet (EMAC and PHY of the LaunchPad) with a small
   UDP/IP or a raw frame format, with CRC and sequence numbers; the SCI
   (115200 baud through the XDS110 USB bridge) as the first, slower link.

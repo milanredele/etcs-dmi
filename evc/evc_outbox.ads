@@ -89,6 +89,64 @@ is
      with Global => (In_Out => Queue),
           Post => Status_Count = 0;
 
+   --  The records the last Take wrote to its buffer, the index of the
+   --  first byte of each in their order: the boundaries a host reading
+   --  the records one after the other finds (ghost, for the contracts)
+   Max_Taken : constant := (Capacity + TIU_Command_Room) / Record_Header;
+   function Taken_Count return Natural
+     with Ghost, Global => Queue,
+          Post => Taken_Count'Result <= Max_Taken;
+   function Taken_Start (J : Positive) return Positive
+     with Ghost, Global => Queue,
+          Pre => J <= Taken_Count;
+
+   --  The length of the record that starts at Buffer (P), its header
+   --  included (0 when its header is not in Buffer)
+   function Record_Length (Buffer : Byte_Array; P : Positive) return Natural
+   is (if P >= Buffer'First and then P <= Buffer'Last
+          and then Buffer'Last - P >= 2
+       then Record_Header + Natural (Buffer (P + 1))
+            + 256 * Natural (Buffer (P + 2))
+       else 0)
+     with Ghost;
+
+   --  Buffer (Buffer'First .. Last) is the records of the last Take,
+   --  whole, one after the other from Buffer'First: the header of each
+   --  is in Buffer, each starts where the one before it ends, and the
+   --  last ends at Last
+   function Whole_Records (Buffer : Byte_Array; Last : Natural)
+                           return Boolean
+   is (if Taken_Count = 0 then Last = Buffer'First - 1
+       else Taken_Start (1) = Buffer'First
+            and then
+            (for all J in 1 .. Taken_Count =>
+               Record_Length (Buffer, Taken_Start (J)) >= Record_Header
+               and then Record_Length (Buffer, Taken_Start (J))
+                        = (if J < Taken_Count
+                           then Taken_Start (J + 1) - Taken_Start (J)
+                           else Last - Taken_Start (J) + 1)))
+     with Ghost, Global => Queue;
+
+   --  One of the records of the last Take in Buffer (Buffer'First ..
+   --  Last) is the TIU command record of Payload: its port, its length
+   --  and its payload
+   function Command_Taken (Buffer  : Byte_Array;
+                           Last    : Natural;
+                           Payload : TIU_Output_T) return Boolean
+   is (Last <= Buffer'Last
+       and then
+       (for some J in 1 .. Taken_Count =>
+          Taken_Start (J) >= Buffer'First
+          and then Last - Taken_Start (J) >= TIU_Command_Room - 1
+          and then Buffer (Taken_Start (J)) = Port_T'Pos (TIU)
+          and then Buffer (Taken_Start (J) + 1) = TIU_Output_Length
+          and then Buffer (Taken_Start (J) + 2) = 0
+          and then
+          (for all K in 1 .. TIU_Output_Length =>
+             Buffer (Taken_Start (J) + Record_Header - 1 + K)
+             = Payload (K))))
+     with Ghost, Global => Queue;
+
    --  Move the queued records to Buffer, as many whole records as fit,
    --  in their order, the TIU command record held in its place; those
    --  that do not fit stay queued. Last is the index of the last byte
@@ -105,19 +163,14 @@ is
                   --  the command record held stays as it was until taken
                   and then TIU_Command = TIU_Command'Old
                   and then (if TIU_Command_Held then TIU_Command_Held'Old)
-                  --  never lost at the take: a command record taken is in
-                  --  Buffer, its port, its length and its payload
+                  --  Buffer holds whole records only, at their boundaries
+                  and then Whole_Records (Buffer, Last)
+                  --  never lost at the take: a command record taken is one
+                  --  of the records of Buffer, its port, its length and its
+                  --  payload
                   and then
                   (if TIU_Command_Held'Old and then not TIU_Command_Held
-                   then (for some P in Buffer'First .. Last =>
-                           Last - P >= TIU_Command_Room - 1
-                           and then Buffer (P) = Port_T'Pos (TIU)
-                           and then Buffer (P + 1) = TIU_Output_Length
-                           and then Buffer (P + 2) = 0
-                           and then
-                           (for all K in 1 .. TIU_Output_Length =>
-                              Buffer (P + (Record_Header - 1) + K)
-                              = TIU_Command (K))));
+                   then Command_Taken (Buffer, Last, TIU_Command));
 
    --  The juridical messages (SUBSET-027 4.2, EVC_JRU_Messages): Put_JRU
    --  keeps one with the on-board time of its event, its complementary

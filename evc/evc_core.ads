@@ -402,10 +402,17 @@ is
    --  Move the queued outputs to Buffer: records (port u8, length u16,
    --  payload) as EVC_Outbox describes, as many whole records as fit;
    --  the others stay queued. Last is Buffer'First - 1 when nothing is
-   --  pending. The queue holds up to EVC_Outbox.Capacity bytes and the
-   --  TIU command record beside them (EVC_Outbox.TIU_Command_Room): a
-   --  buffer of Capacity + TIU_Command_Room bytes takes everything. A
-   --  command record taken is in Buffer (EVC_Outbox.Take's Post).
+   --  pending. Buffer holds whole records only, one after the other
+   --  (EVC_Outbox.Whole_Records), and a command record taken is one of
+   --  them (EVC_Outbox.Command_Taken). The queue holds up to
+   --  EVC_Outbox.Capacity bytes and the TIU command record beside them
+   --  (EVC_Outbox.TIU_Command_Room): a buffer of Capacity +
+   --  TIU_Command_Room bytes (2054) takes everything in one take. A
+   --  record that does not fit stays queued and so do those behind it,
+   --  the order being kept: with a buffer smaller than a record queued,
+   --  no record is taken from that one on, the command record behind it
+   --  is replaced every cycle and never taken, and the platform's
+   --  watchdog applies the emergency brake (EVC_Ports at the TIU output).
    --  (Buffer'First >= 1 holds for any buffer but a null one declared
    --  with a lower bound below 1.)
    procedure Take_Outputs (Buffer : out EVC_Bytes.Byte_Array;
@@ -413,7 +420,13 @@ is
      with Global => (In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command)),
           Pre => Buffer'First >= 1,
           Post => Last >= Buffer'First - 1
-                  and then Last - (Buffer'First - 1) <= Buffer'Length;
+                  and then Last - (Buffer'First - 1) <= Buffer'Length
+                  and then EVC_Outbox.Whole_Records (Buffer, Last)
+                  and then
+                  (if EVC_Outbox.TIU_Command_Held'Old
+                     and then not EVC_Outbox.TIU_Command_Held
+                   then EVC_Outbox.Command_Taken
+                          (Buffer, Last, EVC_Outbox.TIU_Command));
 
    --  Containment of internal failures, as DMI_Core has it. The host
    --  calls Enter_Failure when any operation above failed (exception

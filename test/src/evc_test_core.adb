@@ -592,6 +592,25 @@ package body EVC_Test_Core is
       EVC_Core.Take_Outputs (Offset, Last);
       Check (Last = 49 or else Offset (50) = Port_T'Pos (JRU),
              "outbox: then only juridical messages are left");
+
+      --  a host buffer smaller than the first record queued stalls the
+      --  queue: no record is taken, nor the command record behind it,
+      --  replaced every cycle and never taken (EVC_Core.Take_Outputs: the
+      --  platform's watchdog brakes)
+      Take;
+      for I in 1 .. 3 loop
+         EVC_Core.Tick (100);
+         EVC_Core.Take_Outputs (Tiny, Last);
+         Check (Last = 0 and then EVC_Outbox.TIU_Command_Held
+                and then EVC_Outbox.Used > 0,
+                "outbox: stalled behind a record over 10 bytes, cycle"
+                & Img (I));
+      end loop;
+      Take;
+      Check (Parsed and then Count_Port (TIU) = 1
+             and then not EVC_Outbox.TIU_Command_Held,
+             "outbox: a buffer of Capacity + TIU_Command_Room takes the "
+             & "queue and the one command record held");
    end Scenario_Outbox;
 
    --  Enter_Failure: silent until Initialise
