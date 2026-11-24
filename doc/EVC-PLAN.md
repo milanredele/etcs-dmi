@@ -39521,3 +39521,91 @@ conjunct); `Monitor_Speed_And_Distance`'s Post is 11 VCs (the release of
 any of the five protections in one premise, `Protections_Released`, not
 five implications: 22 VCs). The stack: 27624 of 32768 bytes (margin
 5144, master about 5300). The full proof: 16826 checks, none unproved, margin at most 47726 of 100000 steps (etcs_bits.adb:69, as on master), the four wide checks of master and no other.
+
+### Review of proof/brake-chain: five items re-derived blind (proof/review-1) (2026-11-24)
+
+The reviewer read the clauses first (3.14.1 whole, 3.13.10.2, 3.13.10.3
+to 3.13.10.5 with Tables 5, 6, 10, 11, 14, 4.12 with its table, 4.4.3,
+4.4.5, 4.4.13.1.2, 5.10.4.2, 3.12.3.4.7, 3.16.2.4.4, 3.16.2.5.1,
+3.16.3.4.2, 5.17.2.2, SUBSET-034 2.3.3), wrote a reading per item, then
+compared it with the contracts and, last, with the subsection above.
+
+1. **The command byte** (B6743). Reviewer: disagree. The Post of
+   `EVC_Core.Outputs.TIU_Commands` is two-sided and exact, but the ghosts
+   `EB_Demanded`, `SB_Demanded`, `TCO_Demanded` are its body term by term
+   (IS gives 0; EB by `Brake_Output.EB`, SF, `D.EB`, `Text_EB`; SB by
+   `Brake_Output.SB`, `EVC_Levels.Ack_Brake`, `D.SB`, `Text_SB`; TCO by
+   `Brake_Output.TCO`): at this level the proof shows the encoding and
+   the IS and SF terms. The sources are proved where they are decided:
+   the trip by `EVC_Procedures.Finish_Cycle` (`Mode = M_TR` gives
+   `Brake_Demand.EB`), the supervision and the protections by
+   `EVC_Brake_Commands.Step` (one-sided, the safe direction, enough).
+   Two sources of the clauses are missing upstream: 3.13.10.2.3 (no
+   service brake interface: the emergency brake instead of every service
+   brake command specified) is applied by `EVC_SDM` alone, so the service
+   brakes of the procedures, the level and mode acknowledgements, the
+   safe radio connection and the texts only set the SBC bit on a train
+   configured without one; and 3.14.1.2 (a service brake alone failing
+   to be applied) is detected on the supervision's service brake only,
+   though `TIU_Commands` carries `@req 3.14.1.2`. The author lists the
+   sources as complete.
+2. **Never lost on the way out** (B6744). Reviewer: agree that the TIU
+   output is a state (SUBSET-034 2.3.3.1: a two-state output; an
+   emergency brake released before the host takes is not in force, so
+   the host sees the release, right for a host that takes every cycle)
+   and that the order against the TIU track-condition record of an
+   earlier cycle is not a clause's concern; disagree that the Posts carry
+   "never lost" to the cycle. `Put_TIU_Command` proves the record held;
+   `Take`'s Post (`TIU_Command = TIU_Command'Old`, held after only if
+   held before) holds for a body that drops the held record without
+   writing it, so the take is covered by the fuzzer's check only. No
+   record is emitted twice by error (every cycle while not 0 is the
+   design). The heading of `EVC_Core.Take_Outputs` ("a buffer of
+   `EVC_Outbox.Capacity` bytes takes everything") is no longer true, the
+   author's own count being 2048 + 6.
+3. **The failed on-board** (B6745, a decision). Reviewer: disagree. 4.4.5.1.2
+   and 4.4.5.3.1 make the on-board responsible for commanding the
+   emergency brake; SF entered by the mode machine (4.6.3 [84]) does
+   command it (the SF term of `EB_Demanded`), `Enter_Failure` does not.
+   A fail-safe output that a watchdog de-energises is a reading the
+   clauses allow, but the assumption as written ("the train interface
+   applies the emergency brake when the on-board is silent") cannot be
+   implemented from the TIU port: the command record is queued only when
+   it changes or is not 0 (`Send_Supervision`'s Post), so in normal
+   running the port is silent for many cycles. The assumption is stated in
+   comments of `evc_core.ads`, `EVC_Ports` and this section, not in the
+   port's host contract with the mechanism it needs. The author: an
+   assumption, written as such.
+4. **The cycle and the release** (B6746). Reviewer: agree with the
+   author's gap B6723 (`EVC_Core.Modes.Revoke_Brake_Reasons` has no Post,
+   so 4.12.1.2 and 3.14.1.11.1, .2 are unproved; `TIU_Commands_Queued` is
+   a relation of the end-of-cycle state, nothing of the release across
+   cycles); disagree with "the supervision's EB revoked only by Tables 6,
+   10, 11, 14": the conjunct of `Monitor_Speed_And_Distance` (the same as
+   `EVC_SDM.Step`'s) allows a revocation whenever the monitoring is not
+   active, at standstill, or outside RSM at or below V_MRSP, without the
+   National Value of Table 6 r1 and Tables 10, 11 r1, r3 and without the
+   location of r3; the body has both (`Set_Commands`). The service brake
+   proved one-sided at the cycle is enough by the clauses (a late
+   release only), but the Tick conjunct leaves out the safe radio
+   connection's service brake. A candidate to check on the PDF page:
+   the Standstill Supervision row reads R under the merged SL NL column,
+   and `Revoke_Brake_Reasons` revokes it in SL only.
+5. **The tests**. Reviewer: agree, with limits. The unit scenario
+   `EVC_Test_Core.Scenario_Outbox_TIU_Command` catches a command dropped
+   by a full queue, a replacement not made and a duplicate, the partial
+   take included (its buffer is `Capacity` bytes), not the cycle path;
+   `EVC_Test_Modes.Scenario_TIU_Full_Outbox` exercises the cycle path but,
+   by the author's own numbers, passed on master too, so it does not
+   discriminate the defect its heading names; the fuzzer's first check
+   covers the emergency brake of `Brake_Commands` and SF, not the trip's
+   or a text's, nor SB or TCO; the second catches the take dropping a
+   held record (the gap of `Take`'s Post), comparing the command byte
+   only.
+
+Counts: 1 agreed (5), 4 disagreed (1 to 4), 0 undecided. Calls: B6743
+and B6744 are on-board defects or contract gaps to build (the first two
+sources and the `Take` conjunct); B6745 is a decision for the
+coordinator (the platform's liveness, or a held EB record in
+`Enter_Failure`); B6746 strengthens the SDM revocation conjunct and joins
+B6723.
