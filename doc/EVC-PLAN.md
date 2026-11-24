@@ -40129,3 +40129,26 @@ The platform's part is completed: the brake stays applied from power-up
 until the first command record, and a host that takes the outputs late
 trips the watchdog. B6824 (the criterion of a failed service brake) is
 with the user.
+
+B6824, decided by the user: the configuration cases are followed to the
+letter. The basic case has no service brake interface and no feedback;
+the interface and its feedback only add availability, and the train is
+still stopped before the end of the MA by the emergency brake at the
+EBI.
+- **No service brake interface:** every service brake is the emergency
+  brake (3.13.10.2.3), so 3.14.1.2 never arises.
+- **An interface without the feedback available for use** (3.13.2.2.7.2,
+  A.3.10.2: implemented, and permitted by Q_NVSBFBPERM): 3.14.1.2 is not
+  judged. The on-board has no information that the service brake is
+  applied.
+- **The feedback available for use:** the service brake fails to be
+  applied when the main brake pipe pressure (fictive for a cylinder
+  pressure, A.3.10.3) is not at or below p1 = p0 − 30 kPa, "the pressure
+  at which the train starts to brake" (A.3.10.4), at T_bs (3.13.9.3.3)
+  after the command.
+
+The deceleration criterion and its configuration items
+`SB_Failure_Time_Ms` and `SB_Failure_Decel_Mms2` are removed: they are
+not in the text. The rule of the round: where the letter decides, no
+criterion of ours is added; where it is silent, the gap is named with
+the quantity of the specification that closes it and put to the user.
