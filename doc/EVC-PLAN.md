@@ -39399,3 +39399,46 @@ recommended as built). Next (round 90): B6704 and B6623 (the review's
 two), the non-infill loop information (B6090) and the infill linking
 of a loop (B6625), 4080418_03 traced (B6626), the runner's B6624 and
 B6684, B6663, B6683, B4664, B4666, B5003; then the closure of E7.
+
+## 17. Safety properties by proof: plan (2026-11-24)
+
+The kernel proves the absence of run-time errors in every unit and, unit
+by unit, the properties the specification states directly: the brake
+commands of 3.14.1 (`EVC_Brake_Commands.Step`), the emergency brake and
+its revocation by Tables 5 to 14 and the order of the supervision limits
+(`EVC_SDM.Step`), the transitions of 4.6.2 (`EVC_Core.Tick`). It does not
+prove a property across the steps of the cycle: no contract ties the
+brake decision of `EVC_Core.Monitoring` to the TIU record of
+`EVC_Core.Outputs` and the outbox. The packages of this section lift a
+safety property from the unit that decides it to the port that carries
+it, and the matrix note of the clause names the proof beside the
+scenario.
+
+Candidates, cheapest first: (1) the brake chain, the emergency and
+service brake demands to the TIU output, held over the cycles until
+their release conditions (proof/brake-chain); (2) the priorities of
+4.6.2, the transition taken being the highest enabled one; (3) the
+confidence interval of 3.6.4 in what the supervision uses; (4) the codec
+round trip, emitted by the generator of evc/language; (5) the curves of
+A.3.12 and 3.13.9 conservative against a model of their formulas, each
+rounding of the integer arithmetic in the safe direction.
+
+Decision (the coordinator, 2026-11-24): auto-active proof only, ghost
+code and lemmas in the run of `evc/prove.sh`, none justified. An
+interactive prover was considered (a Why3 to Lean driver: it does not
+exist; a proof of a generated condition breaks with every edit of its
+subprogram); Coq is gnatprove's supported route if one lemma ever
+resists.
+
+Decision (the coordinator, 2026-11-24, for proof/brake-chain): a brake
+command for the train interface is never lost in the outbox.
+`EVC_Outbox.Put` drops a record that does not fit and keeps the queue
+across cycles until the host takes it; the TIU record of the commands is
+queued late in the cycle, after the DMI and JRU records, so a full queue
+loses it. The outbox keeps room for the TIU command record, and a new
+TIU command record replaces one the host has not taken yet (the TIU
+output is a state: the latest command is the one in force). The case in
+which nothing is sent, the on-board failed (`Enter_Failure` clears the
+queue), relies on the platform: the train interface applies the
+emergency brake when the on-board is silent; this is an assumption of
+the proof, written as such.
