@@ -39802,3 +39802,23 @@ changes nothing). Proof: `evc_core` (Tick's Post 28 VCs, one more than
 27, the same wide check) and `evc_core-outputs`, no unproved check.
 Row 4.4.5.1.2's note names the proofs, the scenarios and the
 assumption; 4.4.5.3.1 has no row (chapter 9 classes it informative).
+
+**The take (B6744).** `EVC_Outbox.Take`'s Post gets the conjunct: when
+the command was held before and is not after, some index `P` of
+`Buffer'First .. Last` holds the record, its port byte (TIU), its length
+(3, 0) and its payload `TIU_Command`. Stated as "some index" rather
+than at a computed one: the place depends on the records before it, and
+the host needs only that it is in what it was given. Proved against
+master's body first: it failed (evc_outbox.ads:112), not because the
+body loses the record (the fuzzer checks it) but because the loop kept
+nothing of `Buffer`; a loop invariant on a ghost `Cmd_Pos` (the record
+written stays below `Written`) proves it, the body unchanged otherwise.
+`EVC_Core.Take_Outputs`' heading now says that the queue holds up to
+`Capacity` bytes and the command record beside them, so a buffer of
+`Capacity + TIU_Command_Room` bytes takes everything. The hosts:
+`Sim_Onboard_Env.Outputs` (one take a cycle) and the test buffers
+(`EVC_Test_Support.Out_Buf`, `EVC_Test_Procedures`) are resized to that
+sum; `S076_Bench.Out_Buf` is `Capacity + 16` and takes until empty; the
+fuzzer takes buffers of random sizes on purpose. Scenario: the full
+take of `EVC_Test_Core.Scenario_Outbox` now checks the queue and the
+command record taken in one take (not run on the old buffer size).

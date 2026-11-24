@@ -563,7 +563,12 @@ package body EVC_Test_Core is
              and then Out_Last <= EVC_Outbox.Capacity,
              "outbox: whole records, " & Img (Rec_Count) & " records in"
              & Img (Out_Last) & " bytes");
-      Check (EVC_Outbox.Used = 0, "outbox: empty after a full take");
+      --  a buffer of Capacity + TIU_Command_Room bytes takes the queue
+      --  and the command record held beside it (EVC_Core.Take_Outputs)
+      Check (EVC_Outbox.Used = 0 and then not EVC_Outbox.TIU_Command_Held
+             and then Count_Port (TIU) >= 1,
+             "outbox: empty after a full take, the TIU command record in"
+             & " it");
 
       EVC_Core.Tick (100);  -- 17 + 19 + 29 + 6 bytes
       EVC_Core.Take_Outputs (Tiny, Last);

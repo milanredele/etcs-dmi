@@ -134,6 +134,8 @@ is
       Taken   : Natural := 0;  -- bytes moved from Data to Buffer
       Written : Natural := 0;  -- bytes written to Buffer
       Cmd_Out : Boolean := False;  -- the command record written
+      Cmd_Pos : Positive := Buffer'First  -- where it was written
+        with Ghost;
       Length  : Natural;       -- of the record at Data (Taken + 1)
    begin
       Buffer := (others => 0);
@@ -144,10 +146,23 @@ is
            (Written = Taken + (if Cmd_Out then TIU_Command_Room else 0));
          pragma Loop_Invariant (Count = Count'Loop_Entry);
          pragma Loop_Invariant (if Cmd_Out then Cmd_Held);
+         --  the command record written stays in Buffer below Written
+         pragma Loop_Invariant
+           (if Cmd_Out
+            then Cmd_Pos >= Buffer'First
+                 and then Written - (Cmd_Pos - Buffer'First)
+                          >= TIU_Command_Room
+                 and then Buffer (Cmd_Pos) = Port_T'Pos (TIU)
+                 and then Buffer (Cmd_Pos + 1) = TIU_Output_Length
+                 and then Buffer (Cmd_Pos + 2) = 0
+                 and then (for all K in 1 .. TIU_Output_Length =>
+                             Buffer (Cmd_Pos + (Record_Header - 1) + K)
+                             = Cmd_Payload (K)));
          pragma Loop_Variant (Increases => Written);
          --  the command record at its place among the others
          if Cmd_Held and then not Cmd_Out and then Cmd_At <= Taken then
             exit when TIU_Command_Room > Buffer'Length - Written;
+            Cmd_Pos := Buffer'First + Written;
             Buffer (Buffer'First + Written) := Port_T'Pos (TIU);
             Buffer (Buffer'First + Written + 1) := TIU_Output_Length;
             Buffer (Buffer'First + Written + 2) := 0;

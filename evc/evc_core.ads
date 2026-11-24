@@ -398,7 +398,10 @@ is
    --  Move the queued outputs to Buffer: records (port u8, length u16,
    --  payload) as EVC_Outbox describes, as many whole records as fit;
    --  the others stay queued. Last is Buffer'First - 1 when nothing is
-   --  pending. A buffer of EVC_Outbox.Capacity bytes takes everything.
+   --  pending. The queue holds up to EVC_Outbox.Capacity bytes and the
+   --  TIU command record beside them (EVC_Outbox.TIU_Command_Room): a
+   --  buffer of Capacity + TIU_Command_Room bytes takes everything. A
+   --  command record taken is in Buffer (EVC_Outbox.Take's Post).
    --  (Buffer'First >= 1 holds for any buffer but a null one declared
    --  with a lower bound below 1.)
    procedure Take_Outputs (Buffer : out EVC_Bytes.Byte_Array;

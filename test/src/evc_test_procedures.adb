@@ -38,7 +38,8 @@ package body EVC_Test_Procedures is
    Code_PT : constant := 13;
    No_Ack  : constant := 16#FF#;
 
-   Out_Buf  : Byte_Array (1 .. EVC_Outbox.Capacity);
+   Out_Buf  : Byte_Array
+     (1 .. EVC_Outbox.Capacity + EVC_Outbox.TIU_Command_Room);
    Out_Last : Natural := 0;
 
    --  The last MSG_MODE_LEVEL: mode, mode_ack, override; the level, the
