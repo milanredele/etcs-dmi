@@ -639,8 +639,10 @@ is
       end if;
       EVC_Outbox.Clear;
       --  4.4.5.1.2: the emergency brake as far as the failed on-board
-      --  can command it; none in IS (4.4.3.1.1)
-      if Current_Mode /= M_IS then
+      --  can command it; none in IS (4.4.3.1.1), nor in SL, NL and PS,
+      --  where the fault shall not stop the train if possible (4.4.6.1.6,
+      --  4.4.15.1.5, 4.4.20.1.10)
+      if Current_Mode not in M_IS | M_SL | M_NL | M_PS then
          EVC_Outbox.Put_TIU_Command
            (TIU_Output (TIU_EBC, TIU_Reason_Failure));
       end if;

@@ -40152,3 +40152,42 @@ The deceleration criterion and its configuration items
 not in the text. The rule of the round: where the letter decides, no
 criterion of ours is added; where it is silent, the gap is named with
 the quantity of the specification that closes it and put to the user.
+
+### No emergency brake record in SL, NL, PS; the take on a record boundary (proof/tiu-platform) (2026-11-24)
+
+**B6826, as the user decided.** The clauses: 4.4.6.1.6, 4.4.15.1.5 and
+4.4.20.1.10 ("if possible, the train must not be stopped due to a safety
+critical fault" in a sleeping, non leading or Passive Shunting engine),
+4.4.3.1.1 (IS isolated from the brakes) and 4.4.5.1.2. The contract
+first: `EVC_Core.Enter_Failure`'s Post says no command record is held
+when the failure comes in IS, SL, NL or PS (`Mode'Old`), the emergency
+brake record (reason bit 6) in every other mode. Proved against
+master's body with `--limit-subp`: it failed at evc_core.ads:453
+(`not EVC_Outbox.TIU_Command_Held`, the record put in SL, NL and PS).
+The body then leaves the record outside IS, SL, NL and PS only; the JRU
+message 27 of those modes stays (SUBSET-027 4.2.4.27); proved. `Tick`'s
+failed branch needs no change (it keeps the held command as it is, here
+none). Scenario: `EVC_Test_JRU.Scenario_JRU_Failure` checks the TIU
+records taken after the failure: none in SL, NL and PS, the one
+emergency brake record in FS; on master's body the three fail ("1 TIU
+records"). The fuzzer checks the held command after each
+`Enter_Failure` it calls by the same four modes.
+
+The platform's part, in `EVC_Ports` at the TIU output and in
+`ports/tms570/README.md`: the watchdog's brake is gated by the train
+interface inputs Sleeping "Sleeping requested" (SUBSET-034 2.2.1),
+Passive shunting "Passive shunting permitted" (2.2.2) and Non-Leading
+"Non-leading permitted" (2.2.3), the signals `Sleeping_Requested`,
+`Passive_Shunting_Permitted` and `Non_Leading_Permitted`: the modes'
+clauses support it, the gate by these inputs is the platform's own
+design. From power-up until the first command record the emergency
+brake is applied: the platform's own (SUBSET-034 2.3.3.1 defines the
+two values only). A host that takes the outputs later than the
+watchdog's period trips it, the safe reaction: the period is the
+platform's quantity. Found: each input is only one of the conditions of
+its transition (2.2.1.2, 2.2.2.2, 2.2.3.2), so the gate is wider than
+the modes; B6863 puts it to the user with the power-up case.
+
+The matrix has no rows for 4.4.6.1.6, 4.4.15.1.5 and 4.4.20.1.10; the
+note of 4.4.5.1.2 names the exception list, the proof, the scenario and
+the platform's assumptions.

@@ -198,6 +198,28 @@ heap beyond what the linker script leaves, `Ada.Text_IO` on SCI1/LIN1 at
   apply the emergency brake, not of a failed on-board), so the code
   takes no value for it. In Isolation the on-board is physically
   isolated from the brakes (4.4.3.1.1), the watchdog's output with it.
+  - *Sleeping, Non Leading, Passive Shunting.* If possible, the train
+    must not be stopped by a safety critical fault in these modes
+    (4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10): a failure there leaves no
+    emergency brake record, and the watchdog's brake is gated by the
+    train interface inputs that put the on-board in them. It is not
+    applied while the input Sleeping (SUBSET-034 2.2.1) is "Sleeping
+    requested", Passive shunting (2.2.2) "Passive shunting permitted"
+    or Non-Leading (2.2.3) "Non-leading permitted" (`EVC_Ports`
+    `Sleeping_Requested`, `Passive_Shunting_Permitted`,
+    `Non_Leading_Permitted`). The modes' clauses support it; the gate
+    by these inputs is the platform's own design (each input is only
+    one of the conditions of its transition, SUBSET-034 2.2.1.2,
+    2.2.2.2, 2.2.3.2, and no clause names a watchdog).
+  - *Power-up.* From power-up until the first TIU command record the
+    emergency brake is applied: the EBC output is de-energised until
+    the on-board commands it. This is the platform's own (SUBSET-034
+    2.3.3.1 defines the two values of the output only).
+  - *A late take.* The records reach the watchdog through the host's
+    take (`EVC_Core.Take_Outputs`). A host that takes the outputs later
+    than the watchdog's period trips the watchdog, and that is the safe
+    reaction: the emergency brake (the period being the platform's
+    quantity).
 - **DMI link.** Ethernet (EMAC and PHY of the LaunchPad) with a small
   UDP/IP or a raw frame format, with CRC and sequence numbers; the SCI
   (115200 baud through the XDS110 USB bridge) as the first, slower link.

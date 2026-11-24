@@ -432,10 +432,14 @@ is
    --  4.4.5.1.1). In SL, NL and PS, where 4.6.2 has no transition to SF,
    --  the fault is recorded (SUBSET-027 4.2.4.27) as the last output: the
    --  JRU message 27 stays in the outbox for Take_Outputs. Decision
-   --  (4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10): the host calls this after an
-   --  operation failed, so going on with the fault memorised is not
-   --  possible; the on-board falls silent in those modes too and no error
-   --  is reported to the RBC.
+   --  (4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: if possible, the train must not
+   --  be stopped by a safety critical fault in those modes): no emergency
+   --  brake record is left there, as in IS, and the platform's watchdog
+   --  brake is gated by the train interface inputs that put the on-board
+   --  in those modes (EVC_Ports at the TIU output). The host calls this
+   --  after an operation failed, so going on with the fault memorised is
+   --  not possible; the on-board falls silent in those modes too and no
+   --  error is reported to the RBC.
    --  @req 4.4.5.1.1, 4.6.3 Table, 4.4.5.1.2
    procedure Enter_Failure
      with Global => (Input  => (EVC_Position.State, EVC_Odometry.State,
@@ -446,8 +450,10 @@ is
           Post => Failed
                   and then (if Mode not in M_SL | M_NL | M_PS
                             then EVC_Outbox.Used = 0)
-                  --  the emergency brake record left, never dropped
-                  and then (if Mode = M_IS
+                  --  the emergency brake record left, never dropped, but in
+                  --  the modes where a failure does not stop the train
+                  --  (4.4.3.1.1; 4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10)
+                  and then (if Mode'Old in M_IS | M_SL | M_NL | M_PS
                             then not EVC_Outbox.TIU_Command_Held
                             else EVC_Outbox.Holds_TIU_Command
                                    (TIU_Output (TIU_EBC, TIU_Reason_Failure)))
