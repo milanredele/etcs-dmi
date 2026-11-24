@@ -40117,3 +40117,15 @@ rows) and B6827 (`Take`'s P on a record boundary of a whole-record
 Buffer; `Take_Outputs`' Post; the stall written in the heading) are
 contract gaps to build. B6824 (the detection's gradient) and B6826 (the
 emergency brake record at a failure in SL, NL and PS) are decisions.
+
+### The decisions after the review of round proof-2 (2026-11-24)
+
+B6826, decided by the user as recommended. A failure in SL, NL or PS
+leaves no emergency brake record, as in IS. The clauses of those modes
+(4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10) say the train should not be stopped
+by such a fault if possible. The platform's watchdog brake is gated by
+the same train interface inputs that put the on-board in those modes.
+The platform's part is completed: the brake stays applied from power-up
+until the first command record, and a host that takes the outputs late
+trips the watchdog. B6824 (the criterion of a failed service brake) is
+with the user.
