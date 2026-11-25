@@ -198,19 +198,16 @@ heap beyond what the linker script leaves, `Ada.Text_IO` on SCI1/LIN1 at
   apply the emergency brake, not of a failed on-board), so the code
   takes no value for it. In Isolation the on-board is physically
   isolated from the brakes (4.4.3.1.1), the watchdog's output with it.
-  - *Sleeping, Non Leading, Passive Shunting.* If possible, the train
-    must not be stopped by a safety critical fault in these modes
-    (4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10): a failure there leaves no
-    emergency brake record, and the watchdog's brake is gated by the
-    train interface inputs that put the on-board in them. It is not
-    applied while the input Sleeping (SUBSET-034 2.2.1) is "Sleeping
-    requested", Passive shunting (2.2.2) "Passive shunting permitted"
-    or Non-Leading (2.2.3) "Non-leading permitted" (`EVC_Ports`
-    `Sleeping_Requested`, `Passive_Shunting_Permitted`,
-    `Non_Leading_Permitted`). The modes' clauses support it; the gate
-    by these inputs is the platform's own design (each input is only
-    one of the conditions of its transition, SUBSET-034 2.2.1.2,
-    2.2.2.2, 2.2.3.2, and no clause names a watchdog).
+  - *Every mode, no gate.* The watchdog brakes a silent on-board in
+    every mode, Sleeping, Non Leading and Passive Shunting included, and
+    takes no input of its own: while the on-board runs, it alone decides
+    what it commands. In these three modes a safety critical fault shall
+    not stop the train if possible (4.4.6.1.6, 4.4.15.1.5,
+    4.4.20.1.10): the on-board memorises it and keeps sending its
+    command record every cycle until the mode is left, then enters the
+    failure (`EVC_Core.Enter_Failure`, `EVC_Core.Tick`). Only an on-board
+    that falls silent, by a fault it cannot handle, is braked by the
+    watchdog there.
   - *Power-up.* From power-up until the first TIU command record the
     emergency brake is applied: the EBC output is de-energised until
     the on-board commands it. This is the platform's own (SUBSET-034

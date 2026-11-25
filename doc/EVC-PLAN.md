@@ -40489,3 +40489,101 @@ then silence. Only an on-board that goes silent, through a software or
 hardware failure it cannot handle, is braked by the TIU, in every mode.
 Until now `Enter_Failure` set the on-board failed in those modes too, so
 it fell silent and, with no gate, the train was braked.
+
+### A fault in SL, NL, PS memorised and handled on leaving the mode; the TIU without a gate (proof/fault-memorised) (2026-11-25)
+
+**The clauses, to the letter.** 4.4.6.1.6, 4.4.15.1.5 and 4.4.20.1.10:
+"If possible, the train must not be stopped due to a safety critical
+fault in a sleeping [non-leading, Passive Shunting] engine. The ERTMS/ETCS
+on-board equipment should therefore try to memorise the occurrence of
+such fault(s), which should be handled when the engine leaves the
+[...] mode"; SL and NL add "should also try to send an error
+information to the RBC". "Memorise" asks that the occurrence is kept,
+not acted on: the on-board is not failed and runs on as in any cycle,
+its TIU command record every cycle. "Handled when the engine leaves the
+mode" asks that the fault is acted on in the cycle the mode is left: as
+a fault in that mode is, so SF where 4.6.2 has the transition, the
+emergency brake record (4.4.5.1.1, 4.4.5.1.2). "If possible" and "try"
+leave to the implementation only what the on-board cannot do: here the
+host calls `Enter_Failure` after an operation failed, and the user's
+decision B6903 is that the on-board's code is the gate (an on-board that
+cannot go on falls silent and the TIU brakes it). Who calls
+`Enter_Failure`: only the hosts (`Sim_Onboard_Env`, `S076_Bench`, the
+tests and the fuzzer); no unit of `evc/` does, so "a safety critical
+fault" is whatever the host contains. The three clauses have no matrix
+rows (chapter 9's classification); the note of 4.4.5.1.2 names the proof
+and the scenarios.
+
+**Decided by the user (2026-11-25), as recommended, where the clauses are
+silent:** (1) the memorised fault is not kept over No Power: `Start`
+clears it with the failed flag, and the power-up is the usual one
+(`Initialise`'s and `Power_Up`'s Posts: `not Fault_Memorised`); (2) from
+PS to SL (4.6.2 has it) the fault stays memorised, with no second JRU
+message 27: the failure is entered when the mode is none of SL, NL, PS.
+Accepted by the coordinator: a second fault while one is memorised gives
+one more JRU message 27 (SUBSET-027 4.3.1.1 "when a safety critical
+fault in mode SL, NL or PS occurs") and one more error report; one
+memorised fault (a flag).
+
+**The contracts first.** `EVC_Core.Fault_Kept_Mode` (SL, NL, PS) and
+the accessor `EVC_Core.Fault_Memorised` of a new constituent of
+`State`. `Enter_Failure`'s Post: on an on-board not failed in SL, NL or
+PS, not failed, the fault memorised, the mode, the held command record
+and its payload unchanged; in every other case the Post of master as it
+was. `Tick`'s Post: `Failed = (Failed'Old or else (Fault_Memorised'Old
+and then not Fault_Kept_Mode (Mode)))`; the failed branch now by
+`Failed'Old`; a new branch for the failure entered in the cycle,
+`Failure_Commanded` (a ghost function of the state: failed, the outbox
+cleared, SF with the emergency brake record, or IS with none); in the
+running branch `Fault_Memorised = Fault_Memorised'Old`. Against master's
+body: `Enter_Failure` failed at its Post (`not Failed`, counterexample
+`Current_Mode'Old = M_SL`), `Tick` at evc_core.ads:369 (the `Failed`
+equation). The body: `Enter_Failure` sets `Fault_Held` and records the
+message 27 (`EVC_Core.Records.Record_Fault`, whose heading said "the last
+output before it falls silent", rewritten) and returns, the outbox of the
+cycle kept; `Tick` ends with `if Fault_Held and then not Fault_Kept_Mode
+(Current_Mode) then Enter_Failure`, after `Save_Retained`, so the cycle
+that leaves the mode runs whole and its outputs are dropped by the
+failure as `Enter_Failure` drops them. A consequence: a message 27
+queued and not taken before the cycle that leaves the mode is dropped
+with the rest (the hosts take after every cycle). The "SF where the
+transition exists" is stated by `Failure_Commanded` as SF or IS: the
+mode left to (SB or SH, which have SF, or IS) is not a ghost of the
+Post; `Enter_Failure`'s own Post says it by `Transition_Exists`.
+
+**Scenarios**, each failing on master's behaviour (21 checks, run with
+the two branches disabled): `EVC_Test_Modes.Scenario_Fault_Memorised`,
+in SL (sleeping requested, desks closed), NL (selected with the input)
+and PS (from SH with "Continue Shunting on desk closure"): ten cycles
+each with a command record and no emergency brake, the message 27 once;
+a second fault: still memorised, a second message 27; the mode left by
+its transition (SL to SB [3], NL to SB [47], PS to SH [23]): SF and the
+emergency brake record in that cycle, then silence.
+`EVC_Test_JRU.Scenario_JRU_Failure` now keeps the mode by its input and
+checks the memorised fault and the running record in SL, NL, PS. The
+fuzzer checks after `Enter_Failure` in SL, NL, PS that the fault is
+memorised with the command record unchanged, and after a `Tick` that
+enters the failure that the mode is SF or IS.
+
+**Proved** (`-u evc_core --limit-subp`, one subprogram a run): `Enter_Failure`
+(14 VCs, margin 161 steps), `Tick` (its Post now 34 VCs, the existing wide
+check, no new one; margin 16911 steps); `-u evc_core` whole for the flow of
+the new constituent. Restates the body: the running branch's
+`Fault_Memorised = Fault_Memorised'Old` (no step but `Enter_Failure` writes
+it). Found on the way: master's `EVC_Core.Start` had 101 code lines,
+failing `subprogram_size.py --check`; two resets of MSG_STATUS fields moved
+into `Reset_Status_Sent`. Runner: 0 regressions, 0 improvements (no
+sequence calls `Enter_Failure` in SL, NL or PS); no golden changed.
+
+**The TIU without a gate (B6863):** `EVC_Ports` at the TIU output and
+`ports/tms570/README.md` say the watchdog brakes a silent on-board in every
+mode with no input of its own, the on-board alone deciding what it commands
+while it runs; the power-up rule, the late take, the stall and the minimum
+host buffer stay.
+
+**Left at the bound:** the error information to the RBC in SL and NL
+(B6906): the value is M_ERROR 6 (7.5.1.64, "Safety critical fault (ref
+4.4.6.1.6, 4.4.15.1.5)"), the design is written in the line; the session
+that 4.4.6.1.10 c) opens in level 2 at a fault in SL is in it too. B6907:
+a message 27 not taken before the cycle that leaves the mode is dropped
+with the outbox.

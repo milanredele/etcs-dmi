@@ -1333,6 +1333,94 @@ package body EVC_Test_Modes is
       Check (ML (1) = IS_Code, "IS: nothing leaves Isolation (4.4.3.1.3)");
    end Scenario_E4_SL_NL_IS;
 
+   --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: a safety critical fault
+   --  (EVC_Core.Enter_Failure) in SL, NL or PS is memorised: the on-board
+   --  runs on, a TIU command record every cycle and no emergency brake,
+   --  the JRU message 27 at each occurrence (SUBSET-027 4.2.4.27,
+   --  4.3.1.1); in the cycle the mode is left by its transition (SL to SB
+   --  4.6.3 [3], NL to SB [47], PS to SH [23]) the failure: SF
+   --  (4.4.5.1.1, [13]) with the emergency brake record (4.4.5.1.2), then
+   --  silence
+   procedure Scenario_Fault_Memorised is
+      Failure : constant TIU_Output_T :=
+        TIU_Output (TIU_EBC, TIU_Reason_Failure);
+      --  the record as Collect_E4 reads it into Last_TIU
+      Failure_Code : constant Natural :=
+        Natural (Failure (Failure'First))
+        + 256 * (Natural (Failure (Failure'First + 1))
+                 + 256 * Natural (Failure (Failure'First + 2)));
+      None : constant Natural := Natural'Last;
+      Base : Natural;
+
+      --  ten cycles in M with the fault memorised
+      procedure Runs (Name : String; M : Mode_T) is
+         Running : Boolean := True;
+      begin
+         for I in 1 .. 10 loop
+            Last_TIU := None;
+            Stand_X (100);
+            Running := Running and then not EVC_Core.Failed
+              and then EVC_Core.Mode = M and then Last_TIU /= None
+              and then Last_TIU mod 2 = 0;
+         end loop;
+         Check (Running and then EVC_Core.Fault_Memorised
+                and then JRU_Seen (127) = Base + 1,
+                Name & ": the fault memorised, ten cycles in " & M'Image
+                & " each with a command record, no emergency brake "
+                & "(4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10), the message 27 "
+                & "once (SUBSET-027 4.2.4.27); TIU" & Img (Last_TIU));
+      end Runs;
+
+      --  the fault, the cycles in M, a second fault, then the transition
+      --  given by Leave: the failure in that cycle
+      procedure Fault (Name : String; M : Mode_T;
+                       Leave : TIU_Signal_T; On : Boolean) is
+      begin
+         Check (EVC_Core.Mode = M, Name & ": in " & M'Image & ", mode "
+                & EVC_Core.Mode'Image);
+         Base := JRU_Seen (127);
+         EVC_Core.Enter_Failure;
+         Runs (Name, M);
+         EVC_Core.Enter_Failure;
+         Stand_X (100);
+         Check (not EVC_Core.Failed and then EVC_Core.Fault_Memorised
+                and then JRU_Seen (127) = Base + 2,
+                Name & ": a second fault, still memorised, a second "
+                & "message 27 (SUBSET-027 4.3.1.1)");
+         Signal (Leave, On);
+         Last_TIU := None;
+         Stand_X (100);
+         Check (EVC_Core.Failed and then EVC_Core.Mode = M_SF
+                and then Last_TIU = Failure_Code,
+                Name & ": the mode left, the failure in that cycle: SF "
+                & "(4.4.5.1.1), the emergency brake record (4.4.5.1.2); "
+                & "mode " & EVC_Core.Mode'Image & ", TIU" & Img (Last_TIU));
+         Last_TIU := None;
+         Stand_X (500);
+         Check (Last_TIU = None and then JRU_Seen (127) = Base + 2,
+                Name & ": silent after the failure");
+      end Fault;
+   begin
+      Start_E4 (Cab => False);
+      Signal (Sleeping_Requested, True);
+      Stand_X (100);
+      Fault ("fault in SL", M_SL, Sleeping_Requested, False);
+
+      Start_E4;
+      Signal (Non_Leading_Permitted, True);
+      Send (Action (12));
+      Fault ("fault in NL", M_NL, Non_Leading_Permitted, False);
+
+      Start_E4;
+      EVC_Core.Set_Mode_For_Test (M_SH, L1);
+      Stand_X (100);
+      Send (Action (19));
+      Signal (Passive_Shunting_Permitted, True);
+      Signal (Cab_A_Active, False);
+      Stand_X (100);
+      Fault ("fault in PS", M_PS, Cab_B_Active, True);
+   end Scenario_Fault_Memorised;
+
    --  4.6.3 [84] (3.6.8.4): the odometer's safety threshold exceeded:
    --  System Failure, the emergency brake permanently (4.4.5.1.2)
    procedure Scenario_E4_Odometer_Failure is
