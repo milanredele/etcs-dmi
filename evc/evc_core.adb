@@ -51,6 +51,7 @@ package body EVC_Core
                                    TIU_Value_Now,
                                    TIU_Known_Now,
                                    Brake_Ack_Now,
+                                  Entered_Turned,
                                    Snapshot,
                                    Test_Snapshot_Set,
                                    SDM_Work,
@@ -135,26 +136,23 @@ is
      (Brake_Output);
 
    function TIU_Commands_Queued return Boolean is
-     ((if EB_Demanded (EVC_Procedures.Brake_Demand,
-                       EVC_Text_Messages.Service_Brake,
+     (((TIU_Sent and TIU_EBC) /= 0)
+        = EB_Demanded (EVC_Procedures.Brake_Demand,
+                       EVC_Text_Messages.Service_Brake
+                       or else EVC_Sessions.Service_Brake,
                        EVC_Text_Messages.Emergency_Brake)
-       then (TIU_Sent and TIU_EBC) /= 0)
-      --  the safe radio connection's service brake, read before the
-      --  radio's outputs, as any value
-      and then (if (TIU_Sent and TIU_EBC) /= 0
-                then EB_Demanded (EVC_Procedures.Brake_Demand, True,
-                                  EVC_Text_Messages.Emergency_Brake))
       and then ((TIU_Sent and TIU_TCO) /= 0) = TCO_Demanded
-      and then (if SB_Demanded (EVC_Procedures.Brake_Demand,
-                                EVC_Text_Messages.Service_Brake)
-                then (TIU_Sent and TIU_SBC) /= 0)
+      and then ((TIU_Sent and TIU_SBC) /= 0)
+                 = SB_Demanded (EVC_Procedures.Brake_Demand,
+                                EVC_Text_Messages.Service_Brake
+                                or else EVC_Sessions.Service_Brake)
       --  every cycle, the zero command included
       and then EVC_Outbox.TIU_Command_Held
       and then EVC_Outbox.TIU_Command (1) = TIU_Sent)
      with Refined_Global => (TIU_Sent, Current_Mode, Brake_Output,
                              EVC_Outbox.Command, EVC_Levels.State,
                              EVC_Procedures.State, EVC_Text_Messages.State,
-                             EVC_Config.State);
+                             EVC_Sessions.State, EVC_Config.State);
 
    function Brake_Reasons return Brake_Reasons_T is
      ((Brakes     => Brake_State,
@@ -178,23 +176,28 @@ is
      (Stopped_By_Rules (Before.Brakes.Roll_Away.Braking,
                         Brake_State.Roll_Away.Braking,
                         Monitored.Standstill and then Brake_Ack_Now,
-                        R_Roll_Away, Mode_Before, Current_Mode)
+                        R_Roll_Away, Mode_Before, Current_Mode,
+                        Entered_Turned)
       and then Stopped_By_Rules (Before.Brakes.Direction.Braking,
                                  Brake_State.Direction.Braking,
                                  Monitored.Standstill and then Brake_Ack_Now,
-                                 R_Direction, Mode_Before, Current_Mode)
+                                 R_Direction, Mode_Before, Current_Mode,
+                                 Entered_Turned)
       and then Stopped_By_Rules (Before.Brakes.Standstill.Braking,
                                  Brake_State.Standstill.Braking,
                                  Monitored.Standstill and then Brake_Ack_Now,
-                                 R_Standstill, Mode_Before, Current_Mode)
+                                 R_Standstill, Mode_Before, Current_Mode,
+                                 Entered_Turned)
       and then Stopped_By_Rules (Before.Brakes.Data_Entry,
                                  Brake_State.Data_Entry,
                                  Monitored.Standstill and then Brake_Ack_Now,
-                                 R_Data_Entry, Mode_Before, Current_Mode)
+                                 R_Data_Entry, Mode_Before, Current_Mode,
+                                 Entered_Turned)
       and then Stopped_By_Rules (Before.Brakes.SR_Entry,
                                  Brake_State.SR_Entry,
                                  Monitored.Standstill and then Brake_Ack_Now,
-                                 R_SR_Entry, Mode_Before, Current_Mode)
+                                 R_SR_Entry, Mode_Before, Current_Mode,
+                                 Entered_Turned)
       and then
       (if Before.SDM_EB and then not SDM_State.EB
        then EVC_SDM.Revocable
@@ -206,13 +209,13 @@ is
                                           Current_Mode, True))))
      with Ghost,
           Global => (Brake_State, SDM_State, SDM_Result, Monitored,
-                     Brake_Ack_Now, Current_Mode);
+                     Brake_Ack_Now, Current_Mode, Entered_Turned);
 
    --  Released_By_Rules as one premise: Tick's Post names it as one check
    function Brakes_Released (Before      : Brake_Reasons_T;
                              Mode_Before : Mode_T) return Boolean
      with Refined_Global => (Brake_State, SDM_State, SDM_Result, Monitored,
-                             Brake_Ack_Now, Current_Mode),
+                             Brake_Ack_Now, Current_Mode, Entered_Turned),
           Refined_Post   => Brakes_Released'Result
                             = Released_By_Rules (Before, Mode_Before)
    is

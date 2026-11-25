@@ -413,6 +413,14 @@ package body EVC_Test_Sessions is
              "link: T_NVCONTACT passed while running, reaction service "
              & "brake (3.16.3.4.2 b), the driver informed (3.16.3.4.4, "
              & "DMI entry 4)");
+      --  3.16.3.4.2 b), 3.13.10.2.3: the cycle's TIU command carries it,
+      --  as the service brake or, without its interface, the emergency
+      --  brake
+      Check ((if EVC_Config.Service_Brake_Interface
+              then Last_TIU mod 4 = Integer (TIU_SBC)
+              else Last_TIU mod 2 = Integer (TIU_EBC)),
+             "link: the T_NVCONTACT service brake on the TIU command, TIU"
+             & Integer'Image (Last_TIU));
       --  4.12.1.2 Table, "Check safe radio connection (T_NVCONTACT)"
       EVC_Sessions.Revoke_Contact_Brake (EVC_Modes.M_FS);
       Check (EVC_Sessions.Service_Brake,

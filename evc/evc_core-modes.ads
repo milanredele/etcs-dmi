@@ -219,11 +219,13 @@ is
    --  @req 3.14.1.11.1, 3.14.1.11.2
    procedure Revoke_Brake_Reasons (From, To : Mode_T)
      with Global => (Input  => EVC_Radio_Authority.State,
-                     In_Out => (Brake_State, SDM_State, EVC_Sessions.State)),
+                     In_Out => (Brake_State, SDM_State, EVC_Sessions.State),
+                     Output => Entered_Turned),
           Pre    => From /= To,
-          Post   => Mode_Revoked (Brake_State'Old, Brake_State,
-                                  SDM_State'Old, SDM_State, From, To,
-                                  EVC_Radio_Authority.SM_Opposite);
+          Post   => Entered_Turned = EVC_Radio_Authority.SM_Opposite
+                    and then Mode_Revoked (Brake_State'Old, Brake_State,
+                                           SDM_State'Old, SDM_State, From,
+                                           To, Entered_Turned);
 
    --  7. What entering the mode To from From means: the data
    --  of 4.10 (the stores, the position, the level, the mission, the
@@ -255,11 +257,13 @@ is
                                 EVC_Track_Conditions.State,
                                 EVC_Position.State,
                                 EVC_Stored_Information.State,
-                                Brake_State, SDM_State)),
+                                Brake_State, SDM_State),
+                     Output => Entered_Turned),
           Pre  => From /= To,
-          Post => Mode_Revoked (Brake_State'Old, Brake_State,
-                                SDM_State'Old, SDM_State, From, To,
-                                EVC_Radio_Authority.SM_Opposite)
+          Post => Entered_Turned = EVC_Radio_Authority.SM_Opposite
+                  and then Mode_Revoked (Brake_State'Old, Brake_State,
+                                         SDM_State'Old, SDM_State, From, To,
+                                         Entered_Turned)
                   and then EVC_Position.LRBG = EVC_Position.LRBG'Old
                   and then EVC_Position.Orientation
                              = EVC_Position.Orientation'Old

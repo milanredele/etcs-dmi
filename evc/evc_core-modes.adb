@@ -359,6 +359,7 @@ is
       --  [81], and this is the last one taken)
       SM_Turned : constant Boolean := EVC_Radio_Authority.SM_Opposite;
    begin
+      Entered_Turned := SM_Turned;
       --  4.12: Speed & Distance monitoring revoked in NP, SB, TR (to be
       --  re-evaluated in the others: the monitoring runs again on the
       --  data of the new mode)

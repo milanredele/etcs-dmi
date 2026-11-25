@@ -40394,3 +40394,67 @@ record). Not a behaviour change, so it passes on master too.
 
 Runner: 0 regressions, 0 improvements; no golden changed. Rows: the note
 of 4.4.5.1.2. B6827 closed; B6863 open (a decision).
+
+### The radio's service brake exact at Tick, the SM release by the orientation (proof/tick-exact) (2026-11-24)
+
+**B6823, the safe radio connection's service brake at `Tick`.** The
+review's reading holds at the source. `EVC_Sessions.Service_Brake` (the
+service brake of T_NVCONTACT, 3.16.3.4.2 b) is written by
+`Supervise_Contact` (the expiry and its release, in `Evaluate`), by
+`Revoke_Contact_Brake` (at a mode change, 4.12.1.2) and at power-up,
+never by `EVC_Sessions.Produce`; `EVC_Radio_Authority.Produce` has the
+sessions' state in no Global. The cycle's last writer of the session
+state is `EVC_Core.Outputs.Send_Radio` (it calls `Produce`), after the
+TIU command is built in `Produce_Outputs`; after `Produce_Outputs` only
+`Save_Retained` runs, which reads no session state. The contracts:
+`Service_Brake = Service_Brake'Old` on `EVC_Sessions.Produce`, on
+`Send_Radio` and on `Produce_Outputs`, whose TIU_Sent Post now names the
+value at its end; `TIU_Commands_Queued` states the emergency and the
+service brake bits equal to `EB_Demanded` and `SB_Demanded` with the
+texts' or the radio's service brake as at the end of the cycle (the two
+implications of the emergency brake and the one of the service brake
+replaced by two equalities). Contracts only: proved on master's body at
+the first run (`-u evc_sessions evc_core-outputs`, margin 6885 steps;
+`-u evc_core --limit-subp` on `Tick`, margin 18825 steps, `Tick`'s Post
+27 VCs). Scenario: `Scenario_Session_NVCONTACT_Brake` checks the TIU
+command of the cycle with the T_NVCONTACT brake (the service brake bit,
+or the emergency brake without its interface, 3.13.10.2.3); not a
+behaviour change, so it passes on master too.
+
+**B6825, the SM release at `Tick` by the orientation.** Footnote [2] of
+the table of 4.12.1.2 (PDF page 93, its cells on page 91): "R in case the SM authorisation
+changes the train orientation", on the SM cells M [2] of the roll away
+and unauthorised direction protections (and of the linking, BG message
+and RAMS rows). `Brakes_Released` counted it as always true, so Tick's
+Post allowed entering SM to release both protections whatever the
+orientation. A ghost `Entered_Turned` (EVC_Core, Part_Of `State`) now
+keeps the value the mode change used: `EVC_Core.Modes.Revoke_Brake_Reasons`
+writes it from `EVC_Radio_Authority.SM_Opposite` before revoking, and
+its Post and `Enter_Mode`'s say `Entered_Turned = SM_Opposite and then
+Mode_Revoked (..., Entered_Turned)`; `Stopped_By_Rules` takes it as its
+`Turned`. With the ghost read and not written (master's body), Tick's
+Post failed at `Brakes_Released (Brake_Reasons'Old, Mode'Old)`
+(evc_core.ads:367); with the assignment it is proved. Two mode changes
+in one cycle are not possible: `Current_Mode` is written once a cycle,
+by `Run_Mode_Machine` (its highest priority transition); the other
+writers are the power-up, `Enter_Failure` (outside the non-failed branch
+of Tick's Post) and a test setter. So `Mode'Old` and `Mode` are the one
+change, and one Boolean is the record of it. Scenarios:
+`Scenario_Brake_Reason_Mode_Change` (the roll away brake kept into SM by
+an authorisation in the train orientation, M [2]) and
+`Scenario_SM_Brake_Reasons` (revoked by one opposite to it); they pass on
+master too.
+
+The note of 4.12.1.2 is limited to what is proved, counted on the
+table: 23 rows, 20 in scope (the two STM rows and "Change to level NTC"
+are NTC). Proved, at the mode change and at Tick: Speed & Distance
+monitoring, Roll Away, Unauthorised Direction (with [1] and [2]),
+Standstill, the movement while the driver modifies the Train Data, the
+movement while he enters the SR limits (6). T_NVCONTACT is proved for
+its R cells only (`EVC_Sessions.Revoke_Contact_Brake`). By scenario
+only: T_NVCONTACT, Change of Train Data from other sources, Safe consist
+length, Change to level 0 (4). Neither: Trip, Linking, BG message, RAMS,
+the RV and PT reverse distances, Text message, the three mode change
+acknowledgements (10). Posts for those rows would be in
+`EVC_Procedures.Mode_Changed`, `EVC_Text_Messages.Mode_Changed` and
+`EVC_Levels.Mode_Entered`, which are not this package's units.

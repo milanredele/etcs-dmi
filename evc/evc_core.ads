@@ -521,21 +521,21 @@ is
    --  After a cycle: the command byte of the TIU output (EVC_Ports
    --  TIU_EBC, TIU_SBC, TIU_TCO) has the traction cut-off exactly when it
    --  is demanded (TCO_Demanded of the private part), the emergency brake
-   --  and the service brake whenever they are demanded by any source but
-   --  the safe radio connection (EB_Demanded, SB_Demanded: the
-   --  supervision and the protections, SF, the procedures, the level, the
-   --  texts, the emergency brake instead of the service brake on a train
-   --  without its interface; none in IS), the emergency brake only when
-   --  demanded by one of them or by the radio's service brake (whose
-   --  demand Produce_Outputs reads before the radio's outputs), and
-   --  the outbox holds the TIU command record with that byte every
-   --  cycle, the zero command included (the heartbeat of the platform's
-   --  watchdog), never dropped (EVC_Outbox.Put_TIU_Command)
+   --  and the service brake exactly when they are demanded by their
+   --  sources (EB_Demanded, SB_Demanded: the supervision and the
+   --  protections, SF, the procedures, the level, the texts, the safe
+   --  radio connection (3.16.3.4.2 b), EVC_Sessions.Service_Brake as at
+   --  the end of the cycle: the radio's outputs do not change it), the
+   --  emergency brake instead of the service brake on a train without
+   --  its interface; none in IS), and the outbox holds the TIU command
+   --  record with that byte every cycle, the zero command included (the
+   --  heartbeat of the platform's watchdog), never dropped
+   --  (EVC_Outbox.Put_TIU_Command)
    function TIU_Commands_Queued return Boolean
      with Ghost,
           Global => (State, EVC_Outbox.Command, EVC_Levels.State,
                      EVC_Procedures.State, EVC_Text_Messages.State,
-                     EVC_Config.State);
+                     EVC_Sessions.State, EVC_Config.State);
 
    --  The brake command reasons the cycle keeps: the protections' and the
    --  data entries' (Brakes), the supervision's emergency brake and its
@@ -554,7 +554,9 @@ is
    --  (3.14.1.5, 3.14.1.11, 4.12.1.2, Tables 6, 10, 11, 14): a
    --  protection's brake or a data entry's stopped only at standstill with
    --  the driver's acknowledgement, or by entering a mode whose cell of
-   --  the table of 4.12.1.2 is R; the supervision's emergency brake only
+   --  the table of 4.12.1.2 is R (an SM cell M [2] by the orientation of
+   --  the SM authorisation the mode change used); the supervision's
+   --  emergency brake only
    --  as Tables 6, 10, 11, 14 allow (EVC_SDM.Revocable, Q_NVEMRRLS or the
    --  re-evaluation), with nothing supervised, or by entering a mode whose
    --  cell is R
@@ -1053,6 +1055,13 @@ private
       R_Data_Entry, R_SR_Entry)
      with Ghost;
 
+   --  4.12.1.2 Table-footnote [2]: whether the SM authorisation changed
+   --  the train orientation, as the last mode change used it
+   --  (EVC_Core.Modes.Revoke_Brake_Reasons; the mode changes at most
+   --  once a cycle, Run_Mode_Machine)
+   Entered_Turned : Boolean := False
+     with Ghost, Part_Of => State;
+
    --  4.12.1.2 Table (SUBSET-026-4 pages 91, 92): the cells R of the row of
    --  reason R for the entered mode To, From the mode left (footnote [1]:
    --  R from PT), Turned the SM authorisation changing the train
@@ -1141,15 +1150,16 @@ private
 
    --  A brake of reason R stopped from Before to After within the cycle:
    --  at standstill with the acknowledgement (3.14.1.5), or by entering a
-   --  mode To other than From whose cell is R (Turned unknown at the end
-   --  of the cycle: the footnote [2] counted)
+   --  mode To other than From whose cell is R, Turned the SM
+   --  authorisation's orientation of the change (footnote [2])
    function Stopped_By_Rules (Before, After, Standstill_Ack : Boolean;
                               R                             : Brake_Reason_T;
-                              From, To                      : Mode_T)
+                              From, To                      : Mode_T;
+                              Turned                        : Boolean)
                               return Boolean is
      (if Before and then not After
       then Standstill_Ack
-           or else (To /= From and then Revoked_In (R, From, To, True)))
+           or else (To /= From and then Revoked_In (R, From, To, Turned)))
      with Ghost, Global => null;
 
 end EVC_Core;
