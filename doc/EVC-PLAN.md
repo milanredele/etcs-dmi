@@ -40475,3 +40475,17 @@ From the round, for the tools: `evc/prove.sh` with two `--limit-subp`
 switches proves only the last one (B6904; the full proofs at the merges
 covered it), and one run reported an unproved check without a message
 (B6905, not reproduced).
+
+B6903, decided by the user (2026-11-25): the on-board code is the gate,
+and the TIU logic stays simple. In SL, NL and PS the normal emergency
+brake application is withheld by the on-board's own code, as the
+requirements say: a safety critical fault is memorised and handled when
+the mode is left (4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10), and in SL and NL
+the on-board tries to send an error information to the RBC. Until the
+mode is left, the on-board keeps running and sends its TIU command record
+every cycle, with no emergency brake. When the mode is left, it enters
+the failure: SF where the transition exists, the emergency brake record,
+then silence. Only an on-board that goes silent, through a software or
+hardware failure it cannot handle, is braked by the TIU, in every mode.
+Until now `Enter_Failure` set the on-board failed in those modes too, so
+it fell silent and, with no gate, the train was braked.
