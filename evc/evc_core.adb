@@ -354,6 +354,7 @@ is
       Brake_State := (others => <>);
       Brake_Output := (others => <>);
       Monitored := (others => <>);
+      Entered_Turned := False;
       Speed_State := (others => <>);
       Status_Brake_Sent := Brake_None;
       Status_TTI_Sent := TTI_None;
