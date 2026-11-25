@@ -16,7 +16,7 @@ with ETCS_Variables;
 
 package body EVC_Core
   with SPARK_Mode => On,
-       Refined_State => (State => (Failed_Flag,
+       Refined_State => (State => (Failed_Flag, Fault_Held,
                                    Kept_Pending,
                                    Current_Mode,
                                    Cycle_Count,
@@ -105,6 +105,8 @@ is
    function Level return Level_T is (EVC_Levels.Level);
 
    function Failed return Boolean is (Failed_Flag);
+
+   function Fault_Memorised return Boolean is (Fault_Held);
 
    function Cycle return Cycle_T is (Cycle_Count);
 
@@ -274,9 +276,12 @@ is
                                 Status_BMM_Sent, Status_SM_Sent,
                                 Status_Tunnel_Sent, Status_Radio_Sent,
                                 Contact_Sent, Version_Sent, Types_Sent,
-                                Stored_Sent, Values_Sent, DMI_Restarted))
+                                Stored_Sent, Values_Sent, DMI_Restarted,
+                                Status_Brake_Sent, Status_TTI_Sent))
    is
    begin
+      Status_Brake_Sent := Brake_None;
+      Status_TTI_Sent := TTI_None;
       Status_Rev_Sent := False;
       Status_Slip_Sent := False;
       Status_BMM_Sent := False;
@@ -296,6 +301,7 @@ is
    procedure Start is
    begin
       Failed_Flag := False;
+      Fault_Held := False;
       Kept_Pending := False;
       --  SUBSET-026 4.4.4.1.1: the equipment is in No Power until it is
       --  powered; the first cycle takes the transition NP -> SB
@@ -327,8 +333,7 @@ is
       Latched_RTM := (others => (Session => 1, Failed => False, Length => 0,
                                  Data => (others => 0)));
       Latched_RTM_Count := 0;
-      Latched_Events := (others => (Session => 1,
-                                    Event => Connection_Set_Up,
+      Latched_Events := (others => (Session => 1, Event => Connection_Set_Up,
                                     RBC => EVC_Radio.No_RBC));
       Latched_Event_Count := 0;
       Odometer_Now := Standstill_Sample;
@@ -356,8 +361,6 @@ is
       Monitored := (others => <>);
       Entered_Turned := False;
       Speed_State := (others => <>);
-      Status_Brake_Sent := Brake_None;
-      Status_TTI_Sent := TTI_None;
       TIU_Sent := 0;
       TIU_Reasons_Sent := 0;
       TIU_RS_Sent := 0;
@@ -623,6 +626,11 @@ is
       EVC_LS_Display.Step (Snapshot, Current_Mode, Unsigned_64 (Clock_Ms));
       Produce_Outputs;
       Save_Retained;
+      --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: the fault memorised in SL,
+      --  NL or PS handled in the cycle the mode is none of them
+      if Fault_Held and then not Fault_Kept_Mode (Current_Mode) then
+         Enter_Failure;
+      end if;
    end Tick;
 
    procedure Take_Outputs (Buffer : out EVC_Bytes.Byte_Array;
@@ -637,21 +645,24 @@ is
 
    procedure Enter_Failure is
    begin
+      --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: memorised and recorded at
+      --  each occurrence (SUBSET-027 4.3.1.1), handled by Tick when the
+      --  mode is left
+      if not Failed_Flag and then Fault_Kept_Mode (Current_Mode) then
+         Fault_Held := True;
+         Record_Fault;
+         return;
+      end if;
       Failed_Flag := True;
       if Transition_Exists (Current_Mode, M_SF) then
          Current_Mode := M_SF;
       end if;
       EVC_Outbox.Clear;
       --  4.4.5.1.2: the emergency brake as far as the failed on-board
-      --  can command it; none in IS (4.4.3.1.1), nor in SL, NL and PS,
-      --  where the fault shall not stop the train if possible (4.4.6.1.6,
-      --  4.4.15.1.5, 4.4.20.1.10)
+      --  can command it; none in IS (4.4.3.1.1)
       if Current_Mode not in M_IS | M_SL | M_NL | M_PS then
          EVC_Outbox.Put_TIU_Command
            (TIU_Output (TIU_EBC, TIU_Reason_Failure));
-      end if;
-      if Current_Mode in M_SL | M_NL | M_PS then
-         Record_Fault;
       end if;
    end Enter_Failure;
 

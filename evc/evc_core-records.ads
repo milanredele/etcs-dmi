@@ -179,8 +179,8 @@ is
 
    --  SUBSET-027 4.2.4.27: the message of a safety critical fault in SL,
    --  NL or PS (no field), flushed with the header at once: called by
-   --  Enter_Failure after the outbox was cleared, the last output of the
-   --  on-board before it falls silent
+   --  Enter_Failure at each occurrence of the fault it memorises there
+   --  (SUBSET-027 4.3.1.1), the outputs of the cycle kept
    --  @req 3.20.1.2
    procedure Record_Fault
      with Global => (Input  => (Clock_Ms, Current_Mode, UTC_Known,

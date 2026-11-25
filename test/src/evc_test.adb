@@ -344,6 +344,7 @@ begin
    Scenario_E4_Level_Orders;
    Scenario_E4_Acceptance;
    Scenario_E4_SL_NL_IS;
+   Scenario_Fault_Memorised;
    Scenario_E4_Odometer_Failure;
    Scenario_E4_Desk_Closed;
    Scenario_E4_Continue_Shunting;

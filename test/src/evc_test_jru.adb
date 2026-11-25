@@ -655,12 +655,13 @@ package body EVC_Test_JRU is
 
    --  SUBSET-027 4.2.4.27: a safety critical fault (EVC_Core.Enter_Failure)
    --  in SL, NL or PS, where SUBSET-026 4.6.2 has no transition to SF, is
-   --  recorded as the message 27 (viewed as event 127), the last output
-   --  of the on-board, which then falls silent; in FS the mode becomes
-   --  SF (4.6.3 [13]) and no message 27 comes. In SL, NL and PS the fault
-   --  shall not stop the train if possible (4.4.6.1.6, 4.4.15.1.5,
-   --  4.4.20.1.10): no emergency brake record is left; in FS the record
-   --  of the emergency brake for the failure is (4.4.5.1.2)
+   --  recorded as the message 27 (viewed as event 127); in FS the mode
+   --  becomes SF (4.6.3 [13]) and no message 27 comes. In SL, NL and PS
+   --  the fault shall not stop the train if possible (4.4.6.1.6,
+   --  4.4.15.1.5, 4.4.20.1.10): it is memorised, the on-board runs on with
+   --  its command record and no failure record (Scenario_Fault_Memorised
+   --  of EVC_Test_Modes leaves the modes); in FS the record of the
+   --  emergency brake for the failure is left (4.4.5.1.2)
    procedure Scenario_JRU_Failure is
       Modes : constant array (1 .. 4) of Mode_T := (M_SL, M_NL, M_PS, M_FS);
       Base  : Natural;
@@ -691,23 +692,38 @@ package body EVC_Test_JRU is
       end EB_Records;
    begin
       for M of Modes loop
-         EVC_Test_Modes.Start_E4;
+         --  the input that keeps the mode (4.6.3 [3], [47], [23]: SL and PS
+         --  with the desks closed)
+         EVC_Test_Modes.Start_E4 (Cab => M in M_NL | M_FS);
+         if M /= M_FS then
+            Input (TIU, (EVC_Bytes.Byte (TIU_Signal_T'Pos
+                                           (case M is
+                                               when M_SL => Sleeping_Requested,
+                                               when M_NL => Non_Leading_Permitted,
+                                               when others =>
+                                                 Passive_Shunting_Permitted)
+                                         + 1), 1));
+         end if;
          EVC_Core.Set_Mode_For_Test (M, L1);
          Base := JRU_Seen (127);
          EVC_Core.Enter_Failure;
-         Check (EVC_Core.Failed
-                and then EVC_Core.Mode = (if M = M_FS then M_SF else M),
-                "4.4.5.1.1: the failure in " & M'Image & ", the mode "
-                & EVC_Core.Mode'Image);
+         Check ((if M = M_FS then EVC_Core.Failed and then EVC_Core.Mode = M_SF
+                 else not EVC_Core.Failed and then EVC_Core.Mode = M
+                      and then EVC_Core.Fault_Memorised),
+                (if M = M_FS then "4.4.5.1.1: the failure in FS"
+                 else "4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: the fault "
+                      & "memorised in " & M'Image)
+                & ", the mode " & EVC_Core.Mode'Image);
          Stand_X (100);
          Check (Parsed
                 and then (if M = M_FS
                           then TIU_Records = 1 and then EB_Records = 1
-                          else TIU_Records = 0),
+                          else TIU_Records >= 1 and then EB_Records = 0),
                 (if M = M_FS
                  then "4.4.5.1.2: the emergency brake record left in FS"
-                 else "4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: no emergency "
-                      & "brake record left in " & M'Image)
+                 else "4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: the command "
+                      & "record of the running cycle in " & M'Image
+                      & ", no failure record")
                 & "," & TIU_Records'Image & " TIU records");
          Check (JRU_Seen (127) = Base + (if M = M_FS then 0 else 1),
                 "4.2.4.27: " & (if M = M_FS then "no message 27 in FS"
@@ -715,7 +731,8 @@ package body EVC_Test_JRU is
          Base := JRU_Seen (127);
          Stand_X (500);
          Check (JRU_Seen (127) = Base,
-                "4.2.4.27: silent after the fault in " & M'Image);
+                "4.2.4.27: no more message 27 after the fault in "
+                & M'Image);
       end loop;
       EVC_Core.Initialise;
    end Scenario_JRU_Failure;

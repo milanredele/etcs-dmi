@@ -107,6 +107,19 @@ is
    function Failed return Boolean
      with Global => State;
 
+   --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: the modes of a sleeping, non
+   --  leading or Passive Shunting engine, which a safety critical fault
+   --  shall not stop if possible: the fault is memorised there
+   function Fault_Kept_Mode (M : Mode_T) return Boolean is
+     (M in M_SL | M_NL | M_PS)
+     with Global => null;
+
+   --  A safety critical fault occurred in one of those modes and is
+   --  memorised, to be handled when the engine leaves them (Enter_Failure,
+   --  Tick)
+   function Fault_Memorised return Boolean
+     with Global => State;
+
    --  Cycles run since Initialise
    function Cycle return Cycle_T
      with Global => State;
@@ -181,6 +194,7 @@ is
                      In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command)),
           Post => Mode = M_NP
                   and then not Failed
+                  and then not Fault_Memorised
                   and then Level_Status = Unknown
                   and then Cycle = 0
                   and then Time_Ms = 0
@@ -230,6 +244,7 @@ is
                      In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command)),
           Post => Mode = M_NP
                   and then not Failed
+                  and then not Fault_Memorised
                   and then Cycle = 0
                   and then Level_Status /= Valid
                   and then EVC_Position.Status /= EVC_Position.Valid;
@@ -301,8 +316,27 @@ is
                   and then (if Isolation_Requested'Old
                             then Isolation_Requested);
 
+   --  The outputs of a failed on-board as Enter_Failure leaves them out of
+   --  a mode with no memorised fault: the pending outputs dropped, the
+   --  mode System Failure (4.4.5.1.1), the emergency brake record for the
+   --  failure (4.4.5.1.2); in Isolation, where no transition to SF exists
+   --  and the on-board is isolated from the brakes (4.4.3.1.1), none
+   function Failure_Commanded return Boolean is
+     (Failed
+      and then EVC_Outbox.Used = 0
+      and then (if Mode = M_IS
+                then not EVC_Outbox.TIU_Command_Held
+                else Mode = M_SF
+                     and then EVC_Outbox.Holds_TIU_Command
+                                (TIU_Output (TIU_EBC, TIU_Reason_Failure))))
+     with Ghost,
+          Global => (State, EVC_Outbox.Queue, EVC_Outbox.Command);
+
    --  One cycle of the on-board, Dt_Ms milliseconds after the previous
-   --  one (any value: 0 and the largest are allowed)
+   --  one (any value: 0 and the largest are allowed). While a fault is
+   --  memorised (Enter_Failure in SL, NL or PS) the cycle runs as any;
+   --  in the cycle whose mode is none of them any more the on-board
+   --  enters the failure as Enter_Failure does in that mode
    --  @req 3.6.1.5, 3.6.4.1.5, 3.6.4.1.5 a), 3.6.4.1.5 b), 4.4.19.1.4.6
    --  @req 3.14.1.2, 4.4.5.1.2
    procedure Tick (Dt_Ms : Natural)
@@ -332,9 +366,11 @@ is
                                 EVC_Radio_Info.State,
                                 EVC_System_Version.State,
                                 EVC_VBC.State, EVC_Loop.State)),
-          Post => Failed = Failed'Old
+          Post => Failed = (Failed'Old
+                            or else (Fault_Memorised'Old
+                                     and then not Fault_Kept_Mode (Mode)))
                   and then
-                  (if Failed
+                  (if Failed'Old
                    then Mode = Mode'Old
                         and then Cycle = Cycle'Old
                         and then EVC_Outbox.Used = EVC_Outbox.Used'Old
@@ -343,6 +379,10 @@ is
                                    = EVC_Outbox.TIU_Command_Held'Old
                         and then EVC_Bytes."=" (EVC_Outbox.TIU_Command,
                                                 EVC_Outbox.TIU_Command'Old)
+                   --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: the fault
+                   --  memorised is handled in the cycle the mode is left
+                   elsif Failed
+                   then Failure_Commanded
                    else
                      Cycle = Cycle'Old + 1
                      --  the on-board runs, so it is powered: condition
@@ -364,7 +404,8 @@ is
                      --  3.14.1.5, 3.14.1.11, 4.12.1.2, Tables 6, 10, 11,
                      --  14: a brake stopped only by its release conditions
                      --  or by the mode entered
-                     and then Brakes_Released (Brake_Reasons'Old, Mode'Old))
+                     and then Brakes_Released (Brake_Reasons'Old, Mode'Old)
+                     and then Fault_Memorised = Fault_Memorised'Old)
                   --  SUBSET-026 3.6.1.5: the orientation changes only
                   --  with the cab status, to the cab that is active, or
                   --  with a Supervised Manoeuvre authorisation (3.6.1.5.1)
@@ -442,17 +483,15 @@ is
    --  part, EVC_Ports at the TIU output). Decision (4.4.3.1.1): in IS,
    --  isolated from the brakes, no record is left. The mode becomes
    --  System Failure where 4.6.2 has that transition (condition [13],
-   --  4.4.5.1.1). In SL, NL and PS, where 4.6.2 has no transition to SF,
-   --  the fault is recorded (SUBSET-027 4.2.4.27) as the last output: the
-   --  JRU message 27 stays in the outbox for Take_Outputs. Decision
-   --  (4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: if possible, the train must not
-   --  be stopped by a safety critical fault in those modes): no emergency
-   --  brake record is left there, as in IS, and the platform's watchdog
-   --  brake is gated by the train interface inputs that put the on-board
-   --  in those modes (EVC_Ports at the TIU output). The host calls this
-   --  after an operation failed, so going on with the fault memorised is
-   --  not possible; the on-board falls silent in those modes too and no
-   --  error is reported to the RBC.
+   --  4.4.5.1.1). In SL, NL and PS (4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10:
+   --  if possible, the train must not be stopped by a safety critical
+   --  fault there) the fault is memorised instead: the on-board is not
+   --  failed and runs on, its outputs of the cycle and its command record
+   --  kept, the fault recorded (SUBSET-027 4.2.4.27, at each occurrence:
+   --  4.3.1.1); Tick enters the failure in the cycle the mode is none of
+   --  them any more. Decision (the clauses are silent): the memorised
+   --  fault is not kept over No Power, and from PS to SL it stays
+   --  memorised (handled there as a fault of SL is).
    --  @req 4.4.5.1.1, 4.6.3 Table, 4.4.5.1.2
    procedure Enter_Failure
      with Global => (Input  => (EVC_Position.State, EVC_Odometry.State,
@@ -460,18 +499,26 @@ is
                                 EVC_Radio.State, EVC_System_Version.State),
                      In_Out => (State, EVC_Outbox.Queue,
                                 EVC_Outbox.Command)),
-          Post => Failed
+          Post =>
+            (if not Failed'Old and then Fault_Kept_Mode (Mode'Old)
+             then not Failed
+                  and then Fault_Memorised
+                  and then Mode = Mode'Old
+                  and then EVC_Outbox.TIU_Command_Held
+                             = EVC_Outbox.TIU_Command_Held'Old
+                  and then EVC_Bytes."=" (EVC_Outbox.TIU_Command,
+                                          EVC_Outbox.TIU_Command'Old)
+             else Failed
                   and then (if Mode not in M_SL | M_NL | M_PS
                             then EVC_Outbox.Used = 0)
                   --  the emergency brake record left, never dropped, but in
-                  --  the modes where a failure does not stop the train
-                  --  (4.4.3.1.1; 4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10)
+                  --  IS (4.4.3.1.1) and in a mode of a memorised fault
                   and then (if Mode'Old in M_IS | M_SL | M_NL | M_PS
                             then not EVC_Outbox.TIU_Command_Held
                             else EVC_Outbox.Holds_TIU_Command
                                    (TIU_Output (TIU_EBC, TIU_Reason_Failure)))
                   and then (if Transition_Exists (Mode'Old, M_SF)
-                            then Mode = M_SF else Mode = Mode'Old);
+                            then Mode = M_SF else Mode = Mode'Old));
 
    --  Speed and distance monitoring
 
@@ -575,6 +622,9 @@ private
    type Counts_T is array (Port_T) of Natural;
 
    Failed_Flag          : Boolean := False
+     with Part_Of => State;
+   --  a safety critical fault memorised in SL, NL or PS (Enter_Failure)
+   Fault_Held           : Boolean := False
      with Part_Of => State;
    --  4.11.1.1: data kept over No Power wait for the cold movement
    --  detection (Power_Up)

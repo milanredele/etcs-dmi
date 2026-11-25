@@ -2040,7 +2040,14 @@ begin
                               when 2      => Natural'Last,
                               when 3      => Pick (0, Natural'Last),
                               when others => 100);
-            if not Failed then
+            if not Failed and then EVC_Core.Failed then
+               --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: the memorised fault
+               --  handled in the cycle the mode is left: SF, or IS
+               if EVC_Core.Mode not in M_SF | M_IS then
+                  Violation ("the memorised fault handled in "
+                             & EVC_Core.Mode'Image, Step);
+               end if;
+            elsif not Failed then
                if EVC_Core.Mode = M_NP then
                   Violation ("NP after a cycle", Step);
                end if;
@@ -2161,12 +2168,29 @@ begin
                EVC_Core.Initialise;
                Telegrams_Seen := 0;
                Messages_Seen := 0;
+            elsif EVC_Core.Fault_Kept_Mode (EVC_Core.Mode) then
+               --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: in SL, NL and PS the
+               --  fault is memorised, the on-board runs on with its
+               --  command record
+               declare
+                  Held : constant Boolean := EVC_Outbox.TIU_Command_Held;
+                  Cmd  : constant EVC_Ports.TIU_Output_T :=
+                    EVC_Outbox.TIU_Command;
+               begin
+                  EVC_Core.Enter_Failure;
+                  if EVC_Core.Failed or else not EVC_Core.Fault_Memorised
+                    or else EVC_Outbox.TIU_Command_Held /= Held
+                    or else (Held and then not EVC_Bytes."=" (EVC_Outbox.TIU_Command, Cmd))
+                  then
+                     Violation ("Enter_Failure: the fault not memorised in "
+                                & EVC_Core.Mode'Image, Step);
+                  end if;
+               end;
             else
                EVC_Core.Enter_Failure;
                --  the emergency brake record for the failure (4.4.5.1.2),
-               --  none in IS (4.4.3.1.1), SL, NL and PS (4.4.6.1.6,
-               --  4.4.15.1.5, 4.4.20.1.10)
-               if EVC_Core.Mode in M_IS | M_SL | M_NL | M_PS then
+               --  none in IS (4.4.3.1.1)
+               if EVC_Core.Mode = M_IS then
                   if EVC_Outbox.TIU_Command_Held then
                      Violation ("Enter_Failure: a command record in "
                                 & EVC_Core.Mode'Image, Step);
