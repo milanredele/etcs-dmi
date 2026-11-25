@@ -174,10 +174,8 @@ is
       Taken   : Natural := 0;  -- bytes moved from Data to Buffer
       Written : Natural := 0;  -- bytes written to Buffer
       Cmd_Out : Boolean := False;  -- the command record written
-      Cmd_Pos : Positive := Buffer'First  -- where it was written
-        with Ghost;
-      Cmd_J   : Positive := 1  -- and which record of Buffer it is
-        with Ghost;
+      Cmd_Pos : Positive := Buffer'First with Ghost;  -- where it was written
+      Cmd_J   : Positive := 1 with Ghost;  -- which record of Buffer it is
       Length  : Natural;       -- of the record at Data (Taken + 1)
    begin
       Buffer := (others => 0);
@@ -255,8 +253,13 @@ is
                  else Written - (Taken_Starts (J) - Buffer'First)));
          pragma Assert
            (Record_Length (Buffer, Buffer'First + Written) = Length);
+         --  every record holds at least its header: the count of records
+         --  stays within the bytes written (the invariant below, kept
+         --  linear and local for the provers)
+         pragma Assert (Length >= Record_Header);
          Append_Start (Buffer, Buffer'First + Written);
          Written := Written + Length;
+         pragma Assert (Taken_N * Record_Header <= Written);
       end loop;
       Last := Buffer'First - 1 + Written;
       if Taken > 0 then
