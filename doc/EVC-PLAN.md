@@ -40458,3 +40458,20 @@ the RV and PT reverse distances, Text message, the three mode change
 acknowledgements (10). Posts for those rows would be in
 `EVC_Procedures.Mode_Changed`, `EVC_Text_Messages.Mode_Changed` and
 `EVC_Levels.Mode_Entered`, which are not this package's units.
+
+### The decision after proof/tiu-platform (2026-11-24)
+
+B6863, decided by the user: no gate. The platform's watchdog brakes a
+silent on-board in every mode, SL, NL and PS included. The gate by the
+train interface inputs Sleeping, Passive shunting and Non-Leading, which
+proof/tiu-platform wrote into the platform's part, is removed: each input
+is only one condition of its mode's transition, so the gate was wider
+than the three modes. A failure in SL, NL or PS is therefore braked in
+any case. B6826's exception, no emergency brake record in those modes,
+now only changes whether the brake comes at once or after the watchdog's
+period; that question is put to the user as B6903.
+
+From the round, for the tools: `evc/prove.sh` with two `--limit-subp`
+switches proves only the last one (B6904; the full proofs at the merges
+covered it), and one run reported an unproved check without a message
+(B6905, not reproduced).
