@@ -669,9 +669,11 @@ is
    --  while the on-board runs, the zero command included; a failure
    --  leaves one last record, the emergency brake with bit 6
    --  (EVC_Core.Enter_Failure), and the port falls silent; in IS no
-   --  brake is commanded (4.4.3.1.1), and in SL, NL and PS a failure
-   --  leaves no record (4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: if possible,
-   --  the train must not be stopped by such a fault).
+   --  brake is commanded (4.4.3.1.1). In SL, NL and PS a safety critical
+   --  fault is memorised by the on-board (4.4.6.1.6, 4.4.15.1.5,
+   --  4.4.20.1.10: if possible, the train must not be stopped by such a
+   --  fault): it runs on and sends its record every cycle until the mode
+   --  is left, then enters the failure (EVC_Core.Tick).
    --  The host's part (assumptions of the platform, not proved here;
    --  ports/tms570/README.md):
    --  - a watchdog apart from the on-board's software supervises these
@@ -680,15 +682,9 @@ is
    --    restarts. The period is the platform's, from its cycle time and
    --    its safety case: no clause of SUBSET-026, SUBSET-034 or
    --    SUBSET-041 fixes it;
-   --  - the watchdog's brake is gated by the train interface inputs that
-   --    put the on-board in SL, NL and PS: it is not applied while
-   --    Sleeping_Requested has the value "Sleeping requested" (SUBSET-034
-   --    2.2.1), Passive_Shunting_Permitted "Passive shunting permitted"
-   --    (2.2.2) or Non_Leading_Permitted "Non-leading permitted" (2.2.3).
-   --    The modes' clauses above support it; that the gate is these
-   --    inputs is the platform's own design (each input is one of the
-   --    conditions of the transition, SUBSET-034 2.2.1.2, 2.2.2.2,
-   --    2.2.3.2, and no clause names a watchdog);
+   --  - the watchdog brakes a silent on-board in every mode, SL, NL and
+   --    PS included, with no input of its own: while the on-board runs it
+   --    alone decides what it commands (the decision of B6863);
    --  - from power-up until the first command record the emergency brake
    --    is applied: the output is de-energised until the on-board
    --    commands it (the platform's own; SUBSET-034 2.3.3.1 defines the
