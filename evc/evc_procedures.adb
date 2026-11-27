@@ -404,6 +404,19 @@ is
       return Base;
    end Mode_Speed;
 
+   function Mode_Inputs_Below (M        : Mode_T;
+                               NV       : National_Values_T;
+                               SR_Speed : Speed_Cms_T) return Boolean
+   is (case M is
+          when M_SH   => NV.V_NVSHUNT < No_Speed_Limit,
+          when M_OS   => NV.V_NVONSIGHT < No_Speed_Limit,
+          when M_LS   => NV.V_NVLIMSUPERV < No_Speed_Limit,
+          when M_SR   => SR_Speed < No_Speed_Limit,
+          when M_UN   => NV.V_NVUNFIT < No_Speed_Limit,
+          when M_RV   => Rev.Speed < No_Speed_Limit,
+          when others => False)
+     with Refined_Global => Rev;
+
    --  Records
 
    procedure Record_Event (Kind, B3, B4 : Natural)

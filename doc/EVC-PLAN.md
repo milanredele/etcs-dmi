@@ -40888,3 +40888,31 @@ loop and its lift to `Step`. Written as a conjunct of its own, the
 lifted condition put `Step`'s Post at 17 VCs (wide); defined by a Post
 it did not prove; as one disjunction inside `Revoked_By_Tables` it
 proved at 15.
+
+**The MRSP has an element** (B6948; 3.13.7.2: V_MRSP is computed
+continuously). `EVC_Profiles.Envelope` has the Post `P.Count >= 1`
+with no input condition: the start of the axis is always a
+breakpoint, with Default where no element covers it, and the fallback
+of a failed check has one step. As the coordinator decided, it is
+carried to the monitoring through the units of proof/sdm-mode's path:
+`EVC_Stored_Information.Build_MRSP` and `Build` (the ghost record
+`Built_T` has `Has_MRSP`, so the `Built = Built'Old` frames keep it),
+`Supervise_Of` adds that the stored MRSP has an element,
+`EVC_Core.Monitoring.Take_Snapshot` copies its count,
+`EVC_SDM.Ceiling_Speed` has the Post `(Elements = 0) = (S.MRSP.Count =
+0)` and `EVC_SDM.Unsupervised` names the empty MRSP. The term
+`SDM_Work.Elements = 0` is gone from `Monitor_Speed_And_Distance`'s
+Post. Proved against master's bodies; nothing failed first.
+
+**The mode's speed** (B6946, open). `EVC_Procedures.Mode_Speed` has the
+Post: below `No_Speed_Limit` when `Mode_Inputs_Below` holds, which is
+the national value of the mode in SH, OS, LS and UN, the SR speed, the
+reversing speed of the state below it, and false in every other mode
+(V_MAMODE is bounded by `V5_To_Cms`). The inputs' types reach 30000 =
+`No_Speed_Limit`, so the Post cannot be unconditional. Left as B6986:
+the range invariant (the national values within 7.5.1, the SR speed,
+`Rev.Speed`) and the lift of the snapshot's `Mode_Speed` to the
+Monitoring's Pre. The Monitoring's mode-speed term stays.
+
+The runner and the goldens are unchanged (1538/927/725, 0
+regressions); no defect found, so no scenario.

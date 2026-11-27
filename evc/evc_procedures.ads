@@ -364,7 +364,21 @@ is
    function Mode_Speed (M        : Mode_T;
                         NV       : National_Values_T;
                         SR_Speed : Speed_Cms_T) return Speed_Cms_T
-     with Global => State;
+     with Global => State,
+          --  a ceiling speed in SH, LS, OS, SR, UN and RV (4.5.2 Figure 1,
+          --  the row of the MRSP) when the speeds it is taken from are
+          --  below No_Speed_Limit, as 7.5.1 bounds the national values
+          Post   => (if Mode_Inputs_Below (M, NV, SR_Speed)
+                     then Mode_Speed'Result < No_Speed_Limit);
+
+   --  The speeds the ceiling of mode M is taken from are below
+   --  No_Speed_Limit: the national value of the mode (7.5.1: at most
+   --  600 km/h), the SR speed, the speed of the reversing supervision
+   --  information (3.11.7.1.2); False for a mode without a ceiling speed
+   function Mode_Inputs_Below (M        : Mode_T;
+                               NV       : National_Values_T;
+                               SR_Speed : Speed_Cms_T) return Boolean
+     with Ghost, Global => State;
 
    --  Juridical recording (EVC_Ports: event 23, procedures)
 
