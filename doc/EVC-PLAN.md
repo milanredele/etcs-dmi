@@ -40769,3 +40769,74 @@ the curve itself against a model of its formulas (candidate 5).
 
 No defect found, so no scenario. The runner's baseline and the goldens
 are unchanged (1538/927/725, 0 regressions).
+
+### The juridical records kept at the failure (proof/jru-keep) (2026-11-27)
+
+**The rule, the coordinator's reading of the letter.** SUBSET-027 4.3.1.1
+lists the events that are recorded (the message 1 of a mode change, 3
+and 4 of a brake command change, 27 of a fault in SL, NL or PS, and the
+others). A record of an event that happened is not dropped because the
+on-board fails at the end of the same cycle, or before the host took
+it. At every failure (`Enter_Failure`, and the failure `Tick` enters at
+the end of the cycle that leaves SL, NL or PS) the outbox keeps its
+records of the port JRU in their order and drops every other one; the
+emergency brake record follows them (`Put_TIU_Command` after the
+compaction: its place is the end of the records kept).
+
+**The contracts first.** `EVC_Outbox.Keep_JRU_Records` has the Post
+`Kept_From (Queue_Bytes'Old)`: the bytes it walked (`Snapshot_Bytes`)
+are the queue before the call, and the queue is `JRU_Records_Of` them:
+their maximal walk of whole records from the first byte (`Walked`:
+record J at `Walk_Start (J)`, the next where it ends, the walk stopped
+where the next record's header or length is not in the bytes), and for
+each record J walked, `Kept_Start (J + 1) = Kept_Start (J)` plus its
+length when its port is JRU, else nothing, its bytes at `Kept_Start (J)`
+in the queue, `Used = Kept_Start (Walk_Count + 1) - 1`. So the queue is
+exactly the JRU records before, whole, in their order, and no record of
+another port; `Dropped`, `Status_Count` are 0 and no command record is
+held. `Enter_Failure`'s Post, in its failure branch, has
+`EVC_Outbox.Kept_From (EVC_Outbox.Queue_Bytes'Old)` in place of
+`Used = 0` (it stays one conjunct of the branch, not a wide check);
+`EVC_Core.Failure_Commanded` (Tick's Post) has
+`EVC_Outbox.JRU_Records_Kept` in place of `Used = 0`, the relation to
+the snapshot the compaction took at the failure (Tick's Post cannot
+name the queue at the end of `Save_Retained`): Tick's Post is not
+changed. Against master's body (`EVC_Outbox.Clear`), `Enter_Failure`'s
+Post failed ("cannot prove Snapshot_Bytes = B"); Tick's proved, since it
+takes `Enter_Failure`'s Post. The ghost state (the snapshot, the walk's
+starts, lengths and places) is part of `Queue` and is not compiled.
+
+**The body.** `Keep_JRU_Records` takes the snapshot, has the ghost
+`Walk_Snapshot` compute the walk over it (its own loop and Post), then
+walks the queue again, copying each JRU record forward to the end of
+those kept (`Copy_Record`, a slice assignment with its own frame
+contract), and sets the count. The juridical messages not written yet
+(`Put_JRU`'s buffer) stay as they are: B6966. `Enter_Failure` calls it
+in place of `Clear`. `Clear` stays for `Initialise`.
+
+**Scenarios.** `EVC_Test_JRU.Scenario_JRU_Failure_Kept`: a fault in SL,
+then the sleeping request removed before the host took: the failure in
+that cycle, and the take holds the message 27, the message 1 of the
+mode left and then the emergency brake record (a message 3 or 4 is
+kept as well when the brake command changes in that cycle; the scenario
+does not need one); `Enter_Failure` in FS
+after a cycle of 5 s not taken: its message 1 kept, its DMI records
+dropped, the emergency brake record last. Both failed on master's body
+(only the emergency brake record taken). `EVC_Test_Core.Scenario_Failure`
+now expects the JRU records before the emergency brake record. The
+fuzzer checks that after a failure no JRU record follows the emergency
+brake record.
+
+**Proved:** `-u evc_outbox` (margin 25447 steps, `Take`'s invariant;
+the new code at most 21818), `-u evc_core` with `--limit-subp` on
+`Enter_Failure` and `Tick`, then whole (below). Found on the way: a
+form of the walk's invariants in one loop with the copy made CVC5 need
+over 90000 steps on trivial checks (a chain `Walk_At (J + 1)` among the
+hypotheses); the walk computed apart, over the snapshot alone, removed
+it. `Append_Start`'s Post states its first start (a check of `Take`
+needed 96856 steps in one variant).
+
+**Left:** B6966 (the messages of `Put_JRU` not flushed at a failure)
+and B6967 (the failure's own message 1 of SF and message 3 of the
+emergency brake are not recorded). B6907 closed. The runner and the
+goldens are unchanged (1538/927/725, 0 regressions).

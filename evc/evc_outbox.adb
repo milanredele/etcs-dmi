@@ -8,9 +8,29 @@ package body EVC_Outbox
        Refined_State => (Queue => (Data, Count, Dropped_Count,
                                    Kept, Kept_Count, Lost_Count, Msg,
                                    Status_N, Status_List,
-                                   Taken_N, Taken_Starts),
+                                   Taken_N, Taken_Starts,
+                                   Snap, Snap_N, Walk_N, Walk_At, Put_At,
+                                   Len_Of),
                         Command => (Cmd_Held, Cmd_Payload, Cmd_At))
 is
+
+   --  What the last Keep_JRU_Records walked: the bytes of the queue
+   --  (Snap (1 .. Snap_N)), the first byte of each record (Walk_At) and
+   --  the place of its bytes in the queue after it (Put_At)
+   Snap   : Byte_Array (1 .. Capacity) := (others => 0)
+     with Ghost;
+   Snap_N : Natural range 0 .. Capacity := 0
+     with Ghost;
+   Walk_N : Natural range 0 .. Max_Walk := 0
+     with Ghost;
+   Walk_At : array (1 .. Max_Walk + 1) of Positive range 1 .. Capacity + 1
+     := (others => 1)
+     with Ghost;
+   Put_At  : array (1 .. Max_Walk + 1) of Positive range 1 .. Capacity + 1
+     := (others => 1)
+     with Ghost;
+   Len_Of  : array (1 .. Max_Walk) of Natural := (others => 0)
+     with Ghost;
 
    --  The first byte of each record the last Take wrote (Taken_Start)
    Taken_N      : Natural range 0 .. Max_Taken := 0
@@ -88,6 +108,182 @@ is
       Lost_Count := 0;
    end Clear;
 
+   function Queue_Byte (I : Positive) return Byte is
+     (if I <= Capacity then Data (I) else 0)
+     with Refined_Global => Data;
+
+   function Queue_Bytes return Byte_Array is (Data (1 .. Count))
+     with Refined_Global => (Data, Count);
+
+   function Snapshot_Bytes return Byte_Array is (Snap (1 .. Snap_N))
+     with Refined_Global => (Snap, Snap_N);
+
+   function Walk_Count return Natural is (Walk_N)
+     with Refined_Global => Walk_N;
+
+   function Walk_Start (J : Positive) return Positive is (Walk_At (J))
+     with Refined_Global => (Input => Walk_At, Proof_In => Walk_N);
+
+   function Kept_Start (J : Positive) return Positive is (Put_At (J))
+     with Refined_Global => (Input => Put_At, Proof_In => Walk_N);
+
+   --  The Length bytes at Data (From) moved to Data (To), forward; the
+   --  bytes before To and from From + Length on as they were
+   procedure Copy_Record (From, To : Positive; Length : Natural)
+     with Global => (In_Out => Data),
+          Pre  => To <= From and then Length <= Capacity
+                  and then From <= Capacity - Length + 1,
+          Post => (for all I in 0 .. Length - 1 =>
+                     Data (To + I) = Data'Old (From + I))
+                  and then (for all K in 1 .. To - 1 =>
+                              Data (K) = Data'Old (K))
+                  and then (for all K in From + Length .. Capacity =>
+                              Data (K) = Data'Old (K))
+   is
+   begin
+      Data (To .. To + Length - 1) := Data (From .. From + Length - 1);
+   end Copy_Record;
+
+   --  The walk of the records of Snap (1 .. Snap_N) from its first byte:
+   --  record J at Walk_At (J), Len_Of (J) bytes, its bytes kept at
+   --  Put_At (J) when its port is JRU; the walk stops where the next
+   --  record is not whole
+   procedure Walk_Snapshot
+     with Ghost,
+          Global => (Input  => (Snap, Snap_N),
+                     Output => (Walk_N, Walk_At, Put_At, Len_Of)),
+          Post => Walk_At (1) = 1 and then Put_At (1) = 1
+                  and then
+                  (for all J in 1 .. Walk_N =>
+                     Len_Of (J) = Record_Length (Snapshot_Bytes, Walk_At (J))
+                     and then Len_Of (J) >= Record_Header
+                     and then Walk_At (J) + Len_Of (J) <= Snap_N + 1)
+                  and then
+                  (for all J in 1 .. Walk_N =>
+                     Walk_At (J + 1) = Walk_At (J) + Len_Of (J))
+                  and then
+                  (for all J in 1 .. Walk_N =>
+                     Put_At (J + 1)
+                     = Put_At (J) + (if Snap (Walk_At (J)) = Port_T'Pos (JRU)
+                                     then Len_Of (J) else 0))
+                  and then
+                  (for all J in 1 .. Walk_N + 1 => Put_At (J) <= Walk_At (J))
+                  and then
+                  (Record_Length (Snapshot_Bytes, Walk_At (Walk_N + 1)) = 0
+                   or else
+                   Record_Length (Snapshot_Bytes, Walk_At (Walk_N + 1))
+                   > Snap_N + 1 - Walk_At (Walk_N + 1))
+   is
+      R      : Positive := 1;
+      P      : Positive := 1;
+      Length : Natural;
+   begin
+      Walk_N := 0;
+      Walk_At := (others => 1);
+      Put_At := (others => 1);
+      Len_Of := (others => 0);
+      loop
+         pragma Loop_Invariant (P <= R and then R <= Snap_N + 1);
+         pragma Loop_Invariant (Walk_N * Record_Header <= R - 1);
+         pragma Loop_Invariant
+           (Walk_At (1) = 1 and then Put_At (1) = 1
+            and then Walk_At (Walk_N + 1) = R
+            and then Put_At (Walk_N + 1) = P);
+         pragma Loop_Invariant
+           (for all J in 1 .. Walk_N =>
+              Len_Of (J) = Record_Length (Snapshot_Bytes, Walk_At (J))
+              and then Len_Of (J) >= Record_Header
+              and then Walk_At (J) + Len_Of (J) <= R);
+         pragma Loop_Invariant
+           (for all J in 1 .. Walk_N =>
+              Walk_At (J + 1) = Walk_At (J) + Len_Of (J));
+         pragma Loop_Invariant
+           (for all J in 1 .. Walk_N =>
+              Put_At (J + 1)
+              = Put_At (J) + (if Snap (Walk_At (J)) = Port_T'Pos (JRU)
+                              then Len_Of (J) else 0));
+         pragma Loop_Invariant
+           (for all J in 1 .. Walk_N + 1 => Put_At (J) <= Walk_At (J));
+         pragma Loop_Variant (Increases => R);
+         Length := Record_Length (Snapshot_Bytes, R);
+         exit when Length = 0 or else Length > Snap_N + 1 - R;
+         if Snap (R) = Port_T'Pos (JRU) then
+            P := P + Length;
+         end if;
+         R := R + Length;
+         Walk_N := Walk_N + 1;
+         Len_Of (Walk_N) := Length;
+         Walk_At (Walk_N + 1) := R;
+         Put_At (Walk_N + 1) := P;
+      end loop;
+   end Walk_Snapshot;
+
+   procedure Keep_JRU_Records
+     with Refined_Global => (In_Out => (Data, Count),
+                             Output => (Dropped_Count, Status_N,
+                                        Cmd_Held, Cmd_At,
+                                        Snap, Snap_N, Walk_N, Walk_At,
+                                        Put_At, Len_Of))
+   is
+      JRU_Port : constant Byte := Port_T'Pos (JRU);
+      R      : Positive := 1;  -- the record read starts at Data (R)
+      W      : Natural := 0;   -- the bytes of the records kept
+      Length : Natural;        -- of the record at Data (R), its header too
+      K      : Natural := 0    -- the records walked
+        with Ghost;
+   begin
+      Snap := Data;
+      Snap_N := Count;
+      Walk_Snapshot;
+      loop
+         pragma Loop_Invariant (Count = Count'Loop_Entry);
+         pragma Loop_Invariant
+           (K <= Walk_N and then R = Walk_At (K + 1)
+            and then W + 1 = Put_At (K + 1) and then R <= Count + 1);
+         pragma Loop_Invariant
+           (for all I in R .. Count => Data (I) = Snap (I));
+         pragma Loop_Invariant
+           (for all J in 1 .. K =>
+              (if Snap (Walk_At (J)) = JRU_Port
+               then Put_At (J) + Len_Of (J) <= W + 1
+                    and then
+                    (for all I in 0 .. Len_Of (J) - 1 =>
+                       Data (Put_At (J) + I) = Snap (Walk_At (J) + I))));
+         pragma Loop_Variant (Increases => R);
+         exit when Count - (R - 1) < Record_Header;
+         Length := Record_Header + Natural (Data (R + 1))
+                   + 256 * Natural (Data (R + 2));
+         exit when Length > Count - (R - 1);
+         pragma Assert (Length = Record_Length (Snapshot_Bytes, R));
+         pragma Assert (K < Walk_N and then Length = Len_Of (K + 1));
+         if Data (R) = JRU_Port then
+            Copy_Record (R, W + 1, Length);
+            W := W + Length;
+         end if;
+         R := R + Length;
+         K := K + 1;
+      end loop;
+      pragma Assert (K = Walk_N);
+      pragma Assert
+        (for all J in 1 .. Walk_N =>
+           Is_JRU (Snapshot_Bytes, Walk_At (J))
+           = (Snap (Walk_At (J)) = JRU_Port));
+      pragma Assert (Walked (Snapshot_Bytes));
+      Count := W;
+      pragma Assert (Used = Kept_Start (Walk_Count + 1) - 1);
+      pragma Assert
+        (for all J in 1 .. Walk_N =>
+           (if Is_JRU (Snapshot_Bytes, Walk_At (J))
+            then (for all I in 0 .. Len_Of (J) - 1 =>
+                    Queue_Byte (Put_At (J) + I)
+                    = Snapshot_Bytes (Walk_At (J) + I))));
+      pragma Assert (JRU_Records_Of (Snapshot_Bytes));
+      Dropped_Count := 0;
+      Status_N := 0;
+      Cmd_Held := False;
+      Cmd_At := 0;
+   end Keep_JRU_Records;
+
    function JRU_Kept return Natural is (Kept_Count)
      with Refined_Global => Kept_Count;
 
@@ -153,6 +349,9 @@ is
                         else At_Byte - Taken_Starts (J))),
           Post => Taken_N = Taken_N'Old + 1
                   and then Taken_Starts (Taken_N) = At_Byte
+                  and then Taken_Starts (1)
+                           = (if Taken_N'Old = 0 then At_Byte
+                              else Taken_Starts'Old (1))
                   and then (for all J in 1 .. Taken_N'Old =>
                               Taken_Starts (J) = Taken_Starts'Old (J))
                   and then

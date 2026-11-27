@@ -2132,11 +2132,18 @@ begin
             elsif not Whole_Records (Output (First .. O_Last)) then
                Violation ("Take_Outputs: not whole records", Step);
             elsif EVC_Core.Failed then
-               --  after a failure only the emergency brake record of
-               --  Enter_Failure (4.4.5.1.2) and the JRU message 27 of a
-               --  failure in SL, NL or PS (SUBSET-027 4.2.4.27)
+               --  after a failure only the juridical records queued at it
+               --  (SUBSET-027 4.3.1.1) and after them the emergency brake
+               --  record of Enter_Failure (4.4.5.1.2)
                Pos := First;
+               Found := False;
                while Pos + 2 <= O_Last loop
+                  if Output (Pos) = Port_T'Pos (JRU) and then Found then
+                     Violation ("Take_Outputs: a JRU record after the "
+                                & "emergency brake record of the failure",
+                                Step);
+                  end if;
+                  Found := Found or else Output (Pos) = Port_T'Pos (TIU);
                   if Output (Pos) /= Port_T'Pos (JRU)
                     and then not
                       (Output (Pos) = Port_T'Pos (TIU)

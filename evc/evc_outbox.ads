@@ -172,6 +172,104 @@ is
                   (if TIU_Command_Held'Old and then not TIU_Command_Held
                    then Command_Taken (Buffer, Last, TIU_Command));
 
+   --  The queue at a failure: its records of the port JRU kept, the rest
+   --  dropped. Keep_JRU_Records walks the queue's records from its first
+   --  byte and keeps the bytes it walked (Snapshot_Bytes), where each of
+   --  them started (Walk_Start) and where its bytes went (Kept_Start)
+   Max_Walk : constant := Capacity / Record_Header;
+
+   --  Byte I of the queue, 0 out of it
+   function Queue_Byte (I : Positive) return Byte
+     with Ghost, Global => Queue;
+
+   --  The bytes queued
+   function Queue_Bytes return Byte_Array
+     with Ghost, Global => Queue,
+          Post => Queue_Bytes'Result'First = 1
+                  and then Queue_Bytes'Result'Length = Used;
+
+   --  The bytes the last Keep_JRU_Records walked
+   function Snapshot_Bytes return Byte_Array
+     with Ghost, Global => Queue,
+          Post => Snapshot_Bytes'Result'First = 1
+                  and then Snapshot_Bytes'Result'Length <= Capacity;
+
+   --  The records it walked, and the first byte of each
+   function Walk_Count return Natural
+     with Ghost, Global => Queue,
+          Post => Walk_Count'Result <= Max_Walk;
+   function Walk_Start (J : Positive) return Positive
+     with Ghost, Global => Queue,
+          Pre => J <= Walk_Count + 1,
+          Post => Walk_Start'Result <= Capacity + 1;
+
+   --  Where the bytes of the record J walked went in the queue (the first
+   --  byte after the records kept before it)
+   function Kept_Start (J : Positive) return Positive
+     with Ghost, Global => Queue,
+          Pre => J <= Walk_Count + 1,
+          Post => Kept_Start'Result <= Capacity + 1;
+
+   --  The record at B (P) is one of the port JRU
+   function Is_JRU (B : Byte_Array; P : Positive) return Boolean is
+     (P >= B'First and then P <= B'Last and then B (P) = Port_T'Pos (JRU))
+     with Ghost;
+
+   --  B (from 1) is the records walked, one after the other from its first
+   --  byte, each whole in B, the walk stopped where the next record is not
+   --  whole in B
+   function Walked (B : Byte_Array) return Boolean is
+     (B'First = 1
+      and then B'Last <= Capacity
+      and then Walk_Start (1) = 1
+      and then
+      (for all J in 1 .. Walk_Count =>
+         Record_Length (B, Walk_Start (J)) >= Record_Header
+         and then Walk_Start (J + 1)
+                  = Walk_Start (J) + Record_Length (B, Walk_Start (J))
+         and then Walk_Start (J + 1) <= B'Last + 1)
+      and then
+      (Record_Length (B, Walk_Start (Walk_Count + 1)) = 0
+       or else Record_Length (B, Walk_Start (Walk_Count + 1))
+               > B'Last + 1 - Walk_Start (Walk_Count + 1)))
+     with Ghost, Global => Queue;
+
+   --  The queue is the records of the port JRU of B, whole, in their order
+   --  from its first byte, and nothing else
+   function JRU_Records_Of (B : Byte_Array) return Boolean is
+     (Walked (B)
+      and then Kept_Start (1) = 1
+      and then Used = Kept_Start (Walk_Count + 1) - 1
+      and then
+      (for all J in 1 .. Walk_Count =>
+         Kept_Start (J + 1)
+         = Kept_Start (J) + (if Is_JRU (B, Walk_Start (J))
+                             then Record_Length (B, Walk_Start (J)) else 0)
+         and then
+         (if Is_JRU (B, Walk_Start (J))
+          then (for all I in 0 .. Record_Length (B, Walk_Start (J)) - 1 =>
+                  Queue_Byte (Kept_Start (J) + I)
+                  = B (Walk_Start (J) + I)))))
+     with Ghost, Global => Queue;
+
+   --  The queue holds the records of the port JRU of the bytes the last
+   --  Keep_JRU_Records walked; Kept_From: and B was those bytes
+   function JRU_Records_Kept return Boolean is
+     (JRU_Records_Of (Snapshot_Bytes))
+     with Ghost, Global => Queue;
+   function Kept_From (B : Byte_Array) return Boolean is
+     (Snapshot_Bytes = B and then JRU_Records_Kept)
+     with Ghost, Global => Queue;
+
+   --  SUBSET-027 4.3.1.1: the juridical records queued are kept, in their
+   --  order, every other record dropped, the TIU command record too; the
+   --  juridical messages not written yet stay for the next flush
+   procedure Keep_JRU_Records
+     with Global => (In_Out => (Queue, Command)),
+          Post => Kept_From (Queue_Bytes'Old)
+                  and then Dropped = 0 and then Status_Count = 0
+                  and then not TIU_Command_Held;
+
    --  The juridical messages (SUBSET-027 4.2, EVC_JRU_Messages): Put_JRU
    --  keeps one with the on-board time of its event, its complementary
    --  variables and the message or telegram it embeds (the first

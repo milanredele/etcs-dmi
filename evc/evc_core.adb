@@ -637,9 +637,9 @@ is
                            Last   : out Natural)
    is
    begin
-      --  after Enter_Failure the outbox holds at most the emergency brake
-      --  record and the record of the fault: the cycle and the inputs put
-      --  nothing more
+      --  after Enter_Failure the outbox holds the juridical records queued
+      --  at the failure and the emergency brake record: the cycle and the
+      --  inputs put nothing more
       EVC_Outbox.Take (Buffer, Last);
    end Take_Outputs;
 
@@ -658,9 +658,11 @@ is
       if Transition_Exists (Current_Mode, M_SF) then
          Current_Mode := M_SF;
       end if;
-      EVC_Outbox.Clear;
+      --  SUBSET-027 4.3.1.1: the juridical records of the events that
+      --  happened kept, in their order, every other output dropped
+      EVC_Outbox.Keep_JRU_Records;
       --  4.4.5.1.2: the emergency brake as far as the failed on-board
-      --  can command it; none in IS (4.4.3.1.1)
+      --  can command it, after the records kept; none in IS (4.4.3.1.1)
       if Current_Mode not in M_IS | M_SL | M_NL | M_PS then
          EVC_Outbox.Put_TIU_Command
            (TIU_Output (TIU_EBC, TIU_Reason_Failure));
