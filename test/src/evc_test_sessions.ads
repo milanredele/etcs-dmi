@@ -67,6 +67,10 @@ package EVC_Test_Sessions is
    --  4.4.18.1.7: the position report in RV
    procedure Scenario_Report_Reversing;
    procedure Scenario_Session_Sleeping;
+   --  4.4.6.1.6, 4.4.15.1.5, 4.4.6.1.10 c): a safety critical fault in
+   --  SL or NL reported to the RBC by packet 4 (M_ERROR 6), the session
+   --  opened for it in SL in level 2; none in PS
+   procedure Scenario_Session_Fault;
 
    --  5.4.1.4: the session established at desk opening terminated
    procedure Scenario_Session_Desk_Opening;

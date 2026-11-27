@@ -647,10 +647,11 @@ is
    begin
       --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: memorised and recorded at
       --  each occurrence (SUBSET-027 4.3.1.1), handled by Tick when the
-      --  mode is left
+      --  mode is left; in SL and NL the error information to the RBC
       if not Failed_Flag and then Fault_Kept_Mode (Current_Mode) then
          Fault_Held := True;
          Record_Fault;
+         EVC_Sessions.Take_Fault (Current_Mode);
          return;
       end if;
       Failed_Flag := True;

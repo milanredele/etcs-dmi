@@ -488,22 +488,31 @@ is
    --  fault there) the fault is memorised instead: the on-board is not
    --  failed and runs on, its outputs of the cycle and its command record
    --  kept, the fault recorded (SUBSET-027 4.2.4.27, at each occurrence:
-   --  4.3.1.1); Tick enters the failure in the cycle the mode is none of
+   --  4.3.1.1), in SL and NL the error information to the RBC requested
+   --  and in SL the session to report it (EVC_Sessions.Take_Fault,
+   --  4.4.6.1.10 c)); Tick enters the failure in the cycle the mode is none of
    --  them any more. Decision (the clauses are silent): the memorised
    --  fault is not kept over No Power, and from PS to SL it stays
    --  memorised (handled there as a fault of SL is).
+   --  A fault of Enter_Failure memorised in M, the on-board running on in
+   --  that mode: in SL and NL its error information to the RBC requested
+   --  (4.4.6.1.6, 4.4.15.1.5), in SL the session to report it
+   --  (4.4.6.1.10 c))
+   function Fault_Kept (M : Mode_T) return Boolean is
+     (not Failed and then Fault_Memorised and then Mode = M
+      and then EVC_Sessions.Fault_Taken (M))
+     with Ghost, Global => (State, EVC_Sessions.State);
+
    --  @req 4.4.5.1.1, 4.6.3 Table, 4.4.5.1.2
    procedure Enter_Failure
      with Global => (Input  => (EVC_Position.State, EVC_Odometry.State,
                                 EVC_Levels.State, EVC_Mission.State,
                                 EVC_Radio.State, EVC_System_Version.State),
                      In_Out => (State, EVC_Outbox.Queue,
-                                EVC_Outbox.Command)),
+                                EVC_Outbox.Command, EVC_Sessions.State)),
           Post =>
             (if not Failed'Old and then Fault_Kept_Mode (Mode'Old)
-             then not Failed
-                  and then Fault_Memorised
-                  and then Mode = Mode'Old
+             then Fault_Kept (Mode'Old)
                   and then EVC_Outbox.TIU_Command_Held
                              = EVC_Outbox.TIU_Command_Held'Old
                   and then EVC_Bytes."=" (EVC_Outbox.TIU_Command,

@@ -438,6 +438,7 @@ begin
    Scenario_Coordinate_Assignment;
    Scenario_Report_Reversing;
    Scenario_Session_Sleeping;
+   Scenario_Session_Fault;
    Scenario_Session_Desk_Opening;
    Scenario_Mode_Report_Repeated;
    Scenario_SH_Request_Failed;

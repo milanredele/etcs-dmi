@@ -23,7 +23,7 @@ package body EVC_Sessions.Reports
        Refined_State => (State => (P58, P58_Ref, P58_Held, Due,
                                    Was_Up, Acc_Up, Last_Level,
                                    Level_Seen, N_Sent, N_Params,
-                                   Errors, Msg, Bal, TRN_Due,
+                                   Errors, Msg, Bal, Flt, TRN_Due,
                                    Watch, Watch_Mode, Watch_S, Watch_At,
                                    Watch_Reps, Repeat_Due, Areas))
 is
@@ -75,6 +75,9 @@ is
    --  Produce to the sessions a report goes to (3.15.1.3.4), kept while
    --  the supervising session's connection is lost (3.16.4.1)
    Bal        : Error_Queue_T := No_Errors;
+   --  the safety critical faults memorised in SL or NL (4.4.6.1.6,
+   --  4.4.15.1.5) not yet given by Produce to the sessions of a report
+   Flt        : Error_Queue_T := No_Errors;
    --  the train running number to send with the next report to the
    --  supervising RBC (3.18.4.5.4)
    TRN_Due    : Boolean := False;
@@ -181,6 +184,7 @@ is
       Errors := (others => No_Errors);
       Msg := (others => No_Errors);
       Bal := No_Errors;
+      Flt := No_Errors;
       TRN_Due := False;
       Watch := Off;
       Watch_Mode := M_SH;
@@ -538,6 +542,18 @@ is
             Msg (S) := No_Errors;
          end if;
       end loop;
+      --  the safety critical faults of SL and NL (4.4.6.1.6, 4.4.15.1.5),
+      --  kept until a session of a report is established
+      if Flt.N > 0 and then (for some T in R.Session_T => Report_Target (T))
+      then
+         for S in R.Session_T loop
+            pragma Loop_Invariant (True);
+            if Report_Target (S) then
+               Append (Errors (S), Flt);
+            end if;
+         end loop;
+         Flt := No_Errors;
+      end if;
       --  the balise group errors to the sessions of a report, both RBCs
       --  while connected to both (3.6.5.1.4 l), 3.15.1.3.4); kept while
       --  the supervising session's connection is lost (3.16.4.1), each
@@ -851,6 +867,16 @@ is
    begin
       Push (Msg (S), Error);
    end Request_Error;
+
+   function Fault_Due return Boolean is (Flt.N > 0)
+     with Refined_Global => Flt;
+
+   procedure Take_Fault
+     with Refined_Global => (In_Out => Flt)
+   is
+   begin
+      Push (Flt, M_ERROR_Safety_Critical_Fault_Ref);
+   end Take_Fault;
 
    procedure Request_Balise_Errors (In_L2 : Boolean)
      with Refined_Global => (Input  => (EVC_Position.State, EVC_Radio.State),

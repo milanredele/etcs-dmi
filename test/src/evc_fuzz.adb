@@ -89,6 +89,7 @@ with EVC_Position;
 with EVC_Received;
 with EVC_Profiles;
 with EVC_SDM;
+with EVC_Sessions;
 with EVC_Stored_Information;
 with EVC_Supervision_Input;
 with EVC_Text_Messages;
@@ -2183,6 +2184,13 @@ begin
                     or else (Held and then not EVC_Bytes."=" (EVC_Outbox.TIU_Command, Cmd))
                   then
                      Violation ("Enter_Failure: the fault not memorised in "
+                                & EVC_Core.Mode'Image, Step);
+                  elsif EVC_Core.Mode in M_SL | M_NL
+                    and then not EVC_Sessions.Fault_Report_Due
+                  then
+                     --  4.4.6.1.6, 4.4.15.1.5: the error information to
+                     --  the RBC
+                     Violation ("Enter_Failure: no error information due in "
                                 & EVC_Core.Mode'Image, Step);
                   end if;
                end;

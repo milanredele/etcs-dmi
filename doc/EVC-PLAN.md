@@ -40587,3 +40587,105 @@ host buffer stay.
 that 4.4.6.1.10 c) opens in level 2 at a fault in SL is in it too. B6907:
 a message 27 not taken before the cycle that leaves the mode is dropped
 with the outbox.
+
+### The fault of SL and NL reported to the RBC; the juridical records kept at the failure (proof/fault-rbc) (2026-11-27)
+
+**The clauses, to the letter.** 4.4.6.1.6 (SL) and 4.4.15.1.5 (NL): "The
+ERTMS/ETCS on-board equipment should also try to send an error
+information to the RBC". The value is M_ERROR 6, "Safety critical fault
+(ref 4.4.6.1.6, 4.4.15.1.5)" (7.5.1.64). It goes in packet 4 of the 136,
+whose only error carrier outside the start of mission is that message
+(8.4.4.4.2). The 136 goes to the supervising RBC's session, and to both
+RBCs while connected to both (3.15.1.3.4: every position report, the
+error reports of 3.16 included). 4.4.6.1.10 c): "In level 2, when a
+safety critical fault of the ERTMS/ETCS on-board equipment occurs (to
+report the fault to the RBC)" the on-board "shall open a communication
+session"; the clause is under Sleeping (4.4.6), so it applies to SL in
+level 2. NL has no opening sentence. PS (4.4.20.1.10) has no sentence
+on the RBC: nothing is sent. Read from the text and accepted by the
+coordinator: the session of c) is opened through the order path of
+3.5.3.4 c) (`EVC_Sessions.Mode_Session_Order`: in level 2, the stored
+valid contact, none while a session is established or being established,
+3.5.3.4.1). Its set-up requests are repeated until successful, because
+3.5.3.7 a) caps only the start of mission and 3.5.3.4 c). Each
+occurrence of the fault gives one packet 4.
+
+**Decided by the user (2026-11-27), as recommended, where "try to send"
+is silent:** the error is kept while the fault is memorised and sent as
+soon as a session of a report is established, in SL and NL, in any
+level. It ends with the memorised fault: the failure on leaving the
+mode, or No Power.
+
+**The contracts first.** `EVC_Sessions.Fault_Report_Due` (the error not
+yet given to the sessions of a report) and `EVC_Sessions.Session_Due`
+(the session request decided by the next Evaluate) are new accessors.
+`Enter_Failure`'s Post, in its branch for a memorised fault, adds two
+implications: in SL or NL, `Fault_Report_Due`; in SL, `Session_Due`.
+Its Global adds In_Out `EVC_Sessions.State`. Proved against master's
+body, it failed at flow ("global Output EVC_Sessions.State of
+Enter_Failure not written": the body requests nothing). The new
+`EVC_Sessions.Take_Fault (Mode)` has a Post with the same two facts
+(`EVC_Sessions.Fault_Taken (Mode)`, nothing in PS) and `Has_Released`
+unchanged. `EVC_Sessions.Reports.Take_Fault` has the Post `Fault_Due`.
+Written as two conjuncts, the implications made `Enter_Failure`'s Post a
+new wide check (18 VCs; 14 on master). The memorised branch is now one
+ghost expression function, `EVC_Core.Fault_Kept (M)`: not failed, the
+fault memorised, the mode M, `Fault_Taken (M)`. It is not wide.
+
+**The body.** `Enter_Failure` calls `EVC_Sessions.Take_Fault` after
+`Record_Fault`, in the three modes. `Take_Fault` pushes M_ERROR 6 onto a queue of
+its own in `EVC_Sessions.Reports` (`Flt`). In SL it also sets the
+request for `Mode_Session_Order`, not capped. `Reports.Produce` gives
+the queue to every session of a report once one of them is established,
+and keeps it otherwise. The version translation of the packet is the
+one every error has (6.6.3.4.5 [2]: M_ERROR 6 is 7 for X = 1).
+
+**Scenario** `EVC_Test_Sessions.Scenario_Session_Fault`, from
+`Scenario_Session_Sleeping` with `EVC_Test_Support.Balise_Error_Reports`:
+- SL in level 2 with no session (the session refused for its version,
+  then ended by the RBC): the fault asks for the session, the set-up is
+  requested in the next cycle, and the 136 with packet 4, M_ERROR 6 goes
+  once it is established;
+- a second fault with the session established: a second packet 4 in the
+  next cycle, then none, the mode kept;
+- NL in level 2 with a session (the desk opened before the session was
+  established, since 5.4.1.4 terminates a session at desk opening): the
+  packet 4 in the next cycle, no session asked;
+- PS with a session: nothing sent, the fault memorised.
+
+With the call disabled (master's behaviour), 5 of its checks fail. The
+fuzzer checks after `Enter_Failure` in SL and NL that the error is due.
+
+**Proved:** `-u evc_core --limit-subp` on `Enter_Failure` (margin 3814
+steps) and on `Tick` (margin 17139 steps, at its Post, the existing
+wide check); after the change to `Fault_Kept`, `-u evc_core` whole
+(1055 checks, none unproved, margin 17229 steps at Tick's Post, the
+wide list Tick's Post alone, 34 VCs);
+`-u evc_sessions -u evc_sessions-reports` (650 checks, margin 6885
+steps). The Post of `Reports.Take_Fault` restates
+the body (one push). Rows: 4.4.6.1.10 c) done, deferred until now; the
+notes of 4.4.6.1.10 and 4.4.5.1.2 name the change. B6906 closed.
+
+**Left: the juridical records kept at the failure (B6907).** Read at the
+source: every failure clears the outbox (`EVC_Outbox.Clear`: the
+records, the juridical messages kept for the next flush, the command
+record). The failure entered by `Tick` comes after `Produce_Outputs` and
+`Save_Retained`, so that cycle's own juridical records are dropped
+before any take: the message 1 of the mode change out of SL, NL or PS,
+the message 3 or 4 of a brake command change, the messages 9, 10 and 6
+of the cycle. So is a message 27 of a fault given in the same cycle
+before the host took. `Enter_Failure` called by a host after a failed
+operation drops the records of the cycle the host has not taken.
+SUBSET-027 has no rule on the records of a failure's own cycle (4.3.1.1
+lists the triggers only). The rule of the brief, the juridical records
+kept in their order followed by the emergency brake record, needs an
+outbox procedure that compacts the JRU-port records of the queue in
+place. A contract that states "kept, in their order" needs the record
+boundaries of the queue before the call. The outbox has those only for
+the records of the last Take (`Taken_Starts`), and `EVC_Outbox.Take`,
+which shifts the untaken records, is at 100 lines. Not taken at the
+bound of this package: it needs a ghost of the queue's record starts
+(given out by the compaction itself, with the copy's loop invariants)
+and a Post of `Tick` and `Enter_Failure` that refers to the outbox
+before the call (Tick's Post is the wide check of 34 VCs). B6907 stays
+open with this reading.

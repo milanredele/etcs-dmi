@@ -1775,6 +1775,152 @@ package body EVC_Test_Sessions is
       EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
    end Scenario_Session_Sleeping;
 
+   procedure Scenario_Session_Fault is
+      --  the packets 4 of the next N cycles, the M_ERROR of the last
+      procedure Reports (N : Positive; Count, Error : out Natural) is
+         C, E : Natural;
+      begin
+         Count := 0;
+         Error := Natural'Last;
+         for K in 1 .. N loop
+            Stand;
+            Error_Reports (0, C, E);
+            Count := Count + C;
+            if C > 0 then
+               Error := E;
+            end if;
+         end loop;
+      end Reports;
+
+      --  SL entered in level 2, the session requested (4.4.6.1.10 b))
+      procedure To_Sleeping is
+      begin
+         Start_X;
+         Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
+         EVC_Core.Set_Mode_For_Test (EVC_Modes.M_SH, EVC_Modes.L2);
+         Run_X (15_000);
+         Stand_X (2_000);
+         EVC_Core.Set_Mode_For_Test (EVC_Modes.M_SB, EVC_Modes.L2);
+         Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 0));
+         Stand_X (1_000);
+         Input (TIU, (Byte (TIU_Signal_T'Pos (Sleeping_Requested) + 1), 1));
+         Stand_X (1_000);
+      end To_Sleeping;
+
+      --  the mode set to M with its input given, Sleeping not requested
+      procedure To_Mode (M : EVC_Modes.Mode_T; Permit : TIU_Signal_T;
+                         Cab : Boolean := False) is
+      begin
+         EVC_Core.Set_Mode_For_Test (M, EVC_Modes.L2);
+         Input (TIU, (Byte (TIU_Signal_T'Pos (Permit) + 1), 1));
+         Input (TIU, (Byte (TIU_Signal_T'Pos (Sleeping_Requested) + 1), 0));
+         if Cab then
+            Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 1));
+         end if;
+         Stand_X (1_000);
+      end To_Mode;
+
+      Count, Error : Natural;
+   begin
+      EVC_Config.Set_Radio_For_Test
+        ((Sessions => 1, Engine_Id => 0, others => <>));
+      --  SL in level 2 with no session: the session refused (no
+      --  compatible version) and ended by the RBC
+      To_Sleeping;
+      Establish (1, V => 64);
+      Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T (1)));
+      Stand_X (1_000);
+      Check (EVC_Core.Mode = EVC_Modes.M_SL
+             and then R.Info (1).State = R.Idle,
+             "fault in SL: level 2, no session "
+             & EVC_Modes.Mode_T'Image (EVC_Core.Mode) & " "
+             & R.Session_State_T'Image (R.Info (1).State));
+      EVC_Core.Enter_Failure;
+      Check (not EVC_Core.Failed and then EVC_Sessions.Fault_Report_Due
+             and then EVC_Sessions.Session_Due,
+             "fault in SL: the error information due, the session to open "
+             & "(4.4.6.1.6, 4.4.6.1.10 c))");
+      Stand;
+      Check (R.Info (1).State = R.Connecting,
+             "fault in SL: the session requested to report the fault "
+             & "(4.4.6.1.10 c)) "
+             & R.Session_State_T'Image (R.Info (1).State));
+      --  the session established at the system version (3.5.3.7 d)), its
+      --  acknowledgement after
+      Give_Radio_Event (1, Connection_Set_Up);
+      Stand;
+      Check (not EVC_Sessions.Fault_Report_Due
+             or else R.Info (1).State /= R.Established,
+             "fault in SL: the error kept until the session is established");
+      Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+      Reports (1, Count, Error);
+      Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
+      declare
+         C, E : Natural;
+      begin
+         Reports (2, C, E);
+         Count := Count + C;
+         if C > 0 then
+            Error := E;
+         end if;
+      end;
+      Check (Count = 1 and then Error = 6
+             and then not EVC_Sessions.Fault_Report_Due,
+             "fault in SL: once the session is established, the 136 with "
+             & "packet 4, M_ERROR 6 (4.4.6.1.6, 7.5.1.64); count"
+             & Count'Image & ", M_ERROR" & Error'Image);
+      --  a second fault with the session established: a second report in
+      --  the next cycle
+      EVC_Core.Enter_Failure;
+      Reports (1, Count, Error);
+      Check (Count = 1 and then Error = 6,
+             "fault in SL: a second fault, a second packet 4 in the next "
+             & "cycle; count" & Count'Image & ", M_ERROR" & Error'Image);
+      Reports (3, Count, Error);
+      Check (Count = 0 and then not EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_SL,
+             "fault in SL: one packet 4 per fault, the mode kept; count"
+             & Count'Image);
+
+      --  NL in level 2 with a session established
+      To_Sleeping;
+      --  the desk opened before the session is established (5.4.1.4)
+      To_Mode (EVC_Modes.M_NL, Non_Leading_Permitted, Cab => True);
+      Establish (1);
+      Reports (2, Count, Error);
+      Check (EVC_Core.Mode = EVC_Modes.M_NL
+             and then R.Info (1).State = R.Established and then Count = 0,
+             "fault in NL: NL with a session, no error "
+             & EVC_Modes.Mode_T'Image (EVC_Core.Mode) & " "
+             & R.Session_State_T'Image (R.Info (1).State) & Count'Image);
+      EVC_Core.Enter_Failure;
+      Check (not EVC_Sessions.Session_Due,
+             "fault in NL: no session to open (4.4.6.1.10 c) is SL's)");
+      Reports (1, Count, Error);
+      Check (Count = 1 and then Error = 6 and then not EVC_Core.Failed,
+             "fault in NL: the 136 with packet 4, M_ERROR 6 in the next "
+             & "cycle (4.4.15.1.5); count" & Count'Image
+             & ", M_ERROR" & Error'Image);
+
+      --  PS in level 2 with a session established: nothing is sent
+      To_Sleeping;
+      Establish (1);
+      To_Mode (EVC_Modes.M_PS, Passive_Shunting_Permitted);
+      Reports (2, Count, Error);
+      Check (EVC_Core.Mode = EVC_Modes.M_PS
+             and then R.Info (1).State = R.Established,
+             "fault in PS: PS with a session "
+             & EVC_Modes.Mode_T'Image (EVC_Core.Mode));
+      EVC_Core.Enter_Failure;
+      Reports (3, Count, Error);
+      Check (Count = 0 and then EVC_Core.Fault_Memorised
+             and then not EVC_Sessions.Fault_Report_Due
+             and then not EVC_Core.Failed,
+             "fault in PS: memorised, no error information sent (no such "
+             & "sentence in 4.4.20.1.10); count" & Count'Image);
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+   end Scenario_Session_Fault;
+
    --  5.4.1.4: a session established while the desk is closed (Sleeping
    --  with the RBC in level 2, 4.4.6.1.10 b), the desk opened in SB: the
    --  session is terminated first (156); a session whose termination is
