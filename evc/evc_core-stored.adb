@@ -131,6 +131,9 @@ is
                   and then EVC_Position.Doubt_Under
                              = EVC_Position.Doubt_Under'Old
                   and then EVC_Position.Status = EVC_Position.Status'Old
+                  and then EVC_Stored_Information."="
+                             (EVC_Stored_Information.Built,
+                              EVC_Stored_Information.Built'Old)
    is
    begin
       if EVC_Stored_Information.Cut_Due then
@@ -154,11 +157,20 @@ is
    --  at the same time the radio set is the older (the port is read
    --  before the groups are evaluated)
    --  @req 4.8.5.1, 4.8.5.3
-   procedure Bound_Transition_Buffer is
+   procedure Bound_Transition_Buffer
+     with Post => EVC_Stored_Information."="
+                    (EVC_Stored_Information.Built,
+                     EVC_Stored_Information.Built'Old)
+   is
+      Built_0 : constant EVC_Stored_Information.Built_T :=
+        EVC_Stored_Information.Built
+        with Ghost;
    begin
       EVC_Radio_Authority.Stamp_Buffered (Unsigned_64 (Clock_Ms));
       for I in 1 .. EVC_Radio_Authority.Buffer_Size loop
-         pragma Loop_Invariant (True);
+         pragma Loop_Invariant
+           (EVC_Stored_Information."="
+              (EVC_Stored_Information.Built, Built_0));
          exit when EVC_Radio_Authority.Buffered
                    <= EVC_Radio_Authority.Buffer_Size
                         - EVC_Stored_Information.Balise_Buffered;
@@ -342,6 +354,7 @@ is
          Additional     => TIU_Now (Additional_Brake_Active),
          Context        => Stored_Context,
          Virtual_Last   => SDM_Result.Virtual);
+      pragma Assert (EVC_Stored_Information.Supervise_Of (Current_Mode));
       --  3.18.3.7 a): after the Train Data entered in the last cycle, or
       --  changed by the train interface (5.17.2.2 A7)
       EVC_Stored_Information.Train_Data_Shortening

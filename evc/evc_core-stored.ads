@@ -108,7 +108,11 @@ is
                   and then EVC_Position.Doubt_Over
                              = EVC_Position.Doubt_Over'Old
                   and then EVC_Position.Doubt_Under
-                             = EVC_Position.Doubt_Under'Old;
+                             = EVC_Position.Doubt_Under'Old
+                  --  the snapshot monitors the MRSP as the mode asks it
+                  --  (4.5.2)
+                  and then EVC_Stored_Information.Supervise_Of
+                             (Current_Mode);
 
    --  4.8.3 [1], 4.8.5.5: at the transition to
    --  level 1, the packets of the balise transition buffer the units take

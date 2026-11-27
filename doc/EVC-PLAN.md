@@ -40689,3 +40689,83 @@ bound of this package: it needs a ghost of the queue's record starts
 and a Post of `Tick` and `Enter_Failure` that refers to the outbox
 before the call (Tick's Post is the wide check of 34 VCs). B6907 stays
 open with this reading.
+
+### The monitoring tied to the mode; the r3 location for every target (proof/sdm-mode) (2026-11-27)
+
+The readings first. 3.13.10.2 names no mode. The modes with the speed
+and distance monitoring are in 4.5.2, Figure 1 (SUBSET-026-4 page 45,
+rendered: the markdown loses its columns), the row "Monitor speed and
+distance, based on: MRSP": X in SM, FS, AD, LS, SR, OS and UN; X {4}
+(ceiling speed monitoring only, no braking curve) in SH and RV; X {3}
+{4} in SN, which is for a national system behind an STM (out of scope);
+no mark in NP, SB, PS, SL, NL, TR and PT; SF and IS are NR (4.5.1.5).
+The mode texts agree: no train movement supervision in SL (4.4.6.1.3),
+NL (4.4.15.1.2), PS (4.4.20.1.3), SN (4.4.17.3.1); SH and RV a ceiling
+speed (4.4.8.1.1 a), 4.4.18.1.3 a)); UN a ceiling speed and the TSRs
+(4.4.10.1.2, .3). The table of 4.12.1.2 (row "Speed & Distance
+monitoring") is about a brake command on entering a mode (R in NP, SB,
+TR; TBR in SH, SM, FS, LS, SR, OS, UN, SN), not about the monitoring
+being active: not used as its definition.
+
+So the monitoring is active, to the letter, in SH, SM, FS, AD, LS, SR,
+OS, UN and RV, and in no other mode. `EVC_Modes.TSR_Mode` is exactly the
+modes with braking curves; SH and RV are supervised by the mode related
+speed alone (`EVC_Procedures.Mode_Speed`).
+
+Proved, none justified:
+
+- **The snapshot by the mode** (4.5.2 Figure 1, 3.11.7).
+  `EVC_Stored_Information.Evaluate` has the Post `Built_With_Steps
+  (Context.Mode, Mode_Speed)`: the snapshot's `Supervise` is `Curve_Mode`
+  of the mode (the row's X without {4}, written from the page) with
+  valid Train Data or the default ones of SM (4.4.21.3.1), and its
+  `Mode_Speed` is the one given. `Built_For` and `Built_With_Steps` are
+  defined by their Posts, so Evaluate's Post stays one VC below the wide
+  limit (it is at 15, as on master; written inline it was 16). The test
+  snapshot is apart by construction: only `Build` (from `Evaluate`) and
+  `Clear` write the snapshot, and the monitoring states its property
+  under `not Test_Snapshot_Set`.
+- **Kept to the monitoring.** The operations the core calls after
+  `Evaluate` in its cycle (`Train_Data_Shortening`, `Take_Loop_Message`,
+  `Cut_Taken`, `Delete_Oldest_Balise_Set`, `Set_Planning_Indication`)
+  have the frame Post `Built = Built'Old`, so do `EVC_Core.Stored`'s
+  `Apply_Cut` and `Bound_Transition_Buffer` (its loop invariant, which
+  was `True`), and `Evaluate_Stored_Information` has the Post
+  `Supervise_Of (Current_Mode)`. `Take_Snapshot` has the Post that the
+  snapshot taken supervises as the stored one.
+- **The monitoring not active by the mode.**
+  `EVC_Core.Monitoring.Monitor_Speed_And_Distance` has the Pre
+  `Test_Snapshot_Set or else Supervise_Of (Current_Mode)`, proved at
+  `Tick`, and the Post: not active (the tests' snapshot apart) only with
+  the snapshot's `Mode_Speed` at `No_Speed_Limit` and the mode not a
+  mode with braking curves, or without the Train Data to supervise
+  with, or without an element of the MRSP.
+
+Where the proof failed first: nowhere on master's body. The contracts
+are from the page; every one proved against the unchanged bodies (ghost
+code, contracts, the explicit record `Built` in `Build`'s Post and one
+assertion of `Built_For` at the end of `Evaluate`, whose body is at the
+size limit of 100 lines). The run did turn up the encoding: written as
+conjuncts, the Posts of `Build` and `Evaluate` went to 18 and 17 VCs;
+an expression function hidden or not, they stayed at 16; defined by
+their Posts, they are at 15. The conjunct `Mode_Speed = Mode_Speed`
+only says the body passes the value on: its meaning is in
+`EVC_Procedures.Mode_Speed`.
+
+Not proved (backlog): what would make the Post "by the mode alone".
+B6946: `EVC_Procedures.Mode_Speed` below `No_Speed_Limit` in SH, LS,
+OS, SR, UN, RV (the national values' range). B6947: the Train Data
+valid in FS, AD, LS, OS, SR, UN, set for SM, an invariant of the mode
+machine. B6948: the MRSP not empty under a finite ceiling
+(`EVC_Profiles.Envelope` has no lower bound on its steps).
+
+Left at the bound: B6784 (the location of r3 and "for every supervised
+target", Tables 10, 11, 3.13.10.4.14), with its plan in the line: a
+ghost by the kind of target over `Evaluate`'s Permitted location as
+the body computes it, `Flags_Of`'s Post, the per-target loop invariant
+of `Survey_Targets`, and a ghost copy of the verdict to lift it to
+`Step`'s Post, whose contract cannot name the local `Ctx_T`. B6949:
+the curve itself against a model of its formulas (candidate 5).
+
+No defect found, so no scenario. The runner's baseline and the goldens
+are unchanged (1538/927/725, 0 regressions).

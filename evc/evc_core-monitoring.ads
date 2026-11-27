@@ -26,7 +26,10 @@ is
    procedure Take_Snapshot
      with Global => (Input  => (Test_Snapshot_Set,
                                 EVC_Stored_Information.State),
-                     In_Out => Snapshot);
+                     In_Out => Snapshot),
+          Post   => (if not Test_Snapshot_Set
+                     then Snapshot.Supervise
+                            = EVC_Stored_Information.Current.Supervise);
 
    --  3.14.1.2: the service brake commanded by a source other than the
    --  speed and distance monitoring, on a train with its interface
@@ -72,10 +75,15 @@ is
                                 EVC_Stored_Information.State,
                                 EVC_Config.State, EVC_Procedures.State,
                                 EVC_Text_Messages.State, EVC_Sessions.State),
+                     Proof_In => EVC_Train_Data.State,
                      In_Out => (Snapshot, SDM_Work, SDM_State, Brake_State,
                                 Brake_Output),
                      Output => (SDM_Result, Speed_State,
                                 Ack_For_Protection)),
+          --  the stored information's snapshot monitors the MRSP as the
+          --  cycle's mode asks it (4.5.2); the tests' snapshot apart
+          Pre  => Test_Snapshot_Set
+                  or else EVC_Stored_Information.Supervise_Of (Current_Mode),
           --  the contracts of EVC_SDM.Step and EVC_Brake_Commands.Step on
           --  the state of the cycle: the demands of the supervision given
           --  (3.14.1.4), the emergency brake on a failed service brake
@@ -108,7 +116,24 @@ is
                                  or else (not SDM_Result.Active
                                           and then EVC_SDM.Unsupervised
                                                      (Snapshot,
-                                                      SDM_Work.Elements)));
+                                                      SDM_Work.Elements)))
+                  --  4.5.2 (Figure 1, the row of the MRSP): the monitoring
+                  --  not active only without a ceiling speed of the mode
+                  --  (3.11.7) and in a mode without the braking curves of
+                  --  the MRSP, or without the Train Data to supervise
+                  --  with, or without an element of the MRSP; the tests'
+                  --  snapshot apart
+                  and then
+                    (if not SDM_Result.Active and then not Test_Snapshot_Set
+                     then Snapshot.Mode_Speed
+                            >= EVC_Supervision_Input.No_Speed_Limit
+                          and then
+                            (not EVC_Stored_Information.Curve_Mode
+                                   (Current_Mode)
+                             or else not (EVC_Train_Data.Valid
+                                          or else
+                                          EVC_Train_Data.Manoeuvre_Set)
+                             or else SDM_Work.Elements = 0));
 
    --  7f. 3.15.7: the safety reaction to the BTM alarm of the port, after
    --  the procedures and the mode machine (the inhibition of 5.22 and the
