@@ -345,10 +345,11 @@ is
    --  Nothing to supervise (3.13.10.2): no ceiling speed, the mode giving
    --  none (Mode_Speed, 3.11.7) and no static speed profile supervised
    --  (Supervise: a mode of 4.4 that supervises the MRSP, with valid
-   --  Train Data) or none of its Elements where the train is
+   --  Train Data) or no element of it, the snapshot's MRSP being empty
    function Unsupervised (S : Snapshot_T; Elements : Natural) return Boolean
    is (S.Mode_Speed >= No_Speed_Limit
-       and then (not S.Supervise or else Elements = 0))
+       and then (not S.Supervise
+                 or else (Elements = 0 and then S.MRSP.Count = 0)))
      with Ghost;
 
    --  The emergency brake of the supervision, from EB_Before to EB_After,

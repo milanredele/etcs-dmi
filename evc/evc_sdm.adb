@@ -1285,11 +1285,13 @@ is
                             Elements : in out Element_Count_T;
                             MRSP     : in out Element_Array;
                             V_MRSP   : out Speed_T)
-     with Pre => Elements = 0
+     with Pre  => Elements = 0,
+          Post => (Elements = 0) = (S.MRSP.Count = 0)
    is
    begin
       for K in 1 .. S.MRSP.Count loop
-         pragma Loop_Invariant (Elements < K);
+         pragma Loop_Invariant (Elements < K
+                                and then (if K > 1 then Elements >= 1));
          declare
             X  : constant Dist_T :=
               EVC_Profile.Ahead_Of (S, S.MRSP.Segments (K).Start);
