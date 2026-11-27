@@ -233,6 +233,23 @@ is
                             Error : ETCS_Variables.M_ERROR_T)
      with Global => (In_Out => State);
 
+   --  A safety critical fault memorised in SL or NL whose packet 4
+   --  (M_ERROR 6, 7.5.1.64) is not yet given to the sessions of a report
+   function Fault_Due return Boolean
+     with Global => State;
+
+   --  4.4.6.1.6, 4.4.15.1.5: "should also try to send an error
+   --  information to the RBC". Decision (the clauses are silent): the
+   --  error is kept until the supervising RBC's session is established
+   --  (the session of 4.4.6.1.10 c) in SL in level 2, opened by
+   --  EVC_Sessions), then given by Produce in its 136 to the sessions of
+   --  a report, both RBCs while connected to both (3.15.1.3.4); one
+   --  packet 4 per fault
+   --  @req 3.15.1.3.4
+   procedure Take_Fault
+     with Global => (In_Out => State),
+          Post => Fault_Due;
+
    --  3.16.4.1, 3.16.4.2: the balise group errors of the cycle (the linking
    --  reactions of EVC_Position, applied or not: M_ERROR 0, 3.16.2.3; 7 the
    --  double linking error, 3.16.2.7.1; 8 the double repositioning error,

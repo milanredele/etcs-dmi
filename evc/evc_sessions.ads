@@ -296,6 +296,40 @@ is
      with Global => (In_Out => State),
           Post => Has_Released = Has_Released'Old;
 
+   --  A safety critical fault memorised in SL or NL whose error
+   --  information (packet 4, M_ERROR 6) is not yet given to the
+   --  sessions of a report (EVC_Sessions.Reports.Take_Fault)
+   function Fault_Report_Due return Boolean
+     with Global => State;
+
+   --  A session to open is due for the next Evaluate
+   --  (Mode_Session_Order: in level 2 with a valid stored contact and no
+   --  session established or being established)
+   function Session_Due return Boolean
+     with Global => State;
+
+   --  A fault memorised in Mode taken by Take_Fault: in SL and NL the
+   --  error information due, in SL the session to report it
+   function Fault_Taken (Mode : Mode_T) return Boolean is
+     ((if Mode in M_SL | M_NL then Fault_Report_Due)
+      and then (if Mode = M_SL then Session_Due))
+     with Global => State;
+
+   --  A safety critical fault memorised in Mode (EVC_Core.Enter_Failure),
+   --  nothing in PS; in SL and NL its error information to the RBC (4.4.6.1.6,
+   --  4.4.15.1.5, EVC_Sessions.Reports.Take_Fault); in SL the session
+   --  to report it (4.4.6.1.10 c), "in level 2": the level is looked at
+   --  by the next Evaluate). Decision: its set-up requests are repeated
+   --  until successful (3.5.3.7 a) caps only the start of mission and
+   --  3.5.3.4 c)); none is opened while one is established or being
+   --  established, nor without a valid stored contact
+   --  (Mode_Session_Order)
+   --  @req 4.4.6.1.10 c)
+   procedure Take_Fault (Mode : Mode_T)
+     with Global => (In_Out => State),
+          Post => Fault_Taken (Mode)
+                  and then Has_Released = Has_Released'Old;
+
    --  After the authority's cycle: Failed is
    --  EVC_Radio_Authority.SH_Request_Failed (the request for shunting
    --  without the RBC's answer after its repetitions, latched until the

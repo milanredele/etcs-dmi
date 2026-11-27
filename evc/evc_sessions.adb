@@ -2179,6 +2179,23 @@ is
       RIU_Orders := (others => (others => <>));
    end Desk_Closed_In_SoM;
 
+   function Fault_Report_Due return Boolean is (Reports.Fault_Due)
+     with Refined_Global => Reports.State;
+
+   function Session_Due return Boolean is (Mode_Session)
+     with Refined_Global => Mode_Session;
+
+   procedure Take_Fault (Mode : Mode_T) is
+   begin
+      if Mode in M_SL | M_NL then
+         Reports.Take_Fault;
+      end if;
+      if Mode = M_SL then
+         Mode_Session := True;
+         Mode_Capped := False;
+      end if;
+   end Take_Fault;
+
    --  @req 5.6.4.1.2
    procedure Take_SH_Request_Failed (Failed : Boolean;
                                      Now    : EVC_Radio.Time_Ms_T)
