@@ -171,11 +171,6 @@ is
    function Cut_X return Dist_T
      with Global => State;
 
-   --  The deletion applied by the other units
-   procedure Cut_Taken
-     with Global => (In_Out => State),
-          Post => not Cut_Due;
-
    function Event_Count return Natural
      with Global => State,
           Post => Event_Count'Result <= Max_Events;
@@ -198,6 +193,61 @@ is
    procedure Get_Current (S : out Snapshot_T)
      with Global => State,
           Post => S = Current;
+
+   --  The modes with the speed and distance monitoring (4.5.2, Figure 1,
+   --  the row "Monitor speed and distance based on MRSP"): with its
+   --  braking curves in SM, FS, AD, LS, SR, OS and UN, the ceiling speed
+   --  only ({4}) in SH and RV; in no other (NP, SB, PS, SL, NL, TR, PT;
+   --  SF and IS not relevant, 4.5.1.5; SN's mark is for a national system
+   --  behind an STM, {3}, not taken)
+   --  @req 4.5.2.2 Table, 4.5.2.2 Table-footnote {4}
+   function Curve_Mode (M : EVC_Modes.Mode_T) return Boolean is
+     (M in EVC_Modes.M_SM | EVC_Modes.M_FS | EVC_Modes.M_AD
+         | EVC_Modes.M_LS | EVC_Modes.M_SR | EVC_Modes.M_OS
+         | EVC_Modes.M_UN)
+     with Ghost;
+   function Ceiling_Mode (M : EVC_Modes.Mode_T) return Boolean is
+     (M in EVC_Modes.M_SH | EVC_Modes.M_RV)
+     with Ghost;
+
+   --  The snapshot supervises the MRSP with its braking curves
+   --  (Snapshot_T.Supervise) exactly in a mode M of Curve_Mode, with
+   --  Train Data to supervise with: valid ones, or the default ones of
+   --  Supervised Manoeuvre (4.4.21.3.1)
+   function Supervise_Of (M : EVC_Modes.Mode_T) return Boolean is
+     (Current.Supervise
+        = (Curve_Mode (M)
+           and then (EVC_Train_Data.Valid
+                     or else EVC_Train_Data.Manoeuvre_Set)))
+     with Ghost,
+          Global => (State, EVC_Train_Data.State);
+
+   --  The snapshot as the mode M and its mode related speed restriction
+   --  V make it (Supervise_Of, Snapshot_T.Mode_Speed); defined by its
+   --  Post, not unfolded: a check naming it is one VC
+   function Built_For (M : EVC_Modes.Mode_T; V : Speed_Cms_T) return Boolean
+     with Ghost,
+          Global => (State, EVC_Train_Data.State),
+          Post   => Built_For'Result
+                      = (Supervise_Of (M) and then Current.Mode_Speed = V);
+
+   --  What Built_For reads of the snapshot, for the frame conditions of
+   --  the operations the core calls after Evaluate in its cycle
+   type Built_T is record
+      Supervise  : Boolean := False;
+      Mode_Speed : Speed_Cms_T := 0;
+   end record
+     with Ghost;
+   function Built return Built_T is
+     (Built_T'(Supervise  => Current.Supervise,
+               Mode_Speed => Current.Mode_Speed))
+     with Ghost,
+          Global => State;
+
+   --  The deletion beyond Cut_X applied by the other units
+   procedure Cut_Taken
+     with Global => (In_Out => State),
+          Post => not Cut_Due and then Built = Built'Old;
 
    --  The sources of the MRSP along Ahead, its steps along Ahead, and its
    --  ceiling (EVC_Profiles)
@@ -240,7 +290,8 @@ is
    --  supervision computed it (3.13.10.3.8, 3.13.10.3.8.1); set after
    --  Evaluate, kept until the next one
    procedure Set_Planning_Indication (Present : Boolean; Dist_Cm : Natural)
-     with Global => (In_Out => State);
+     with Global => (In_Out => State),
+          Post   => Built = Built'Old;
 
    --  Operations
 
@@ -408,6 +459,17 @@ is
    function Received_EOLM return EVC_Loop.EOLM_T
      with Global => State;
 
+   --  The snapshot's MRSP has the count of MRSP_Steps, and the snapshot
+   --  is Built_For M and V; defined by its Post: one VC where it is
+   --  checked
+   function Built_With_Steps (M : EVC_Modes.Mode_T;
+                              V : Speed_Cms_T) return Boolean
+     with Ghost,
+          Global => (State, EVC_Train_Data.State),
+          Post   => Built_With_Steps'Result
+                      = (Current.MRSP.Count = MRSP_Steps.Count
+                         and then Built_For (M, V));
+
    --  One cycle (see above). Mode_Speed: the mode related speed limit
    --  (No_Speed_Limit when none); Special_Active and Additional:
    --  the status of the special brakes and of the additional brake on
@@ -447,7 +509,8 @@ is
                                 EVC_Radio_Info.State, EVC_Loop.State)),
           Post =>
             --  3.13.7: sorted in the sense Ahead, never above a source
-            Current.MRSP.Count = MRSP_Steps.Count
+            --  3.11.7 (Mode_Speed), 4.5.2 (Supervise_Of) by the mode
+            Built_With_Steps (Context.Mode, Mode_Speed)
             and then Sorted (MRSP_Steps)
             and then Below (MRSP_Steps, MRSP_Sources, 0, MRSP_Ceiling)
             and then (for all K in 1 .. Current.MRSP.Count =>
@@ -517,7 +580,8 @@ is
                                 EVC_LS_Display.State, EVC_Mission.State),
                      Input  => (EVC_Position.State, EVC_Odometry.State,
                                 EVC_Train_Data.State,
-                                EVC_Received.Store, EVC_Loop.State));
+                                EVC_Received.Store, EVC_Loop.State)),
+          Post => Built = Built'Old;
 
    --  the sets of the balise transition buffer (4.8.3
    --  [1], 4.8.5.1: level 1 information of groups read in level 0 or 2
@@ -581,7 +645,8 @@ is
    procedure Delete_Oldest_Balise_Set
      with Global => (In_Out => State),
           Pre  => Balise_Buffered > 0,
-          Post => Balise_Buffered = Balise_Buffered'Old - 1;
+          Post => Balise_Buffered = Balise_Buffered'Old - 1
+                  and then Built = Built'Old;
 
    --  4.8.5.5, 4.8.5.6 at the transition to level 2: the oldest set
    --  released and judged as Release_Balise_Buffer judges each, when it
@@ -633,6 +698,7 @@ is
                                 EVC_Text_Messages.State,
                                 EVC_National_Values.State),
                      Input  => (EVC_Origins.State, EVC_Position.State,
-                                EVC_Odometry.State, EVC_Train_Data.State));
+                                EVC_Odometry.State, EVC_Train_Data.State)),
+          Post => Built = Built'Old;
 
 end EVC_Stored_Information;

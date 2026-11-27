@@ -186,7 +186,7 @@ is
      with Refined_Global => Cut;
 
    procedure Cut_Taken
-     with Refined_Global => (In_Out => Cut)
+     with Refined_Global => (In_Out => Cut, Proof_In => Snap)
    is
    begin
       Cut.Due := False;
@@ -205,6 +205,20 @@ is
    begin
       S := Snap;
    end Get_Current;
+
+   function Built_For (M : EVC_Modes.Mode_T; V : Speed_Cms_T) return Boolean
+   is
+   begin
+      return Supervise_Of (M) and then Current.Mode_Speed = V;
+   end Built_For;
+
+   function Built_With_Steps (M : EVC_Modes.Mode_T;
+                              V : Speed_Cms_T) return Boolean
+   is
+   begin
+      return Current.MRSP.Count = MRSP_Steps.Count and then Built_For (M, V);
+   end Built_With_Steps;
+
    function MRSP_Sources return Elements_T is (Sources)
      with Refined_Global => Sources;
    function MRSP_Steps return Steps_T is (Steps)
@@ -3472,6 +3486,7 @@ is
                                 EVC_National_Values.State,
                                 EVC_Config.State)),
           Post => Snap.Train.Ahead = Ahead
+                  and then Snap.Mode_Speed = Mode_Speed
    is
       Movement : constant EVC_Ports.Movement_T := EVC_Odometry.Movement;
       Towards  : constant Sense_T :=
@@ -3765,6 +3780,11 @@ is
                    then Ahead = EVC_Movement_Authority.MA.Sense),
           Post => (if MA.Present
                    then A (Ahead, MA.SvL) >= A (Ahead, MA.EOA))
+                  and then Supervise
+                             = (Curve_Mode (Mode)
+                                and then (EVC_Train_Data.Valid
+                                          or else
+                                          EVC_Train_Data.Manoeuvre_Set))
    is
    begin
       EVC_Movement_Authority.Authority (T, V_NVREL, MA_R);
@@ -4213,7 +4233,8 @@ is
    --  (No_Distance: none)
    --  @req 3.15.10.3.1
    procedure Set_Planning_Indication (Present : Boolean; Dist_Cm : Natural)
-     with Refined_Global => (In_Out => Plan, Input => Plan_Due)
+     with Refined_Global => (In_Out   => Plan, Input => Plan_Due,
+                             Proof_In => Snap)
    is
    begin
       if Plan_Due and then Present then
@@ -4273,6 +4294,14 @@ is
                                  Snap.Gradients.Segments (K).Start)
                                 < A (Snap.Train.Ahead,
                                      Snap.Gradients.Segments (K + 1).Start))
+                  and then Built
+                             = Built_T'(Supervise  =>
+                                          Curve_Mode (Ctx.Mode)
+                                          and then
+                                            (EVC_Train_Data.Valid
+                                             or else
+                                             EVC_Train_Data.Manoeuvre_Set),
+                                        Mode_Speed => Mode_Speed)
    is
       --  (the MA is not copied, EVC_Movement_Authority.MA_Present)
       MA_Present : constant Boolean := EVC_Movement_Authority.MA_Present;
@@ -4729,6 +4758,7 @@ is
       Snap.Extra.MAR_Known := EVC_Radio_Info.MAR_Known;
       --  3.8.6.1 b): the proposed shortened MA
       Snap.Extra.Proposal := Proposal;
+      pragma Assert (Built_For (Context.Mode, Mode_Speed));
    end Evaluate;
 
    --  4.8.5.5, 4.8.5.6
@@ -4808,7 +4838,8 @@ is
      with Refined_Global => Balise_Buffer.State;
 
    procedure Delete_Oldest_Balise_Set
-     with Refined_Global => (In_Out => Balise_Buffer.State)
+     with Refined_Global => (In_Out   => Balise_Buffer.State,
+                             Proof_In => Snap)
    is
    begin
       Balise_Buffer.Delete_Oldest;
