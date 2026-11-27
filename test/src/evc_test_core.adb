@@ -626,14 +626,18 @@ package body EVC_Test_Core is
              "failure: failed, mode SF (SB -> SF, 4.6.3 [13])");
       Take;
       --  4.4.5.1.2: the failed on-board commands the emergency brake as
-      --  far as it can: the pending outputs are dropped and one TIU
-      --  command record is left, the emergency brake for the failure
-      Check (Parsed and then Rec_Count = 1 and then Recs (1).Port = TIU
-             and then Rec_Length (1) = TIU_Output_Length
-             and then Out_Buf (Recs (1).First .. Recs (1).Last)
+      --  far as it can: the pending outputs are dropped but the juridical
+      --  records (SUBSET-027 4.3.1.1), and one TIU command record is left
+      --  after them, the emergency brake for the failure
+      Check (Parsed and then Rec_Count >= 1
+             and then Count_Port (JRU) = Rec_Count - 1
+             and then Recs (Rec_Count).Port = TIU
+             and then Rec_Length (Rec_Count) = TIU_Output_Length
+             and then Out_Buf (Recs (Rec_Count).First .. Recs (Rec_Count).Last)
                         = TIU_Output (TIU_EBC, TIU_Reason_Failure),
-             "failure: the pending outputs dropped, the emergency brake "
-             & "record left," & Img (Rec_Count) & " records");
+             "failure: the pending outputs dropped but the JRU records, "
+             & "the emergency brake record left after them,"
+             & Img (Rec_Count) & " records");
       Input (DMI, Isolate);
       Input (TIU, (5, 1));
       for I in 1 .. 10 loop

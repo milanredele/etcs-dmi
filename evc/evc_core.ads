@@ -317,13 +317,16 @@ is
                             then Isolation_Requested);
 
    --  The outputs of a failed on-board as Enter_Failure leaves them out of
-   --  a mode with no memorised fault: the pending outputs dropped, the
+   --  a mode with no memorised fault: the juridical records queued at the
+   --  failure kept in their order (SUBSET-027 4.3.1.1: the events that
+   --  happened stay recorded), every other pending output dropped, the
    --  mode System Failure (4.4.5.1.1), the emergency brake record for the
-   --  failure (4.4.5.1.2); in Isolation, where no transition to SF exists
-   --  and the on-board is isolated from the brakes (4.4.3.1.1), none
+   --  failure after them (4.4.5.1.2); in Isolation, where no transition to
+   --  SF exists and the on-board is isolated from the brakes (4.4.3.1.1),
+   --  no brake record
    function Failure_Commanded return Boolean is
      (Failed
-      and then EVC_Outbox.Used = 0
+      and then EVC_Outbox.JRU_Records_Kept
       and then (if Mode = M_IS
                 then not EVC_Outbox.TIU_Command_Held
                 else Mode = M_SF
@@ -518,8 +521,9 @@ is
                   and then EVC_Bytes."=" (EVC_Outbox.TIU_Command,
                                           EVC_Outbox.TIU_Command'Old)
              else Failed
-                  and then (if Mode not in M_SL | M_NL | M_PS
-                            then EVC_Outbox.Used = 0)
+                  --  SUBSET-027 4.3.1.1: the juridical records queued kept,
+                  --  in their order, every other output dropped
+                  and then EVC_Outbox.Kept_From (EVC_Outbox.Queue_Bytes'Old)
                   --  the emergency brake record left, never dropped, but in
                   --  IS (4.4.3.1.1) and in a mode of a memorised fault
                   and then (if Mode'Old in M_IS | M_SL | M_NL | M_PS

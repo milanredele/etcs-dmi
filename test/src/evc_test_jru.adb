@@ -737,6 +737,94 @@ package body EVC_Test_JRU is
       EVC_Core.Initialise;
    end Scenario_JRU_Failure;
 
+   --  SUBSET-027 4.3.1.1: the juridical records of events that happened
+   --  are kept at the failure, in their order, the other outputs dropped,
+   --  then the emergency brake record (4.4.5.1.2): a fault in SL then the
+   --  mode left before the host took (4.4.6.1.6: the failure in that
+   --  cycle), and Enter_Failure in FS with the records of a cycle not
+   --  taken yet
+   procedure Scenario_JRU_Failure_Kept is
+      Failure : constant TIU_Output_T :=
+        TIU_Output (TIU_EBC, TIU_Reason_Failure);
+      --  the JRU records of NID_MESSAGE NID of the last take
+      function JRU_Of (NID : Natural) return Natural is
+         N : Natural := 0;
+      begin
+         for I in 1 .. Rec_Count loop
+            if Recs (I).Port = JRU and then JRU_NID (I) = NID then
+               N := N + 1;
+            end if;
+         end loop;
+         return N;
+      end JRU_Of;
+      --  the last record of the last take is the emergency brake record,
+      --  every other one a JRU record
+      function JRU_Then_EB return Boolean is
+         OK : Boolean := Parsed and then Rec_Count >= 1;
+      begin
+         for I in 1 .. Rec_Count loop
+            if I < Rec_Count then
+               OK := OK and then Recs (I).Port = JRU;
+            else
+               OK := OK and then Recs (I).Port = TIU
+                 and then Out_Buf (Recs (I).First .. Recs (I).Last)
+                          = Failure;
+            end if;
+         end loop;
+         return OK;
+      end JRU_Then_EB;
+   begin
+      --  SL with the desks closed (4.6.3 [3] keeps it), the fault, then
+      --  the sleeping request removed: SL to SB and the failure in the
+      --  same cycle, the message 27 not taken before it
+      EVC_Test_Modes.Start_E4 (Cab => False);
+      Input (TIU, (EVC_Bytes.Byte (TIU_Signal_T'Pos (Sleeping_Requested)
+                                   + 1), 1));
+      EVC_Core.Set_Mode_For_Test (M_SL, L1);
+      Stand_X (300);
+      EVC_Core.Enter_Failure;
+      Input (TIU, (EVC_Bytes.Byte (TIU_Signal_T'Pos (Sleeping_Requested)
+                                   + 1), 0));
+      Stand_X (100);
+      Check (EVC_Core.Failed and then EVC_Core.Mode = M_SF,
+             "4.4.6.1.6: the fault in SL handled when the mode is left, "
+             & "mode " & EVC_Core.Mode'Image);
+      Check (JRU_Then_EB and then JRU_Of (27) = 1 and then JRU_Of (1) >= 1,
+             "SUBSET-027 4.3.1.1: the message 27 of the fault and the "
+             & "message 1 of the mode left kept at the failure, then the "
+             & "emergency brake record (4.4.5.1.2);" & Rec_Count'Image
+             & " records," & JRU_Of (27)'Image & " message 27,"
+             & JRU_Of (1)'Image & " message 1," & JRU_Of (3)'Image
+             & " message 3," & JRU_Of (4)'Image & " message 4");
+
+      --  FS: a cycle of 5 s (the message 1 of 4.3.1.1) taken, then the
+      --  same not taken and the failure: its JRU records kept, its DMI
+      --  records dropped
+      EVC_Test_Modes.Start_E4 (Cab => True);
+      EVC_Core.Set_Mode_For_Test (M_FS, L1);
+      Stand_X (300);
+      Sample (0);
+      EVC_Core.Tick (5_000);
+      Take;
+      Check (Parsed and then JRU_Of (1) >= 1
+             and then Count_Port (DMI) >= 1,
+             "a cycle of 5 s in FS: the message 1 and DMI records,"
+             & JRU_Of (1)'Image & " message 1," & Count_Port (DMI)'Image
+             & " DMI records");
+      Sample (0);
+      EVC_Core.Tick (5_000);
+      EVC_Core.Enter_Failure;
+      Take;
+      Check (EVC_Core.Failed and then JRU_Then_EB
+             and then JRU_Of (1) >= 1 and then Count_Port (DMI) = 0,
+             "SUBSET-027 4.3.1.1: Enter_Failure in FS keeps the JRU records "
+             & "of the cycle not taken, drops its DMI records, then the "
+             & "emergency brake record (4.4.5.1.2);" & Rec_Count'Image
+             & " records," & JRU_Of (1)'Image & " message 1,"
+             & Count_Port (DMI)'Image & " DMI records");
+      EVC_Core.Initialise;
+   end Scenario_JRU_Failure_Kept;
+
    --  SUBSET-027 4.2.4.33 to 4.2.4.37: the status of the regenerative,
    --  magnetic shoe, eddy current and electro pneumatic brakes and of the
    --  additional brakes (SUBSET-034 2.3.6, 2.3.7: two state inputs of the
