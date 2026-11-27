@@ -13,6 +13,10 @@
 # e.g. evc/prove.sh --report=all to list every proved check,
 #      evc/prove.sh -u evc_fixed.adb for one unit during development,
 #      also by its name: -u EVC_Core.Modes or -u evc_core-modes.
+#      evc/prove.sh -u evc_core --limit-subp=evc_core.ads:308 proves one
+#      subprogram (no flow analysis of the rest of the unit); several
+#      --limit-subp are proved one after the other, each in its own run
+#      (gnatprove alone keeps only the last).
 # A merge is verified by the full run, not by gnatprove's --replay: the
 # file cache below answers a known condition before why3 sees it, so
 # the sessions under obj/evc/gnatprove keep the goals of the last real
@@ -153,13 +157,62 @@ done
 
 mkdir -p obj/evc
 log=obj/evc/prove.log
+summary=obj/evc/gnatprove/gnatprove.out
 status=0
-"$gnatprove" -P etcs_evc.gpr -j0 --report=statistics "$@" > "$log" 2>&1 \
-   || status=$?
+
+# gnatprove keeps only the last of several --limit-subp switches: each one
+# is proved in a run of its own, with the other switches, the logs one
+# after the other in $log.
+limits=
+for arg do
+   case $arg in
+      --limit-subp=*) limits="$limits ${arg#--limit-subp=}" ;;
+   esac
+done
+if [ -n "$limits" ]; then
+   for arg do
+      shift
+      case $arg in
+         --limit-subp=*) ;;
+         *) set -- "$@" "$arg" ;;
+      esac
+   done
+fi
+
+# One gnatprove run, its log appended to $log. The summary's Unproved
+# column is read too: a run fails on an unproved check even when
+# gnatprove prints no message line for it and exits 0.
+prove_once() {
+   "$gnatprove" -P etcs_evc.gpr -j0 --report=statistics "$@" >> "$log" 2>&1 \
+      || status=$?
+   if [ -f "$summary" ]; then
+      unproved=$(awk '/^Total/ { print $NF; exit }' "$summary")
+      if [ -n "$unproved" ] && [ "$unproved" != "." ]; then
+         echo "prove.sh: the summary counts unproved checks ($*)" >> "$log"
+         [ "$status" -ne 0 ] || status=1
+      fi
+   fi
+}
+
+: > "$log"
+rm -f "$log.sum"
+if [ -z "$limits" ]; then
+   prove_once "$@"
+else
+   for subp in $limits; do
+      echo "prove.sh: --limit-subp=$subp" >> "$log"
+      prove_once "$@" "--limit-subp=$subp"
+      if [ -f "$summary" ]; then
+         sed -n '/^Summary of SPARK analysis/,/^Total/p' "$summary" >> "$log.sum"
+      fi
+   done
+fi
 grep -v ': info: ' "$log" || true
 
-summary=obj/evc/gnatprove/gnatprove.out
-if [ -f "$summary" ]; then
+if [ -n "$limits" ] && [ -f "$log.sum" ]; then
+   cat "$log.sum"
+   rm -f "$log.sum"
+elif [ -f "$summary" ]; then
    sed -n '/^Summary of SPARK analysis/,/^Total/p' "$summary"
 fi
 
