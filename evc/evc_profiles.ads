@@ -358,6 +358,9 @@ is
                                              (E.List'Old (I).Value, Floor))
                   and then Sorted (P)
                   and then P.Count <= Capacity
+                  --  a step at least: the start of the axis is always a
+                  --  breakpoint, Default where no element covers it
+                  and then P.Count >= 1
                   and then Below (P, E, Floor, Ceiling)
                   --  the check failed: the Floor everywhere
                   and then (if not Checked

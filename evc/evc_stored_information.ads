@@ -213,12 +213,15 @@ is
    --  The snapshot supervises the MRSP with its braking curves
    --  (Snapshot_T.Supervise) exactly in a mode M of Curve_Mode, with
    --  Train Data to supervise with: valid ones, or the default ones of
-   --  Supervised Manoeuvre (4.4.21.3.1)
+   --  Supervised Manoeuvre (4.4.21.3.1); and its MRSP has an element
+   --  (3.13.7: the envelope of the sources under the ceiling covers the
+   --  whole axis, EVC_Profiles.Envelope)
    function Supervise_Of (M : EVC_Modes.Mode_T) return Boolean is
      (Current.Supervise
         = (Curve_Mode (M)
            and then (EVC_Train_Data.Valid
-                     or else EVC_Train_Data.Manoeuvre_Set)))
+                     or else EVC_Train_Data.Manoeuvre_Set))
+      and then Current.MRSP.Count >= 1)
      with Ghost,
           Global => (State, EVC_Train_Data.State);
 
@@ -236,11 +239,13 @@ is
    type Built_T is record
       Supervise  : Boolean := False;
       Mode_Speed : Speed_Cms_T := 0;
+      Has_MRSP   : Boolean := False;
    end record
      with Ghost;
    function Built return Built_T is
      (Built_T'(Supervise  => Current.Supervise,
-               Mode_Speed => Current.Mode_Speed))
+               Mode_Speed => Current.Mode_Speed,
+               Has_MRSP   => Current.MRSP.Count >= 1))
      with Ghost,
           Global => State;
 

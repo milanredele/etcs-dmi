@@ -3660,6 +3660,7 @@ is
                      In_Out => (Sources, Failures),
                      Input  => EVC_Track_Description.State),
           Post => MRSP.Count = Steps.Count
+                  and then MRSP.Count >= 1
                   and then Sorted (Steps)
                   and then Below (Steps, Sources, 0, Ceiling)
                   and then (for all K in 1 .. MRSP.Count =>
@@ -4301,7 +4302,8 @@ is
                                             (EVC_Train_Data.Valid
                                              or else
                                              EVC_Train_Data.Manoeuvre_Set),
-                                        Mode_Speed => Mode_Speed)
+                                        Mode_Speed => Mode_Speed,
+                                        Has_MRSP   => True)
    is
       --  (the MA is not copied, EVC_Movement_Authority.MA_Present)
       MA_Present : constant Boolean := EVC_Movement_Authority.MA_Present;

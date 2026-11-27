@@ -287,6 +287,13 @@ is
       --  and of the Permitted limit without the GUI of an SBD curve with
       --  that foot, at the estimated speed (frame positions)
       Virtual        : Virtual_Limits_T;
+      --  3.13.10.4.14, Tables 10, 11: in target speed monitoring, a
+      --  revocation condition (r1 or r3) of its table held in this cycle
+      --  for every supervised target, at the cycle's estimated speed and
+      --  front ends, with the Permitted location of each target as the
+      --  supervision computes it (d_P (V_est)); a copy of the survey's
+      --  verdict for the contract of Step, used by nothing else
+      Targets_Revoked : Boolean := False;
    end record;
 
    --  The work area of a cycle, rebuilt by every Step (the core keeps it
@@ -338,20 +345,27 @@ is
    --  Nothing to supervise (3.13.10.2): no ceiling speed, the mode giving
    --  none (Mode_Speed, 3.11.7) and no static speed profile supervised
    --  (Supervise: a mode of 4.4 that supervises the MRSP, with valid
-   --  Train Data) or none of its Elements where the train is
+   --  Train Data) or no element of it, the snapshot's MRSP being empty
    function Unsupervised (S : Snapshot_T; Elements : Natural) return Boolean
    is (S.Mode_Speed >= No_Speed_Limit
-       and then (not S.Supervise or else Elements = 0))
+       and then (not S.Supervise
+                 or else (Elements = 0 and then S.MRSP.Count = 0)))
      with Ghost;
 
    --  The emergency brake of the supervision, from EB_Before to EB_After,
    --  revoked only as Revocable says or with nothing supervised, which
-   --  holds only when Unsupervised
+   --  holds only when Unsupervised; in target speed monitoring, away from
+   --  standstill, only when a revocation condition held for every
+   --  supervised target (3.13.10.4.14, Targets_Revoked); one disjunction,
+   --  a check of it one VC a path
    function Revoked_By_Tables
      (EB_Before, EB_After, Standstill, Allowed, Unsupervised : Boolean;
       R : Result_T) return Boolean
    is ((if EB_Before and then not EB_After
-        then Revocable (Standstill, Allowed, R) or else not R.Active)
+        then Standstill or else not R.Active
+             or else (Revocable (Standstill, Allowed, R)
+                      and then (if R.Monitoring = TSM
+                                then R.Targets_Revoked)))
        and then (if not R.Active then Unsupervised))
      with Ghost;
 
@@ -391,7 +405,9 @@ is
        --  each); by r1 or r3, outside release speed monitoring (Table 14
        --  has no other) and so at or below V_MRSP, only where the national
        --  value allows it (Q_NVEMRRLS, 7.5.1.123) or on the re-evaluation
-       --  after a mode change (4.12.1.2 c); or when nothing is supervised
+       --  after a mode change (4.12.1.2 c), and in target speed
+       --  monitoring only when a revocation condition holds for every
+       --  supervised target (3.13.10.4.14); or when nothing is supervised
        --  any more
        and then Revoked_By_Tables
                   (EB_Before    => State.EB'Old,

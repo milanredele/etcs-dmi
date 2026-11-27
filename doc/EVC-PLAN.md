@@ -40840,3 +40840,79 @@ needed 96856 steps in one variant).
 and B6967 (the failure's own message 1 of SF and message 3 of the
 emergency brake are not recorded). B6907 closed. The runner and the
 goldens are unchanged (1538/927/725, 0 regressions).
+
+### The r3 location for every target; the MRSP and the mode's speed (proof/sdm-r3) (2026-11-27)
+
+The readings first (SUBSET-026-3 page 171 rendered, Tables 10 and 11;
+3.13.10.4.10.1, .13, .13.1, .14). Table 10 (an MRSP or LOA target,
+evaluated only below V_MRSP by 3.13.10.4.10.1): r1 V_est <= V_target,
+r3 V_target < V_est <= V_MRSP with the max safe front end at or before
+d_P(V_est). Table 11 (the EOA and SvL): the same with V_release, r3
+asking the max safe front end at or before d_P(V_est) of the SvL AND
+the estimated front end at or before d_P(V_est) of the EOA; V_release
+0 without a supervised release speed or with one not below V_MRSP
+(.13); the SR distance's end as an SvL with V_release 0 and no EOA
+formula (.13.1). 3.13.10.4.14: revoked only when a revocation condition
+holds for every supervised target. As the coordinator decided, the
+condition is stated over the Permitted location as `EVC_SDM.Evaluate`
+computes it; the curve against A.3.12 and 3.13.9 is B6949.
+
+Proved, none justified, nothing failing on master's body first:
+
+- **Per target** (Tables 10, 11). The ghost `Table_Revocation (C, T, R)`
+  by the kind of target, written from the tables, with
+  `V_Release_Table` from the release speed by 3.13.10.4.13;
+  `EVC_SDM.Flags_Of` has the Post `F.Rev = Table_Revocation`: the body
+  follows the tables both ways (the target not below V_MRSP gives the
+  ceiling's r1 of Table 6). `Release_Speed`'s Post says its
+  `V_Rel_Table` is `V_Release_Table`.
+- **For every supervised target** (3.13.10.4.14). `Survey_Target`'s
+  Post and `Survey_Targets`' loop invariant and Post: `Rev_All` only
+  when `Revoked_Up_To` every target of the work area;
+  `LX_Substitution` keeps it over the second survey without the level
+  crossing; `Set_Commands`' Post: in target speed monitoring away from
+  standstill the emergency brake is revoked only with `Rev_All`.
+- **Lifted.** `EVC_SDM.Step`'s Post (`Revoked_By_Tables`, one
+  disjunction, so the Post stays at 15 VCs as on master): in target
+  speed monitoring away from standstill the supervision's emergency
+  brake is revoked only with `Result_T.Targets_Revoked`, which the body
+  sets from the survey and asserts to be `Revoked_Up_To` every target;
+  `EVC_Core.Monitoring.Monitor_Speed_And_Distance` carries it to the
+  cycle's state. `Targets_Revoked` is a plain Boolean: GNAT 15 refuses
+  the Ghost aspect on a record component, and the context `Ctx_T` is
+  local to the body.
+
+The encoding: `Table_Revocation` is the tables' text, and the body's
+formula is close to it; the proof's own contribution is the per-target
+loop and its lift to `Step`. Written as a conjunct of its own, the
+lifted condition put `Step`'s Post at 17 VCs (wide); defined by a Post
+it did not prove; as one disjunction inside `Revoked_By_Tables` it
+proved at 15.
+
+**The MRSP has an element** (B6948; 3.13.7.2: V_MRSP is computed
+continuously). `EVC_Profiles.Envelope` has the Post `P.Count >= 1`
+with no input condition: the start of the axis is always a
+breakpoint, with Default where no element covers it, and the fallback
+of a failed check has one step. As the coordinator decided, it is
+carried to the monitoring through the units of proof/sdm-mode's path:
+`EVC_Stored_Information.Build_MRSP` and `Build` (the ghost record
+`Built_T` has `Has_MRSP`, so the `Built = Built'Old` frames keep it),
+`Supervise_Of` adds that the stored MRSP has an element,
+`EVC_Core.Monitoring.Take_Snapshot` copies its count,
+`EVC_SDM.Ceiling_Speed` has the Post `(Elements = 0) = (S.MRSP.Count =
+0)` and `EVC_SDM.Unsupervised` names the empty MRSP. The term
+`SDM_Work.Elements = 0` is gone from `Monitor_Speed_And_Distance`'s
+Post. Proved against master's bodies; nothing failed first.
+
+**The mode's speed** (B6946, open). `EVC_Procedures.Mode_Speed` has the
+Post: below `No_Speed_Limit` when `Mode_Inputs_Below` holds, which is
+the national value of the mode in SH, OS, LS and UN, the SR speed, the
+reversing speed of the state below it, and false in every other mode
+(V_MAMODE is bounded by `V5_To_Cms`). The inputs' types reach 30000 =
+`No_Speed_Limit`, so the Post cannot be unconditional. Left as B6986:
+the range invariant (the national values within 7.5.1, the SR speed,
+`Rev.Speed`) and the lift of the snapshot's `Mode_Speed` to the
+Monitoring's Pre. The Monitoring's mode-speed term stays.
+
+The runner and the goldens are unchanged (1538/927/725, 0
+regressions); no defect found, so no scenario.

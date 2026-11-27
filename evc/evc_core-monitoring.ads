@@ -29,7 +29,10 @@ is
                      In_Out => Snapshot),
           Post   => (if not Test_Snapshot_Set
                      then Snapshot.Supervise
-                            = EVC_Stored_Information.Current.Supervise);
+                            = EVC_Stored_Information.Current.Supervise
+                          and then Snapshot.MRSP.Count
+                                     = EVC_Stored_Information.Current
+                                         .MRSP.Count);
 
    --  3.14.1.2: the service brake commanded by a source other than the
    --  speed and distance monitoring, on a train with its interface
@@ -93,7 +96,9 @@ is
           --  and only then,
           --  a protection's brake released only at standstill
           --  with the acknowledgement (3.14.1.5), the emergency brake of
-          --  the supervision revoked only by Tables 6, 10, 11, 14
+          --  the supervision revoked only by Tables 6, 10, 11, 14 (in
+          --  target speed monitoring, for every supervised target,
+          --  3.13.10.4.14)
           Post => (if SDM_Result.EB then Brake_Output.EB)
                   and then (if SDM_Result.SB then Brake_Output.SB)
                   and then (if Brake_State.SB_Failed then Brake_Output.EB)
@@ -108,11 +113,16 @@ is
                              (Brake_State'Old, Brake_State,
                               Snapshot.Train.Standstill, Brake_Ack_Now)
                   and then (if SDM_State.EB'Old and then not SDM_State.EB
-                            then EVC_SDM.Revocable
-                                   (Snapshot.Train.Standstill,
-                                    Snapshot.National.Q_NVEMRRLS
-                                    or else SDM_State.Reevaluate'Old,
-                                    SDM_Result)
+                            then Snapshot.Train.Standstill
+                                 or else (EVC_SDM.Revocable
+                                            (Snapshot.Train.Standstill,
+                                             Snapshot.National.Q_NVEMRRLS
+                                             or else SDM_State.Reevaluate'Old,
+                                             SDM_Result)
+                                          and then
+                                            (if SDM_Result.Monitoring
+                                                in EVC_SDM.TSM
+                                             then SDM_Result.Targets_Revoked))
                                  or else (not SDM_Result.Active
                                           and then EVC_SDM.Unsupervised
                                                      (Snapshot,
@@ -121,7 +131,7 @@ is
                   --  not active only without a ceiling speed of the mode
                   --  (3.11.7) and in a mode without the braking curves of
                   --  the MRSP, or without the Train Data to supervise
-                  --  with, or without an element of the MRSP; the tests'
+                  --  with (the MRSP has an element, 3.13.7); the tests'
                   --  snapshot apart
                   and then
                     (if not SDM_Result.Active and then not Test_Snapshot_Set
@@ -132,8 +142,7 @@ is
                                    (Current_Mode)
                              or else not (EVC_Train_Data.Valid
                                           or else
-                                          EVC_Train_Data.Manoeuvre_Set)
-                             or else SDM_Work.Elements = 0));
+                                          EVC_Train_Data.Manoeuvre_Set)));
 
    --  7f. 3.15.7: the safety reaction to the BTM alarm of the port, after
    --  the procedures and the mode machine (the inhibition of 5.22 and the
