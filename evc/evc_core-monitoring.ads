@@ -93,7 +93,9 @@ is
           --  and only then,
           --  a protection's brake released only at standstill
           --  with the acknowledgement (3.14.1.5), the emergency brake of
-          --  the supervision revoked only by Tables 6, 10, 11, 14
+          --  the supervision revoked only by Tables 6, 10, 11, 14 (in
+          --  target speed monitoring, for every supervised target,
+          --  3.13.10.4.14)
           Post => (if SDM_Result.EB then Brake_Output.EB)
                   and then (if SDM_Result.SB then Brake_Output.SB)
                   and then (if Brake_State.SB_Failed then Brake_Output.EB)
@@ -108,11 +110,16 @@ is
                              (Brake_State'Old, Brake_State,
                               Snapshot.Train.Standstill, Brake_Ack_Now)
                   and then (if SDM_State.EB'Old and then not SDM_State.EB
-                            then EVC_SDM.Revocable
-                                   (Snapshot.Train.Standstill,
-                                    Snapshot.National.Q_NVEMRRLS
-                                    or else SDM_State.Reevaluate'Old,
-                                    SDM_Result)
+                            then Snapshot.Train.Standstill
+                                 or else (EVC_SDM.Revocable
+                                            (Snapshot.Train.Standstill,
+                                             Snapshot.National.Q_NVEMRRLS
+                                             or else SDM_State.Reevaluate'Old,
+                                             SDM_Result)
+                                          and then
+                                            (if SDM_Result.Monitoring
+                                                in EVC_SDM.TSM
+                                             then SDM_Result.Targets_Revoked))
                                  or else (not SDM_Result.Active
                                           and then EVC_SDM.Unsupervised
                                                      (Snapshot,

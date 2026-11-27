@@ -466,6 +466,38 @@ is
       Passed_I_B : Boolean := False;
    end record;
 
+   --  3.13.10.4.13: V_release of Table 11, 0 without a supervised release
+   --  speed or with one not below V_MRSP
+   function V_Release_Table (C : Ctx_T) return Speed_T is
+     (if C.Has_Release and then C.Release < C.V_MRSP then C.Release else 0)
+   with Ghost;
+
+   --  Tables 10, 11 (3.13.10.4.10.1, .13, .13.1): a revocation condition
+   --  of target T holds, r1 or r3, with R its supervision limits at the
+   --  estimated speed: R.L.P the Permitted location d_P (V_est) of the
+   --  target (the SvL of an EOA, the SR end as an SvL) for the max safe
+   --  front end, R.E.P that of the EOA for the estimated front end. An
+   --  MRSP or LOA target not below V_MRSP has no condition of Table 10
+   --  (3.13.10.4.10.1): the ceiling's r1 of Table 6 stands for it
+   function Table_Revocation (C : Ctx_T; T : Target_T; R : Eval_T)
+     return Boolean
+   is (case T.Kind is
+         when MRSP_Target | LOA_Target =>
+           (if T.Speed < C.V_MRSP
+            then C.V <= T.Speed
+                 or else (T.Speed < C.V and then C.V <= C.V_MRSP
+                          and then C.X_Max <= R.L.P)
+            else C.V <= C.V_MRSP),
+         when EOA_Target =>
+           C.V <= V_Release_Table (C)
+           or else (V_Release_Table (C) < C.V and then C.V <= C.V_MRSP
+                    and then C.X_Max <= R.L.P and then C.X_Est <= R.E.P),
+         when SR_Target =>
+           C.V <= 0
+           or else (0 < C.V and then C.V <= C.V_MRSP
+                    and then C.X_Max <= R.L.P))
+   with Ghost;
+
    --  @req 3.13.10.4.10, 3.13.10.4.10.1, 3.13.10.4.10.1 Table 8
    --  @req 3.13.10.4.10.1 Table 9, 3.13.10.4.10.1 Table 10
    --  @req 3.13.10.4.10.1 Table 11, 3.13.10.4.13, 3.13.10.4.13.1, 3.13.10.4.14
@@ -473,6 +505,8 @@ is
                       T       : Target_T;
                       R       : Eval_T;
                       Between : Boolean) return Flags_T
+     with Pre  => C.V_Rel_Table = V_Release_Table (C),
+          Post => Flags_Of'Result.Rev = Table_Revocation (C, T, R)
    is
       V   : constant Speed_T := C.V;
       VM  : constant Speed_T := C.V_MRSP;
@@ -1487,6 +1521,7 @@ is
                             Cond_2        : out Boolean)
      with Pre  => C.Stop > -Max_Cm,
           Post => Same_Basis (C, C'Old) and then (if Cond_2 then C.Has_Release)
+                  and then C.V_Rel_Table = V_Release_Table (C)
    is
    begin
       if EOA_Index > 0 then
@@ -1584,6 +1619,28 @@ is
       end if;
    end Add_Concerned;
 
+   --  A revocation condition of its table holds for target K of Work, at
+   --  the limits the survey evaluates for it (Survey_Target)
+   function Target_Revoked (Work : Work_T; C : Ctx_T; K : Target_Index_T)
+     return Boolean
+   is (Table_Revocation
+         (C, Work.Targets (K),
+          Evaluate (Work, C, Work.Targets (K), C.V, False)))
+   with Ghost, Pre => C.Stop > -Max_Cm;
+
+   --  3.13.10.4.14: a revocation condition holds for every supervised
+   --  target, the first N of Work
+   function Revoked_Up_To (Work : Work_T; C : Ctx_T; N : Target_Count_T)
+     return Boolean
+   is (for all K in 1 .. N => Target_Revoked (Work, C, K))
+   with Ghost, Pre => C.Stop > -Max_Cm;
+
+   --  The survey's Rev_All only when every target of Work gives one
+   function Rev_All_Valid (Work : Work_T; C : Ctx_T; Sv : Survey_T)
+     return Boolean
+   is (if Sv.Rev_All then Revoked_Up_To (Work, C, Work.Count))
+   with Ghost, Pre => C.Stop > -Max_Cm;
+
    --  Target K: the conditions of Tables 8 to 11, the displayed P and SBI
    --  speeds (3.13.10.4.3, .4, 3.13.10.5.3), the first Indication location
    --  (3.13.10.3.8) and the concerned targets (3.13.10.4.2)
@@ -1596,8 +1653,12 @@ is
                             MRDT       : Target_T;
                             Sv         : in out Survey_T)
      with Pre  => C.Stop > -Max_Cm and then Sv.Ind_Target < K
-                  and then Survey_Valid (C, Sv),
+                  and then Survey_Valid (C, Sv)
+                  and then C.V_Rel_Table = V_Release_Table (C),
           Post => Sv.Ind_Target <= K and then Survey_Valid (C, Sv)
+                  and then (if Sv.Rev_All
+                            then Sv.Rev_All'Old
+                                 and then Target_Revoked (Work, C, K))
    is
       T : constant Target_T := Work.Targets (K);
       R : constant Eval_T := Evaluate (Work, C, T, C.V, False);
@@ -1689,8 +1750,9 @@ is
                              Sv           : out Survey_T;
                              Indication   : out Boolean;
                              Indication_D : out Num)
-     with Pre  => C.Stop > -Max_Cm,
-          Post => Survey_Valid (C, Sv)
+     with Pre  => C.Stop > -Max_Cm
+                  and then C.V_Rel_Table = V_Release_Table (C),
+          Post => Survey_Valid (C, Sv) and then Rev_All_Valid (Work, C, Sv)
    is
    begin
       Sv := (others => <>);
@@ -1698,8 +1760,10 @@ is
       Sv.V_P_Min := C.V_MRSP;
       Sv.V_SBI_Min := C.M_SBI;
       for K in 1 .. Work.Count loop
-         pragma Loop_Invariant (Sv.Ind_Target < K
-                                and then Survey_Valid (C, Sv));
+         pragma Loop_Invariant
+           (Sv.Ind_Target < K
+            and then Survey_Valid (C, Sv)
+            and then (if Sv.Rev_All then Revoked_Up_To (Work, C, K - 1)));
          Survey_Target (Work, C, K, Rel, Start, MRDT_Valid, MRDT, Sv);
       end loop;
       Indication := Sv.Ind_Found;
@@ -1829,6 +1893,9 @@ is
                         or else ((S.National.Q_NVEMRRLS or else Reevaluate'Old)
                                  and then Mon /= RSM
                                  and then C.V <= C.V_MRSP))
+                  and then (if EB'Old and then not EB
+                              and then not C.Standstill and then Mon = TSM
+                            then Sv.Rev_All)
                   and then (if EB_Triggered then EB)
                   and then Brake = (SB or else EB or else EB_For_SB)
    is
@@ -2480,10 +2547,12 @@ is
                                  Indication    : in out Boolean;
                                  Indication_D  : in out Num)
      with Pre  => C.Stop > -Max_Cm and then Survey_Valid (C, Sv)
-                  and then (if Cond_2 then C.Has_Release),
+                  and then (if Cond_2 then C.Has_Release)
+                  and then Rev_All_Valid (Work, C, Sv),
           Post => Same_Basis (C, C'Old)
                   and then (if Cond_2 then C.Has_Release)
                   and then Survey_Valid (C, Sv)
+                  and then Rev_All_Valid (Work, C, Sv)
    is
    begin
       Procedure_Targets
@@ -2593,11 +2662,7 @@ is
       Set_Commands (S, Inputs, C, Mon, Sv, State.TCO, State.SB, State.EB,
                     Brake, State.EB_For_SB, Result.EB_Triggered,
                     State.Reevaluate);
-      pragma Assert (if EB_In and then not State.EB
-                     then C.Standstill
-                          or else ((S.National.Q_NVEMRRLS or else Re_In)
-                                   and then Mon /= RSM
-                                   and then C.V <= C.V_MRSP));
+      Result.Targets_Revoked := Sv.Rev_All;
       Supervision_Status (C, Mon, Sv, Brake, State.Status, State.V_MRSP,
                           Status);
       Most_Relevant_Target (Work, C, Mon, Sv, EOA_Index, State.MRDT,
@@ -2629,6 +2694,9 @@ is
                           or else ((S.National.Q_NVEMRRLS or else Re_In)
                                    and then Result.Monitoring /= RSM
                                    and then Result.V_Est <= Result.V_MRSP));
+      pragma Assert (if EB_In and then not State.EB and then Mon = TSM
+                       and then not S.Train.Standstill
+                     then Revoked_Up_To (Work, C, Work.Count));
 
       Passed_Locations (S, Inputs, Work, C, Result.EOA_Passed,
                         Result.SvL_Passed, Result.Perturbation,
