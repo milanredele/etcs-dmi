@@ -40916,3 +40916,98 @@ Monitoring's Pre. The Monitoring's mode-speed term stays.
 
 The runner and the goldens are unchanged (1538/927/725, 0
 regressions); no defect found, so no scenario.
+
+### Review of round proof-5: five items re-derived blind (proof/review-4) (2026-11-28)
+
+Each item was read from its clauses first (Figure 1 of 4.5.2 rendered,
+SUBSET-026-4 page 45; Tables 10 and 11, SUBSET-026-3 page 171), then
+compared with the contracts, then with the packages' subsections.
+
+**1. The fault of SL and NL reported to the RBC (proof/fault-rbc).**
+(a) Agree: M_ERROR 6 (7.5.1.64), packet 4 (7.4.3.4) in the 136
+(8.4.4.4.2 a)) to every established session of a report, both RBCs
+while connected to both (3.15.1.3.4); nothing in PS (4.4.20.1.10 has no
+sentence on the RBC, 4.4.20.1.12 no session); no session for NL (no
+clause like 4.4.6.1.10 c)). (b) Agree: the fault's session is neither a
+start of mission nor 3.5.3.4 c) (a mode change), so by 3.5.3.7 a)'s own
+list its set-up is repeated until successful (`Mode_Capped := False`).
+(c), (d) Disagree: the contracts say *due*, not *sent*. The Post of
+`EVC_Sessions.Take_Fault` (`Fault_Taken`) is its body's two assignments;
+`Reports.Produce` has no Post, so the delivery is proved nowhere; "one
+packet 4 per fault" is not stated (`Flt.N > 0` holds either way) and
+`Push` drops the oldest of 8, so the error can be lost with every
+contract true. The body matches the user's decision (`Flt` cleared only
+at `Start`, no level test in `Produce`); no contract states it. The
+heading of `Reports.Take_Fault` ("until the supervising RBC's session")
+differs from `Produce`, which gives the error once any session of a
+report is established. B7046.
+
+**2. The monitoring tied to the mode (proof/sdm-mode).** (a) Agree: the
+row of the MRSP is X in SM, FS, AD, LS, SR, OS, UN, X {4} in SH and RV,
+none in NP, SB, PS, SL, NL, TR, PT; `Curve_Mode` and `Supervise_Of` (an
+equality) follow it. UN's own text (4.4.10.1.2) says "a ceiling speed";
+the figure's plain X with its TSRs (4.4.10.1.3) is what is built.
+(b) Agree with the authors' own reading: the Train Data disjunct leaves
+FS and AD (no mode speed) unmonitored with the Post true when the Train
+Data are not valid; no clause allows it, and the authors filed the
+closing invariant (B6947). The MRSP disjunct is in the Pre. (c)
+Undecided: `Set_Snapshot_For_Test` is public in `EVC_Core`'s spec; the
+exemption holds by a heading, not by a contract or a written host
+assumption. B7047. (d) Agree: `Evaluate_Stored_Information` is followed
+at once by the monitoring in `Tick`; its Post ends with `Supervise_Of
+(Current_Mode)` and every operation after `EVC_Stored_Information.Evaluate`
+inside it carries `Built = Built'Old`.
+
+**3. The JRU records kept at the failure (proof/jru-keep).** (a) Agree:
+`Kept_From` says the JRU records walked, whole, in order, nothing else.
+(b) Disagree: the walk stops where a record is not whole, and no
+contract says the queue is whole records to its end (`Put`'s Post is
+`Used >= Used'Old`): a JRU record after such a point would be dropped
+with the Post true; `Put`'s body excludes it, the proof does not. B7048.
+(c) Disagree: `Failure_Commanded` relates the queue to the compaction's
+own snapshot; Tick's Post can name `Queue_Bytes'Old` (the host takes
+nothing inside Tick) and keep its JRU records as a prefix. B7049. (d)
+Disagree: the emergency brake record after the kept ones is
+`Cmd_At := Count` in `Put_TIU_Command`'s body, in no contract
+(`Holds_TIU_Command` has no place, `Command_Taken` is "for some J").
+B7050.
+
+**4. The r3 location for every supervised target (proof/sdm-r3).** (a)
+Agree, row by row: Table 10 r1, r3 (max safe front end at or before
+d_P), Table 11 r1, r3 (the SvL's by the max safe front end AND the
+EOA's by the estimated one), V_release 0 by .13, the SR end as an SvL
+without the EOA by .13.1; r0 and the national value's proviso are in
+`Revocable`; a target not below V_MRSP takes Table 6's r1 (conservative,
+and redundant). (b) Agree with the authors: `Table_Revocation` is the
+body's formula re-written; the proof adds the per-target loop. (c)
+Disagree: `Step`'s Post names `Targets_Revoked`, which only the body
+binds to `Revoked_Up_To`; set to True, the Posts of `Step` and of the
+monitoring still prove. 3.13.10.4.14 is proved inside the body's chain,
+not stated by `Step`. B7051. (d) Agree: the work area holds the MRSP
+elements, the LOA, the EOA with its SvL and the SR end
+(`Max_Targets = Max_Speed_Segments + 3`); the level crossing's start is
+the EOA's, and `LX_Substitution` re-surveys a rebuilt work area without
+it (5.16.3.2: no longer supervised).
+
+**5. The MRSP has an element; the mode's speed (proof/sdm-r3).** (a)
+Agree: with no profile stored the element is the ceiling, the maximum
+train speed (`Train_Speed_Mode` covers every mode with curves) or the
+mode speed, both sources of 3.11.2.2; a failed check gives 0
+everywhere (the safe side). (b) Disagree, a defect: SM has a mode speed
+given from trackside only (3.11.7.1.2: V_SM, message 4 field 9,
+7.5.1.170.1); it is decoded into `EVC_Radio_Authority`'s `SM_Auth.V_SM`
+and read nowhere, and `Mode_Speed` gives SM no limit. B7052. SH, OS, LS
+(the national value or V_MAMODE), SR, UN, RV are right; PT has none.
+(c) Agree with the authors: the types reach `No_Speed_Limit`, no caller
+establishes `Mode_Inputs_Below`, the implication is left to B6986.
+
+**Counts and calls.** Eighteen judgements: eleven agreed, six disagreed
+(1 (c)/(d), 3 (b), 3 (c), 3 (d), 4 (c), 5 (b)), one undecided (2 (c)).
+Five of the disagreements are contracts that state less than their
+subsections claim (due for sent, a walk for the whole queue, a snapshot
+for the queue at the failure, a body's place for the order, a Boolean
+for the survey); one is a defect of the body (V_SM). The claim "nothing
+failed on master's body first" holds for proof/sdm-mode and
+proof/sdm-r3 by construction: their contracts restate what the bodies
+already did, except the per-target loop of item 4, which is new proof
+of an old body. Calls: B7046 to B7052, B7047 the coordinator's.
