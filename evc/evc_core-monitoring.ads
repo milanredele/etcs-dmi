@@ -37,19 +37,23 @@ is
    --  3.14.1.2: the service brake commanded by a source other than the
    --  speed and distance monitoring, on a train with its interface
    --  (3.13.10.2.3): the level (5.10.4.2), the procedures, the texts
-   --  (3.12.3.4.7), the safe radio connection (3.16.3.4.2 b)). Read
-   --  before the modes and the procedures of the cycle: their demands of
-   --  the previous cycle after this cycle's inputs, as the train
-   --  interface was given them
+   --  (3.12.3.4.7), the safe radio connection (3.16.3.4.2 b)), each
+   --  triggered as the service brake (SB_Given, 3.13.10.2.3: not the
+   --  emergency brake instead). Read before the modes and the procedures
+   --  of the cycle: their demands of the previous cycle after this
+   --  cycle's inputs, as the train interface was given them
    function SB_Commanded_Elsewhere return Boolean is
      (EVC_Config.Service_Brake_Interface
-      and then (EVC_Levels.Ack_Brake
-                or else EVC_Procedures.Brake_Demand.SB
-                or else EVC_Text_Messages.Service_Brake
-                or else EVC_Sessions.Service_Brake))
+      and then ((EVC_Levels.Ack_Brake and then SB_Given.Level = As_Service)
+                or else (EVC_Procedures.Brake_Demand.SB
+                         and then SB_Given.Procedures = As_Service)
+                or else (EVC_Text_Messages.Service_Brake
+                         and then SB_Given.Texts = As_Service)
+                or else (EVC_Sessions.Service_Brake
+                         and then SB_Given.Contact = As_Service)))
      with Global => (EVC_Config.State, EVC_Levels.State,
                      EVC_Procedures.State, EVC_Text_Messages.State,
-                     EVC_Sessions.State);
+                     EVC_Sessions.State, SB_Given);
 
    --  SUBSET-034 2.3.2: the brake pressure input of the cycle, kPa
    function Pressure_Now return EVC_SDM.Pressure_Kpa_T is
@@ -77,7 +81,8 @@ is
                                 EVC_Position.State, EVC_Mission.State,
                                 EVC_Stored_Information.State,
                                 EVC_Config.State, EVC_Procedures.State,
-                                EVC_Text_Messages.State, EVC_Sessions.State),
+                                EVC_Text_Messages.State, EVC_Sessions.State,
+                                SB_Given),
                      Proof_In => EVC_Train_Data.State,
                      In_Out => (Snapshot, SDM_Work, SDM_State, Brake_State,
                                 Brake_Output),

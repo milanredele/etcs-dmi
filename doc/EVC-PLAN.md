@@ -41493,3 +41493,98 @@ the records written since the keep. Its loop invariant did not prove
 (the frame of the earlier records' length bytes across the append), so
 it is out of the contracts and left as B7007. The log's ghost state
 stays in the outbox for B6967.
+
+### The national value against the service brake for every source; T_bs by the target (proof/sb-sources) (2026-11-28)
+
+B7029 built; B7026 not built: the bound of the budget came after B7029
+(the coordinator's ruling for it is in its backlog line).
+
+**The premises.** The ghosts `SB_Specified`, `EB_Demanded`,
+`SB_Demanded` were as the brief said: the national value had no term.
+`EVC_SDM` applies Q_NVSBTSMPERM in target speed monitoring only, as the
+parenthesis of 3.13.10.2.3 says (`Set_Commands`: in CSM the SBI takes
+the configuration alone, in TSM `C.SB_Avail`): no finding. `EVC_Core`
+holds the monitoring of the cycle as `SDM_Result.Active` and
+`SDM_Result.Monitoring` when the outputs are composed, and the national
+values as `Snapshot.National`. Without the conversion model the two
+service brake build up times are the same (`EVC_Braking.
+Build_Braking_Times`). The corpus: 15 sequences give Q_NVSBTSMPERM = 0
+(3131020_01 to _04 and 9990200_07, each in three system versions); all
+of them show the SBI of the monitoring only, none a service brake of
+another source in target speed monitoring.
+
+**The coordinator's rulings (2026-11-28), for the review to test.**
+(1) Leaving target speed monitoring. The brief read the letter as "a
+service brake again". 3.13.10.2.2 says a command, once triggered, is
+applied until its corresponding revocation condition is met. For a
+source other than the monitoring that condition is the source's own
+release (3.14.1.7 and its subclauses), not the end of target speed
+monitoring. So the emergency brake triggered instead of source X's
+service brake (X specified it while the monitoring was in TSM and the
+national value said No) is held until X no longer specifies it, and
+only then. This is per source. A source Y that first specifies its
+service brake outside TSM gets a service brake, also while X's
+emergency brake is on. A source whose service brake is already on as a
+service brake when TSM begins keeps it as a service brake: it was
+triggered as one (3.13.10.2.2). The monitoring's own case is as built
+(`EB_For_SB`, 3.13.10.2.4). (2) For B7026: "the monitoring's own
+service brake on for a target of zero speed" is a latch in `EVC_SDM`,
+set when a target of zero speed triggers the service brake and held
+while that command stays on.
+
+**The contract, from the clauses.** `EVC_Core.SB_Not_Allowed` is the
+condition of 3.13.10.2.3: the monitoring of the cycle in target speed
+monitoring, on national values whose Q_NVSBTSMPERM (7.5.1.124) is No.
+`EVC_Core.SB_Given` records, per source, how its service brake command
+was triggered: not specified, as the service brake, or as the
+emergency brake. There are four sources, as the ghosts tell them
+apart: the level (5.10.4.2), the procedures' demand, the texts
+(3.12.3.4.7), the safe radio connection (3.16.3.4.2 b)). The Post of
+`EVC_Core.Outputs.Trigger_Service_Brakes` (and of `Produce_Outputs`)
+is `Triggered` for each source:
+- not specified: not specified;
+- specified, and specified before: as before (3.13.10.2.2);
+- newly specified: as the emergency brake when `SB_Not_Allowed`, else
+  as the service brake.
+
+`EB_Demanded` gains "a source specifies it and it was triggered as the
+emergency brake". `SB_Demanded` becomes the monitoring's own service
+brake or "a source specifies it and it was triggered as the service
+brake". Tick's Post names them through `TIU_Commands_Queued` as before,
+with no conjunct added. Against master's body, the Post of
+`TIU_Commands` failed: "cannot prove ((TIU_Commands'Result and
+TIU_EBC) /= 0) = EB_Demanded (D, Text_SB, Text_EB)".
+
+**The fix.** `Produce_Outputs` calls `Trigger_Service_Brakes` before
+`Send_Status` and `Send_Supervision`. `TIU_Commands` reads `SB_Given`.
+`EVC_Core.Monitoring.SB_Commanded_Elsewhere` (3.14.1.2) counts a source
+only when its brake was triggered as the service brake: an emergency
+brake triggered instead is not a service brake whose application could
+fail. `Start` resets `SB_Given` on the line of `Brake_Output`, because
+`Start` is at the 100 lines.
+
+**What the driver and the recorder see.** The DMI's brake indication
+(MSG_STATUS, `Send_Status`) does not depend on which brake is
+commanded: "brake applied" for T_NVCONTACT, "awaiting an
+acknowledgement" for the level and the texts, as before. The juridical
+records of the brake commands follow the command byte given to the
+train interface.
+
+**Scenario.** `EVC_Test_Sessions.Scenario_Contact_Brake_SB_Not_Allowed`
+extends `Contact_Brake_Running` with an MA (`EOA_M`), Q_NVSBTSMPERM
+and T_NVCONTACT. Its steps:
+- in TSM the T_NVCONTACT brake is the emergency brake, the monitoring
+  commanding none of its own;
+- an MA extension brings CSM, and the emergency brake stays;
+- at standstill it is released (3.14.1.7);
+- in CSM it is the service brake;
+- triggered in CSM, it stays the service brake in TSM.
+
+Before the fix, 2 checks failed: the emergency brake in TSM, and the
+emergency brake kept out of TSM. The text source shares the code path
+but has no scenario of its own: B7107.
+
+**Records.** Units: `EVC_Core` (ghosts, `SB_Not_Allowed`, `SB_Given`,
+`Start`, `TIU_Commands_Queued`), `EVC_Core.Outputs`,
+`EVC_Core.Monitoring`. Rows 3.13.10.2.2 and 3.13.10.2.3 are noted.
+B7029 is closed; B7026 stays open with the rulings; B7107 is new.

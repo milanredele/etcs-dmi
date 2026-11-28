@@ -6310,17 +6310,30 @@ package body EVC_Test_Sessions is
    --  at 150 m, the train at 320 m. Hole: an announced radio hole from
    --  400 m to 600 m (packet 68 of a group at 200 m); End_At: a group
    --  there orders the termination of the session (0: none); Again_At:
-   --  a group there orders a session with RBC 300 again (0: none)
-   procedure Contact_Brake_Running (Hole     : Boolean;
-                                    End_At   : Integer_64;
-                                    Again_At : Integer_64 := 0)
+   --  a group there orders a session with RBC 300 again (0: none);
+   --  EOA_M: a group at 50 m gives an MA to there (0: none); SBTSMPERM
+   --  the Q_NVSBTSMPERM of the national values; Contact_S T_NVCONTACT
+   --  (5 s: the brake from 250 m, 8 s: from 310 m)
+   procedure Contact_Brake_Running (Hole      : Boolean;
+                                    End_At    : Integer_64;
+                                    Again_At  : Integer_64 := 0;
+                                    EOA_M     : Integer_64 := 0;
+                                    SBTSMPERM : Natural := 1;
+                                    Contact_S : Natural := 5)
    is
       NV : Sim_Telegrams.T3.Packet_T := Sim_Telegrams.National_Values (123);
       C  : T68.Packet_T;
    begin
       Start_X;
-      NV.T_NVCONTACT := 5;    -- s
+      NV.T_NVCONTACT := ETCS_Variables.T_NVCONTACT_T (Contact_S);
       NV.M_NVCONTACT := 1;    -- service brake
+      NV.Q_NVSBTSMPERM := ETCS_Variables.Q_NVSBTSMPERM_T (SBTSMPERM);
+      if EOA_M > 0 then
+         Add_Group (Group (5, 50));
+         Carry (Track_N, 0, SSP ((1 => (0, 100, True))));
+         Carry (Track_N, 0, Grad ((1 => (0, 0))));
+         Carry (Track_N, 1, MA_Of ((1 => Natural (EOA_M - 50))));
+      end if;
       Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
       Carry (Track_N, 1, NV);
       if Hole then
@@ -6433,5 +6446,71 @@ package body EVC_Test_Sessions is
              & "it, received while running, releases the service brake "
              & "(3.14.1.7), the session terminated (3.5.5.2 c)");
    end Scenario_Contact_Brake_Termination_Ack;
+
+   --  The command byte of the train interface last given and what the
+   --  speed and distance monitoring is in
+   function TIU_Command return Natural is (Last_TIU mod 256);
+   function Monitoring_Image return String is
+     (EVC_Core.Supervision.Active'Image & " "
+      & EVC_Core.Supervision.Monitoring'Image & " "
+      & EVC_Core.Supervision.Status'Image & " V_Perm"
+      & EVC_Core.Supervision.V_Perm'Image & " TIU"
+      & TIU_Command'Image);
+   --  The monitoring commands no brake of its own
+   function Monitoring_Quiet return Boolean is
+     (not EVC_Core.Supervision.EB and then not EVC_Core.Supervision.SB);
+   function In_TSM return Boolean is
+     (EVC_Core.Supervision.Active
+      and then EVC_Core.Supervision.Monitoring in EVC_SDM.TSM);
+
+   procedure Scenario_Contact_Brake_SB_Not_Allowed is
+      EBC : constant Natural := Natural (EVC_Ports.TIU_EBC);
+      SBC : constant Natural := Natural (EVC_Ports.TIU_SBC);
+   begin
+      --  in target speed monitoring, the use of the service brake not
+      --  allowed: the emergency brake instead
+      Contact_Brake_Running (Hole => False, End_At => 0, EOA_M => 530,
+                             SBTSMPERM => 0, Contact_S => 8);
+      Check (In_TSM and then Monitoring_Quiet and then TIU_Command = EBC,
+             "contact brake not allowed: in target speed monitoring with "
+             & "Q_NVSBTSMPERM No, the emergency brake instead of the "
+             & "service brake of T_NVCONTACT (3.13.10.2.3); "
+             & Monitoring_Image);
+      --  an MA to 5000 m: ceiling speed monitoring, the emergency brake
+      --  kept until its own release (3.13.10.2.2, 3.14.1.7)
+      Add_Group (Group (6, 340));
+      Carry (Track_N, 0, SSP ((1 => (0, 100, True))));
+      Carry (Track_N, 0, Grad ((1 => (0, 0))));
+      Carry (Track_N, 1, MA_Of ((1 => 4_660)));
+      Run_X (36_000, 200);
+      Check (not In_TSM and then Monitoring_Quiet and then not Standstill
+             and then EVC_Sessions.Service_Brake and then TIU_Command = EBC,
+             "contact brake not allowed: out of target speed monitoring "
+             & "the emergency brake triggered instead stays until the "
+             & "release of T_NVCONTACT's brake (3.13.10.2.2); "
+             & Monitoring_Image);
+      Stand_Until_Contact_Released;
+      Stand_X (100);
+      Check (not EVC_Sessions.Service_Brake and then Standstill
+             and then TIU_Command = 0,
+             "contact brake not allowed: released at standstill as the "
+             & "service brake would be (3.14.1.7); " & Monitoring_Image);
+      --  in ceiling speed monitoring the national value has no effect
+      Contact_Brake_Running (Hole => False, End_At => 0, EOA_M => 5_000,
+                             SBTSMPERM => 0);
+      Check (not In_TSM and then Monitoring_Quiet and then TIU_Command = SBC,
+             "contact brake not allowed: in ceiling speed monitoring the "
+             & "service brake of T_NVCONTACT (3.13.10.2.3: only in target "
+             & "speed monitoring); " & Monitoring_Image);
+      --  triggered in ceiling speed monitoring, then target speed
+      --  monitoring: triggered as the service brake, it stays one
+      --  (3.13.10.2.2)
+      Contact_Brake_Running (Hole => False, End_At => 0, EOA_M => 530,
+                             SBTSMPERM => 0);
+      Check (In_TSM and then Monitoring_Quiet and then TIU_Command = SBC,
+             "contact brake not allowed: triggered as the service brake "
+             & "before target speed monitoring, the service brake still "
+             & "(3.13.10.2.2); " & Monitoring_Image);
+   end Scenario_Contact_Brake_SB_Not_Allowed;
 
 end EVC_Test_Sessions;

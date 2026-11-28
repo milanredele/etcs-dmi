@@ -320,4 +320,11 @@ package EVC_Test_Sessions is
    --  received while running, releases it (the coordinator's reading)
    procedure Scenario_Contact_Brake_Termination_Ack;
 
+   --  3.13.10.2.3, 3.13.10.2.2, 3.14.1.7: in target speed monitoring with
+   --  Q_NVSBTSMPERM "No" the service brake of T_NVCONTACT is the
+   --  emergency brake instead, kept out of target speed monitoring until
+   --  its own release at standstill; in ceiling speed monitoring the
+   --  service brake
+   procedure Scenario_Contact_Brake_SB_Not_Allowed;
+
 end EVC_Test_Sessions;

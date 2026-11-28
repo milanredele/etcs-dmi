@@ -269,14 +269,15 @@ is
    --  5.10.4.2 (the levels), in SF the emergency brake,
    --  permanently (4.4.5.1.2), the brakes of the procedures and of the
    --  text messages (D, Text_SB, Text_EB); on a train without the service
-   --  brake interface every service brake as the emergency brake; in IS
-   --  no command (4.4.3.1.1)
+   --  brake interface every service brake as the emergency brake, and so
+   --  every service brake triggered while its use was not allowed
+   --  (SB_Given); in IS no command (4.4.3.1.1)
    --  @req 3.13.10.2.3, 3.14.1.2, 4.4.5.1.2
    function TIU_Commands (D                : EVC_Procedures.Brake_Demand_T;
                           Text_SB, Text_EB : Boolean)
      return EVC_Bytes.Byte
      with Global => (Current_Mode, Brake_Output, EVC_Levels.State,
-                     EVC_Config.State),
+                     EVC_Config.State, SB_Given),
           Post =>
             ((TIU_Commands'Result and TIU_EBC) /= 0)
               = EB_Demanded (D, Text_SB, Text_EB)
@@ -293,6 +294,35 @@ is
      return TIU_Reasons_T
      with Global => (Current_Mode, Brake_Output, EVC_Levels.State);
 
+   --  How a source's service brake command is triggered: Old as before,
+   --  Spec whether it is specified now. In the cycle it is first
+   --  specified, as the emergency brake instead when the use of the
+   --  service brake command is not allowed (3.13.10.2.3), else as the
+   --  service brake; then so until it is no longer specified (3.13.10.2.2:
+   --  applied until its revocation condition, the source's own, 3.14.1.7)
+   function Triggered (Spec : Boolean; Old : SB_Given_T) return SB_Given_T
+   is (if not Spec then Not_Specified
+       elsif Old /= Not_Specified then Old
+       elsif SB_Not_Allowed then As_Emergency
+       else As_Service)
+     with Global => (SDM_Result, Snapshot);
+
+   --  How the service brake command of the level, the procedures, the
+   --  texts and the safe radio connection is triggered in this cycle
+   --  (SB_Given), before 8f and 8h give the commands
+   --  @req 3.13.10.2.2, 3.13.10.2.3
+   procedure Trigger_Service_Brakes
+     (Level, Procedures, Texts, Contact : Boolean)
+     with Global => (Input  => (SDM_Result, Snapshot),
+                     In_Out => SB_Given),
+          Post => SB_Given
+                    = (Level      => Triggered (Level, SB_Given.Level'Old),
+                       Procedures => Triggered (Procedures,
+                                                SB_Given.Procedures'Old),
+                       Texts      => Triggered (Texts, SB_Given.Texts'Old),
+                       Contact    => Triggered (Contact,
+                                                SB_Given.Contact'Old));
+
    --  8h. The speed and distance monitoring and the brake commands
    --  (3.13, 3.14): MSG_SPEED_STATE every cycle; the JRU records
    --  of what changed (events 20 the brake commands, 21 the supervision
@@ -308,7 +338,8 @@ is
      with Global => (Input  => (Current_Mode, Clock_Ms,
                                 SDM_Result, Brake_Output, Speed_State,
                                 Status_TTI_Sent, EVC_Levels.State,
-                                EVC_Procedures.State, EVC_Config.State),
+                                EVC_Procedures.State, EVC_Config.State,
+                                SB_Given),
                      In_Out => (TIU_Sent, TIU_Reasons_Sent,
                                 Supervision_Reported, SDM_Shown_Reported,
                                 Overrun_Reported, EVC_Outbox.Queue,
@@ -402,8 +433,9 @@ is
                                 EVC_Odometry.State,
                                 EVC_Track_Conditions.State,
                                 EVC_Track_Description.State,
-                                EVC_Loop.State),
-                     In_Out => (Reported_Mode, Geo_Sent, EVC_Outbox.Queue,
+                                EVC_Loop.State, Snapshot),
+                     In_Out => (SB_Given,
+                                Reported_Mode, Geo_Sent, EVC_Outbox.Queue,
                                 EVC_Outbox.Command,
                                 LTM_Key_Sent,
                                 General_Ms, General_Version, General_Level,
@@ -439,6 +471,19 @@ is
                   and then EVC_Sessions.Service_Brake
                              = EVC_Sessions.Service_Brake'Old
                   and then EVC_Outbox.Holds_TIU_Command
-                             (TIU_Output (TIU_Sent, TIU_Reasons_Sent));
+                             (TIU_Output (TIU_Sent, TIU_Reasons_Sent))
+                  --  3.13.10.2.2, 3.13.10.2.3: each source's service
+                  --  brake triggered by this cycle's specification
+                  and then SB_Given
+                    = (Level      => Triggered (EVC_Levels.Ack_Brake,
+                                                SB_Given.Level'Old),
+                       Procedures => Triggered
+                                       (EVC_Procedures.Brake_Demand.SB,
+                                        SB_Given.Procedures'Old),
+                       Texts      => Triggered
+                                       (EVC_Text_Messages.Service_Brake,
+                                        SB_Given.Texts'Old),
+                       Contact    => Triggered (EVC_Sessions.Service_Brake,
+                                                SB_Given.Contact'Old));
 
 end EVC_Core.Outputs;
