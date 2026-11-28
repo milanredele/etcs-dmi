@@ -33,6 +33,7 @@ with EVC_Position;
 with EVC_Procedures;
 with EVC_Radio;
 with EVC_Radio_Authority;
+with EVC_SDM;
 with EVC_Sessions;
 with EVC_Stored_Information;
 with EVC_Supervision_Input;
@@ -325,8 +326,11 @@ package body EVC_Test_Manoeuvre is
 
    --  Message 4 (SM authorisation) answering the request of time stamp
    --  Req: an MA of 500 m from the LRBG 10 in the direction Q_DIR, flat,
-   --  100 km/h, V_SM 30 km/h
-   function SM_Authorisation (Req : Unsigned_64; Q_DIR : Natural := 1)
+   --  100 km/h, V_SM 30 km/h (V_SM codes of 5 km/h; Length_M the MA's)
+   function SM_Authorisation (Req      : Unsigned_64;
+                              Q_DIR    : Natural := 1;
+                              V_SM     : Natural := 6;
+                              Length_M : Natural := 500)
      return Byte_Array
    is
       V  : ETCS_Message.Value_Array := (others => 0);
@@ -342,11 +346,11 @@ package body EVC_Test_Manoeuvre is
       V (6) := 10;
       V (7) := Req;
       V (8) := 1;
-      V (10) := 6;
+      V (10) := Unsigned_64 (V_SM);
       Start_Message (W, MCat.Track_M4, V);
       A.Q_DIR := ETCS_Variables.Q_DIR_T (Q_DIR);
       A.Q_SCALE := 1;
-      A.L_ENDSECTION := 500;
+      A.L_ENDSECTION := ETCS_Variables.L_ENDSECTION_T (Length_M);
       G.Q_DIR := ETCS_Variables.Q_DIR_T (Q_DIR);
       S.Q_DIR := ETCS_Variables.Q_DIR_T (Q_DIR);
       ETCS_Track_Packets.P15.Encode (A, W, OK);
@@ -679,7 +683,8 @@ package body EVC_Test_Manoeuvre is
              & "Data (3.18.3.5 a))");
       Select_SM;
       T := Wait_For (MCat.Train_M131, 1_000);
-      Give_Radio_Message (1, SM_Authorisation (T));
+      --  V_SM 600 km/h: the default set's 80 km/h the lower ceiling
+      Give_Radio_Message (1, SM_Authorisation (T, V_SM => 120));
       Stand_X (300);
       Check (EVC_Core.Mode = M_SM and then EVC_Train_Data.Manoeuvre_Set
              and then not EVC_Train_Data.Valid
@@ -2004,5 +2009,77 @@ package body EVC_Test_Manoeuvre is
          end if;
       end loop;
    end Scenario_SM_Engine_Front;
+
+   procedure Scenario_SM_Speed is
+      use type EVC_SDM.Status_T;
+      use type EVC_SDM.Monitoring_T;
+      T : Unsigned_64;
+      function S return EVC_SDM.Result_T is (EVC_Core.Supervision);
+      function State return String is
+        (" mode " & Mode_T'Image (EVC_Core.Mode)
+         & " SM_Speed" & Natural'Image (EVC_Radio_Authority.SM_Speed)
+         & " V_MRSP" & Integer'Image (Integer (S.V_MRSP))
+         & " " & EVC_SDM.Monitoring_T'Image (S.Monitoring)
+         & " " & EVC_SDM.Status_T'Image (S.Status)
+         & " SB " & Boolean'Image (Cmd.SB)
+         & " EB " & Boolean'Image (Cmd.EB));
+      --  the train at Kmh for Ms
+      procedure Drive (Kmh : Natural; Ms : Natural) is
+      begin
+         Speed_Cms := Unsigned_16 (Kmh * 1000 / 36);
+         Run_X (Train_Cm + Integer_64 (Speed_Cms) * Integer_64 (Ms) / 1000,
+                Integer_64 (Speed_Cms) / 10);
+      end Drive;
+   begin
+      Start_L2_SM;
+      Select_SM;
+      T := Wait_For (MCat.Train_M131, 1_000);
+      --  V_SM 40 km/h, the EOA 4 km ahead: ceiling speed monitoring
+      Give_Radio_Message
+        (1, SM_Authorisation (T, V_SM => 8, Length_M => 4_000));
+      Stand_X (300);
+      Check (EVC_Core.Mode = M_SM
+             and then EVC_Radio_Authority.SM_Speed = 1_111
+             and then Integer (S.V_MRSP) = 1_111,
+             "SM speed: the ceiling of the MRSP in SM is V_SM of the "
+             & "authorisation, 40 km/h (3.11.7.1.2, 4.5.2 Figure 1):"
+             & State);
+      Drive (30, 2_000);
+      Check (S.Status = EVC_SDM.NoS and then not Cmd.SB and then not Cmd.EB,
+             "SM speed: at 30 km/h under V_SM 40 km/h, Normal status "
+             & "(3.13.10.3):" & State);
+      Drive (42, 1_000);
+      Check (S.Monitoring = EVC_SDM.CSM and then S.Status = EVC_SDM.OvS
+             and then not Cmd.SB and then not Cmd.EB,
+             "SM speed: at 42 km/h above V_SM 40 km/h, the overspeed status "
+             & "of the ceiling speed monitoring (3.13.10.3.2):" & State);
+      Drive (45, 1_000);
+      Check (S.Status = EVC_SDM.WaS,
+             "SM speed: at 45 km/h above 40 km/h + dV_warning (4 km/h, "
+             & "3.13.9.2.6), the warning status:" & State);
+      Drive (50, 1_000);
+      Check (S.Status = EVC_SDM.IntS and then (Cmd.SB or else Cmd.EB),
+             "SM speed: at 50 km/h above 40 km/h + dV_ebi (7.5 km/h, "
+             & "3.13.9.2.3), the intervention status and the brake "
+             & "command:" & State);
+      Speed_Cms := 0;
+      Stand_X (3_000);
+      Select_SM;
+      T := Wait_For (MCat.Train_M131, 1_000);
+      --  V_SM 60 km/h, at standstill in SM (4.4.21.1.10)
+      Give_Radio_Message
+        (1, SM_Authorisation (T, V_SM => 12, Length_M => 4_000));
+      Stand_X (100);
+      Check (EVC_Core.Mode = M_SM
+             and then EVC_Radio_Authority.SM_Speed = 1_666
+             and then Integer (S.V_MRSP) = 1_666,
+             "SM speed: a new authorisation in SM, its V_SM 60 km/h the "
+             & "ceiling in the cycle it is taken (3.11.7.1.2, "
+             & "4.4.21.1.10):" & State);
+      Drive (50, 2_000);
+      Check (S.Status = EVC_SDM.NoS and then not Cmd.SB and then not Cmd.EB,
+             "SM speed: at 50 km/h under the new V_SM 60 km/h, Normal "
+             & "status:" & State);
+   end Scenario_SM_Speed;
 
 end EVC_Test_Manoeuvre;

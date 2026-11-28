@@ -477,6 +477,7 @@ begin
    EVC_Test_Manoeuvre.Scenario_SM_Consist_Rejects;
    EVC_Test_Manoeuvre.Scenario_SM_Older_RBC;
    EVC_Test_Manoeuvre.Scenario_SM_Engine_Front;
+   EVC_Test_Manoeuvre.Scenario_SM_Speed;
    Scenario_Session_Error_Report;
    Scenario_Message_Failed_Check;
    Scenario_Session_JRU_Received;

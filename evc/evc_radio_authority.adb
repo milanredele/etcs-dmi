@@ -16,7 +16,6 @@ with ETCS_Variables;          use ETCS_Variables;
 with EVC_DMI_Port;
 with EVC_Distances;           use EVC_Distances;
 with EVC_Location;
-with EVC_Profiles;
 with EVC_Radio_Acceptance;
 with EVC_Radio_Authority.Buffer;
 with Interfaces;              use Interfaces;
@@ -209,9 +208,10 @@ is
    SH_Req    : SH_Request_T := (others => <>);
    SH_Repeat_Ms : constant := 15_000;
    --  5.21.2.2 E115: the SM authorisation (message 4) taken in the cycle,
-   --  [81] in the next Evaluate; V_SM (7.5.1.159, the speed limit of the
-   --  mode, kept for its supervision); Opposite: the direction of its MA
-   --  (Q_DIR of packet 15) is opposite to the train orientation (A075)
+   --  [81] in the next Evaluate; V_SM (7.5.1.170.1, the speed limit of the
+   --  mode, kept for its supervision: SM_Speed); Opposite: the direction
+   --  of its MA (Q_DIR of packet 15) is opposite to the train orientation
+   --  (A075)
    type SM_Auth_T is record
       Taken    : Boolean := False;
       V_SM     : Natural range 0 .. 127 := 0;
@@ -552,6 +552,9 @@ is
      with Refined_Global => SM_Auth;
 
    function SM_Opposite return Boolean is (SM_Auth.Opposite)
+     with Refined_Global => SM_Auth;
+
+   function SM_Speed_Code return Natural is (SM_Auth.V_SM)
      with Refined_Global => SM_Auth;
 
    --  The fields of the header of the last message received (8.4.4.6.1)
@@ -1032,7 +1035,9 @@ is
      with Global => (Input  => (EVC_Received.Store, EVC_Position.State,
                                 EVC_Odometry.State, Emergency),
                      In_Out => (EVC_Origins.State, EVC_Radio_Info.State),
-                     Output => SM_Auth)
+                     Output => SM_Auth),
+          Post   => SM_Speed_Code
+                    = Natural (EVC_Received.Last_Value (V_SM) mod 128)
    is
       Q : constant Q_DIR_T := MA_Q_DIR;
    begin

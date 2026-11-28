@@ -353,32 +353,47 @@ is
 
    --  The ceiling of the MRSP of the mode M: the national value of the
    --  mode, or the speed the trackside gave (3.11.7.1.1: the mode
-   --  profile; 3.11.7.1.2: the reversing supervision information), in SR
+   --  profile; 3.11.7.1.2: the reversing supervision information in RV,
+   --  V_SM of the Supervised Manoeuvre authorisation in SM), in SR
    --  SR_Speed (the SR mode speed limit of EVC_Mission: V_NVSTFF or the
    --  driver's, 4.4.11.1.3), under the override speed while the override
    --  function is active (3.11.10.1, only in levels 0, 1 and 2: 5.8.3.6);
    --  No_Speed_Limit for a mode without one. The one source of
    --  Snapshot_T.Mode_Speed (EVC_Core).
-   --  @req 3.11.7.1, 3.11.7.1.1, 3.11.10.1, 3.15.4.5, 4.4.8.1.1, 4.4.8.1.1 a)
-   --  @req 4.4.18.1.3, 4.4.20.1.3, 5.8.3.6
+   --  @req 3.11.7.1, 3.11.7.1.1, 3.11.10.1, 3.15.4.5, 4.4.8.1.1
+   --  @req 4.4.8.1.1 a), 4.4.18.1.3, 4.4.20.1.3, 4.4.21.1.8, 5.8.3.6
    function Mode_Speed (M        : Mode_T;
                         NV       : National_Values_T;
                         SR_Speed : Speed_Cms_T) return Speed_Cms_T
-     with Global => State,
-          --  a ceiling speed in SH, LS, OS, SR, UN and RV (4.5.2 Figure 1,
-          --  the row of the MRSP) when the speeds it is taken from are
-          --  below No_Speed_Limit, as 7.5.1 bounds the national values
+     with Global => (State, EVC_Radio_Authority.State),
+          --  a ceiling speed in SH, SM, LS, OS, SR, UN and RV (4.5.2
+          --  Figure 1, the row of the mode related speed restriction) when
+          --  the speeds it is taken from are below No_Speed_Limit, as
+          --  7.5.1 bounds the national values
           Post   => (if Mode_Inputs_Below (M, NV, SR_Speed)
-                     then Mode_Speed'Result < No_Speed_Limit);
+                     then Mode_Speed'Result < No_Speed_Limit)
+                    --  3.11.7.1.2: in SM the speed limit given from
+                    --  trackside, V_SM of the authorisation in force, the
+                    --  override speed below it while the override is
+                    --  active (3.11.10.1)
+                    and then
+                    (if M = M_SM
+                     then Natural (Mode_Speed'Result)
+                          <= EVC_Radio_Authority.SM_Speed
+                          and then
+                          (if not Override_Active
+                           then Natural (Mode_Speed'Result)
+                                = EVC_Radio_Authority.SM_Speed));
 
    --  The speeds the ceiling of mode M is taken from are below
    --  No_Speed_Limit: the national value of the mode (7.5.1: at most
    --  600 km/h), the SR speed, the speed of the reversing supervision
-   --  information (3.11.7.1.2); False for a mode without a ceiling speed
+   --  information (3.11.7.1.2), V_SM in SM (3.11.7.1.2, 7.5.1.170.1);
+   --  False for a mode without a ceiling speed
    function Mode_Inputs_Below (M        : Mode_T;
                                NV       : National_Values_T;
                                SR_Speed : Speed_Cms_T) return Boolean
-     with Ghost, Global => State;
+     with Ghost, Global => (State, EVC_Radio_Authority.State);
 
    --  Juridical recording (EVC_Ports: event 23, procedures)
 
