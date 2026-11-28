@@ -41271,3 +41271,18 @@ monitoring only, as built); B6483 and B6584 of round 88, as before.
 And the order of the work: the defects first (B7052, B7030, B6966 with
 B6967), then the closure of E7 by the list of round 90, the contracts
 and the further candidates of this section after it: recommended.
+
+**Decided by the user (2026-11-28).** As recommended: B7026 (by the
+target: cm0 for a target of zero speed, cmt for a target above zero and
+for a service brake with no target; a build item), B6483 (the build
+kept, as B3540), B6584 (the build kept: the loop reader gives a message
+only on the key told), the order of the work above; B7047 stands.
+B7029 is still open: the user asked for the clause. It is 3.13.10.2.3
+(General requirements of 3.13.10, Speed and distance monitoring
+commands; the national value Q_NVSBTSMPERM of 7.5.1.124, named in
+3.13.2.3.7.1 among the National Values for speed and distance
+monitoring; 3.13.10.2.4 next to it speaks of the SBI case alone). For
+every source: the sentence is one for both of its conditions, and with
+no interface every source's service brake becomes an emergency brake,
+as built. For the speed and distance monitoring alone: the place of the
+clause and of the national value.
