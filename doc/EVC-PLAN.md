@@ -41217,3 +41217,57 @@ failed on master's body first" holds for proof/sdm-mode and
 proof/sdm-r3 by construction: their contracts restate what the bodies
 already did, except the per-target loop of item 4, which is new proof
 of an old body. Calls: B7046 to B7052, B7047 the coordinator's.
+
+### The state of the proof rounds, checked (2026-11-28)
+
+A check of what the five proof rounds left, by the coordinator of the
+E7 rounds. Every package and review of §17 is merged (sixteen agents,
+185.2 USD by doc/ROUNDS.csv; no worktree, no unmerged branch). The
+merged tree (b8a0a197) verified by the full chain: the full proof 17307
+checks, none unproved, margin 47726 steps, the wide checks 4 of 6 (the
+postcondition of `EVC_Core.Tick` now 34 conditions); cross build
+1223 kB of text; the stack 27624 B, margin 5144 B; the whole check
+green; the runner 1538 / 927 / 725 as after round 89, 0 regressions, 0
+untriaged, no first failure filed onboard; wasm and both smokes 0
+failures (with the node of nvm: the Homebrew node of the machine does
+not start, a library of it is missing: not the repository's).
+
+**Open, by what they are** (doc/BACKLOG.csv, 19 lines of the proof
+rounds open). Defects of the body: B7052 (V_SM of the SM authorisation
+is stored and read nowhere: SM is supervised without its speed limit,
+3.11.7.1.2: confirmed at the source at this check), B7030 (the service
+brake of T_NVCONTACT is released when the engine enters an announced
+radio hole or the supervising session is no longer established, the
+train moving: `Supervise_Contact` resets it on `In_Hole or else Gone`,
+where 3.14.1.7 names standstill and a new message: confirmed in the
+body, the situations to trace), B6966 and B6967 (the juridical messages
+put since the last flush, and the failure's own mode and brake
+messages, not written at a failure: the brief of proof/jru-complete is
+ready and was not run), a part of B7046 (the error report of a
+memorised fault shares a queue of eight and can be pushed out).
+Contracts that state less than their subsections claim, the body right
+today: B7027, B7028, B7031, B7046, B7048 to B7051. Assumptions the
+proofs still carry: B6946 with B6986 (the mode speeds below the limit
+by an invariant of their sources), B6947 (the Train Data valid in the
+modes with curves), B7047 (the test snapshot's setter: decided, below).
+Not begun: the candidates 2 to 5 of this section (the priorities of
+4.6.2, the confidence interval of 3.6.4, the codec round trip, the
+curves: B6949). Without a line until now: ten rows of Table 4.12.1.2
+with neither a proof nor a scenario (B7066).
+
+**Decided at the check (the coordinator).** B7047: the setter of the
+test snapshot moves to a child that only the test projects build (the
+reviewer left it to the coordinator; the user may overrule).
+
+**Decisions pending for the user.** B7026 (which T_bs judges a failed
+service brake, 3.14.1.2, with the conversion model: by the target, cm0
+for a zero target and cmt else, as 3.13.6.3.2.4 with 3.13.3.4.4.1 have
+it, recommended; and for a service brake with no target, where the text
+names none: cmt recommended, the later of the two); B7029 (the national
+value that forbids the service brake in target speed monitoring: every
+source of a service brake command while in target speed monitoring, as
+3.13.10.2.3 words it, recommended; or the SBI of the speed and distance
+monitoring only, as built); B6483 and B6584 of round 88, as before.
+And the order of the work: the defects first (B7052, B7030, B6966 with
+B6967), then the closure of E7 by the list of round 90, the contracts
+and the further candidates of this section after it: recommended.
