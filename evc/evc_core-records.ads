@@ -206,13 +206,20 @@ is
    function SOLR_Reference return EVC_JRU_Messages.Reference_T
      with Global => (EVC_Position.State, EVC_Odometry.State);
 
+   --  The header of SUBSET-027 4.2.3 now (4.1.1.2: the position and
+   --  speed, the operated version, level and mode at the event, the cycle
+   --  of the event): the position as the position report gives it, the
+   --  LRBG the SOLR (Q_LRBG 1) unless the SOLR is another group (Q_LRBG
+   --  2), V_TRAIN in km/h, the driver ID ("?" x 16 while unknown),
+   --  NID_ENGINE, M_VERSION, M_LEVEL, M_MODE
+   procedure Juridical_Header (H : out EVC_JRU_Messages.Header_T)
+     with Global => (Input => (Current_Mode,
+                               EVC_Position.State, EVC_Odometry.State,
+                               EVC_Levels.State, EVC_Mission.State,
+                               EVC_Radio.State, EVC_System_Version.State));
+
    --  8m. The juridical messages of the cycle (EVC_Outbox.Flush_JRU) with
-   --  the header of SUBSET-027 4.2.3 at the end of the cycle (4.1.1.2:
-   --  the position and speed, the operated version, level and mode at
-   --  the event, the cycle of the event): the position as the position
-   --  report gives it, the LRBG the SOLR (Q_LRBG 1) unless the SOLR is
-   --  another group (Q_LRBG 2), V_TRAIN in km/h, the driver ID ("?" x 16
-   --  while unknown), NID_ENGINE, M_VERSION, M_LEVEL, M_MODE
+   --  the header at the end of the cycle (Juridical_Header)
    procedure Flush_Juridical
      with Global => (Input  => (Current_Mode, UTC_Known, UTC_Seconds,
                                 EVC_Position.State, EVC_Odometry.State,

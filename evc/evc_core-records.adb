@@ -505,14 +505,14 @@ is
               Under   => M (Est - EVC_Position.SOLR_Min_Safe_Front));
    end SOLR_Reference;
 
-   procedure Flush_Juridical is
+   procedure Juridical_Header (H : out EVC_JRU_Messages.Header_T) is
       use type EVC_Balise_Groups.Identity_T;
       P : constant ETCS_Train_Packets.P0.Packet_T :=
         EVC_Position.Position_Report (Current_Mode, EVC_Levels.Level);
       L : constant EVC_Location.Anchor_T := EVC_Position.LRBG;
       S : constant EVC_Location.Anchor_T := EVC_Position.SOLR;
-      H : EVC_JRU_Messages.Header_T;
    begin
+      H := (others => <>);
       if L.Valid and then S.Valid and then S.Id /= L.Id then
          H.Q_LRBG := 2;
          H.SOLR := SOLR_Reference;
@@ -536,6 +536,12 @@ is
       H.M_Version := Natural (EVC_System_Version.Operated_Version);
       H.M_Level := Natural (P.M_LEVEL);
       H.M_Mode := Natural (P.M_MODE);
+   end Juridical_Header;
+
+   procedure Flush_Juridical is
+      H : EVC_JRU_Messages.Header_T;
+   begin
+      Juridical_Header (H);
       EVC_Outbox.Flush_JRU (H, UTC_Known, UTC_Seconds);
    end Flush_Juridical;
 

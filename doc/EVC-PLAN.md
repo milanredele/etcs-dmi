@@ -41286,3 +41286,78 @@ every source: the sentence is one for both of its conditions, and with
 no interface every source's service brake becomes an emergency brake,
 as built. For the speed and distance monitoring alone: the place of the
 clause and of the national value.
+
+### The failure's juridical records complete (proof/jru-complete) (2026-11-28)
+
+**The rule, the coordinator's reading of the letter (SUBSET-027
+4.3.1.1).** Every event of the list is recorded, and a failure is no
+exception. At a failure the queue keeps its juridical records (as built
+in proof/jru-keep). The juridical messages put but not yet written
+follow them. Then come the failure's own events, each where its state
+changes: the message 1 of the mode SF, the message 3 of the emergency
+brake commanded, and (the coordinator's ruling on the gap this package
+sent) the messages 4 and 43 of the service brake and the traction
+cut-off where they were commanded before. The failure's command record
+commands the emergency brake alone, so those two states change to
+"not commanded". The emergency brake record is last. A memorised fault
+in SL, NL or PS changes neither the mode nor a brake command (4.4.6.1.6,
+4.4.15.1.5, 4.4.20.1.10: the mode is kept, the fault handled when it is
+left). Its message 27 is flushed at once with everything kept
+(`Record_Fault`), so the failure's events are not due there. In IS no
+emergency brake is commanded (4.4.3.1.1) and no transition to SF
+exists, so none is due either. A repeated `Enter_Failure` changes no
+brake state. SUBSET-027 says nothing of the header of a failed on-board.
+The failure's events take the common header of 4.2.3 as every flush
+builds it (`EVC_Core.Records.Juridical_Header`), with M_MODE of SF. The
+messages not yet written take the header of the mode they were put in.
+
+**Two premises of the brief were wrong.** (1) `Handle_Input` puts no
+juridical message. Its Global names no `EVC_Outbox.Queue`: a telegram is
+latched there, and its message 6 is put by Tick's inputs step and
+written by the flush at the end of that same cycle. The messages left
+unwritten at a failure are therefore only those the queue had no room
+for: cycles not taken, the queue full of DMI records. (2) "Flush, then
+keep" would write nothing in that one case, because the queue is still
+full. So `Enter_Failure` keeps first (`Keep_JRU_Records` drops every
+other record) and flushes into the room this makes. The bytes are the
+same either way where the room suffices: the keep keeps the juridical
+records in order, and the flush appends juridical records after them.
+
+**The contracts first.** `EVC_Outbox.Flush_JRU`'s Post: `Used >=
+Used'Old`. The queue's bytes before it are kept (`Queue_Byte (I) =
+Queue_Bytes'Old (I)` up to `Used'Old`), and the records kept by the
+last `Keep_JRU_Records` stay the first bytes (`Image_In_Queue`, over the
+ghost `Image_Bytes`, the queue as the keep left it; `JRU_Records_Of`
+now reads the records kept from it, so a later flush does not break
+`Kept_From`). The keep's ghosts are unchanged. Then `JRU_Kept = 0 or
+else No_Room`: every message kept is written unless the queue has no
+room for the record of the next one (`Stopped_Length`, that message's
+length); an entry not whole, which `Put_JRU` never leaves, is counted
+lost. `Enter_Failure`'s Post (failure branch) and
+`EVC_Core.Failure_Commanded` gain `Image_In_Queue` and `JRU_Kept = 0 or
+else No_Room`; Tick's Post is not changed. Against master's body,
+`Enter_Failure`'s Post failed ("cannot prove EVC_Outbox.JRU_Kept = 0
+or else EVC_Outbox.No_Room"); the rest proved from the keep's Post.
+
+**The body.** `Enter_Failure`: the keep, then `Juridical_Header` (split
+out of `Flush_Juridical`, the header of the mode before SF) and
+`Flush_JRU`, then the mode SF. `Put` has a `Refined_Post` (the append:
+its port, length bytes, the bytes before kept) for the flush's proof.
+
+**Scenario.** `EVC_Test_JRU.Scenario_JRU_Failure_Complete`: FS, cycles
+of 5 s not taken until a message 1 waits (11 bytes kept), then
+`Enter_Failure`. The take has nothing kept left, only JRU records, and
+the emergency brake record last. It failed on master's body (11 bytes
+left). The fuzzer checks that no juridical message is left after a
+failure where the queue has room for the longest one.
+
+**Left (B6967, B7006, B7007).** The failure's own events (messages 1,
+3, 4, 43) are designed (the backlog line B6967 has the design) and not
+built: this package reached its bound. The scenario part was written
+and failed on the body as it should (only the emergency brake record
+taken, commands 6 before the failure); it is set aside. "Only JRU
+records appended" in `Flush_JRU`'s Post was written as a ghost log of
+the records written since the keep. Its loop invariant did not prove
+(the frame of the earlier records' length bytes across the append), so
+it is out of the contracts and left as B7007. The log's ghost state
+stays in the outbox for B6967.

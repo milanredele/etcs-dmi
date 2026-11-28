@@ -319,14 +319,17 @@ is
    --  The outputs of a failed on-board as Enter_Failure leaves them out of
    --  a mode with no memorised fault: the juridical records queued at the
    --  failure kept in their order (SUBSET-027 4.3.1.1: the events that
-   --  happened stay recorded), every other pending output dropped, the
-   --  mode System Failure (4.4.5.1.1), the emergency brake record for the
-   --  failure after them (4.4.5.1.2); in Isolation, where no transition to
-   --  SF exists and the on-board is isolated from the brakes (4.4.3.1.1),
-   --  no brake record
+   --  happened stay recorded), the juridical messages not written yet
+   --  after them unless the queue has no room for one, every other
+   --  pending output dropped, the mode System Failure (4.4.5.1.1), the
+   --  emergency brake record for the failure after them (4.4.5.1.2); in
+   --  Isolation, where no transition to SF exists and the on-board is
+   --  isolated from the brakes (4.4.3.1.1), no brake record
    function Failure_Commanded return Boolean is
      (Failed
       and then EVC_Outbox.JRU_Records_Kept
+      and then EVC_Outbox.Image_In_Queue
+      and then (EVC_Outbox.JRU_Kept = 0 or else EVC_Outbox.No_Room)
       and then (if Mode = M_IS
                 then not EVC_Outbox.TIU_Command_Held
                 else Mode = M_SF
@@ -524,6 +527,11 @@ is
                   --  SUBSET-027 4.3.1.1: the juridical records queued kept,
                   --  in their order, every other output dropped
                   and then EVC_Outbox.Kept_From (EVC_Outbox.Queue_Bytes'Old)
+                  --  then the juridical messages not written yet, every one
+                  --  unless the queue has no room for it
+                  and then EVC_Outbox.Image_In_Queue
+                  and then (EVC_Outbox.JRU_Kept = 0
+                            or else EVC_Outbox.No_Room)
                   --  the emergency brake record left, never dropped, but in
                   --  IS (4.4.3.1.1) and in a mode of a memorised fault
                   and then (if Mode'Old in M_IS | M_SL | M_NL | M_PS

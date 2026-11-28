@@ -1067,4 +1067,55 @@ package body EVC_Test_JRU is
       EVC_Core.Initialise;
    end Scenario_JRU_Traction_Status;
 
+   --  SUBSET-027 4.3.1.1: every event of the list recorded, the failure
+   --  no exception: the juridical messages that wait for room in the
+   --  queue (cycles not taken) are written at the failure, after the
+   --  juridical records kept, before the emergency brake record
+   procedure Scenario_JRU_Failure_Complete is
+      Failure : constant TIU_Output_T :=
+        TIU_Output (TIU_EBC, TIU_Reason_Failure);
+      Pending : Natural;
+      --  the last record of the last take is the emergency brake record,
+      --  every other one a JRU record
+      function JRU_Then_EB return Boolean is
+         OK : Boolean := Parsed and then Rec_Count >= 1;
+      begin
+         for I in 1 .. Rec_Count loop
+            if I < Rec_Count then
+               OK := OK and then Recs (I).Port = JRU;
+            else
+               OK := OK and then Recs (I).Port = TIU
+                 and then Out_Buf (Recs (I).First .. Recs (I).Last)
+                          = Failure;
+            end if;
+         end loop;
+         return OK;
+      end JRU_Then_EB;
+   begin
+      --  FS, cycles of 5 s not taken until the queue has no room and the
+      --  message 1 of every 5 s waits
+      EVC_Test_Modes.Start_E4 (Cab => True);
+      EVC_Core.Set_Mode_For_Test (M_FS, L1);
+      Stand_X (300);
+      Take;
+      for I in 1 .. 400 loop
+         exit when EVC_Outbox.JRU_Kept > 0;
+         Sample (0);
+         EVC_Core.Tick (5_000);
+      end loop;
+      Pending := EVC_Outbox.JRU_Kept;
+      Check (Pending > 0,
+             "cycles not taken: juridical messages wait for room,"
+             & Pending'Image & " bytes");
+      EVC_Core.Enter_Failure;
+      Take;
+      Check (EVC_Core.Failed and then EVC_Outbox.JRU_Kept = 0
+             and then JRU_Then_EB and then Count_Port (DMI) = 0,
+             "SUBSET-027 4.3.1.1: the juridical messages waiting at the "
+             & "failure written after the records kept, then the emergency "
+             & "brake record (4.4.5.1.2);" & EVC_Outbox.JRU_Kept'Image
+             & " bytes left," & Rec_Count'Image & " records");
+      EVC_Core.Initialise;
+   end Scenario_JRU_Failure_Complete;
+
 end EVC_Test_JRU;

@@ -210,6 +210,56 @@ is
           Pre => J <= Walk_Count + 1,
           Post => Kept_Start'Result <= Capacity + 1;
 
+   --  The queue as the last Keep_JRU_Records left it, the records kept,
+   --  and byte I of it (0 out of it)
+   function Image_Bytes return Byte_Array
+     with Ghost, Global => Queue,
+          Post => Image_Bytes'Result'First = 1
+                  and then Image_Bytes'Result'Length <= Capacity;
+   function Image_Byte (I : Positive) return Byte
+     with Ghost, Global => Queue;
+
+   --  The records Flush_JRU wrote since the last Keep_JRU_Records, the
+   --  first byte of each in the queue in their order, and the NID_MESSAGE
+   --  of the juridical message each was built from
+   Max_Log : constant := Capacity / Record_Header;
+   function Log_Count return Natural
+     with Ghost, Global => Queue,
+          Post => Log_Count'Result <= Max_Log;
+   function Log_Start (J : Positive) return Positive
+     with Ghost, Global => Queue,
+          Pre => J <= Log_Count + 1;
+   function Log_NID (J : Positive) return Byte
+     with Ghost, Global => Queue,
+          Pre => J in 1 .. Log_Count;
+   function Log_Length (J : Positive) return Natural
+     with Ghost, Global => Queue,
+          Pre => J in 1 .. Log_Count;
+   --  The NID_MESSAGE of the last record written and of the one before it
+   --  (0 when there is none)
+   function Log_Last_NID return Byte is
+     (if Log_Count >= 1 then Log_NID (Log_Count) else 0)
+     with Ghost, Global => Queue;
+   function Log_Prev_NID return Byte is
+     (if Log_Count >= 2 then Log_NID (Log_Count - 1) else 0)
+     with Ghost, Global => Queue;
+
+   --  The records kept are the first bytes of the queue
+   function Image_In_Queue return Boolean is
+     (Image_Bytes'Length <= Used
+      and then (for all I in 1 .. Image_Bytes'Length =>
+                  Queue_Byte (I) = Image_Byte (I)))
+     with Ghost, Global => Queue;
+
+   --  The last Flush_JRU stopped at a juridical message whose record the
+   --  queue had no room for (the length of that message)
+   function Stopped_Length return Natural
+     with Ghost, Global => Queue,
+          Post => Stopped_Length'Result <= EVC_JRU_Messages.Max_Length;
+   function No_Room return Boolean is
+     (Used + Record_Header + Stopped_Length > Capacity)
+     with Ghost, Global => Queue;
+
    --  The record at B (P) is one of the port JRU
    function Is_JRU (B : Byte_Array; P : Positive) return Boolean is
      (P >= B'First and then P <= B'Last and then B (P) = Port_T'Pos (JRU))
@@ -234,12 +284,12 @@ is
                > B'Last + 1 - Walk_Start (Walk_Count + 1)))
      with Ghost, Global => Queue;
 
-   --  The queue is the records of the port JRU of B, whole, in their order
-   --  from its first byte, and nothing else
+   --  The records kept (Image_Bytes) are the records of the port JRU of B,
+   --  whole, in their order from its first byte, and nothing else
    function JRU_Records_Of (B : Byte_Array) return Boolean is
      (Walked (B)
       and then Kept_Start (1) = 1
-      and then Used = Kept_Start (Walk_Count + 1) - 1
+      and then Image_Bytes'Length = Kept_Start (Walk_Count + 1) - 1
       and then
       (for all J in 1 .. Walk_Count =>
          Kept_Start (J + 1)
@@ -248,12 +298,12 @@ is
          and then
          (if Is_JRU (B, Walk_Start (J))
           then (for all I in 0 .. Record_Length (B, Walk_Start (J)) - 1 =>
-                  Queue_Byte (Kept_Start (J) + I)
+                  Image_Byte (Kept_Start (J) + I)
                   = B (Walk_Start (J) + I)))))
      with Ghost, Global => Queue;
 
-   --  The queue holds the records of the port JRU of the bytes the last
-   --  Keep_JRU_Records walked; Kept_From: and B was those bytes
+   --  The records kept are the records of the port JRU of the bytes the
+   --  last Keep_JRU_Records walked; Kept_From: and B was those bytes
    function JRU_Records_Kept return Boolean is
      (JRU_Records_Of (Snapshot_Bytes))
      with Ghost, Global => Queue;
@@ -267,6 +317,9 @@ is
    procedure Keep_JRU_Records
      with Global => (In_Out => (Queue, Command)),
           Post => Kept_From (Queue_Bytes'Old)
+                  and then Image_Bytes'Length = Used
+                  and then Image_In_Queue
+                  and then Log_Count = 0
                   and then Dropped = 0 and then Status_Count = 0
                   and then not TIU_Command_Held;
 
@@ -313,10 +366,23 @@ is
      with Global => (In_Out => Queue);
 
    --  The header H with the UTC time of each message's event when
-   --  UTC_Known (UTC_Seconds since 2000-01-01 at the on-board time 0)
+   --  UTC_Known (UTC_Seconds since 2000-01-01 at the on-board time 0).
+   --  SUBSET-027 4.3.1.1: the queue's bytes before it are kept, only
+   --  records of the port JRU are appended, and every message kept is
+   --  written unless the queue has no room for the next one (an entry
+   --  not whole, which Put_JRU never leaves, is counted lost)
    procedure Flush_JRU (H           : EVC_JRU_Messages.Header_T;
                         UTC_Known   : Boolean;
                         UTC_Seconds : Unsigned_32)
-     with Global => (In_Out => Queue);
+     with Global => (In_Out => Queue),
+          Post => Used >= Used'Old
+                  and then (for all I in 1 .. Used'Old =>
+                              Queue_Byte (I) = Queue_Bytes'Old (I))
+                  and then (if Image_In_Queue'Old then Image_In_Queue)
+                  and then Log_Count >= Log_Count'Old
+                  and then Snapshot_Bytes = Snapshot_Bytes'Old
+                  and then Image_Bytes = Image_Bytes'Old
+                  and then JRU_Records_Kept = JRU_Records_Kept'Old
+                  and then (JRU_Kept = 0 or else No_Room);
 
 end EVC_Outbox;
