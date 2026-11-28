@@ -41286,3 +41286,54 @@ every source: the sentence is one for both of its conditions, and with
 no interface every source's service brake becomes an emergency brake,
 as built. For the speed and distance monitoring alone: the place of the
 clause and of the national value.
+
+### The speed limit of Supervised Manoeuvre supervised (proof/sm-speed) (2026-11-28)
+
+B7052, a defect: V_SM (7.5.1.170.1, field 9 of message 4, 8.7.2.1) was
+decoded into the SM authorisation of `EVC_Radio_Authority` and read
+nowhere; `EVC_Procedures.Mode_Speed` gave `No_Speed_Limit` in SM, so SM
+was supervised under the SSP and the default train's maximum speed only.
+3.11.7.1.2: for SM there is no national or default value, the speed limit
+is always given from trackside; 4.5.2 Figure 1 (page 44 of chapter 4,
+read on the rendered page) marks the mode related speed restriction for
+SH, SM, LS, SR, OS, UN and RV.
+
+**The contract, from the clauses.** `EVC_Radio_Authority.SM_Speed_Code`
+is V_SM of the last SM authorisation taken (the Post of
+`Take_SM_Authorisation` ties it to the message's V_SM), `SM_Speed` its
+speed in cm/s (`EVC_Profiles.V5_To_Cms`). The Post of `Mode_Speed` says
+that in SM the result is `SM_Speed`, at most `SM_Speed` while the
+override is active (3.11.10.1 holds while the override is active in any
+mode, though 5.8.2.1 b) does not let the driver select it in SM);
+`Mode_Inputs_Below` covers SM. Run on master's body, the proof failed at
+the Post (evc_procedures.ads:374, the result `No_Speed_Limit` in SM).
+
+**The life of the value.** SM is entered only on an authorisation
+(4.4.21.1.2), and a new one at standstill in SM replaces it
+(4.4.21.1.10): the last one taken is the one in force. The value is read
+only in SM, so the mode left ends it; before the first authorisation
+since power-up (`Clear` at the start) it is 0, the most restrictive, as
+RV without its supervision information. The message is taken while the
+inputs are read, before the stored information of the cycle, so the
+snapshot's `Mode_Speed` follows in the cycle the authorisation is taken
+(the scenario checks it after one cycle). A spare V_SM (121 to 127)
+never reaches the store: the codec refuses the message (3.16.1.1.1,
+`V_SM` with max 120 in the language data, row 7.5.1.170.1).
+
+**Scenario.** `EVC_Test_Manoeuvre.Scenario_SM_Speed` (the helper
+`SM_Authorisation` takes V_SM and the MA length): V_SM 40 km/h, Normal
+at 30 km/h, overspeed at 42, warning at 45, intervention with the brake
+command at 50 km/h (3.13.9.2.3, 3.13.9.2.6); at standstill a new
+authorisation of 60 km/h is the ceiling in the cycle it is taken, Normal
+at 50 km/h. Before the fix it failed 5 checks (the ceiling 80 km/h, the
+default train's). `Scenario_SM_Default_Data` now gives V_SM 600 km/h, so
+that the default set's 80 km/h stays the ceiling it checks.
+
+**Records.** Proof of `evc_procedures`, `evc_radio_authority`,
+`evc_core-stored`: 882 checks, none unproved, margin 4757 steps, no
+check of 16 VCs or more. Runner 1538 / 927 / 725, unchanged, 0
+untriaged: no sequence moved. 3.11.7.1.2 is informative by chapter 9 and
+has no row: the tags are 3.11.7.1 and 7.5.1.170.1 (`SM_Speed`) and
+4.4.21.1.8 (`Mode_Speed`), their notes updated. B7052 closed; B6986 open
+with the SM term noted (no invariant needed for SM, `V5_To_Cms` bounds
+it).

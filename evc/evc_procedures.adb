@@ -384,7 +384,8 @@ is
    function Mode_Speed (M        : Mode_T;
                         NV       : National_Values_T;
                         SR_Speed : Speed_Cms_T) return Speed_Cms_T
-     with Refined_Global => (Use_V, Rev, Ovr, Ctx)
+     with Refined_Global => (Use_V, Rev, Ovr, Ctx,
+                             EVC_Radio_Authority.State)
    is
       Base : constant Speed_Cms_T :=
         (case M is
@@ -395,6 +396,8 @@ is
             when M_UN   => NV.V_NVUNFIT,
             --  3.11.7.1.2: from the trackside only
             when M_RV   => (if Rev.Sup then Rev.Speed else 0),
+            --  3.11.7.1.2: V_SM of the SM authorisation in force
+            when M_SM   => Speed_Cms_T (EVC_Radio_Authority.SM_Speed),
             when others => No_Speed_Limit);
    begin
       --  3.11.10.1, 5.8.3.6: in levels 0, 1 and 2
@@ -414,8 +417,9 @@ is
           when M_SR   => SR_Speed < No_Speed_Limit,
           when M_UN   => NV.V_NVUNFIT < No_Speed_Limit,
           when M_RV   => Rev.Speed < No_Speed_Limit,
+          when M_SM   => EVC_Radio_Authority.SM_Speed < No_Speed_Limit,
           when others => False)
-     with Refined_Global => Rev;
+     with Refined_Global => (Rev, EVC_Radio_Authority.State);
 
    --  Records
 

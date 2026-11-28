@@ -50,13 +50,15 @@ is
    --  of the last cycle, one source (EVC_Procedures.Mode_Speed): the
    --  national values (A.3.2, packet 3) or the speed of the mode profile
    --  the mode was entered with (3.11.7.1.1), of the reversing
-   --  supervision information in RV (3.11.7.1.2), in SR the SR mode speed
-   --  limit of EVC_Mission (the driver's or V_NVSTFF), under the override
-   --  speed while the override is active
+   --  supervision information in RV and of the Supervised Manoeuvre
+   --  authorisation in SM (3.11.7.1.2: EVC_Radio_Authority.SM_Speed), in
+   --  SR the SR mode speed limit of EVC_Mission (the driver's or
+   --  V_NVSTFF), under the override speed while the override is active
    --  @req 4.4.10.1.2, 4.4.10.1.3
    function Mode_Speed return EVC_Supervision_Input.Speed_Cms_T
      with Global => (Current_Mode, EVC_Mission.State,
-                     EVC_National_Values.State, EVC_Procedures.State);
+                     EVC_National_Values.State, EVC_Procedures.State,
+                     EVC_Radio_Authority.State);
 
    --  4.4.11.1.6.4: the SR distance that applies, the last received of
    --  the RBC's (message 2) and EVC_Mission's (the national value or the

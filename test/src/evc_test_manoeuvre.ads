@@ -100,4 +100,11 @@ package EVC_Test_Manoeuvre is
    --  information
    procedure Scenario_SM_Engine_Front;
 
+   --  The speed limit of SM always given from trackside (3.11.7.1.2):
+   --  V_SM of the authorisation (8.7.2.1, 7.5.1.170.1) the ceiling of the
+   --  MRSP in SM (4.5.2 Figure 1), its overspeed, warning and intervention
+   --  by the margins of 3.13.9.2; a new authorisation at standstill
+   --  (4.4.21.1.10) gives its own V_SM in the cycle it is taken
+   procedure Scenario_SM_Speed;
+
 end EVC_Test_Manoeuvre;

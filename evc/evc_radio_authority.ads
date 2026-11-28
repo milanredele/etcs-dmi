@@ -25,6 +25,7 @@ with EVC_Odometry;
 with EVC_Origins;
 with EVC_Ports;
 with EVC_Position;
+with EVC_Profiles;
 with EVC_Radio;
 with EVC_Radio_Info;
 with EVC_Received;
@@ -435,6 +436,24 @@ is
    function SM_Taken return Boolean
      with Global => State;
    function SM_Opposite return Boolean
+     with Global => State;
+
+   --  V_SM (7.5.1.170.1, field 9 of message 4, 8.7.2.1) of the last
+   --  Supervised Manoeuvre authorisation taken: the one in force while in
+   --  SM, which is entered only on one (4.4.21.1.2) and in which a new
+   --  one replaces it (4.4.21.1.10); 0, the most restrictive, before the
+   --  first one since power-up (Clear). The codes 121 to 127 are spare:
+   --  the codec refuses the message (3.16.1.1.1)
+   function SM_Speed_Code return Natural
+     with Global => State,
+          Post   => SM_Speed_Code'Result <= 127;
+
+   --  The speed limit of Supervised Manoeuvre, cm/s: for SM there is no
+   --  national or default value, the speed limit is always given from
+   --  trackside (3.11.7.1.2), V_SM of the authorisation in force
+   --  @req 3.11.7.1, 7.5.1.170.1
+   function SM_Speed return Natural is
+     (EVC_Profiles.V5_To_Cms (SM_Speed_Code))
      with Global => State;
 
    --  [45] (no unconditional emergency stop message has been received):
