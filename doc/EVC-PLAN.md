@@ -40917,6 +40917,212 @@ Monitoring's Pre. The Monitoring's mode-speed term stays.
 The runner and the goldens are unchanged (1538/927/725, 0
 regressions); no defect found, so no scenario.
 
+### Review of the rounds proof-3 and proof-4: six items re-derived blind (proof/review-3) (2026-11-28)
+
+Each item was read from the clauses first (the readings kept outside the
+worktree), then compared with the contracts, their comments and the
+units' headings, then with the package subsections. No code, contract,
+test or author's backlog line changed.
+
+**1. The failed service brake by the feedback (proof/sb-feedback).**
+(a) p1 = p0 − 30 kPa (`EVC_SDM.P1_Of`) and "not judged before p0 is
+known" (`Pressure_Feedback.Available` needs `P0_Known`): agree. T_bs:
+the authors read T_brake_service of 3.13.6.3.2.4 and take
+`Model.Service_Target.Build_Up` in every case (`EVC_Core.Monitoring`,
+body and Post). With the conversion model, T_brake_service is cm0 for
+V_target = 0 and cmt = kto · T_brake_basic_sb for V_target > 0 (A.3.9.4,
+kto = 1 + Ct, A.3.8.5), and the SBI takes them by the target
+(`EVC_SDM.Times_Of`). An EOA's service brake is judged at the longer
+cmt, the later time. A service brake of the ceiling speed monitoring or
+of another source has no target, so the text gives it no T_bs. Without
+the conversion model the two times are equal. Undecided (B7026).
+(b) p0 against A.3.10.4 (page 238), value by value: the window
+400 to 550 kPa, the stability within ±20 kPa over 3 s (anchored at the
+window's first sample), the adaptation once a second by the summed Dt
+(b) +1.5, c) none, d) −0.5, strict on both sides, so p = p0 − 30
+matches no row and changes nothing), p limited to 550 kPa, and the
+cylinder conversion: agree. One remark: p0 is clamped at 550 kPa,
+which the table does not do (at most 1.5 kPa lower).
+(c) The time origin: agree with the authors' "exact". The supervision's
+own command counts 0 in the cycle that decides it and Dt one cycle
+later, when the pressure sampled at that cycle's start is compared.
+Another source's command, read as the previous cycle left it, counts Dt
+in its first cycle. Item 3 shows that the writers of the radio's service
+brake run before the TIU record is built, so that command went out at
+the end of the previous cycle. The count is early only by the processing
+time of the cycle that sent the command, which is below one cycle.
+(d) Disagree (too weak). `SB_Failure_Given`'s first direction is
+`SB_Not_Applied` written out, plus the reason and the emergency brake.
+The "only then" direction rests on `Failed_Old` = `State.SB_Failed'Old`.
+`Step`'s Post never ties `State.SB_Failed` to
+`Output.Reasons (Service_Brake_Failed)`, and never says the latch is
+cleared when the command ends: `Supervise_Service_Brake`'s own equation
+is not carried up, and `outline --refs SB_Failed --in evc` finds no
+other contract on it. Take a body that sets `SB_Failed` and never clears
+it. It meets both Posts (`Step` and `EVC_Core.Monitoring`): the
+emergency brake stays on from the next cycle, even after the service
+brake command has ended (B7027). The authors claimed the predicate in
+two directions.
+
+**2. The take on a record boundary (proof/tiu-platform).** (a)
+`Whole_Records` is a deterministic walk from `Buffer'First`: every
+length is at least the header, and the last record ends at `Last`. A
+host that reads from the first byte therefore meets only whole records:
+agree. The Post does not say "exactly one command record", and it does
+not prevent a record being taken twice, skipped or reordered.
+`Command_Taken` is "for some J" and applies only when the record leaves
+the hold. A body that writes the held record and keeps holding it meets
+the Post, and so does a body that writes two of them. Other than through
+`Used <= Used'Old`, Buffer is not tied to `Queue'Old`: queued records
+can be dropped, reordered or invented with valid headers. The heading's
+"in their order ... those that do not fit stay queued" and the
+subsection's "the same records in the same order" describe the body,
+not the Post. The queue also carries other TIU-port records (the track
+conditions, the remote shunting output), which a host tells apart by
+length and tag. Disagree, too weak (B7028).
+(b) The stall is written in `EVC_Core.Take_Outputs`' heading and in the
+platform's part: agree. Every host meets 2054 bytes except the fuzzer,
+whose small buffers are deliberate. Remark: 2054 is the size that takes
+everything in one take. The minimum that avoids the stall is the longest
+record (at most `Capacity`), and the README's "minimum host buffer"
+misnames it.
+(c) `Whole_Records` requires `Record_Length >= Record_Header` for every
+record, so a record of length 0 cannot end a walk: no weakening, agree.
+
+**3. The radio's service brake at Tick (proof/tick-exact).** (a) The
+writers of `EVC_Sessions.Service_Brake` are `Supervise_Contact` (in
+`EVC_Sessions.Evaluate`, called from `EVC_Core.Modes`),
+`Revoke_Contact_Brake` (`EVC_Core.Modes`, at the mode change) and the
+power-up. All of them run before `EVC_Core.Outputs.Produce_Outputs`
+builds the TIU command. The frames on `EVC_Sessions.Produce`,
+`Send_Radio` and `Produce_Outputs` therefore hold and are stated where
+`Tick` needs them: agree. (b) `TIU_Commands_Queued` states the EBC and
+SBC bits as equalities with `EB_Demanded` and `SB_Demanded`, which take
+the radio's service brake and give the emergency brake in its place
+without the interface (3.13.10.2.3): agree. Undecided: 3.13.10.2.3 has a
+second case, "if the use of the service brake command is not allowed by
+a National Value (only in Target speed monitoring)". `Q_NVSBTSMPERM` is
+read by `EVC_SDM` (and `EVC_PBD`) only, so the radio's, the texts', the
+level's and the procedures' service brake stays a service brake in
+target speed monitoring with the value at "not allowed". Does "whenever
+a service brake command is specified" cover every source? (B7029.)
+(c) Disagree. The release of 3.16.3.4.5 a) / 3.14.1.7 ("at standstill
+or if a new message has been received") is in no contract. It is in
+`Supervise_Contact`'s body only. `Revoke_Contact_Brake`'s Post gives
+the R cells of the T_NVCONTACT row (NP, SB, SH, SR, UN, TR, SN, page
+91) and not the M cells (FS, LS, OS). `Brakes_Released` has no term for
+the radio's brake. The body also releases the brake in two cases that
+3.14.1.7 does not name. One is the entry into an announced radio hole:
+3.16.3.4.1.3 stops the supervision but says nothing of an applied brake.
+The other is the supervising session no longer established (`Gone`, for
+example after the connection was lost for the defined time). In that
+case the brake is released while the train moves (B7030). The authors
+record the R cells as "proved" and the rest as covered by a scenario.
+They do not discuss the two extra releases.
+
+**4. The SM release by the orientation, and 4.12.1.2's note
+(proof/tick-exact).** The SM column, row by row from the rendered pages
+91 to 93: Trip –, Speed & Distance TBR, Roll Away M[2], Unauthorised
+Direction M[2], Standstill R, Linking M[2], BG message M[2], RAMS M[2],
+T_NVCONTACT –, RV distance –, PT distance R, Change of Train Data R,
+movement while modifying Train Data –, safe consist length –, movement
+while entering SR limits –, Text message M, STM 10.3.3.3 R,
+STM 10.3.3.4 –, mode change to OS/SH/LS not acknowledged –, level NTC –,
+level 0 –. Footnote [2] reads: "exception: R in case the SM authorisation
+changes the train orientation". (a) `SM_Opposite` holds when the first
+Q_DIR of message 4 is not valid for the train while its opposite is
+(`EVC_Position.Radio_Valid_For` against `Orientation`). `Orientation` is
+the current orientation, which `Shift_For_Manoeuvre` turns and keeps
+against the cab (3.6.1.5.1). This is "the direction of the MA opposite
+to the current train orientation" of 3.6.1.5.1, 3.6.3.1.3.2 and
+3.7.2.3.2: agree. (b) `Entered_Turned` is written by
+`Revoke_Brake_Reasons` at every mode change and reset at power-up only.
+Between changes it is stale, but it is read only under `To /= From`.
+A running cycle changes the mode once (`Run_Mode_Machine`). The second
+change into SF (`Enter_Failure`) belongs to the failed branch, which
+asserts no `Brakes_Released`. One Boolean is enough: agree. Remark: it
+is the last authorisation taken. If a second SM authorisation is taken
+in the cycle of the [81] entry, the newest one replaces the one the
+change used. The newest also sets the orientation (3.6.1.5.1), so this
+is an edge case only. `Revoked_In` matches the page for all six of its
+reasons in every column. (c) The note counts 23 rows, 20 in scope, 6
+proved, T_NVCONTACT proved for its R cells, 4 by scenario only and 10
+neither. My count from the page is the same (6 + 4 + 10 = 20): agree.
+The [2] of linking, BG message and RAMS is in `EVC_Procedures`' body
+(`Link_SB`) and is rightly counted under "neither".
+
+**5. A fault in SL, NL or PS memorised (proof/fault-memorised).** The
+reading: 4.4.6.1.6, 4.4.15.1.5 and 4.4.20.1.10 say the fault is
+memorised at each occurrence, with a message 27 for each (SUBSET-027
+4.3.1.1). A second fault gives a second 27. In SL and NL the on-board
+also tries to send the error to the RBC. The fault is handled when the
+mode is left. 4.6.2 (page 48) has no transition to SF from PS, SL or NL.
+SL and NL lead to NP, SB and IS; PS leads to NP, SB, SH, SL and IS. SB
+and SH have the transition to SF ([13]), IS has none. Which faults are
+safety critical is the caller's decision (`Enter_Failure`), not the
+SRS's. (a) The body runs the leaving cycle whole and then enters the
+failure. It reaches SF where the mode entered has that transition,
+keeps the queued juridical records, replaces the cycle's command with
+the emergency brake record and then falls silent. This follows 4.4.5.1.1,
+4.4.5.1.2 and B6903. SUBSET-027 4.3.1.1 asks for message 1 (the mode SF)
+and message 3 (the emergency brake commanded) of that entry. Neither is
+written. Undecided, and filed already as B6967 (proof/jru-keep, open),
+so no new line. (b) Disagree (too weak). The Tick Post reads `Failed =
+Failed'Old or (Fault_Memorised'Old and not Fault_Kept_Mode (Mode))`,
+and its failed branch is only `Failure_Commanded` (SF, or IS without a
+record). Here `Mode` is the final mode, which that branch itself fixes
+to SF. `Transition_Exists` and `not Isolation_Requested` appear only in
+the running branch. A body that goes from SL straight to SF in any cycle
+after the occurrence meets the Post: there is no 4.6.2 transition out
+of SL, and the sleeping train is stopped. So does a body that goes to IS
+without an isolation request. "Handled when the engine leaves the mode"
+is therefore not stated. What the table asks for is a mode M entered by
+`Transition_Exists (Mode'Old, M)` with M none of the three, then SF if
+`Transition_Exists (M, SF)`, else M. The authors noted that "the mode
+left to is not a ghost of the Post" but took SF or IS as stating the
+transition (B7031). (c) `Initialise` and `Power_Up` give `not
+Fault_Memorised`, and from PS to SL the running branch keeps
+`Fault_Memorised = Fault_Memorised'Old` with no failure: agree with
+both decisions. "No second 27" holds by the body (`Record_Fault` only
+in `Enter_Failure`) and is in no contract. (d) The `Failed` equation is
+the body's guard at the end of `Tick`, word for word.
+`Enter_Failure`'s "Mode'Old in IS | SL | NL | PS then no record" is the
+body's line 666. Its SL/NL/PS part cannot be reached since B6903: the
+failure is never entered in those modes unless the on-board has already
+failed, and a failed on-board is never in them. It is a leftover of
+B6826 (in B7031).
+
+**6. The platform's part without a gate (proof/fault-memorised).**
+SUBSET-034 2.3.3 defines the two states of the EBC and what the rolling
+stock does with each. It says nothing of a fail-safe state, a
+watchdog, the power-up or a silent on-board. All of these are the
+platform's own design. (a) `EVC_Ports` at the TIU output and
+`ports/tms570/README.md` say "every mode, SL, NL and PS included, with
+no input of its own", and no gate by inputs is left: agree. (b) Each is
+named as the platform's own: the power-up rule ("SUBSET-034 2.3.3.1
+defines the two values only"), the late take ("the period being the
+platform's quantity") and the stall: agree (the "minimum" remark of
+item 2 b). (c) A platform author can build the watchdog. The period is
+named as the platform's quantity (cycle time, safety case), with no
+clause fixing it. Any command record resets the watchdog, the zero
+command included. A command record is a TIU-port record of
+`TIU_Output_Length` bytes whose first byte is never `TIU_TC_Tag`; the
+remote shunting output is 2 bytes. This definition is in `EVC_Ports`,
+not in the README's watchdog paragraph. The lower bound of the period
+(above the longest cycle plus the take interval) is only implied by
+"a late take": agree, with that remark.
+
+**Counts.** Twenty questions: thirteen agreed (1 b, 1 c, 2 b, 2 c, 3 a,
+3 b, 4 a, 4 b, 4 c, 5 c, 6 a, 6 b, 6 c), five disagreed (1 d, 2 a, 3 c,
+5 b, 5 d) and two undecided (1 a, 5 a). There is also one undecided
+finding inside an agreed question (3 b, the National Value case of
+3.13.10.2.3). Lines: B7026 and B7029 (decisions) and B7027, B7028, B7030
+and B7031 (on-board). 5 a is B6967, already open, and 5 d is folded
+into B7031. My calls: B7031 first, because the Post allows the very
+stop that 4.4.6.1.6 forbids. B7030 next, because it is a brake released
+while the train moves outside 3.14.1.7. It was found in a body the round
+did not change, and it should be traced before it is built.
+
 ### Review of round proof-5: five items re-derived blind (proof/review-4) (2026-11-28)
 
 Each item was read from its clauses first (Figure 1 of 4.5.2 rendered,
