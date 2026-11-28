@@ -82,6 +82,7 @@ with EVC_Levels;
 with EVC_Limits;
 with EVC_Modes;    use EVC_Modes;
 with EVC_Outbox;
+with EVC_JRU_Messages;
 with EVC_PBD;
 with EVC_Procedures;
 with EVC_Ports;    use EVC_Ports;
@@ -2214,6 +2215,17 @@ begin
                            (TIU_Output (TIU_EBC, TIU_Reason_Failure))
                then
                   Violation ("Enter_Failure: no emergency brake record",
+                             Step);
+               end if;
+               --  SUBSET-027 4.3.1.1: the juridical messages not written
+               --  yet are written at the failure, unless the queue has no
+               --  room for the longest one
+               if EVC_Outbox.JRU_Kept /= 0
+                 and then EVC_Outbox.Used + EVC_Outbox.Record_Header
+                          + EVC_JRU_Messages.Max_Length
+                          <= EVC_Outbox.Capacity
+               then
+                  Violation ("Enter_Failure: juridical messages not written",
                              Step);
                end if;
             end if;

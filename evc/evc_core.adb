@@ -13,6 +13,7 @@ with EVC_Core.Modes; use EVC_Core.Modes;
 with EVC_Core.Outputs; use EVC_Core.Outputs;
 
 with ETCS_Variables;
+with EVC_JRU_Messages;
 
 package body EVC_Core
   with SPARK_Mode => On,
@@ -644,6 +645,7 @@ is
    end Take_Outputs;
 
    procedure Enter_Failure is
+      H : EVC_JRU_Messages.Header_T;
    begin
       --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: memorised and recorded at
       --  each occurrence (SUBSET-027 4.3.1.1), handled by Tick when the
@@ -655,12 +657,17 @@ is
          return;
       end if;
       Failed_Flag := True;
+      --  SUBSET-027 4.3.1.1: the juridical records of the events that
+      --  happened kept, in their order, every other output dropped, then
+      --  the juridical messages not written yet (those the queue had no
+      --  room for) in the room made, with the header of the mode they
+      --  were put in
+      EVC_Outbox.Keep_JRU_Records;
+      Juridical_Header (H);
+      EVC_Outbox.Flush_JRU (H, UTC_Known, UTC_Seconds);
       if Transition_Exists (Current_Mode, M_SF) then
          Current_Mode := M_SF;
       end if;
-      --  SUBSET-027 4.3.1.1: the juridical records of the events that
-      --  happened kept, in their order, every other output dropped
-      EVC_Outbox.Keep_JRU_Records;
       --  4.4.5.1.2: the emergency brake as far as the failed on-board
       --  can command it, after the records kept; none in IS (4.4.3.1.1)
       if Current_Mode not in M_IS | M_SL | M_NL | M_PS then

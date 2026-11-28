@@ -10,7 +10,8 @@ package body EVC_Outbox
                                    Status_N, Status_List,
                                    Taken_N, Taken_Starts,
                                    Snap, Snap_N, Walk_N, Walk_At, Put_At,
-                                   Len_Of),
+                                   Len_Of, Image, Image_N, Log_N, Log_At,
+                                   Log_NIDs, Log_Len, Stop_Len),
                         Command => (Cmd_Held, Cmd_Payload, Cmd_At))
 is
 
@@ -30,6 +31,25 @@ is
      := (others => 1)
      with Ghost;
    Len_Of  : array (1 .. Max_Walk) of Natural := (others => 0)
+     with Ghost;
+
+   --  The queue as the last Keep_JRU_Records left it (Image (1 ..
+   --  Image_N)), the records Flush_JRU wrote since (Log_At, Log_NIDs) and
+   --  the length of the message the last Flush_JRU had no room for
+   Image   : Byte_Array (1 .. Capacity) := (others => 0)
+     with Ghost;
+   Image_N : Natural range 0 .. Capacity := 0
+     with Ghost;
+   Log_N    : Natural range 0 .. Max_Log := 0
+     with Ghost;
+   Log_At   : array (1 .. Max_Log + 1) of Positive range 1 .. Capacity + 1
+     := (others => 1)
+     with Ghost;
+   Log_NIDs : array (1 .. Max_Log) of Byte := (others => 0)
+     with Ghost;
+   Log_Len  : array (1 .. Max_Log) of Natural := (others => 0)
+     with Ghost;
+   Stop_Len : Natural range 0 .. EVC_JRU_Messages.Max_Length := 0
      with Ghost;
 
    --  The first byte of each record the last Take wrote (Taken_Start)
@@ -127,6 +147,28 @@ is
    function Kept_Start (J : Positive) return Positive is (Put_At (J))
      with Refined_Global => (Input => Put_At, Proof_In => Walk_N);
 
+   function Image_Bytes return Byte_Array is (Image (1 .. Image_N))
+     with Refined_Global => (Image, Image_N);
+
+   function Image_Byte (I : Positive) return Byte is
+     (if I <= Capacity then Image (I) else 0)
+     with Refined_Global => Image;
+
+   function Log_Count return Natural is (Log_N)
+     with Refined_Global => Log_N;
+
+   function Log_Start (J : Positive) return Positive is (Log_At (J))
+     with Refined_Global => (Input => Log_At, Proof_In => Log_N);
+
+   function Log_NID (J : Positive) return Byte is (Log_NIDs (J))
+     with Refined_Global => (Input => Log_NIDs, Proof_In => Log_N);
+
+   function Log_Length (J : Positive) return Natural is (Log_Len (J))
+     with Refined_Global => (Input => Log_Len, Proof_In => Log_N);
+
+   function Stopped_Length return Natural is (Stop_Len)
+     with Refined_Global => Stop_Len;
+
    --  The Length bytes at Data (From) moved to Data (To), forward; the
    --  bytes before To and from From + Length on as they were
    procedure Copy_Record (From, To : Positive; Length : Natural)
@@ -219,11 +261,12 @@ is
    end Walk_Snapshot;
 
    procedure Keep_JRU_Records
-     with Refined_Global => (In_Out => (Data, Count),
+     with Refined_Global => (In_Out => (Data, Count, Log_At),
                              Output => (Dropped_Count, Status_N,
                                         Cmd_Held, Cmd_At,
                                         Snap, Snap_N, Walk_N, Walk_At,
-                                        Put_At, Len_Of))
+                                        Put_At, Len_Of, Image, Image_N,
+                                        Log_N))
    is
       JRU_Port : constant Byte := Port_T'Pos (JRU);
       R      : Positive := 1;  -- the record read starts at Data (R)
@@ -270,12 +313,16 @@ is
            = (Snap (Walk_At (J)) = JRU_Port));
       pragma Assert (Walked (Snapshot_Bytes));
       Count := W;
-      pragma Assert (Used = Kept_Start (Walk_Count + 1) - 1);
+      Image := Data;
+      Image_N := Count;
+      Log_N := 0;
+      Log_At (1) := Count + 1;
+      pragma Assert (Image_Bytes'Length = Kept_Start (Walk_Count + 1) - 1);
       pragma Assert
         (for all J in 1 .. Walk_N =>
            (if Is_JRU (Snapshot_Bytes, Walk_At (J))
             then (for all I in 0 .. Len_Of (J) - 1 =>
-                    Queue_Byte (Put_At (J) + I)
+                    Image_Byte (Put_At (J) + I)
                     = Snapshot_Bytes (Walk_At (J) + I))));
       pragma Assert (JRU_Records_Of (Snapshot_Bytes));
       Dropped_Count := 0;
@@ -292,7 +339,17 @@ is
 
    procedure Put (Port : Port_T; Payload : Byte_Array)
      with Refined_Global => (In_Out => (Data, Count, Dropped_Count,
-                                        Status_N, Status_List))
+                                        Status_N, Status_List)),
+          Refined_Post =>
+            (if Payload'Length <= Capacity - Record_Header
+               and then Count'Old <= Capacity - Record_Header - Payload'Length
+             then Count = Count'Old + Record_Header + Payload'Length
+                  and then Data (Count'Old + 1) = Port_T'Pos (Port)
+                  and then Data (Count'Old + 2) = Byte (Payload'Length mod 256)
+                  and then Data (Count'Old + 3) = Byte (Payload'Length / 256)
+                  and then (for all I in 1 .. Count'Old =>
+                              Data (I) = Data'Old (I))
+             else Count = Count'Old and then Data = Data'Old)
    is
       Length : constant Natural := Payload'Length;
    begin
@@ -564,31 +621,93 @@ is
       Put_Length (Msg, Length);
    end Build_JRU;
 
+   --  The record of the message NID just put ends the records written
+   --  since the last Keep_JRU_Records (while the log has room)
+   procedure Log_Record (NID : Byte; Length : Natural)
+     with Ghost,
+          Global => (Input => Count,
+                     In_Out => (Log_N, Log_At, Log_NIDs, Log_Len)),
+          Post => (if Log_N'Old < Max_Log
+                   then Log_N = Log_N'Old + 1
+                        and then Log_NIDs (Log_N) = NID
+                        and then Log_Len (Log_N) = Length
+                        and then (for all J in 1 .. Log_N - 1 =>
+                                    Log_Len (J) = Log_Len'Old (J))
+                        and then Log_At (Log_N + 1) = Count + 1
+                        and then (for all J in 1 .. Log_N =>
+                                    Log_At (J) = Log_At'Old (J))
+                        and then (for all J in 1 .. Log_N - 1 =>
+                                    Log_NIDs (J) = Log_NIDs'Old (J))
+                   else Log_N = Log_N'Old and then Log_At = Log_At'Old
+                        and then Log_NIDs = Log_NIDs'Old
+                        and then Log_Len = Log_Len'Old)
+   is
+   begin
+      if Log_N < Max_Log then
+         Log_N := Log_N + 1;
+         Log_NIDs (Log_N) := NID;
+         Log_Len (Log_N) := Length;
+         Log_At (Log_N + 1) := Count + 1;
+      end if;
+   end Log_Record;
+
    procedure Flush_JRU (H           : EVC_JRU_Messages.Header_T;
                         UTC_Known   : Boolean;
                         UTC_Seconds : Unsigned_32)
-     with Refined_Global => (In_Out => (Data, Count, Dropped_Count,
-                                        Kept, Kept_Count, Msg,
-                                        Status_N, Status_List))
+     with Refined_Global => (In_Out   => (Data, Count, Dropped_Count,
+                                          Kept, Kept_Count, Lost_Count, Msg,
+                                          Status_N, Status_List,
+                                          Log_N, Log_At, Log_NIDs, Log_Len),
+                             Output   => Stop_Len,
+                             Proof_In => (Image, Image_N, Snap, Snap_N,
+                                          Walk_N, Walk_At, Put_At))
    is
       Done   : Natural := 0;   -- bytes of Kept written
       Size   : Natural;        -- of the entry at Kept (Done + 1)
       Length : Natural;
+      Full   : Boolean := False;
+      Before   : Natural
+        with Ghost;
    begin
+      Stop_Len := 0;
       while Kept_Count - Done >= Kept_Header loop
          pragma Loop_Invariant (Done <= Kept_Count);
          pragma Loop_Invariant (Kept_Count = Kept_Count'Loop_Entry);
+         pragma Loop_Invariant
+           (Count >= Count'Loop_Entry
+            and then (for all I in 1 .. Count'Loop_Entry =>
+                        Data (I) = Data'Loop_Entry (I)));
+         pragma Loop_Invariant (Log_N >= Log_N'Loop_Entry);
+         pragma Loop_Invariant (not Full);
          pragma Loop_Variant (Increases => Done);
          Size := Kept_Header
                  + (Natural (Kept (Done + 10))
                     + 256 * Natural (Kept (Done + 11)) + 7) / 8;
          exit when Size > Kept_Count - Done;
          Build_JRU (Done, H, UTC_Known, UTC_Seconds, Length);
-         exit when Length > Capacity - Record_Header
-           or else Count > Capacity - Record_Header - Length;
+         if Length > Capacity - Record_Header
+           or else Count > Capacity - Record_Header - Length
+         then
+            Stop_Len := Length;
+            Full := True;
+            exit;
+         end if;
+         Before := Count;
          Put (JRU, Msg (1 .. Length));
+         pragma Assert
+           (Count = Before + Record_Header + Length
+            and then Natural (Data (Before + 2))
+                     + 256 * Natural (Data (Before + 3)) = Length);
+         Log_Record (Kept (Done + 1), Record_Header + Length);
          Done := Done + Size;
       end loop;
+      --  an entry not whole (Put_JRU leaves none) cannot be written
+      if not Full and then Done < Kept_Count then
+         if Lost_Count < Natural'Last then
+            Lost_Count := Lost_Count + 1;
+         end if;
+         Done := Kept_Count;
+      end if;
       if Done > 0 then
          Kept (1 .. Kept_Count - Done) := Kept (Done + 1 .. Kept_Count);
          Kept_Count := Kept_Count - Done;

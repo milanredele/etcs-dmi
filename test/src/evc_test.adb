@@ -298,6 +298,7 @@ begin
    Scenario_JRU_Symbols;
    Scenario_JRU_Sound_Status;
    Scenario_JRU_Traction_Status;
+   Scenario_JRU_Failure_Complete;
    Scenario_Message_Consistency;
    Scenario_Message_Duplicates;
    Scenario_Consistency_Record;
