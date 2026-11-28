@@ -11,23 +11,29 @@ is
 
    use type EVC_Mission.Data_Status_T;
 
+   --  The message of the state of the command Bit (0 the emergency brake,
+   --  1 the service brake, 2 the traction cut-off) of Commands: its
+   --  NID_MESSAGE and its M_BRAKE_COMMAND_STATE or M_TCO_COMMAND_STATE
+   subtype Command_Bit_T is Natural range 0 .. 2;
+   function State_NID (Bit : Command_Bit_T) return EVC_Bytes.Byte is
+     (case Bit is
+         when 0 => EVC_JRU_Messages.NID_EB_State,
+         when 1 => EVC_JRU_Messages.NID_SB_State,
+         when 2 => EVC_JRU_Messages.NID_TCO_State);
+   function State_Fields (Commands : EVC_Bytes.Byte;
+                          Bit      : Command_Bit_T)
+                          return EVC_JRU_Messages.Fields_T is
+     ((1      => (Value => Unsigned_64 (Shift_Right (Commands, Bit) and 1),
+                  Bits  => 1),
+       others => (Value => 0, Bits => 0)));
+
    procedure Put_Brake_States (Commands, Before : EVC_Bytes.Byte) is
-      use EVC_JRU_Messages;
    begin
-      for Bit in 0 .. 2 loop
+      for Bit in Command_Bit_T loop
          pragma Loop_Invariant (True);
          if (Shift_Right (Commands xor Before, Bit) and 1) /= 0 then
-            EVC_Outbox.Put_JRU
-              ((case Bit is
-                  when 0      => NID_EB_State,
-                  when 1      => NID_SB_State,
-                  when others => NID_TCO_State),
-               Unsigned_64 (Clock_Ms),
-               (1      => (Value => Unsigned_64
-                                      (Shift_Right (Commands, Bit) and 1),
-                           Bits  => 1),
-                others => (Value => 0, Bits => 0)),
-               No_Data);
+            EVC_Outbox.Put_JRU (State_NID (Bit), Unsigned_64 (Clock_Ms),
+                                State_Fields (Commands, Bit), No_Data);
          end if;
       end loop;
    end Put_Brake_States;
@@ -544,6 +550,73 @@ is
       Juridical_Header (H);
       EVC_Outbox.Flush_JRU (H, UTC_Known, UTC_Seconds);
    end Flush_Juridical;
+
+   procedure Record_Failure_Events (Mode_Changed : Boolean;
+                                    Before       : EVC_Bytes.Byte)
+   is
+      H : EVC_JRU_Messages.Header_T;
+
+      --  the message of the state of the command Bit in the failure's
+      --  command, the emergency brake alone
+      procedure Command_State (Bit : Command_Bit_T)
+        with Global => (Input  => (Clock_Ms, H, UTC_Known, UTC_Seconds),
+                        In_Out => EVC_Outbox.Queue),
+             Post => (if EVC_Outbox.Image_In_Queue'Old
+                      then EVC_Outbox.Image_In_Queue)
+                     and then EVC_Bytes."=" (EVC_Outbox.Snapshot_Bytes,
+                                             EVC_Outbox.Snapshot_Bytes'Old)
+                     and then EVC_Outbox.JRU_Records_Kept
+                              = EVC_Outbox.JRU_Records_Kept'Old
+                     and then (if EVC_Outbox.Log_Within'Old
+                               then EVC_Outbox.Log_Within)
+                     and then
+                     (if EVC_Outbox.JRU_Kept'Old = 0
+                      then (EVC_Outbox.JRU_Kept = 0
+                            or else EVC_Outbox.No_Room)
+                           and then
+                           (if EVC_Outbox.JRU_Kept = 0
+                              and then EVC_Outbox.Log_Within'Old
+                            then EVC_Outbox.Log_Count
+                                 = EVC_Outbox.Log_Count'Old + 1
+                                 and then EVC_Outbox.Log_NID
+                                            (EVC_Outbox.Log_Count)
+                                          = State_NID (Bit)
+                                 and then
+                                 (for all J in 1 .. EVC_Outbox.Log_Count'Old
+                                  => EVC_Outbox.Log_NID (J)
+                                     = EVC_Outbox.Log_List'Old (J)))
+                      else EVC_Outbox.JRU_Kept /= 0
+                           and then EVC_Outbox.No_Room
+                                    = EVC_Outbox.No_Room'Old);
+      procedure Command_State (Bit : Command_Bit_T) is
+      begin
+         EVC_Outbox.Flush_Message (State_NID (Bit), Unsigned_64 (Clock_Ms),
+                                   State_Fields (EVC_Ports.TIU_EBC, Bit),
+                                   H, UTC_Known, UTC_Seconds);
+      end Command_State;
+      Image : constant Boolean := EVC_Outbox.Image_In_Queue
+        with Ghost;
+   begin
+      Juridical_Header (H);
+      if Mode_Changed then
+         EVC_Outbox.Flush_Message (EVC_JRU_Messages.NID_General,
+                                   Unsigned_64 (Clock_Ms),
+                                   EVC_JRU_Messages.No_Fields,
+                                   H, UTC_Known, UTC_Seconds);
+      end if;
+      pragma Assert (if Image then EVC_Outbox.Image_In_Queue);
+      if (Before and EVC_Ports.TIU_EBC) = 0 then
+         Command_State (0);
+      end if;
+      pragma Assert (if Image then EVC_Outbox.Image_In_Queue);
+      if (Before and EVC_Ports.TIU_SBC) /= 0 then
+         Command_State (1);
+      end if;
+      pragma Assert (if Image then EVC_Outbox.Image_In_Queue);
+      if (Before and EVC_Ports.TIU_TCO) /= 0 then
+         Command_State (2);
+      end if;
+   end Record_Failure_Events;
 
    procedure Record_Fault is
    begin

@@ -243,6 +243,17 @@ is
    function Log_Prev_NID return Byte is
      (if Log_Count >= 2 then Log_NID (Log_Count - 1) else 0)
      with Ghost, Global => Queue;
+   --  The NID_MESSAGE of every record logged, in their order
+   function Log_List return Byte_Array
+     with Ghost, Global => Queue,
+          Post => Log_List'Result'First = 1
+                  and then Log_List'Result'Last = Log_Count
+                  and then (for all J in 1 .. Log_Count =>
+                              Log_List'Result (J) = Log_NID (J));
+   --  The log takes a record of the bytes queued at most per record header
+   function Log_Within return Boolean is
+     (Log_Count * Record_Header <= Used)
+     with Ghost, Global => Queue;
 
    --  The records kept are the first bytes of the queue
    function Image_In_Queue return Boolean is
@@ -383,6 +394,41 @@ is
                   and then Snapshot_Bytes = Snapshot_Bytes'Old
                   and then Image_Bytes = Image_Bytes'Old
                   and then JRU_Records_Kept = JRU_Records_Kept'Old
+                  and then (if Log_Within'Old then Log_Within)
                   and then (JRU_Kept = 0 or else No_Room);
+
+   --  SUBSET-027 4.3.1.1: the juridical message NID of an event, with the
+   --  on-board time of the event and its complementary variables Fields,
+   --  written at once with the header H after the queue's bytes: kept
+   --  alone and flushed where no other message waits, its record then the
+   --  last one written (unless the queue has no room for it, when it
+   --  waits); where others wait for room, it waits after them
+   procedure Flush_Message (NID         : Byte;
+                            Clock_Ms    : Unsigned_64;
+                            Fields      : EVC_JRU_Messages.Fields_T;
+                            H           : EVC_JRU_Messages.Header_T;
+                            UTC_Known   : Boolean;
+                            UTC_Seconds : Unsigned_32)
+     with Global => (In_Out => Queue),
+          Post => Used >= Used'Old
+                  and then (for all I in 1 .. Used'Old =>
+                              Queue_Byte (I) = Queue_Bytes'Old (I))
+                  and then (if Image_In_Queue'Old then Image_In_Queue)
+                  and then Snapshot_Bytes = Snapshot_Bytes'Old
+                  and then Image_Bytes = Image_Bytes'Old
+                  and then JRU_Records_Kept = JRU_Records_Kept'Old
+                  and then (if Log_Within'Old then Log_Within)
+                  and then
+                  (if JRU_Kept'Old = 0
+                   then (JRU_Kept = 0 or else No_Room)
+                        and then
+                        (if JRU_Kept = 0 and then Log_Within'Old
+                         then Log_Count = Log_Count'Old + 1
+                              and then Log_NID (Log_Count) = NID
+                              and then (for all J in 1 .. Log_Count'Old =>
+                                          Log_NID (J) = Log_List'Old (J)))
+                   else JRU_Kept /= 0
+                        and then Used = Used'Old
+                        and then Stopped_Length = Stopped_Length'Old);
 
 end EVC_Outbox;

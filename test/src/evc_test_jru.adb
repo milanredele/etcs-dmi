@@ -1118,4 +1118,123 @@ package body EVC_Test_JRU is
       EVC_Core.Initialise;
    end Scenario_JRU_Failure_Complete;
 
+   --  SUBSET-027 4.3.1.1: the failure's own events recorded, each where
+   --  its state changes, after the juridical records kept and before the
+   --  emergency brake record: the message 1 of the mode SF, then the
+   --  message 3 of the emergency brake commanded, 4 and 43 of the service
+   --  brake and the traction cut-off no longer commanded where they were
+   --  (the failure's command is the emergency brake alone); a repeated
+   --  failure records nothing more
+   procedure Scenario_JRU_Failure_Events is
+      Failure : constant TIU_Output_T :=
+        TIU_Output (TIU_EBC, TIU_Reason_Failure);
+      Cmds    : Byte := 0;
+
+      --  the take: JRU records, the last N of them the messages Want of
+      --  the header of SF (M_MODE 9), each brake state 1 for the
+      --  emergency brake and 0 for the others, then the failure's record
+      function Events_Then_EB (Want : Nat_List) return Boolean is
+         N  : constant Natural := Want'Length;
+         OK : Boolean := Parsed and then Rec_Count > N;
+         G  : Header_T;
+      begin
+         for I in 1 .. Rec_Count loop
+            exit when not OK;
+            if I < Rec_Count then
+               OK := Recs (I).Port = JRU;
+            else
+               OK := Recs (I).Port = TIU
+                 and then Out_Buf (Recs (I).First .. Recs (I).Last)
+                          = Failure;
+            end if;
+         end loop;
+         for K in 1 .. N loop
+            exit when not OK;
+            declare
+               I : constant Positive := Rec_Count - N - 1 + K;
+               W : constant Natural := Want (Want'First + K - 1);
+               P : Byte_Array renames
+                 Out_Buf (Recs (I).First .. Recs (I).Last);
+            begin
+               Get_Header (P, G);
+               OK := JRU_NID (I) = W and then G.M_Mode = 9
+                 and then
+                 (W = NID_General
+                  or else Get_Bits (P, Body_Bit (P), 1)
+                          = (if W = NID_EB_State then 1 else 0));
+            end;
+         end loop;
+         return OK;
+      end Events_Then_EB;
+   begin
+      --  FS towards the EOA until the traction cut-off is commanded (the
+      --  warning, Tables 8, 9) and, where the train has one, the service
+      --  brake, then the failure
+      EVC_Test_Modes.Mission (4);
+      Add_Group (Group (1, 50));
+      Carry (Track_N, 0, SSP ((1 => (0, 100, True))));
+      Carry (Track_N, 0, Grad ((1 => (0, 0))));
+      Carry (Track_N, 1, MA_Of ((1 => 400)));
+      Speed_Cms := 1_000;
+      while Train_Cm < 46_000 and then (Cmds and 16#03#) = 0 loop
+         Step_X (1_000);
+         if TIU_Out /= 16#FFFF# then
+            Cmds := Byte (TIU_Out mod 256);
+         end if;
+         exit when (Cmds and 16#04#) /= 0 and then Train_Cm >= 38_000;
+      end loop;
+      Check ((Cmds and 16#04#) /= 0 and then (Cmds and 16#01#) = 0,
+             "the traction cut-off commanded before the failure, commands"
+             & Cmds'Image);
+      EVC_Core.Enter_Failure;
+      Take;
+      Check (EVC_Core.Failed
+             and then Events_Then_EB
+                        (if (Cmds and 16#02#) /= 0
+                         then (NID_General, NID_EB_State, NID_SB_State,
+                               NID_TCO_State)
+                         else (NID_General, NID_EB_State, NID_TCO_State)),
+             "SUBSET-027 4.3.1.1: at the failure in FS the message 1 of "
+             & "SF (M_MODE 9), the message 3 of the emergency brake "
+             & "commanded, 4 and 43 of the commands released (where "
+             & "commanded before), with the header of SF, then the "
+             & "emergency brake record (4.4.5.1.2); commands before"
+             & Cmds'Image & "," & Rec_Count'Image & " records");
+      --  a repeated failure: neither the mode nor a command changes
+      EVC_Core.Enter_Failure;
+      Take;
+      Check (Parsed and then Rec_Count = 1 and then Recs (1).Port = TIU,
+             "SUBSET-027 4.3.1.1: a repeated failure records no event,"
+             & Rec_Count'Image & " records");
+      EVC_Core.Initialise;
+
+      --  FS, neither the service brake nor the traction cut-off commanded:
+      --  the message 1 of SF and the message 3 alone
+      EVC_Test_Modes.Mission (4);
+      Add_Group (Group (1, 50));
+      Carry (Track_N, 0, SSP ((1 => (0, 100, True))));
+      Carry (Track_N, 0, Grad ((1 => (0, 0))));
+      Carry (Track_N, 1, MA_Of ((1 => 400)));
+      Speed_Cms := 1_000;
+      Cmds := 16#FF#;
+      while Train_Cm < 10_000 loop
+         Step_X (1_000);
+         if TIU_Out /= 16#FFFF# then
+            Cmds := Byte (TIU_Out mod 256);
+         end if;
+      end loop;
+      Check (EVC_Core.Mode = M_FS and then Cmds = 0,
+             "FS with no command before the failure, commands"
+             & Cmds'Image);
+      EVC_Core.Enter_Failure;
+      Take;
+      Check (EVC_Core.Failed
+             and then Events_Then_EB ((NID_General, NID_EB_State)),
+             "SUBSET-027 4.3.1.1: at the failure in FS with no command, "
+             & "the message 1 of SF and the message 3 of the emergency "
+             & "brake commanded, no message 4 or 43, then the emergency "
+             & "brake record;" & Rec_Count'Image & " records");
+      EVC_Core.Initialise;
+   end Scenario_JRU_Failure_Events;
+
 end EVC_Test_JRU;
