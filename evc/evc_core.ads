@@ -823,6 +823,23 @@ private
    Brake_Output : EVC_Brake_Commands.Commands_T
      with Part_Of => State;
 
+   --  How the service brake command of a source other than the speed and
+   --  distance monitoring was triggered (3.13.10.2.2, 3.13.10.2.3), from
+   --  the cycle it is first specified to the cycle it no longer is: as the
+   --  service brake, or as the emergency brake instead when the use of
+   --  the service brake command was not allowed then (SB_Not_Allowed);
+   --  the monitoring's own is EVC_SDM's (EB_For_SB, 3.13.10.2.4)
+   type SB_Given_T is (Not_Specified, As_Service, As_Emergency);
+   type SB_Sources_T is record
+      --  5.10.4.2 the level (EVC_Levels.Ack_Brake), the procedures
+      --  (EVC_Procedures.Brake_Demand), 3.12.3.4.7 the texts
+      --  (EVC_Text_Messages.Service_Brake), 3.16.3.4.2 b) the safe radio
+      --  connection (EVC_Sessions.Service_Brake)
+      Level, Procedures, Texts, Contact : SB_Given_T := Not_Specified;
+   end record;
+   SB_Given     : SB_Sources_T
+     with Part_Of => State;
+
    --  What the monitoring of the cycle saw for the release of a brake, for
    --  Tick's Post: the standstill of its snapshot, the national value
    --  Q_NVEMRRLS, nothing supervised (EVC_SDM.Unsupervised)
@@ -1035,6 +1052,29 @@ private
    --  EVC_Sessions.Service_Brake), as EVC_Core.Outputs.Produce_Outputs
    --  reads them before the radio's outputs of the cycle.
 
+   --  3.13.10.2.3: the use of the service brake command not allowed by
+   --  the national value Q_NVSBTSMPERM (7.5.1.124), only in target speed
+   --  monitoring: the speed and distance monitoring of the cycle in
+   --  target speed monitoring on national values that say "No"
+   --  @req 3.13.10.2.3
+   function SB_Not_Allowed return Boolean is
+     (SDM_Result.Active
+      and then SDM_Result.Monitoring in EVC_SDM.TSM
+      and then not Snapshot.National.Q_NVSBTSMPERM)
+     with Global => (SDM_Result, Snapshot);
+
+   --  A service brake command of the level, the procedures (D), the texts
+   --  or the safe radio connection (Text_SB) is specified and was
+   --  triggered as K (SB_Given)
+   function Specified_As (D       : EVC_Procedures.Brake_Demand_T;
+                          Text_SB : Boolean;
+                          K       : SB_Given_T) return Boolean is
+     ((EVC_Levels.Ack_Brake and then SB_Given.Level = K)
+      or else (D.SB and then SB_Given.Procedures = K)
+      or else (Text_SB
+               and then (SB_Given.Texts = K or else SB_Given.Contact = K)))
+     with Global => (EVC_Levels.State, SB_Given);
+
    --  A service brake command is specified by one of its sources
    function SB_Specified (D       : EVC_Procedures.Brake_Demand_T;
                           Text_SB : Boolean) return Boolean is
@@ -1077,21 +1117,27 @@ private
                 --  brake, the emergency brake instead of every service
                 --  brake command specified
                 or else (not EVC_Config.Service_Brake_Interface
-                         and then SB_Specified (D, Text_SB))))
+                         and then SB_Specified (D, Text_SB))
+                --  3.13.10.2.3: the use of the service brake command not
+                --  allowed by the national value when it was specified,
+                --  applied until its revocation condition (3.13.10.2.2)
+                or else Specified_As (D, Text_SB, As_Emergency)))
      with Ghost,
           Global => (Current_Mode, Brake_Output, EVC_Levels.State,
-                     EVC_Config.State);
+                     EVC_Config.State, SB_Given);
 
    --  The service brake: one specified, on a train with its interface
-   --  (3.13.10.2.3); none in IS (4.4.3.1.1)
+   --  (3.13.10.2.3), triggered as the service brake; none in IS
+   --  (4.4.3.1.1)
    function SB_Demanded (D       : EVC_Procedures.Brake_Demand_T;
                          Text_SB : Boolean) return Boolean is
      (Current_Mode /= M_IS
       and then EVC_Config.Service_Brake_Interface
-      and then SB_Specified (D, Text_SB))
+      and then (Brake_Output.SB
+                or else Specified_As (D, Text_SB, As_Service)))
      with Ghost,
           Global => (Current_Mode, Brake_Output, EVC_Levels.State,
-                     EVC_Config.State);
+                     EVC_Config.State, SB_Given);
 
    --  The traction cut-off: the speed and distance monitoring's (3.13.10,
    --  Table 5); none in IS (4.4.3.1.1)

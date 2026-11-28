@@ -829,6 +829,15 @@ is
       end if;
    end Send_System_Version;
 
+   procedure Trigger_Service_Brakes
+     (Level, Procedures, Texts, Contact : Boolean) is
+   begin
+      SB_Given := (Level      => Triggered (Level, SB_Given.Level),
+                   Procedures => Triggered (Procedures, SB_Given.Procedures),
+                   Texts      => Triggered (Texts, SB_Given.Texts),
+                   Contact    => Triggered (Contact, SB_Given.Contact));
+   end Trigger_Service_Brakes;
+
    function TIU_Commands (D                : EVC_Procedures.Brake_Demand_T;
                           Text_SB, Text_EB : Boolean)
      return EVC_Bytes.Byte is
@@ -838,10 +847,11 @@ is
                 or else (not EVC_Config.Service_Brake_Interface
                          and then (Brake_Output.SB or else EVC_Levels.Ack_Brake
                                    or else D.SB or else Text_SB))
+                or else Specified_As (D, Text_SB, As_Emergency)
              then TIU_EBC else 0)
             or (if EVC_Config.Service_Brake_Interface
-                   and then (Brake_Output.SB or else EVC_Levels.Ack_Brake
-                             or else D.SB or else Text_SB)
+                   and then (Brake_Output.SB
+                             or else Specified_As (D, Text_SB, As_Service))
                 then TIU_SBC else 0)
             or (if Brake_Output.TCO then TIU_TCO else 0));
 
@@ -1067,6 +1077,9 @@ is
       Send_Mode_Level;              -- DMI MSG_MODE_LEVEL
       Send_Procedure_Messages;      -- DMI MSG_SYSTEM_STATUS, MSG_TEXT
       Record_Procedures;            -- JRU 23, 24
+      Trigger_Service_Brakes
+        (EVC_Levels.Ack_Brake, D.SB, EVC_Text_Messages.Service_Brake,
+         EVC_Sessions.Service_Brake);
       Send_Status (D, Text_SB, Text_EB);  -- DMI MSG_STATUS
       Send_Onboard;                 -- DMI MSG_ONBOARD
       Send_Networks;                -- DMI MSG_RADIO_NETWORKS

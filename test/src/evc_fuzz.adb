@@ -1039,8 +1039,12 @@ procedure EVC_Fuzz is
       then
          Violation ("emergency brake not in the TIU command record", Step);
       end if;
+      --  the service brake specified, or the emergency brake triggered
+      --  instead while the use of the service brake was not allowed in
+      --  target speed monitoring (3.13.10.2.3), kept until its source
+      --  releases it (3.13.10.2.2)
       if Not_IS and then Specified and then Interface_SB
-        and then (Cmd and TIU_SBC) = 0
+        and then (Cmd and (TIU_SBC or TIU_EBC)) = 0
       then
          Violation ("service brake not in the TIU command record", Step);
       end if;

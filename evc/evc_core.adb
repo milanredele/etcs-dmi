@@ -60,6 +60,7 @@ package body EVC_Core
                                    SDM_Result,
                                    Brake_State,
                                    Brake_Output,
+                                   SB_Given,
                                    Monitored,
                                    Speed_State,
                                    Status_Brake_Sent,
@@ -152,7 +153,7 @@ is
       --  every cycle, the zero command included
       and then EVC_Outbox.TIU_Command_Held
       and then EVC_Outbox.TIU_Command (1) = TIU_Sent)
-     with Refined_Global => (TIU_Sent, Current_Mode, Brake_Output,
+     with Refined_Global => (TIU_Sent, Current_Mode, Brake_Output, SB_Given,
                              EVC_Outbox.Command, EVC_Levels.State,
                              EVC_Procedures.State, EVC_Text_Messages.State,
                              EVC_Sessions.State, EVC_Config.State);
@@ -358,7 +359,7 @@ is
       SDM_State := (others => <>);
       SDM_Result := (others => <>);
       Brake_State := (others => <>);
-      Brake_Output := (others => <>);
+      Brake_Output := (others => <>); SB_Given := (others => <>);
       Monitored := (others => <>);
       Entered_Turned := False;
       Speed_State := (others => <>);
