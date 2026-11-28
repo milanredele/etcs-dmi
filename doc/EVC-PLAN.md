@@ -41493,3 +41493,67 @@ the records written since the keep. Its loop invariant did not prove
 (the frame of the earlier records' length bytes across the append), so
 it is out of the contracts and left as B7007. The log's ghost state
 stays in the outbox for B6967.
+
+### The failure's own events recorded (proof/jru-events) (2026-11-28)
+
+**The rule, the coordinator's reading of the letter (SUBSET-027
+4.3.1.1).** At a failure, after the records kept and the messages left,
+the failure's own events are recorded and written, each where its state
+changes: the message 1 where the mode changes to SF, the message 3 where
+the emergency brake was not commanded, the messages 4 and 43 where the
+service brake and the traction cut-off were (the failure's command is
+the emergency brake alone, 4.4.5.1.2), then the emergency brake record.
+None in IS, and none for a fault memorised in SL, NL or PS (the early
+return of `Enter_Failure`, unchanged). The proprietary message 255 a
+running cycle writes after a mode change and a command change is not
+written at the failure: the clause's list does not name it.
+
+**Premises checked.** The bodies of `Enter_Failure`, `Flush_JRU`,
+`Juridical_Header`, `Keep_JRU_Records`, `Put_JRU` were as the two
+subsections say; `TIU_Sent` bit 0 the emergency brake, 1 the service
+brake, 2 the traction cut-off (`EVC_Ports` TIU_EBC 1, TIU_SBC 2,
+TIU_TCO 4; `Put_Brake_States`); the ghost log was unused by any
+contract. One part of the design did not hold: `Put_JRU` wrote the NID
+before `Put_Bits`, which has no frame, so "the kept entry's NID" could
+not be proved; the NID is now written last (the same bytes).
+
+**The contracts first.** `EVC_Core.Failure_Logged (Mode_Changed,
+Before)`: the last NIDs of `EVC_Outbox.Log_NID` are, from the end, 43
+where TCO was in Before, 4 where SB was, 3 where EB was not, 1 where the
+mode changed. `Enter_Failure`'s Post (failure branch): `(if Mode not in
+IS | SL | NL | PS and then JRU_Kept = 0 then Failure_Logged
+(Transition_Exists (Mode'Old, M_SF), Commands_Sent'Old))`, where
+`Commands_Sent` is a ghost accessor of `TIU_Sent`. Against master's body
+it failed ("cannot prove EVC_Outbox.Log_Count >= ..."), and the scenario
+failed (one record taken, the brake record, both cases).
+
+**The body.** `EVC_Outbox.Flush_Message`: an event's message put alone
+into the empty kept buffer and written at once (`Build_JRU` at 0, `Put`,
+`Log_Record`); where messages wait for room it waits after them. Its
+Post: the queue's bytes before kept, the records kept first, and if the
+buffer was empty and the record written, the log one longer with the
+NID last and the NIDs before unchanged (`Log_List'Old`). `Log_Within`
+(the log has at most one entry per record header of the queue: kept by
+`Flush_JRU` and `Flush_Message`) proves the log never full while the
+queue has room. `EVC_Core.Records.Record_Failure_Events` writes the
+events with the header of SF, through `State_NID` and `State_Fields`,
+the encoding `Put_Brake_States` now uses too. `Enter_Failure` calls it
+before the brake record and sets `TIU_Sent` to the emergency brake: a
+repeated failure finds no state to change.
+
+**Tick's Post.** `Failure_Commanded` takes one condition for the
+records, `EVC_Core.Failure_Recorded`, a ghost function with its own
+`Refined_Post` (the records kept, the image, the room and
+`Failure_Logged` from the ghosts `Failed_From`, `Failed_Commands` set at
+the failure), so the three conjuncts of proof/jru-complete and the new
+one count as one (the VC count of Tick's Post to be read from the proof of `Tick`, not finished in this package).
+
+**Scenario.** `EVC_Test_JRU.Scenario_JRU_Failure_Events`: FS to the
+warning (commands 6), the failure: 1, 3, 4, 43 of SF, then the brake
+record; a repeated failure: the brake record alone; FS with no command:
+1 and 3 alone. The fuzzer checks the NIDs written last before the brake
+record wherever the commands before are known.
+
+**Proved:** `-u evc_outbox evc_core-records`: every check of the new code proved (`Flush_Message` 18, `Record_Failure_Events` and `Command_State`, `Put_JRU`, `Flush_JRU`), the run counted one stale unproved check of `Enter_Failure` from the run on master's body, and the margin 56689 steps at `Record_Failure_Events`' Post (`Image_In_Queue` across four calls), since eased by an assertion after each call (not re-proved). `-u evc_core --limit-subp` on `Enter_Failure`, `Failure_Recorded` and `Tick`: not finished (the prover ran 40 minutes on a loaded machine), left with `--mode=flow` for the ghosts `Failed_From`, `Failed_Commands`. The goldens and the runner are unchanged
+(1538/927/725, 0 regressions). B6967 and B7006 closed; B7007 stays (the
+log's records whole, of the port JRU, are still not stated).

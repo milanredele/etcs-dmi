@@ -2203,7 +2203,68 @@ begin
                   end if;
                end;
             else
-               EVC_Core.Enter_Failure;
+               declare
+                  --  the commands sent until the failure, known while the
+                  --  cycle's command record is not taken
+                  Known  : constant Boolean := EVC_Outbox.TIU_Command_Held;
+                  Before : constant Byte :=
+                    (if Known then EVC_Outbox.TIU_Command (1) else 0);
+                  Change : constant Boolean :=
+                    EVC_Modes.Transition_Exists (EVC_Core.Mode, M_SF);
+                  Want   : array (1 .. 4) of Byte := (others => 0);
+                  N      : Natural := 0;
+                  Buf    : Byte_Array (1 .. EVC_Outbox.Capacity);
+                  B_Last : Natural;
+                  Starts : array (1 .. EVC_Outbox.Capacity) of Positive :=
+                    (others => 1);
+                  R      : Natural := 0;
+                  P      : Positive := 1;
+               begin
+                  EVC_Core.Enter_Failure;
+                  --  SUBSET-027 4.3.1.1: the failure's own events written
+                  --  last before the emergency brake record, each where
+                  --  its state changes
+                  if Known and then EVC_Core.Mode = M_SF
+                    and then EVC_Outbox.JRU_Kept = 0
+                  then
+                     if Change then
+                        N := N + 1;
+                        Want (N) := EVC_JRU_Messages.NID_General;
+                     end if;
+                     if (Before and TIU_EBC) = 0 then
+                        N := N + 1;
+                        Want (N) := EVC_JRU_Messages.NID_EB_State;
+                     end if;
+                     if (Before and TIU_SBC) /= 0 then
+                        N := N + 1;
+                        Want (N) := EVC_JRU_Messages.NID_SB_State;
+                     end if;
+                     if (Before and TIU_TCO) /= 0 then
+                        N := N + 1;
+                        Want (N) := EVC_JRU_Messages.NID_TCO_State;
+                     end if;
+                     EVC_Core.Take_Outputs (Buf, B_Last);
+                     while P + 3 <= B_Last loop
+                        if Buf (P) = Port_T'Pos (JRU) then
+                           R := R + 1;
+                           Starts (R) := P + 3;
+                        end if;
+                        P := P + 3 + Natural (Buf (P + 1))
+                             + 256 * Natural (Buf (P + 2));
+                     end loop;
+                     if R < N
+                       or else (for some K in 1 .. N =>
+                                  Buf (Starts (R - N + K)) /= Want (K))
+                     then
+                        Violation ("Enter_Failure: the failure's events not "
+                                   & "recorded last, commands before"
+                                   & Before'Image, Step);
+                     end if;
+                     --  the take emptied the queue: the command record is
+                     --  checked on the failure's own record again
+                     EVC_Core.Enter_Failure;
+                  end if;
+               end;
                --  the emergency brake record for the failure (4.4.5.1.2),
                --  none in IS (4.4.3.1.1)
                if EVC_Core.Mode = M_IS then

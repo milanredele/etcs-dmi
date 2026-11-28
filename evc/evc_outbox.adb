@@ -45,7 +45,7 @@ is
    Log_At   : array (1 .. Max_Log + 1) of Positive range 1 .. Capacity + 1
      := (others => 1)
      with Ghost;
-   Log_NIDs : array (1 .. Max_Log) of Byte := (others => 0)
+   Log_NIDs : Byte_Array (1 .. Max_Log) := (others => 0)
      with Ghost;
    Log_Len  : array (1 .. Max_Log) of Natural := (others => 0)
      with Ghost;
@@ -165,6 +165,9 @@ is
 
    function Log_Length (J : Positive) return Natural is (Log_Len (J))
      with Refined_Global => (Input => Log_Len, Proof_In => Log_N);
+
+   function Log_List return Byte_Array is (Log_NIDs (1 .. Log_N))
+     with Refined_Global => (Log_NIDs, Log_N);
 
    function Stopped_Length return Natural is (Stop_Len)
      with Refined_Global => Stop_Len;
@@ -537,7 +540,11 @@ is
                       Fields   : EVC_JRU_Messages.Fields_T;
                       Data     : Byte_Array;
                       Data_Bits : Natural := Natural'Last)
-     with Refined_Global => (In_Out => (Kept, Kept_Count, Lost_Count))
+     with Refined_Global => (In_Out => (Kept, Kept_Count, Lost_Count)),
+          Refined_Post   => Kept_Count >= Kept_Count'Old
+                            and then (if Kept_Count'Old = 0
+                                      then Kept_Count >= Kept_Header
+                                           and then Kept (1) = NID)
    is
       use EVC_JRU_Messages;
       D_Bits : constant Natural := Natural'Min (Data_Bits, 8 * Data'Length);
@@ -554,7 +561,6 @@ is
          end if;
          return;
       end if;
-      Kept (Kept_Count + 1) := NID;
       for I in 0 .. 7 loop
          pragma Loop_Invariant (True);
          Kept (Kept_Count + 2 + I) :=
@@ -577,6 +583,8 @@ is
             Put_Bits (Kept, Pos, Get_Bits (Data, K, 1), 1);
          end if;
       end loop;
+      --  the NID last: the bits above are written after the entry's head
+      Kept (Kept_Count + 1) := NID;
       Kept_Count := Kept_Count + Kept_Header + (Bits + 7) / 8;
    end Put_JRU;
 
@@ -678,6 +686,9 @@ is
             and then (for all I in 1 .. Count'Loop_Entry =>
                         Data (I) = Data'Loop_Entry (I)));
          pragma Loop_Invariant (Log_N >= Log_N'Loop_Entry);
+         pragma Loop_Invariant
+           (if Log_N'Loop_Entry * Record_Header <= Count'Loop_Entry
+            then Log_N * Record_Header <= Count);
          pragma Loop_Invariant (not Full);
          pragma Loop_Variant (Increases => Done);
          Size := Kept_Header
@@ -713,6 +724,45 @@ is
          Kept_Count := Kept_Count - Done;
       end if;
    end Flush_JRU;
+
+   procedure Flush_Message (NID         : Byte;
+                            Clock_Ms    : Unsigned_64;
+                            Fields      : EVC_JRU_Messages.Fields_T;
+                            H           : EVC_JRU_Messages.Header_T;
+                            UTC_Known   : Boolean;
+                            UTC_Seconds : Unsigned_32)
+     with Refined_Global => (In_Out   => (Data, Count, Dropped_Count,
+                                          Kept, Kept_Count, Lost_Count, Msg,
+                                          Status_N, Status_List,
+                                          Log_N, Log_At, Log_NIDs, Log_Len,
+                                          Stop_Len),
+                             Proof_In => (Image, Image_N, Snap, Snap_N,
+                                          Walk_N, Walk_At, Put_At))
+   is
+      No_Data : constant Byte_Array (1 .. 0) := (others => 0);
+      Waiting : constant Boolean := Kept_Count /= 0;
+      Length  : Natural;
+      Before  : Natural
+        with Ghost;
+   begin
+      Put_JRU (NID, Clock_Ms, Fields, No_Data);
+      if Waiting then
+         return;
+      end if;
+      --  the message alone in the kept buffer, its entry at Kept (1)
+      Build_JRU (0, H, UTC_Known, UTC_Seconds, Length);
+      if Length > Capacity - Record_Header
+        or else Count > Capacity - Record_Header - Length
+      then
+         Stop_Len := Length;
+         return;
+      end if;
+      Before := Count;
+      Put (JRU, Msg (1 .. Length));
+      pragma Assert (Count = Before + Record_Header + Length);
+      Log_Record (Kept (1), Record_Header + Length);
+      Kept_Count := 0;
+   end Flush_Message;
 
    procedure Put_JRU_Sent (Mark     : Natural;
                            Clock_Ms : Unsigned_64;

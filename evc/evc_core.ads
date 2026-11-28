@@ -35,6 +35,7 @@ with EVC_Bytes;
 with EVC_Config;
 with EVC_Distances;
 with EVC_Driver_Requests;
+with EVC_JRU_Messages;
 with EVC_JRU_Records;
 with EVC_Levels;
 with EVC_Level_Sessions;
@@ -70,6 +71,7 @@ with EVC_VBC;
 with Interfaces;
 
 use type EVC_Config.Config_T;
+use type EVC_Bytes.Byte;
 use type EVC_Config.Status_T;
 use type EVC_Distances.Cm_T;
 use type EVC_Distances.Sense_T;
@@ -316,20 +318,72 @@ is
                   and then (if Isolation_Requested'Old
                             then Isolation_Requested);
 
+   --  The brake and traction cut-off commands of the TIU output sent last
+   --  (EVC_Ports TIU_EBC, TIU_SBC, TIU_TCO)
+   function Commands_Sent return EVC_Bytes.Byte
+     with Ghost, Global => State;
+
+   --  1 when the command Mask is in Commands, else 0
+   function In_Commands (Commands, Mask : EVC_Bytes.Byte) return Natural is
+     (if (Commands and Mask) /= 0 then 1 else 0)
+     with Ghost;
+
+   --  SUBSET-027 4.3.1.1 at a failure whose command is the emergency brake
+   --  alone, Before the commands sent until then: the juridical records
+   --  written last (EVC_Outbox.Log_NID) are the message 1 where the mode
+   --  changed to SF, then the message 3 where the emergency brake was not
+   --  commanded, the message 4 where the service brake was and the message
+   --  43 where the traction cut-off was, in that order
+   function Failure_Logged (Mode_Changed : Boolean;
+                            Before       : EVC_Bytes.Byte) return Boolean is
+     (EVC_Outbox.Log_Count
+        >= Boolean'Pos (Mode_Changed) + (1 - In_Commands (Before, TIU_EBC))
+           + In_Commands (Before, TIU_SBC) + In_Commands (Before, TIU_TCO)
+      and then
+      (if In_Commands (Before, TIU_TCO) = 1
+       then EVC_Outbox.Log_NID (EVC_Outbox.Log_Count)
+            = EVC_JRU_Messages.NID_TCO_State)
+      and then
+      (if In_Commands (Before, TIU_SBC) = 1
+       then EVC_Outbox.Log_NID (EVC_Outbox.Log_Count
+                                - In_Commands (Before, TIU_TCO))
+            = EVC_JRU_Messages.NID_SB_State)
+      and then
+      (if In_Commands (Before, TIU_EBC) = 0
+       then EVC_Outbox.Log_NID (EVC_Outbox.Log_Count
+                                - In_Commands (Before, TIU_TCO)
+                                - In_Commands (Before, TIU_SBC))
+            = EVC_JRU_Messages.NID_EB_State)
+      and then
+      (if Mode_Changed
+       then EVC_Outbox.Log_NID (EVC_Outbox.Log_Count
+                                - In_Commands (Before, TIU_TCO)
+                                - In_Commands (Before, TIU_SBC)
+                                - (1 - In_Commands (Before, TIU_EBC)))
+            = EVC_JRU_Messages.NID_General))
+     with Ghost, Global => EVC_Outbox.Queue;
+
+   --  The juridical records of a failed on-board as Enter_Failure leaves
+   --  them (SUBSET-027 4.3.1.1): the records queued at the failure kept in
+   --  their order, the juridical messages not written yet after them
+   --  unless the queue has no room for one, then, where the queue had the
+   --  room, the failure's own events (Failure_Logged) from the mode and the
+   --  commands sent until the failure. One condition with its own
+   --  contract, in the body
+   function Failure_Recorded return Boolean
+     with Ghost, Global => (State, EVC_Outbox.Queue);
+
    --  The outputs of a failed on-board as Enter_Failure leaves them out of
-   --  a mode with no memorised fault: the juridical records queued at the
-   --  failure kept in their order (SUBSET-027 4.3.1.1: the events that
-   --  happened stay recorded), the juridical messages not written yet
-   --  after them unless the queue has no room for one, every other
+   --  a mode with no memorised fault: the juridical records of
+   --  Failure_Recorded (SUBSET-027 4.3.1.1: the events that happened stay
+   --  recorded, the failure's own events with them), every other
    --  pending output dropped, the mode System Failure (4.4.5.1.1), the
    --  emergency brake record for the failure after them (4.4.5.1.2); in
    --  Isolation, where no transition to SF exists and the on-board is
    --  isolated from the brakes (4.4.3.1.1), no brake record
    function Failure_Commanded return Boolean is
      (Failed
-      and then EVC_Outbox.JRU_Records_Kept
-      and then EVC_Outbox.Image_In_Queue
-      and then (EVC_Outbox.JRU_Kept = 0 or else EVC_Outbox.No_Room)
+      and then Failure_Recorded
       and then (if Mode = M_IS
                 then not EVC_Outbox.TIU_Command_Held
                 else Mode = M_SF
@@ -532,6 +586,14 @@ is
                   and then EVC_Outbox.Image_In_Queue
                   and then (EVC_Outbox.JRU_Kept = 0
                             or else EVC_Outbox.No_Room)
+                  --  then the failure's own events, each where its state
+                  --  changes, where the queue had the room
+                  and then
+                  (if Mode not in M_IS | M_SL | M_NL | M_PS
+                     and then EVC_Outbox.JRU_Kept = 0
+                   then Failure_Logged (Transition_Exists (Mode'Old, M_SF),
+                                        Commands_Sent'Old))
+                  and then Failure_Recorded
                   --  the emergency brake record left, never dropped, but in
                   --  IS (4.4.3.1.1) and in a mode of a memorised fault
                   and then (if Mode'Old in M_IS | M_SL | M_NL | M_PS
@@ -647,6 +709,12 @@ private
    --  a safety critical fault memorised in SL, NL or PS (Enter_Failure)
    Fault_Held           : Boolean := False
      with Part_Of => State;
+   --  the mode and the commands sent until the last failure
+   --  (Failure_Recorded)
+   Failed_From          : Mode_T := M_NP
+     with Ghost, Part_Of => State;
+   Failed_Commands      : EVC_Bytes.Byte := 0
+     with Ghost, Part_Of => State;
    --  4.11.1.1: data kept over No Power wait for the cold movement
    --  detection (Power_Up)
    Kept_Pending         : Boolean := False

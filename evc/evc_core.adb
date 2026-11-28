@@ -13,11 +13,11 @@ with EVC_Core.Modes; use EVC_Core.Modes;
 with EVC_Core.Outputs; use EVC_Core.Outputs;
 
 with ETCS_Variables;
-with EVC_JRU_Messages;
 
 package body EVC_Core
   with SPARK_Mode => On,
        Refined_State => (State => (Failed_Flag, Fault_Held,
+                                   Failed_From, Failed_Commands,
                                    Kept_Pending,
                                    Current_Mode,
                                    Cycle_Count,
@@ -106,6 +106,34 @@ is
    function Level return Level_T is (EVC_Levels.Level);
 
    function Failed return Boolean is (Failed_Flag);
+
+   function Commands_Sent return EVC_Bytes.Byte is (TIU_Sent)
+     with Refined_Global => TIU_Sent;
+
+   function Failure_Recorded return Boolean
+     with Refined_Global => (Current_Mode, Failed_From, Failed_Commands,
+                             EVC_Outbox.Queue),
+          Refined_Post =>
+            Failure_Recorded'Result
+            = (EVC_Outbox.JRU_Records_Kept
+               and then EVC_Outbox.Image_In_Queue
+               and then (EVC_Outbox.JRU_Kept = 0 or else EVC_Outbox.No_Room)
+               and then
+               (if Current_Mode not in M_IS | M_SL | M_NL | M_PS
+                  and then EVC_Outbox.JRU_Kept = 0
+                then Failure_Logged (Transition_Exists (Failed_From, M_SF),
+                                     Failed_Commands)))
+   is
+   begin
+      return EVC_Outbox.JRU_Records_Kept
+        and then EVC_Outbox.Image_In_Queue
+        and then (EVC_Outbox.JRU_Kept = 0 or else EVC_Outbox.No_Room)
+        and then
+        (if Current_Mode not in M_IS | M_SL | M_NL | M_PS
+           and then EVC_Outbox.JRU_Kept = 0
+         then Failure_Logged (Transition_Exists (Failed_From, M_SF),
+                              Failed_Commands));
+   end Failure_Recorded;
 
    function Fault_Memorised return Boolean is (Fault_Held);
 
@@ -417,6 +445,8 @@ is
    procedure Initialise is
    begin
       Start;
+      Failed_From := M_NP;
+      Failed_Commands := 0;
       EVC_Retained.Erase;
       --  3.17.2.9.1: nothing kept, the highest supported version
       EVC_System_Version.Restore (False, 0);
@@ -427,6 +457,8 @@ is
    begin
       EVC_Retained.Load (K);
       Start;
+      Failed_From := M_NP;
+      Failed_Commands := 0;
       --  3.17.2.9, 3.17.2.9.1: the version operated before No Power, or
       --  the highest supported one when it is lost
       EVC_System_Version.Restore (K.Saved and then K.Version_Known,
@@ -645,7 +677,8 @@ is
    end Take_Outputs;
 
    procedure Enter_Failure is
-      H : EVC_JRU_Messages.Header_T;
+      H       : EVC_JRU_Messages.Header_T;
+      Changed : Boolean;
    begin
       --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: memorised and recorded at
       --  each occurrence (SUBSET-027 4.3.1.1), handled by Tick when the
@@ -657,6 +690,8 @@ is
          return;
       end if;
       Failed_Flag := True;
+      Failed_From := Current_Mode;
+      Failed_Commands := TIU_Sent;
       --  SUBSET-027 4.3.1.1: the juridical records of the events that
       --  happened kept, in their order, every other output dropped, then
       --  the juridical messages not written yet (those the queue had no
@@ -665,14 +700,20 @@ is
       EVC_Outbox.Keep_JRU_Records;
       Juridical_Header (H);
       EVC_Outbox.Flush_JRU (H, UTC_Known, UTC_Seconds);
-      if Transition_Exists (Current_Mode, M_SF) then
+      Changed := Transition_Exists (Current_Mode, M_SF);
+      if Changed then
          Current_Mode := M_SF;
       end if;
       --  4.4.5.1.2: the emergency brake as far as the failed on-board
-      --  can command it, after the records kept; none in IS (4.4.3.1.1)
+      --  can command it, after the records kept and the failure's own
+      --  events (SUBSET-027 4.3.1.1: the mode SF, each command whose state
+      --  the emergency brake alone changes); none in IS (4.4.3.1.1)
       if Current_Mode not in M_IS | M_SL | M_NL | M_PS then
+         Record_Failure_Events (Changed, TIU_Sent);
          EVC_Outbox.Put_TIU_Command
            (TIU_Output (TIU_EBC, TIU_Reason_Failure));
+         TIU_Sent := TIU_EBC;
+         TIU_Reasons_Sent := TIU_Reason_Failure;
       end if;
    end Enter_Failure;
 
