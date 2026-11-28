@@ -104,7 +104,7 @@ is
    --  4.8; Verdict says what becomes of it
    --  @req 3.5.5.2 c), 3.5.5.6, 3.15.1.3.5, 3.15.1.3.6, 3.16.3.1.1.2
    --  @req 3.10.3.2, 3.16.3.3.3, 3.16.3.5.1, 4.8.3.1.1 Table
-   --  @req 4.8.4.2 Table
+   --  @req 4.8.4.2 Table, 3.14.1.7
    procedure Take_Message (S       : EVC_Radio.Session_T;
                            Now_Ms  : EVC_Radio.Time_Ms_T;
                            Verdict : out Verdict_T)
@@ -112,7 +112,12 @@ is
                      Input  => (EVC_Received.Store, EVC_Position.State,
                                 EVC_Levels.State,
                                 EVC_Radio_Authority.State)),
-          Post => Has_Released = Has_Released'Old;
+          Post => Has_Released = Has_Released'Old
+                  --  3.14.1.7: the service brake of T_NVCONTACT released
+                  --  by a message of the RBC whose contact applied it
+                  and then (if Service_Brake'Old and then not Service_Brake
+                            then EVC_Radio."=" (EVC_Radio.Info (S).RBC'Old,
+                                                Contact_Brake_RBC'Old));
 
    --  3. 3.5.2.6.1, 3.5.3.4 b), 3.5.5.1 a): a session management order
    --  (packet 42) of a balise group accepted (4.8): establish (Q_RBC 1)
@@ -442,6 +447,12 @@ is
    function Service_Brake return Boolean
      with Global => State;
 
+   --  3.14.1.7: the RBC whose contact was supervised when T_NVCONTACT
+   --  passed and applied the service brake still commanded (No_RBC:
+   --  none, the reference of 3.16.3.4.1.1 with no session)
+   function Contact_Brake_RBC return EVC_Radio.RBC_Id_T
+     with Ghost, Global => State;
+
    --  4.12.1.2 Table, "Check safe radio connection (T_NVCONTACT)": the
    --  service brake of the expiry revoked on entering NP, SB, SH, SR,
    --  UN, TR or SN (maintained in FS, LS and OS; not applied again until
@@ -451,7 +462,8 @@ is
      with Global => (In_Out => State),
           Post   => (if To in M_NP | M_SB | M_SH | M_SR | M_UN | M_TR
                                | M_SN
-                     then not Service_Brake);
+                     then not Service_Brake
+                     else Service_Brake = Service_Brake'Old);
 
    --  3.5.7.1: the indication status of the safe radio connection with
    --  the relevant RBC (Table 1; MSG_STATUS radio: 0, 1, 2)

@@ -164,6 +164,12 @@ is
       Expired     : Boolean := False;   -- T_NVCONTACT passed
       Since       : Time_Ms_T := 0;     -- at
       SB          : Boolean := False;   -- the service brake commanded
+      --  the on-board time of the expiry that applied it (3.14.1.7: kept
+      --  over a reset of the supervision until standstill or a message)
+      SB_Since    : Time_Ms_T := 0;
+      --  the RBC of the supervising session then (No_RBC: none), whose
+      --  next message releases it, the session ended or not
+      SB_RBC      : R.RBC_Id_T := R.No_RBC;
       Reconnected : Boolean := False;   -- 3.16.3.4.3 done
       --  the session whose connection 3.16.3.4.3 released, its setting up
       --  again still to report (7.5.1.64, M_ERROR 5)
@@ -721,6 +727,8 @@ is
 
    function Service_Brake return Boolean is (NV.SB)
      with Refined_Global => NV;
+   function Contact_Brake_RBC return EVC_Radio.RBC_Id_T is (NV.SB_RBC)
+     with Refined_Global => NV;
 
    procedure Revoke_Contact_Brake (To : Mode_T)
      with Refined_Global => (In_Out => NV)
@@ -1174,6 +1182,23 @@ is
       end if;
    end Take_Mission_Answer;
 
+   --  3.14.1.7: a new message received in the session From from the RBC
+   --  whose contact applied the service brake of T_NVCONTACT releases
+   --  it, a 39 ending the session too (the coordinator's reading)
+   procedure Contact_Message (From : R.Session_Info_T)
+     with Global => (In_Out => NV),
+          Post   => NV.SB_RBC = NV.SB_RBC'Old
+                    and then (if NV.SB'Old and then not NV.SB
+                              then From.RBC = NV.SB_RBC)
+   is
+   begin
+      if NV.SB and then From.Peer = ETCS_Catalogue.RBC
+        and then From.RBC = NV.SB_RBC
+      then
+         NV.SB := False;
+      end if;
+   end Contact_Message;
+
    procedure Take_Message (S       : EVC_Radio.Session_T;
                            Now_Ms  : EVC_Radio.Time_Ms_T;
                            Verdict : out Verdict_T)
@@ -1198,6 +1223,7 @@ is
       end if;
       R.Note_Received (S, T, Now_Ms);
       Ref_On := False;
+      Contact_Message (Info);
       if Info.State = R.Terminating then
          if Kind = Track_M39 then
             Close (S, Release => True);       -- 3.5.5.2 c
@@ -1744,7 +1770,9 @@ is
    --  T_NVCONTACT, the reaction M_NVCONTACT ([41] train trip, the
    --  service brake, none); 3.16.3.4.3: Extra_Ms later the connection
    --  released and set up again, the session kept. A new message ends
-   --  it (the service brake released, 3.14.1.7).
+   --  it (the service brake released, 3.14.1.7). The service brake
+   --  applied ends only at standstill or by a new message from the RBC
+   --  (3.14.1.7): kept when the supervision stops or resets.
    --  Decision: supervised whenever the session of the supervising RBC
    --  is established, in any level (the RBC sends empty messages,
    --  3.16.3.4.7); not while the connection is lost (the session being
@@ -1757,6 +1785,19 @@ is
    --  with no session too, while in level 2)
    --  @req 3.14.1.7, 3.16.3.4.1, 3.16.3.4.3, 3.16.3.4.5 a)
    --  @req 3.16.3.4.1.1, 3.16.3.4.1.2, 3.16.3.4.1.3
+   --  3.14.1.7: a new message has been received from the RBC, the one of
+   --  the supervising session (3.16.3.4.1.2, 3.15.1.3.5), later than T
+   function New_RBC_Message (T : Time_Ms_T) return Boolean is
+     (R.Supervising /= R.No_Session
+      and then R.Info (Session_T (R.Supervising)).Received
+      and then R.Info (Session_T (R.Supervising)).Received_Ms > T)
+     with Ghost, Global => R.State;
+
+   --  The on-board time at which T_NVCONTACT passed and its reaction
+   --  applied the service brake still commanded
+   function Contact_Brake_Since return Time_Ms_T is (NV.SB_Since)
+     with Ghost, Global => NV;
+
    procedure Supervise_Contact (Now        : Time_Ms_T;
                                 Standstill : Boolean;
                                 In_L2      : Boolean)
@@ -1765,6 +1806,12 @@ is
                      Input  => (EVC_National_Values.State, In_Hole,
                                 Ref_On, Ref_Ms)),
           Post => R.Sessions = R.Sessions'Old
+                  --  3.14.1.7, 3.16.3.4.5 a): the service brake released
+                  --  at standstill or by a new message from the RBC only
+                  and then (if Service_Brake'Old and then not Service_Brake
+                            then Standstill
+                                 or else New_RBC_Message
+                                           (Contact_Brake_Since)'Old)
    is
       Sv   : constant R.Session_Ref_T := R.Supervising;
       NVal : constant EVC_National_Values.Set_T :=
@@ -1792,22 +1839,42 @@ is
       if In_Hole or else Gone
         or else (Young and then (not NV.Expired or else Fresh))
       then
-         --  the release stays to report while the session lasts
+         --  the supervision stopped or reset; the release stays to report
+         --  while the session lasts; 3.14.1.7: the service brake applied
+         --  is kept
          NV := (Released => (if Up then NV.Released else R.No_Session),
+                SB       => NV.SB,
+                SB_Since => NV.SB_Since,
+                SB_RBC   => NV.SB_RBC,
                 others   => <>);
-         return;
-      end if;
-      if not NV.Expired then
-         NV := (Expired => True, Since => Now, SB => NVal.M_NVCONTACT = 1,
+      elsif not NV.Expired then
+         --  a brake still applied keeps the time and RBC of its expiry
+         if not NV.SB then
+            NV.SB_Since := Now;
+            NV.SB_RBC := R.No_RBC;
+            if Up then
+               NV.SB_RBC := R.Info (Session_T (Sv)).RBC;
+            end if;
+         end if;
+         NV := (Expired => True, Since => Now,
+                SB => NV.SB or else NVal.M_NVCONTACT = 1,
+                SB_Since => NV.SB_Since, SB_RBC => NV.SB_RBC,
                 Reconnected => False, Released => NV.Released);
          Contact_Tripped := True;
       end if;
-      Held (C_41) := NVal.M_NVCONTACT = 0;
       --  3.14.1.7, 3.16.3.4.5 a): the service brake released at
-      --  standstill (not applied again until a new expiry)
-      if Standstill then
+      --  standstill or by a new message from the RBC, of the supervising
+      --  session (not applied again until a new expiry)
+      if Standstill
+        or else (Up and then R.Info (Session_T (Sv)).Received
+                 and then R.Info (Session_T (Sv)).Received_Ms > NV.SB_Since)
+      then
          NV.SB := False;
       end if;
+      if not NV.Expired then
+         return;
+      end if;
+      Held (C_41) := NVal.M_NVCONTACT = 0;
       if not NV.Reconnected and then Elapsed (NV.Since, Now) >= Extra_Ms
         and then Up
         and then R.Info (Session_T (Sv)).State = R.Established

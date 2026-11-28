@@ -43,6 +43,7 @@ with EVC_SDM;
 with EVC_Movement_Authority;
 with EVC_Text_Messages;
 with EVC_Track_Conditions;
+with EVC_Odometry;
 with EVC_VBC;
 with EVC_Test_Modes;
 with EVC_Test_Levels;
@@ -6301,5 +6302,136 @@ package body EVC_Test_Sessions is
              "RIU held: the second session freed stays idle, no set-up "
              & "with 1818; got " & R.Info (2).State'Image);
    end Scenario_Session_RIU_Held_Given_Up;
+
+   function Standstill return Boolean is (EVC_Odometry.Standstill);
+
+   --  The service brake of T_NVCONTACT (5 s, M_NVCONTACT 1) applied at
+   --  72 km/h: the session ordered at 100 m with RBC 300, established
+   --  at 150 m, the train at 320 m. Hole: an announced radio hole from
+   --  400 m to 600 m (packet 68 of a group at 200 m); End_At: a group
+   --  there orders the termination of the session (0: none); Again_At:
+   --  a group there orders a session with RBC 300 again (0: none)
+   procedure Contact_Brake_Running (Hole     : Boolean;
+                                    End_At   : Integer_64;
+                                    Again_At : Integer_64 := 0)
+   is
+      NV : Sim_Telegrams.T3.Packet_T := Sim_Telegrams.National_Values (123);
+      C  : T68.Packet_T;
+   begin
+      Start_X;
+      NV.T_NVCONTACT := 5;    -- s
+      NV.M_NVCONTACT := 1;    -- service brake
+      Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
+      Carry (Track_N, 1, NV);
+      if Hole then
+         Add_Group (Group (20, 200));
+         C.Q_DIR := 2;
+         C.Q_SCALE := 1;
+         C.Q_TRACKINIT := 0;
+         C.Has_D_TRACKCOND := True;
+         C.D_TRACKCOND := 200;
+         C.L_TRACKCOND := 200;
+         C.M_TRACKCOND := 4;
+         Carry (Track_N, 0, C);
+      end if;
+      if End_At > 0 then
+         Order_Group (30, End_At, Q_RBC => 0, NID_RBC => 300);
+      end if;
+      if Again_At > 0 then
+         Order_Group (40, Again_At, Q_RBC => 1, NID_RBC => 300);
+      end if;
+      Run_X (15_000);
+      Establish (1);
+      Run_X (32_000, 200);
+      Check (EVC_Sessions.Service_Brake and then not Standstill,
+             "contact brake: T_NVCONTACT passed while running, reaction "
+             & "service brake (3.16.3.4.2 b)");
+   end Contact_Brake_Running;
+
+   --  Cycles at standstill until the service brake of T_NVCONTACT ends
+   procedure Stand_Until_Contact_Released is
+   begin
+      for K in 1 .. 30 loop
+         Stand;
+         exit when not EVC_Sessions.Service_Brake;
+      end loop;
+   end Stand_Until_Contact_Released;
+
+   procedure Scenario_Contact_Brake_Session_Ended is
+   begin
+      Contact_Brake_Running (Hole => False, End_At => 400);
+      Run_X (45_000, 200);
+      Check (not R.Established (1) and then not Standstill
+             and then EVC_Sessions.Service_Brake,
+             "contact brake ended: the session terminated by order while "
+             & "running (3.5.5.1 a): the service brake of T_NVCONTACT "
+             & "kept (3.14.1.7); state "
+             & R.Info (1).State'Image);
+      Stand_Until_Contact_Released;
+      Check (not EVC_Sessions.Service_Brake and then Standstill,
+             "contact brake ended: released at standstill (3.14.1.7, "
+             & "3.16.3.4.5 a)");
+   end Scenario_Contact_Brake_Session_Ended;
+
+   procedure Scenario_Contact_Brake_Radio_Hole is
+   begin
+      Contact_Brake_Running (Hole => True, End_At => 0);
+      Run_X (45_000, 200);
+      Check (EVC_Track_Conditions.Engine_In_Radio_Hole
+             and then not Standstill and then EVC_Sessions.Service_Brake,
+             "contact brake hole: the engine enters an announced radio "
+             & "hole while running, the supervision stopped "
+             & "(3.16.3.4.1.3): the service brake of T_NVCONTACT kept "
+             & "(3.14.1.7)");
+      Stand_Until_Contact_Released;
+      Check (not EVC_Sessions.Service_Brake and then Standstill,
+             "contact brake hole: released at standstill (3.14.1.7, "
+             & "3.16.3.4.5 a)");
+   end Scenario_Contact_Brake_Radio_Hole;
+
+   procedure Scenario_Contact_Brake_New_Session is
+   begin
+      Contact_Brake_Running (Hole => False, End_At => 400,
+                             Again_At => 1_700);
+      --  no 39: the termination after the repetitions of 156
+      Run_X (165_000, 200);
+      Check (R.Supervising = R.No_Session and then not Standstill
+             and then EVC_Sessions.Service_Brake,
+             "contact brake again: the session terminated (3.5.5.3.2), "
+             & "the train running: the service brake kept (3.14.1.7); "
+             & "state " & R.Info (1).State'Image);
+      Run_X (171_000, 200);
+      Give_Radio_Event (1, Connection_Set_Up);
+      Step_X (200);
+      Check (EVC_Sessions.Service_Brake,
+             "contact brake again: the connection set up again, no "
+             & "message yet: kept; state " & R.Info (1).State'Image);
+      Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+      Step_X (200);
+      Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
+      Step_X (200);
+      Check (R.Established (1) and then not Standstill
+             and then not EVC_Sessions.Service_Brake,
+             "contact brake again: a message from the RBC of the session "
+             & "established again releases the service brake, the train "
+             & "running (3.14.1.7); state " & R.Info (1).State'Image);
+   end Scenario_Contact_Brake_New_Session;
+
+   procedure Scenario_Contact_Brake_Termination_Ack is
+   begin
+      Contact_Brake_Running (Hole => False, End_At => 400);
+      Run_X (45_000, 200);
+      Check (R.Info (1).State = R.Terminating
+             and then EVC_Sessions.Service_Brake,
+             "contact brake 39: the termination ordered, 156 sent "
+             & "(3.5.5.2 a): the service brake kept (3.14.1.7)");
+      Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T (1)));
+      Step_X (200);
+      Check (R.Supervising = R.No_Session and then not Standstill
+             and then not EVC_Sessions.Service_Brake,
+             "contact brake 39: the 39 of the RBC whose contact applied "
+             & "it, received while running, releases the service brake "
+             & "(3.14.1.7), the session terminated (3.5.5.2 c)");
+   end Scenario_Contact_Brake_Termination_Ack;
 
 end EVC_Test_Sessions;

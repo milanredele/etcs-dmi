@@ -41286,3 +41286,84 @@ every source: the sentence is one for both of its conditions, and with
 no interface every source's service brake becomes an emergency brake,
 as built. For the speed and distance monitoring alone: the place of the
 clause and of the national value.
+
+### The release of the T_NVCONTACT service brake (proof/contact-brake) (2026-11-28)
+
+B7030. 3.14.1.7, to which 3.16.3.4.5 a) refers, says the brake is
+"released at standstill or if a new message has been received from the
+RBC". Table 4.12.1.2 adds the modes of its R cells. Nothing else
+releases it.
+
+**The trace.** Master's `EVC_Sessions.Supervise_Contact` reset its state,
+the brake with it, on `In_Hole or else Gone`. These are the situations
+that reach that reset with the brake applied and the train moving:
+- the supervising session terminated by order (3.5.5.1: Terminating is
+  not established);
+- the session considered terminated after the connection was lost for
+  its defined time (3.5.4.2.1), or after the repetitions of 156
+  (3.5.5.3.2);
+- level 2 left with the session terminated (4.5.2.2 checks the
+  connection in level 2 only);
+- the `Ref_On` variants: no session established and level 2 left;
+- the engine entering an announced radio hole (3.16.3.4.1.3 stops the
+  supervision, nothing more).
+
+The end of mission happens at standstill, and its mode SB is an R cell.
+No clause releases the brake in any of these situations. What becomes of
+the expiry while the brake is kept follows from the text: the supervision
+is stopped (in the hole) or has no session. So no [41] is held, and
+3.16.3.4.3 has no session to maintain. Afterwards a new expiry runs from
+the reference of 3.16.3.4.1.1 or 3.16.3.4.1.3. Only the brake is kept.
+
+**The coordinator's reading (2026-11-28), for the review to test.** The
+39 that acknowledges a termination (3.5.5.2 c) is "a new message ...
+received from the RBC" of 3.14.1.7, which names no kind of message. When
+it comes from the RBC whose contact applied the brake, after the
+expiry, it releases the brake, even though the session ends with it.
+
+**The contracts, written from the clauses.**
+- The Post of `Supervise_Contact`: when the brake was applied before the
+  call and is not after it, the train is at standstill or
+  `New_RBC_Message (Contact_Brake_Since)'Old` holds. That ghost is a
+  message of the supervising session (`EVC_Radio.Supervising`, `Info`:
+  3.16.3.4.1.2, 3.15.1.3.5) received after the expiry that applied the
+  brake. On master's body this Post failed (evc_sessions.adb:1784,
+  "postcondition might fail"); it proves now.
+- The Post of `Take_Message`: a release there comes with a message of
+  the session whose RBC is `Contact_Brake_RBC`, a spec ghost giving the
+  RBC of the supervising session at the expiry.
+- The Post of `Revoke_Contact_Brake` gains the M cells: in a mode with no
+  R cell the brake is unchanged.
+
+Not stated across the cycle: `Evaluate` and `EVC_Core.Brakes_Released`
+say nothing of this brake. That is B7087 (EVC_Core is not this
+package's unit).
+
+**The fix.** `NV_T` keeps `SB_Since` and `SB_RBC`. The reset of the
+supervision keeps the brake. A new expiry while the brake is still on
+keeps its time and RBC. The release happens at standstill, at a message
+of the supervising session since the expiry, or in `Take_Message` at a
+message of the RBC that applied it (through `Contact_Message`, which
+has its own Post, so that `Take_Message` stays at the 100 lines of the
+size rule). The driver's indication (3.16.3.4.4)
+follows the brake as before. The shortening of 3.16.3.4.5 b) now also
+happens when the brake was kept through the hole or past the session
+(`EVC_Stored_Information.Contact_Shortening` reads the brake; unchanged).
+
+**Scenarios** (`EVC_Test_Sessions`):
+- `Scenario_Contact_Brake_Session_Ended`: terminated by order while
+  running, then standstill.
+- `Scenario_Contact_Brake_Radio_Hole`: the hole, then standstill.
+- `Scenario_Contact_Brake_New_Session`: terminated after the 156
+  repetitions, kept; released while running by the 32 of the session
+  established again.
+- `Scenario_Contact_Brake_Termination_Ack`: the 39 while running.
+
+Before the fix the first three failed four checks: kept at the
+termination, kept in the hole, kept after the termination, and kept with
+the connection set up again. The third scenario was then in its first
+form, which ended the session with a 39. Two scenarios were written
+after the fix: the third in its present form and the fourth, both
+following the coordinator's reading. On master the first check of each
+is the situation the first scenario already showed failing. The runner: 1538 / 927 / 725, no sequence moved,
+0 untriaged.

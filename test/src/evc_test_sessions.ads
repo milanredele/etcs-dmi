@@ -301,4 +301,23 @@ package EVC_Test_Sessions is
    --  reached: the first session freed goes to the later order's RIU
    procedure Scenario_Session_RIU_Held_Given_Up;
 
+   --  3.14.1.7, 3.16.3.4.5 a): the service brake of T_NVCONTACT applied
+   --  while running is kept when the supervising session is terminated
+   --  by order (3.5.5.1 a), the train moving; released at standstill
+   procedure Scenario_Contact_Brake_Session_Ended;
+
+   --  3.14.1.7, 3.16.3.4.1.3: kept when the engine enters an announced
+   --  radio hole, the supervision stopped; released at standstill
+   procedure Scenario_Contact_Brake_Radio_Hole;
+
+   --  3.14.1.7: kept after the termination of the session; released,
+   --  the train moving, by the first message of a session with the RBC
+   --  established again
+   procedure Scenario_Contact_Brake_New_Session;
+
+   --  3.14.1.7: the 39 acknowledging the termination of the session,
+   --  a message of the RBC whose contact applied the service brake,
+   --  received while running, releases it (the coordinator's reading)
+   procedure Scenario_Contact_Brake_Termination_Ack;
+
 end EVC_Test_Sessions;

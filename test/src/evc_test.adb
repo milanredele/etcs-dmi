@@ -432,6 +432,10 @@ begin
    Scenario_Session_RIU_LSSMA;
    Scenario_Session_RIU_Overwritten;
    Scenario_Session_RIU_Held_Given_Up;
+   Scenario_Contact_Brake_Session_Ended;
+   Scenario_Contact_Brake_Radio_Hole;
+   Scenario_Contact_Brake_New_Session;
+   Scenario_Contact_Brake_Termination_Ack;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;
