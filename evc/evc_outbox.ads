@@ -322,6 +322,46 @@ is
      (Snapshot_Bytes = B and then JRU_Records_Kept)
      with Ghost, Global => Queue;
 
+   --  The queue after a write from the one whose bytes were B
+   --  (Queue_Bytes'Old): B its first bytes. Each of the three conditions
+   --  below is one condition with its own contract, not an expression
+   --  function, so that a postcondition naming it is one proof goal
+   function Grown_From (B : Byte_Array) return Boolean
+     with Ghost, Global => Queue, Pre => B'First = 1,
+          Post => Grown_From'Result
+                  = (Used >= B'Length
+                     and then (for all I in 1 .. B'Length =>
+                                 Queue_Byte (I) = B (I)));
+
+   --  The records kept as they were before a write: the bytes walked Snap
+   --  and kept Image (Snapshot_Bytes'Old, Image_Bytes'Old), JRU_Records_Kept
+   --  as Records was, still in the queue and the log still within its
+   --  records where they were before (Image_In, Within: Image_In_Queue'Old,
+   --  Log_Within'Old)
+   function Kept_As (Snap, Image : Byte_Array;
+                     Image_In, Records, Within : Boolean) return Boolean
+     with Ghost, Global => Queue,
+          Post => Kept_As'Result
+                  = (Snapshot_Bytes = Snap
+                     and then Image_Bytes = Image
+                     and then JRU_Records_Kept = Records
+                     and then (if Image_In then Image_In_Queue)
+                     and then (if Within then Log_Within));
+
+   --  The log after a write from the one whose NIDs were Before
+   --  (Log_List'Old): those first, as they were, then the record of NID
+   --  where Written, nothing more
+   function Log_After (Before  : Byte_Array;
+                       Written : Boolean;
+                       NID     : Byte) return Boolean
+     with Ghost, Global => Queue, Pre => Before'First = 1,
+          Post => Log_After'Result
+                  = (Log_Count >= Before'Length
+                     and then Log_Count - Before'Length = Boolean'Pos (Written)
+                     and then (for all J in 1 .. Before'Length =>
+                                 Log_NID (J) = Before (J))
+                     and then (if Written then Log_NID (Log_Count) = NID));
+
    --  SUBSET-027 4.3.1.1: the juridical records queued are kept, in their
    --  order, every other record dropped, the TIU command record too; the
    --  juridical messages not written yet stay for the next flush
@@ -410,23 +450,16 @@ is
                             UTC_Known   : Boolean;
                             UTC_Seconds : Unsigned_32)
      with Global => (In_Out => Queue),
-          Post => Used >= Used'Old
-                  and then (for all I in 1 .. Used'Old =>
-                              Queue_Byte (I) = Queue_Bytes'Old (I))
-                  and then (if Image_In_Queue'Old then Image_In_Queue)
-                  and then Snapshot_Bytes = Snapshot_Bytes'Old
-                  and then Image_Bytes = Image_Bytes'Old
-                  and then JRU_Records_Kept = JRU_Records_Kept'Old
-                  and then (if Log_Within'Old then Log_Within)
+          Post => Grown_From (Queue_Bytes'Old)
+                  and then Kept_As (Snapshot_Bytes'Old, Image_Bytes'Old,
+                                    Image_In_Queue'Old, JRU_Records_Kept'Old,
+                                    Log_Within'Old)
                   and then
                   (if JRU_Kept'Old = 0
                    then (JRU_Kept = 0 or else No_Room)
                         and then
                         (if JRU_Kept = 0 and then Log_Within'Old
-                         then Log_Count = Log_Count'Old + 1
-                              and then Log_NID (Log_Count) = NID
-                              and then (for all J in 1 .. Log_Count'Old =>
-                                          Log_NID (J) = Log_List'Old (J)))
+                         then Log_After (Log_List'Old, True, NID))
                    else JRU_Kept /= 0
                         and then Used = Used'Old
                         and then Stopped_Length = Stopped_Length'Old);

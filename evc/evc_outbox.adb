@@ -704,11 +704,15 @@ is
             exit;
          end if;
          Before := Count;
-         Put (JRU, Msg (1 .. Length));
          pragma Assert
-           (Count = Before + Record_Header + Length
-            and then Natural (Data (Before + 2))
-                     + 256 * Natural (Data (Before + 3)) = Length);
+           (Msg (1 .. Length)'Length = Length
+            and then Length <= Capacity - Record_Header
+            and then Before <= Capacity - Record_Header - Length);
+         Put (JRU, Msg (1 .. Length));
+         pragma Assert (Count = Before + Record_Header + Length);
+         pragma Assert
+           (Natural (Data (Before + 2))
+            + 256 * Natural (Data (Before + 3)) = Length);
          Log_Record (Kept (Done + 1), Record_Header + Length);
          Done := Done + Size;
       end loop;
@@ -724,6 +728,32 @@ is
          Kept_Count := Kept_Count - Done;
       end if;
    end Flush_JRU;
+
+   function Grown_From (B : Byte_Array) return Boolean is
+   begin
+      return Used >= B'Length
+        and then (for all I in 1 .. B'Length => Queue_Byte (I) = B (I));
+   end Grown_From;
+
+   function Kept_As (Snap, Image : Byte_Array;
+                     Image_In, Records, Within : Boolean) return Boolean is
+   begin
+      return Snapshot_Bytes = Snap
+        and then Image_Bytes = Image
+        and then JRU_Records_Kept = Records
+        and then (if Image_In then Image_In_Queue)
+        and then (if Within then Log_Within);
+   end Kept_As;
+
+   function Log_After (Before  : Byte_Array;
+                       Written : Boolean;
+                       NID     : Byte) return Boolean is
+   begin
+      return Log_Count >= Before'Length
+        and then Log_Count - Before'Length = Boolean'Pos (Written)
+        and then (for all J in 1 .. Before'Length => Log_NID (J) = Before (J))
+        and then (if Written then Log_NID (Log_Count) = NID);
+   end Log_After;
 
    procedure Flush_Message (NID         : Byte;
                             Clock_Ms    : Unsigned_64;

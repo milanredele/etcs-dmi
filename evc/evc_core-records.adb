@@ -556,19 +556,18 @@ is
    is
       H : EVC_JRU_Messages.Header_T;
 
-      --  the message of the state of the command Bit in the failure's
-      --  command, the emergency brake alone
-      procedure Command_State (Bit : Command_Bit_T)
+      --  the message NID with the complementary variables Fields where
+      --  Wanted, nothing else
+      procedure Event (Wanted : Boolean;
+                       NID    : EVC_Bytes.Byte;
+                       Fields : EVC_JRU_Messages.Fields_T)
         with Global => (Input  => (Clock_Ms, H, UTC_Known, UTC_Seconds),
                         In_Out => EVC_Outbox.Queue),
-             Post => (if EVC_Outbox.Image_In_Queue'Old
-                      then EVC_Outbox.Image_In_Queue)
-                     and then EVC_Bytes."=" (EVC_Outbox.Snapshot_Bytes,
-                                             EVC_Outbox.Snapshot_Bytes'Old)
-                     and then EVC_Outbox.JRU_Records_Kept
-                              = EVC_Outbox.JRU_Records_Kept'Old
-                     and then (if EVC_Outbox.Log_Within'Old
-                               then EVC_Outbox.Log_Within)
+             Post => EVC_Outbox.Kept_As (EVC_Outbox.Snapshot_Bytes'Old,
+                                         EVC_Outbox.Image_Bytes'Old,
+                                         EVC_Outbox.Image_In_Queue'Old,
+                                         EVC_Outbox.JRU_Records_Kept'Old,
+                                         EVC_Outbox.Log_Within'Old)
                      and then
                      (if EVC_Outbox.JRU_Kept'Old = 0
                       then (EVC_Outbox.JRU_Kept = 0
@@ -576,46 +575,70 @@ is
                            and then
                            (if EVC_Outbox.JRU_Kept = 0
                               and then EVC_Outbox.Log_Within'Old
-                            then EVC_Outbox.Log_Count
-                                 = EVC_Outbox.Log_Count'Old + 1
-                                 and then EVC_Outbox.Log_NID
-                                            (EVC_Outbox.Log_Count)
-                                          = State_NID (Bit)
-                                 and then
-                                 (for all J in 1 .. EVC_Outbox.Log_Count'Old
-                                  => EVC_Outbox.Log_NID (J)
-                                     = EVC_Outbox.Log_List'Old (J)))
+                            then EVC_Outbox.Log_After
+                                   (EVC_Outbox.Log_List'Old, Wanted, NID))
                       else EVC_Outbox.JRU_Kept /= 0
                            and then EVC_Outbox.No_Room
                                     = EVC_Outbox.No_Room'Old);
-      procedure Command_State (Bit : Command_Bit_T) is
+      procedure Event (Wanted : Boolean;
+                       NID    : EVC_Bytes.Byte;
+                       Fields : EVC_JRU_Messages.Fields_T) is
       begin
-         EVC_Outbox.Flush_Message (State_NID (Bit), Unsigned_64 (Clock_Ms),
-                                   State_Fields (EVC_Ports.TIU_EBC, Bit),
-                                   H, UTC_Known, UTC_Seconds);
-      end Command_State;
-      Image : constant Boolean := EVC_Outbox.Image_In_Queue
+         if Wanted then
+            EVC_Outbox.Flush_Message (NID, Unsigned_64 (Clock_Ms), Fields,
+                                      H, UTC_Known, UTC_Seconds);
+         end if;
+      end Event;
+
+      --  the log before the events, each event wanted (1) or not (0) in
+      --  their order, and the log within its records before them
+      C0 : constant Natural := EVC_Outbox.Log_Count
+        with Ghost;
+      N1 : constant Natural := Boolean'Pos (Mode_Changed)
+        with Ghost;
+      N2 : constant Natural := 1 - In_Commands (Before, EVC_Ports.TIU_EBC)
+        with Ghost;
+      N3 : constant Natural := In_Commands (Before, EVC_Ports.TIU_SBC)
+        with Ghost;
+      W0 : constant Boolean := EVC_Outbox.Log_Within
         with Ghost;
    begin
       Juridical_Header (H);
-      if Mode_Changed then
-         EVC_Outbox.Flush_Message (EVC_JRU_Messages.NID_General,
-                                   Unsigned_64 (Clock_Ms),
-                                   EVC_JRU_Messages.No_Fields,
-                                   H, UTC_Known, UTC_Seconds);
-      end if;
-      pragma Assert (if Image then EVC_Outbox.Image_In_Queue);
-      if (Before and EVC_Ports.TIU_EBC) = 0 then
-         Command_State (0);
-      end if;
-      pragma Assert (if Image then EVC_Outbox.Image_In_Queue);
-      if (Before and EVC_Ports.TIU_SBC) /= 0 then
-         Command_State (1);
-      end if;
-      pragma Assert (if Image then EVC_Outbox.Image_In_Queue);
-      if (Before and EVC_Ports.TIU_TCO) /= 0 then
-         Command_State (2);
-      end if;
+      Event (Mode_Changed, EVC_JRU_Messages.NID_General,
+             EVC_JRU_Messages.No_Fields);
+      pragma Assert
+        (if W0 and then EVC_Outbox.JRU_Kept = 0
+         then EVC_Outbox.Log_Count = C0 + N1
+              and then (if N1 = 1
+                        then EVC_Outbox.Log_NID (C0 + 1)
+                             = EVC_JRU_Messages.NID_General));
+      Event ((Before and EVC_Ports.TIU_EBC) = 0, State_NID (0),
+             State_Fields (EVC_Ports.TIU_EBC, 0));
+      pragma Assert
+        (if W0 and then EVC_Outbox.JRU_Kept = 0
+         then EVC_Outbox.Log_Count = C0 + N1 + N2
+              and then (if N1 = 1
+                        then EVC_Outbox.Log_NID (C0 + 1)
+                             = EVC_JRU_Messages.NID_General)
+              and then (if N2 = 1
+                        then EVC_Outbox.Log_NID (C0 + N1 + 1)
+                             = EVC_JRU_Messages.NID_EB_State));
+      Event ((Before and EVC_Ports.TIU_SBC) /= 0, State_NID (1),
+             State_Fields (EVC_Ports.TIU_EBC, 1));
+      pragma Assert
+        (if W0 and then EVC_Outbox.JRU_Kept = 0
+         then EVC_Outbox.Log_Count = C0 + N1 + N2 + N3
+              and then (if N1 = 1
+                        then EVC_Outbox.Log_NID (C0 + 1)
+                             = EVC_JRU_Messages.NID_General)
+              and then (if N2 = 1
+                        then EVC_Outbox.Log_NID (C0 + N1 + 1)
+                             = EVC_JRU_Messages.NID_EB_State)
+              and then (if N3 = 1
+                        then EVC_Outbox.Log_NID (C0 + N1 + N2 + 1)
+                             = EVC_JRU_Messages.NID_SB_State));
+      Event ((Before and EVC_Ports.TIU_TCO) /= 0, State_NID (2),
+             State_Fields (EVC_Ports.TIU_EBC, 2));
    end Record_Failure_Events;
 
    procedure Record_Fault is

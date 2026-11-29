@@ -41652,3 +41652,62 @@ record wherever the commands before are known.
 **Proved:** `-u evc_outbox evc_core-records`: every check of the new code proved (`Flush_Message` 18, `Record_Failure_Events` and `Command_State`, `Put_JRU`, `Flush_JRU`), the run counted one stale unproved check of `Enter_Failure` from the run on master's body, and the margin 56689 steps at `Record_Failure_Events`' Post (`Image_In_Queue` across four calls), since eased by an assertion after each call (not re-proved). `-u evc_core --limit-subp` on `Enter_Failure`, `Failure_Recorded` and `Tick`: not finished (the prover ran 40 minutes on a loaded machine), left with `--mode=flow` for the ghosts `Failed_From`, `Failed_Commands`. The goldens and the runner are unchanged
 (1538/927/725, 0 regressions). B6967 and B7006 closed; B7007 stays (the
 log's records whole, of the port JRU, are still not stated).
+
+### The proof of the failure's records finished (proof/jru-wide) (2026-11-29)
+
+**No behaviour changed:** contracts, ghost functions, assertions and one
+local procedure only; the scenarios of `EVC_Test_JRU` pass before and
+after (`obj/evc_test` 16579 checks, 0 failures).
+
+**The lesson.** gnatprove splits a postcondition through the expression
+functions it names (their bodies are inlined into the goal): the first
+attempt, three expression functions in `EVC_Outbox`, raised the VCs (the
+Post of `Flush_Message` 19 to 20, of `Record_Failure_Events` 18 to 20).
+A ghost function declared with `Post => F'Result = (...)` and a body in
+the package body is one goal where a postcondition names it, and its
+callers still prove from the equality.
+
+**The ghost functions.** `EVC_Outbox.Grown_From (B)` (the queue's bytes B
+first), `Kept_As (Snap, Image, Image_In, Records, Within)` (the records
+kept, `JRU_Records_Kept`, the image in the queue and `Log_Within` as they
+were), `Log_After (Before, Written, NID)` (the log Before then NID where
+Written); `EVC_Core.Failure_Kept (B)`, `Failure_Events (From, Before)`,
+`Failure_Queued (B, From, Before)` (the two) and `Failure_Braked (From)`
+(the brake record and the mode). Each Post states the conjuncts it
+replaces, word for word but for two that are stronger:
+`Record_Failure_Events` now also keeps `Image_Bytes` and `Log_Within`
+(the frame of `Kept_As`), and its local `Event (Wanted, NID, Fields)`
+(in place of `Command_State`, the message 1 through it too) states
+`Image_Bytes` kept where `Command_State` did not. Checked:
+the callers prove from them (`Enter_Failure` from `Record_Failure_Events`,
+`Tick` from `Enter_Failure`, the whole `evc_core`).
+
+**`Record_Failure_Events`:** the four calls under four `if`s (16 paths)
+became four calls of `Event`, the `if` inside it, with an assertion after
+each of the first three of the log written so far from the log before
+(`C0`) and the events wanted (`N1` to `N3`).
+
+**`Flush_JRU`:** its assertion after `Put` needed 55704 CVC5 steps in the
+new context (Z3 5669 on master); split in two with the facts of the call
+asserted before it: 203 and 2885 steps.
+
+| check | VCs before | after |
+|---|---|---|
+| `evc_outbox.ads` Post of `Flush_Message` | 19 | 8 |
+| `evc_core-records.ads:246` Post of `Record_Failure_Events` | 18 | 13 |
+| `evc_core-records.adb` Post of `Command_State`, now `Event` | 16 | 7 |
+| `evc_core.ads` Post of `Enter_Failure` | 23 | 11 |
+| `evc_core.ads:472` Post of `Tick` | 34 (master) | 34 |
+
+**Proved:** `-u evc_outbox evc_core-records` (twice, the second after
+the contracted functions), `-u evc_outbox` twice more for `Flush_JRU`'s
+assertion, `-u evc_core-records` from the cache, `-u evc_core --limit-subp`
+on `Enter_Failure`, `Failure_Recorded` and the first two ghost functions
+(one flow message, an unused global of `Failure_Braked`, and a new
+16-VC Post of `Failure_Queued`, split into `Failure_Kept` and
+`Failure_Events`), then `-u evc_core` whole once: 1425 checks, none
+unproved, flow included. Margins: `evc_outbox` 25447 steps, `evc_core-records`
+5283 (was 48580), `evc_core` 22173 (Tick's Post). Checks of 16 VCs or
+more: 0 in the three child-unit runs, 1 in `evc_core` (Tick's Post, 34);
+with master's other three (`evc_brake_commands`, `evc_sdm`,
+`evc_position`) that makes four of six.
