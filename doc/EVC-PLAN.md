@@ -42709,3 +42709,15 @@ transition first built the right scenario.
 trace, then the texts per message), B7308, B7307 with B7310, B7267,
 B7207, B7087 with B7168 and B7169; then E7 round 90 as planned in §16.
 
+### The service brake of a second text message, traced (proof/texts-brake) (2026-11-29)
+
+B7309, the claim holds, run on master. 3.14.1.7.5 releases the brake of a text
+when that message is acknowledged and 3.12.3.4.7 sets its kind per message, so
+each text's brake is a command of its own (3.13.10.2.2, 3.13.10.2.3). Two can
+be on at once (the first displayed, the second held behind it, its end
+reached), but `EVC_Core.SB_Given.Texts` is one trigger over all: first in CSM
+then the second in TSM under "No", TIU 2 where 3 is due; first in TSM then
+the second in CSM, the emergency brake outlasts the first's acknowledgement.
+The scenario is saved with the brief, not committed; B7309 stays open with the
+fix (the kind per message slot) and its units. No change under `evc/`.
+
