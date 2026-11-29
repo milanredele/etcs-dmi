@@ -492,6 +492,7 @@ is
       Start;
       Failed_From := M_NP;
       Failed_Commands := 0;
+      Failed_Room_Free := True;
       EVC_Retained.Erase;
       --  3.17.2.9.1: nothing kept, the highest supported version
       EVC_System_Version.Restore (False, 0);
@@ -504,6 +505,7 @@ is
       Start;
       Failed_From := M_NP;
       Failed_Commands := 0;
+      Failed_Room_Free := True;
       --  3.17.2.9, 3.17.2.9.1: the version operated before No Power, or
       --  the highest supported one when it is lost
       EVC_System_Version.Restore (K.Saved and then K.Version_Known,
@@ -724,6 +726,9 @@ is
    procedure Enter_Failure is
       H       : EVC_JRU_Messages.Header_T;
       Changed : Boolean;
+      --  the bytes queued at the failure (Failure_Kept)
+      B0      : constant EVC_Bytes.Byte_Array := EVC_Outbox.Queue_Bytes
+        with Ghost;
    begin
       --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: memorised and recorded at
       --  each occurrence (SUBSET-027 4.3.1.1), handled by Tick when the
@@ -757,12 +762,18 @@ is
       --  events (SUBSET-027 4.3.1.1: the mode SF, each command whose state
       --  the emergency brake alone changes); none in IS (4.4.3.1.1)
       if Current_Mode not in M_IS | M_SL | M_NL | M_PS then
+         pragma Assert (EVC_Outbox.Log_Within
+                        and then EVC_Outbox.JRU_Kept = 0);
          Record_Failure_Events (Changed, TIU_Sent);
+         pragma Assert (if Failed_Room_Free
+                        then Failure_Logged (Changed, Failed_Commands));
          EVC_Outbox.Put_TIU_Command
            (TIU_Output (TIU_EBC, TIU_Reason_Failure));
          TIU_Sent := TIU_EBC;
          TIU_Reasons_Sent := TIU_Reason_Failure;
       end if;
+      pragma Assert (Failure_Kept (B0));
+      pragma Assert (Failure_Events (Failed_From, Failed_Commands));
    end Enter_Failure;
 
 end EVC_Core;

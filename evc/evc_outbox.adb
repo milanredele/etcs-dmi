@@ -819,11 +819,6 @@ is
       Head   : EVC_JRU_Messages.Header_T;
       Before   : Natural
         with Ghost;
-      --  the first group held at the start, and its header
-      Held0  : constant Boolean := First_Held
-        with Ghost;
-      Head0  : constant EVC_JRU_Messages.Header_T := First_Held_Head
-        with Ghost;
    begin
       Stop_Len := 0;
       First_W := False;
@@ -884,19 +879,12 @@ is
          end if;
          Done := Kept_Count;
       end if;
-      pragma Assert
-        (if First_W and then Held0
-         then EVC_JRU_Messages."=" (First_H, Head0));
       if Done > 0 then
          Kept (1 .. Kept_Count - Done) := Kept (Done + 1 .. Kept_Count);
          Kept_Count := Kept_Count - Done;
          Drop_Held (Done);
       end if;
       Hold (H);
-      pragma Assert (Held_Covers);
-      pragma Assert
-        (if First_W and then Held0
-         then EVC_JRU_Messages."=" (First_H, Head0));
    end Flush_JRU;
 
    function Grown_From (B : Byte_Array) return Boolean is
