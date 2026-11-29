@@ -42745,3 +42745,8 @@ the command stays on, set in no other case. `Survey_Valid` gains (if
 `Trig_SB_Zero` then `Trig_SB`); `Survey_Target` and `Survey_Targets`
 state that only a target of speed 0 sets `Trig_SB_Zero`. Left as B7327:
 that a target giving the condition of Tables 9 and 11 sets the flags.
+
+### The T_NVCONTACT brake's release in both directions (proof/contact-posts) (2026-11-29)
+
+B7169 done, B7168 half done, `EVC_Sessions` only, no behaviour change. `Supervise_Contact`'s Post gains (if Standstill then not Service_Brake): true as a Post, the body releasing after a new application in the same call (3.14.1.7 "released at standstill"); its other conjunct is worded as what it proves (nothing but standstill or a message of the supervising session later than the brake's application releases the brake in this procedure), and the heading of `New_RBC_Message` says it is the comparison of 3.16.3.4.1.2, the clause's "new message from the RBC" being `Take_Message`'s. `Contact_Message`'s Post gains the converse (a message of an RBC peer of the brake's RBC: released). Left (B7168): `Take_Message`'s conjunct "a new message (3.16.3.3.3) from that RBC releases it" did not prove in two runs: a callee after `Contact_Message` keeps NV.SB = False out of its contract; withdrawn. Proof `-u evc_sessions`: margin at most 14071 of 100000 steps, 0 wide checks in the unit.
+

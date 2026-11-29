@@ -1190,6 +1190,9 @@ is
           Post   => NV.SB_RBC = NV.SB_RBC'Old
                     and then (if NV.SB'Old and then not NV.SB
                               then From.RBC = NV.SB_RBC)
+                    and then (if From.Peer = ETCS_Catalogue.RBC
+                                and then From.RBC = NV.SB_RBC
+                              then not NV.SB)
    is
    begin
       if NV.SB and then From.Peer = ETCS_Catalogue.RBC
@@ -1786,8 +1789,11 @@ is
    --  the switch to level 2 with no session established also
    --  @req 3.14.1.7, 3.16.3.4.1, 3.16.3.4.3, 3.16.3.4.5 a)
    --  @req 3.16.3.4.1.1, 3.16.3.4.1.2, 3.16.3.4.1.3
-   --  3.14.1.7: a new message has been received from the RBC, the one of
-   --  the supervising session (3.16.3.4.1.2, 3.15.1.3.5), later than T
+   --  3.16.3.4.1.2: the comparison of the supervision, the latest
+   --  received message of the supervising session (the Handing Over
+   --  RBC's until the switch of 3.15.1.3.5, the Accepting RBC's after
+   --  it) taken later than T; the "new message has been received from
+   --  the RBC" of 3.14.1.7 is carried by Take_Message's Post
    function New_RBC_Message (T : Time_Ms_T) return Boolean is
      (R.Supervising /= R.No_Session
       and then R.Info (Session_T (R.Supervising)).Received
@@ -1827,12 +1833,18 @@ is
                                  and then not Held (C_41)
                                  and then (if NV.SB then NV.SB'Old)
                                  and then Links = Links'Old)
-                  --  3.14.1.7, 3.16.3.4.5 a): the service brake released
-                  --  at standstill or by a new message from the RBC only
+                  --  3.14.1.7, 3.16.3.4.5 a): nothing but standstill or a
+                  --  message of the supervising session later than the
+                  --  brake's application releases the service brake in
+                  --  this procedure (the new message from the RBC is
+                  --  Take_Message's)
                   and then (if Service_Brake'Old and then not Service_Brake
                             then Standstill
                                  or else New_RBC_Message
                                            (Contact_Brake_Since)'Old)
+                  --  3.14.1.7: released at standstill, also one applied
+                  --  in this call
+                  and then (if Standstill then not Service_Brake)
    is
       Sv   : constant R.Session_Ref_T := R.Supervising;
       NVal : constant EVC_National_Values.Set_T :=
