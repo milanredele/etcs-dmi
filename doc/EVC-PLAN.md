@@ -42709,3 +42709,15 @@ transition first built the right scenario.
 trace, then the texts per message), B7308, B7307 with B7310, B7267,
 B7207, B7087 with B7168 and B7169; then E7 round 90 as planned in §16.
 
+### The contact brake's scenario by the brake table; the override headings (proof/contact-scenario) (2026-11-29)
+
+B7307: 4.12.1.2 Table, read on the rendered page 91 of chapter 4, has R
+under SR in the row of T_NVCONTACT, and `EVC_Core.Modes` revokes the
+brake on every entry into an R mode (`EVC_Sessions.Revoke_Contact_Brake`).
+`Scenario_Contact_Level_Modes` (e) now reaches SR by the override
+selected running ([37]): revoked; new (f), (g): level 1 ordered now in FS,
+the mode staying FS: kept running, released at standstill or by a message
+of the RBC. The build did both already: tests only. B7310: the headings
+of `EVC_Procedures.Mode_Speed` and `Scenario_Override_SM` name SB by [28]
+and NL by [46] as the modes the override outlives; SM by [81] ends it.
+

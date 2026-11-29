@@ -2113,7 +2113,7 @@ package body EVC_Test_Manoeuvre is
              "override SM: in SR the override speed 30 km/h under the SR "
              & "speed 40 km/h is the ceiling (3.11.10.1, 4.5.2 Figure 1):"
              & State);
-      --  [81]: SM with V_SM 40 km/h, the override still active
+      --  [81]: SM with V_SM 40 km/h, the override ended by its MA
       Select_SM;
       T := Wait_For (MCat.Train_M131, 1_000);
       Give_Radio_Message
