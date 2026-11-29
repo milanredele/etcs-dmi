@@ -363,6 +363,49 @@ is
             = EVC_JRU_Messages.NID_General))
      with Ghost, Global => EVC_Outbox.Queue;
 
+   --  The juridical records after a failure out of the mode From, B the
+   --  bytes queued and Before the commands sent until then: the records
+   --  of B kept in their order, every other output dropped, then the
+   --  juridical messages not written yet, every one unless the queue has
+   --  no room for it, then the failure's own events, each where its state
+   --  changes, where the queue had the room (SUBSET-027 4.3.1.1). This
+   --  and the next are each one condition with its own contract, so that
+   --  the postcondition of Enter_Failure naming them is one proof goal
+   function Failure_Kept (B : EVC_Bytes.Byte_Array) return Boolean
+     with Ghost, Global => EVC_Outbox.Queue,
+          Post => Failure_Kept'Result
+                  = (EVC_Outbox.Kept_From (B)
+                     and then EVC_Outbox.Image_In_Queue
+                     and then (EVC_Outbox.JRU_Kept = 0
+                               or else EVC_Outbox.No_Room));
+   function Failure_Events (From   : Mode_T;
+                            Before : EVC_Bytes.Byte) return Boolean
+     with Ghost, Global => (State, EVC_Outbox.Queue),
+          Post => Failure_Events'Result
+                  = (if Mode not in M_IS | M_SL | M_NL | M_PS
+                       and then EVC_Outbox.JRU_Kept = 0
+                     then Failure_Logged (Transition_Exists (From, M_SF),
+                                          Before));
+   function Failure_Queued (B      : EVC_Bytes.Byte_Array;
+                            From   : Mode_T;
+                            Before : EVC_Bytes.Byte) return Boolean
+     with Ghost, Global => (State, EVC_Outbox.Queue),
+          Post => Failure_Queued'Result
+                  = (Failure_Kept (B) and then Failure_Events (From, Before));
+
+   --  The emergency brake record after a failure out of the mode From
+   --  (4.4.5.1.2), never dropped, but in IS (4.4.3.1.1) and in a mode of
+   --  a memorised fault, and the mode SF where the transition exists
+   function Failure_Braked (From : Mode_T) return Boolean
+     with Ghost, Global => (State, EVC_Outbox.Command),
+          Post => Failure_Braked'Result
+                  = ((if From in M_IS | M_SL | M_NL | M_PS
+                      then not EVC_Outbox.TIU_Command_Held
+                      else EVC_Outbox.Holds_TIU_Command
+                             (TIU_Output (TIU_EBC, TIU_Reason_Failure)))
+                     and then (if Transition_Exists (From, M_SF)
+                               then Mode = M_SF else Mode = From));
+
    --  The juridical records of a failed on-board as Enter_Failure leaves
    --  them (SUBSET-027 4.3.1.1): the records queued at the failure kept in
    --  their order, the juridical messages not written yet after them
@@ -578,30 +621,10 @@ is
                   and then EVC_Bytes."=" (EVC_Outbox.TIU_Command,
                                           EVC_Outbox.TIU_Command'Old)
              else Failed
-                  --  SUBSET-027 4.3.1.1: the juridical records queued kept,
-                  --  in their order, every other output dropped
-                  and then EVC_Outbox.Kept_From (EVC_Outbox.Queue_Bytes'Old)
-                  --  then the juridical messages not written yet, every one
-                  --  unless the queue has no room for it
-                  and then EVC_Outbox.Image_In_Queue
-                  and then (EVC_Outbox.JRU_Kept = 0
-                            or else EVC_Outbox.No_Room)
-                  --  then the failure's own events, each where its state
-                  --  changes, where the queue had the room
-                  and then
-                  (if Mode not in M_IS | M_SL | M_NL | M_PS
-                     and then EVC_Outbox.JRU_Kept = 0
-                   then Failure_Logged (Transition_Exists (Mode'Old, M_SF),
-                                        Commands_Sent'Old))
+                  and then Failure_Queued (EVC_Outbox.Queue_Bytes'Old,
+                                           Mode'Old, Commands_Sent'Old)
                   and then Failure_Recorded
-                  --  the emergency brake record left, never dropped, but in
-                  --  IS (4.4.3.1.1) and in a mode of a memorised fault
-                  and then (if Mode'Old in M_IS | M_SL | M_NL | M_PS
-                            then not EVC_Outbox.TIU_Command_Held
-                            else EVC_Outbox.Holds_TIU_Command
-                                   (TIU_Output (TIU_EBC, TIU_Reason_Failure)))
-                  and then (if Transition_Exists (Mode'Old, M_SF)
-                            then Mode = M_SF else Mode = Mode'Old));
+                  and then Failure_Braked (Mode'Old));
 
    --  Speed and distance monitoring
 

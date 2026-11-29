@@ -243,12 +243,11 @@ is
                                 EVC_Levels.State, EVC_Mission.State,
                                 EVC_Radio.State, EVC_System_Version.State),
                      In_Out => EVC_Outbox.Queue),
-          Post => (if EVC_Outbox.Image_In_Queue'Old
-                   then EVC_Outbox.Image_In_Queue)
-                  and then EVC_Bytes."=" (EVC_Outbox.Snapshot_Bytes,
-                                          EVC_Outbox.Snapshot_Bytes'Old)
-                  and then EVC_Outbox.JRU_Records_Kept
-                           = EVC_Outbox.JRU_Records_Kept'Old
+          Post => EVC_Outbox.Kept_As (EVC_Outbox.Snapshot_Bytes'Old,
+                                      EVC_Outbox.Image_Bytes'Old,
+                                      EVC_Outbox.Image_In_Queue'Old,
+                                      EVC_Outbox.JRU_Records_Kept'Old,
+                                      EVC_Outbox.Log_Within'Old)
                   and then (if EVC_Outbox.JRU_Kept'Old = 0
                               or else EVC_Outbox.No_Room'Old
                             then EVC_Outbox.JRU_Kept = 0

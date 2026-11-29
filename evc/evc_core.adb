@@ -136,6 +136,45 @@ is
                               Failed_Commands));
    end Failure_Recorded;
 
+   function Failure_Kept (B : EVC_Bytes.Byte_Array) return Boolean is
+   begin
+      return EVC_Outbox.Kept_From (B)
+        and then EVC_Outbox.Image_In_Queue
+        and then (EVC_Outbox.JRU_Kept = 0 or else EVC_Outbox.No_Room);
+   end Failure_Kept;
+
+   function Failure_Events (From   : Mode_T;
+                            Before : EVC_Bytes.Byte) return Boolean
+     with Refined_Global => (Current_Mode, EVC_Outbox.Queue)
+   is
+   begin
+      return
+        (if Current_Mode not in M_IS | M_SL | M_NL | M_PS
+           and then EVC_Outbox.JRU_Kept = 0
+         then Failure_Logged (Transition_Exists (From, M_SF), Before));
+   end Failure_Events;
+
+   function Failure_Queued (B      : EVC_Bytes.Byte_Array;
+                            From   : Mode_T;
+                            Before : EVC_Bytes.Byte) return Boolean
+     with Refined_Global => (Current_Mode, EVC_Outbox.Queue)
+   is
+   begin
+      return Failure_Kept (B) and then Failure_Events (From, Before);
+   end Failure_Queued;
+
+   function Failure_Braked (From : Mode_T) return Boolean
+     with Refined_Global => (Current_Mode, EVC_Outbox.Command)
+   is
+   begin
+      return (if From in M_IS | M_SL | M_NL | M_PS
+              then not EVC_Outbox.TIU_Command_Held
+              else EVC_Outbox.Holds_TIU_Command
+                     (TIU_Output (TIU_EBC, TIU_Reason_Failure)))
+        and then (if Transition_Exists (From, M_SF)
+                  then Current_Mode = M_SF else Current_Mode = From);
+   end Failure_Braked;
+
    function Fault_Memorised return Boolean is (Fault_Held);
 
    function Cycle return Cycle_T is (Cycle_Count);
