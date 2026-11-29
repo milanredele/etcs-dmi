@@ -42709,3 +42709,7 @@ transition first built the right scenario.
 trace, then the texts per message), B7308, B7307 with B7310, B7267,
 B7207, B7087 with B7168 and B7169; then E7 round 90 as planned in §16.
 
+### The T_NVCONTACT brake's release in both directions (proof/contact-posts) (2026-11-29)
+
+B7169 done, B7168 half done, `EVC_Sessions` only, no behaviour change. `Supervise_Contact`'s Post gains (if Standstill then not Service_Brake): true as a Post, the body releasing after a new application in the same call (3.14.1.7 "released at standstill"); its other conjunct is worded as what it proves (nothing but standstill or a message of the supervising session later than the brake's application releases the brake in this procedure), and the heading of `New_RBC_Message` says it is the comparison of 3.16.3.4.1.2, the clause's "new message from the RBC" being `Take_Message`'s. `Contact_Message`'s Post gains the converse (a message of an RBC peer of the brake's RBC: released). Left (B7168): `Take_Message`'s conjunct "a new message (3.16.3.3.3) from that RBC releases it" did not prove in two runs: a callee after `Contact_Message` keeps NV.SB = False out of its contract; withdrawn. Proof `-u evc_sessions`: margin at most 14071 of 100000 steps, 0 wide checks in the unit.
+
