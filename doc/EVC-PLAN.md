@@ -41872,3 +41872,106 @@ with behaviour of consequence and goes first; then B7172, which needs a
 decision on a reserved room or a counted loss; B7167 and B7171 are
 small body fixes. B7170 is for the coordinator: he has to find who made
 the "in any level" decision.
+
+### Integration of round proof-6 (2026-11-29)
+
+The round the user asked for after the check of 2026-11-28: the defects
+the proof reviews had found, first; and the decision B7029, taken the
+same day ("for every source"). Six packages and a review, master
+0b616404.
+
+**Merged.** proof/contact-brake (B7030: the service brake of
+T_NVCONTACT kept over a radio hole and past its session, ended at
+standstill, by a message of the supervising session since the expiry or
+of the RBC whose contact applied it, or by an R cell of Table 4.12.1.2);
+proof/sm-speed (B7052: V_SM is the mode related speed restriction of
+SM); proof/jru-complete (B6966: the juridical messages left written at
+a failure, after the records kept); proof/sb-sources (B7029: with the
+monitoring in target speed monitoring and Q_NVSBTSMPERM "No", the
+service brake command of every source is the emergency brake command
+instead, held per source until that source's own release);
+proof/jru-events (B6967 with B7006: the failure's own messages 1, 3, 4
+and 43, each where its state changes); proof/jru-wide (the proof of the
+two before it finished: four wide checks brought below 16 VCs, Tick's
+Post back at 34, no behaviour changed).
+
+**Not done.** B7026 (the T_bs of 3.14.1.2 by the target: decided by the
+user on 2026-11-28, the package at its bound after B7029; the
+coordinator's ruling for its latch is in the line); B7107 (the scenario
+of a text's service brake under the national value); B7007 (that a
+flush appends whole juridical records only: the invariant did not
+prove); B7087 (the release of the T_NVCONTACT brake stated across the
+cycle).
+
+**The coordinator's rulings in the run** (each written in its package's
+subsection for the review): the message 39 that acknowledges a
+termination is "a new message from the RBC" of 3.14.1.7 (the letter:
+no kind of message is named); the messages 4 and 43 belong to the
+failure's records like the message 3 (SUBSET-027 4.3.1.1: every change
+of state); by 3.13.10.2.2 the emergency brake triggered instead of a
+service brake is held until its source's own revocation, per source,
+not while any source specifies one, and a service brake triggered
+before target speed monitoring stays one (the brief had said "a service
+brake again" on leaving target speed monitoring: wrong, corrected by
+the package); the zero-speed target of B7026 is latched in the
+monitoring while its service brake command stays on.
+
+**Verification on dbb4b839** (the chain; the review changed documents
+only): both builds and the whole check; evc_test 16579 checks, 0
+failures; the fuzzers raised 0; the runner 1538 passed, 927 failed, 725
+blocked, 0 regressions, 0 untriaged, no sequence moved in the round (15
+sequences give Q_NVSBTSMPERM = 0 and show only the monitoring's own
+service brake); the full proof 17582 checks, none unproved, the margin
+47726 of 100000 steps; the wide checks 4 of 6 (Tick's Post 34 VCs);
+the stack margin 5144 B; the wasm build and both smokes 0 failures.
+
+**The review (proof/review-5):** 18 judgements, 10 agreed, 6 disagreed,
+2 undecided; B7167 to B7174. Confirmed by the coordinator on the page:
+4.5.2 Figure 1 gives "Check safe radio connection (only level 2)" to
+SM, FS, AD, LS and OS, where `EVC_Sessions.Supervise_Contact`
+supervises in any level and mode by a decision of E5 (B7170). The
+others are claims until traced: B7167 (the override speed applied in
+SM, against the Figure's row), B7168 and B7169 (the contact brake's
+"released then" in no Post; `New_RBC_Message` the body's test under a
+name), B7171 (a juridical message that waited is written with the
+header of the flush, not of its event), B7173 (the procedures' five
+service brake sources share one kind in `SB_Given`: not yet the ruled
+"per source"), B7174 (a Post that repeats its body).
+
+**Decisions pending for the user.** B7170: the supervision of
+T_NVCONTACT only in level 2 and in the modes of Figure 1 (the letter,
+recommended; a brake already applied kept), or in any level while the
+session is established (as built since E5, more restrictive than the
+text). B7172: at a failure with no room in the queue, the failure's own
+records are lost without a count: room kept for them as for the TIU
+command record (recommended), or the loss counted and reported.
+
+**Costs** (doc/ROUNDS.csv, round proof-6): 103.5 USD, seven agents
+(sm-speed 8.8, contact-brake 9.2, sb-sources 13.0, jru-complete 20.7,
+jru-events 20.3, jru-wide 20.8, review-5 10.6); the proof rounds so
+far 288.7 USD, 23 agents.
+
+**Lessons.** (1) The machine slept with its lid closed from about
+midnight ("Maintenance Sleep", "Dark Wake Thermal Emergency" in
+`pmset -g log`), waking for under a minute every 5 to 17 minutes: a
+proof of Tick took 6363 s by the clock, a package waited 987 s for the
+slot, and the three packages that ran through it cost about twice the
+others, their 5-minute prompt cache missed at every gap. The times of
+prove-times.log are clock times; `ps` tells work from sleep. Only the
+user can keep the lid open; say so at the first sign. (2) A package
+that reaches its budget with the proof of `evc_core` not run leaves a
+merged tree that is green and not proved: such a package gets the
+proof run as its first closing step, and its brief a smaller item. Two
+of the round's five building packages left their second item, as
+before: one item per package. (3) A Post is split through the
+expression functions it names; a ghost function with a Post of
+equality and its body in the package body is one goal (proof/jru-wide).
+(4) A brief written from the coordinator's reading of one clause
+("a service brake again") was wrong against its neighbour 3.13.10.2.2:
+the neighbours are read before the brief, as the method asks of the
+agents.
+
+**Next.** A round for what this one left, one item per package: B7026;
+B7173 with B7107; B7171; B7167; then, by the user's decisions, B7170
+and B7172; B7087 with B7168 and B7169 (the contact brake's contract
+across the cycle). Then round 90, the closure list of E7, as planned.
