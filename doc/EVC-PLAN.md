@@ -41711,3 +41711,164 @@ unproved, flow included. Margins: `evc_outbox` 25447 steps, `evc_core-records`
 more: 0 in the three child-unit runs, 1 in `evc_core` (Tick's Post, 34);
 with master's other three (`evc_brake_commands`, `evc_sdm`,
 `evc_position`) that makes four of six.
+
+### Review of round proof-6: four items re-derived blind (proof/review-5) (2026-11-29)
+
+The readings were written first, from the clauses alone, outside the
+worktree. The contracts, the scenarios and the six packages' records
+were read after them. No code, contract, test or backlog line of the
+authors was changed.
+
+**1. The speed limit of Supervised Manoeuvre (proof/sm-speed).** My
+reading: in SM the mode related speed restriction is V_SM of message 4
+(8.7.2.1). No national or default value exists for it (3.11.7.1.2). The
+conversion is 5 km/h per step and the codes 121 to 127 are spare
+(7.5.1.170.1). V_SM is one element of the MRSP, alongside SSP, ASP,
+TSR, the train's speed and the LX speed: Figure 1, SM column, read on
+the rendered pages 44 and 45. It holds from the authorisation that
+enters SM (4.4.21.1.2) and is replaced by a new one taken in SM
+(4.4.21.1.10). It ends with the authorisation: in 4.10.1.3 the row "MA
+(SM Authorisation)" is U in SM and D in every other mode reachable from
+SM. SM is never in force without an authorisation. The override related
+speed restriction is not active in SM: Figure 1 marks it only for SH, SR
+and UN, and 5.8.2.1 b) excludes SM from the selection.
+(a) Agree. `V5_To_Cms` is code × 1250/9 cm/s rounded down, which is
+the safe side, and the language data bound V_SM at 120, so the codec
+refuses a spare code. (c) Agree. `SM_Auth` is cleared only at power-up
+and replaced at every take. The [81] of `Evaluate` consumes `Taken`, so
+every entry into SM follows a fresh take and a re-entry cannot reuse an
+old value. A refused request in SM keeps the authorisation in force.
+The value is read only in SM. (d) Agree, with a remark. The ceiling in
+SM is `Mode_Speed`, through the Post `Built_With_Steps` of
+`EVC_Stored_Information.Evaluate`, with the argument the core gives it
+(`EVC_Core.Stored.Mode_Speed`). It is a minimum with the MRSP
+(`EVC_SDM`). No contract of an `EVC_Core` step lifts it: the core
+level rests on the scenario, and the authors claim no more than that.
+(b) Disagree. The equality in SM is the clause (3.11.7.1.2) as well as
+the body's line. The conjunct "at most `SM_Speed` while the override is
+active" is wrong, though. It comes with the body's `V_NVSUPOVTRP` in
+every mode, which the authors justify by "3.11.10.1 holds while the
+override is active in any mode". Figure 1 makes that restriction
+inactive in SM. The override does not end at a mode change, so the
+override of SR followed by [81] at standstill is a path into SM with
+it. The conjunct is restrictive, but it is a criterion the text does
+not have: B7167.
+
+**2. The release of the T_NVCONTACT service brake
+(proof/contact-brake).** My reading: the brake ends at standstill, at a
+new message from the RBC (3.14.1.7), or at entry into a mode with an R
+cell of the row "Check safe radio connection (T_NVCONTACT)" of 4.12.1.2
+(rendered page 91: NP, SB, SH, SR, UN, TR, SN; M in FS, LS, OS; the
+rest grey). Nothing else ends it: no radio hole, no end of the session,
+no level change. "The RBC" is the RBC the supervision of
+3.16.3.4.1.2 compares with. The 39 from that RBC is a message, and so
+is the first message of a new session with it. The text leaves the
+handover's other RBC open. The expiry exists in level 2 only, in SM,
+FS, AD, LS and OS (Figure 1, page 43). 3.16.3.4.5 b) shortens at
+standstill whatever happened meanwhile.
+(b) Agree. Both paths fit this reading: the supervising session's
+message since the expiry (`Supervise_Contact`), and a message of the
+RBC that applied the brake on any session (`Contact_Message` in
+`Take_Message`, the 39 included). (c) Agree. `In_Hole or else Gone`
+keeps `SB`. `Contact_Shortening` shortens nothing for a brake that a
+mode change revoked while moving, but every revoking mode deletes the
+MA, the SSP and the gradient on entry (4.10.1.3), so nothing is lost.
+`Revoke_Contact_Brake`'s Post is the page-91 row exactly.
+(a) Disagree, too weak. Each Post states one direction, "released only
+then": `Supervise_Contact` (standstill or `New_RBC_Message`) and
+`Take_Message` (the RBC of `Contact_Brake_RBC`). The other direction,
+"released then" (at standstill; at a message of that RBC), is in no
+Post. The body has it, and the scenarios show it: B7168. B7087 is the
+across-the-cycle part and is not filed again.
+(d) Disagree. `New_RBC_Message` is the body's test,
+`Info (Supervising).Received_Ms > T` without `Up`, under a name, and
+`Contact_Brake_Since` is `NV.SB_Since`. The Post adds only that nothing
+else in the procedure releases the brake: B7169.
+Not asked, undecided. The expiry itself is gated by neither level nor
+mode. `Supervise_Contact` runs every cycle, and its heading says
+"Decision: supervised whenever the session of the supervising RBC is
+established, in any level". So a session still up after a level 2 to 1
+transition, or in SR, SH, SB, UN, PT or SN, can apply this brake (or
+[41]). Figure 1 marks the function for level 2 only, in SM, FS, AD, LS
+and OS. The authors' trace reads 4.5.2.2 as level 2 only. The decision
+predates this round: B7170.
+
+**3. The juridical records of a failure (proof/jru-complete, jru-events,
+jru-wide).** My reading: SUBSET-027 4.2.2.2 captures the header
+variables 3 to 11 with each event. At a switch to SF, the on-board's own
+state changes are recorded: 1 (mode), 3 (EB), and 4 and 43 where the
+service brake and traction cut-off change. The messages already put are
+written first, in order, with the headers of their events. Nothing is
+recorded at a second failure. In SL, NL and PS the fault gives a 27 and
+SF comes on leaving the mode. In IS nothing happens. SUBSET-027 gives no
+queue size.
+(a) Agree. `Record_Failure_Events` writes 1 where the transition to SF
+exists, 3 where `TIU_EBC` was not sent, and 4 and 43 where `TIU_SBC`
+and `TIU_TCO` were. Other events of Table 2 that a failure may change
+(20, 21, 23, 17 and 19) are not recorded. That gap is the one 4.5.1.5
+leaves (SF not harmonised), and it is named here, not filed.
+(b) Half agree. The failure's events take the header of SF
+(`Juridical_Header` after `Current_Mode := M_SF`; the scenario checks
+M_MODE 9). But a kept entry holds only its NID, clock and bits.
+`Flush_JRU` builds every entry with the one header H of the failure
+moment (`Build_JRU`: `Head := H`, only the time from the entry). The
+authors themselves say that the messages left are exactly those that
+waited for room over cycles not taken. Such a message is written with
+the position, speed, level and mode at the failure, not those of its
+event. "The header of the mode they were put in" therefore holds only
+when nothing changed meanwhile: B7171.
+(c) Undecided. The order (keep, flush, events, command record) is as
+read. "Or else `No_Room`" loses the rest of the waiting messages
+together with the failure's own 1 and 3: they stay in the kept buffer,
+and the failed `Tick` and `Handle_Input` return at once, so they are
+never written. `Lost_Count` counts only an entry that is not whole.
+The room at a failure is the capacity minus the juridical records
+queued. No contract bounds it, and the scenario covers only the case in
+which the dropped DMI records made room. The TIU command has a reserved
+slot; the failure's records have none: B7172.
+(d) Agree. The ghosts whose Post is an equality are definitions that
+keep a goal to one VC, as the authors say, not restatements of a body
+(`Kept_As` is a frame). `Failure_Recorded` is opaque outside the body
+of `EVC_Core` (a `Refined_Post`). The log of NIDs is ghost state that
+no spec contract ties to the bytes of the queue (`Log_Within` only
+counts). This is the family of B7007 and is not filed again.
+
+**4. The emergency brake in place of the service brake
+(proof/sb-sources).** My reading, with the user's decision as the
+premise: a source's command is the emergency brake when, at the time
+the source specifies it, the monitoring is TSM and Q_NVSBTSMPERM is
+No. The decision is per source. Each command is held until the
+source's own revocation (3.13.10.2.2), out of TSM too. A source that
+first specifies outside TSM gets the service brake. A service brake
+that was on before TSM stays one (3.13.10.6.2.1). 3.14.1.2 judges only
+a service brake alone.
+(a) Agree. `SB_Not_Allowed` reads this cycle's `SDM_Result`: active,
+TSM, Q_NVSBTSMPERM No. RSM, CSM and an inactive monitoring allow the
+service brake. (c) Agree. My list of sources is SBI, 5.10.4.2, the mode
+acknowledgements of 5.7, 5.9 and 5.19, 4.4.14.1.3, 3.4.4.2.3 b),
+3.16.2.4.4 and 3.16.2.5.1, 4.4.21.1.12, 5.17.2.2, 3.12.3.4.7 and
+3.16.3.4.2 b). Each is in `SB_Given` or `Brake_Output`. (d), the
+monitoring's own brake: agree. TSM gives `SB` or `EB_For_SB` by
+`SB_Avail`; CSM uses the interface alone; TSM to RSM revokes both at
+once (3.13.10.6.4 through 3.13.10.2.4).
+(b) Disagree. The coordinator's ruling says "this is per source". The
+procedures, though, are one field. `D.SB` is `Ack_SB or PT_SB or
+Link_SB or Consist_SB or` the Train Data brake (`EVC_Procedures`), five
+sources of different clauses with one kind between them. A second
+procedure source specified while another is on inherits the first's
+kind. In TSM after a service brake it gets a service brake, which the
+premise does not give. Outside TSM after an emergency brake it gets an
+emergency brake, and that brake then lasts until the last of the five
+is released: B7173.
+(d) Disagree on the Post. `Trigger_Service_Brakes`' Post is its body's
+aggregate word for word. The rule is in `Triggered`, an expression
+function, so the Post shows nothing beyond the code: B7174.
+
+**Counts.** Eighteen judgements. Agreed 10: 1a, 1c, 1d, 2b, 2c, 3a,
+3d, 4a, 4c, and 4d for the monitoring's own brake. Disagreed 6: 1b, 2a,
+2d, 3b, 4b, and 4d for the Post. Undecided 2: the expiry outside level 2 and its modes, and the
+room at a failure. Lines B7167 to B7174 (8). My calls: B7173 is the one
+with behaviour of consequence and goes first; then B7172, which needs a
+decision on a reserved room or a counted loss; B7167 and B7171 are
+small body fixes. B7170 is for the coordinator: he has to find who made
+the "in any level" decision.
