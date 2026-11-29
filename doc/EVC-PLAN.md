@@ -42374,3 +42374,76 @@ more (the largest 15, `evc_core-monitoring.ads:129`); `-u evc_core` with
 `--limit-subp` on Tick, `TIU_Commands_Queued`, `Specified_As`,
 `SB_Specified`, `EB_Demanded`, `SB_Demanded`: no unproved check, margin
 22960 (Tick's Post), Tick's Post 34 VCs as before; `--mode=flow` clean.
+
+### Room kept for the failure's own records (proof/failure-room) (2026-11-29)
+
+**The decision (B7172, the user, 2026-11-29).** At a failure, room is
+kept for the failure's own records (SUBSET-027 4.3.1.1: the messages 1
+of SF, 3 of the emergency brake, 4 and 43 where their state changes), as
+for the TIU command record, so that they are written whatever the queue
+holds.
+
+**Premises checked.** `Failure_Kept`, `Failure_Events`,
+`Failure_Recorded` and `Record_Failure_Events` carried the escape ("JRU
+kept 0 or no room", the events only "where JRU_Kept = 0");
+`Flush_Message` held a message behind others or for room; the TIU
+command record is storage of its own (`Cmd_Held`, `Cmd_Payload`,
+`Cmd_At`) that `Take` gives in its place; `Scenario_JRU_Failure_Complete`
+covered only a queue whose dropped DMI records made room.
+
+**The contract first.** `Failure_Kept`: the records kept and `JRU_Kept =
+0`; `Failure_Events` and `Failure_Recorded`: `Failure_Logged` wherever
+the mode is not IS, SL, NL or PS and `EVC_Core.Failed_Room` holds (the
+queue within its `Capacity` when the failure came; only the records of a
+failure not taken yet exceed it). Against master's body it failed:
+"postcondition might fail, cannot prove Failure_Queued
+(EVC_Outbox.Queue_Bytes'Old, Mode'Old, Commands_Sent'Old)"
+(`Enter_Failure`). `Failed_Room` is not derived from the state: no
+contract says that an on-board not failed holds at most `Capacity`
+bytes (B7267).
+
+**The body.** `EVC_Outbox.Failure_Room`: four records of
+`Failure_Record` = `Record_Header` + (`Max_Header_Bits` + `Max_Fields` *
+`Width_T'Last` + 7) / 8 = 132 bytes, 528 in all, beyond `Capacity`
+(`Queue_Size` the storage; `Take_Room` = 2582, the most a `Take` gives,
+the buffers of `Sim_Onboard_Env` and `EVC_Test_Support` at it). Ordinary
+records are refused above `Capacity` as before, so the room takes
+nothing from them; only `Flush_Failure_Message` writes beyond it: a
+failure's message is built by a builder of its own (`Build_Failure`, a
+header and its fields, no embedded data, into a buffer of
+`Failure_Record - Record_Header` bytes whose bound its loop invariant
+proves) and written and logged by `Write_Room` (one ghost Post,
+`Room_Written`). `Take` gives the room after the queue's records and
+before the command record put after them, the order of the events.
+`EVC_Outbox.Drop_Kept`: the messages that waited and still find no room
+after the failure's flush are not the failure's own; they are lost and
+each is counted (`JRU_Lost`).
+
+**Scenario.** `EVC_Test_JRU.Scenario_JRU_Failure_Room`: FS, the queue
+filled to `Capacity` with juridical records not taken and three
+messages waiting, then the failure: the next take gives the records,
+the messages 1 and 3 of the failure, then the emergency brake record,
+and `JRU_Lost` counts the three. Before the fix: 15 records of 17, 56
+bytes kept, none counted.
+
+**Proof.** `-u evc_outbox evc_core-records`: 1120 checks, none
+unproved, margin 39540 steps (`evc_outbox.adb:257`); no check of 16 VCs
+or more in these units (the largest 15). The two bounds tried first in
+`Put_JRU` and `Build_JRU` (the entry's bits, `8 * Length`) made
+`Flush_JRU`'s and `Flush_Message`'s Posts prove and fail by turns and
+`Flush_Failure_Message`'s need 97752 to 99268 steps; with them removed
+(master's contracts) and the builder of its own, `Flush_JRU`'s Post
+takes 4363 steps (Z3), `Flush_Message`'s 1199, `Flush_Failure_Message`'s
+569, `Drop_Kept`'s 94. `evc_core` by `--limit-subp`: `Enter_Failure`
+(margin 9623, with two assertions after the events and at its end),
+the failure's ghosts, `Tick` (34 VCs as before, 22974 steps); `-u
+evc_core --mode=flow` clean (the ghost initialised in `Initialise` and
+`Power_Up`).
+
+**Verified:** `test/check.sh` ok (evc_test 16685 checks, 0 failures);
+the fuzzers raised 0; the runner 1538 passed, 927 failed, 725 blocked,
+0 regressions, 0 untriaged, no sequence moved.
+
+**Left (B7267).** The room is free at every first failure by the bodies
+(Put, Flush_JRU, Flush_Message refuse above `Capacity`, Take only
+shrinks), not by a contract.

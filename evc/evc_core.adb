@@ -18,7 +18,7 @@ package body EVC_Core
   with SPARK_Mode => On,
        Refined_State => (State => (Failed_Flag, Fault_Held,
                                    Failed_From, Failed_Commands,
-                                   Kept_Pending,
+                                   Failed_Room_Free, Kept_Pending,
                                    Current_Mode,
                                    Cycle_Count,
                                    Clock_Ms, UTC_Known, UTC_Seconds,
@@ -113,25 +113,25 @@ is
 
    function Failure_Recorded return Boolean
      with Refined_Global => (Current_Mode, Failed_From, Failed_Commands,
-                             EVC_Outbox.Queue),
+                             Failed_Room_Free, EVC_Outbox.Queue),
           Refined_Post =>
             Failure_Recorded'Result
             = (EVC_Outbox.JRU_Records_Kept
                and then EVC_Outbox.Image_In_Queue
-               and then (EVC_Outbox.JRU_Kept = 0 or else EVC_Outbox.No_Room)
+               and then EVC_Outbox.JRU_Kept = 0
                and then
                (if Current_Mode not in M_IS | M_SL | M_NL | M_PS
-                  and then EVC_Outbox.JRU_Kept = 0
+                  and then Failed_Room_Free
                 then Failure_Logged (Transition_Exists (Failed_From, M_SF),
                                      Failed_Commands)))
    is
    begin
       return EVC_Outbox.JRU_Records_Kept
         and then EVC_Outbox.Image_In_Queue
-        and then (EVC_Outbox.JRU_Kept = 0 or else EVC_Outbox.No_Room)
+        and then EVC_Outbox.JRU_Kept = 0
         and then
         (if Current_Mode not in M_IS | M_SL | M_NL | M_PS
-           and then EVC_Outbox.JRU_Kept = 0
+           and then Failed_Room_Free
          then Failure_Logged (Transition_Exists (Failed_From, M_SF),
                               Failed_Commands));
    end Failure_Recorded;
@@ -140,24 +140,29 @@ is
    begin
       return EVC_Outbox.Kept_From (B)
         and then EVC_Outbox.Image_In_Queue
-        and then (EVC_Outbox.JRU_Kept = 0 or else EVC_Outbox.No_Room);
+        and then EVC_Outbox.JRU_Kept = 0;
    end Failure_Kept;
+
+   function Failed_Room return Boolean is (Failed_Room_Free)
+     with Refined_Global => Failed_Room_Free;
 
    function Failure_Events (From   : Mode_T;
                             Before : EVC_Bytes.Byte) return Boolean
-     with Refined_Global => (Current_Mode, EVC_Outbox.Queue)
+     with Refined_Global => (Current_Mode, Failed_Room_Free,
+                             EVC_Outbox.Queue)
    is
    begin
       return
         (if Current_Mode not in M_IS | M_SL | M_NL | M_PS
-           and then EVC_Outbox.JRU_Kept = 0
+           and then Failed_Room_Free
          then Failure_Logged (Transition_Exists (From, M_SF), Before));
    end Failure_Events;
 
    function Failure_Queued (B      : EVC_Bytes.Byte_Array;
                             From   : Mode_T;
                             Before : EVC_Bytes.Byte) return Boolean
-     with Refined_Global => (Current_Mode, EVC_Outbox.Queue)
+     with Refined_Global => (Current_Mode, Failed_Room_Free,
+                             EVC_Outbox.Queue)
    is
    begin
       return Failure_Kept (B) and then Failure_Events (From, Before);
@@ -487,6 +492,7 @@ is
       Start;
       Failed_From := M_NP;
       Failed_Commands := 0;
+      Failed_Room_Free := True;
       EVC_Retained.Erase;
       --  3.17.2.9.1: nothing kept, the highest supported version
       EVC_System_Version.Restore (False, 0);
@@ -499,6 +505,7 @@ is
       Start;
       Failed_From := M_NP;
       Failed_Commands := 0;
+      Failed_Room_Free := True;
       --  3.17.2.9, 3.17.2.9.1: the version operated before No Power, or
       --  the highest supported one when it is lost
       EVC_System_Version.Restore (K.Saved and then K.Version_Known,
@@ -719,6 +726,9 @@ is
    procedure Enter_Failure is
       H       : EVC_JRU_Messages.Header_T;
       Changed : Boolean;
+      --  the bytes queued at the failure (Failure_Kept)
+      B0      : constant EVC_Bytes.Byte_Array := EVC_Outbox.Queue_Bytes
+        with Ghost;
    begin
       --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: memorised and recorded at
       --  each occurrence (SUBSET-027 4.3.1.1), handled by Tick when the
@@ -736,10 +746,13 @@ is
       --  happened kept, in their order, every other output dropped, then
       --  the juridical messages not written yet (those the queue had no
       --  room for) in the room made, with the header of the mode they
-      --  were put in
+      --  were put in, as far as the queue takes them
       EVC_Outbox.Keep_JRU_Records;
       Juridical_Header (H);
       EVC_Outbox.Flush_JRU (H, UTC_Known, UTC_Seconds);
+      --  those it has no room for are not the failure's own: lost, counted
+      EVC_Outbox.Drop_Kept;
+      Failed_Room_Free := EVC_Outbox.Used <= EVC_Outbox.Capacity;
       Changed := Transition_Exists (Current_Mode, M_SF);
       if Changed then
          Current_Mode := M_SF;
@@ -749,12 +762,18 @@ is
       --  events (SUBSET-027 4.3.1.1: the mode SF, each command whose state
       --  the emergency brake alone changes); none in IS (4.4.3.1.1)
       if Current_Mode not in M_IS | M_SL | M_NL | M_PS then
+         pragma Assert (EVC_Outbox.Log_Within
+                        and then EVC_Outbox.JRU_Kept = 0);
          Record_Failure_Events (Changed, TIU_Sent);
+         pragma Assert (if Failed_Room_Free
+                        then Failure_Logged (Changed, Failed_Commands));
          EVC_Outbox.Put_TIU_Command
            (TIU_Output (TIU_EBC, TIU_Reason_Failure));
          TIU_Sent := TIU_EBC;
          TIU_Reasons_Sent := TIU_Reason_Failure;
       end if;
+      pragma Assert (Failure_Kept (B0));
+      pragma Assert (Failure_Events (Failed_From, Failed_Commands));
    end Enter_Failure;
 
 end EVC_Core;

@@ -1118,6 +1118,45 @@ package body EVC_Test_JRU is
       EVC_Core.Initialise;
    end Scenario_JRU_Failure_Complete;
 
+   --  the take: JRU records, the last N of them the messages Want of
+   --  the header of SF (M_MODE 9), each brake state 1 for the
+   --  emergency brake and 0 for the others, then the failure's record
+   function Events_Then_EB (Want : Nat_List) return Boolean is
+      Failure : constant TIU_Output_T :=
+        TIU_Output (TIU_EBC, TIU_Reason_Failure);
+      N  : constant Natural := Want'Length;
+      OK : Boolean := Parsed and then Rec_Count > N;
+      G  : Header_T;
+   begin
+      for I in 1 .. Rec_Count loop
+         exit when not OK;
+         if I < Rec_Count then
+            OK := Recs (I).Port = JRU;
+         else
+            OK := Recs (I).Port = TIU
+              and then Out_Buf (Recs (I).First .. Recs (I).Last)
+                       = Failure;
+         end if;
+      end loop;
+      for K in 1 .. N loop
+         exit when not OK;
+         declare
+            I : constant Positive := Rec_Count - N - 1 + K;
+            W : constant Natural := Want (Want'First + K - 1);
+            P : Byte_Array renames
+              Out_Buf (Recs (I).First .. Recs (I).Last);
+         begin
+            Get_Header (P, G);
+            OK := JRU_NID (I) = W and then G.M_Mode = 9
+              and then
+              (W = NID_General
+               or else Get_Bits (P, Body_Bit (P), 1)
+                       = (if W = NID_EB_State then 1 else 0));
+         end;
+      end loop;
+      return OK;
+   end Events_Then_EB;
+
    --  SUBSET-027 4.3.1.1: the failure's own events recorded, each where
    --  its state changes, after the juridical records kept and before the
    --  emergency brake record: the message 1 of the mode SF, then the
@@ -1126,46 +1165,7 @@ package body EVC_Test_JRU is
    --  (the failure's command is the emergency brake alone); a repeated
    --  failure records nothing more
    procedure Scenario_JRU_Failure_Events is
-      Failure : constant TIU_Output_T :=
-        TIU_Output (TIU_EBC, TIU_Reason_Failure);
       Cmds    : Byte := 0;
-
-      --  the take: JRU records, the last N of them the messages Want of
-      --  the header of SF (M_MODE 9), each brake state 1 for the
-      --  emergency brake and 0 for the others, then the failure's record
-      function Events_Then_EB (Want : Nat_List) return Boolean is
-         N  : constant Natural := Want'Length;
-         OK : Boolean := Parsed and then Rec_Count > N;
-         G  : Header_T;
-      begin
-         for I in 1 .. Rec_Count loop
-            exit when not OK;
-            if I < Rec_Count then
-               OK := Recs (I).Port = JRU;
-            else
-               OK := Recs (I).Port = TIU
-                 and then Out_Buf (Recs (I).First .. Recs (I).Last)
-                          = Failure;
-            end if;
-         end loop;
-         for K in 1 .. N loop
-            exit when not OK;
-            declare
-               I : constant Positive := Rec_Count - N - 1 + K;
-               W : constant Natural := Want (Want'First + K - 1);
-               P : Byte_Array renames
-                 Out_Buf (Recs (I).First .. Recs (I).Last);
-            begin
-               Get_Header (P, G);
-               OK := JRU_NID (I) = W and then G.M_Mode = 9
-                 and then
-                 (W = NID_General
-                  or else Get_Bits (P, Body_Bit (P), 1)
-                          = (if W = NID_EB_State then 1 else 0));
-            end;
-         end loop;
-         return OK;
-      end Events_Then_EB;
    begin
       --  FS towards the EOA until the traction cut-off is commanded (the
       --  warning, Tables 8, 9) and, where the train has one, the service
@@ -1327,5 +1327,74 @@ package body EVC_Test_JRU is
              & First_H.V_Train'Image & ", last M_MODE" & Last_H.M_Mode'Image);
       EVC_Core.Initialise;
    end Scenario_JRU_Held_Header;
+
+   --  SUBSET-027 4.3.1.1 at a failure whatever the queue holds: room is
+   --  kept for the failure's own records, as for the emergency brake
+   --  record. The queue full of juridical records not taken and messages
+   --  waiting for room: the next take gives the records kept, then the
+   --  failure's messages 1 and 3 and the emergency brake record; the
+   --  messages that waited and found no room are counted lost (JRU_Lost)
+   procedure Scenario_JRU_Failure_Room is
+      Filler  : constant Byte_Array (1 .. 200) := (others => 16#AA#);
+      Small   : constant Byte_Array (1 .. 1) := (others => 16#AA#);
+      No_Data : constant Byte_Array (1 .. 0) := (others => 0);
+      Cmds    : Byte := 16#FF#;
+      Fillers : Natural := 0;
+      Lost    : Natural;
+   begin
+      EVC_Test_Modes.Mission (4);
+      Add_Group (Group (1, 50));
+      Carry (Track_N, 0, SSP ((1 => (0, 100, True))));
+      Carry (Track_N, 0, Grad ((1 => (0, 0))));
+      Carry (Track_N, 1, MA_Of ((1 => 400)));
+      Speed_Cms := 1_000;
+      while Train_Cm < 10_000 loop
+         Step_X (1_000);
+         if TIU_Out /= 16#FFFF# then
+            Cmds := Byte (TIU_Out mod 256);
+         end if;
+      end loop;
+      Take;
+      --  juridical records the host has not taken, the queue full
+      while EVC_Outbox.Used + EVC_Outbox.Record_Header + Filler'Length
+        <= EVC_Outbox.Capacity
+      loop
+         EVC_Outbox.Put (JRU, Filler);
+         Fillers := Fillers + 1;
+      end loop;
+      while EVC_Outbox.Used + EVC_Outbox.Record_Header + Small'Length
+        <= EVC_Outbox.Capacity
+      loop
+         EVC_Outbox.Put (JRU, Small);
+         Fillers := Fillers + 1;
+      end loop;
+      --  three driver actions waiting for room
+      for I in 1 .. 3 loop
+         EVC_Outbox.Put_JRU (NID_Driver_Actions, 0, No_Fields, No_Data);
+      end loop;
+      Lost := EVC_Outbox.JRU_Lost;
+      Check (EVC_Core.Mode = M_FS and then Cmds = 0
+             and then EVC_Outbox.JRU_Kept > 0,
+             "FS with no command, the queue full of juridical records ("
+             & Fillers'Image & ") and messages waiting, commands"
+             & Cmds'Image);
+      EVC_Core.Enter_Failure;
+      Take;
+      Check (EVC_Core.Failed
+             and then Rec_Count = Fillers + 3
+             and then Events_Then_EB ((NID_General, NID_EB_State)),
+             "SUBSET-027 4.3.1.1: the queue full at the failure, its "
+             & "records taken, then the message 1 of SF and the message 3 "
+             & "in the room kept for them, then the emergency brake record "
+             & "(4.4.5.1.2);" & Rec_Count'Image & " records of"
+             & Natural'Image (Fillers + 3));
+      Check (EVC_Outbox.JRU_Kept = 0
+             and then EVC_Outbox.JRU_Lost = Lost + 3,
+             "SUBSET-027 4.3.1.1: the three messages that waited and found "
+             & "no room are counted lost, none left kept;"
+             & EVC_Outbox.JRU_Kept'Image & " bytes kept, lost"
+             & Natural'Image (EVC_Outbox.JRU_Lost - Lost));
+      EVC_Core.Initialise;
+   end Scenario_JRU_Failure_Room;
 
 end EVC_Test_JRU;

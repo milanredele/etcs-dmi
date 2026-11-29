@@ -222,8 +222,9 @@ heap beyond what the linker script leaves, `Ada.Text_IO` on SCI1/LIN1 at
     buffer smaller than a record queued takes nothing from that record
     on, so the command record behind it is replaced every cycle and
     never taken, and the watchdog brakes. The minimum host buffer is
-    `EVC_Outbox.Capacity + EVC_Outbox.TIU_Command_Room` = 2048 + 6 =
-    2054 bytes: it takes everything queued in one take. The hosts of
+    `EVC_Outbox.Take_Room` = 2048 + 528 + 6 = 2582 bytes (the queue's
+    `Capacity`, the `Failure_Room` of a failure's own records, the
+    `TIU_Command_Room`): it takes everything queued in one take. The hosts of
     the repository meet it: `Sim_Onboard_Env` (the bench environment) with
     that size, the test buffers `EVC_Test_Support` and
     `EVC_Test_Procedures` with that size, `S076_Bench` with

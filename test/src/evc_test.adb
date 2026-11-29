@@ -302,6 +302,7 @@ begin
    Scenario_JRU_Failure_Complete;
    Scenario_JRU_Failure_Events;
    Scenario_JRU_Held_Header;
+   Scenario_JRU_Failure_Room;
    Scenario_Message_Consistency;
    Scenario_Message_Duplicates;
    Scenario_Consistency_Record;

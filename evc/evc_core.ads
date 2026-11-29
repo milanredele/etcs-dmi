@@ -366,24 +366,29 @@ is
    --  The juridical records after a failure out of the mode From, B the
    --  bytes queued and Before the commands sent until then: the records
    --  of B kept in their order, every other output dropped, then the
-   --  juridical messages not written yet, every one unless the queue has
-   --  no room for it, then the failure's own events, each where its state
-   --  changes, where the queue had the room (SUBSET-027 4.3.1.1). This
-   --  and the next are each one condition with its own contract, so that
-   --  the postcondition of Enter_Failure naming them is one proof goal
+   --  juridical messages not written yet as far as the queue takes them,
+   --  none left (those it has no room for lost, counted: JRU_Lost), then
+   --  the failure's own events, each where its state changes, in the room
+   --  kept for them (SUBSET-027 4.3.1.1). This and the next are each one
+   --  condition with its own contract, so that the postcondition of
+   --  Enter_Failure naming them is one proof goal
    function Failure_Kept (B : EVC_Bytes.Byte_Array) return Boolean
      with Ghost, Global => EVC_Outbox.Queue,
           Post => Failure_Kept'Result
                   = (EVC_Outbox.Kept_From (B)
                      and then EVC_Outbox.Image_In_Queue
-                     and then (EVC_Outbox.JRU_Kept = 0
-                               or else EVC_Outbox.No_Room));
+                     and then EVC_Outbox.JRU_Kept = 0);
+   --  The room kept for a failure's own records (EVC_Outbox.Failure_Room)
+   --  was free at the last failure: the queue held no more than its
+   --  Capacity, which only the records of a failure not taken yet exceed
+   function Failed_Room return Boolean
+     with Ghost, Global => State;
    function Failure_Events (From   : Mode_T;
                             Before : EVC_Bytes.Byte) return Boolean
      with Ghost, Global => (State, EVC_Outbox.Queue),
           Post => Failure_Events'Result
                   = (if Mode not in M_IS | M_SL | M_NL | M_PS
-                       and then EVC_Outbox.JRU_Kept = 0
+                       and then Failed_Room
                      then Failure_Logged (Transition_Exists (From, M_SF),
                                           Before));
    function Failure_Queued (B      : EVC_Bytes.Byte_Array;
@@ -408,10 +413,11 @@ is
 
    --  The juridical records of a failed on-board as Enter_Failure leaves
    --  them (SUBSET-027 4.3.1.1): the records queued at the failure kept in
-   --  their order, the juridical messages not written yet after them
-   --  unless the queue has no room for one, then, where the queue had the
-   --  room, the failure's own events (Failure_Logged) from the mode and the
-   --  commands sent until the failure. One condition with its own
+   --  their order, the juridical messages not written yet after them as
+   --  far as the queue takes them, none left, then, in the room kept for
+   --  them (Failed_Room), the failure's own events (Failure_Logged) from
+   --  the mode and the commands sent until the failure. One condition with
+   --  its own
    --  contract, in the body
    function Failure_Recorded return Boolean
      with Ghost, Global => (State, EVC_Outbox.Queue);
@@ -549,9 +555,10 @@ is
    --  pending. Buffer holds whole records only, one after the other
    --  (EVC_Outbox.Whole_Records), and a command record taken is one of
    --  them (EVC_Outbox.Command_Taken). The queue holds up to
-   --  EVC_Outbox.Capacity bytes and the TIU command record beside them
-   --  (EVC_Outbox.TIU_Command_Room): a buffer of Capacity +
-   --  TIU_Command_Room bytes (2054) takes everything in one take. A
+   --  EVC_Outbox.Capacity bytes, the records of a failure's own events
+   --  beyond them (EVC_Outbox.Failure_Room) and the TIU command record
+   --  beside them (EVC_Outbox.TIU_Command_Room): a buffer of
+   --  EVC_Outbox.Take_Room bytes (2582) takes everything in one take. A
    --  record that does not fit stays queued and so do those behind it,
    --  the order being kept: with a buffer smaller than a record queued,
    --  no record is taken from that one on, the command record behind it
@@ -737,6 +744,9 @@ private
    Failed_From          : Mode_T := M_NP
      with Ghost, Part_Of => State;
    Failed_Commands      : EVC_Bytes.Byte := 0
+     with Ghost, Part_Of => State;
+   --  the room for the failure's own records free then (Failed_Room)
+   Failed_Room_Free     : Boolean := True
      with Ghost, Part_Of => State;
    --  4.11.1.1: data kept over No Power wait for the cold movement
    --  detection (Power_Up)
