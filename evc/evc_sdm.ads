@@ -167,6 +167,12 @@ is
       SB          : Boolean := False;
       EB          : Boolean := False;
       EB_For_SB   : Boolean := False;
+      --  the service brake command SB was triggered, and has stayed on
+      --  since, by a target of zero speed (Tables 10, 11), whose
+      --  T_brake_service is that of V_target = 0 (3.13.3.4.4.1): the
+      --  T_bs (3.13.6.3.2.4) of 3.14.1.2. Decision of the coordinator:
+      --  set by any such target, held while SB stays on
+      SB_Zero     : Boolean := False;
       --  4.12.1.2 c): a mode was entered in which the speed and distance
       --  monitoring reason of the brake commands is to be re-evaluated on
       --  the data of that mode (set by the mode change, taken by Step)
@@ -231,6 +237,8 @@ is
       TCO            : Boolean := False;
       SB             : Boolean := False;
       EB             : Boolean := False;
+      --  SB triggered by a target of zero speed and on since (State_T)
+      SB_Zero        : Boolean := False;
       --  an emergency brake triggering condition holds in this cycle
       EB_Triggered   : Boolean := False;
       --  what the driver is shown (3.13.10.3 to 3.13.10.5), cm/s and cm
@@ -374,6 +382,17 @@ is
      (R.V_Perm <= R.V_Warning and then R.V_Warning <= R.V_SBI)
      with Ghost;
 
+   --  The commands of the result are those in force (State_T), the
+   --  zero-speed target of the service brake only while it is on (a
+   --  function with its contract: one goal in the Post of Step)
+   function Commands_Given (State : State_T; R : Result_T) return Boolean
+     with Ghost,
+          Post => Commands_Given'Result
+                  = (R.SB = State.SB
+                     and then R.EB = (State.EB or else State.EB_For_SB)
+                     and then R.SB_Zero = State.SB_Zero
+                     and then (if R.SB_Zero then R.SB));
+
    --  @req 3.13.8.2.1, 3.13.8.2.1 a), 3.13.8.2.1 b), 3.13.8.2.1 c)
    --  @req 3.13.8.2.1 d), 3.13.8.2.2, 3.13.8.2.3, 3.13.9.4.4, 3.13.9.4.9
    --  @req 3.13.10.2.2, 3.13.10.2.3, 3.13.10.2.4, 3.13.10.2.5, 3.13.10.3.1
@@ -421,7 +440,6 @@ is
        and then (if Result.Monitoring = RSM then Result.Release_Exists)
        --  the speeds shown are ordered
        and then Shown_Ordered (Result)
-       and then Result.SB = State.SB
-       and then Result.EB = (State.EB or else State.EB_For_SB);
+       and then Commands_Given (State, Result);
 
 end EVC_SDM;

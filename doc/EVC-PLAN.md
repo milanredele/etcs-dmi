@@ -42072,3 +42072,92 @@ full run.
 **Left (B7207).** The header of every record written, not only the
 first, and the frame of the groups held across a flush, are not stated;
 the bound of 32 groups waits for a ruling.
+
+### The T_bs of a commanded service brake by its target (proof/tbs-target) (2026-11-29)
+
+B7026 built, by the user's decision of 2026-11-28 (3.14.1.2 with
+3.13.6.3.2.4 and 3.13.3.4.4.1: the T_bs that judges whether a commanded
+service brake is applied is T_brake_service of the command's target,
+cm0 for a target of zero speed, cmt for one above zero and for a
+service brake with no target, where the text names none).
+
+**The coordinator's rulings, not the user's** (for the review to
+test): the T_bs of a cycle is cm0 when the monitoring's own service
+brake command is on for at least one target of zero speed, whatever
+else commands the brake (the earlier judgement), cmt otherwise; "on for
+a target of zero speed" is a latch in `EVC_SDM`, set when such a target
+triggers the service brake (Tables 10, 11), held while the command
+stays on, an output of `Result_T`, no change of the monitoring's
+behaviour.
+
+**The premises.** All four as the brief said. `T_Bs =>
+SDM_Work.Model.Service_Target.Build_Up` was in the body of
+`EVC_Core.Monitoring.Monitor_Speed_And_Distance` and in its Post (the
+argument of `EVC_Brake_Commands.SB_Failure_Given`; `EVC_Brake_Commands`
+takes the time as an input and names no model). `EVC_SDM.Times_Of`
+takes `Service_Zero` for a target of `Speed = 0`, `Service_Target`
+otherwise. Without the conversion model `Build_Braking_Times` gives
+both the same times; with it (`Build_Conversion`) `Service_Zero` is
+the basic time and `Service_Target` that time times kto. `Result_T`
+said nothing of the command's target. The command is triggered in
+`Set_Commands` (TSM: `Sv.Trig_SB` with `C.SB_Avail`, the survey of
+every target in `Survey_Target`), revoked there (Tables 6, 10, 11, 14),
+cleared by `Deactivate` and by the mode change of
+`EVC_Core.Modes` (4.12.1.2 c), not my unit).
+
+**The latch.** `Survey_T.Trig_SB_Zero`: some target with `Speed = 0`
+(as `Times_Of` reads it: the EOA, the SvL, the targets of zero speed)
+gives the service brake condition. `State_T.SB_Zero`, written only by
+`Set_Commands` (`Zero_Target_SB`): set when the command is on in target
+speed monitoring with the service brake available and such a target
+triggers it; kept only while the command was on at entry and stays on
+(so a command cleared by the mode change does not carry an old latch
+into a new command); cleared by `Deactivate`. `Result_T.SB_Zero` is
+the state's. The new path is in `Set_Commands` and `Step`, none at
+`evc_sdm.adb:384` (`Evaluate`). Step's Post names it through the
+ghost `Commands_Given` (the commands of the result are those in force,
+the latch only with the service brake), which replaced the two
+conjuncts `Result.SB = State.SB` and `Result.EB = ...`: with the
+latch's two conjuncts added inline, Step's Post had become a wide
+check (19 VCs); behind the function it is one goal.
+
+**The contract, from the clauses.** `EVC_Core.Monitoring.T_Bs_Of`, a
+ghost with its Post: `Service_Zero.Build_Up` when `R.SB and then
+R.SB_Zero`, else `Service_Target.Build_Up`. The Post of
+`Monitor_Speed_And_Distance` gives it to `SB_Failure_Given` in place of
+`Service_Target.Build_Up`. Against master's body (with the latch in
+`EVC_SDM` and nothing else changed) it failed:
+`evc_core-monitoring.ads:130:28: medium: postcondition might fail,
+cannot prove EVC_Brake_Commands.SB_Failure_Given (..., T_Bs_Of
+(SDM_Result, SDM_Work.Model), ...)`.
+
+**Scenario.** `EVC_Test_Supervision.Scenario_SB_Feedback_Target` (its
+helper `SB_Target_Run`, after `SB_Failure_Run`): the base train
+(conversion model, passenger, 400 m: cm0 10600 ms, cmt 12720 ms), the
+feedback configured and permitted, the pressure at p0 all along, the
+train keeping 100 km/h:
+- an EOA at 3 km (SvL 1 km further): the emergency brake, reason
+  "service brake failed", at 10600 ms after the command (cm0);
+- an LOA at 3 km at 93.5 km/h: at 12800 ms (cmt; its EBI stays above
+  100 km/h, so the emergency brake is the failure's);
+- the EOA's command on, an MRSP step to 93.5 km/h 200 m ahead in the
+  next cycle: still at cm0.
+
+Before the fix the first and the third failed (both at 12800 ms, cmt);
+the second passed.
+
+**The fix.** The body of `Monitor_Speed_And_Distance` gives
+`EVC_Brake_Commands.Step` the T_bs of `T_Bs_Of`'s rule.
+
+**Verification.** `evc/prove.sh -u evc_sdm evc_core-monitoring
+evc_brake_commands`: 524 checks, none unproved, the margin 13097 of
+100000 steps (Step's Post, `evc_sdm.ads:419`); the wide checks of these
+units 2 (`evc_brake_commands.ads:209` 22, `evc_sdm.adb:384` 20), as on
+master. `test/check.sh` green, evc_test 16582 checks, 0 failures; the
+fuzzers raised 0; the runner 1538 / 927 / 725, 0 regressions, 0
+improvements, 0 untriaged: no sequence moved.
+
+**Records.** Units: `EVC_SDM` (the latch, `Commands_Given`),
+`EVC_Core.Monitoring` (`T_Bs_Of`, the body and the Post),
+`EVC_Brake_Commands` (the comment of `Inputs_T.T_Bs` only). Rows
+3.14.1.2 and 3.13.6.3.2.4 are noted. B7026 is closed.

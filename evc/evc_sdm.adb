@@ -1153,6 +1153,8 @@ is
    --  What the targets give (3.13.10.4.10 to .15, 3.13.10.6.1)
    type Survey_T is record
       Trig_Ovs, Trig_Was, Trig_SB, Trig_EB : Boolean := False;
+      --  the service brake triggered by a target of zero speed
+      Trig_SB_Zero : Boolean := False;
       --  a revocation condition holds for every target
       Rev_All     : Boolean := False;
       Passed_I    : Boolean := False;
@@ -1192,14 +1194,15 @@ is
 
    --  The commands in force, which the stages after the commands keep
    function Same_Commands (A, B : State_T) return Boolean is
-     (A.SB = B.SB and then A.EB = B.EB and then A.EB_For_SB = B.EB_For_SB)
+     (A.SB = B.SB and then A.EB = B.EB and then A.EB_For_SB = B.EB_For_SB
+      and then A.SB_Zero = B.SB_Zero)
    with Ghost;
 
    --  No ceiling speed: nothing is supervised
 
    procedure Deactivate (State : in out State_T)
      with Post => not State.SB and then not State.EB
-                  and then not State.EB_For_SB
+                  and then not State.EB_For_SB and then not State.SB_Zero
    is
    begin
       State.Active := False;
@@ -1207,6 +1210,7 @@ is
       State.Status := NoS;
       State.TCO := False;
       State.SB := False;
+      State.SB_Zero := False;
       State.EB := False;
       State.EB_For_SB := False;
       State.Reevaluate := False;
@@ -1673,6 +1677,7 @@ is
       Sv.Trig_Ovs := Sv.Trig_Ovs or else F.Ovs;
       Sv.Trig_Was := Sv.Trig_Was or else F.Was;
       Sv.Trig_SB := Sv.Trig_SB or else F.SB;
+      Sv.Trig_SB_Zero := Sv.Trig_SB_Zero or else (F.SB and then T.Speed = 0);
       Sv.Trig_EB := Sv.Trig_EB or else F.EB;
       Sv.Rev_All := Sv.Rev_All and then F.Rev;
       Sv.Passed_I := Sv.Passed_I or else F.Passed_I;
@@ -1863,9 +1868,28 @@ is
       State.Monitoring := Mon;
    end Monitoring_Type;
 
+   function Commands_Given (State : State_T; R : Result_T) return Boolean is
+     (R.SB = State.SB
+      and then R.EB = (State.EB or else State.EB_For_SB)
+      and then R.SB_Zero = State.SB_Zero
+      and then (if R.SB_Zero then R.SB));
+
    --  The commands (Tables 5, 6, 8 to 11, 13, 14; 3.13.10.2.3, .4)
 
+   --  State_T.SB_Zero after the commands: SB the service brake command
+   --  now, Held the latch while it was on before; set where a target of
+   --  zero speed triggers the service brake in target speed monitoring
+   --  (Tables 10, 11, the service brake available), held while the
+   --  command stays on
+   function Zero_Target_SB (SB, Held : Boolean;
+                            Mon      : Monitoring_T;
+                            Sv       : Survey_T;
+                            SB_Avail : Boolean) return Boolean is
+     (SB and then (Held or else (Mon = TSM and then Sv.Trig_SB_Zero
+                                 and then SB_Avail)));
+
    --  TCO, SB, EB, EB_For_SB: the commands in force (State_T);
+   --  SB_Zero: State_T.SB_Zero (Zero_Target_SB);
    --  EB_Triggered: an emergency brake triggering condition holds; Brake:
    --  a brake command is in force. Reevaluate (cleared): the first supervision
    --  after entering a mode whose speed and distance monitoring reason is to
@@ -1887,7 +1911,7 @@ is
                            Brake        : out Boolean;
                            EB_For_SB    : in out Boolean;
                            EB_Triggered : in out Boolean;
-                           Reevaluate   : in out Boolean)
+                           Reevaluate, SB_Zero : in out Boolean)
      with Pre  => (if Sv.Rev_All then C.V <= C.V_MRSP)
                   and then not EB_Triggered,
           Post => (if EB'Old and then not EB
@@ -1900,10 +1924,13 @@ is
                             then Sv.Rev_All)
                   and then (if EB_Triggered then EB)
                   and then Brake = (SB or else EB or else EB_For_SB)
+                  and then (if SB_Zero then SB)
    is
       NV     : National_Values_T renames S.National;
       Config : Onboard_Config_T renames S.Extra.Config;
    begin
+      --  State_T.SB_Zero held only with the command on entry
+      SB_Zero := SB and then SB_Zero;
       case Mon is
          when CSM =>
             --  Table 6: r1, r0
@@ -1980,6 +2007,7 @@ is
       end case;
       Brake := SB or else EB or else EB_For_SB;
       Reevaluate := False;
+      SB_Zero := Zero_Target_SB (SB, SB_Zero, Mon, Sv, C.SB_Avail);
    end Set_Commands;
 
    --  The supervision status (Tables 7, 12, 15)
@@ -2663,7 +2691,7 @@ is
       Monitoring_Type (C, Sv, Cond_2, Signature, Work.Count, State, Mon);
       Set_Commands (S, Inputs, C, Mon, Sv, State.TCO, State.SB, State.EB,
                     Brake, State.EB_For_SB, Result.EB_Triggered,
-                    State.Reevaluate);
+                    State.Reevaluate, State.SB_Zero);
       Result.Targets_Revoked := Sv.Rev_All;
       Supervision_Status (C, Mon, Sv, Brake, State.Status, State.V_MRSP,
                           Status);
@@ -2687,6 +2715,7 @@ is
       Result.V_Release := Rel;
       Result.MRDT_Id := State.MRDT_Id;
       Result.TCO := State.TCO;
+      Result.SB_Zero := State.SB_Zero;
       Result.SB := State.SB;
       Result.EB := State.EB or else State.EB_For_SB;
       pragma Assert (if Result.Status = IntS

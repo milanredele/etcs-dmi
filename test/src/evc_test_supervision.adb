@@ -1949,6 +1949,104 @@ package body EVC_Test_Supervision is
              & "train keeping its speed (EB at" & Integer'Image (EB_Ms) & " ms)");
    end Scenario_SB_Feedback;
 
+   --  3.14.1.2 with 3.13.6.3.2.4, 3.13.3.4.4.1: the service brake of the
+   --  target speed monitoring commanded alone at the SBI of its target
+   --  while the train keeps 100 km/h, as SB_Failure_Run, the brake
+   --  pressure at p0 (500 kPa) all along: not applied. The target: an EOA
+   --  at 3 km with its SvL 1 km further (Zero), else an LOA at 3 km at
+   --  93.5 km/h; Step: in the cycle after the command, an MRSP step to
+   --  93.5 km/h 200 m ahead, a second target, of a speed above zero, the
+   --  service brake still on. At that speed the target's EBI stays above
+   --  100 km/h (V_target + dV_ebi): no emergency brake of its own. EB_Ms
+   --  the time from the command to
+   --  the emergency brake (-1: none within 20 s), Failed its reason
+   --  'service brake failed', Cm0 and Cmt the T_brake_service of a target
+   --  of zero speed and of one above zero of the train (EVC_Braking)
+   procedure SB_Target_Run (Zero   : Boolean;
+                            Step   : Boolean;
+                            EB_Ms  : out Integer;
+                            Failed : out Boolean;
+                            Cm0    : out Natural;
+                            Cmt    : out Natural)
+   is
+      S     : SIn.Snapshot_T := Base_Snapshot;
+      X     : Integer_64 := 0;
+      V     : constant SIn.Speed_Cms_T := Cms (100.0);
+      SB_Ms : Integer := -1;
+      M     : EVC_Braking.Model_T;
+   begin
+      S.Extra.Config.Service_Brake_Feedback := True;
+      S.National.Q_NVSBFBPERM := True;
+      EVC_Braking.Build (S, (others => False), False, M);
+      Cm0 := Natural (M.Service_Zero.Build_Up);
+      Cmt := Natural (M.Service_Target.Build_Up);
+      if Zero then
+         Give_MA (S, 3_000, 1_000);
+      else
+         Give_MA (S, 3_000, LOA_Kmh => 93.5);
+      end if;
+      Place (S, X, 0);
+      Sup_Start (S);
+      Input (TIU, (12, 125));
+      for K in 1 .. 40 loop
+         Sup_Cycle;
+      end loop;
+      EB_Ms := -1;
+      Failed := False;
+      for K in 1 .. 2_000 loop
+         X := X + Integer_64 (V) / 10;
+         Move (X, V);
+         Sup_Cycle;
+         if SB_Ms >= 0 then
+            SB_Ms := SB_Ms + 100;
+            if SB_Ms = 100 and then Step then
+               Sup.MRSP.Count := 2;
+               Sup.MRSP.Segments (2) :=
+                 (Start => EVC_Distances.Cm_T (X + 20_000),
+                  Speed => Cms (93.5));
+            end if;
+         elsif Cmd.SB then
+            SB_Ms := 0;
+         end if;
+         if Cmd.EB then
+            EB_Ms := SB_Ms;
+            Failed := Cmd.Reasons (BC.Service_Brake_Failed);
+            exit;
+         end if;
+         exit when SB_Ms >= 20_000;
+      end loop;
+   end SB_Target_Run;
+
+   procedure Scenario_SB_Feedback_Target is
+      EB_Ms    : Integer;
+      Failed   : Boolean;
+      Cm0, Cmt : Natural;
+      function At_T (T : Natural) return Integer is ((T + 99) / 100 * 100);
+   begin
+      --  an EOA: judged at cm0, earlier than cmt
+      SB_Target_Run (True, False, EB_Ms, Failed, Cm0, Cmt);
+      Check (Cm0 < Cmt and then EB_Ms = At_T (Cm0) and then Failed,
+             "SB feedback by the target: the service brake of an EOA not "
+             & "applied, the emergency brake at T_brake_service cm0"
+             & Img (Cm0) & " ms (cmt" & Img (Cmt) & " ms), at"
+             & Integer'Image (EB_Ms) & " ms, failed " & Boolean'Image (Failed)
+             & " (3.14.1.2, 3.13.6.3.2.4, 3.13.3.4.4.1)");
+      --  an LOA above zero: judged at cmt
+      SB_Target_Run (False, False, EB_Ms, Failed, Cm0, Cmt);
+      Check (EB_Ms = At_T (Cmt) and then Failed,
+             "SB feedback by the target: the service brake of an LOA at 93.5 "
+             & "km/h not applied, the emergency brake at cmt" & Img (Cmt)
+             & " ms, at" & Integer'Image (EB_Ms) & " ms, failed "
+             & Boolean'Image (Failed));
+      --  the EOA's service brake on, a target above zero then: cm0 stays
+      SB_Target_Run (True, True, EB_Ms, Failed, Cm0, Cmt);
+      Check (EB_Ms = At_T (Cm0) and then Failed,
+             "SB feedback by the target: the EOA's service brake on, an MRSP "
+             & "step to 93.5 km/h then, the emergency brake still at cm0"
+             & Img (Cm0) & " ms, at" & Integer'Image (EB_Ms) & " ms, failed "
+             & Boolean'Image (Failed));
+   end Scenario_SB_Feedback_Target;
+
    ---------------------------------------------------------------------
    --  The mission of the mock (dmi_test Scenario_Mission) with the
    --  on-board's speed and distance monitoring

@@ -97,7 +97,8 @@ is
       Ack        : Boolean := False;
       Dt_Ms      : Natural := 0;
       --  the expected brake build up time of the service brake, T_bs
-      --  (EVC_Braking)
+      --  (3.13.6.3.2.4), that of the command's target (EVC_Braking,
+      --  EVC_Core.Monitoring.T_Bs_Of)
       T_Bs       : Time_T := 0;
       --  3.18.3.3.1: the driver is modifying or revalidating the Train
       --  Data after the start of mission (EVC_Mission)
