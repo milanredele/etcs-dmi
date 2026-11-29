@@ -42750,3 +42750,54 @@ that a target giving the condition of Tables 9 and 11 sets the flags.
 
 B7169 done, B7168 half done, `EVC_Sessions` only, no behaviour change. `Supervise_Contact`'s Post gains (if Standstill then not Service_Brake): true as a Post, the body releasing after a new application in the same call (3.14.1.7 "released at standstill"); its other conjunct is worded as what it proves (nothing but standstill or a message of the supervising session later than the brake's application releases the brake in this procedure), and the heading of `New_RBC_Message` says it is the comparison of 3.16.3.4.1.2, the clause's "new message from the RBC" being `Take_Message`'s. `Contact_Message`'s Post gains the converse (a message of an RBC peer of the brake's RBC: released). Left (B7168): `Take_Message`'s conjunct "a new message (3.16.3.3.3) from that RBC releases it" did not prove in two runs: a callee after `Contact_Message` keeps NV.SB = False out of its contract; withdrawn. Proof `-u evc_sessions`: margin at most 14071 of 100000 steps, 0 wide checks in the unit.
 
+### Integration of round proof-8 (2026-11-29)
+
+A short round at the user's word ("expected to finish in 40 minutes"),
+after his decision on B7227 (as built: nothing more of the safe radio
+connection's function in TR; the way out of a trip with a silent RBC
+is the procedure's own, 5.11.4.1 and 5.11.4.2, both built). Four small
+packages side by side on lines of the last review, no blind review,
+master 9cd6c61a.
+
+**Merged.** proof/texts-brake (B7309 traced: the claim holds,
+reproduced in both orders; the failing scenario kept out of the tree
+in briefs/proof/texts-brake/scenario.txt; the line says what the fix
+needs: a kind per message slot); proof/contact-scenario (B7307: case
+(e) by a real FS to SR transition, the brake revoked; new cases of
+level 2 to 1 in FS with the brake kept until standstill or a message;
+the build was right in both. B7310: two headings); proof/sb-zero-post
+(B7308: `EVC_SDM.Set_Commands`' Post states when the zero-target latch
+is set, kept and cleared, through the ghost `Zero_Latch_Valid`);
+proof/contact-posts (B7169: the Post worded as what it proves; B7168
+in part: released at standstill in `Supervise_Contact`'s Post, the
+converse in `Contact_Message`'s).
+
+**Not done, filed.** B7168's conjunct for `Take_Message` did not prove
+in the two runs the round allowed (a callee after `Contact_Message`
+has a contract that loses the brake's state) and was taken out; the
+line says how to finish it. B7327: no contract says that a target
+meeting the service brake condition of Tables 9 and 11 sets the
+survey's flags. B7309's fix (it changes `SB_Given` and the ghosts
+Tick's Post names: a package that proves Tick, alone).
+
+**Verification on 9cd6c61a** (the chain): both builds and the whole
+check; evc_test 16700 checks, 0 failures; the fuzzers raised 0; the
+runner 1538 passed, 927 failed, 725 blocked, 0 regressions, 0
+untriaged; the full proof 17762 checks, none unproved, the margin
+47726 of 100000 steps; the wide checks 4 of 6; the stack margin
+5144 B; the wasm build and both smokes 0 failures.
+
+**Costs and time** (doc/ROUNDS.csv, round proof-8): 9.2 USD, four
+agents (1.9 to 2.9 each); the proof rounds so far 371.6 USD, 34
+agents. Launched 21:24, the last package merged 21:38, the chain done
+21:57: 33 minutes. Proof waits 0, 15 and 261 s.
+
+**Lesson.** A line of the review with its settling step written out
+is a 2 USD package of ten minutes when it is cut to one unit, two
+proof runs and no proof of `evc_core`; the one that needed a third run
+stopped and said what is left.
+
+**Next.** B7309 (the texts' service brake per message, with the saved
+scenario), alone because of Tick; B7168's rest; B7327; B7267; B7207;
+B7087; B7007; then E7 round 90 as planned in §16.
+
