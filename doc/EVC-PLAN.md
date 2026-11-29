@@ -42225,3 +42225,64 @@ T_NVCONTACT.
 
 **Proof:** `-u evc_sessions`, no unproved check, margin 6941 of 100000
 steps, no check of 16 VCs or more in the unit.
+
+### The override speed in SH, SR and UN only (proof/override-modes) (2026-11-29)
+
+B7167, by the coordinator's ruling on the user's rule "to the letter"
+(the user may overrule it): 4.5.2 Figure 1, the row "Override related
+speed restriction" (3.13.7.2, 3.11.2.2 j)), has its cells in SH, SR and
+UN only (PDF page 45 of chapter 4, read on the rendered page; the layout
+text puts the X's under the wrong columns), and by 4.5.2.1 an empty cell
+means the function's requirements shall not apply. So the override
+speed limit of 3.11.10.1 is an element of the ceiling only in SH, SR
+and UN, in levels 0, 1 and 2 (5.8.3.6), while the override is active;
+in any other mode it is none, although the override itself (the trip
+suppression) may still be active there.
+
+**The premises.** (1) `EVC_Procedures.Mode_Speed` took the minimum with
+V_NVSUPOVTRP whenever the override was active and the level not NTC, in
+every mode, and its Post said for SM "at most SM_Speed, equal without
+the override": as stated. (2) The override starts in `Override_Step` at
+a selection allowed by 5.8.2.1 (FS, AD, LS, OS, SR, SH, UN, PT, SN, SB
+in level 2) and ends there by 5.8.4.1 a) to h), and by i) in
+`Enter_Trip` and `Enter_Profile_Mode`. (3) The modes it outlives SR, SH
+or UN into: SB by [28] (the desk closed) and NL by [46], where no end
+condition holds; SN is excluded by the level test already. Not SM, as
+the review had it: [81] is "an MA ... received from the RBC" and SM is
+entered in level 2 only (5.4.3.2 S10, 4.4.21.1.2; a level order waits in
+SM, 4.4.21.1.11), so 5.8.4.1 f) ends the override at that MA, as built
+(`Radio_MA_L2`). Not FS: [31] is level 2 (f), [32] a balise MA in level
+1 (e), and from UN a level transition with the override gives SR ([44],
+[45] at p4 before [25]). Selected in FS, AD, LS, OS, PT or SB, the mode
+is SR in the same cycle ([37]). (4) `Mode_Inputs_Below` is read only by
+`Mode_Speed`'s Post; the snapshot (`EVC_Core.Stored`) is its one caller.
+
+**The contract.** `Own_Mode_Speed (M, NV, SR_Speed)`: the mode related
+speed restriction alone (3.11.7.1.1, 3.11.7.1.2), SM_Speed in SM (its
+Post). The Post of `Mode_Speed`: in SH, SR and UN with
+`Override_Indicated` (the override active outside NTC) the minimum of
+`Own_Mode_Speed` and V_NVSUPOVTRP; in every other mode `Own_Mode_Speed`,
+whatever the override; in SM `SM_Speed`, the equality alone. On master's
+body the proof failed: evc_procedures.ads:404, "postcondition might
+fail, cannot prove Mode_Speed'Result = Own_Mode_Speed (M, NV,
+SR_Speed)". The minimum and the equality restate the body's formula; the
+clause content is which modes take the term.
+
+**The fix.** `Mode_Speed` takes the override term in SH, SR and UN only;
+its heading names the decision.
+
+**Scenario.** `EVC_Test_Manoeuvre.Scenario_Override_SM`: the override
+selected in FS of level 2 gives SR, the ceiling the override speed
+30 km/h under the SR speed 40 km/h; SM by [81] with V_SM 40 km/h ends
+the override (5.8.4.1 f)) and V_SM is the ceiling; the override again,
+the desk closed: SB with the override active and no mode speed; SH: the
+override speed the ceiling. Before the fix one check failed (the mode
+speed in SB 833 cm/s, the override speed).
+
+**Records.** Proof of `evc_procedures` and `evc_core-stored` (the
+snapshot, `Mode_Speed`'s one caller): 448 checks, none unproved, margin
+4757 of 100000 steps, no check of 16 VCs or more. The matrix rows
+3.11.10.1, 5.8.3.6 and 4.5.2.2 Table name the row and the proof
+(3.11.2.2 j) has no row); `@req 4.5.2.2 Table` above `Mode_Speed`.
+Runner 1538 / 927 / 725, 0 untriaged: no sequence moved (none reaches SB
+or NL with the override active and a judged speed). B7167 closed.
