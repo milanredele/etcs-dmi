@@ -921,12 +921,15 @@ private
    --  the service brake command was not allowed then (SB_Not_Allowed);
    --  the monitoring's own is EVC_SDM's (EB_For_SB, 3.13.10.2.4)
    type SB_Given_T is (Not_Specified, As_Service, As_Emergency);
+   type SB_Procedures_T is
+     array (EVC_Procedures.Procedure_SB_T) of SB_Given_T;
    type SB_Sources_T is record
-      --  5.10.4.2 the level (EVC_Levels.Ack_Brake), the procedures
-      --  (EVC_Procedures.Brake_Demand), 3.12.3.4.7 the texts
+      --  5.10.4.2 the level (EVC_Levels.Ack_Brake), 3.12.3.4.7 the texts
       --  (EVC_Text_Messages.Service_Brake), 3.16.3.4.2 b) the safe radio
       --  connection (EVC_Sessions.Service_Brake)
-      Level, Procedures, Texts, Contact : SB_Given_T := Not_Specified;
+      Level, Texts, Contact : SB_Given_T := Not_Specified;
+      --  each source of the procedures (EVC_Procedures.Brake_Demand)
+      Procedures : SB_Procedures_T := (others => Not_Specified);
    end record;
    SB_Given     : SB_Sources_T
      with Part_Of => State;
@@ -1161,7 +1164,8 @@ private
                           Text_SB : Boolean;
                           K       : SB_Given_T) return Boolean is
      ((EVC_Levels.Ack_Brake and then SB_Given.Level = K)
-      or else (D.SB and then SB_Given.Procedures = K)
+      or else (for some P in EVC_Procedures.Procedure_SB_T =>
+                 D.SB (P) and then SB_Given.Procedures (P) = K)
       or else (Text_SB
                and then (SB_Given.Texts = K or else SB_Given.Contact = K)))
      with Global => (EVC_Levels.State, SB_Given);
@@ -1179,7 +1183,7 @@ private
       --  3.14.1.7.3 a trackside mode change not acknowledged, 5.17.2.2 S2
       --  and S4 the Train Data changed, 4.4.14.1.3 the PT reverse
       --  distance, 4.4.21.1.12 the safe consist length lost
-      or else D.SB
+      or else EVC_Procedures.Any_SB (D)
       --  3.12.3.4.7 a text not acknowledged, 3.16.3.4.2 b) the safe
       --  radio connection
       or else Text_SB)

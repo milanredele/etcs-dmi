@@ -307,21 +307,64 @@ is
        else As_Service)
      with Global => (SDM_Result, Snapshot);
 
-   --  How the service brake command of the level, the procedures, the
-   --  texts and the safe radio connection is triggered in this cycle
-   --  (SB_Given), before 8f and 8h give the commands
+   --  3.13.10.2.2, 3.13.10.2.3 for one source, Specified whether it
+   --  specifies its service brake command in this cycle, Before and After
+   --  how that command was triggered up to the cycle and in it: not
+   --  specified, none; newly specified, the emergency brake instead while
+   --  the use of the service brake command is not allowed, else the
+   --  service brake; specified before, as it was triggered (applied until
+   --  its own revocation condition)
+   function Source_By_Rule (Specified     : Boolean;
+                            Before, After : SB_Given_T) return Boolean
+     with Ghost,
+          Global => (SDM_Result, Snapshot),
+          Post => Source_By_Rule'Result
+                    = ((if not Specified then After = Not_Specified)
+                       and then (if Specified and then Before = Not_Specified
+                                   and then SB_Not_Allowed
+                                 then After = As_Emergency)
+                       and then (if Specified and then Before = Not_Specified
+                                   and then not SB_Not_Allowed
+                                 then After = As_Service)
+                       and then (if Specified
+                                   and then Before /= Not_Specified
+                                 then After = Before));
+
+   --  The rule for every source: the level, each source of the
+   --  procedures, the texts, the safe radio connection
+   function Sources_By_Rule
+     (Level         : Boolean;
+      Procedures    : EVC_Procedures.Procedure_SBs_T;
+      Texts         : Boolean;
+      Contact       : Boolean;
+      Before, After : SB_Sources_T) return Boolean
+     with Ghost,
+          Global => (SDM_Result, Snapshot),
+          Post => Sources_By_Rule'Result
+                    = (Source_By_Rule (Level, Before.Level, After.Level)
+                       and then (for all P in EVC_Procedures.Procedure_SB_T =>
+                                   Source_By_Rule (Procedures (P),
+                                                   Before.Procedures (P),
+                                                   After.Procedures (P)))
+                       and then Source_By_Rule (Texts, Before.Texts,
+                                                After.Texts)
+                       and then Source_By_Rule (Contact, Before.Contact,
+                                                After.Contact));
+
+   --  How the service brake command of the level, of each source of the
+   --  procedures, of the texts and of the safe radio connection is
+   --  triggered in this cycle (SB_Given), before 8f and 8h give the
+   --  commands
    --  @req 3.13.10.2.2, 3.13.10.2.3
    procedure Trigger_Service_Brakes
-     (Level, Procedures, Texts, Contact : Boolean)
+     (Level      : Boolean;
+      Procedures : EVC_Procedures.Procedure_SBs_T;
+      Texts      : Boolean;
+      Contact    : Boolean)
      with Global => (Input  => (SDM_Result, Snapshot),
                      In_Out => SB_Given),
-          Post => SB_Given
-                    = (Level      => Triggered (Level, SB_Given.Level'Old),
-                       Procedures => Triggered (Procedures,
-                                                SB_Given.Procedures'Old),
-                       Texts      => Triggered (Texts, SB_Given.Texts'Old),
-                       Contact    => Triggered (Contact,
-                                                SB_Given.Contact'Old));
+          Post => Sources_By_Rule (Level, Procedures, Texts, Contact,
+                                   SB_Given'Old, SB_Given);
 
    --  8h. The speed and distance monitoring and the brake commands
    --  (3.13, 3.14): MSG_SPEED_STATE every cycle; the JRU records
@@ -474,16 +517,11 @@ is
                              (TIU_Output (TIU_Sent, TIU_Reasons_Sent))
                   --  3.13.10.2.2, 3.13.10.2.3: each source's service
                   --  brake triggered by this cycle's specification
-                  and then SB_Given
-                    = (Level      => Triggered (EVC_Levels.Ack_Brake,
-                                                SB_Given.Level'Old),
-                       Procedures => Triggered
-                                       (EVC_Procedures.Brake_Demand.SB,
-                                        SB_Given.Procedures'Old),
-                       Texts      => Triggered
-                                       (EVC_Text_Messages.Service_Brake,
-                                        SB_Given.Texts'Old),
-                       Contact    => Triggered (EVC_Sessions.Service_Brake,
-                                                SB_Given.Contact'Old));
+                  and then Sources_By_Rule
+                             (EVC_Levels.Ack_Brake,
+                              EVC_Procedures.Brake_Demand.SB,
+                              EVC_Text_Messages.Service_Brake,
+                              EVC_Sessions.Service_Brake,
+                              SB_Given'Old, SB_Given);
 
 end EVC_Core.Outputs;

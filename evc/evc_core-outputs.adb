@@ -829,13 +829,44 @@ is
       end if;
    end Send_System_Version;
 
+   function Source_By_Rule (Specified     : Boolean;
+                            Before, After : SB_Given_T) return Boolean is
+     (After = Triggered (Specified, Before));
+
+   function Sources_By_Rule
+     (Level         : Boolean;
+      Procedures    : EVC_Procedures.Procedure_SBs_T;
+      Texts         : Boolean;
+      Contact       : Boolean;
+      Before, After : SB_Sources_T) return Boolean is
+     (Source_By_Rule (Level, Before.Level, After.Level)
+      and then (for all P in EVC_Procedures.Procedure_SB_T =>
+                  Source_By_Rule (Procedures (P), Before.Procedures (P),
+                                  After.Procedures (P)))
+      and then Source_By_Rule (Texts, Before.Texts, After.Texts)
+      and then Source_By_Rule (Contact, Before.Contact, After.Contact));
+
    procedure Trigger_Service_Brakes
-     (Level, Procedures, Texts, Contact : Boolean) is
+     (Level      : Boolean;
+      Procedures : EVC_Procedures.Procedure_SBs_T;
+      Texts      : Boolean;
+      Contact    : Boolean)
+   is
+      use EVC_Procedures;
+      Old : constant SB_Procedures_T := SB_Given.Procedures;
    begin
-      SB_Given := (Level      => Triggered (Level, SB_Given.Level),
-                   Procedures => Triggered (Procedures, SB_Given.Procedures),
-                   Texts      => Triggered (Texts, SB_Given.Texts),
-                   Contact    => Triggered (Contact, SB_Given.Contact));
+      SB_Given :=
+        (Level      => Triggered (Level, SB_Given.Level),
+         Procedures =>
+           (Mode_Ack   => Triggered (Procedures (Mode_Ack), Old (Mode_Ack)),
+            Reverse_PT => Triggered (Procedures (Reverse_PT),
+                                     Old (Reverse_PT)),
+            Linking    => Triggered (Procedures (Linking), Old (Linking)),
+            Consist    => Triggered (Procedures (Consist), Old (Consist)),
+            Train_Data => Triggered (Procedures (Train_Data),
+                                     Old (Train_Data))),
+         Texts      => Triggered (Texts, SB_Given.Texts),
+         Contact    => Triggered (Contact, SB_Given.Contact));
    end Trigger_Service_Brakes;
 
    function TIU_Commands (D                : EVC_Procedures.Brake_Demand_T;
@@ -846,7 +877,8 @@ is
                 or else D.EB or else Text_EB
                 or else (not EVC_Config.Service_Brake_Interface
                          and then (Brake_Output.SB or else EVC_Levels.Ack_Brake
-                                   or else D.SB or else Text_SB))
+                                   or else EVC_Procedures.Any_SB (D)
+                                   or else Text_SB))
                 or else Specified_As (D, Text_SB, As_Emergency)
              then TIU_EBC else 0)
             or (if EVC_Config.Service_Brake_Interface

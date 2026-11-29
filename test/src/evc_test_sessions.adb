@@ -6606,4 +6606,169 @@ package body EVC_Test_Sessions is
              "contact level: released in SR at standstill (3.14.1.7)");
    end Scenario_Contact_Level_Modes;
 
+   --  After Contact_Brake_Running in ceiling speed monitoring (an MA to
+   --  5000 m, Q_NVSBTSMPERM 0, no T_NVCONTACT reaction), in level 1: a
+   --  group at 330 m gives an MA to EOA_M and links a group 99 at 350 m
+   --  that is not there, linking reaction the service brake
+   procedure Linked_Short_MA (EOA_M : Integer_64) is
+   begin
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L1);
+      Add_Group (With_Links (Group (6, 330),
+                             Link_To ((1 => 20), (1 => 99), 5, 1)));
+      Carry (Track_N, 0, SSP ((1 => (0, 100, True))));
+      Carry (Track_N, 0, Grad ((1 => (0, 0))));
+      Carry (Track_N, 1, MA_Of ((1 => Natural (EOA_M - 330))));
+   end Linked_Short_MA;
+
+   --  Runs on until the linking reaction's service brake is specified
+   procedure Run_Until_Linking_Brake is
+   begin
+      while Train_Cm < 45_000
+        and then not EVC_Procedures.Brake_Demand.SB (EVC_Procedures.Linking)
+      loop
+         Step_X (200);
+      end loop;
+   end Run_Until_Linking_Brake;
+
+   function Procedures_SB_Image return String is
+     ("Train Data "
+      & EVC_Procedures.Brake_Demand.SB (EVC_Procedures.Train_Data)'Image
+      & " linking "
+      & EVC_Procedures.Brake_Demand.SB (EVC_Procedures.Linking)'Image
+      & " at" & Integer_64'Image (Train_Cm / 100) & " m; "
+      & Monitoring_Image);
+
+   procedure Scenario_Procedures_SB_Per_Source is
+      EBC : constant Natural := Natural (EVC_Ports.TIU_EBC);
+      SBC : constant Natural := Natural (EVC_Ports.TIU_SBC);
+   begin
+      --  (a) the Train Data changed by the train interface while running
+      --  in ceiling speed monitoring: the service brake (5.17.2.2 S2)
+      Contact_Brake_Running (Hole => False, End_At => 0, EOA_M => 5_000,
+                             SBTSMPERM => 0, Reaction => 2);
+      Linked_Short_MA (600);
+      EVC_Core.Handle_Input (TIU, (13, 0));
+      Run_X (32_200, 200);
+      EVC_Core.Handle_Input (TIU, (13, 128 + 1));
+      Run_X (32_400, 200);
+      Check (not In_TSM and then Monitoring_Quiet and then TIU_Command = SBC,
+             "per source: the Train Data brake in ceiling speed monitoring, "
+             & "the service brake (5.17.2.2 S2, 3.13.10.2.3); "
+             & Procedures_SB_Image);
+      --  the group at 330 m: the MA to 600 m, target speed monitoring;
+      --  triggered as the service brake, the Train Data brake stays one
+      Run_X (33_600, 200);
+      Check (In_TSM and then Monitoring_Quiet and then TIU_Command = SBC,
+             "per source: the Train Data brake triggered before target "
+             & "speed monitoring stays the service brake (3.13.10.2.2); "
+             & Procedures_SB_Image);
+      --  the linked group missed: the linking reaction newly specified in
+      --  target speed monitoring, the emergency brake instead
+      Run_Until_Linking_Brake;
+      Check (In_TSM and then Monitoring_Quiet
+             and then TIU_Command = EBC + SBC,
+             "per source: the linking reaction specified in target speed "
+             & "monitoring while the Train Data brake is on, the emergency "
+             & "brake instead (3.13.10.2.3), the Train Data's service brake "
+             & "kept (3.13.10.2.2); " & Procedures_SB_Image);
+
+      --  (b) the linking reaction first, in target speed monitoring: the
+      --  emergency brake instead
+      Contact_Brake_Running (Hole => False, End_At => 0, EOA_M => 5_000,
+                             SBTSMPERM => 0, Reaction => 2);
+      Linked_Short_MA (600);
+      EVC_Core.Handle_Input (TIU, (13, 0));
+      Run_Until_Linking_Brake;
+      Check (In_TSM and then Monitoring_Quiet and then TIU_Command = EBC,
+             "per source: the linking reaction in target speed monitoring, "
+             & "the emergency brake instead (3.13.10.2.3); "
+             & Procedures_SB_Image);
+      --  an MA to 5000 m: ceiling speed monitoring, the emergency brake
+      --  kept until the linking reaction's own release (3.13.10.2.2)
+      Add_Group (Group (7, 390));
+      Carry (Track_N, 0, SSP ((1 => (0, 100, True))));
+      Carry (Track_N, 0, Grad ((1 => (0, 0))));
+      Carry (Track_N, 1, MA_Of ((1 => 4_610)));
+      Run_X (40_000, 200);
+      Check (not In_TSM and then Monitoring_Quiet and then TIU_Command = EBC,
+             "per source: out of target speed monitoring the linking "
+             & "reaction's emergency brake stays (3.13.10.2.2); "
+             & Procedures_SB_Image);
+      --  the Train Data brake newly specified in ceiling speed monitoring:
+      --  the service brake beside the emergency brake
+      EVC_Core.Handle_Input (TIU, (13, 128 + 1));
+      Run_X (40_400, 200);
+      Check (not In_TSM and then Monitoring_Quiet
+             and then TIU_Command = EBC + SBC,
+             "per source: the Train Data brake specified in ceiling speed "
+             & "monitoring, the service brake (3.13.10.2.3), the linking "
+             & "reaction's emergency brake kept; " & Procedures_SB_Image);
+      --  at standstill the linking reaction is released (3.14.1.6) and its
+      --  emergency brake with it; the Train Data brake waits for the
+      --  driver's acknowledgement (3.14.1.7.2), the service brake
+      Stand_X (500);
+      Check (Standstill
+             and then not EVC_Procedures.Brake_Demand.SB
+                            (EVC_Procedures.Linking)
+             and then EVC_Procedures.Brake_Demand.SB
+                        (EVC_Procedures.Train_Data)
+             and then TIU_Command = SBC,
+             "per source: the linking reaction released at standstill "
+             & "(3.14.1.6) ends its emergency brake although the Train "
+             & "Data brake still specifies its service brake, which stays "
+             & "one (3.13.10.2.2, 3.14.1.7.2); " & Procedures_SB_Image);
+   end Scenario_Procedures_SB_Per_Source;
+
+   --  After Contact_Brake_Running (no T_NVCONTACT reaction), in level 1:
+   --  a group at 330 m gives a text to be acknowledged, the service brake
+   --  if it is not (Q_TEXTCONFIRM 2), displayed for 12 m
+   procedure Text_To_Acknowledge is
+      C  : Sim_Telegrams.Text_Conditions_T;
+      P  : ETCS_Track_Packets.P74.Packet_T;
+      W  : Writer_T;
+      OK : Boolean;
+   begin
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L1);
+      C.L_M := 12;
+      C.Confirm := 2;
+      P := Sim_Telegrams.Fixed_Text (0, C);
+      P.Q_TEXTCONFIRM := 2;
+      P.Has_Q_CONFTEXTDISPLAY := True;
+      Add_Group (Group (21, 330));
+      ETCS_Track_Packets.P74.Encode (P, W, OK);
+      Finish_Carry (Track_N, 0, W, OK);
+      Run_X (35_400, 200);
+   end Text_To_Acknowledge;
+
+   function Text_Image return String is
+     ("texts" & EVC_Text_Messages.Displayed'Image & " brake "
+      & EVC_Text_Messages.Service_Brake'Image
+      & " at" & Integer_64'Image (Train_Cm / 100) & " m; "
+      & Monitoring_Image);
+
+   procedure Scenario_Text_Brake_SB_Not_Allowed is
+      EBC : constant Natural := Natural (EVC_Ports.TIU_EBC);
+      SBC : constant Natural := Natural (EVC_Ports.TIU_SBC);
+   begin
+      Contact_Brake_Running (Hole => False, End_At => 0, EOA_M => 600,
+                             SBTSMPERM => 0, Reaction => 2);
+      Text_To_Acknowledge;
+      Check (In_TSM and then Monitoring_Quiet
+             and then EVC_Text_Messages.Service_Brake
+             and then TIU_Command = EBC,
+             "text brake not allowed: a text not acknowledged by its end in "
+             & "target speed monitoring with Q_NVSBTSMPERM No, the emergency "
+             & "brake instead of its service brake (3.13.10.2.3, "
+             & "3.12.3.4.7); " & Text_Image);
+      Contact_Brake_Running (Hole => False, End_At => 0, EOA_M => 5_000,
+                             SBTSMPERM => 0, Reaction => 2);
+      Text_To_Acknowledge;
+      Check (not In_TSM and then Monitoring_Quiet
+             and then EVC_Text_Messages.Service_Brake
+             and then TIU_Command = SBC,
+             "text brake not allowed: in ceiling speed monitoring the "
+             & "service brake of the text not acknowledged (3.13.10.2.3: "
+             & "only in target speed monitoring); " & Text_Image);
+   end Scenario_Text_Brake_SB_Not_Allowed;
+
 end EVC_Test_Sessions;

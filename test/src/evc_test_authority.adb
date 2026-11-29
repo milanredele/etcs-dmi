@@ -2166,7 +2166,7 @@ package body EVC_Test_Authority is
       Run_X (15_000);
       EVC_Core.Handle_Input (TIU, (13, 128 + 1));
       Run_X (16_000);
-      Check (not EVC_Procedures.Brake_Demand.SB,
+      Check (not EVC_Procedures.Any_SB (EVC_Procedures.Brake_Demand),
              "5.17.2.2 D3, D5: in UN with no MA of the RBC stored, A1 (no "
              & "brake)");
       Give_Radio_Message (1, MA_Message (10, M, Stamp));
@@ -2174,7 +2174,7 @@ package body EVC_Test_Authority is
       EVC_Core.Handle_Input (TIU, (13, 128 + 2));
       Run_X (20_500);
       Check (RA.Buffered = 1 and then EVC_Core.Mode = M_UN
-             and then EVC_Procedures.Brake_Demand.SB,
+             and then EVC_Procedures.Any_SB (EVC_Procedures.Brake_Demand),
              "5.17.2.2 D3, D5, D7, S2: in UN with the MA and track "
              & "description of the RBC stored for the level 2 transition, "
              & "moving: the service brake");

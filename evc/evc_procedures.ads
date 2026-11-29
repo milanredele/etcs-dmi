@@ -325,10 +325,26 @@ is
 
    --  What the train interface is told
 
+   --  The service brake commands of the procedures, one per source, each
+   --  with its own revocation condition (3.13.10.2.2): Mode_Ack a mode
+   --  change ordered from trackside not acknowledged (5.7.2.4, 5.9.2.4,
+   --  5.19.2.4; released by the acknowledgement, 3.14.1.7.3), Reverse_PT
+   --  the reverse movement distance of PT overpassed (4.4.14.1.3; at
+   --  standstill after the acknowledgement, 3.14.1.7.4), Linking the
+   --  linking reaction and the balise group message consistency
+   --  (3.4.4.2.3 b), 3.16.2.4.4, 3.16.2.5.1; at standstill, 3.14.1.6),
+   --  Consist the safe consist length lost (4.4.21.1.12; at standstill,
+   --  3.14.1.7.6), Train_Data the Train Data changed by another source
+   --  while running (5.17.2.2 S2, S4; at standstill after the
+   --  acknowledgement, 3.14.1.7.2)
+   type Procedure_SB_T is
+     (Mode_Ack, Reverse_PT, Linking, Consist, Train_Data);
+   type Procedure_SBs_T is array (Procedure_SB_T) of Boolean;
+
    --  The brake commands of the procedures, with their reasons
    type Brake_Demand_T is record
       EB              : Boolean := False;
-      SB              : Boolean := False;
+      SB              : Procedure_SBs_T := (others => False);
       --  3.14.1.3, 4.4.13.1.2: the trip
       Trip            : Boolean := False;
       --  3.14.1.7.3: a mode change ordered from trackside not
@@ -342,6 +358,10 @@ is
       --  3.14.1.9: the acknowledgement of the release is asked
       Ack_Required    : Boolean := False;
    end record;
+
+   --  A service brake command of the procedures is specified
+   function Any_SB (D : Brake_Demand_T) return Boolean is
+     (for some P in Procedure_SB_T => D.SB (P));
 
    --  @req 4.4.13.1.2
    function Brake_Demand return Brake_Demand_T
