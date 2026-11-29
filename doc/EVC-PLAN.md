@@ -42609,3 +42609,103 @@ on-board contract and behaviour items. B7308 needs a conjunct that sets
 the zero-speed target from Tables 9 and 11 with A.3.9.4. B7309 needs the
 texts' service brake triggered per message, the reading to confirm
 first. B7307 and B7310 are a scenario and two headings, small.
+
+### Integration of round proof-7 (2026-11-29)
+
+The round the user asked for with the decisions B7170 and B7172: what
+round proof-6 had left, one item per package. Six packages and a
+review, master a6a51372.
+
+**Merged.** proof/jru-header (B7171: a juridical message that waited
+for room is written with the header of its own cycle, held in groups
+by `EVC_Outbox`); proof/tbs-target (B7026: the T_bs that judges a
+commanded service brake by its target, `EVC_SDM` `Result_T.SB_Zero`
+and `EVC_Core.Monitoring.T_Bs_Of`; with the conversion model an EOA's
+failed service brake is judged at cm0, 10600 ms on the base train, not
+at cmt, 12720 ms); proof/contact-level (B7170: T_NVCONTACT supervised
+in level 2 and in SM, FS, AD, LS and OS only,
+`EVC_Sessions.Contact_Active`); proof/override-modes (B7167: the
+override speed an element of the MRSP in SH, SR and UN only);
+proof/sb-per-source (B7173 with B7174 and B7107: each of the
+procedures' five service brake sources triggered and held by itself,
+`EVC_Core.Outputs.Source_By_Rule`; the text scenario written);
+proof/failure-room (B7172: 528 bytes beyond the queue's capacity for
+the failure's own records, `EVC_Outbox.Flush_Failure_Message`; the
+messages still waiting after the failure's flush dropped, each counted
+in `JRU_Lost`).
+
+**Not done, filed.** B7207 (the headers held are bounded at 32 groups,
+a full table drops the messages not yet held with one count for all;
+the Post states the first record's header only); B7267 (the failure's
+records are proved written under `EVC_Core.Failed_Room`, the queue
+within its capacity when the failure came, which the bodies keep and
+no contract states); B7227 (below). B7087 with B7168 and B7169, and
+B7007, were not in the round.
+
+**The coordinator's rulings in the run** (each written in its package's
+subsection): B7167 by the page, the cells of the row are SH, SR and
+UN (the package then found that the override cannot be active in SM,
+5.8.4.1 f) ending it at the MA of [81]: the last review's premise and
+the brief's were wrong; the speed had been applied in SB and NL, which
+the override outlives by [28] and [46]); B7171 at the granularity of
+the cycle (the header of the cycle in which the message was put); for
+B7172 the room as storage of its own, as the TIU command's, not a
+reserve inside the queue; at the merge of B7171 the bound of 32 groups
+kept for now with the way to remove it (B7207).
+
+**Verification on f5347a78** (the chain; the review changed documents
+only): both builds and the whole check; evc_test 16685 checks, 0
+failures; the fuzzers raised 0; the runner 1538 passed, 927 failed, 725
+blocked, 0 regressions, 0 untriaged, no sequence moved in the round;
+the full proof 17759 checks, none unproved, the margin 47726 of 100000
+steps; the wide checks 4 of 6 (Tick's Post 34 VCs); the stack margin
+5144 B; the wasm build and both smokes 0 failures.
+
+**The review (proof/review-6):** 19 judgements, 15 agreed, 4 disagreed,
+none undecided; B7307 to B7310. B7307: case (e) of
+`Scenario_Contact_Level_Modes` reaches SR by a test hook and checks the
+brake kept there, where Table 4.12.1.2 revokes it on entering SR (the
+build does); the case the decision is for, level 2 to 1 in FS, OS or LS
+with the brake on, is not exercised. B7308: no contract states when
+`SB_Zero` is set, so a body that never sets it would prove. B7309: the
+texts' service brake is one Boolean over every message, so a second
+message's brake is never newly specified (read from the code, not run:
+a trace first). B7310: two headings still say the override may be
+active in SM. All four are claims until traced.
+
+**Decision pending for the user.** B7227: 3.16.3.4.3 says that "for
+all reactions" the connection is released and set up again after the
+additional delay, and the reaction train trip brings TR, where Figure
+1 makes the function inactive. As built, nothing follows a trip (the
+letter of the Figure). The coordinator recommends that a reaction
+begun while the function was active runs to its end, as the user
+decided for a brake already applied: otherwise "for all reactions"
+can never hold for the trip.
+
+**Costs** (doc/ROUNDS.csv, round proof-7): 73.6 USD, seven agents
+(override-modes 6.4, jru-header 7.0, contact-level 7.6, review-6 8.0,
+tbs-target 8.5, sb-per-source 10.8, failure-room 25.3); the proof
+rounds so far 362.4 USD, 30 agents.
+
+**Proof waits.** 0 to 151 s, one of 301 s in the first wave (three
+packages' first runs within four minutes), and one of 797 s: the
+proof of Tick by `--limit-subp` in proof/sb-per-source ran 756 s while
+proof/failure-room waited. The machine did not sleep.
+
+**Lessons.** (1) One item per package held: six of six done, against
+five of seven items in round proof-6, at 6 to 11 USD a package. (2)
+proof/failure-room cost as much as three others: a bound added to the
+contract of a shared helper (`Build_JRU`, with a nonlinear term) made
+every caller's proof slow or unstable, and the package tuned around it
+to its bound. Taken out, with a builder of its own whose buffer type
+carries the bound, the Post went from 97752 steps to 569. A contract
+of a shared helper is not the place for one caller's need. (3) A
+package that proves Tick holds the slot for about 13 minutes: it runs
+last or alone. (4) Two premises of the review before were wrong at the
+source again (the override in SM); the package that checked the
+transition first built the right scenario.
+
+**Next.** The user's decision B7227. Then a small round: B7309 (a
+trace, then the texts per message), B7308, B7307 with B7310, B7267,
+B7207, B7087 with B7168 and B7169; then E7 round 90 as planned in §16.
+
