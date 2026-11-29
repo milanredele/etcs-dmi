@@ -228,13 +228,14 @@ is
                      In_Out => EVC_Outbox.Queue);
 
    --  SUBSET-027 4.3.1.1 at a failure: its own events, each where its
-   --  state changes, written at once (EVC_Outbox.Flush_Message) with the
+   --  state changes, written at once (EVC_Outbox.Flush_Failure_Message)
+   --  with the
    --  header of the failed on-board (Juridical_Header): the message 1
    --  where the mode changed (Mode_Changed), then the messages 3, 4 and 43
    --  (Put_Brake_States' encoding) of the commands whose state the
    --  failure's command, the emergency brake alone, changes from Before,
-   --  the commands sent until then; where messages wait for room, they
-   --  wait after them
+   --  the commands sent until then, in the room kept for them beyond the
+   --  queue's Capacity; no message waits then (EVC_Outbox.Drop_Kept)
    procedure Record_Failure_Events (Mode_Changed : Boolean;
                                     Before       : EVC_Bytes.Byte)
      with Global => (Input  => (Clock_Ms, Current_Mode, UTC_Known,
@@ -243,17 +244,16 @@ is
                                 EVC_Levels.State, EVC_Mission.State,
                                 EVC_Radio.State, EVC_System_Version.State),
                      In_Out => EVC_Outbox.Queue),
+          Pre  => EVC_Outbox.JRU_Kept = 0,
           Post => EVC_Outbox.Kept_As (EVC_Outbox.Snapshot_Bytes'Old,
                                       EVC_Outbox.Image_Bytes'Old,
                                       EVC_Outbox.Image_In_Queue'Old,
                                       EVC_Outbox.JRU_Records_Kept'Old,
                                       EVC_Outbox.Log_Within'Old)
-                  and then (if EVC_Outbox.JRU_Kept'Old = 0
-                              or else EVC_Outbox.No_Room'Old
-                            then EVC_Outbox.JRU_Kept = 0
-                                 or else EVC_Outbox.No_Room)
+                  and then EVC_Outbox.JRU_Kept = 0
                   and then (if EVC_Outbox.Log_Within'Old
-                              and then EVC_Outbox.JRU_Kept = 0
+                              and then EVC_Outbox.Used'Old
+                                       <= EVC_Outbox.Capacity
                             then Failure_Logged (Mode_Changed, Before));
 
 end EVC_Core.Records;

@@ -563,30 +563,30 @@ is
                        Fields : EVC_JRU_Messages.Fields_T)
         with Global => (Input  => (Clock_Ms, H, UTC_Known, UTC_Seconds),
                         In_Out => EVC_Outbox.Queue),
+             Pre  => EVC_Outbox.JRU_Kept = 0,
              Post => EVC_Outbox.Kept_As (EVC_Outbox.Snapshot_Bytes'Old,
                                          EVC_Outbox.Image_Bytes'Old,
                                          EVC_Outbox.Image_In_Queue'Old,
                                          EVC_Outbox.JRU_Records_Kept'Old,
                                          EVC_Outbox.Log_Within'Old)
+                     and then EVC_Outbox.JRU_Kept = 0
+                     and then EVC_Outbox.Used
+                              <= EVC_Outbox.Used'Old
+                                 + EVC_Outbox.Failure_Record
                      and then
-                     (if EVC_Outbox.JRU_Kept'Old = 0
-                      then (EVC_Outbox.JRU_Kept = 0
-                            or else EVC_Outbox.No_Room)
-                           and then
-                           (if EVC_Outbox.JRU_Kept = 0
-                              and then EVC_Outbox.Log_Within'Old
-                            then EVC_Outbox.Log_After
-                                   (EVC_Outbox.Log_List'Old, Wanted, NID))
-                      else EVC_Outbox.JRU_Kept /= 0
-                           and then EVC_Outbox.No_Room
-                                    = EVC_Outbox.No_Room'Old);
+                     (if EVC_Outbox.Used'Old
+                         <= EVC_Outbox.Queue_Size - EVC_Outbox.Failure_Record
+                        and then EVC_Outbox.Log_Within'Old
+                      then EVC_Outbox.Log_After
+                             (EVC_Outbox.Log_List'Old, Wanted, NID));
       procedure Event (Wanted : Boolean;
                        NID    : EVC_Bytes.Byte;
                        Fields : EVC_JRU_Messages.Fields_T) is
       begin
          if Wanted then
-            EVC_Outbox.Flush_Message (NID, Unsigned_64 (Clock_Ms), Fields,
-                                      H, UTC_Known, UTC_Seconds);
+            EVC_Outbox.Flush_Failure_Message
+              (NID, Unsigned_64 (Clock_Ms), Fields, H, UTC_Known,
+               UTC_Seconds);
          end if;
       end Event;
 
@@ -602,21 +602,27 @@ is
         with Ghost;
       W0 : constant Boolean := EVC_Outbox.Log_Within
         with Ghost;
+      --  the bytes queued before them, within Capacity: the room free
+      U0 : constant Natural := EVC_Outbox.Used
+        with Ghost;
+      FR : constant := EVC_Outbox.Failure_Record;
    begin
       Juridical_Header (H);
       Event (Mode_Changed, EVC_JRU_Messages.NID_General,
              EVC_JRU_Messages.No_Fields);
       pragma Assert
-        (if W0 and then EVC_Outbox.JRU_Kept = 0
-         then EVC_Outbox.Log_Count = C0 + N1
+        (if W0 and then U0 <= EVC_Outbox.Capacity
+         then EVC_Outbox.Used <= U0 + FR
+              and then EVC_Outbox.Log_Count = C0 + N1
               and then (if N1 = 1
                         then EVC_Outbox.Log_NID (C0 + 1)
                              = EVC_JRU_Messages.NID_General));
       Event ((Before and EVC_Ports.TIU_EBC) = 0, State_NID (0),
              State_Fields (EVC_Ports.TIU_EBC, 0));
       pragma Assert
-        (if W0 and then EVC_Outbox.JRU_Kept = 0
-         then EVC_Outbox.Log_Count = C0 + N1 + N2
+        (if W0 and then U0 <= EVC_Outbox.Capacity
+         then EVC_Outbox.Used <= U0 + 2 * FR
+              and then EVC_Outbox.Log_Count = C0 + N1 + N2
               and then (if N1 = 1
                         then EVC_Outbox.Log_NID (C0 + 1)
                              = EVC_JRU_Messages.NID_General)
@@ -626,8 +632,9 @@ is
       Event ((Before and EVC_Ports.TIU_SBC) /= 0, State_NID (1),
              State_Fields (EVC_Ports.TIU_EBC, 1));
       pragma Assert
-        (if W0 and then EVC_Outbox.JRU_Kept = 0
-         then EVC_Outbox.Log_Count = C0 + N1 + N2 + N3
+        (if W0 and then U0 <= EVC_Outbox.Capacity
+         then EVC_Outbox.Used <= U0 + 3 * FR
+              and then EVC_Outbox.Log_Count = C0 + N1 + N2 + N3
               and then (if N1 = 1
                         then EVC_Outbox.Log_NID (C0 + 1)
                              = EVC_JRU_Messages.NID_General)

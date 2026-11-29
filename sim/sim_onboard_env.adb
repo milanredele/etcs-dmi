@@ -47,10 +47,10 @@ package body Sim_Onboard_Env is
    --  The scripted start of mission in level 2: the steps sent
    L2_Sent : Natural := 0;
 
-   --  the queue and the TIU command record beside it: one take a cycle
-   --  takes everything (EVC_Core.Take_Outputs)
-   Outputs : EVC_Bytes.Byte_Array
-     (1 .. EVC_Outbox.Capacity + EVC_Outbox.TIU_Command_Room);
+   --  the queue, the room of a failure's records and the TIU command
+   --  record beside it: one take a cycle takes everything
+   --  (EVC_Core.Take_Outputs)
+   Outputs : EVC_Bytes.Byte_Array (1 .. EVC_Outbox.Take_Room);
 
    function Inc (N : Natural) return Natural is
      (if N < Natural'Last then N + 1 else N);

@@ -20,16 +20,16 @@ is
    --  What the last Keep_JRU_Records walked: the bytes of the queue
    --  (Snap (1 .. Snap_N)), the first byte of each record (Walk_At) and
    --  the place of its bytes in the queue after it (Put_At)
-   Snap   : Byte_Array (1 .. Capacity) := (others => 0)
+   Snap   : Byte_Array (1 .. Queue_Size) := (others => 0)
      with Ghost;
-   Snap_N : Natural range 0 .. Capacity := 0
+   Snap_N : Natural range 0 .. Queue_Size := 0
      with Ghost;
    Walk_N : Natural range 0 .. Max_Walk := 0
      with Ghost;
-   Walk_At : array (1 .. Max_Walk + 1) of Positive range 1 .. Capacity + 1
+   Walk_At : array (1 .. Max_Walk + 1) of Positive range 1 .. Queue_Size + 1
      := (others => 1)
      with Ghost;
-   Put_At  : array (1 .. Max_Walk + 1) of Positive range 1 .. Capacity + 1
+   Put_At  : array (1 .. Max_Walk + 1) of Positive range 1 .. Queue_Size + 1
      := (others => 1)
      with Ghost;
    Len_Of  : array (1 .. Max_Walk) of Natural := (others => 0)
@@ -38,13 +38,13 @@ is
    --  The queue as the last Keep_JRU_Records left it (Image (1 ..
    --  Image_N)), the records Flush_JRU wrote since (Log_At, Log_NIDs) and
    --  the length of the message the last Flush_JRU had no room for
-   Image   : Byte_Array (1 .. Capacity) := (others => 0)
+   Image   : Byte_Array (1 .. Queue_Size) := (others => 0)
      with Ghost;
-   Image_N : Natural range 0 .. Capacity := 0
+   Image_N : Natural range 0 .. Queue_Size := 0
      with Ghost;
    Log_N    : Natural range 0 .. Max_Log := 0
      with Ghost;
-   Log_At   : array (1 .. Max_Log + 1) of Positive range 1 .. Capacity + 1
+   Log_At   : array (1 .. Max_Log + 1) of Positive range 1 .. Queue_Size + 1
      := (others => 1)
      with Ghost;
    Log_NIDs : Byte_Array (1 .. Max_Log) := (others => 0)
@@ -60,8 +60,8 @@ is
    Taken_Starts : array (1 .. Max_Taken) of Positive := (others => 1)
      with Ghost;
 
-   Data          : Byte_Array (1 .. Capacity) := (others => 0);
-   Count         : Natural range 0 .. Capacity := 0;
+   Data          : Byte_Array (1 .. Queue_Size) := (others => 0);
+   Count         : Natural range 0 .. Queue_Size := 0;
    Dropped_Count : Natural := 0;
 
    Status_N    : Natural range 0 .. Max_Status := 0;
@@ -97,7 +97,7 @@ is
    --  the first one not taken (its place in the order of the records)
    Cmd_Held    : Boolean := False;
    Cmd_Payload : TIU_Output_T := (others => 0);
-   Cmd_At      : Natural range 0 .. Capacity := 0;
+   Cmd_At      : Natural range 0 .. Queue_Size := 0;
 
    function Taken_Count return Natural is (Taken_N)
      with Refined_Global => Taken_N;
@@ -148,7 +148,7 @@ is
    end Clear;
 
    function Queue_Byte (I : Positive) return Byte is
-     (if I <= Capacity then Data (I) else 0)
+     (if I <= Queue_Size then Data (I) else 0)
      with Refined_Global => Data;
 
    function Queue_Bytes return Byte_Array is (Data (1 .. Count))
@@ -170,7 +170,7 @@ is
      with Refined_Global => (Image, Image_N);
 
    function Image_Byte (I : Positive) return Byte is
-     (if I <= Capacity then Image (I) else 0)
+     (if I <= Queue_Size then Image (I) else 0)
      with Refined_Global => Image;
 
    function Log_Count return Natural is (Log_N)
@@ -195,13 +195,13 @@ is
    --  bytes before To and from From + Length on as they were
    procedure Copy_Record (From, To : Positive; Length : Natural)
      with Global => (In_Out => Data),
-          Pre  => To <= From and then Length <= Capacity
-                  and then From <= Capacity - Length + 1,
+          Pre  => To <= From and then Length <= Queue_Size
+                  and then From <= Queue_Size - Length + 1,
           Post => (for all I in 0 .. Length - 1 =>
                      Data (To + I) = Data'Old (From + I))
                   and then (for all K in 1 .. To - 1 =>
                               Data (K) = Data'Old (K))
-                  and then (for all K in From + Length .. Capacity =>
+                  and then (for all K in From + Length .. Queue_Size =>
                               Data (K) = Data'Old (K))
    is
    begin
@@ -431,6 +431,30 @@ is
       Count := Count + Record_Header + Length;
    end Put;
 
+   --  A record of the port JRU in the queue up to Queue_Size, the room
+   --  kept for a failure's own records beyond Capacity included
+   procedure Put_Room (Payload : Byte_Array)
+     with Global => (In_Out => (Data, Count)),
+          Pre  => Payload'Length <= Queue_Size
+                  and then Count
+                           <= Queue_Size - Record_Header - Payload'Length,
+          Post => Count = Count'Old + Record_Header + Payload'Length
+                  and then Data (Count'Old + 1) = Port_T'Pos (JRU)
+                  and then Data (Count'Old + 2) = Byte (Payload'Length mod 256)
+                  and then Data (Count'Old + 3) = Byte (Payload'Length / 256)
+                  and then (for all I in 1 .. Count'Old =>
+                              Data (I) = Data'Old (I))
+   is
+      Length : constant Natural := Payload'Length;
+   begin
+      Data (Count + 1) := Port_T'Pos (JRU);
+      Data (Count + 2) := Byte (Length mod 256);
+      Data (Count + 3) := Byte (Length / 256);
+      Data (Count + Record_Header + 1 .. Count + Record_Header + Length) :=
+        Payload;
+      Count := Count + Record_Header + Length;
+   end Put_Room;
+
    procedure Put_TIU_Command (Payload : TIU_Output_T)
      with Refined_Global => (Input  => Count,
                              In_Out => (Cmd_Held, Cmd_At),
@@ -593,7 +617,13 @@ is
           Refined_Post   => Kept_Count >= Kept_Count'Old
                             and then (if Kept_Count'Old = 0
                                       then Kept_Count >= Kept_Header
-                                           and then Kept (1) = NID)
+                                           and then Kept (1) = NID
+                                           and then
+                                           Natural (Kept (10))
+                                           + 256 * Natural (Kept (11))
+                                           <= 8 * Data'Length
+                                              + 64 * EVC_JRU_Messages
+                                                       .Max_Fields)
    is
       use EVC_JRU_Messages;
       D_Bits : constant Natural := Natural'Min (Data_Bits, 8 * Data'Length);
@@ -604,6 +634,7 @@ is
          pragma Loop_Invariant (Bits <= D_Bits + 64 * (I - 1));
          Bits := Bits + Fields (I).Bits;
       end loop;
+      pragma Assert (Bits <= D_Bits + 64 * Max_Fields);
       if Kept_Count > JRU_Capacity - Kept_Header - (Bits + 7) / 8 then
          if Lost_Count < Natural'Last then
             Lost_Count := Lost_Count + 1;
@@ -615,8 +646,6 @@ is
          Kept (Kept_Count + 2 + I) :=
            Byte (Shift_Right (Clock_Ms, 8 * I) and 16#FF#);
       end loop;
-      Kept (Kept_Count + 10) := Byte (Bits mod 256);
-      Kept (Kept_Count + 11) := Byte (Bits / 256);
       Pos := 8 * (Kept_Count + Kept_Header);
       for I in Fields'Range loop
          pragma Loop_Invariant (Pos <= 8 * Kept'Length);
@@ -632,7 +661,10 @@ is
             Put_Bits (Kept, Pos, Get_Bits (Data, K, 1), 1);
          end if;
       end loop;
-      --  the NID last: the bits above are written after the entry's head
+      --  the length and the NID last: the bits above are written after
+      --  the entry's head
+      Kept (Kept_Count + 10) := Byte (Bits mod 256);
+      Kept (Kept_Count + 11) := Byte (Bits / 256);
       Kept (Kept_Count + 1) := NID;
       Kept_Count := Kept_Count + Kept_Header + (Bits + 7) / 8;
    end Put_JRU;
@@ -647,6 +679,10 @@ is
      with Global => (Input => Kept, Output => Msg),
           Pre  => At_Byte <= JRU_Capacity - Kept_Header,
           Post => Length <= Msg'Length
+                  and then 8 * Length
+                           <= EVC_JRU_Messages.Max_Header_Bits
+                              + Natural (Kept (At_Byte + 10))
+                              + 256 * Natural (Kept (At_Byte + 11)) + 7
    is
       use EVC_JRU_Messages;
       Bits  : constant Natural :=
@@ -674,6 +710,9 @@ is
          pragma Loop_Invariant (Pos = Start + I);
          Put_Bits (Msg, Pos, Get_Bits (Kept, From + I, 1), 1);
       end loop;
+      pragma Assert (Pos = Start + Last
+                     and then Start <= EVC_JRU_Messages.Max_Header_Bits
+                     and then Last <= Bits);
       Length := (Pos + 7) / 8;
       Put_Length (Msg, Length);
    end Build_JRU;
@@ -795,6 +834,11 @@ is
       Head   : EVC_JRU_Messages.Header_T;
       Before   : Natural
         with Ghost;
+      --  the first group held at the start, and its header
+      Held0  : constant Boolean := First_Held
+        with Ghost;
+      Head0  : constant EVC_JRU_Messages.Header_T := First_Held_Head
+        with Ghost;
    begin
       Stop_Len := 0;
       First_W := False;
@@ -855,12 +899,19 @@ is
          end if;
          Done := Kept_Count;
       end if;
+      pragma Assert
+        (if First_W and then Held0
+         then EVC_JRU_Messages."=" (First_H, Head0));
       if Done > 0 then
          Kept (1 .. Kept_Count - Done) := Kept (Done + 1 .. Kept_Count);
          Kept_Count := Kept_Count - Done;
          Drop_Held (Done);
       end if;
       Hold (H);
+      pragma Assert (Held_Covers);
+      pragma Assert
+        (if First_W and then Held0
+         then EVC_JRU_Messages."=" (First_H, Head0));
    end Flush_JRU;
 
    function Grown_From (B : Byte_Array) return Boolean is
@@ -975,5 +1026,87 @@ is
          Pos := Pos + Record_Header + Length;
       end loop;
    end Put_JRU_Sent;
+
+   procedure Drop_Kept
+     with Refined_Global => (In_Out   => (Kept_Count, Lost_Count),
+                             Output   => Held_N,
+                             Input    => Kept,
+                             Proof_In => (Data, Count, Image, Image_N, Snap,
+                                          Snap_N, Walk_N, Walk_At, Put_At,
+                                          Log_N))
+   is
+      Done : Natural := 0;   -- bytes of Kept counted
+      Size : Positive;       -- of the entry at Kept (Done + 1)
+   begin
+      while Done < Kept_Count loop
+         pragma Loop_Invariant (Lost_Count >= Lost_Count'Loop_Entry);
+         pragma Loop_Invariant
+           (if Done > 0 and then Lost_Count'Loop_Entry < Natural'Last
+            then Lost_Count > Lost_Count'Loop_Entry);
+         pragma Loop_Variant (Increases => Done);
+         Size := (if Kept_Count - Done >= Kept_Header
+                  then Kept_Header
+                       + (Natural (Kept (Done + 10))
+                          + 256 * Natural (Kept (Done + 11)) + 7) / 8
+                  else Kept_Count - Done);
+         if Lost_Count < Natural'Last then
+            Lost_Count := Lost_Count + 1;
+         end if;
+         Done := Done + Natural'Min (Size, Kept_Count - Done);
+      end loop;
+      Kept_Count := 0;
+      Held_N := 0;
+   end Drop_Kept;
+
+   procedure Flush_Failure_Message (NID         : Byte;
+                                    Clock_Ms    : Unsigned_64;
+                                    Fields      : EVC_JRU_Messages.Fields_T;
+                                    H           : EVC_JRU_Messages.Header_T;
+                                    UTC_Known   : Boolean;
+                                    UTC_Seconds : Unsigned_32)
+     with Refined_Global => (In_Out   => (Data, Count, Kept, Kept_Count,
+                                          Lost_Count, Msg, Log_N, Log_At,
+                                          Log_NIDs, Log_Len),
+                             Input    => (Image, Image_N, Snap, Snap_N,
+                                          Walk_N, Walk_At, Put_At))
+   is
+      No_Data : constant Byte_Array (1 .. 0) := (others => 0);
+      Length  : Natural;
+      Q0      : constant Byte_Array := Queue_Bytes
+        with Ghost;
+      --  the queue's ghosts at the start, each kept (Kept_As)
+      R0      : constant Boolean := JRU_Records_Kept
+        with Ghost;
+      I0      : constant Boolean := Image_In_Queue
+        with Ghost;
+      W0      : constant Boolean := Log_Within
+        with Ghost;
+      --  the log at the start: one record more after it, NID's
+      L0      : constant Byte_Array := Log_List
+        with Ghost;
+   begin
+      --  the message alone in the kept buffer, its entry at Kept (1)
+      Put_JRU (NID, Clock_Ms, Fields, No_Data);
+      --  kept whole: the kept buffer was empty (Pre)
+      if Kept_Count >= Kept_Header then
+         Build_JRU (0, H, UTC_Known, UTC_Seconds, Length);
+         pragma Assert (8 * Length <= 8 * (Failure_Record - Record_Header));
+         pragma Assert (Length <= Failure_Record - Record_Header);
+         if Count <= Queue_Size - Record_Header - Length then
+            Put_Room (Msg (1 .. Length));
+            pragma Assert (Grown_From (Q0));
+            pragma Assert (if I0 then Image_In_Queue);
+            Log_Record (Kept (1), Record_Header + Length);
+            pragma Assert (if W0 then Log_Within);
+            pragma Assert
+              (if W0 and then Q0'Length <= Queue_Size - Failure_Record
+               then Log_After (L0, True, NID));
+         elsif Lost_Count < Natural'Last then
+            Lost_Count := Lost_Count + 1;
+         end if;
+      end if;
+      Kept_Count := 0;
+      pragma Assert (JRU_Records_Kept = R0);
+   end Flush_Failure_Message;
 
 end EVC_Outbox;

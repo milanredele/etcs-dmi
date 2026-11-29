@@ -7,7 +7,9 @@
 --     length u16 (little endian, the payload length)
 --     payload
 --  Capacity bytes of static storage; a record that does not fit is
---  dropped whole and counted (Dropped), the queue never overflows.
+--  dropped whole and counted (Dropped), the queue never overflows. The
+--  records of a failure's own events have room of their own beyond it
+--  (Failure_Room, Flush_Failure_Message).
 --  The record of the commands to the train interface (port TIU,
 --  EVC_Ports.TIU_Output_T) is held apart, in the state Command: it is
 --  never dropped, a later one replaces one not taken yet (the TIU output
@@ -31,10 +33,25 @@ is
    Capacity      : constant := 2048;
    Record_Header : constant := 3;
 
+   --  SUBSET-027 4.3.1.1: the room kept for the records of a failure's
+   --  own events (the messages 1, 3, 4 and 43 of EVC_Core.Enter_Failure)
+   --  beyond the Capacity of the other records, as the TIU command record
+   --  is held apart: each a record of the port JRU holding a juridical
+   --  message of the longest header with every complementary variable at
+   --  its widest. Queue_Size: the bytes of the queue's storage
+   Failure_Record  : constant :=
+     Record_Header
+     + (EVC_JRU_Messages.Max_Header_Bits
+        + EVC_JRU_Messages.Max_Fields * EVC_JRU_Messages.Width_T'Last + 7)
+       / 8;
+   Failure_Records : constant := 4;
+   Failure_Room    : constant := Failure_Records * Failure_Record;
+   Queue_Size      : constant := Capacity + Failure_Room;
+
    --  Bytes queued, the TIU command record held apart not counted
    function Used return Natural
      with Global => Queue,
-          Post => Used'Result <= Capacity;
+          Post => Used'Result <= Queue_Size;
 
    --  Records dropped because the queue was full, since the last Clear
    function Dropped return Natural
@@ -51,6 +68,8 @@ is
 
    --  The bytes of the TIU command record as Take gives it
    TIU_Command_Room : constant := Record_Header + TIU_Output_Length;
+   --  The most bytes a Take gives: a buffer of Take_Room takes everything
+   Take_Room : constant := Queue_Size + TIU_Command_Room;
 
    procedure Clear
      with Global => (In_Out => (Queue, Command)),
@@ -92,7 +111,7 @@ is
    --  The records the last Take wrote to its buffer, the index of the
    --  first byte of each in their order: the boundaries a host reading
    --  the records one after the other finds (ghost, for the contracts)
-   Max_Taken : constant := (Capacity + TIU_Command_Room) / Record_Header;
+   Max_Taken : constant := Take_Room / Record_Header;
    function Taken_Count return Natural
      with Ghost, Global => Queue,
           Post => Taken_Count'Result <= Max_Taken;
@@ -176,7 +195,7 @@ is
    --  dropped. Keep_JRU_Records walks the queue's records from its first
    --  byte and keeps the bytes it walked (Snapshot_Bytes), where each of
    --  them started (Walk_Start) and where its bytes went (Kept_Start)
-   Max_Walk : constant := Capacity / Record_Header;
+   Max_Walk : constant := Queue_Size / Record_Header;
 
    --  Byte I of the queue, 0 out of it
    function Queue_Byte (I : Positive) return Byte
@@ -192,7 +211,7 @@ is
    function Snapshot_Bytes return Byte_Array
      with Ghost, Global => Queue,
           Post => Snapshot_Bytes'Result'First = 1
-                  and then Snapshot_Bytes'Result'Length <= Capacity;
+                  and then Snapshot_Bytes'Result'Length <= Queue_Size;
 
    --  The records it walked, and the first byte of each
    function Walk_Count return Natural
@@ -201,28 +220,28 @@ is
    function Walk_Start (J : Positive) return Positive
      with Ghost, Global => Queue,
           Pre => J <= Walk_Count + 1,
-          Post => Walk_Start'Result <= Capacity + 1;
+          Post => Walk_Start'Result <= Queue_Size + 1;
 
    --  Where the bytes of the record J walked went in the queue (the first
    --  byte after the records kept before it)
    function Kept_Start (J : Positive) return Positive
      with Ghost, Global => Queue,
           Pre => J <= Walk_Count + 1,
-          Post => Kept_Start'Result <= Capacity + 1;
+          Post => Kept_Start'Result <= Queue_Size + 1;
 
    --  The queue as the last Keep_JRU_Records left it, the records kept,
    --  and byte I of it (0 out of it)
    function Image_Bytes return Byte_Array
      with Ghost, Global => Queue,
           Post => Image_Bytes'Result'First = 1
-                  and then Image_Bytes'Result'Length <= Capacity;
+                  and then Image_Bytes'Result'Length <= Queue_Size;
    function Image_Byte (I : Positive) return Byte
      with Ghost, Global => Queue;
 
    --  The records Flush_JRU wrote since the last Keep_JRU_Records, the
    --  first byte of each in the queue in their order, and the NID_MESSAGE
    --  of the juridical message each was built from
-   Max_Log : constant := Capacity / Record_Header;
+   Max_Log : constant := Queue_Size / Record_Header;
    function Log_Count return Natural
      with Ghost, Global => Queue,
           Post => Log_Count'Result <= Max_Log;
@@ -281,7 +300,7 @@ is
    --  whole in B
    function Walked (B : Byte_Array) return Boolean is
      (B'First = 1
-      and then B'Last <= Capacity
+      and then B'Last <= Queue_Size
       and then Walk_Start (1) = 1
       and then
       (for all J in 1 .. Walk_Count =>
@@ -498,5 +517,48 @@ is
                    else JRU_Kept /= 0
                         and then Used = Used'Old
                         and then Stopped_Length = Stopped_Length'Old);
+
+   --  SUBSET-027 4.3.1.1 at a failure, after its last Flush_JRU: the
+   --  juridical messages still kept, those the queue had no room for, are
+   --  not the failure's own; they are lost, each counted (JRU_Lost), and
+   --  nothing else changes
+   procedure Drop_Kept
+     with Global => (In_Out => Queue),
+          Post => JRU_Kept = 0
+                  and then JRU_Lost >= JRU_Lost'Old
+                  and then (if JRU_Kept'Old > 0
+                              and then JRU_Lost'Old < Natural'Last
+                            then JRU_Lost > JRU_Lost'Old)
+                  and then Used = Used'Old
+                  and then Kept_As (Snapshot_Bytes'Old, Image_Bytes'Old,
+                                    Image_In_Queue'Old, JRU_Records_Kept'Old,
+                                    Log_Within'Old);
+
+   --  SUBSET-027 4.3.1.1 at a failure: the juridical message NID of one of
+   --  its own events (EVC_Core.Enter_Failure), with the on-board time of
+   --  the event and its complementary variables Fields, written at once
+   --  with the header H after the queue's bytes, beyond the Capacity of
+   --  the other records where the queue has no room for it (Failure_Room):
+   --  its record then the last one written. Where Failure_Records records
+   --  of an earlier failure not taken yet fill that room, it is lost,
+   --  counted
+   procedure Flush_Failure_Message (NID         : Byte;
+                                    Clock_Ms    : Unsigned_64;
+                                    Fields      : EVC_JRU_Messages.Fields_T;
+                                    H           : EVC_JRU_Messages.Header_T;
+                                    UTC_Known   : Boolean;
+                                    UTC_Seconds : Unsigned_32)
+     with Global => (In_Out => Queue),
+          Pre  => JRU_Kept = 0,
+          Post => Grown_From (Queue_Bytes'Old)
+                  and then Kept_As (Snapshot_Bytes'Old, Image_Bytes'Old,
+                                    Image_In_Queue'Old, JRU_Records_Kept'Old,
+                                    Log_Within'Old)
+                  and then JRU_Kept = 0
+                  and then Used <= Used'Old + Failure_Record
+                  and then
+                  (if Used'Old <= Queue_Size - Failure_Record
+                     and then Log_Within'Old
+                   then Log_After (Log_List'Old, True, NID));
 
 end EVC_Outbox;
