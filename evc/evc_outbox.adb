@@ -1,8 +1,6 @@
 --  ETCS on-board (EVC)
 --  The bounded queue of the outputs, implementation.
 
-pragma Unevaluated_Use_Of_Old (Allow);
-
 with EVC_DMI_Port;
 
 package body EVC_Outbox
@@ -619,13 +617,7 @@ is
           Refined_Post   => Kept_Count >= Kept_Count'Old
                             and then (if Kept_Count'Old = 0
                                       then Kept_Count >= Kept_Header
-                                           and then Kept (1) = NID
-                                           and then
-                                           Natural (Kept (10))
-                                           + 256 * Natural (Kept (11))
-                                           <= 8 * Data'Length
-                                              + 64 * EVC_JRU_Messages
-                                                       .Max_Fields)
+                                           and then Kept (1) = NID)
    is
       use EVC_JRU_Messages;
       D_Bits : constant Natural := Natural'Min (Data_Bits, 8 * Data'Length);
@@ -636,7 +628,6 @@ is
          pragma Loop_Invariant (Bits <= D_Bits + 64 * (I - 1));
          Bits := Bits + Fields (I).Bits;
       end loop;
-      pragma Assert (Bits <= D_Bits + 64 * Max_Fields);
       if Kept_Count > JRU_Capacity - Kept_Header - (Bits + 7) / 8 then
          if Lost_Count < Natural'Last then
             Lost_Count := Lost_Count + 1;
@@ -648,6 +639,8 @@ is
          Kept (Kept_Count + 2 + I) :=
            Byte (Shift_Right (Clock_Ms, 8 * I) and 16#FF#);
       end loop;
+      Kept (Kept_Count + 10) := Byte (Bits mod 256);
+      Kept (Kept_Count + 11) := Byte (Bits / 256);
       Pos := 8 * (Kept_Count + Kept_Header);
       for I in Fields'Range loop
          pragma Loop_Invariant (Pos <= 8 * Kept'Length);
@@ -663,10 +656,7 @@ is
             Put_Bits (Kept, Pos, Get_Bits (Data, K, 1), 1);
          end if;
       end loop;
-      --  the length and the NID last: the bits above are written after
-      --  the entry's head
-      Kept (Kept_Count + 10) := Byte (Bits mod 256);
-      Kept (Kept_Count + 11) := Byte (Bits / 256);
+      --  the NID last: the bits above are written after the entry's head
       Kept (Kept_Count + 1) := NID;
       Kept_Count := Kept_Count + Kept_Header + (Bits + 7) / 8;
    end Put_JRU;
@@ -681,10 +671,6 @@ is
      with Global => (Input => Kept, Output => Msg),
           Pre  => At_Byte <= JRU_Capacity - Kept_Header,
           Post => Length <= Msg'Length
-                  and then 8 * Length
-                           <= EVC_JRU_Messages.Max_Header_Bits
-                              + Natural (Kept (At_Byte + 10))
-                              + 256 * Natural (Kept (At_Byte + 11)) + 7
    is
       use EVC_JRU_Messages;
       Bits  : constant Natural :=
@@ -712,9 +698,6 @@ is
          pragma Loop_Invariant (Pos = Start + I);
          Put_Bits (Msg, Pos, Get_Bits (Kept, From + I, 1), 1);
       end loop;
-      pragma Assert (Pos = Start + Last
-                     and then Start <= EVC_JRU_Messages.Max_Header_Bits
-                     and then Last <= Bits);
       Length := (Pos + 7) / 8;
       Put_Length (Msg, Length);
    end Build_JRU;
@@ -1082,22 +1065,65 @@ is
         and then (if Within then Log_After (L, True, NID));
    end Room_Written;
 
-   --  The message built in Msg (1 .. Length), of the entry at Kept (1),
-   --  written as a record in the queue up to Queue_Size and logged
-   procedure Write_Room (Length : Natural)
-     with Pre  => Length <= Msg'Length
-                  and then Count <= Queue_Size - Record_Header - Length,
-          Post => Count = Count'Old + Record_Header + Length
-                  and then Room_Written (Queue_Bytes'Old, Log_List'Old,
-                                         Snapshot_Bytes'Old, Image_Bytes'Old,
-                                         Image_In_Queue'Old,
-                                         JRU_Records_Kept'Old,
-                                         Log_Within'Old, Kept (1))
+   --  The juridical message NID in Payload written as a record in the
+   --  queue up to Queue_Size and logged
+   procedure Write_Room (Payload : Byte_Array; NID : Byte)
+     with Pre  => Payload'Length <= Queue_Size
+                  and then Count
+                           <= Queue_Size - Record_Header - Payload'Length,
+          Post => Room_Written (Queue_Bytes'Old, Log_List'Old,
+                                Snapshot_Bytes'Old, Image_Bytes'Old,
+                                Image_In_Queue'Old, JRU_Records_Kept'Old,
+                                Log_Within'Old, NID)
+                  and then Count = Count'Old + Record_Header + Payload'Length
    is
    begin
-      Put_Room (Msg (1 .. Length));
-      Log_Record (Kept (1), Record_Header + Length);
+      Put_Room (Payload);
+      Log_Record (NID, Record_Header + Payload'Length);
    end Write_Room;
+
+   --  A failure's message: a header and its complementary variables, no
+   --  embedded data, so the longest header and every variable at its
+   --  widest bound it (Failure_Record)
+   subtype Failure_Length_T is
+     Natural range 0 .. Failure_Record - Record_Header;
+   subtype Failure_Message_T is
+     Byte_Array (1 .. Failure_Record - Record_Header);
+
+   --  The message NID of an event at the on-board time Clock_Ms with the
+   --  complementary variables Fields and the header H (its UTC time from
+   --  UTC_Seconds when UTC_Known), built as Build_JRU builds a kept one
+   procedure Build_Failure (NID         : Byte;
+                            Clock_Ms    : Unsigned_64;
+                            Fields      : EVC_JRU_Messages.Fields_T;
+                            H           : EVC_JRU_Messages.Header_T;
+                            UTC_Known   : Boolean;
+                            UTC_Seconds : Unsigned_32;
+                            Buf         : out Failure_Message_T;
+                            Length      : out Failure_Length_T)
+     with Global => null
+   is
+      use EVC_JRU_Messages;
+      Head  : Header_T := H;
+      Pos   : Natural := 0;
+      Start : Natural;
+   begin
+      if UTC_Known then
+         Set_Time (Head, UTC_Seconds,
+                   Natural (Clock_Ms mod Unsigned_64 (Natural'Last)));
+      end if;
+      Buf := (others => 0);
+      Put_Header (Buf, Pos, NID, Head);
+      Start := Pos;
+      for I in Fields'Range loop
+         pragma Loop_Invariant (Pos <= Start + 64 * (I - 1));
+         if Fields (I).Bits > 0 then
+            Put_Bits (Buf, Pos, Fields (I).Value, Fields (I).Bits);
+         end if;
+      end loop;
+      Length := (Pos + 7) / 8;
+      Put_Length (Buf, Length);
+   end Build_Failure;
 
    procedure Flush_Failure_Message (NID         : Byte;
                                     Clock_Ms    : Unsigned_64;
@@ -1105,49 +1131,21 @@ is
                                     H           : EVC_JRU_Messages.Header_T;
                                     UTC_Known   : Boolean;
                                     UTC_Seconds : Unsigned_32)
-     with Refined_Global => (In_Out   => (Data, Count, Kept, Kept_Count,
-                                          Lost_Count, Msg, Log_N, Log_At,
-                                          Log_NIDs, Log_Len),
-                             Input    => (Image, Image_N, Snap, Snap_N,
-                                          Walk_N, Walk_At, Put_At))
+     with Refined_Global => (In_Out   => (Data, Count, Lost_Count, Log_N,
+                                          Log_At, Log_NIDs, Log_Len),
+                             Proof_In => (Kept_Count, Image, Image_N, Snap,
+                                          Snap_N, Walk_N, Walk_At, Put_At))
    is
-      No_Data : constant Byte_Array (1 .. 0) := (others => 0);
-      Length  : Natural;
-      --  the queue's ghosts at the start, for the postcondition's terms
-      --  one by one
-      Q0 : constant Byte_Array := Queue_Bytes with Ghost;
-      L0 : constant Byte_Array := Log_List with Ghost;
-      S0 : constant Byte_Array := Snapshot_Bytes with Ghost;
-      M0 : constant Byte_Array := Image_Bytes with Ghost;
-      R0 : constant Boolean := JRU_Records_Kept with Ghost;
-      I0 : constant Boolean := Image_In_Queue with Ghost;
-      W0 : constant Boolean := Log_Within with Ghost;
-      U0 : constant Natural := Used with Ghost;
+      Message : Failure_Message_T;
+      Length  : Failure_Length_T;
    begin
-      --  the message alone in the kept buffer, its entry at Kept (1)
-      Put_JRU (NID, Clock_Ms, Fields, No_Data);
-      --  kept whole: the kept buffer was empty (Pre)
-      if Kept_Count >= Kept_Header then
-         Build_JRU (0, H, UTC_Known, UTC_Seconds, Length);
-         pragma Assert (8 * Length <= 8 * (Failure_Record - Record_Header));
-         pragma Assert (Length <= Failure_Record - Record_Header);
-         if Count <= Queue_Size - Record_Header - Length then
-            Write_Room (Length);
-         elsif Lost_Count < Natural'Last then
-            Lost_Count := Lost_Count + 1;
-         end if;
+      Build_Failure (NID, Clock_Ms, Fields, H, UTC_Known, UTC_Seconds,
+                     Message, Length);
+      if Count <= Queue_Size - Record_Header - Length then
+         Write_Room (Message (1 .. Length), NID);
+      elsif Lost_Count < Natural'Last then
+         Lost_Count := Lost_Count + 1;
       end if;
-      Kept_Count := 0;
-      pragma Assert (Snapshot_Bytes = S0);
-      pragma Assert (Image_Bytes = M0);
-      pragma Assert (JRU_Records_Kept = R0);
-      pragma Assert (if I0 then Image_In_Queue);
-      pragma Assert (if W0 then Log_Within);
-      pragma Assert (Grown_From (Q0));
-      pragma Assert (Used <= U0 + Failure_Record);
-      pragma Assert
-        (if U0 <= Queue_Size - Failure_Record and then W0
-         then Log_After (L0, True, NID));
    end Flush_Failure_Message;
 
 end EVC_Outbox;
