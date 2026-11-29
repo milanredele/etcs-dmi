@@ -395,8 +395,8 @@ is
    --  function's requirements shall not apply (4.5.2.1): in any other
    --  mode the override speed is no element of the ceiling, although the
    --  override itself (the trip suppression) may still be active there,
-   --  in SM after [81] from SR, in FS or AD after an MA of a balise in
-   --  SR. The one source of Snapshot_T.Mode_Speed (EVC_Core).
+   --  in SB after [28] and in NL after [46], where no end condition of
+   --  5.8.4.1 holds. The one source of Snapshot_T.Mode_Speed (EVC_Core).
    --  @req 3.11.7.1, 3.11.7.1.1, 3.11.10.1, 3.15.4.5, 4.4.8.1.1
    --  @req 4.4.8.1.1 a), 4.4.18.1.3, 4.4.20.1.3, 4.4.21.1.8, 5.8.3.6
    --  @req 4.5.2.2 Table

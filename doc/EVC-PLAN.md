@@ -42721,3 +42721,15 @@ the second in CSM, the emergency brake outlasts the first's acknowledgement.
 The scenario is saved with the brief, not committed; B7309 stays open with the
 fix (the kind per message slot) and its units. No change under `evc/`.
 
+### The contact brake's scenario by the brake table; the override headings (proof/contact-scenario) (2026-11-29)
+
+B7307: 4.12.1.2 Table, read on the rendered page 91 of chapter 4, has R
+under SR in the row of T_NVCONTACT, and `EVC_Core.Modes` revokes the
+brake on every entry into an R mode (`EVC_Sessions.Revoke_Contact_Brake`).
+`Scenario_Contact_Level_Modes` (e) now reaches SR by the override
+selected running ([37]): revoked; new (f), (g): level 1 ordered now in FS,
+the mode staying FS: kept running, released at standstill or by a message
+of the RBC. The build did both already: tests only. B7310: the headings
+of `EVC_Procedures.Mode_Speed` and `Scenario_Override_SM` name SB by [28]
+and NL by [46] as the modes the override outlives; SM by [81] ends it.
+

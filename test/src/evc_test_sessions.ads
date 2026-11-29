@@ -331,8 +331,10 @@ package EVC_Test_Sessions is
    --  SM, FS, AD, LS, OS), 4.5.2.1, 3.16.3.4: T_NVCONTACT passed in level
    --  1 after level 2 and in level 2 in SR, SH and SB, the session
    --  established: no reaction; in level 2 in FS the service brake or
-   --  [41]; the service brake applied in FS kept in SR until standstill
-   --  (3.14.1.7)
+   --  [41]; the service brake applied in FS revoked on entering SR by the
+   --  override ([37]; 4.12.1.2 Table, R under SR); applied in level 2 in
+   --  FS and the level 1 ordered now, the mode staying FS: kept running,
+   --  released at standstill or by a new message of the RBC (3.14.1.7)
    procedure Scenario_Contact_Level_Modes;
 
    --  3.13.10.2.2, 3.13.10.2.3 per source of the procedures, with

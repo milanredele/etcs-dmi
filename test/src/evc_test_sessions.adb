@@ -6329,7 +6329,11 @@ package body EVC_Test_Sessions is
    --  (5 s: the brake from 250 m, 8 s: from 310 m). The train runs in
    --  level 1 to 210 m (the groups at 50 m and 200 m read there), in
    --  level 2 in FS to 230 m, then in Mode and Level; Reaction the
-   --  M_NVCONTACT. Checked: the
+   --  M_NVCONTACT. Override: the train running number entered and the
+   --  V_NVALLOWOVTRP 100 km/h, so that the driver may select the
+   --  override running (5.8.2.1); L1_At: a group there orders level 1
+   --  now with level 1 information (an MA to 2000 m, its gradient and
+   --  SSP) (0: none). Checked: the
    --  reaction applied in level 2 in FS (4.5.2 Figure 1)
    procedure Contact_Brake_Running (Hole      : Boolean;
                                     End_At    : Integer_64;
@@ -6341,13 +6345,21 @@ package body EVC_Test_Sessions is
                                       EVC_Modes.M_FS;
                                     Level     : EVC_Modes.Level_T :=
                                       EVC_Modes.L2;
-                                    Reaction  : Natural := 1)
+                                    Reaction  : Natural := 1;
+                                    Override  : Boolean := False;
+                                    L1_At     : Integer_64 := 0)
    is
       use EVC_Modes;
       NV : Sim_Telegrams.T3.Packet_T := Sim_Telegrams.National_Values (123);
       C  : T68.Packet_T;
    begin
       Start_X;
+      if Override then
+         --  the train running number (5.8.2.1 c)
+         Input (DMI, (16#41#, 6, 0, 0, 0, 1, 4, 49, 50, 51, 52));
+         Stand_X (100);
+         NV.V_NVALLOWOVTRP := 20;
+      end if;
       NV.T_NVCONTACT := ETCS_Variables.T_NVCONTACT_T (Contact_S);
       NV.M_NVCONTACT := ETCS_Variables.M_NVCONTACT_T (Reaction);
       NV.Q_NVSBTSMPERM := ETCS_Variables.Q_NVSBTSMPERM_T (SBTSMPERM);
@@ -6375,6 +6387,15 @@ package body EVC_Test_Sessions is
       end if;
       if Again_At > 0 then
          Order_Group (40, Again_At, Q_RBC => 1, NID_RBC => 300);
+      end if;
+      if L1_At > 0 then
+         Add_Group (Group (50, L1_At));
+         Carry (Track_N, 0, EVC_Test_Levels.Order
+                              (ETCS_Variables.M_LEVELTR_Level_1, -1));
+         Carry (Track_N, 0, MA_Of ((1 => 2_000)));
+         Carry (Track_N, 1, Grad ((1 => (0, 0), 2 => (2_500, End_Mark))));
+         Carry (Track_N, 1, SSP ((1 => (0, 100, False),
+                                  2 => (2_500, End_Mark, False))));
       end if;
       Run_X (15_000);
       Establish (1);
@@ -6592,18 +6613,41 @@ package body EVC_Test_Sessions is
              "contact level: T_NVCONTACT passed in level 2 in FS, reaction "
              & "train trip: [41] (3.16.3.4.2 a)); mode "
              & EVC_Core.Mode'Image);
-      --  (e) applied in FS, then SR: kept until standstill (3.14.1.7)
-      Contact_Brake_Running (Hole => False, End_At => 0);
-      EVC_Core.Set_Mode_For_Test (M_SR, L2);
-      Run_X (36_000, 200);
+      --  (e) applied in FS, then SR by the override selected running
+      --  ([37]): revoked on entering SR (4.12.1.2 Table: R under SR)
+      Contact_Brake_Running (Hole => False, End_At => 0, Override => True);
+      Check (EVC_Sessions.Service_Brake and then not Standstill,
+             "contact level: applied in FS before the override");
+      Input (DMI, (16#40#, 3, 0, 0, 0, 6, 0, 0));
+      Run_X (33_000, 200);
       Check (EVC_Core.Mode = M_SR and then not Standstill
-             and then EVC_Sessions.Service_Brake,
+             and then not EVC_Sessions.Service_Brake,
              "contact level: the service brake of T_NVCONTACT applied in "
-             & "FS kept in SR, the train running (3.14.1.7); mode "
-             & EVC_Core.Mode'Image);
+             & "FS revoked on entering SR by [37], the train running "
+             & "(4.12.1.2 Table); mode " & EVC_Core.Mode'Image);
+      --  (f) applied in level 2 in FS, then level 1 by a transition
+      --  order, the mode staying FS: kept running, released at
+      --  standstill (3.14.1.7)
+      Contact_Brake_Running (Hole => False, End_At => 0, L1_At => 340);
+      Run_X (36_000, 200);
+      Check (EVC_Core.Mode = M_FS and then EVC_Core.Level = L1
+             and then not Standstill and then EVC_Sessions.Service_Brake,
+             "contact level: applied in level 2 in FS, kept in level 1 in "
+             & "FS, the train running (3.14.1.7); mode "
+             & EVC_Core.Mode'Image & ", level " & EVC_Core.Level'Image);
       Stand_Until_Contact_Released;
       Check (not EVC_Sessions.Service_Brake and then Standstill,
-             "contact level: released in SR at standstill (3.14.1.7)");
+             "contact level: released in level 1 at standstill "
+             & "(3.14.1.7)");
+      --  (g) the same, released running by a new message of the RBC
+      Contact_Brake_Running (Hole => False, End_At => 0, L1_At => 340);
+      Run_X (36_000, 200);
+      Give_Radio_Message (1, Msg (MCat.Track_M24, Now_T));
+      Step_X (200);
+      Check (EVC_Core.Level = L1 and then not Standstill
+             and then not EVC_Sessions.Service_Brake,
+             "contact level: released in level 1 running by a new message "
+             & "of the RBC (3.14.1.7); level " & EVC_Core.Level'Image);
    end Scenario_Contact_Level_Modes;
 
    --  After Contact_Brake_Running in ceiling speed monitoring (an MA to
