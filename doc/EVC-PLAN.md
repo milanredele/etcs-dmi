@@ -42447,3 +42447,165 @@ the fuzzers raised 0; the runner 1538 passed, 927 failed, 725 blocked,
 **Left (B7267).** The room is free at every first failure by the bodies
 (Put, Flush_JRU, Flush_Message refuse above `Capacity`, Take only
 shrinks), not by a contract.
+
+### Review of round proof-7: five items re-derived blind (proof/review-6) (2026-11-29)
+
+The reviewer read the clauses first (3.16.3.4 whole with its citations,
+4.5.2.1, 4.5.2 Figure 1 rendered on pages 43 and 45 of chapter 4, Table
+4.12.1.2 rendered on page 91, 3.14.1.6, 3.14.1.7 with its subclauses,
+[41] and the exits of SR, SH and UN in 4.6.2, A.3.1, 3.14.1.2,
+3.13.6.3.2.4, 3.13.3.4.4.1, A.3.8.5, A.3.9.4, 3.13.10.2, 3.13.10.4 with
+Tables 8 to 11, SUBSET-027 4.1.1, 4.2.2 and 4.3.1.1 Table 2, 4.4.5.1,
+the sources' clauses of item 4, 3.11.10.1, 5.8.3.6, 5.8.4.1), wrote a
+reading per item, then compared it with the contracts and the scenarios
+and, last, with the six packages' subsections above.
+
+1. **Where the safe radio connection is supervised** (B7307). Reviewer:
+   agree on (a) to (d), disagree on one scenario case. (a)
+   `EVC_Sessions.Contact_Active` is the row cell by cell (X under SM, FS,
+   AD, LS, OS; NR under SF, IS) and the level. (b) The new conjunct of
+   `Supervise_Contact`'s Post writes the mode list out rather than
+   calling `Contact_Active`: it is the Figure, not the body. It is
+   one-sided (outside the row nothing is newly applied: no
+   `Contact_Tripped`, no [41], no new service brake, `Links` unchanged).
+   Of the brake kept it says only "not newly set". The release stays
+   with the conjunct of 3.14.1.7. (c) While the function is inactive,
+   everything except the brake is reset. Active again, the latest time
+   stamp, or the reference of 3.16.3.4.1.1 or .1.3, is compared at once.
+   That is the letter: only those two clauses name another reference.
+   (d) `Evaluate_Radio` runs before `Run_Mode_Machine` in `Tick`, so the
+   supervision reads the mode before the cycle's transitions. The text
+   is silent here. This reading is consistent: [41] is judged from its
+   source mode, and a brake set in the cycle that enters SR is revoked in
+   that same cycle by `EVC_Sessions.Revoke_Contact_Brake` (called from
+   `EVC_Core.Modes.Revoke_Brake_Reasons`). Table 4.12.1.2 (page 91) has R
+   for this reason under NP, SB, SH, SR, UN, TR and SN and M under FS,
+   LS and OS, and the build has it. The disagreement is the scenario:
+   case (e) of `EVC_Test_Sessions.Scenario_Contact_Level_Modes` and its
+   heading ("the service brake applied in FS kept in SR until
+   standstill") reach SR through `EVC_Core.Set_Mode_For_Test`, which
+   does nothing of 4.12. An on-board in service enters SR by a
+   transition, and the table revokes this brake there. So the check
+   asserts a state the table forbids. The one case where the decision's
+   "a brake already applied kept" does bite is not exercised: level 2 to
+   level 1 while in FS, OS or LS, the brake on, no table cell. The
+   authors list case (e) as "kept in SR while running". On 3.16.3.4.3
+   after a trip (filed, B7227): the reviewer reads it as the package
+   does (4.5.2.1 makes the whole function inactive in TR, so the release
+   and set-up never comes after a trip); the clause's "for all
+   reactions" is the gap.
+2. **The T_bs that judges a commanded service brake** (B7308).
+   Reviewer: agree on (a) and (b), disagree on (c). (a) The rule of
+   `EVC_Core.Monitoring.T_Bs_Of` is the reviewer's reading of the
+   decision: cm0 when the monitoring's own command is on for a target
+   of zero speed, also when another target or source commands too; cmt
+   for a target above zero, for the ceiling speed and for the other
+   sources. (b) `EVC_SDM.Zero_Target_SB` is not a latch set only at the
+   first trigger. It is set in any cycle in which a target of zero speed
+   meets its service brake condition while the command is on. So a
+   command first triggered for a target above zero switches to cm0 when
+   the EOA's condition is met, as the decision says. The builders'
+   addition is the hold: once a zero-speed target has triggered, cm0 is
+   kept while the command stays on, even after that target's condition
+   no longer holds and another target keeps the command. The text is
+   silent. That gives the shorter time, the safe side. No case was found
+   where the build gives the longer time and the decision the shorter.
+   (c) `T_Bs_Of`'s Post is its body word for word, and
+   `Monitor_Speed_And_Distance`'s Post ties the body's inline T_bs to
+   it: the same formula twice. `Commands_Given` copies `State.SB_Zero`
+   into the result. `Set_Commands`' Post says only `(if SB_Zero then
+   SB)`. No contract says when `SB_Zero` is true, so a body that never
+   sets it proves every Post and gives cmt, the longer time, for every
+   zero-speed target. The rule of the decision is left to the body (too
+   weak). The authors call the contract "from the clauses"; their
+   failing proof on master's body caught the missing argument, not the
+   latch.
+3. **The header of a juridical message, the failure with a full
+   queue.** Reviewer: agree. (a) SUBSET-027 4.1.1.2 and 4.2.2.2 ask for
+   the values of the event's moment. For a cycle-based on-board that is
+   the cycle that detects the event (one consistent set, 4.1.1.5).
+   `Flush_JRU` holds what is left of a cycle as a group with that
+   cycle's header, with the UTC time of each message's own event.
+   4.1.1.4 (forwarded less than 5 s after the event) bounds the wait,
+   and nothing in the build does: the 5 s is the quantity that closes
+   it (with B7207, filed). (b) `Headers_Held` states that every kept
+   message is in a group held and that the first record written carries
+   its group's header. It leaves to the body the later records (filed)
+   and that `H` is the header of the event's cycle (the caller's
+   argument). (c) The room is four records of the widest message
+   (`Failure_Record` 132 bytes), for messages 1, 3, 4 and 43, the
+   states the failure itself changes on the ports it still drives. Only
+   `EVC_Outbox.Write_Room` (through `Flush_Failure_Message`) writes
+   beyond `Capacity`. A fault memorised in SL, NL or PS writes its
+   message 27 into the ordinary queue. A second `Enter_Failure` before
+   the host has taken the first one's records finds the room used, but
+   it has no event left to write (SF, emergency brake already sent).
+   (d) `Enter_Failure` keeps the juridical records, drops the other
+   outputs, writes the waiting messages as far as `Capacity`, drops only
+   those still without room, then writes the failure's events in the
+   room. That is the order of the events, and nothing is dropped where
+   there is room. The body counts each lost message, but `Drop_Kept`'s
+   Post proves only "at least one more", which is weaker than its
+   heading "each counted". `JRU_Lost` reaches no port: a reader of the
+   records learns of a loss only by a gap, since Table 2 has no message
+   for a loss. That gap is the text's. (e) `Failed_Room` is false only
+   in two cases. One is a failure entered again before the first one's
+   records are taken (vacuous: no event). The other is a first failure
+   with ordinary records above `Capacity`, which the bodies exclude and
+   no contract does (B7267, filed). In both cases the Posts say nothing
+   of the failure's events.
+4. **The service brake of the procedures per source** (B7309).
+   Reviewer: agree on (a) and (b), disagree on (c) for the texts. (a)
+   The five sources (`Mode_Ack`, `Reverse_PT`, `Linking` (the linking
+   reaction and the balise group message consistency, one release by
+   3.14.1.6), `Consist`, `Train_Data`) are the reviewer's list, each
+   with its own revocation (3.14.1.7.3, .7.4, 3.14.1.6, 3.14.1.7.6,
+   .7.2). The level, the texts and the safe radio connection have fields
+   of their own. (b) `Source_By_Rule`'s Post is the four branches of
+   `EVC_Core.Outputs.Triggered` written as implications, in the same
+   order. It is `Triggered` under another name, a definition in the
+   clause's words that proves nothing beyond the body. The meaning
+   reaches the command byte through `Specified_As`. The authors say the
+   Post "proves that `Triggered` is the clause". (c) For the procedures,
+   every release needs standstill or an acknowledgement, and every new
+   specification needs movement or T_ACK after a mode change.
+   `Ack_SB` is cleared at every mode change and set again T_ACK after
+   the new one. So no source of the procedures is released and
+   specified again without a cycle between. The texts are different.
+   `SB_Given.Texts` follows one Boolean over every message
+   (`EVC_Text_Messages.Service_Brake`: some message with `Brake_SB`),
+   while 3.14.1.7.5 releases per text message. A second message's brake
+   specified while the first's is on is never "newly specified". An
+   example: a message held behind the first, its end condition reached,
+   which keeps its `Brake_SB`. In target speed monitoring with
+   Q_NVSBTSMPERM "No" it stays the first message's service brake, where
+   the decision gives the emergency brake. This is read from the code
+   and not run. The authors: "the texts had their own field".
+5. **The override speed** (B7310). Reviewer: agree on the behaviour and
+   the Post, disagree on two headings. (a) Page 45 has the row "Override
+   related speed restriction" with X under SH, SR and UN only, and
+   5.8.3.6 adds "only in level 0, 1 or 2". `EVC_Procedures.Mode_Speed`
+   takes the minimum with V_NVSUPOVTRP in those three modes outside NTC
+   and the mode's own speed elsewhere. (b) The Post's mode list is the
+   Figure written again. Its level test is `Override_Indicated`, the
+   body's own condition (override active and level not NTC) under the
+   name of 5.8.3.7.2, which is equivalent to 5.8.3.6 (no level 3). So
+   the Post is part Figure, part the body restated, as the authors say.
+   The headings are wrong. `Mode_Speed`'s heading says the override "may
+   still be active ... in SM after [81] from SR, in FS or AD after an MA
+   of a balise in SR". [81] is an MA from the RBC in level 2, which
+   5.8.4.1 f) makes an end of the override, and a balise MA with proceed
+   information ends it by e). The heading of
+   `EVC_Test_Manoeuvre.Scenario_Override_SM` says "then SM ([81]) with
+   the override still active, the trip still suppressed", but its body
+   checks the opposite (`not Override_Active` in SM). The authors' own
+   subsection reads it right ("Not SM ... 5.8.4.1 f) ends the
+   override"). The modes the override outlives are SB ([28]), NL ([46])
+   and, through UN, SN (excluded by the level).
+
+Counts: 1 agreed (3), 4 disagreed (1, 2, 4, 5), 0 undecided; in
+judgements, 15 of the 19 asked agreed. Calls: B7308 and B7309 are
+on-board contract and behaviour items. B7308 needs a conjunct that sets
+the zero-speed target from Tables 9 and 11 with A.3.9.4. B7309 needs the
+texts' service brake triggered per message, the reading to confirm
+first. B7307 and B7310 are a scenario and two headings, small.
