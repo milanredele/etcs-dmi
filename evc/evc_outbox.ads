@@ -379,10 +379,11 @@ is
    --  variables and the message or telegram it embeds (the first
    --  Data_Bits bits of Data, all by default); Flush_JRU writes
    --  the kept ones in their order as records of the port JRU, each with
-   --  the header of the end of the cycle and the time of its event, as
-   --  many as the queue above takes; the others wait for the next cycle
-   --  (4.1.1.4 allows 5 s between the event and the message). A message
-   --  that does not fit the JRU_Capacity bytes kept is lost and counted.
+   --  the header of the end of the cycle it was put in (4.2.2.2) and the
+   --  time of its event, as many as the queue above takes; the others
+   --  wait for the next cycle (4.1.1.4 allows 5 s between the event and
+   --  the message) with the header of their cycle held. A message that
+   --  does not fit the JRU_Capacity bytes kept is lost and counted.
    JRU_Capacity : constant := 4096;
    Max_Embedded : constant := 1023;
 
@@ -390,6 +391,35 @@ is
      with Global => Queue;
    function JRU_Lost return Natural
      with Global => Queue;
+
+   --  SUBSET-027 4.2.2.2: the header of a message is the one of its
+   --  event's cycle. A flush that leaves messages kept holds its header
+   --  H with them, one group per flush; Held_Covers: every message kept
+   --  is in a group held; First_Held: the first message kept is in the
+   --  first group, whose header is First_Held_Head; First_Written: the
+   --  last Flush_JRU wrote a record, built with the header First_Head
+   function Held_Covers return Boolean
+     with Ghost, Global => Queue;
+   function First_Held return Boolean
+     with Ghost, Global => Queue;
+   function First_Held_Head return EVC_JRU_Messages.Header_T
+     with Ghost, Global => Queue;
+   function First_Written return Boolean
+     with Ghost, Global => Queue;
+   function First_Head return EVC_JRU_Messages.Header_T
+     with Ghost, Global => Queue;
+   --  After a flush: every message kept is in a group held, and where the
+   --  first message kept before it was held (Was_Held) with the header
+   --  Was_Head, its first record written was built with that header
+   function Headers_Held (Was_Held : Boolean;
+                          Was_Head : EVC_JRU_Messages.Header_T)
+                          return Boolean
+     with Ghost, Global => Queue,
+          Post => Headers_Held'Result
+                  = (Held_Covers
+                     and then (if First_Written and then Was_Held
+                               then EVC_JRU_Messages."=" (First_Head,
+                                                          Was_Head)));
 
    procedure Put_JRU (NID      : Byte;
                       Clock_Ms : Unsigned_64;
@@ -416,8 +446,11 @@ is
                            RIUs     : RIU_Sessions_T := (others => False))
      with Global => (In_Out => Queue);
 
-   --  The header H with the UTC time of each message's event when
-   --  UTC_Known (UTC_Seconds since 2000-01-01 at the on-board time 0).
+   --  The header H of the cycle, or the one held with a message that
+   --  waited (4.2.2.2: the first record written of a message kept before
+   --  is built with the header of its group), with the UTC time of each
+   --  message's event when UTC_Known (UTC_Seconds since 2000-01-01 at
+   --  the on-board time 0); the messages left are held with H.
    --  SUBSET-027 4.3.1.1: the queue's bytes before it are kept, only
    --  records of the port JRU are appended, and every message kept is
    --  written unless the queue has no room for the next one (an entry
@@ -435,7 +468,9 @@ is
                   and then Image_Bytes = Image_Bytes'Old
                   and then JRU_Records_Kept = JRU_Records_Kept'Old
                   and then (if Log_Within'Old then Log_Within)
-                  and then (JRU_Kept = 0 or else No_Room);
+                  and then (JRU_Kept = 0 or else No_Room)
+                  and then Headers_Held (First_Held'Old,
+                                         First_Held_Head'Old);
 
    --  SUBSET-027 4.3.1.1: the juridical message NID of an event, with the
    --  on-board time of the event and its complementary variables Fields,

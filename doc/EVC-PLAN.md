@@ -41989,3 +41989,86 @@ speed restriction"): the cells are SH, SR and UN only, so by 4.5.2.1
 the override speed is no element of the MRSP in any other mode
 (3.11.10.1 "shall not apply" there), in levels 0, 1 and 2 as 5.8.3.6
 says.
+
+### A juridical message carries the header of its event (proof/jru-header) (2026-11-29)
+
+**The rule (SUBSET-027 4.2.2.2), with the coordinator's ruling on the
+granularity.** "The variables 3 to 11 must be captured with each event":
+date, time, train position, speed, driver id, engine id, system version,
+level and mode. The ruling is the coordinator's: the on-board works in
+cycles, and a message written in the cycle of its event with the header
+of that cycle's end has the header captured with the event. What the
+clause forbids is a message that waited for room over cycles and is then
+written with the header of a later cycle or of a failure. So every
+juridical message is written with the header of the cycle it was put
+in, and the time of its event as before.
+
+**Premises checked (B7171 confirmed at the source).** The heading of the
+outbox's juridical messages said "each with the header of the end of the
+cycle ... the others wait for the next cycle"; `Build_JRU` took the one
+header `H` of the flush for every entry, only the time from the entry;
+a kept entry held its NID, clock and bits, no header; `Flush_JRU` is
+called by `EVC_Core.Records.Flush_Juridical` (the header of the cycle's
+end, `Juridical_Header`) and by `EVC_Core.Enter_Failure` (the header of
+the failure moment), `Flush_Message` by `Record_Failure_Events` and
+`Record_Fault`. A message waits only where the queue has no room for its
+record (`No_Room`): cycles not taken, the queue full.
+
+**The contract first.** Ghost functions of `EVC_Outbox`: `Held_Covers`
+(every message kept is in a group held), `First_Held` and
+`First_Held_Head` (the first message kept is in the first group, and
+that group's header), `First_Written` and `First_Head` (the last flush
+wrote a record, and the header its first record was built with, noted
+by the ghost `Note_First`). `Flush_JRU`'s Post gains `Headers_Held
+(First_Held'Old, First_Held_Head'Old)`: every message left is held, and
+where the first message kept before the flush was held, its record is
+built with its group's header, not with `H`. Against master's body (the
+holding written, `Build_JRU` with `H`) it failed: "postcondition might
+fail, cannot prove EVC_JRU_Messages."=" (First_Head,
+First_Held_Head'Old)" (evc_outbox.ads:458); everything else proved.
+That `First_Head` is the header the record's bytes carry is
+`Build_JRU`'s encoding (`Put_Header`), not proved: that part restates
+the body.
+
+**The body.** The headers held: `Held_N` groups, the group G the entries
+of `Kept` before the byte `Held_Upto (G) + 1` (after those of G - 1),
+each with the header of the flush that left them (`Held_Heads`). At the
+end of `Flush_JRU`, `Drop_Held` removes the groups written and moves the
+others by the bytes written, `Hold (H)` holds the messages left after
+the last group with `H`. In the loop the entry's group is followed by a
+cursor and the entry is built with its group's header, else with `H`.
+`Flush_Message` holds `H` for a message that waits behind others or for
+room. RAM: 32 groups of `Header_T`, static. Decision (a resource bound,
+as `JRU_Capacity`): with every group in use (32 flushes in a row leaving
+messages), the messages a further flush leaves are lost and counted
+(`JRU_Lost`); B7207 asks the coordinator for the bound.
+
+**Scenario.** `EVC_Test_JRU.Scenario_JRU_Held_Header`: FS at standstill,
+cycles not taken until a message waits, then SR and moving for three
+cycles not taken; the queue taken, the next cycle writes the message
+that waited first: M_MODE 0 (FS) and V_TRAIN 1023 (standstill), the last
+record of SR, moving. The same with the failure in place of the next
+cycle: the first record FS at standstill, the failure's records of SF.
+Before the fix both failed (the first record M_MODE 2, V_TRAIN 36).
+
+**The golden `valid_inputs`** changed (golden_review.py, base HEAD, the
+intent above; on-board group o1: no record kind differs; 10 bytes, two
+in each of five JRU records): V_TRAIN 1023 (the standstill of the cycle
+that wrote them) became 36 km/h, the speed of the cycle in which they
+were put and waited for room. As intended; re-recorded.
+
+**Verified:** `obj/evc_test` 16583 checks, 0 failures; the fuzzer raised
+0; the runner 1538 passed, 927 failed, 725 blocked, 0 regressions, 0
+untriaged, no sequence moved. Proof: `-u evc_outbox evc_core-records`
+1015 checks, none unproved, the margin 25447 steps (master's, at
+`evc_outbox.adb:508`, not in the changed code); the first run after the
+fix proved too but made `Flush_JRU`'s Post a 16-VC check (two new
+conjuncts), so they became one ghost function with a Post of equality,
+`Headers_Held`: checks of 16 VCs or more 0 in these units, the largest
+15 (`evc_outbox.ads:158`). `EVC_Core.Enter_Failure` (not changed; it reads
+`Flush_JRU`'s Post, now one conjunct longer) is left to the coordinator's
+full run.
+
+**Left (B7207).** The header of every record written, not only the
+first, and the frame of the groups held across a flush, are not stated;
+the bound of 32 groups waits for a ruling.

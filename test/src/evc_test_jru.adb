@@ -1237,4 +1237,95 @@ package body EVC_Test_JRU is
       EVC_Core.Initialise;
    end Scenario_JRU_Failure_Events;
 
+   --  SUBSET-027 4.2.2.2: the header variables 3 to 11 are captured with
+   --  each event. A message that waits for room in the queue (cycles not
+   --  taken) is written later with the speed and the mode of the cycle it
+   --  was put in, not of the cycle that writes it; the same at a failure,
+   --  whose own records take the failure's header
+   procedure Scenario_JRU_Held_Header is
+      First_H, Last_H : Header_T;
+      Found : Boolean;
+
+      --  FS at standstill, cycles not taken until a message waits, then
+      --  SR and moving, three cycles more not taken
+      procedure Wait_Then_Move is
+      begin
+         EVC_Test_Modes.Start_E4 (Cab => True);
+         EVC_Core.Set_Mode_For_Test (M_FS, L1);
+         Stand_X (300);
+         Take;
+         for I in 1 .. 400 loop
+            exit when EVC_Outbox.JRU_Kept > 0;
+            Sample (0);
+            EVC_Core.Tick (5_000);
+         end loop;
+         Check (EVC_Outbox.JRU_Kept > 0,
+                "cycles not taken in FS at standstill: a juridical message "
+                & "waits for room");
+         EVC_Core.Set_Mode_For_Test (M_SR, L1);
+         for I in 1 .. 3 loop
+            Sample (1_000);
+            EVC_Core.Tick (500);
+         end loop;
+      end Wait_Then_Move;
+
+      --  The headers of the first and the last JRU record of the take
+      --  (the last before the emergency brake record where Before_EB)
+      procedure Headers (Before_EB : Boolean) is
+         Last_JRU : Natural := 0;
+      begin
+         Found := False;
+         for I in 1 .. Rec_Count loop
+            if Recs (I).Port = JRU then
+               if not Found then
+                  Get_Header (Out_Buf (Recs (I).First .. Recs (I).Last),
+                              First_H);
+                  Found := True;
+               end if;
+               Last_JRU := I;
+            end if;
+         end loop;
+         if Found then
+            Get_Header (Out_Buf (Recs (Last_JRU).First
+                                 .. Recs (Last_JRU).Last), Last_H);
+         end if;
+         Found := Found and then Parsed
+           and then (not Before_EB or else Recs (Rec_Count).Port = TIU);
+      end Headers;
+   begin
+      Wait_Then_Move;
+      Take;
+      Sample (1_000);
+      EVC_Core.Tick (500);
+      Take;
+      Headers (Before_EB => False);
+      Check (Found and then EVC_Core.Mode = M_SR
+             and then First_H.M_Mode = 0 and then First_H.V_Train = 1023
+             and then Last_H.M_Mode = 2 and then Last_H.V_Train /= 1023,
+             "SUBSET-027 4.2.2.2: the message that waited is written with "
+             & "the header of its own cycle (FS, M_MODE 0, at standstill, "
+             & "V_TRAIN 1023), the last one with the header of SR, moving; "
+             & "first M_MODE" & First_H.M_Mode'Image & " V_TRAIN"
+             & First_H.V_Train'Image & ", last M_MODE" & Last_H.M_Mode'Image
+             & " V_TRAIN" & Last_H.V_Train'Image);
+      EVC_Core.Initialise;
+
+      --  the queue taken, the failure before the next cycle: its flush
+      --  writes the messages that waited first
+      Wait_Then_Move;
+      Take;
+      EVC_Core.Enter_Failure;
+      Take;
+      Headers (Before_EB => True);
+      Check (Found and then EVC_Core.Failed
+             and then First_H.M_Mode = 0 and then First_H.V_Train = 1023
+             and then Last_H.M_Mode = 9,
+             "SUBSET-027 4.2.2.2: at the failure the message that waited is "
+             & "written with the header of its own cycle (FS, at "
+             & "standstill), the failure's records with the header of SF; "
+             & "first M_MODE" & First_H.M_Mode'Image & " V_TRAIN"
+             & First_H.V_Train'Image & ", last M_MODE" & Last_H.M_Mode'Image);
+      EVC_Core.Initialise;
+   end Scenario_JRU_Held_Header;
+
 end EVC_Test_JRU;
