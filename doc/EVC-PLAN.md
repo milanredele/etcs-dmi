@@ -42733,3 +42733,15 @@ of the RBC. The build did both already: tests only. B7310: the headings
 of `EVC_Procedures.Mode_Speed` and `Scenario_Override_SM` name SB by [28]
 and NL by [46] as the modes the override outlives; SM by [81] ends it.
 
+
+### When the zero-target latch is set (proof/sb-zero-post) (2026-11-29)
+
+B7308 closed. The Post of `EVC_SDM.Set_Commands` names the ghost
+`Zero_Latch_Valid`, written from the ruling of the tbs-target subsection
+(not from `Zero_Target_SB`): the latch is set where a target of zero
+speed triggers the service brake in target speed monitoring with the
+service brake available (the command on and the latch set), kept while
+the command stays on, set in no other case. `Survey_Valid` gains (if
+`Trig_SB_Zero` then `Trig_SB`); `Survey_Target` and `Survey_Targets`
+state that only a target of speed 0 sets `Trig_SB_Zero`. Left as B7327:
+that a target giving the condition of Tables 9 and 11 sets the flags.
