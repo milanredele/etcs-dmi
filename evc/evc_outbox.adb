@@ -1,6 +1,8 @@
 --  ETCS on-board (EVC)
 --  The bounded queue of the outputs, implementation.
 
+pragma Unevaluated_Use_Of_Old (Allow);
+
 with EVC_DMI_Port;
 
 package body EVC_Outbox
@@ -1058,6 +1060,45 @@ is
       Held_N := 0;
    end Drop_Kept;
 
+   --  After the room's write from the queue whose bytes were B, the log
+   --  whose NIDs were L and the ghosts of Kept_As as they were: B the
+   --  first bytes, the records kept as they were, one record more in the
+   --  log, NID's, where the log was within its records
+   function Room_Written (B, L, Snap, Image : Byte_Array;
+                          Image_In, Records, Within : Boolean;
+                          NID : Byte) return Boolean
+     with Ghost,
+          Pre  => B'First = 1 and then L'First = 1,
+          Post => Room_Written'Result
+                  = (Grown_From (B)
+                     and then Kept_As (Snap, Image, Image_In, Records, Within)
+                     and then (if Within then Log_After (L, True, NID)));
+   function Room_Written (B, L, Snap, Image : Byte_Array;
+                          Image_In, Records, Within : Boolean;
+                          NID : Byte) return Boolean is
+   begin
+      return Grown_From (B)
+        and then Kept_As (Snap, Image, Image_In, Records, Within)
+        and then (if Within then Log_After (L, True, NID));
+   end Room_Written;
+
+   --  The message built in Msg (1 .. Length), of the entry at Kept (1),
+   --  written as a record in the queue up to Queue_Size and logged
+   procedure Write_Room (Length : Natural)
+     with Pre  => Length <= Msg'Length
+                  and then Count <= Queue_Size - Record_Header - Length,
+          Post => Count = Count'Old + Record_Header + Length
+                  and then Room_Written (Queue_Bytes'Old, Log_List'Old,
+                                         Snapshot_Bytes'Old, Image_Bytes'Old,
+                                         Image_In_Queue'Old,
+                                         JRU_Records_Kept'Old,
+                                         Log_Within'Old, Kept (1))
+   is
+   begin
+      Put_Room (Msg (1 .. Length));
+      Log_Record (Kept (1), Record_Header + Length);
+   end Write_Room;
+
    procedure Flush_Failure_Message (NID         : Byte;
                                     Clock_Ms    : Unsigned_64;
                                     Fields      : EVC_JRU_Messages.Fields_T;
@@ -1072,18 +1113,16 @@ is
    is
       No_Data : constant Byte_Array (1 .. 0) := (others => 0);
       Length  : Natural;
-      Q0      : constant Byte_Array := Queue_Bytes
-        with Ghost;
-      --  the queue's ghosts at the start, each kept (Kept_As)
-      R0      : constant Boolean := JRU_Records_Kept
-        with Ghost;
-      I0      : constant Boolean := Image_In_Queue
-        with Ghost;
-      W0      : constant Boolean := Log_Within
-        with Ghost;
-      --  the log at the start: one record more after it, NID's
-      L0      : constant Byte_Array := Log_List
-        with Ghost;
+      --  the queue's ghosts at the start, for the postcondition's terms
+      --  one by one
+      Q0 : constant Byte_Array := Queue_Bytes with Ghost;
+      L0 : constant Byte_Array := Log_List with Ghost;
+      S0 : constant Byte_Array := Snapshot_Bytes with Ghost;
+      M0 : constant Byte_Array := Image_Bytes with Ghost;
+      R0 : constant Boolean := JRU_Records_Kept with Ghost;
+      I0 : constant Boolean := Image_In_Queue with Ghost;
+      W0 : constant Boolean := Log_Within with Ghost;
+      U0 : constant Natural := Used with Ghost;
    begin
       --  the message alone in the kept buffer, its entry at Kept (1)
       Put_JRU (NID, Clock_Ms, Fields, No_Data);
@@ -1093,20 +1132,22 @@ is
          pragma Assert (8 * Length <= 8 * (Failure_Record - Record_Header));
          pragma Assert (Length <= Failure_Record - Record_Header);
          if Count <= Queue_Size - Record_Header - Length then
-            Put_Room (Msg (1 .. Length));
-            pragma Assert (Grown_From (Q0));
-            pragma Assert (if I0 then Image_In_Queue);
-            Log_Record (Kept (1), Record_Header + Length);
-            pragma Assert (if W0 then Log_Within);
-            pragma Assert
-              (if W0 and then Q0'Length <= Queue_Size - Failure_Record
-               then Log_After (L0, True, NID));
+            Write_Room (Length);
          elsif Lost_Count < Natural'Last then
             Lost_Count := Lost_Count + 1;
          end if;
       end if;
       Kept_Count := 0;
+      pragma Assert (Snapshot_Bytes = S0);
+      pragma Assert (Image_Bytes = M0);
       pragma Assert (JRU_Records_Kept = R0);
+      pragma Assert (if I0 then Image_In_Queue);
+      pragma Assert (if W0 then Log_Within);
+      pragma Assert (Grown_From (Q0));
+      pragma Assert (Used <= U0 + Failure_Record);
+      pragma Assert
+        (if U0 <= Queue_Size - Failure_Record and then W0
+         then Log_After (L0, True, NID));
    end Flush_Failure_Message;
 
 end EVC_Outbox;
