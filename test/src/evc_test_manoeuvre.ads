@@ -107,4 +107,12 @@ package EVC_Test_Manoeuvre is
    --  (4.4.21.1.10) gives its own V_SM in the cycle it is taken
    procedure Scenario_SM_Speed;
 
+   --  The override speed limit (3.11.10.1) an element of the ceiling in
+   --  SH, SR and UN only (4.5.2 Figure 1, its row of the override related
+   --  speed restriction; 4.5.2.1): the override selected in SR with
+   --  V_NVSUPOVTRP below V_SM, then SM ([81]) with the override still
+   --  active, the trip still suppressed and V_SM the ceiling; in SH and UN
+   --  the override speed under the mode's own while the override is active
+   procedure Scenario_Override_SM;
+
 end EVC_Test_Manoeuvre;
