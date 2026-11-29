@@ -1178,11 +1178,14 @@ is
       N_Concerned : Concerned_Count_T := 0;
    end record;
 
-   --  What the stages after the survey of the targets need of it
+   --  What the stages after the survey of the targets need of it; a
+   --  target of zero speed triggering the service brake is one triggering
+   --  it (Tables 9, 11)
    function Survey_Valid (C : Ctx_T; Sv : Survey_T) return Boolean is
      ((if Sv.Rev_All then C.V <= C.V_MRSP)
       and then (if Sv.Ind_Found
-                then Sv.Ind_D in -16 * Max_Cm .. 16 * Max_Cm))
+                then Sv.Ind_D in -16 * Max_Cm .. 16 * Max_Cm)
+      and then (if Sv.Trig_SB_Zero then Sv.Trig_SB))
    with Ghost;
 
    --  The train and the ceiling speed, which every stage after the first
@@ -1665,6 +1668,9 @@ is
                   and then (if Sv.Rev_All
                             then Sv.Rev_All'Old
                                  and then Target_Revoked (Work, C, K))
+                  and then (if Sv.Trig_SB_Zero
+                            then Sv.Trig_SB_Zero'Old
+                                 or else Work.Targets (K).Speed = 0)
    is
       T : constant Target_T := Work.Targets (K);
       R : constant Eval_T := Evaluate (Work, C, T, C.V, False);
@@ -1760,6 +1766,9 @@ is
      with Pre  => C.Stop > -Max_Cm
                   and then C.V_Rel_Table = V_Release_Table (C),
           Post => Survey_Valid (C, Sv) and then Rev_All_Valid (Work, C, Sv)
+                  and then (if Sv.Trig_SB_Zero
+                            then (for some K in 1 .. Work.Count =>
+                                    Work.Targets (K).Speed = 0))
    is
    begin
       Sv := (others => <>);
@@ -1770,7 +1779,10 @@ is
          pragma Loop_Invariant
            (Sv.Ind_Target < K
             and then Survey_Valid (C, Sv)
-            and then (if Sv.Rev_All then Revoked_Up_To (Work, C, K - 1)));
+            and then (if Sv.Rev_All then Revoked_Up_To (Work, C, K - 1))
+            and then (if Sv.Trig_SB_Zero
+                      then (for some J in 1 .. K - 1 =>
+                              Work.Targets (J).Speed = 0)));
          Survey_Target (Work, C, K, Rel, Start, MRDT_Valid, MRDT, Sv);
       end loop;
       Indication := Sv.Ind_Found;
@@ -1888,6 +1900,27 @@ is
      (SB and then (Held or else (Mon = TSM and then Sv.Trig_SB_Zero
                                  and then SB_Avail)));
 
+   --  The latch after the commands against the ruling on 3.14.1.2 with
+   --  3.13.6.3.2.4 (the T_bs of a target of zero speed when the service
+   --  brake is commanded for one): SB_In, Held_In the command and the
+   --  latch before, SB, Held after. Set where a target of zero speed
+   --  triggers the service brake in target speed monitoring and the
+   --  command is given (the service brake available); kept while the
+   --  command stays on; set in no other case
+   function Zero_Latch_Valid (SB_In, Held_In, SB, Held : Boolean;
+                              Mon      : Monitoring_T;
+                              Sv       : Survey_T;
+                              SB_Avail : Boolean) return Boolean is
+     ((if Mon = TSM and then Sv.Trig_SB_Zero and then SB_Avail
+       then SB and then Held)
+      and then (if SB_In and then Held_In and then SB then Held)
+      and then (if Held
+                then SB
+                     and then ((SB_In and then Held_In)
+                               or else (Mon = TSM and then Sv.Trig_SB_Zero
+                                        and then SB_Avail))))
+   with Ghost;
+
    --  TCO, SB, EB, EB_For_SB: the commands in force (State_T);
    --  SB_Zero: State_T.SB_Zero (Zero_Target_SB);
    --  EB_Triggered: an emergency brake triggering condition holds; Brake:
@@ -1912,8 +1945,7 @@ is
                            EB_For_SB    : in out Boolean;
                            EB_Triggered : in out Boolean;
                            Reevaluate, SB_Zero : in out Boolean)
-     with Pre  => (if Sv.Rev_All then C.V <= C.V_MRSP)
-                  and then not EB_Triggered,
+     with Pre  => Survey_Valid (C, Sv) and then not EB_Triggered,
           Post => (if EB'Old and then not EB
                    then C.Standstill
                         or else ((S.National.Q_NVEMRRLS or else Reevaluate'Old)
@@ -1924,7 +1956,8 @@ is
                             then Sv.Rev_All)
                   and then (if EB_Triggered then EB)
                   and then Brake = (SB or else EB or else EB_For_SB)
-                  and then (if SB_Zero then SB)
+                  and then Zero_Latch_Valid (SB'Old, SB_Zero'Old, SB, SB_Zero,
+                                             Mon, Sv, C.SB_Avail)
    is
       NV     : National_Values_T renames S.National;
       Config : Onboard_Config_T renames S.Extra.Config;

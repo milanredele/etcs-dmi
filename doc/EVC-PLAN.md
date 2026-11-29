@@ -42709,3 +42709,15 @@ transition first built the right scenario.
 trace, then the texts per message), B7308, B7307 with B7310, B7267,
 B7207, B7087 with B7168 and B7169; then E7 round 90 as planned in §16.
 
+
+### When the zero-target latch is set (proof/sb-zero-post) (2026-11-29)
+
+B7308 closed. The Post of `EVC_SDM.Set_Commands` names the ghost
+`Zero_Latch_Valid`, written from the ruling of the tbs-target subsection
+(not from `Zero_Target_SB`): the latch is set where a target of zero
+speed triggers the service brake in target speed monitoring with the
+service brake available (the command on and the latch set), kept while
+the command stays on, set in no other case. `Survey_Valid` gains (if
+`Trig_SB_Zero` then `Trig_SB`); `Survey_Target` and `Survey_Targets`
+state that only a target of speed 0 sets `Trig_SB_Zero`. Left as B7327:
+that a target giving the condition of Tables 9 and 11 sets the flags.
