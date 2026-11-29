@@ -423,15 +423,20 @@ package body EVC_Test_Levels is
       Run_X (11_000);
       Driver_Level (L2_Code);
       Stand_X (100);
+      --  4.5.2 Figure 1: supervised in level 2 in FS (not SR)
+      EVC_Core.Set_Mode_For_Test (M_FS, L2);
+      Stand_X (100);
       Check (EVC_Levels.Level = L2 and then EVC_Radio.Info (1).State
                = EVC_Radio.Idle
              and then not EVC_Sessions.T_NVCONTACT_Trip,
              "levels: switched to level 2 without a session, T_NVCONTACT "
              & "not passed since the switch");
       Stand_X (10_500);
-      Check (EVC_Sessions.T_NVCONTACT_Trip,
+      --  [41] fired: TR, where the supervision is inactive
+      Check (EVC_Sessions.T_NVCONTACT_Trip or else EVC_Core.Mode = M_TR,
              "levels: T_NVCONTACT passed since the switch to level 2 "
-             & "without a message: the reaction (3.16.3.4.1.1)");
+             & "without a message: the reaction (3.16.3.4.1.1); mode "
+             & EVC_Core.Mode'Image & " level " & EVC_Levels.Level'Image);
    end Scenario_L2_Switch_Contact;
 
    ---------------------------------------------------------------------

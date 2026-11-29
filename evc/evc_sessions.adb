@@ -1773,16 +1773,17 @@ is
    --  it (the service brake released, 3.14.1.7). The service brake
    --  applied ends only at standstill or by a new message from the RBC
    --  (3.14.1.7): kept when the supervision stops or resets.
-   --  Decision: supervised whenever the session of the supervising RBC
-   --  is established, in any level (the RBC sends empty messages,
-   --  3.16.3.4.7); not while the connection is lost (the session being
-   --  maintained, 3.5.4) the supervision goes on. 3.16.3.4.1.2: the
-   --  latest message of the supervising session, the Handing Over RBC's
-   --  until the switch (3.15.1.3.5), the Accepting RBC's after it.
-   --  3.16.3.4.1.3: stopped while the engine overlaps an announced radio
-   --  hole; 3.16.3.4.1.1, .1.3: Ref_Ms in place of the time stamp until
-   --  a new message (decision: after the switch to level 2 supervised
-   --  with no session too, while in level 2)
+   --  4.5.2 Figure 1 (Contact_Active): supervised in level 2 in SM, FS,
+   --  AD, LS and OS only, inactive elsewhere (4.5.2.1) with its release
+   --  and set-up of 3.16.3.4.3; active again, the latest time stamp (or
+   --  the reference of 3.16.3.4.1.1, .1.3) is compared at once. While
+   --  the connection is lost the session is maintained (3.5.4) and the
+   --  supervision goes on. 3.16.3.4.1.2: the latest message of the
+   --  supervising session, the Handing Over RBC's until the switch
+   --  (3.15.1.3.5), the Accepting RBC's after it. 3.16.3.4.1.3: stopped
+   --  while the engine overlaps an announced radio hole; 3.16.3.4.1.1,
+   --  .1.3: Ref_Ms in place of the time stamp until a new message, after
+   --  the switch to level 2 with no session established also
    --  @req 3.14.1.7, 3.16.3.4.1, 3.16.3.4.3, 3.16.3.4.5 a)
    --  @req 3.16.3.4.1.1, 3.16.3.4.1.2, 3.16.3.4.1.3
    --  3.14.1.7: a new message has been received from the RBC, the one of
@@ -1798,14 +1799,34 @@ is
    function Contact_Brake_Since return Time_Ms_T is (NV.SB_Since)
      with Ghost, Global => NV;
 
+   --  4.5.2 Figure 1, the row Check safe radio connection (only level 2)
+   --  of 3.16.3.4: active in level 2 in the modes SM, FS, AD, LS and OS
+   --  @req 4.5.2.2 Table
+   function Contact_Active (In_L2 : Boolean; Mode : Mode_T) return Boolean
+   is (In_L2 and then Mode in M_SM | M_FS | M_AD | M_LS | M_OS);
+
    procedure Supervise_Contact (Now        : Time_Ms_T;
                                 Standstill : Boolean;
-                                In_L2      : Boolean)
+                                In_L2      : Boolean;
+                                Mode       : Mode_T)
      with Global => (In_Out => (NV, Held, Links, R.State),
                      Output => Contact_Tripped,
                      Input  => (EVC_National_Values.State, In_Hole,
                                 Ref_On, Ref_Ms)),
           Post => R.Sessions = R.Sessions'Old
+                  --  4.5.2.1, 4.5.2 Figure 1 (the row Check safe radio
+                  --  connection (only level 2): SM, FS, AD, LS, OS): no
+                  --  reaction of 3.16.3.4.2 newly applied elsewhere (no
+                  --  [41], the service brake not newly set), no error to
+                  --  report (3.16.3.4.4), no connection released
+                  --  (3.16.3.4.3)
+                  and then (if not In_L2
+                              or else Mode not in M_SM | M_FS | M_AD
+                                                | M_LS | M_OS
+                            then not Contact_Tripped
+                                 and then not Held (C_41)
+                                 and then (if NV.SB then NV.SB'Old)
+                                 and then Links = Links'Old)
                   --  3.14.1.7, 3.16.3.4.5 a): the service brake released
                   --  at standstill or by a new message from the RBC only
                   and then (if Service_Brake'Old and then not Service_Brake
@@ -1833,13 +1854,15 @@ is
         and then R.Info (Session_T (Sv)).Received_Ms > NV.Since;
    begin
       Contact_Tripped := False;
+      Held (C_41) := False;
       --  3.16.3.4.5: a reaction once triggered ends with a new message
       --  or at standstill, not when other national values lengthen
       --  T_NVCONTACT (decision: such values keep it)
-      if In_Hole or else Gone
+      if In_Hole or else Gone or else not Contact_Active (In_L2, Mode)
         or else (Young and then (not NV.Expired or else Fresh))
       then
-         --  the supervision stopped or reset; the release stays to report
+         --  the supervision stopped, inactive or reset; the release stays
+         --  to report
          --  while the session lasts; 3.14.1.7: the service brake applied
          --  is kept
          NV := (Released => (if Up then NV.Released else R.No_Session),
@@ -2224,7 +2247,8 @@ is
       end;
       Reports.Evaluate (SoM => Mission.Reporting, Mode => Ctx.Mode);
       Reports.Request_Balise_Errors (In_L2);
-      Supervise_Contact (Ctx.Now_Ms, EVC_Odometry.Standstill, In_L2);
+      Supervise_Contact (Ctx.Now_Ms, EVC_Odometry.Standstill, In_L2,
+                         Ctx.Mode);
       --  3.16.3.4.4: the driver informed of the service brake ("Communication
       --  error", the DMI's entry 4; its end: 3.14.1.7)
       if NV.SB /= SB_Shown then

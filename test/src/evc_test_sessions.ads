@@ -327,4 +327,12 @@ package EVC_Test_Sessions is
    --  service brake
    procedure Scenario_Contact_Brake_SB_Not_Allowed;
 
+   --  4.5.2 Figure 1 (the row Check safe radio connection (only level 2):
+   --  SM, FS, AD, LS, OS), 4.5.2.1, 3.16.3.4: T_NVCONTACT passed in level
+   --  1 after level 2 and in level 2 in SR, SH and SB, the session
+   --  established: no reaction; in level 2 in FS the service brake or
+   --  [41]; the service brake applied in FS kept in SR until standstill
+   --  (3.14.1.7)
+   procedure Scenario_Contact_Level_Modes;
+
 end EVC_Test_Sessions;

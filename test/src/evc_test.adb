@@ -439,6 +439,7 @@ begin
    Scenario_Contact_Brake_New_Session;
    Scenario_Contact_Brake_Termination_Ack;
    Scenario_Contact_Brake_SB_Not_Allowed;
+   Scenario_Contact_Level_Modes;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;

@@ -353,6 +353,8 @@ package body EVC_Test_Sessions is
       Carry (Track_N, 1, NV);
       Run_X (15_000);
       Establish (1);
+      --  4.5.2 Figure 1: the supervision of level 2
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L2);
       Stand;
       Check (R.In_Communication and then not EVC_Sessions.T_NVCONTACT_Trip
              and then EVC_Core.Mode = EVC_Modes.M_FS,
@@ -377,10 +379,12 @@ package body EVC_Test_Sessions is
       Sample (0);
       EVC_Core.Tick (60_000);
       Take;
-      Check (R.Info (1).State = R.Connection_Lost
-             and then Is_Request (1, 2) and then Is_Request (2, 1),
-             "link: 60 s later the connection released and set up again, "
-             & "the session kept (3.16.3.4.3)");
+      --  in TR the function is inactive (4.5.2 Figure 1, 4.5.2.1), its
+      --  3.16.3.4.3 with it ("for all reactions": B7227)
+      Check (R.Info (1).State = R.Established,
+             "link: 60 s later in TR the connection not released, the "
+             & "supervision inactive there (4.5.2 Figure 1); state "
+             & R.Info (1).State'Image);
       Give_Radio_Event (1, Connection_Set_Up);
       Give_Radio_Message (1, Msg (MCat.Track_M24, Now_T (1)));
       Stand;
@@ -405,6 +409,8 @@ package body EVC_Test_Sessions is
       Carry (Track_N, 1, NV);
       Run_X (15_000);
       Establish (1);
+      --  4.5.2 Figure 1: the supervision of level 2
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L2);
       Run_X (30_000, 200);    -- 7.5 s at 72 km/h
       Check (EVC_Sessions.Service_Brake
              and then not EVC_Sessions.T_NVCONTACT_Trip
@@ -3397,6 +3403,9 @@ package body EVC_Test_Sessions is
       Run_X (15_000);
       Establish (1);
       Run_X (35_000);
+      --  4.5.2 Figure 1: the supervision of level 2 (the hole read in
+      --  level 1)
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L2);
       Sample (0);
       EVC_Core.Tick (11_000);
       Take;
@@ -3486,6 +3495,8 @@ package body EVC_Test_Sessions is
       Carry (Track_N, 1, NV2);
       Run_X (15_000);
       Establish (1);
+      --  4.5.2 Figure 1: the supervision of level 2
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L2);
       Run_X (30_000, 200);
       Check (EVC_Sessions.Service_Brake,
              "link values: T_NVCONTACT 5 s passed, the service brake");
@@ -3832,6 +3843,8 @@ package body EVC_Test_Sessions is
       Carry (Track_N, 1, NV);
       Run_X (15_000);
       Establish (1);
+      --  4.5.2 Figure 1: the supervision of level 2
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L2);
       Stand;
       --  a new message 20 s after the expiry: no release, no report
       Sample (0);
@@ -6313,20 +6326,30 @@ package body EVC_Test_Sessions is
    --  a group there orders a session with RBC 300 again (0: none);
    --  EOA_M: a group at 50 m gives an MA to there (0: none); SBTSMPERM
    --  the Q_NVSBTSMPERM of the national values; Contact_S T_NVCONTACT
-   --  (5 s: the brake from 250 m, 8 s: from 310 m)
+   --  (5 s: the brake from 250 m, 8 s: from 310 m). The train runs in
+   --  level 1 to 210 m (the groups at 50 m and 200 m read there), in
+   --  level 2 in FS to 230 m, then in Mode and Level; Reaction the
+   --  M_NVCONTACT. Checked: the
+   --  reaction applied in level 2 in FS (4.5.2 Figure 1)
    procedure Contact_Brake_Running (Hole      : Boolean;
                                     End_At    : Integer_64;
                                     Again_At  : Integer_64 := 0;
                                     EOA_M     : Integer_64 := 0;
                                     SBTSMPERM : Natural := 1;
-                                    Contact_S : Natural := 5)
+                                    Contact_S : Natural := 5;
+                                    Mode      : EVC_Modes.Mode_T :=
+                                      EVC_Modes.M_FS;
+                                    Level     : EVC_Modes.Level_T :=
+                                      EVC_Modes.L2;
+                                    Reaction  : Natural := 1)
    is
+      use EVC_Modes;
       NV : Sim_Telegrams.T3.Packet_T := Sim_Telegrams.National_Values (123);
       C  : T68.Packet_T;
    begin
       Start_X;
       NV.T_NVCONTACT := ETCS_Variables.T_NVCONTACT_T (Contact_S);
-      NV.M_NVCONTACT := 1;    -- service brake
+      NV.M_NVCONTACT := ETCS_Variables.M_NVCONTACT_T (Reaction);
       NV.Q_NVSBTSMPERM := ETCS_Variables.Q_NVSBTSMPERM_T (SBTSMPERM);
       if EOA_M > 0 then
          Add_Group (Group (5, 50));
@@ -6355,10 +6378,18 @@ package body EVC_Test_Sessions is
       end if;
       Run_X (15_000);
       Establish (1);
+      Run_X (21_000, 200);
+      EVC_Core.Set_Mode_For_Test (M_FS, L2);
+      Run_X (23_000, 200);
+      if Mode /= M_FS or else Level /= L2 then
+         EVC_Core.Set_Mode_For_Test (Mode, Level);
+      end if;
       Run_X (32_000, 200);
-      Check (EVC_Sessions.Service_Brake and then not Standstill,
-             "contact brake: T_NVCONTACT passed while running, reaction "
-             & "service brake (3.16.3.4.2 b)");
+      if Mode = M_FS and then Level = L2 and then Reaction = 1 then
+         Check (EVC_Sessions.Service_Brake and then not Standstill,
+                "contact brake: T_NVCONTACT passed while running in level "
+                & "2 in FS, reaction service brake (3.16.3.4.2 b)");
+      end if;
    end Contact_Brake_Running;
 
    --  Cycles at standstill until the service brake of T_NVCONTACT ends
@@ -6395,7 +6426,11 @@ package body EVC_Test_Sessions is
              "contact brake hole: the engine enters an announced radio "
              & "hole while running, the supervision stopped "
              & "(3.16.3.4.1.3): the service brake of T_NVCONTACT kept "
-             & "(3.14.1.7)");
+             & "(3.14.1.7); hole "
+             & EVC_Track_Conditions.Engine_In_Radio_Hole'Image
+             & " standstill " & Boolean'Image (Standstill) & " brake "
+             & EVC_Sessions.Service_Brake'Image & " mode "
+             & EVC_Core.Mode'Image);
       Stand_Until_Contact_Released;
       Check (not EVC_Sessions.Service_Brake and then Standstill,
              "contact brake hole: released at standstill (3.14.1.7, "
@@ -6477,7 +6512,9 @@ package body EVC_Test_Sessions is
              & "service brake of T_NVCONTACT (3.13.10.2.3); "
              & Monitoring_Image);
       --  an MA to 5000 m: ceiling speed monitoring, the emergency brake
-      --  kept until its own release (3.13.10.2.2, 3.14.1.7)
+      --  kept until its own release (3.13.10.2.2, 3.14.1.7); the group
+      --  read in level 1, the brake kept there
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L1);
       Add_Group (Group (6, 340));
       Carry (Track_N, 0, SSP ((1 => (0, 100, True))));
       Carry (Track_N, 0, Grad ((1 => (0, 0))));
@@ -6512,5 +6549,61 @@ package body EVC_Test_Sessions is
              & "before target speed monitoring, the service brake still "
              & "(3.13.10.2.2); " & Monitoring_Image);
    end Scenario_Contact_Brake_SB_Not_Allowed;
+
+   --  T_NVCONTACT passed in Mode and Level, the session established:
+   --  4.5.2 Figure 1 gives the supervision (3.16.3.4) to level 2 in SM,
+   --  FS, AD, LS and OS only, so neither reaction is applied elsewhere
+   --  (4.5.2.1); [41] fires from those five modes only (4.6.2)
+   procedure Contact_Inactive (Mode  : EVC_Modes.Mode_T;
+                               Level : EVC_Modes.Level_T;
+                               What  : String) is
+      use EVC_Modes;
+   begin
+      Contact_Brake_Running (Hole => False, End_At => 0, Mode => Mode,
+                             Level => Level);
+      Check (R.Established (1) and then not EVC_Sessions.Service_Brake,
+             "contact level: T_NVCONTACT passed " & What & ", the session "
+             & "established: no service brake (4.5.2 Figure 1, 4.5.2.1); "
+             & "state " & R.Info (1).State'Image & " mode "
+             & EVC_Core.Mode'Image);
+      Contact_Brake_Running (Hole => False, End_At => 0, Mode => Mode,
+                             Level => Level, Reaction => 0);
+      Check (not EVC_Sessions.T_NVCONTACT_Trip
+             and then EVC_Core.Mode /= M_TR,
+             "contact level: T_NVCONTACT passed " & What & ", reaction "
+             & "train trip: no [41] (4.5.2 Figure 1, 4.6.2); mode "
+             & EVC_Core.Mode'Image);
+   end Contact_Inactive;
+
+   procedure Scenario_Contact_Level_Modes is
+      use EVC_Modes;
+   begin
+      --  (a) level 1 after level 2, the session still established
+      Contact_Inactive (M_FS, L1, "in level 1 in FS after level 2");
+      --  (b), (c) level 2 in SR, SH and SB
+      Contact_Inactive (M_SR, L2, "in level 2 in SR");
+      Contact_Inactive (M_SH, L2, "in level 2 in SH");
+      Contact_Inactive (M_SB, L2, "in level 2 in SB");
+      --  (d) level 2 in FS: the reaction, as before (the helper checks
+      --  the service brake)
+      Contact_Brake_Running (Hole => False, End_At => 0);
+      Contact_Brake_Running (Hole => False, End_At => 0, Reaction => 0);
+      Check (EVC_Sessions.T_NVCONTACT_Trip or else EVC_Core.Mode = M_TR,
+             "contact level: T_NVCONTACT passed in level 2 in FS, reaction "
+             & "train trip: [41] (3.16.3.4.2 a)); mode "
+             & EVC_Core.Mode'Image);
+      --  (e) applied in FS, then SR: kept until standstill (3.14.1.7)
+      Contact_Brake_Running (Hole => False, End_At => 0);
+      EVC_Core.Set_Mode_For_Test (M_SR, L2);
+      Run_X (36_000, 200);
+      Check (EVC_Core.Mode = M_SR and then not Standstill
+             and then EVC_Sessions.Service_Brake,
+             "contact level: the service brake of T_NVCONTACT applied in "
+             & "FS kept in SR, the train running (3.14.1.7); mode "
+             & EVC_Core.Mode'Image);
+      Stand_Until_Contact_Released;
+      Check (not EVC_Sessions.Service_Brake and then Standstill,
+             "contact level: released in SR at standstill (3.14.1.7)");
+   end Scenario_Contact_Level_Modes;
 
 end EVC_Test_Sessions;

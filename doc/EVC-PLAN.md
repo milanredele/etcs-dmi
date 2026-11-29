@@ -41989,3 +41989,67 @@ speed restriction"): the cells are SH, SR and UN only, so by 4.5.2.1
 the override speed is no element of the MRSP in any other mode
 (3.11.10.1 "shall not apply" there), in levels 0, 1 and 2 as 5.8.3.6
 says.
+
+### The safe radio connection supervised in level 2 and the modes of Figure 1 (proof/contact-level) (2026-11-29)
+
+B7170, decided by the user: to the letter of 4.5.2 Figure 1. The row
+"Check safe radio connection (only level 2)", 3.16.3.4, has its X under
+SM, FS, AD, LS and OS (PDF page 43 of chapter 4; the coordinator's
+reading of the page, the layout text agrees on four and one); by 4.5.2.1
+an empty cell means the requirements shall not apply. [41] is a
+condition of the transitions to TR from these five modes only (4.6.2).
+
+**What the decision leaves, from the text.** 3.16.3.4.1 is a comparison
+of the current on-board time with the latest time stamp: active again
+(level 2 entered, or one of the five modes), it is made at once, with no
+grace; only 3.16.3.4.1.1 (the switch to level 2 with no session) and
+3.16.3.4.1.3 (the radio hole left) name another reference, and both are
+kept as built. So an expiry while inactive is no reaction, and the
+condition still holding when the function becomes active reacts then.
+The second decision of the heading (supervised with no session after the
+switch to level 2, while in level 2) is 3.16.3.4.1.1 itself: no decision,
+reworded. The release and set-up of 3.16.3.4.3 is inactive with the
+function. One consequence the text leaves open: after the reaction train
+trip the mode is TR, where 3.16.3.4.3 no longer applies although it
+names "all reactions" (B7227).
+
+**The contract.** `EVC_Sessions.Contact_Active (In_L2, Mode)` is the row
+of the Figure (Ctx.Mode: the mode of the cycle before the mode machine,
+the one the unit's other mode tests use). The Post of
+`Supervise_Contact`: outside level 2 or the five modes, no
+`Contact_Tripped` (the error of 3.16.3.4.4 and record 13), no `Held
+(C_41)`, the service brake not newly set (`if NV.SB then NV.SB'Old`) and
+`Links` unchanged (no release of 3.16.3.4.3); the Post of 3.14.1.7 stays.
+On master's body it failed: evc_sessions.adb:1819:34, "postcondition
+might fail, cannot prove not Contact_Tripped".
+
+**The fix.** Outside the row the supervision is reset as in the hole (the
+service brake, its time and RBC and the release to report kept); the
+release at standstill or by a message runs as before. `Held (C_41)` is
+cleared at the start of the procedure (the caller cleared it already).
+The heading's decision "in any level" is withdrawn.
+
+**Scenarios** (`EVC_Test_Sessions.Scenario_Contact_Level_Modes`): the
+expiry in level 1 in FS after level 2, in level 2 in SR, SH and SB (each
+with the service brake and with the trip): no reaction; in level 2 in FS
+the service brake and [41]; the service brake applied in FS kept in SR
+while running, released at standstill. Before the fix 8 checks failed
+(the four situations, both reactions). The contact scenarios that ran in
+level 1 (the helper's legacy start) or in SR now run in level 2 in FS:
+`Contact_Brake_Running` (level 1 to 210 m, the groups read there, then
+level 2), `Scenario_Session_NVCONTACT` (60 s after the trip, in TR, the
+connection is not released: B7227), `_NVCONTACT_Brake`,
+`Scenario_Session_Hole_Contact`, `_NVCONTACT_Values`,
+`Scenario_Contact_Error_Report`, `Scenario_Contact_Brake_SB_Not_Allowed`
+(level 1 again before the group at 340 m), `EVC_Test_Handover.Setup_Contact`
+and `EVC_Test_Levels.Scenario_L2_Switch_Contact`.
+
+**The corpus.** The steps naming a T_NVCONTACT expiry (sv30, sv22,
+sv21): in level 2 in FS, SM or OS but for 4050200_02 step 120 (level 2,
+SR), which expects no "Communication error", no service brake and no
+record: the letter (the sequence fails earlier, at step 85); 5080400_08
+step 59 (level 1, SH) is the T_NVOVTRP of the override under the label
+T_NVCONTACT.
+
+**Proof:** `-u evc_sessions`, no unproved check, margin 6941 of 100000
+steps, no check of 16 VCs or more in the unit.
