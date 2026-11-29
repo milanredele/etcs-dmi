@@ -435,7 +435,7 @@ package body EVC_Test_Manoeuvre is
              & Natural'Image (SS_Ended (SCL) - Ended));
       Check (EVC_Core.Mode = M_SM
              and then EVC_Stored_Information.Consist_Brake
-             and then EVC_Procedures.Brake_Demand.SB
+             and then EVC_Procedures.Any_SB (EVC_Procedures.Brake_Demand)
              and then EVC_Movement_Authority.MA.Present
              and then not EVC_Movement_Authority.MA.Withdrawn,
              "SCL: lost in SM while moving, the service brake, the MA "
@@ -446,7 +446,7 @@ package body EVC_Test_Manoeuvre is
              & "(4.4.21.1.12, 3.18.3.10)");
       Stand_X (1_000);
       Check (not EVC_Stored_Information.Consist_Brake
-             and then not EVC_Procedures.Brake_Demand.SB
+             and then not EVC_Procedures.Any_SB (EVC_Procedures.Brake_Demand)
              and then EVC_Movement_Authority.MA.Withdrawn,
              "SCL: lost in SM, at standstill the MA shortened to the "
              & "train and the brake released (4.4.21.1.12, A.3.4.1.2 o), "
@@ -469,7 +469,7 @@ package body EVC_Test_Manoeuvre is
              & "(4.4.21.1.12, Table 68's 30 s)");
       Check (EVC_Core.Mode = M_SM
              and then not EVC_Stored_Information.Consist_Brake
-             and then not EVC_Procedures.Brake_Demand.SB
+             and then not EVC_Procedures.Any_SB (EVC_Procedures.Brake_Demand)
              and then EVC_Movement_Authority.MA.Withdrawn,
              "SCL: lost in SM at standstill, the MA shortened at once, "
              & "no brake (4.4.21.1.12)");
@@ -1151,19 +1151,19 @@ package body EVC_Test_Manoeuvre is
       Ended := SS_Ended (SCL);
       Check (EVC_Core.Mode = M_SM
              and then EVC_Stored_Information.Consist_Brake
-             and then EVC_Procedures.Brake_Demand.SB,
+             and then EVC_Procedures.Any_SB (EVC_Procedures.Brake_Demand),
              "SM brake reasons: the consist lost in SM while moving, the "
              & "service brake (4.4.21.1.12)");
       Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 0));
       Run_X (Train_Cm + 300, 100);
       Run_X (Train_Cm + 300, 100);
       Check (EVC_Core.Mode = M_SB
-             and then not EVC_Procedures.Brake_Demand.SB
+             and then not EVC_Procedures.Any_SB (EVC_Procedures.Brake_Demand)
              and then SS_Ended (SCL) = Ended + 1,
              "SM brake reasons: the desks closed while moving, SB revokes "
              & "the consist's service brake, entry 19 ended (4.12.1.2 "
              & "Table: R in SB); mode " & Mode_T'Image (EVC_Core.Mode)
-             & ", SB " & Boolean'Image (EVC_Procedures.Brake_Demand.SB)
+             & ", SB " & Boolean'Image (EVC_Procedures.Any_SB (EVC_Procedures.Brake_Demand))
              & ", ended" & Natural'Image (SS_Ended (SCL) - Ended));
       Start_L2_SM;
       Input (TIU, (Byte (TIU_Signal_T'Pos (Direction_Controller) + 1), 1));
@@ -2081,5 +2081,81 @@ package body EVC_Test_Manoeuvre is
              "SM speed: at 50 km/h under the new V_SM 60 km/h, Normal "
              & "status:" & State);
    end Scenario_SM_Speed;
+
+   procedure Scenario_Override_SM is
+      T : Unsigned_64;
+      function S return EVC_SDM.Result_T is (EVC_Core.Supervision);
+      function State return String is
+        (" mode " & Mode_T'Image (EVC_Core.Mode)
+         & " override " & Boolean'Image (EVC_Procedures.Override_Active)
+         & " SM_Speed" & Natural'Image (EVC_Radio_Authority.SM_Speed)
+         & " V_MRSP" & Integer'Image (Integer (S.V_MRSP)));
+      --  the driver's request 6, Override (EVC_Driver_Requests)
+      procedure Select_Override is
+      begin
+         Input (DMI, (16#40#, 3, 0, 0, 0, 6, 0, 0));
+         Stand_X (200);
+      end Select_Override;
+      --  the train running number (5.8.2.1 c)
+      procedure Enter_TRN is
+      begin
+         Input (DMI, (16#41#, 6, 0, 0, 0, 1, 4, 49, 50, 51, 52));
+         Stand_X (100);
+      end Enter_TRN;
+   begin
+      --  SR by the override (default V_NVSUPOVTRP 30 km/h, V_NVSTFF 40)
+      Start_L2_SM;
+      Enter_TRN;
+      Select_Override;
+      Stand_X (200);
+      Check (EVC_Core.Mode = M_SR and then EVC_Procedures.Override_Active
+             and then Integer (S.V_MRSP) = 833,
+             "override SM: in SR the override speed 30 km/h under the SR "
+             & "speed 40 km/h is the ceiling (3.11.10.1, 4.5.2 Figure 1):"
+             & State);
+      --  [81]: SM with V_SM 40 km/h, the override still active
+      Select_SM;
+      T := Wait_For (MCat.Train_M131, 1_000);
+      Give_Radio_Message
+        (1, SM_Authorisation (T, V_SM => 8, Length_M => 4_000));
+      Stand_X (300);
+      Check (EVC_Core.Mode = M_SM
+             and then not EVC_Procedures.Override_Active
+             and then Integer (S.V_MRSP) = 1_111,
+             "override SM: SM entered by the MA of the SM authorisation, "
+             & "an MA of the RBC in level 2 ([81]), ends the override "
+             & "(5.8.4.1 f)); V_SM 40 km/h the ceiling:" & State);
+
+      --  SR by the override again, then the desk closed: SB ([28]) with
+      --  the override still active (no end condition of 5.8.4.1 met)
+      Start_L2_SM;
+      Enter_TRN;
+      Select_Override;
+      Stand_X (200);
+      --  the TIU input Cab_A_Active (EVC_Ports) off
+      Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 0));
+      Stand_X (200);
+      Check (EVC_Core.Mode = M_SB and then EVC_Procedures.Override_Active,
+             "override SB: SB by the desk closed, the override still "
+             & "active:" & State);
+      Check (EVC_Core.Mode = M_SB
+             and then EVC_Stored_Information.Current.Mode_Speed
+                      = EVC_Supervision_Input.No_Speed_Limit,
+             "override SB: in SB the override speed is no element of the "
+             & "mode speed (4.5.2 Figure 1, 4.5.2.1):" & State
+             & " mode speed" & Integer'Image (Integer
+                 (EVC_Stored_Information.Current.Mode_Speed)));
+
+      --  SH: V_NVSHUNT 30 km/h, the override speed 30 km/h
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_SH, L1);
+      Stand_X (200);
+      Select_Override;
+      Check (EVC_Core.Mode = M_SH and then EVC_Procedures.Override_Active
+             and then Integer (S.V_MRSP) = 833,
+             "override SM: in SH the override speed is the ceiling "
+             & "(3.11.10.1, 4.5.2 Figure 1):" & State);
+
+   end Scenario_Override_SM;
 
 end EVC_Test_Manoeuvre;

@@ -5,12 +5,17 @@ pragma Unevaluated_Use_Of_Old (Allow);
 
 with EVC_Profiles;
 with EVC_Limits;
-with EVC_Fixed;
 with EVC_BTM_Alarm;
 
 package body EVC_Core.Monitoring
   with SPARK_Mode => On
 is
+
+   function T_Bs_Of (R : EVC_SDM.Result_T;
+                     M : EVC_Braking.Model_T) return EVC_Fixed.Time_T is
+     (if R.SB and then R.SB_Zero
+      then M.Service_Zero.Build_Up
+      else M.Service_Target.Build_Up);
 
    function To_Speed_State (S : EVC_Supervision_Input.Snapshot_T;
                             R : EVC_SDM.Result_T) return Speed_State_T
@@ -88,7 +93,11 @@ is
              Controller => Controller,
              Ack        => Brake_Ack_Now,
              Dt_Ms      => Dt_Ms,
-             T_Bs       => SDM_Work.Model.Service_Target.Build_Up,
+             --  3.13.6.3.2.4 by the command's target (T_Bs_Of)
+             T_Bs       =>
+               (if SDM_Result.SB and then SDM_Result.SB_Zero
+                then SDM_Work.Model.Service_Zero.Build_Up
+                else SDM_Work.Model.Service_Target.Build_Up),
              Modifying_Data   => EVC_Mission.Modifying_Train_Data,
              Entering_SR_Data => EVC_Mission.Entering_SR_Data,
              Service_Brake    => SB_Commanded_Elsewhere,

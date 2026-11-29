@@ -327,4 +327,29 @@ package EVC_Test_Sessions is
    --  service brake
    procedure Scenario_Contact_Brake_SB_Not_Allowed;
 
+   --  4.5.2 Figure 1 (the row Check safe radio connection (only level 2):
+   --  SM, FS, AD, LS, OS), 4.5.2.1, 3.16.3.4: T_NVCONTACT passed in level
+   --  1 after level 2 and in level 2 in SR, SH and SB, the session
+   --  established: no reaction; in level 2 in FS the service brake or
+   --  [41]; the service brake applied in FS kept in SR until standstill
+   --  (3.14.1.7)
+   procedure Scenario_Contact_Level_Modes;
+
+   --  3.13.10.2.2, 3.13.10.2.3 per source of the procedures, with
+   --  Q_NVSBTSMPERM "No": (a) the Train Data brake (5.17.2.2 S2)
+   --  triggered as the service brake in ceiling speed monitoring stays
+   --  one in target speed monitoring, and the linking reaction (3.16.2.6.2)
+   --  newly specified there is the emergency brake instead; (b) the
+   --  linking reaction's emergency brake, triggered in target speed
+   --  monitoring, ends at its own release at standstill (3.14.1.6) while
+   --  the Train Data brake, triggered in ceiling speed monitoring, stays
+   --  the service brake (3.14.1.7.2)
+   procedure Scenario_Procedures_SB_Per_Source;
+
+   --  3.13.10.2.3, 3.12.3.4.7: a text to be acknowledged with the service
+   --  brake (Q_TEXTCONFIRM 2) not acknowledged by its end: in target speed
+   --  monitoring with Q_NVSBTSMPERM "No" the emergency brake instead, in
+   --  ceiling speed monitoring the service brake
+   procedure Scenario_Text_Brake_SB_Not_Allowed;
+
 end EVC_Test_Sessions;

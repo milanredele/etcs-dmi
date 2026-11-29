@@ -381,27 +381,35 @@ is
      return Speed_Cms_T
    is (if V >= 127 then National else Speed_Cms_T (V5_To_Cms (V)));
 
+   function Own_Mode_Speed (M        : Mode_T;
+                            NV       : National_Values_T;
+                            SR_Speed : Speed_Cms_T) return Speed_Cms_T
+   is (case M is
+          when M_SH   => Profile_Speed (Use_V, NV.V_NVSHUNT),
+          when M_OS   => Profile_Speed (Use_V, NV.V_NVONSIGHT),
+          when M_LS   => Profile_Speed (Use_V, NV.V_NVLIMSUPERV),
+          when M_SR   => SR_Speed,
+          when M_UN   => NV.V_NVUNFIT,
+          --  3.11.7.1.2: from the trackside only
+          when M_RV   => (if Rev.Sup then Rev.Speed else 0),
+          --  3.11.7.1.2: V_SM of the SM authorisation in force
+          when M_SM   => Speed_Cms_T (EVC_Radio_Authority.SM_Speed),
+          when others => No_Speed_Limit)
+     with Refined_Global => (Use_V, Rev, EVC_Radio_Authority.State);
+
    function Mode_Speed (M        : Mode_T;
                         NV       : National_Values_T;
                         SR_Speed : Speed_Cms_T) return Speed_Cms_T
      with Refined_Global => (Use_V, Rev, Ovr, Ctx,
                              EVC_Radio_Authority.State)
    is
-      Base : constant Speed_Cms_T :=
-        (case M is
-            when M_SH   => Profile_Speed (Use_V, NV.V_NVSHUNT),
-            when M_OS   => Profile_Speed (Use_V, NV.V_NVONSIGHT),
-            when M_LS   => Profile_Speed (Use_V, NV.V_NVLIMSUPERV),
-            when M_SR   => SR_Speed,
-            when M_UN   => NV.V_NVUNFIT,
-            --  3.11.7.1.2: from the trackside only
-            when M_RV   => (if Rev.Sup then Rev.Speed else 0),
-            --  3.11.7.1.2: V_SM of the SM authorisation in force
-            when M_SM   => Speed_Cms_T (EVC_Radio_Authority.SM_Speed),
-            when others => No_Speed_Limit);
+      Base : constant Speed_Cms_T := Own_Mode_Speed (M, NV, SR_Speed);
    begin
-      --  3.11.10.1, 5.8.3.6: in levels 0, 1 and 2
-      if Ovr and then not (Ctx.Level_Valid and then Ctx.Level = NTC) then
+      --  3.11.10.1, 5.8.3.6: in levels 0, 1 and 2; 4.5.2 Figure 1: in
+      --  SH, SR and UN
+      if M in M_SH | M_SR | M_UN
+        and then Ovr and then not (Ctx.Level_Valid and then Ctx.Level = NTC)
+      then
          return Speed_Cms_T'Min (Base, NV.V_NVSUPOVTRP);
       end if;
       return Base;
@@ -2255,9 +2263,11 @@ is
       end if;
       Demand :=
         (EB           => Mode = M_TR or else RV_EB,
-         SB           => Ack_SB or else PT_SB or else Link_SB
-                         or else Consist_SB
-                         or else TD_Step in TD_Brake | TD_Ack,
+         SB           => (Mode_Ack   => Ack_SB,
+                          Reverse_PT => PT_SB,
+                          Linking    => Link_SB,
+                          Consist    => Consist_SB,
+                          Train_Data => TD_Step in TD_Brake | TD_Ack),
          Trip         => Mode = M_TR,
          Ack_Missing  => Ack_SB,
          Other        => PT_SB or else RV_EB or else Link_SB
@@ -2266,9 +2276,11 @@ is
          Ack_Required => S.Train.Standstill
                          and then (PT_SB or else RV_EB
                                    or else TD_Step = TD_Ack));
-      if Demand.EB /= Demand_Sent.EB or else Demand.SB /= Demand_Sent.SB then
+      if Demand.EB /= Demand_Sent.EB
+        or else Any_SB (Demand) /= Any_SB (Demand_Sent)
+      then
          Record_Event (Event_Brake, Boolean'Pos (Demand.EB),
-                       Boolean'Pos (Demand.SB));
+                       Boolean'Pos (Any_SB (Demand)));
       end if;
       Demand_Sent := Demand;
    end Finish_Cycle;

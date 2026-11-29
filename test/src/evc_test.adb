@@ -257,6 +257,7 @@ begin
    Scenario_SDM_SR;
    Scenario_SDM_Seams;
    Scenario_SB_Feedback;
+   Scenario_SB_Feedback_Target;
    Scenario_SDM_Mission;
    Scenario_SDM_Build_Up;
    Scenario_PBD_Precision;
@@ -441,6 +442,9 @@ begin
    Scenario_Contact_Brake_New_Session;
    Scenario_Contact_Brake_Termination_Ack;
    Scenario_Contact_Brake_SB_Not_Allowed;
+   Scenario_Contact_Level_Modes;
+   Scenario_Procedures_SB_Per_Source;
+   Scenario_Text_Brake_SB_Not_Allowed;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;
@@ -483,6 +487,7 @@ begin
    EVC_Test_Manoeuvre.Scenario_SM_Older_RBC;
    EVC_Test_Manoeuvre.Scenario_SM_Engine_Front;
    EVC_Test_Manoeuvre.Scenario_SM_Speed;
+   EVC_Test_Manoeuvre.Scenario_Override_SM;
    Scenario_Session_Error_Report;
    Scenario_Message_Failed_Check;
    Scenario_Session_JRU_Received;

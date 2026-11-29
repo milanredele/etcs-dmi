@@ -42072,3 +42072,305 @@ full run.
 **Left (B7207).** The header of every record written, not only the
 first, and the frame of the groups held across a flush, are not stated;
 the bound of 32 groups waits for a ruling.
+
+### The T_bs of a commanded service brake by its target (proof/tbs-target) (2026-11-29)
+
+B7026 built, by the user's decision of 2026-11-28 (3.14.1.2 with
+3.13.6.3.2.4 and 3.13.3.4.4.1: the T_bs that judges whether a commanded
+service brake is applied is T_brake_service of the command's target,
+cm0 for a target of zero speed, cmt for one above zero and for a
+service brake with no target, where the text names none).
+
+**The coordinator's rulings, not the user's** (for the review to
+test): the T_bs of a cycle is cm0 when the monitoring's own service
+brake command is on for at least one target of zero speed, whatever
+else commands the brake (the earlier judgement), cmt otherwise; "on for
+a target of zero speed" is a latch in `EVC_SDM`, set when such a target
+triggers the service brake (Tables 10, 11), held while the command
+stays on, an output of `Result_T`, no change of the monitoring's
+behaviour.
+
+**The premises.** All four as the brief said. `T_Bs =>
+SDM_Work.Model.Service_Target.Build_Up` was in the body of
+`EVC_Core.Monitoring.Monitor_Speed_And_Distance` and in its Post (the
+argument of `EVC_Brake_Commands.SB_Failure_Given`; `EVC_Brake_Commands`
+takes the time as an input and names no model). `EVC_SDM.Times_Of`
+takes `Service_Zero` for a target of `Speed = 0`, `Service_Target`
+otherwise. Without the conversion model `Build_Braking_Times` gives
+both the same times; with it (`Build_Conversion`) `Service_Zero` is
+the basic time and `Service_Target` that time times kto. `Result_T`
+said nothing of the command's target. The command is triggered in
+`Set_Commands` (TSM: `Sv.Trig_SB` with `C.SB_Avail`, the survey of
+every target in `Survey_Target`), revoked there (Tables 6, 10, 11, 14),
+cleared by `Deactivate` and by the mode change of
+`EVC_Core.Modes` (4.12.1.2 c), not my unit).
+
+**The latch.** `Survey_T.Trig_SB_Zero`: some target with `Speed = 0`
+(as `Times_Of` reads it: the EOA, the SvL, the targets of zero speed)
+gives the service brake condition. `State_T.SB_Zero`, written only by
+`Set_Commands` (`Zero_Target_SB`): set when the command is on in target
+speed monitoring with the service brake available and such a target
+triggers it; kept only while the command was on at entry and stays on
+(so a command cleared by the mode change does not carry an old latch
+into a new command); cleared by `Deactivate`. `Result_T.SB_Zero` is
+the state's. The new path is in `Set_Commands` and `Step`, none at
+`evc_sdm.adb:384` (`Evaluate`). Step's Post names it through the
+ghost `Commands_Given` (the commands of the result are those in force,
+the latch only with the service brake), which replaced the two
+conjuncts `Result.SB = State.SB` and `Result.EB = ...`: with the
+latch's two conjuncts added inline, Step's Post had become a wide
+check (19 VCs); behind the function it is one goal.
+
+**The contract, from the clauses.** `EVC_Core.Monitoring.T_Bs_Of`, a
+ghost with its Post: `Service_Zero.Build_Up` when `R.SB and then
+R.SB_Zero`, else `Service_Target.Build_Up`. The Post of
+`Monitor_Speed_And_Distance` gives it to `SB_Failure_Given` in place of
+`Service_Target.Build_Up`. Against master's body (with the latch in
+`EVC_SDM` and nothing else changed) it failed:
+`evc_core-monitoring.ads:130:28: medium: postcondition might fail,
+cannot prove EVC_Brake_Commands.SB_Failure_Given (..., T_Bs_Of
+(SDM_Result, SDM_Work.Model), ...)`.
+
+**Scenario.** `EVC_Test_Supervision.Scenario_SB_Feedback_Target` (its
+helper `SB_Target_Run`, after `SB_Failure_Run`): the base train
+(conversion model, passenger, 400 m: cm0 10600 ms, cmt 12720 ms), the
+feedback configured and permitted, the pressure at p0 all along, the
+train keeping 100 km/h:
+- an EOA at 3 km (SvL 1 km further): the emergency brake, reason
+  "service brake failed", at 10600 ms after the command (cm0);
+- an LOA at 3 km at 93.5 km/h: at 12800 ms (cmt; its EBI stays above
+  100 km/h, so the emergency brake is the failure's);
+- the EOA's command on, an MRSP step to 93.5 km/h 200 m ahead in the
+  next cycle: still at cm0.
+
+Before the fix the first and the third failed (both at 12800 ms, cmt);
+the second passed.
+
+**The fix.** The body of `Monitor_Speed_And_Distance` gives
+`EVC_Brake_Commands.Step` the T_bs of `T_Bs_Of`'s rule.
+
+**Verification.** `evc/prove.sh -u evc_sdm evc_core-monitoring
+evc_brake_commands`: 524 checks, none unproved, the margin 13097 of
+100000 steps (Step's Post, `evc_sdm.ads:419`); the wide checks of these
+units 2 (`evc_brake_commands.ads:209` 22, `evc_sdm.adb:384` 20), as on
+master. `test/check.sh` green, evc_test 16582 checks, 0 failures; the
+fuzzers raised 0; the runner 1538 / 927 / 725, 0 regressions, 0
+improvements, 0 untriaged: no sequence moved.
+
+**Records.** Units: `EVC_SDM` (the latch, `Commands_Given`),
+`EVC_Core.Monitoring` (`T_Bs_Of`, the body and the Post),
+`EVC_Brake_Commands` (the comment of `Inputs_T.T_Bs` only). Rows
+3.14.1.2 and 3.13.6.3.2.4 are noted. B7026 is closed.
+
+### The safe radio connection supervised in level 2 and the modes of Figure 1 (proof/contact-level) (2026-11-29)
+
+B7170, decided by the user: to the letter of 4.5.2 Figure 1. The row
+"Check safe radio connection (only level 2)", 3.16.3.4, has its X under
+SM, FS, AD, LS and OS (PDF page 43 of chapter 4; the coordinator's
+reading of the page, the layout text agrees on four and one); by 4.5.2.1
+an empty cell means the requirements shall not apply. [41] is a
+condition of the transitions to TR from these five modes only (4.6.2).
+
+**What the decision leaves, from the text.** 3.16.3.4.1 is a comparison
+of the current on-board time with the latest time stamp: active again
+(level 2 entered, or one of the five modes), it is made at once, with no
+grace; only 3.16.3.4.1.1 (the switch to level 2 with no session) and
+3.16.3.4.1.3 (the radio hole left) name another reference, and both are
+kept as built. So an expiry while inactive is no reaction, and the
+condition still holding when the function becomes active reacts then.
+The second decision of the heading (supervised with no session after the
+switch to level 2, while in level 2) is 3.16.3.4.1.1 itself: no decision,
+reworded. The release and set-up of 3.16.3.4.3 is inactive with the
+function. One consequence the text leaves open: after the reaction train
+trip the mode is TR, where 3.16.3.4.3 no longer applies although it
+names "all reactions" (B7227).
+
+**The contract.** `EVC_Sessions.Contact_Active (In_L2, Mode)` is the row
+of the Figure (Ctx.Mode: the mode of the cycle before the mode machine,
+the one the unit's other mode tests use). The Post of
+`Supervise_Contact`: outside level 2 or the five modes, no
+`Contact_Tripped` (the error of 3.16.3.4.4 and record 13), no `Held
+(C_41)`, the service brake not newly set (`if NV.SB then NV.SB'Old`) and
+`Links` unchanged (no release of 3.16.3.4.3); the Post of 3.14.1.7 stays.
+On master's body it failed: evc_sessions.adb:1819:34, "postcondition
+might fail, cannot prove not Contact_Tripped".
+
+**The fix.** Outside the row the supervision is reset as in the hole (the
+service brake, its time and RBC and the release to report kept); the
+release at standstill or by a message runs as before. `Held (C_41)` is
+cleared at the start of the procedure (the caller cleared it already).
+The heading's decision "in any level" is withdrawn.
+
+**Scenarios** (`EVC_Test_Sessions.Scenario_Contact_Level_Modes`): the
+expiry in level 1 in FS after level 2, in level 2 in SR, SH and SB (each
+with the service brake and with the trip): no reaction; in level 2 in FS
+the service brake and [41]; the service brake applied in FS kept in SR
+while running, released at standstill. Before the fix 8 checks failed
+(the four situations, both reactions). The contact scenarios that ran in
+level 1 (the helper's legacy start) or in SR now run in level 2 in FS:
+`Contact_Brake_Running` (level 1 to 210 m, the groups read there, then
+level 2), `Scenario_Session_NVCONTACT` (60 s after the trip, in TR, the
+connection is not released: B7227), `_NVCONTACT_Brake`,
+`Scenario_Session_Hole_Contact`, `_NVCONTACT_Values`,
+`Scenario_Contact_Error_Report`, `Scenario_Contact_Brake_SB_Not_Allowed`
+(level 1 again before the group at 340 m), `EVC_Test_Handover.Setup_Contact`
+and `EVC_Test_Levels.Scenario_L2_Switch_Contact`.
+
+**The corpus.** The steps naming a T_NVCONTACT expiry (sv30, sv22,
+sv21): in level 2 in FS, SM or OS but for 4050200_02 step 120 (level 2,
+SR), which expects no "Communication error", no service brake and no
+record: the letter (the sequence fails earlier, at step 85); 5080400_08
+step 59 (level 1, SH) is the T_NVOVTRP of the override under the label
+T_NVCONTACT.
+
+**Proof:** `-u evc_sessions`, no unproved check, margin 6941 of 100000
+steps, no check of 16 VCs or more in the unit.
+
+### The override speed in SH, SR and UN only (proof/override-modes) (2026-11-29)
+
+B7167, by the coordinator's ruling on the user's rule "to the letter"
+(the user may overrule it): 4.5.2 Figure 1, the row "Override related
+speed restriction" (3.13.7.2, 3.11.2.2 j)), has its cells in SH, SR and
+UN only (PDF page 45 of chapter 4, read on the rendered page; the layout
+text puts the X's under the wrong columns), and by 4.5.2.1 an empty cell
+means the function's requirements shall not apply. So the override
+speed limit of 3.11.10.1 is an element of the ceiling only in SH, SR
+and UN, in levels 0, 1 and 2 (5.8.3.6), while the override is active;
+in any other mode it is none, although the override itself (the trip
+suppression) may still be active there.
+
+**The premises.** (1) `EVC_Procedures.Mode_Speed` took the minimum with
+V_NVSUPOVTRP whenever the override was active and the level not NTC, in
+every mode, and its Post said for SM "at most SM_Speed, equal without
+the override": as stated. (2) The override starts in `Override_Step` at
+a selection allowed by 5.8.2.1 (FS, AD, LS, OS, SR, SH, UN, PT, SN, SB
+in level 2) and ends there by 5.8.4.1 a) to h), and by i) in
+`Enter_Trip` and `Enter_Profile_Mode`. (3) The modes it outlives SR, SH
+or UN into: SB by [28] (the desk closed) and NL by [46], where no end
+condition holds; SN is excluded by the level test already. Not SM, as
+the review had it: [81] is "an MA ... received from the RBC" and SM is
+entered in level 2 only (5.4.3.2 S10, 4.4.21.1.2; a level order waits in
+SM, 4.4.21.1.11), so 5.8.4.1 f) ends the override at that MA, as built
+(`Radio_MA_L2`). Not FS: [31] is level 2 (f), [32] a balise MA in level
+1 (e), and from UN a level transition with the override gives SR ([44],
+[45] at p4 before [25]). Selected in FS, AD, LS, OS, PT or SB, the mode
+is SR in the same cycle ([37]). (4) `Mode_Inputs_Below` is read only by
+`Mode_Speed`'s Post; the snapshot (`EVC_Core.Stored`) is its one caller.
+
+**The contract.** `Own_Mode_Speed (M, NV, SR_Speed)`: the mode related
+speed restriction alone (3.11.7.1.1, 3.11.7.1.2), SM_Speed in SM (its
+Post). The Post of `Mode_Speed`: in SH, SR and UN with
+`Override_Indicated` (the override active outside NTC) the minimum of
+`Own_Mode_Speed` and V_NVSUPOVTRP; in every other mode `Own_Mode_Speed`,
+whatever the override; in SM `SM_Speed`, the equality alone. On master's
+body the proof failed: evc_procedures.ads:404, "postcondition might
+fail, cannot prove Mode_Speed'Result = Own_Mode_Speed (M, NV,
+SR_Speed)". The minimum and the equality restate the body's formula; the
+clause content is which modes take the term.
+
+**The fix.** `Mode_Speed` takes the override term in SH, SR and UN only;
+its heading names the decision.
+
+**Scenario.** `EVC_Test_Manoeuvre.Scenario_Override_SM`: the override
+selected in FS of level 2 gives SR, the ceiling the override speed
+30 km/h under the SR speed 40 km/h; SM by [81] with V_SM 40 km/h ends
+the override (5.8.4.1 f)) and V_SM is the ceiling; the override again,
+the desk closed: SB with the override active and no mode speed; SH: the
+override speed the ceiling. Before the fix one check failed (the mode
+speed in SB 833 cm/s, the override speed).
+
+**Records.** Proof of `evc_procedures` and `evc_core-stored` (the
+snapshot, `Mode_Speed`'s one caller): 448 checks, none unproved, margin
+4757 of 100000 steps, no check of 16 VCs or more. The matrix rows
+3.11.10.1, 5.8.3.6 and 4.5.2.2 Table name the row and the proof
+(3.11.2.2 j) has no row); `@req 4.5.2.2 Table` above `Mode_Speed`.
+Runner 1538 / 927 / 725, 0 untriaged: no sequence moved (none reaches SB
+or NL with the override active and a judged speed). B7167 closed.
+
+### The service brake of the procedures triggered per source (proof/sb-per-source) (2026-11-29)
+
+B7173 built, with B7174 settled in the same edit and B7107's scenario.
+
+**The premises, each checked.** `Brake_Demand_T` had one `SB`; the
+procedures' `Finish_Cycle` composed it as `Ack_SB or PT_SB or Link_SB
+or Consist_SB or TD_Step in TD_Brake | TD_Ack`: five sources, the Train
+Data brake of 5.17.2.2 among them, as the review's line says.
+`SB_Sources_T` had one field `Procedures` beside `Level`, `Texts` and
+`Contact`; `Specified_As`, `EB_Demanded`, `SB_Demanded` and
+`SB_Commanded_Elsewhere` read it with `D.SB`. The Post of
+`Trigger_Service_Brakes` was the body's aggregate of `Triggered` (B7174:
+true). The readers of `SB_Given` are the ghosts of `EVC_Core`,
+`TIU_Commands` and `SB_Commanded_Elsewhere`; the DMI's brake indication
+(`Send_Status`) and the juridical records of the brake commands do not
+read it (they follow `D.Ack_Missing`, `D.Other` and the command byte).
+
+**The sources and their revocation conditions (3.13.10.2.2).** A mode
+change ordered from trackside not acknowledged (5.7.2.4, 5.9.2.4,
+5.19.2.4): after the acknowledgement, 3.14.1.7.3. The reverse movement
+distance of PT overpassed (4.4.14.1.3): at standstill after the
+acknowledgement, 3.14.1.7.4. The linking reaction and the balise group
+message consistency (3.4.4.2.3 b), 3.16.2.4.4, 3.16.2.5.1): at
+standstill, 3.14.1.6. The safe consist length lost (4.4.21.1.12): at
+standstill, 3.14.1.7.6. The Train Data changed by another source while
+running (5.17.2.2 S2, S4): at standstill after the acknowledgement,
+3.14.1.7.2. Two pairs share the letter of their condition (PT and the
+Train Data; the linking and the consist), but they are triggered by
+different events and the ruling is "per source": one field each.
+
+**The contract, from the clauses.** `EVC_Core.Outputs.Source_By_Rule`
+(ghost, its Post an equality, its body in the package body) states the
+rule for one source: not specified, Not_Specified; newly specified,
+As_Emergency when `SB_Not_Allowed`, else As_Service; specified before,
+as it was. `Sources_By_Rule` applies it to the level, to each of the
+five sources of the procedures, to the texts and to the safe radio
+connection. It is the Post of `Trigger_Service_Brakes` and the SB_Given
+conjunct of `Produce_Outputs`. Neither names `Triggered`. The body of
+`Source_By_Rule` is `After = Triggered (Specified, Before)`, so its Post
+proves that `Triggered` is the clause. Against the single kind body (the
+master's, written in the new types: one kind for all five sources), the
+Post failed: "evc_core-outputs.ads:366:19: high: postcondition might
+fail", counterexample Procedures = (Mode_Ack => True, others => False)
+with SB_Given.Procedures = (others => As_Emergency).
+
+**The fix.** `EVC_Procedures.Brake_Demand_T.SB` is an array over
+`Procedure_SB_T` (Mode_Ack, Reverse_PT, Linking, Consist, Train_Data);
+`EVC_Procedures.Any_SB` is the disjunction, used where any of them
+counts (`SB_Specified`, the case without the interface in
+`TIU_Commands`, the procedures' brake event). `EVC_Core.SB_Given.
+Procedures` is one `SB_Given_T` per source; `Specified_As` and
+`SB_Commanded_Elsewhere` read them per source; `Trigger_Service_Brakes`
+triggers each source by its own flag. Tick's Post is unchanged in its
+conjuncts: the ghosts it already names changed inside.
+
+**Scenarios** (`EVC_Test_Sessions`, after `Contact_Brake_Running` with
+Q_NVSBTSMPERM 0 and no T_NVCONTACT reaction, in level 1).
+`Procedures_SB_Per_Source`: (a) the Train Data brake triggered in
+ceiling speed monitoring stays the service brake in target speed
+monitoring, and the linking reaction of a missed linked group, newly
+specified there, is the emergency brake instead (TIU EBC + SBC); (b)
+the linking reaction triggered as the emergency brake in target speed
+monitoring is kept in ceiling speed monitoring, the Train Data brake
+newly specified there is a service brake beside it, and at standstill
+the linking reaction is released with its emergency brake while the
+Train Data brake, waiting for the acknowledgement, stays the service
+brake. On the single kind body 3 checks failed (TIU 2 for EBC + SBC;
+TIU 1 for EBC + SBC; TIU 1 for SBC at standstill), none after.
+`Text_Brake_SB_Not_Allowed` (B7107): a text with Q_TEXTCONFIRM 2 not
+acknowledged by its end, the emergency brake in target speed monitoring,
+the service brake in ceiling speed monitoring; it passed before the
+change too (the texts had their own field).
+
+**Records.** Units: `EVC_Procedures` (the type, `Any_SB`,
+`Finish_Cycle`), `EVC_Core` (`SB_Sources_T`, `Specified_As`,
+`SB_Specified`), `EVC_Core.Outputs`, `EVC_Core.Monitoring`
+(`SB_Commanded_Elsewhere`); the tests and the fuzzer read `Any_SB`.
+Rows 3.13.10.2.2 and 3.13.10.2.3 name the proof and the scenarios.
+B7173, B7174 and B7107 are closed. The runner: no sequence moved
+(1538, 927, 725, 0 untriaged).
+
+**Proof:** `-u evc_procedures -u evc_core-outputs -u evc_core-monitoring`,
+no unproved check, margin 8827 of 100000 steps, no check of 16 VCs or
+more (the largest 15, `evc_core-monitoring.ads:129`); `-u evc_core` with
+`--limit-subp` on Tick, `TIU_Commands_Queued`, `Specified_As`,
+`SB_Specified`, `EB_Demanded`, `SB_Demanded`: no unproved check, margin
+22960 (Tick's Post), Tick's Post 34 VCs as before; `--mode=flow` clean.

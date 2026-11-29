@@ -325,10 +325,26 @@ is
 
    --  What the train interface is told
 
+   --  The service brake commands of the procedures, one per source, each
+   --  with its own revocation condition (3.13.10.2.2): Mode_Ack a mode
+   --  change ordered from trackside not acknowledged (5.7.2.4, 5.9.2.4,
+   --  5.19.2.4; released by the acknowledgement, 3.14.1.7.3), Reverse_PT
+   --  the reverse movement distance of PT overpassed (4.4.14.1.3; at
+   --  standstill after the acknowledgement, 3.14.1.7.4), Linking the
+   --  linking reaction and the balise group message consistency
+   --  (3.4.4.2.3 b), 3.16.2.4.4, 3.16.2.5.1; at standstill, 3.14.1.6),
+   --  Consist the safe consist length lost (4.4.21.1.12; at standstill,
+   --  3.14.1.7.6), Train_Data the Train Data changed by another source
+   --  while running (5.17.2.2 S2, S4; at standstill after the
+   --  acknowledgement, 3.14.1.7.2)
+   type Procedure_SB_T is
+     (Mode_Ack, Reverse_PT, Linking, Consist, Train_Data);
+   type Procedure_SBs_T is array (Procedure_SB_T) of Boolean;
+
    --  The brake commands of the procedures, with their reasons
    type Brake_Demand_T is record
       EB              : Boolean := False;
-      SB              : Boolean := False;
+      SB              : Procedure_SBs_T := (others => False);
       --  3.14.1.3, 4.4.13.1.2: the trip
       Trip            : Boolean := False;
       --  3.14.1.7.3: a mode change ordered from trackside not
@@ -343,6 +359,10 @@ is
       Ack_Required    : Boolean := False;
    end record;
 
+   --  A service brake command of the procedures is specified
+   function Any_SB (D : Brake_Demand_T) return Boolean is
+     (for some P in Procedure_SB_T => D.SB (P));
+
    --  @req 4.4.13.1.2
    function Brake_Demand return Brake_Demand_T
      with Global => State,
@@ -351,17 +371,35 @@ is
 
    --  The mode related speed restrictions (3.11.7, 3.11.10)
 
-   --  The ceiling of the MRSP of the mode M: the national value of the
-   --  mode, or the speed the trackside gave (3.11.7.1.1: the mode
-   --  profile; 3.11.7.1.2: the reversing supervision information in RV,
-   --  V_SM of the Supervised Manoeuvre authorisation in SM), in SR
-   --  SR_Speed (the SR mode speed limit of EVC_Mission: V_NVSTFF or the
-   --  driver's, 4.4.11.1.3), under the override speed while the override
-   --  function is active (3.11.10.1, only in levels 0, 1 and 2: 5.8.3.6);
-   --  No_Speed_Limit for a mode without one. The one source of
-   --  Snapshot_T.Mode_Speed (EVC_Core).
+   --  The mode related speed restriction of the mode M (4.5.2 Figure 1):
+   --  the national value of the mode, or the speed the trackside gave
+   --  (3.11.7.1.1: the mode profile; 3.11.7.1.2: the reversing
+   --  supervision information in RV, V_SM of the Supervised Manoeuvre
+   --  authorisation in SM), in SR SR_Speed (the SR mode speed limit of
+   --  EVC_Mission: V_NVSTFF or the driver's, 4.4.11.1.3); No_Speed_Limit
+   --  for a mode without one. The override speed is not in it.
+   function Own_Mode_Speed (M        : Mode_T;
+                            NV       : National_Values_T;
+                            SR_Speed : Speed_Cms_T) return Speed_Cms_T
+     with Global => (State, EVC_Radio_Authority.State),
+          Post   => (if M = M_SM
+                     then Natural (Own_Mode_Speed'Result)
+                          = EVC_Radio_Authority.SM_Speed);
+
+   --  The ceiling of the MRSP of the mode M: its mode related speed
+   --  restriction (Own_Mode_Speed), and in SH, SR and UN the override
+   --  speed limit under it while the override function is active
+   --  (3.11.10.1, only in levels 0, 1 and 2: 5.8.3.6). Decision: the row
+   --  "Override related speed restriction" of 4.5.2 Figure 1 (3.13.7.2)
+   --  has its cells in SH, SR and UN only, and an empty cell means the
+   --  function's requirements shall not apply (4.5.2.1): in any other
+   --  mode the override speed is no element of the ceiling, although the
+   --  override itself (the trip suppression) may still be active there,
+   --  in SM after [81] from SR, in FS or AD after an MA of a balise in
+   --  SR. The one source of Snapshot_T.Mode_Speed (EVC_Core).
    --  @req 3.11.7.1, 3.11.7.1.1, 3.11.10.1, 3.15.4.5, 4.4.8.1.1
    --  @req 4.4.8.1.1 a), 4.4.18.1.3, 4.4.20.1.3, 4.4.21.1.8, 5.8.3.6
+   --  @req 4.5.2.2 Table
    function Mode_Speed (M        : Mode_T;
                         NV       : National_Values_T;
                         SR_Speed : Speed_Cms_T) return Speed_Cms_T
@@ -372,18 +410,26 @@ is
           --  7.5.1 bounds the national values
           Post   => (if Mode_Inputs_Below (M, NV, SR_Speed)
                      then Mode_Speed'Result < No_Speed_Limit)
+                    --  4.5.2 Figure 1, the row of the override related
+                    --  speed restriction: the override speed under the
+                    --  mode's own in SH, SR and UN while the override is
+                    --  active in levels 0, 1 and 2 (3.11.10.1, 5.8.3.6);
+                    --  in every other mode the mode's own speed, whatever
+                    --  the override (4.5.2.1)
+                    and then
+                    (if M in M_SH | M_SR | M_UN and then Override_Indicated
+                     then Mode_Speed'Result
+                          = Speed_Cms_T'Min
+                              (Own_Mode_Speed (M, NV, SR_Speed),
+                               NV.V_NVSUPOVTRP)
+                     else Mode_Speed'Result
+                          = Own_Mode_Speed (M, NV, SR_Speed))
                     --  3.11.7.1.2: in SM the speed limit given from
-                    --  trackside, V_SM of the authorisation in force, the
-                    --  override speed below it while the override is
-                    --  active (3.11.10.1)
+                    --  trackside, V_SM of the authorisation in force
                     and then
                     (if M = M_SM
                      then Natural (Mode_Speed'Result)
-                          <= EVC_Radio_Authority.SM_Speed
-                          and then
-                          (if not Override_Active
-                           then Natural (Mode_Speed'Result)
-                                = EVC_Radio_Authority.SM_Speed));
+                          = EVC_Radio_Authority.SM_Speed);
 
    --  The speeds the ceiling of mode M is taken from are below
    --  No_Speed_Limit: the national value of the mode (7.5.1: at most

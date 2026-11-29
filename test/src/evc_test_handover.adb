@@ -696,7 +696,8 @@ package body EVC_Test_Handover is
       Order_Group (10, 100);
       Carry (Track_N, 1, NV);
       Add_Group (Group (20, 300));
-      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_SR, EVC_Modes.L2);
+      --  4.5.2 Figure 1: the supervision of level 2 in FS (not SR)
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L2);
       Stand;
       Run_X (15_000);
       Establish (1);

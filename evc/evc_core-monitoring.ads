@@ -7,6 +7,9 @@
 
 pragma Unevaluated_Use_Of_Old (Allow);
 
+with EVC_Braking;
+with EVC_Fixed;
+
 private package EVC_Core.Monitoring
   with SPARK_Mode => On
 is
@@ -45,8 +48,9 @@ is
    function SB_Commanded_Elsewhere return Boolean is
      (EVC_Config.Service_Brake_Interface
       and then ((EVC_Levels.Ack_Brake and then SB_Given.Level = As_Service)
-                or else (EVC_Procedures.Brake_Demand.SB
-                         and then SB_Given.Procedures = As_Service)
+                or else (for some P in EVC_Procedures.Procedure_SB_T =>
+                           EVC_Procedures.Brake_Demand.SB (P)
+                           and then SB_Given.Procedures (P) = As_Service)
                 or else (EVC_Text_Messages.Service_Brake
                          and then SB_Given.Texts = As_Service)
                 or else (EVC_Sessions.Service_Brake
@@ -67,6 +71,24 @@ is
      (EVC_SDM.Pressure_Feedback (Snapshot, TIU_Known_Now (Brake_Pressure),
                                  Pressure_Now, SDM_State.Feedback))
      with Global => (Snapshot, TIU_Known_Now, TIU_Value_Now, SDM_State);
+
+   --  3.14.1.2 with 3.13.6.3.2.4 and 3.13.3.4.4.1: the T_bs that judges
+   --  whether a commanded service brake is applied, by the command's
+   --  target (the user's decision): T_brake_service of a target of zero
+   --  speed (cm0 with the conversion model) while the monitoring's own
+   --  service brake command is on for such a target (R.SB_Zero),
+   --  whatever else commands the brake (the coordinator's ruling: the
+   --  earlier judgement); that of a target above zero (cmt) otherwise,
+   --  and for a service brake with no target (the ceiling speed, the
+   --  other sources), for which the text names no T_bs
+   --  @req 3.14.1.2, 3.13.6.3.2.4
+   function T_Bs_Of (R : EVC_SDM.Result_T;
+                     M : EVC_Braking.Model_T) return EVC_Fixed.Time_T
+     with Ghost,
+          Post => T_Bs_Of'Result
+                  = (if R.SB and then R.SB_Zero
+                     then M.Service_Zero.Build_Up
+                     else M.Service_Target.Build_Up);
 
    --  4. Speed and distance monitoring (3.13, EVC_SDM) and the brake
    --  commands (3.14, EVC_Brake_Commands) on the snapshot the stored
@@ -111,7 +133,7 @@ is
                              ((SDM_Result.SB or else SB_Commanded_Elsewhere)
                               and then not SDM_Result.EB,
                               Feedback_Now,
-                              SDM_Work.Model.Service_Target.Build_Up,
+                              T_Bs_Of (SDM_Result, SDM_Work.Model),
                               Brake_State.SB_Ms, Brake_State.SB_Failed'Old,
                               Brake_Output)
                   and then Protections_Released
