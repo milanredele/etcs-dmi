@@ -41975,3 +41975,17 @@ agents.
 B7173 with B7107; B7171; B7167; then, by the user's decisions, B7170
 and B7172; B7087 with B7168 and B7169 (the contact brake's contract
 across the cycle). Then round 90, the closure list of E7, as planned.
+
+**Decided by the user (2026-11-29).** B7170 as recommended: T_NVCONTACT
+is supervised to the letter of 4.5.2 Figure 1, only in level 2 and in
+the modes SM, FS, AD, LS and OS, a brake already applied kept until its
+own release; the E5 decision "in any level" of
+`EVC_Sessions.Supervise_Contact` is withdrawn. B7172 as recommended:
+room is kept for the failure's own records as for the TIU command
+record. Both are build items of the next round, with B7026, B7173 (with
+B7107 and B7174), B7171 and B7167. The coordinator's ruling for B7167,
+read on the page (PDF page 45 of chapter 4, the row "Override related
+speed restriction"): the cells are SH, SR and UN only, so by 4.5.2.1
+the override speed is no element of the MRSP in any other mode
+(3.11.10.1 "shall not apply" there), in levels 0, 1 and 2 as 5.8.3.6
+says.
