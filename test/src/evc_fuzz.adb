@@ -1027,7 +1027,7 @@ procedure EVC_Fuzz is
          else 0);
       Interface_SB : constant Boolean := EVC_Config.Service_Brake_Interface;
       Specified    : constant Boolean :=
-        B.SB or else EVC_Levels.Ack_Brake or else D.SB
+        B.SB or else EVC_Levels.Ack_Brake or else EVC_Procedures.Any_SB (D)
         or else EVC_Text_Messages.Service_Brake;
       Not_IS : constant Boolean := EVC_Core.Mode /= M_IS;
    begin

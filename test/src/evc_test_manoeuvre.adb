@@ -435,7 +435,7 @@ package body EVC_Test_Manoeuvre is
              & Natural'Image (SS_Ended (SCL) - Ended));
       Check (EVC_Core.Mode = M_SM
              and then EVC_Stored_Information.Consist_Brake
-             and then EVC_Procedures.Brake_Demand.SB
+             and then EVC_Procedures.Any_SB (EVC_Procedures.Brake_Demand)
              and then EVC_Movement_Authority.MA.Present
              and then not EVC_Movement_Authority.MA.Withdrawn,
              "SCL: lost in SM while moving, the service brake, the MA "
@@ -446,7 +446,7 @@ package body EVC_Test_Manoeuvre is
              & "(4.4.21.1.12, 3.18.3.10)");
       Stand_X (1_000);
       Check (not EVC_Stored_Information.Consist_Brake
-             and then not EVC_Procedures.Brake_Demand.SB
+             and then not EVC_Procedures.Any_SB (EVC_Procedures.Brake_Demand)
              and then EVC_Movement_Authority.MA.Withdrawn,
              "SCL: lost in SM, at standstill the MA shortened to the "
              & "train and the brake released (4.4.21.1.12, A.3.4.1.2 o), "
@@ -469,7 +469,7 @@ package body EVC_Test_Manoeuvre is
              & "(4.4.21.1.12, Table 68's 30 s)");
       Check (EVC_Core.Mode = M_SM
              and then not EVC_Stored_Information.Consist_Brake
-             and then not EVC_Procedures.Brake_Demand.SB
+             and then not EVC_Procedures.Any_SB (EVC_Procedures.Brake_Demand)
              and then EVC_Movement_Authority.MA.Withdrawn,
              "SCL: lost in SM at standstill, the MA shortened at once, "
              & "no brake (4.4.21.1.12)");
@@ -1151,19 +1151,19 @@ package body EVC_Test_Manoeuvre is
       Ended := SS_Ended (SCL);
       Check (EVC_Core.Mode = M_SM
              and then EVC_Stored_Information.Consist_Brake
-             and then EVC_Procedures.Brake_Demand.SB,
+             and then EVC_Procedures.Any_SB (EVC_Procedures.Brake_Demand),
              "SM brake reasons: the consist lost in SM while moving, the "
              & "service brake (4.4.21.1.12)");
       Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 0));
       Run_X (Train_Cm + 300, 100);
       Run_X (Train_Cm + 300, 100);
       Check (EVC_Core.Mode = M_SB
-             and then not EVC_Procedures.Brake_Demand.SB
+             and then not EVC_Procedures.Any_SB (EVC_Procedures.Brake_Demand)
              and then SS_Ended (SCL) = Ended + 1,
              "SM brake reasons: the desks closed while moving, SB revokes "
              & "the consist's service brake, entry 19 ended (4.12.1.2 "
              & "Table: R in SB); mode " & Mode_T'Image (EVC_Core.Mode)
-             & ", SB " & Boolean'Image (EVC_Procedures.Brake_Demand.SB)
+             & ", SB " & Boolean'Image (EVC_Procedures.Any_SB (EVC_Procedures.Brake_Demand))
              & ", ended" & Natural'Image (SS_Ended (SCL) - Ended));
       Start_L2_SM;
       Input (TIU, (Byte (TIU_Signal_T'Pos (Direction_Controller) + 1), 1));

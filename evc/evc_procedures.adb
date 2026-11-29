@@ -2255,9 +2255,11 @@ is
       end if;
       Demand :=
         (EB           => Mode = M_TR or else RV_EB,
-         SB           => Ack_SB or else PT_SB or else Link_SB
-                         or else Consist_SB
-                         or else TD_Step in TD_Brake | TD_Ack,
+         SB           => (Mode_Ack   => Ack_SB,
+                          Reverse_PT => PT_SB,
+                          Linking    => Link_SB,
+                          Consist    => Consist_SB,
+                          Train_Data => TD_Step in TD_Brake | TD_Ack),
          Trip         => Mode = M_TR,
          Ack_Missing  => Ack_SB,
          Other        => PT_SB or else RV_EB or else Link_SB
@@ -2266,9 +2268,11 @@ is
          Ack_Required => S.Train.Standstill
                          and then (PT_SB or else RV_EB
                                    or else TD_Step = TD_Ack));
-      if Demand.EB /= Demand_Sent.EB or else Demand.SB /= Demand_Sent.SB then
+      if Demand.EB /= Demand_Sent.EB
+        or else Any_SB (Demand) /= Any_SB (Demand_Sent)
+      then
          Record_Event (Event_Brake, Boolean'Pos (Demand.EB),
-                       Boolean'Pos (Demand.SB));
+                       Boolean'Pos (Any_SB (Demand)));
       end if;
       Demand_Sent := Demand;
    end Finish_Cycle;

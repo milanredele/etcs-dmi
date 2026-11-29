@@ -42225,3 +42225,91 @@ T_NVCONTACT.
 
 **Proof:** `-u evc_sessions`, no unproved check, margin 6941 of 100000
 steps, no check of 16 VCs or more in the unit.
+
+### The service brake of the procedures triggered per source (proof/sb-per-source) (2026-11-29)
+
+B7173 built, with B7174 settled in the same edit and B7107's scenario.
+
+**The premises, each checked.** `Brake_Demand_T` had one `SB`; the
+procedures' `Finish_Cycle` composed it as `Ack_SB or PT_SB or Link_SB
+or Consist_SB or TD_Step in TD_Brake | TD_Ack`: five sources, the Train
+Data brake of 5.17.2.2 among them, as the review's line says.
+`SB_Sources_T` had one field `Procedures` beside `Level`, `Texts` and
+`Contact`; `Specified_As`, `EB_Demanded`, `SB_Demanded` and
+`SB_Commanded_Elsewhere` read it with `D.SB`. The Post of
+`Trigger_Service_Brakes` was the body's aggregate of `Triggered` (B7174:
+true). The readers of `SB_Given` are the ghosts of `EVC_Core`,
+`TIU_Commands` and `SB_Commanded_Elsewhere`; the DMI's brake indication
+(`Send_Status`) and the juridical records of the brake commands do not
+read it (they follow `D.Ack_Missing`, `D.Other` and the command byte).
+
+**The sources and their revocation conditions (3.13.10.2.2).** A mode
+change ordered from trackside not acknowledged (5.7.2.4, 5.9.2.4,
+5.19.2.4): after the acknowledgement, 3.14.1.7.3. The reverse movement
+distance of PT overpassed (4.4.14.1.3): at standstill after the
+acknowledgement, 3.14.1.7.4. The linking reaction and the balise group
+message consistency (3.4.4.2.3 b), 3.16.2.4.4, 3.16.2.5.1): at
+standstill, 3.14.1.6. The safe consist length lost (4.4.21.1.12): at
+standstill, 3.14.1.7.6. The Train Data changed by another source while
+running (5.17.2.2 S2, S4): at standstill after the acknowledgement,
+3.14.1.7.2. Two pairs share the letter of their condition (PT and the
+Train Data; the linking and the consist), but they are triggered by
+different events and the ruling is "per source": one field each.
+
+**The contract, from the clauses.** `EVC_Core.Outputs.Source_By_Rule`
+(ghost, its Post an equality, its body in the package body) states the
+rule for one source: not specified, Not_Specified; newly specified,
+As_Emergency when `SB_Not_Allowed`, else As_Service; specified before,
+as it was. `Sources_By_Rule` applies it to the level, to each of the
+five sources of the procedures, to the texts and to the safe radio
+connection. It is the Post of `Trigger_Service_Brakes` and the SB_Given
+conjunct of `Produce_Outputs`. Neither names `Triggered`. The body of
+`Source_By_Rule` is `After = Triggered (Specified, Before)`, so its Post
+proves that `Triggered` is the clause. Against the single kind body (the
+master's, written in the new types: one kind for all five sources), the
+Post failed: "evc_core-outputs.ads:366:19: high: postcondition might
+fail", counterexample Procedures = (Mode_Ack => True, others => False)
+with SB_Given.Procedures = (others => As_Emergency).
+
+**The fix.** `EVC_Procedures.Brake_Demand_T.SB` is an array over
+`Procedure_SB_T` (Mode_Ack, Reverse_PT, Linking, Consist, Train_Data);
+`EVC_Procedures.Any_SB` is the disjunction, used where any of them
+counts (`SB_Specified`, the case without the interface in
+`TIU_Commands`, the procedures' brake event). `EVC_Core.SB_Given.
+Procedures` is one `SB_Given_T` per source; `Specified_As` and
+`SB_Commanded_Elsewhere` read them per source; `Trigger_Service_Brakes`
+triggers each source by its own flag. Tick's Post is unchanged in its
+conjuncts: the ghosts it already names changed inside.
+
+**Scenarios** (`EVC_Test_Sessions`, after `Contact_Brake_Running` with
+Q_NVSBTSMPERM 0 and no T_NVCONTACT reaction, in level 1).
+`Procedures_SB_Per_Source`: (a) the Train Data brake triggered in
+ceiling speed monitoring stays the service brake in target speed
+monitoring, and the linking reaction of a missed linked group, newly
+specified there, is the emergency brake instead (TIU EBC + SBC); (b)
+the linking reaction triggered as the emergency brake in target speed
+monitoring is kept in ceiling speed monitoring, the Train Data brake
+newly specified there is a service brake beside it, and at standstill
+the linking reaction is released with its emergency brake while the
+Train Data brake, waiting for the acknowledgement, stays the service
+brake. On the single kind body 3 checks failed (TIU 2 for EBC + SBC;
+TIU 1 for EBC + SBC; TIU 1 for SBC at standstill), none after.
+`Text_Brake_SB_Not_Allowed` (B7107): a text with Q_TEXTCONFIRM 2 not
+acknowledged by its end, the emergency brake in target speed monitoring,
+the service brake in ceiling speed monitoring; it passed before the
+change too (the texts had their own field).
+
+**Records.** Units: `EVC_Procedures` (the type, `Any_SB`,
+`Finish_Cycle`), `EVC_Core` (`SB_Sources_T`, `Specified_As`,
+`SB_Specified`), `EVC_Core.Outputs`, `EVC_Core.Monitoring`
+(`SB_Commanded_Elsewhere`); the tests and the fuzzer read `Any_SB`.
+Rows 3.13.10.2.2 and 3.13.10.2.3 name the proof and the scenarios.
+B7173, B7174 and B7107 are closed. The runner: no sequence moved
+(1538, 927, 725, 0 untriaged).
+
+**Proof:** `-u evc_procedures -u evc_core-outputs -u evc_core-monitoring`,
+no unproved check, margin 8827 of 100000 steps, no check of 16 VCs or
+more (the largest 15, `evc_core-monitoring.ads:129`); `-u evc_core` with
+`--limit-subp` on Tick, `TIU_Commands_Queued`, `Specified_As`,
+`SB_Specified`, `EB_Demanded`, `SB_Demanded`: no unproved check, margin
+22960 (Tick's Post), Tick's Post 34 VCs as before; `--mode=flow` clean.
