@@ -97,6 +97,19 @@ is
    --  (3.12.3.4.7, released by the acknowledgement, 3.14.1.7.5)
    function Service_Brake return Boolean
      with Global => State;
+
+   --  The service brake of each message slot (3.12.3.4.7: a command of
+   --  its own per message, released by that message's acknowledgement,
+   --  3.14.1.7.5). A message keeps its slot from its reception to its
+   --  removal, and a slot freed is taken by a new message whose brake
+   --  comes in a later cycle than its reception, so each command keeps
+   --  its slot from the cycle it is specified to the cycle it is released
+   subtype Slot_T is Positive range 1 .. Max_Messages;
+   type Slot_Brakes_T is array (Slot_T) of Boolean;
+   function Service_Brakes return Slot_Brakes_T
+     with Global => State,
+          Post => (for some I in Slot_T => Service_Brakes'Result (I))
+                    = Service_Brake;
    function Emergency_Brake return Boolean
      with Global => State;
 

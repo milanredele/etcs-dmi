@@ -445,6 +445,7 @@ begin
    Scenario_Contact_Level_Modes;
    Scenario_Procedures_SB_Per_Source;
    Scenario_Text_Brake_SB_Not_Allowed;
+   Scenario_Two_Texts_Brake;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;

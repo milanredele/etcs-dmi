@@ -277,12 +277,13 @@ is
                           Text_SB, Text_EB : Boolean)
      return EVC_Bytes.Byte
      with Global => (Current_Mode, Brake_Output, EVC_Levels.State,
+                     EVC_Text_Messages.State, EVC_Sessions.State,
                      EVC_Config.State, SB_Given),
           Post =>
             ((TIU_Commands'Result and TIU_EBC) /= 0)
               = EB_Demanded (D, Text_SB, Text_EB)
             and then ((TIU_Commands'Result and TIU_SBC) /= 0)
-                       = SB_Demanded (D, Text_SB)
+                       = SB_Demanded (D)
             and then ((TIU_Commands'Result and TIU_TCO) /= 0) = TCO_Demanded
             and then (TIU_Commands'Result
                       and not (TIU_EBC or TIU_SBC or TIU_TCO)) = 0;
@@ -331,11 +332,12 @@ is
                                  then After = Before));
 
    --  The rule for every source: the level, each source of the
-   --  procedures, the texts, the safe radio connection
+   --  procedures, each text message (3.12.3.4.7, by its slot), the safe
+   --  radio connection
    function Sources_By_Rule
      (Level         : Boolean;
       Procedures    : EVC_Procedures.Procedure_SBs_T;
-      Texts         : Boolean;
+      Texts         : EVC_Text_Messages.Slot_Brakes_T;
       Contact       : Boolean;
       Before, After : SB_Sources_T) return Boolean
      with Ghost,
@@ -346,20 +348,21 @@ is
                                    Source_By_Rule (Procedures (P),
                                                    Before.Procedures (P),
                                                    After.Procedures (P)))
-                       and then Source_By_Rule (Texts, Before.Texts,
-                                                After.Texts)
+                       and then (for all I in EVC_Text_Messages.Slot_T =>
+                                   Source_By_Rule (Texts (I), Before.Texts (I),
+                                                   After.Texts (I)))
                        and then Source_By_Rule (Contact, Before.Contact,
                                                 After.Contact));
 
    --  How the service brake command of the level, of each source of the
-   --  procedures, of the texts and of the safe radio connection is
-   --  triggered in this cycle (SB_Given), before 8f and 8h give the
+   --  procedures, of each text message and of the safe radio connection
+   --  is triggered in this cycle (SB_Given), before 8f and 8h give the
    --  commands
-   --  @req 3.13.10.2.2, 3.13.10.2.3
+   --  @req 3.13.10.2.2, 3.13.10.2.3, 3.14.1.7.5
    procedure Trigger_Service_Brakes
      (Level      : Boolean;
       Procedures : EVC_Procedures.Procedure_SBs_T;
-      Texts      : Boolean;
+      Texts      : EVC_Text_Messages.Slot_Brakes_T;
       Contact    : Boolean)
      with Global => (Input  => (SDM_Result, Snapshot),
                      In_Out => SB_Given),
@@ -382,6 +385,7 @@ is
                                 SDM_Result, Brake_Output, Speed_State,
                                 Status_TTI_Sent, EVC_Levels.State,
                                 EVC_Procedures.State, EVC_Config.State,
+                                EVC_Text_Messages.State, EVC_Sessions.State,
                                 SB_Given),
                      In_Out => (TIU_Sent, TIU_Reasons_Sent,
                                 Supervision_Reported, SDM_Shown_Reported,
@@ -520,7 +524,7 @@ is
                   and then Sources_By_Rule
                              (EVC_Levels.Ack_Brake,
                               EVC_Procedures.Brake_Demand.SB,
-                              EVC_Text_Messages.Service_Brake,
+                              EVC_Text_Messages.Service_Brakes,
                               EVC_Sessions.Service_Brake,
                               SB_Given'Old, SB_Given);
 

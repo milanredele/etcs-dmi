@@ -6815,4 +6815,79 @@ package body EVC_Test_Sessions is
              & "only in target speed monitoring); " & Text_Image);
    end Scenario_Text_Brake_SB_Not_Allowed;
 
+   --  A group at 360 m gives an MA to EOA_M, a group at 370 m a second
+   --  text to be acknowledged, the service brake if it is not, displayed
+   --  for 12 m: read while the first is displayed, it is held behind it
+   --  and its end comes at 382 m; the train runs on to 390 m
+   procedure Second_Text_To_Acknowledge (EOA_M : Integer_64) is
+      C  : Sim_Telegrams.Text_Conditions_T;
+      P  : ETCS_Track_Packets.P74.Packet_T;
+      W  : Writer_T;
+      OK : Boolean;
+   begin
+      Add_Group (Group (22, 360));
+      Carry (Track_N, 0, SSP ((1 => (0, 100, True))));
+      Carry (Track_N, 0, Grad ((1 => (0, 0))));
+      Carry (Track_N, 1, MA_Of ((1 => Natural (EOA_M - 360))));
+      C.L_M := 12;
+      C.Confirm := 2;
+      P := Sim_Telegrams.Fixed_Text (0, C);
+      P.Q_TEXTCONFIRM := 2;
+      P.Has_Q_CONFTEXTDISPLAY := True;
+      Add_Group (Group (23, 370));
+      ETCS_Track_Packets.P74.Encode (P, W, OK);
+      Finish_Carry (Track_N, 0, W, OK);
+      Run_X (39_000, 200);
+   end Second_Text_To_Acknowledge;
+
+   function Two_Texts_Image return String is
+     ("EB " & EVC_Text_Messages.Emergency_Brake'Image & " "
+      & Text_Image);
+
+   --  Two texts to be acknowledged with the service brake, the brake of
+   --  each triggered when its own end comes before its acknowledgement
+   --  and released by its own acknowledgement (3.12.3.4.7, 3.14.1.7.5,
+   --  3.13.10.2.2, 3.13.10.2.3 for every source): First_TSM whether the
+   --  first one's comes in target speed monitoring with Q_NVSBTSMPERM
+   --  No (the second's then in ceiling speed monitoring), else the reverse
+   procedure Two_Texts_Brake (First_TSM : Boolean) is
+      EBC   : constant Natural := Natural (EVC_Ports.TIU_EBC);
+      SBC   : constant Natural := Natural (EVC_Ports.TIU_SBC);
+      First : constant Natural := (if First_TSM then EBC else SBC);
+      Later : constant Natural := (if First_TSM then SBC else EBC);
+      Name  : constant String :=
+        "two texts (first in " & (if First_TSM then "TSM" else "CSM")
+        & "): ";
+   begin
+      Contact_Brake_Running (Hole => False, End_At => 0,
+                             EOA_M => (if First_TSM then 600 else 5_000),
+                             SBTSMPERM => 0, Reaction => 2);
+      Text_To_Acknowledge;
+      Check (In_TSM = First_TSM and then Monitoring_Quiet
+             and then TIU_Command = First,
+             Name & "the first text's brake; " & Two_Texts_Image);
+      Second_Text_To_Acknowledge (if First_TSM then 5_000 else 640);
+      Check (In_TSM /= First_TSM and then Monitoring_Quiet
+             and then TIU_Command = EBC + SBC,
+             Name & "the second text's brake triggered of its own, both "
+             & "commands (3.13.10.2.2, 3.13.10.2.3); " & Two_Texts_Image);
+      Ack_Text (1);
+      Run_X (39_400, 200);
+      Check (TIU_Command = Later,
+             Name & "the first acknowledged, its command released, the "
+             & "second's kept (3.14.1.7.5); " & Two_Texts_Image);
+      Stand_X (1_200);
+      Ack_Text (2);
+      Stand_X (200);
+      Check (TIU_Command = 0 and then not EVC_Text_Messages.Service_Brake,
+             Name & "the second acknowledged, no text brake; "
+             & Two_Texts_Image);
+   end Two_Texts_Brake;
+
+   procedure Scenario_Two_Texts_Brake is
+   begin
+      Two_Texts_Brake (First_TSM => False);
+      Two_Texts_Brake (First_TSM => True);
+   end Scenario_Two_Texts_Brake;
+
 end EVC_Test_Sessions;

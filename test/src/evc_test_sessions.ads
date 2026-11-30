@@ -354,4 +354,10 @@ package EVC_Test_Sessions is
    --  ceiling speed monitoring the service brake
    procedure Scenario_Text_Brake_SB_Not_Allowed;
 
+   --  Two texts to be acknowledged with the service brake, the second
+   --  held behind the first: the brake of each triggered by the
+   --  monitoring of its own end, both commands at once, each released by
+   --  its own acknowledgement
+   procedure Scenario_Two_Texts_Brake;
+
 end EVC_Test_Sessions;
