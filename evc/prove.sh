@@ -32,6 +32,14 @@
 # once only slow each other down. A second prove.sh waits for the first
 # (the lock is a directory in the cache; ETCS_PROVE_NOLOCK=1 skips it).
 #
+# Why3's garbage collector: gnatwhy3 is an OCaml program that runs on
+# the collector's defaults, and a third of its time is the collector's
+# on the large subprograms. OCAMLRUNPARAM (a larger minor heap, a lazier
+# major collection) is set here unless the caller sets it; it changes
+# no prover input. Measured on 2026-11-30: EVC_Core.Tick alone 734 s
+# to 515 s, a full run 856 s to 657 s, the largest gnatwhy3 process
+# 1.8 GB to 2.4 GB.
+#
 # The margin: the limit of a prover attempt is 100000 steps with 60 s as
 # a backstop (package Prove). A check that is proved with more than
 # ETCS_PROOF_MAX_STEPS (default 60000) steps or ETCS_PROOF_MAX_SECONDS
@@ -88,6 +96,9 @@ fi
 
 cache=${ETCS_PROOF_CACHE:-$HOME/.local/share/etcs-dmi/proof-cache}
 mkdir -p "$cache"
+
+OCAMLRUNPARAM=${OCAMLRUNPARAM:-s=4M,o=200}
+export OCAMLRUNPARAM
 
 gnatprove=${GNATPROVE:-gnatprove}
 if ! command -v "$gnatprove" >/dev/null 2>&1; then
