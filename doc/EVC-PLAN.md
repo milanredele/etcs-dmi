@@ -43194,3 +43194,11 @@ noise, not taken (the agent's estimate of four minutes did not hold:
 Tick's process is slower inside a full run by about 120 s at either job
 count). One `-u evc_core` run in place of several `--limit-subp` runs:
 not measured apart; the next package that proves Tick does it that way.
+
+**Decided by the user (2026-11-30).** B7448: what is built is kept,
+A.3.4.1.3 to its letter. Note [8] and note [13] test the start location
+of a location based text only; a text displayed before that location
+(by its mode or level sub-condition) is deleted by the shortening with
+its brake, acknowledged or not. No sequence of the corpus carries the
+situation (the scan is in the line). Left: the scenario of that
+behaviour.
