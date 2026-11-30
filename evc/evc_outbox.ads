@@ -8,8 +8,9 @@
 --     payload
 --  Capacity bytes of static storage; a record that does not fit is
 --  dropped whole and counted (Dropped), the queue never overflows. The
---  records of a failure's own events have room of their own beyond it
---  (Failure_Room, Flush_Failure_Message).
+--  records of a failure's own events have room of their own beside it,
+--  the state Room (Failure_Room bytes, Flush_Failure_Message): Take
+--  gives them after the queue's records.
 --  The record of the commands to the train interface (port TIU,
 --  EVC_Ports.TIU_Output_T) is held apart, in the state Command: it is
 --  never dropped, a later one replaces one not taken yet (the TIU output
@@ -24,8 +25,8 @@ with Interfaces; use Interfaces;
 
 package EVC_Outbox
   with SPARK_Mode => On,
-       Abstract_State => (Queue, Command),
-       Initializes => (Queue, Command)
+       Abstract_State => (Queue, Command, Room),
+       Initializes => (Queue, Command, Room)
 is
 
    use type EVC_Ports.Byte_Array;
@@ -35,10 +36,10 @@ is
 
    --  SUBSET-027 4.3.1.1: the room kept for the records of a failure's
    --  own events (the messages 1, 3, 4 and 43 of EVC_Core.Enter_Failure)
-   --  beyond the Capacity of the other records, as the TIU command record
+   --  beside the Capacity of the other records, as the TIU command record
    --  is held apart: each a record of the port JRU holding a juridical
    --  message of the longest header with every complementary variable at
-   --  its widest. Queue_Size: the bytes of the queue's storage
+   --  its widest. Queue_Size: the bytes of the queue and the room
    Failure_Record  : constant :=
      Record_Header
      + (EVC_JRU_Messages.Max_Header_Bits
@@ -48,25 +49,26 @@ is
    Failure_Room    : constant := Failure_Records * Failure_Record;
    Queue_Size      : constant := Capacity + Failure_Room;
 
-   --  Bytes queued, the TIU command record held apart not counted
+   --  Bytes queued, the TIU command record held apart and the room of a
+   --  failure's records not counted
    function Used return Natural
      with Global => Queue,
-          Post => Used'Result <= Queue_Size;
+          Post => Used'Result <= Capacity;
 
-   --  SUBSET-027 4.3.1.1 with the room of a failure: the queue within the
-   --  Capacity of the ordinary records. Every writer but
-   --  Flush_Failure_Message keeps it where it held (Take and Clear shrink
-   --  the queue, Put_TIU_Command does not write it)
-   function Within_Capacity return Boolean is (Used <= Capacity)
-     with Ghost, Global => Queue;
+   --  SUBSET-027 4.3.1.1: the bytes of a failure's own records in the room
+   --  kept for them, not taken yet; Room_Empty: none
+   function Room_Used return Natural
+     with Global => Room,
+          Post => Room_Used'Result <= Failure_Room;
+   function Room_Empty return Boolean is (Room_Used = 0)
+     with Global => Room;
 
-   --  After a write from a queue that Was (Within_Capacity'Old) within
-   --  the Capacity: still within it. A function with its own contract, not
-   --  an expression function, so that a postcondition naming it is one
-   --  proof goal
-   function Capacity_Kept (Was : Boolean) return Boolean
-     with Ghost, Global => Queue,
-          Post => Capacity_Kept'Result = (if Was then Within_Capacity);
+   --  The queue and the room no longer than they were (Was_Used, Was_Room:
+   --  Used'Old, Room_Used'Old); one condition with its own contract
+   function Shrunk (Was_Used, Was_Room : Natural) return Boolean
+     with Ghost, Global => (Queue, Room),
+          Post => Shrunk'Result
+                  = (Used <= Was_Used and then Room_Used <= Was_Room);
 
    --  Records dropped because the queue was full, since the last Clear
    function Dropped return Natural
@@ -87,22 +89,30 @@ is
    Take_Room : constant := Queue_Size + TIU_Command_Room;
 
    procedure Clear
-     with Global => (In_Out => (Queue, Command)),
+     with Global => (In_Out => (Queue, Command, Room)),
           Post => Used = 0 and then Dropped = 0
-                  and then not TIU_Command_Held;
+                  and then not TIU_Command_Held
+                  and then Room_Empty;
 
    --  Queue one record, or count it as dropped when it does not fit
    procedure Put (Port : Port_T; Payload : Byte_Array)
      with Global => (In_Out => Queue),
           Pre => Payload'Length <= Max_Payload (Port),
-          Post => Used >= Used'Old
-                  and then Capacity_Kept (Within_Capacity'Old);
+          Post => Used >= Used'Old;
 
    --  Hold the TIU command record (3.14.1, 4.4.5.1.2): never dropped; one
    --  not taken yet is replaced in its place
    --  @req 3.14.1.2, 4.4.5.1.2
    procedure Put_TIU_Command (Payload : TIU_Output_T)
      with Global => (Input => Queue, In_Out => Command),
+          Post => Holds_TIU_Command (Payload);
+
+   --  The TIU command record of a failure (EVC_Core.Enter_Failure), held
+   --  as Put_TIU_Command holds it, after the failure's own records in the
+   --  room where none is held: Take gives it after them
+   --  @req 4.4.5.1.2
+   procedure Put_Failure_Command (Payload : TIU_Output_T)
+     with Global => (Input => (Queue, Room), In_Out => Command),
           Post => Holds_TIU_Command (Payload);
 
    --  The events of the DMI's system status messages (EVC_DMI_Port
@@ -183,17 +193,18 @@ is
      with Ghost, Global => Queue;
 
    --  Move the queued records to Buffer, as many whole records as fit,
-   --  in their order, the TIU command record held in its place; those
-   --  that do not fit stay queued. Last is the index of the last byte
-   --  written, Buffer'First - 1 when none: Last - (Buffer'First - 1)
-   --  bytes are written.
+   --  in their order, then the room's, the TIU command record held in its
+   --  place; those that do not fit stay queued. Last is the index of the
+   --  last byte written, Buffer'First - 1 when none: Last - (Buffer'First
+   --  - 1) bytes are written.
    procedure Take (Buffer : out Byte_Array; Last : out Natural)
-     with Global => (In_Out => (Queue, Command)),
+     with Global => (In_Out => (Queue, Command, Room)),
           Pre => Buffer'First >= 1,
           Post => Last >= Buffer'First - 1
                   and then Last - (Buffer'First - 1) <= Buffer'Length
-                  and then Used <= Used'Old
-                  and then (if Used'Old = 0 and then not TIU_Command_Held'Old
+                  and then Shrunk (Used'Old, Room_Used'Old)
+                  and then (if Used'Old = 0 and then Room_Empty'Old
+                              and then not TIU_Command_Held'Old
                             then Last = Buffer'First - 1)
                   --  the command record held stays as it was until taken
                   and then TIU_Command = TIU_Command'Old
@@ -509,8 +520,7 @@ is
                   and then (if Log_Within'Old then Log_Within)
                   and then (JRU_Kept = 0 or else No_Room)
                   and then Headers_Held (First_Held'Old,
-                                         First_Held_Head'Old)
-                  and then Capacity_Kept (Within_Capacity'Old);
+                                         First_Held_Head'Old);
 
    --  SUBSET-027 4.3.1.1: the juridical message NID of an event, with the
    --  on-board time of the event and its complementary variables Fields,
@@ -526,7 +536,6 @@ is
                             UTC_Seconds : Unsigned_32)
      with Global => (In_Out => Queue),
           Post => Grown_From (Queue_Bytes'Old)
-                  and then Capacity_Kept (Within_Capacity'Old)
                   and then Kept_As (Snapshot_Bytes'Old, Image_Bytes'Old,
                                     Image_In_Queue'Old, JRU_Records_Kept'Old,
                                     Log_Within'Old)
@@ -559,28 +568,29 @@ is
    --  SUBSET-027 4.3.1.1 at a failure: the juridical message NID of one of
    --  its own events (EVC_Core.Enter_Failure), with the on-board time of
    --  the event and its complementary variables Fields, written at once
-   --  with the header H after the queue's bytes, beyond the Capacity of
-   --  the other records where the queue has no room for it (Failure_Room):
-   --  its record then the last one written. Where Failure_Records records
-   --  of an earlier failure not taken yet fill that room, it is lost,
-   --  counted
+   --  with the header H in the room kept for them (Room), after the
+   --  records there, and logged: its record then the last one written.
+   --  Where Failure_Records records of an earlier failure not taken yet
+   --  fill the room, it is lost, counted. The queue's bytes and the
+   --  records kept do not change
    procedure Flush_Failure_Message (NID         : Byte;
                                     Clock_Ms    : Unsigned_64;
                                     Fields      : EVC_JRU_Messages.Fields_T;
                                     H           : EVC_JRU_Messages.Header_T;
                                     UTC_Known   : Boolean;
                                     UTC_Seconds : Unsigned_32)
-     with Global => (In_Out => Queue),
+     with Global => (In_Out => (Queue, Room)),
           Pre  => JRU_Kept = 0,
           Post => Grown_From (Queue_Bytes'Old)
                   and then Kept_As (Snapshot_Bytes'Old, Image_Bytes'Old,
                                     Image_In_Queue'Old, JRU_Records_Kept'Old,
-                                    Log_Within'Old)
+                                    False)
                   and then JRU_Kept = 0
-                  and then Used <= Used'Old + Failure_Record
+                  and then Room_Used <= Room_Used'Old + Failure_Record
+                  and then Log_Count <= Log_Count'Old + 1
                   and then
-                  (if Used'Old <= Queue_Size - Failure_Record
-                     and then Log_Within'Old
+                  (if Room_Used'Old <= Failure_Room - Failure_Record
+                     and then Log_Count'Old < Max_Log
                    then Log_After (Log_List'Old, True, NID));
 
 end EVC_Outbox;

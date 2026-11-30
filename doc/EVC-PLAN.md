@@ -43446,3 +43446,62 @@ application in `Contact_Brake_T`); B7550 and B7551 to one package on
 the user. Not filed again: the header stated for the first record
 written only, the flush appending whole records, the failure's room at
 a first failure.
+
+### The failure's room a state of its own (proof/room-state) (2026-11-30)
+
+**The layout.** `EVC_Outbox` gets a third abstract state, `Room` (its
+buffer `Room_Data`, `Failure_Room` bytes, and its count), written by
+`Flush_Failure_Message` alone, emptied by `Clear` and shrunk by `Take`;
+the queue's storage is `Capacity` bytes and its count bounded by it by
+its type (`Queue_Size`, `Take_Room` and the hosts' buffers unchanged).
+`Take` reads the queue's records then the room's as one stream, the
+command record's place counted in it (`Put_Failure_Command`, at the
+failure, after the room's records): the bytes a host takes are the same.
+
+**Premises, each checked.** `EVC_Outbox` had two abstract states,
+`Queue` and `Command`; the room was the last `Failure_Room` bytes of
+`Data` (`Queue_Size` = `Capacity` + 528), written by
+`Flush_Failure_Message` through `Write_Room` and `Put_Room`, and `Take`
+gave it with the rest, the failure's command record put after it (at
+`Count`). `Enter_Failure` set `Failed_Room_Free := Used <= Capacity`,
+read by `Failure_Events`, `Failure_Queued` and `Failure_Recorded`. The
+entry points that name the new state are those the brief lists:
+`Enter_Failure`, `Tick`, `Take_Outputs`, `Initialise` and `Power_Up`
+(through `Clear`); `Handle_Input` names no outbox state, so it reads the
+room only in its Post (`Proof_In`). Sixty-four Globals of the specs name
+`EVC_Outbox.Queue`; none of them changed.
+
+**The ghosts of `Take`.** `Whole_Records` and `Command_Taken` read the
+buffer and `Taken_Start`, not the queue: they are unchanged. The queue's
+log (`Log_Count`, `Log_NID`) still logs the failure's records, so
+`Failure_Logged` is unchanged; `Log_Within` (the log against the bytes
+queued) no longer holds after a room write and is not claimed there
+(`Kept_As (.., False)`), its place taken by `Log_Count'Old < Max_Log`.
+`Take`'s Post has `Shrunk (Used'Old, Room_Used'Old)` (one goal, 15 VCs
+as before), not "the room empty": that a buffer of `Take_Room` takes
+everything would need the queue's records whole as an invariant, which
+no contract states; the invariant needs only that `Take` does not grow
+the room.
+
+**The contract.** `Enter_Failure`: `Failure_Queued (Queue_Bytes'Old,
+Mode'Old, Commands_Sent'Old, Room_Empty'Old)`, the failure's events
+logged where the room was empty on entry, and `Room_Carried
+(Room_Kept'Old)`; `Room_Kept` = (not `Failed` implies
+`EVC_Outbox.Room_Empty`), established by `Initialise` and `Power_Up`,
+carried by `Tick` (its last conjunct, the brief's one exception),
+`Handle_Input`, `Take_Outputs` and `Enter_Failure`. A second failure
+before the host took the first's records finds the room used: its
+events go into what is left, the rest lost and counted, and the Post
+claims nothing of them.
+
+**Proof.** `-u evc_outbox` twice (first: an overflow in `Copy_Out`'s
+precondition, a Global mode, and `Take`'s Post at 16 VCs, made one goal
+by `Shrunk`): 1090 checks, margin 21908 steps, largest 15 VCs.
+`-u evc_core-records`: 1655 checks, margin 5918. `-u evc_core --mode=flow`
+clean; `-u evc_core` twice (392 s, then 376 s): the first left
+`Enter_Failure`'s `Room_Carried` unproved, the ghost `K0` with an
+assertion at each return proves it: 1755 checks, none unproved, margin
+22875 steps (Tick's Post, now 35 VCs: still one wide check, four in the
+tree). RAM: the room's 528 bytes are the bytes the queue's storage lost
+(2576 to 2048), no new stack. `evc_test` 16755 checks, 0 failures;
+`evc_fuzz` raised 0; the runner 1538 / 927 / 725, no sequence moved.

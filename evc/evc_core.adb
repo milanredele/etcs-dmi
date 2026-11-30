@@ -143,30 +143,40 @@ is
         and then EVC_Outbox.JRU_Kept = 0;
    end Failure_Kept;
 
-   function Failed_Room return Boolean is (Failed_Room_Free)
-     with Refined_Global => Failed_Room_Free;
-
    function Failure_Events (From   : Mode_T;
                             Before : EVC_Bytes.Byte) return Boolean
-     with Refined_Global => (Current_Mode, Failed_Room_Free,
-                             EVC_Outbox.Queue)
+     with Refined_Global => (Current_Mode, EVC_Outbox.Queue)
    is
    begin
       return
         (if Current_Mode not in M_IS | M_SL | M_NL | M_PS
-           and then Failed_Room_Free
          then Failure_Logged (Transition_Exists (From, M_SF), Before));
    end Failure_Events;
 
-   function Failure_Queued (B      : EVC_Bytes.Byte_Array;
-                            From   : Mode_T;
-                            Before : EVC_Bytes.Byte) return Boolean
-     with Refined_Global => (Current_Mode, Failed_Room_Free,
-                             EVC_Outbox.Queue)
+   function Failure_Queued (B        : EVC_Bytes.Byte_Array;
+                            From     : Mode_T;
+                            Before   : EVC_Bytes.Byte;
+                            Room_Was : Boolean) return Boolean
+     with Refined_Global => (Current_Mode, EVC_Outbox.Queue)
    is
    begin
-      return Failure_Kept (B) and then Failure_Events (From, Before);
+      return Failure_Kept (B)
+        and then (if Room_Was then Failure_Events (From, Before));
    end Failure_Queued;
+
+   function Room_Kept return Boolean
+     with Refined_Global => (Failed_Flag, EVC_Outbox.Room)
+   is
+   begin
+      return (if not Failed_Flag then EVC_Outbox.Room_Empty);
+   end Room_Kept;
+
+   function Room_Carried (Was : Boolean) return Boolean
+     with Refined_Global => (Failed_Flag, EVC_Outbox.Room)
+   is
+   begin
+      return (if Was then Room_Kept);
+   end Room_Carried;
 
    function Failure_Braked (From : Mode_T) return Boolean
      with Refined_Global => (Current_Mode, EVC_Outbox.Command)
@@ -757,6 +767,12 @@ is
       --  the bytes queued at the failure (Failure_Kept)
       B0      : constant EVC_Bytes.Byte_Array := EVC_Outbox.Queue_Bytes
         with Ghost;
+      --  the room of the failure's own records empty then
+      R0      : constant Boolean := EVC_Outbox.Room_Empty
+        with Ghost;
+      --  the room empty or the on-board failed then (Room_Kept)
+      K0      : constant Boolean := Room_Kept
+        with Ghost;
    begin
       --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: memorised and recorded at
       --  each occurrence (SUBSET-027 4.3.1.1), handled by Tick when the
@@ -765,6 +781,7 @@ is
          Fault_Held := True;
          Record_Fault;
          EVC_Sessions.Take_Fault (Current_Mode);
+         pragma Assert (Room_Carried (K0));
          return;
       end if;
       Failed_Flag := True;
@@ -780,7 +797,8 @@ is
       EVC_Outbox.Flush_JRU (H, UTC_Known, UTC_Seconds);
       --  those it has no room for are not the failure's own: lost, counted
       EVC_Outbox.Drop_Kept;
-      Failed_Room_Free := EVC_Outbox.Used <= EVC_Outbox.Capacity;
+      Failed_Room_Free := EVC_Outbox.Room_Empty;
+      pragma Assert (Failed_Room_Free = R0);
       Changed := Transition_Exists (Current_Mode, M_SF);
       if Changed then
          Current_Mode := M_SF;
@@ -795,13 +813,15 @@ is
          Record_Failure_Events (Changed, TIU_Sent);
          pragma Assert (if Failed_Room_Free
                         then Failure_Logged (Changed, Failed_Commands));
-         EVC_Outbox.Put_TIU_Command
+         EVC_Outbox.Put_Failure_Command
            (TIU_Output (TIU_EBC, TIU_Reason_Failure));
          TIU_Sent := TIU_EBC;
          TIU_Reasons_Sent := TIU_Reason_Failure;
       end if;
       pragma Assert (Failure_Kept (B0));
-      pragma Assert (Failure_Events (Failed_From, Failed_Commands));
+      pragma Assert (Room_Carried (K0));
+      pragma Assert
+        (if R0 then Failure_Events (Failed_From, Failed_Commands));
    end Enter_Failure;
 
 end EVC_Core;
