@@ -42801,3 +42801,25 @@ stopped and said what is left.
 scenario), alone because of Tick; B7168's rest; B7327; B7267; B7207;
 B7087; B7007; then E7 round 90 as planned in §16.
 
+
+### A target meeting the service brake condition sets the survey's flags (proof/survey-post) (2026-11-30)
+
+B7327 closed, `EVC_SDM` only, no behaviour change. The service brake
+condition of a target is stated from Tables 8 and 9 (3.13.10.4.10.1,
+.13, .13.1) as the ghost `Table_SB` (t10 or t12; an MRSP or LOA target
+only below V_MRSP; the SR end as an SvL with V_release 0), and
+`Flags_Of`'s Post gives `Result.SB = Table_SB`. `Target_SB` is that
+condition of target K at the limits `Survey_Target` evaluates for it,
+`SB_Up_To` the "for at least one target" of 3.13.10.4.14. The Post of
+`Survey_Target` folds target K into the flags (`Trig_SB = Trig_SB'Old or
+else Target_SB`, the zero flag only with speed 0), and `Survey_Targets`
+states through `Trig_SB_Valid` that `Trig_SB` is true exactly when a
+target of 1 .. Count gives the condition and `Trig_SB_Zero` exactly when
+one of speed 0 gives it (loop invariant on the first K - 1). Every
+target of 1 .. Count passes `Survey_Target`: none is skipped (the
+concerned targets of 3.13.10.4.2 select only the MRDT, not the
+commands). The `Table_SB` conjunct of `Flags_Of` is the body's own
+formula, read against the tables' rows; what the package adds is the
+quantifier of 3.13.10.4.14 over it. Proof `-u evc_sdm`: proved in the
+first run, the margin at most 13378 of 100000 steps, 1 wide check in
+the unit (`evc_sdm.adb:384`, 20 VCs, unchanged).
