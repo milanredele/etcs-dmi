@@ -43332,3 +43332,117 @@ unproved check, margin 7924. `-u evc_core` once (472 s): no unproved
 check, margin 22731 (Tick's Post, `evc_core.ads:478`, 34 VCs, the only
 wide check of the unit). The whole check green; evc_test 16716 checks,
 0 failures; the runner unchanged (1538 / 927 / 725, 0 regressions).
+
+### Review of round proof-10: two items re-derived blind (proof/review-8) (2026-11-30)
+
+The two packages of round proof-10 (proof/contact-state,
+proof/kept-header) read against the clauses, the readings written
+before the contracts.
+
+**1. The release of the T_NVCONTACT service brake across one cycle.**
+Reading: 3.14.1.7 releases the brake at standstill or when a new
+message has been received from the RBC; 3.14.1.8 adds the revocation by
+a mode change; the row "Check safe radio connection (T_NVCONTACT)" of
+Table 4.12.1.2, read on PDF page 91 of SUBSET-026-4 (the markdown merges
+SL and NL and shifts one cell), is R in NP, SB, SH, SR, UN, TR, SN, M in
+FS, LS, OS, grey elsewhere. Nothing else ends the brake (the decisions:
+the function made inactive keeps it). "New" binds the message to the
+brake: received after its application, consistent by 3.16.3.3.3, of the
+RBC of the supervised time stamp (3.16.3.4.1.2: the Handing over RBC,
+then the Accepting one once supervising). A brake applied in the cycle
+is not released by a message received before its expiry; a standstill
+releases any brake. The authors' term, `EVC_Core.Contact_Released`
+inside `Released_By_Rules` (Tick's Post through `Brakes_Released`):
+applied before and not at the end, then `EVC_Odometry.Standstill`, or
+`Contact_Brake.By_Message`, or a mode changed into
+`Contact_Revoked_In`; `Contact_Revoked_In` is the row exactly; the
+standstill is the value `Supervise_Contact` used (no later step writes
+`EVC_Odometry.State`); the mode reason admits any release in a cycle
+that enters an R mode, wider in attribution only (the end state and
+the outputs are those of the revocation). (a) Disagree, too weak: the
+message reason is the ghost flag, whose meaning is stated where it is
+set (`Take_Message`'s Post: `New_Message_From_RBC (S)'Old` and
+`Contact_Brake_RBC'Old`; `Supervise_Contact`'s Post:
+`New_RBC_Message (Contact_Brake_Since)'Old`) but not carried:
+`Evaluate`'s Post keeps only `Contact_Supervised`, which accepts any
+end state with the flag true, and no contract states that the flag is
+false while the brake is applied (the reset at each application is the
+body's, `evc_sessions.adb` 1961). By the contracts alone a cycle that
+began with the brake applied and the flag true could release it
+without reason, a message before the application counting. The body
+does not reach that state. B7548. (b) Disagree, too weak: the guard
+`Before.Applied and then not Service_Brake` says nothing of a brake
+applied at the end, old or new, nor of one applied in the cycle; that
+the old brake was released with a reason before a new expiry, and that
+a brake applied in the cycle is not released by an older message, rest
+on the body's order (`Take_Message`, then `Supervise_Contact` applying
+before releasing, `Received_Ms > SB_Since`; `Revoke_Contact_Brake`
+after `Evaluate_Radio`). In that order a release followed by a new
+application in one cycle is a `Take_Message` release (its reason
+stated) then a new expiry of another supervising session: nothing
+hidden today, but nothing proved. B7549. (c) Agree with the authors'
+account: the R cells and the standstill are the clauses, the message
+reason is the body restated through a flag; what a reader of Tick's
+Post may rely on is "no brake applied at the start of the cycle ends
+it released without standstill, the flag or an R mode entered", not
+which message, not that a brake applied at the end is the same one.
+
+**2. The header of a juridical message that waited for room.**
+Reading: SUBSET-027 4.2.2.2 captures fields 3 to 11 with each event of
+Table 2; with the ruling, a message put in cycle N and first given room
+in cycle N + k carries the header of N; two messages of cycles N1 < N2
+carry their own, in the order put; the waiting store is a bound of
+ours, one too many is lost, and SUBSET-027 has no message that tells
+the reader of the records of a loss (the gap). (a) Disagree, too weak
+at the cycle level: `Flush_JRU` writes an entry before `Held_Upto` with
+`Held_Header`, the rest with the flush's H, and `Hold (H)` holds what is
+left with H, so a message gets the header of the first flush that left
+it waiting. That is the cycle it was put in on every path today (every
+`Put_JRU` of Tick is in the input steps and in `Produce_Outputs` before
+`Flush_Juridical`, its last statement; `Enter_Failure`, called only at
+Tick's end, flushes after `Keep_JRU_Records` with every kept entry
+already held; `Record_Fault` and `Flush_Message` put then hold or write
+with their own H; the start-up records are put in `Record_General`
+before the flush), but `Headers_Held` and `Held_Covers` appear in
+`Flush_JRU`'s Post only, not in `Produce_Outputs`', `Enter_Failure`'s or
+Tick's: a put after the cycle's flush would take the next cycle's header
+with no proof failing. B7550. (b) Disagree, too weak: `Header_T` has
+sixteen components (fields 3 to 11), `Store_Header` writes them in order
+with their widths (367 bits, 46 bytes) and `Held_Header` reads them at
+the same offsets (0, 7, 11, 16, 21, 27, 33, 38, 113, 115, 190, 200, 328,
+352, 359, 362): every field stored and restored. But no contract states
+the round trip (`Store_Header` has no Post; `Headers_Held` relates the
+first record written to `Held_Header (0)'Old`, not to the H given to
+`Hold`), and the scenarios compare two fields (`Scenario_JRU_Held_Many`
+V_TRAIN, `Scenario_JRU_Held_Header` M_MODE and V_TRAIN): an offset
+error in DATE, TIME or the position passes the proof and the tests.
+B7551. (c) Undecided: the authors write that a message that does not
+fit is lost and counted "as before" at a cost of 46 bytes per message.
+The bound changed: before, 11 bytes per entry and a table of 32 groups
+(messages lost beyond 32 waiting cycles); now 57 bytes per entry and no
+group bound. Every message of a cycle passes through `Kept`
+(`JRU_Capacity` 4096) with the 46 bytes, written in its own cycle or
+not. The smallest message: 372 kept before (4096 / 11), 71 now
+(4096 / 57); a balise record of about 132 bytes: 28 before, 21 now. So
+72 or more small messages waiting over fewer than 33 cycles are now
+partly lost where the old layout kept them; `Scenario_JRU_Held_Many`
+tests the other side (forty cycles of one message each). The loss is
+counted in `Lost_Count` (`JRU_Lost`), which only the tests read: no
+juridical record, DMI or port output carries it, so the reader of the
+records does not learn of it. Which bound (the store's size, one header
+per cycle's group rather than per message) and whether the loss is
+recorded is a choice of ours the text does not make. B7552.
+
+**Counts and calls.** Six judgements: agreed 1 (1c), disagreed 4 (1a,
+1b, 2a, 2b, each too weak with the behaviour right), undecided 1 (2c).
+No wrong behaviour found; no tautology in the new terms beyond the
+flag (1a). Calls: B7548 and B7549 to one package on `EVC_Sessions` (the
+flag false while applied, as a Post of `Supervise_Contact` and
+`Take_Message` carried by `Evaluate`, and an identity of the
+application in `Contact_Brake_T`); B7550 and B7551 to one package on
+`EVC_Outbox` and `EVC_Core.Records` (the round trip as a Post of
+`Store_Header`, `Held_Covers` at the end of `Produce_Outputs` and of
+`Enter_Failure`, a scenario comparing every header field); B7552 to
+the user. Not filed again: the header stated for the first record
+written only, the flush appending whole records, the failure's room at
+a first failure.
