@@ -43076,3 +43076,110 @@ invariants) and `EVC_Level_Sessions`; three checks were left
 taken out and B7087 stays open with the list. A separate abstract state
 of `EVC_Sessions` for the brake would give the frames by flow analysis
 instead of by contracts.
+
+### Integration of round proof-9 (2026-11-30)
+
+The round the last one named: B7309's fix, then the contracts left.
+Five packages and the blind review, the first three side by side,
+proof/outbox-capacity beside them (no unit of theirs), proof/contact-cycle
+after the merge of the two it built on, the review beside it. Master
+6591d842.
+
+**Merged.** proof/texts-per-message (B7309 fixed: the kind of a text's
+service brake is kept per message slot, `EVC_Text_Messages.Service_Brakes`,
+`SB_Given.Texts` an array, `Sources_By_Rule` per slot; the slots are
+stable while a message brakes; the saved scenario `Two_Texts_Brake`
+failed 4 checks before and none after; a side fix: the texts' kind and
+the safe radio connection's no longer stand in for each other in
+`Specified_As`); proof/survey-post (B7327: `Survey_Targets`' Post states
+the "for at least one target" of 3.13.10.4.14 for both flags, through
+`Table_SB`, `Target_SB`, `SB_Up_To`, `Trig_SB_Valid`); proof/contact-take
+(B7168 closed: `Take_Message`'s Post has the release by a new message of
+the brake's RBC; the line's cause was wrong, no callee loses the brake:
+the earlier failure was the step limit; `Take_Other_Message` split off
+for the size rule); proof/outbox-capacity (B7267, the half of
+`EVC_Outbox`: every writer but `Flush_Failure_Message` keeps the queue
+within `Capacity`, `Within_Capacity`, `Capacity_Kept`); proof/contact-cycle
+(B7087 in part: `EVC_Sessions` has the ghost `Contact_Brake`, one step
+property per release writer and the frame on its twenty other writers).
+At the merge, by the coordinator: B7449, the review's line
+(`Take_Message`'s necessity conjunct with the newness, `Contact_Message`'s
+Post with the peer, one assertion; `-u evc_sessions` proved, margin
+14152).
+
+**Not done, filed.** B7087's term in `EVC_Core.Released_By_Rules`: taken
+out by the brief's fallback after four long proof runs (641, 964,
+1027 s). Every step of Tick that has `EVC_Sessions.State` In_Out loses
+the brake's value without a frame, `EVC_Stored_Information` and
+`EVC_Level_Sessions` among them; the brief's premise that three steps
+carry the term was wrong. The package passed its budget (172 calls of
+150) and was stopped by a message at 163. B7267's half of `EVC_Core`:
+not started; about sixty subprograms of `EVC_Core`'s children write the
+outbox and each would carry `Capacity_Kept`. B7207 and B7007: not in
+the round (both rework the juridical records of `EVC_Outbox`, which
+proof/outbox-capacity was editing).
+
+**Review** (proof/review-7, four packages, blind): 11 judgements, 9
+agree, 1 disagrees in part (B7449, done at the merge), 1 undecided:
+B7448, a decision for the user. `EVC_Text_Messages.Delete_Beyond`
+(A.3.4.1.3, notes [8] and [13]: a location based text whose start
+location lies beyond the new SvL or the max safe front end is deleted)
+does not ask whether the text is displayed and braking; such a text
+(started by its mode or level sub-condition with "one of" while its
+start location lies ahead, ended unacknowledged) is deleted with its
+brake, against 3.12.3.4.7.1 (it remains displayed until acknowledged)
+and 3.14.1.8 with 3.14.1.7.5 (the brake reason applies until the
+acknowledgement or a mode change). The coordinator's recommendation: a
+text whose brake is on stays out of that deletion until it is
+acknowledged (restrictive information is not dropped silently, and the
+two clauses about this very state are the more specific).
+
+**Verification on 6591d842** (the chain): both builds and the whole
+check; evc_test 16716 checks, 0 failures; the fuzzers raised 0; the
+runner 1538 passed, 927 failed, 725 blocked, 0 regressions, 0
+untriaged; the full proof 17829 checks, none unproved, the margin
+47726 of 100000 steps; the wide checks 4 of 6 (Tick's Post 34 VCs);
+the stack margin 5144 B; the wasm build and both smokes 0 failures.
+The full proof ran 1051 s.
+
+**Costs and time** (doc/ROUNDS.csv, round proof-9): the six agents of
+the round 42.3 USD (texts-per-message 7.1, contact-take 2.9, survey-post
+2.5, outbox-capacity 3.8, contact-cycle 19.7, review-7 6.3); beside
+them the user's side question on gnatprove's speed, one read-only agent,
+24.0 USD: 66.3 USD in all; the proof rounds so far 437.8 USD, 41 agents.
+Launched 14:46, the first wave merged by 15:17, the review at 15:40,
+proof/contact-cycle at 16:31, the chain done 16:56. Proof waits of the
+first wave: at most 220 s; Tick's proof (784 s for five `--limit-subp`
+runs) with nobody behind it.
+
+**Lessons.** (1) A property carried across the cycle on one part of a
+large abstract state costs a frame on every writer of that state, in
+every unit that names it: B7087 and B7267 both met it. A state
+abstraction of its own for that part gives the frame from flow
+analysis; both lines now name that way, and it is the way to take.
+Before such a package is cut, the writers are counted with
+`grep -c '<Unit>.State' evc/*.ads`, not read from the cycle's steps.
+(2) A backlog line's "what settles it" is a claim: B7168's named a
+callee's contract where the cause was the step limit, found by reading
+the `.spark` file of the failed check. (3) A conjunct placed second in
+a long Post cost 68674 steps where the same statement behind a ghost
+function with its own Post, placed last, cost 3510.
+
+**gnatprove's speed** (the side question; nothing changed yet): every
+binary of the chain is native arm64. A full run is bounded by one
+single-threaded gnatwhy3 process on `EVC_Core.Tick` (927 of 944 s of
+the run before this one; everything else done after 382 s). The time
+is Why3's term kernel, which rebuilds free-variable maps at every
+binder of formulas that carry every callee's postcondition with 69 to
+246 state variables per function call (81 to 91 % of the samples in
+that map code and its garbage); both prover chains are always built,
+and about half of Tick's time only forms cache keys for answers
+already known. To measure after the round, the user's word given:
+`OCAMLRUNPARAM` for gnatwhy3, `-j6` for the full run, one `-u evc_core`
+run in place of several `--limit-subp` runs. For a later round: Tick
+cut into step procedures with their own contracts, and smaller abstract
+states (the same change as lesson 1).
+
+**Next.** The three measurements; the user's decision on B7448; B7087
+and B7267 by a state of their own each; B7207 with B7007 (the
+juridical records of `EVC_Outbox`); then E7 round 90 as planned in §16.
