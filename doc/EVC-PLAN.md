@@ -43505,3 +43505,84 @@ assertion at each return proves it: 1755 checks, none unproved, margin
 tree). RAM: the room's 528 bytes are the bytes the queue's storage lost
 (2576 to 2048), no new stack. `evc_test` 16755 checks, 0 failures;
 `evc_fuzz` raised 0; the runner 1538 / 927 / 725, no sequence moved.
+
+### Integration of round proof-10 (2026-11-30)
+
+The two properties the last round could not carry across the cycle,
+each by a state abstraction of its own, the bound of the waiting
+juridical messages, and the scenario of the user's decision on B7448.
+Three packages side by side, then proof/room-state (it works in the
+units of two of them) with the blind review beside it. Master b021421f.
+
+**Merged.** proof/contact-state (B7087 closed: `EVC_Sessions.Contact`,
+a second abstract state for the T_NVCONTACT brake; the 22 frames of the
+last round taken out; `EVC_Core.Contact_Released` in `Released_By_Rules`,
+proved through Tick, whose Post is unchanged); proof/kept-header (B7207,
+the bound: the header of a waiting juridical message stored with its
+kept entry, the table of 32 groups removed, a loss counted per message;
+`Scenario_JRU_Held_Many`: 8 of 40 lost on master, none now);
+proof/text-deleted (`Scenario_Text_Braking_Shortened`: a braking text
+displayed before its start location is deleted by the shortening with
+its brake, and kept with it when its start location is not beyond the
+new SvL: A.3.4.1.3 [8] as decided); proof/room-state (B7267 closed:
+`EVC_Outbox.Room`, a third abstract state for the failure's records,
+the queue bounded by `Capacity` by its type again, the bytes a host
+takes unchanged; `EVC_Core.Room_Kept`, carried by `Initialise`,
+`Power_Up`, `Tick`, `Handle_Input`, `Take_Outputs` and `Enter_Failure`;
+`Failed_Room` removed: a first failure records its own events without
+a flag read at run time).
+
+**Not done, filed.** B7207's other half (the header stated for every
+record written) with B7007. The review's lines below.
+
+**Review** (proof/review-8, contact-state and kept-header, blind): 6
+judgements, 1 agrees, 4 find a contract weaker than the code with the
+behaviour right, 1 undecided. B7548 (the meaning of the message flag
+of `Contact_Brake` is stated in `Take_Message`'s and
+`Supervise_Contact`'s Posts but not carried by `Evaluate`'s; "applied
+implies the flag false" is in the body only); B7549 (`Contact_Released`
+says nothing of a brake applied in the cycle, or released and applied
+again in it); B7550 (`Held_Covers` is stated by `Flush_JRU` only: that
+every `Put_JRU` of a cycle comes before its flush is the call order,
+not a Post of `Produce_Outputs` or `Enter_Failure`); B7551 (the round
+trip of the stored header has no Post; all 16 fields read back right);
+B7552, undecided: the new layout takes 46 bytes per waiting message,
+so 71 of the smallest messages fit where 372 did (21 balise records
+where 28 did), and a loss is counted but told to nobody. The
+coordinator: the bound is a build item (one header per cycle's run of
+waiting messages, inline); whether a loss is made known to the reader
+of the records is the user's (SUBSET-027 has no record for it).
+
+**Verification on b021421f** (the chain): both builds and the whole
+check; evc_test 16755 checks, 0 failures; the fuzzers raised 0; the
+runner 1538 passed, 927 failed, 725 blocked, 0 regressions, 0
+untriaged; the full proof 17994 checks, none unproved, the margin
+47726 of 100000 steps; the wide checks 4 of 6, Tick's Post 35 VCs (the
+one conjunct proof/room-state's brief allowed, 22875 steps); the stack
+margin 5144 B; the wasm build and both smokes 0 failures. The full
+proof ran 333 s (1051 s in the last round's chain: `OCAMLRUNPARAM`,
+and Tick answered from the cache of the package that proved it last).
+
+**Costs and time** (doc/ROUNDS.csv, round proof-10): 35.9 USD, five
+agents (contact-state 11.0, room-state 11.9, kept-header 6.1, review-8
+4.8, text-deleted 2.0); the proof rounds so far 473.7 USD, 46 agents.
+Launched 21:30, the first wave merged by 21:57, the review 22:12,
+proof/room-state 22:30, the chain done 22:39: 69 minutes. Proof waits
+at most 45 s; the three proofs of `evc_core` ran 472, 392 and 376 s,
+each as one `-u evc_core` run.
+
+**Lesson.** The state of its own did what the frames could not: B7087
+took 111 calls and 11 USD where the attempt by frames stopped at 172
+calls and 20 USD without the term, and it removed 22 Posts instead of
+adding sixty. Flow analysis lists the Globals to change; no Post is
+written for a subprogram that does not name the state. The same cut
+for B7267 turned a run-time flag into a typed bound. Where a property
+is to hold across the cycle, cut the state first.
+
+**Next.** The user's word on B7552 (a loss made known to the reader);
+the inline header per cycle (B7552's bound); the review's four lines
+(B7548 to B7551), small ones in `EVC_Sessions`, `EVC_Core` and
+`EVC_Outbox`; B7207's other half with B7007; then E7 round 90 as
+planned in §16. For the proof's speed: `Tick` cut into step procedures
+and smaller states for the accessors of `EVC_Position` stay the two
+larger options.
