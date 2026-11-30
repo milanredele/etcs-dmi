@@ -43202,3 +43202,15 @@ of a location based text only; a text displayed before that location
 its brake, acknowledged or not. No sequence of the corpus carries the
 situation (the scan is in the line). Left: the scenario of that
 behaviour.
+
+### A braking text deleted by a shortening: the scenario (proof/text-deleted) (2026-11-30)
+
+B7448's scenario, as the user decided it (A.3.4.1.3 [8] to its letter):
+`evc_test` `EVC_Test_Authority.Scenario_Text_Braking_Shortened`. A fixed
+text (packet 74) starting at a location ahead or in FS, one of the two
+enough, shown at once, ended by its time without an acknowledgement:
+its service brake commanded. The MA then shortened in rear of its start:
+the text deleted and its brake released, unacknowledged; the same text
+starting in rear of the new SvL stays shown and braking until the
+driver acknowledges it (3.12.3.4.7.1, 3.14.1.7.5). Passes on master; no
+change of `evc/`. `Text_At_Message` takes a start mode and a display time.
