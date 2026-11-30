@@ -118,7 +118,7 @@ is
      with Refined_Global => (Input => Status_List, Proof_In => Status_N);
 
    procedure Clear_Status
-     with Refined_Global => (Output => Status_N)
+     with Refined_Global => (Output => Status_N, Proof_In => Count)
    is
    begin
       Status_N := 0;
@@ -613,7 +613,8 @@ is
                       Fields   : EVC_JRU_Messages.Fields_T;
                       Data     : Byte_Array;
                       Data_Bits : Natural := Natural'Last)
-     with Refined_Global => (In_Out => (Kept, Kept_Count, Lost_Count)),
+     with Refined_Global => (In_Out   => (Kept, Kept_Count, Lost_Count),
+                             Proof_In => Count),
           Refined_Post   => Kept_Count >= Kept_Count'Old
                             and then (if Kept_Count'Old = 0
                                       then Kept_Count >= Kept_Header
@@ -830,6 +831,8 @@ is
            (Count >= Count'Loop_Entry
             and then (for all I in 1 .. Count'Loop_Entry =>
                         Data (I) = Data'Loop_Entry (I)));
+         pragma Loop_Invariant
+           (if Count'Loop_Entry <= Capacity then Count <= Capacity);
          pragma Loop_Invariant (Log_N >= Log_N'Loop_Entry);
          pragma Loop_Invariant
            (if Log_N'Loop_Entry * Record_Header <= Count'Loop_Entry
@@ -886,6 +889,11 @@ is
       end if;
       Hold (H);
    end Flush_JRU;
+
+   function Capacity_Kept (Was : Boolean) return Boolean is
+   begin
+      return (if Was then Used <= Capacity);
+   end Capacity_Kept;
 
    function Grown_From (B : Byte_Array) return Boolean is
    begin

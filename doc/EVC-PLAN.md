@@ -42801,3 +42801,15 @@ stopped and said what is left.
 scenario), alone because of Tick; B7168's rest; B7327; B7267; B7207;
 B7087; B7007; then E7 round 90 as planned in §16.
 
+### Only a failure's own records pass the outbox's Capacity (proof/outbox-capacity) (2026-11-30)
+
+Only `Flush_Failure_Message` passes `Capacity` (B7267, SUBSET-027
+4.3.1.1): ghost `Within_Capacity` and `Capacity_Kept (Was)` (its own Post,
+one goal); `Put`, `Flush_JRU`, `Flush_Message` state `Capacity_Kept
+(Within_Capacity'Old)`, `Put_JRU`, `Put_JRU_Sent`, `Clear_Status` `Used =
+Used'Old`, `Keep_JRU_Records` `Used <= Used'Old`; `Take`, `Drop_Kept`,
+`Clear`, `Put_TIU_Command` said it already. `Flush_JRU` takes the loop
+invariant `if Count'Loop_Entry <= Capacity then Count <= Capacity` (as a
+disjunction with `if` in the Post: 16 VCs, 68674 steps; now 15, 3510).
+`-u evc_outbox`: 938 checks, margin 39540 (as master). Left: the invariant
+in `EVC_Core` carried by `Tick` and `Handle_Input` (B7267 open).

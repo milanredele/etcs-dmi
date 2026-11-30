@@ -53,6 +53,21 @@ is
      with Global => Queue,
           Post => Used'Result <= Queue_Size;
 
+   --  SUBSET-027 4.3.1.1 with the room of a failure: the queue within the
+   --  Capacity of the ordinary records. Every writer but
+   --  Flush_Failure_Message keeps it where it held (Take and Clear shrink
+   --  the queue, Put_TIU_Command does not write it)
+   function Within_Capacity return Boolean is (Used <= Capacity)
+     with Ghost, Global => Queue;
+
+   --  After a write from a queue that Was (Within_Capacity'Old) within
+   --  the Capacity: still within it. A function with its own contract, not
+   --  an expression function, so that a postcondition naming it is one
+   --  proof goal
+   function Capacity_Kept (Was : Boolean) return Boolean
+     with Ghost, Global => Queue,
+          Post => Capacity_Kept'Result = (if Was then Within_Capacity);
+
    --  Records dropped because the queue was full, since the last Clear
    function Dropped return Natural
      with Global => Queue;
@@ -80,7 +95,8 @@ is
    procedure Put (Port : Port_T; Payload : Byte_Array)
      with Global => (In_Out => Queue),
           Pre => Payload'Length <= Max_Payload (Port),
-          Post => Used >= Used'Old;
+          Post => Used >= Used'Old
+                  and then Capacity_Kept (Within_Capacity'Old);
 
    --  Hold the TIU command record (3.14.1, 4.4.5.1.2): never dropped; one
    --  not taken yet is replaced in its place
@@ -106,7 +122,7 @@ is
           Pre => I <= Status_Count;
    procedure Clear_Status
      with Global => (In_Out => Queue),
-          Post => Status_Count = 0;
+          Post => Status_Count = 0 and then Used = Used'Old;
 
    --  The records the last Take wrote to its buffer, the index of the
    --  first byte of each in their order: the boundaries a host reading
@@ -391,7 +407,8 @@ is
                   and then Image_In_Queue
                   and then Log_Count = 0
                   and then Dropped = 0 and then Status_Count = 0
-                  and then not TIU_Command_Held;
+                  and then not TIU_Command_Held
+                  and then Used <= Used'Old;
 
    --  The juridical messages (SUBSET-027 4.2, EVC_JRU_Messages): Put_JRU
    --  keeps one with the on-board time of its event, its complementary
@@ -446,7 +463,8 @@ is
                       Data     : Byte_Array;
                       Data_Bits : Natural := Natural'Last)
      with Global => (In_Out => Queue),
-          Pre => Data'Length <= Max_Embedded;
+          Pre => Data'Length <= Max_Embedded,
+          Post => Used = Used'Old;
 
    --  NID_C * 2**14 + NID_RBC of the RBC of each session (EVC_Radio)
    type RBC_Ids_T is array (RTM_Session_T) of Unsigned_32;
@@ -463,7 +481,8 @@ is
                            Clock_Ms : Unsigned_64;
                            RBCs     : RBC_Ids_T;
                            RIUs     : RIU_Sessions_T := (others => False))
-     with Global => (In_Out => Queue);
+     with Global => (In_Out => Queue),
+          Post => Used = Used'Old;
 
    --  The header H of the cycle, or the one held with a message that
    --  waited (4.2.2.2: the first record written of a message kept before
@@ -489,7 +508,8 @@ is
                   and then (if Log_Within'Old then Log_Within)
                   and then (JRU_Kept = 0 or else No_Room)
                   and then Headers_Held (First_Held'Old,
-                                         First_Held_Head'Old);
+                                         First_Held_Head'Old)
+                  and then Capacity_Kept (Within_Capacity'Old);
 
    --  SUBSET-027 4.3.1.1: the juridical message NID of an event, with the
    --  on-board time of the event and its complementary variables Fields,
@@ -505,6 +525,7 @@ is
                             UTC_Seconds : Unsigned_32)
      with Global => (In_Out => Queue),
           Post => Grown_From (Queue_Bytes'Old)
+                  and then Capacity_Kept (Within_Capacity'Old)
                   and then Kept_As (Snapshot_Bytes'Old, Image_Bytes'Old,
                                     Image_In_Queue'Old, JRU_Records_Kept'Old,
                                     Log_Within'Old)
