@@ -775,6 +775,15 @@ is
       and then ((Unsigned_64 (T) + (2**32 - 1) - Unsigned_64 (Last))
                   mod (2**32 - 1)) in 1 .. 2**31 - 1);
 
+   function New_Message_From_RBC (S : EVC_Radio.Session_T) return Boolean
+   is (R.Usable (S)
+       and then R.Info (S).Peer = ETCS_Catalogue.RBC
+       and then not (R.Info (S).Received
+                     and then not Newer
+                       (T_TRAIN_T (EVC_Received.Last_Value (T_TRAIN)
+                                   and 16#FFFF_FFFF#),
+                        R.Info (S).Last_Received)));
+
    --  3.5.3.7 d), 3.17.3.7: the RBC's version is compatible when its X
    --  is in the envelope of the on-board (3.17.2.1, 6.4.2: 1 .. 3)
    function Compatible (V : M_VERSION_T) return Boolean
@@ -1182,6 +1191,79 @@ is
       end if;
    end Take_Mission_Answer;
 
+   --  4.8.2.1 c), 3.15.1.3.5: a message of session S that is not a
+   --  session message (Info: the session on its reception): the
+   --  orders and answers taken here, Verdict Pass when it passes to
+   --  the authority half, Buffered when it is held for the transition
+   --  buffer
+   procedure Take_Other_Message (S       : EVC_Radio.Session_T;
+                                 Kind    : Message_Kind_T;
+                                 Info    : R.Session_Info_T;
+                                 Verdict : in out Verdict_T)
+   is
+   begin
+      if Handover.Old = R.Session_Ref_T (S)
+        and then R.Supervising /= R.Session_Ref_T (S)
+      then
+         --  3.15.1.3.5: from the Handing Over RBC after the switch
+         --  only the order to terminate the session
+         if Kind = Track_M24 then
+            Take_Radio_Order;
+         end if;
+         return;
+      elsif Handover.Held (S) then
+         --  4.8.2.1 c), 3.15.1.3.6, 4.8.5.2: the Accepting RBC's
+         --  to the transition buffer; exception 1: the session
+         --  management at once
+         if Kind = Track_M24 then
+            Take_Radio_Order;
+         end if;
+         Verdict := Buffered;
+         return;
+      end if;
+      --  4.8.4 [14], 5.21.2.2 S050: message 4 or 5 not answering the
+      --  pending request for Supervised Manoeuvre is not taken; A220;
+      --  one that 4.8 rejects ([1], [2], the level) neither answers
+      --  the request nor ends its wait
+      if Kind in Track_M4 | Track_M5
+        and then Network.Accepts
+                   (Kind, EVC_Position.Active_Cab /= EVC_Position.No_Cab,
+                    EVC_Levels.Valid, EVC_Levels.Level)
+      then
+         declare
+            Matched, Refused : Boolean;
+         begin
+            Manoeuvre.Take_Answer (S, Kind, Matched, Refused);
+            if not Matched then
+               return;
+            elsif Refused then
+               Show (EVC_DMI_Port.SS_SM_Refused,
+                     Natural (EVC_DMI_Port.SS_Event_Start));
+            end if;
+         end;
+      end if;
+      --  3.18.3.10.1: message 7 acknowledges message 133
+      if Kind = Track_M7 then
+         Manoeuvre.Take_Consist_Ack (S);
+      end if;
+      --  3.6.5.1.5: the position report parameters
+      Reports.Take_Message;
+      if Kind = Track_M24 and then Info.Peer = ETCS_Catalogue.RIU then
+         Take_RIU_Session_Order (Info.RBC);
+      elsif Kind = Track_M24 then
+         Take_Radio_Order;
+      end if;
+      --  packet 45 filtered by 4.8 (and message
+      --  6 noted for 4.8.4 [1])
+      Network.Take_Radio_Order
+        (Kind, EVC_Position.Active_Cab /= EVC_Position.No_Cab,
+         EVC_Levels.Valid, EVC_Levels.Level);
+      if R.Supervising = R.Session_Ref_T (S) then
+         Take_Radio_Transition (S);
+      end if;
+      Verdict := Pass;
+   end Take_Other_Message;
+
    --  3.14.1.7: a new message received in the session From from the RBC
    --  whose contact applied the service brake of T_NVCONTACT releases
    --  it, a 39 ending the session too (the coordinator's reading)
@@ -1210,7 +1292,15 @@ is
       T    : constant T_TRAIN_T :=
         T_TRAIN_T (EVC_Received.Last_Value (T_TRAIN) and 16#FFFF_FFFF#);
       Info : constant R.Session_Info_T := R.Info (S);
+      --  the T_NVCONTACT brake and the message on entry, for the Post
+      Brake_In : constant Boolean := NV.SB with Ghost;
+      RBC_In   : constant R.RBC_Id_T := NV.SB_RBC with Ghost;
+      New_In   : constant Boolean := New_Message_From_RBC (S) with Ghost;
    begin
+      pragma Assert
+        (New_In = (R.Usable (S) and then Info.Peer = ETCS_Catalogue.RBC
+                   and then not (Info.Received
+                                 and then not Newer (T, Info.Last_Received))));
       Count (Messages);
       Verdict := Ignore;
       Noted := False;
@@ -1226,7 +1316,12 @@ is
       end if;
       R.Note_Received (S, T, Now_Ms);
       Ref_On := False;
+      pragma Assert (if New_In then Info.Peer = ETCS_Catalogue.RBC);
+      pragma Assert (NV.SB = Brake_In and then NV.SB_RBC = RBC_In);
       Contact_Message (Info);
+      pragma Assert
+        (if Brake_In and then New_In and then Info.RBC = RBC_In
+         then not NV.SB);
       if Info.State = R.Terminating then
          if Kind = Track_M39 then
             Close (S, Release => True);       -- 3.5.5.2 c
@@ -1248,6 +1343,9 @@ is
          Count (Rejected_N);
          return;
       end if;
+      pragma Assert
+        (if Brake_In and then New_In and then Info.RBC = RBC_In
+         then not NV.SB);
       case Kind is
          when Track_M32 =>
             Take_Version
@@ -1261,66 +1359,7 @@ is
          when Track_M8 | Track_M40 | Track_M41 | Track_M43 =>
             Take_Mission_Answer (S, Kind, Verdict);
          when others =>
-            if Handover.Old = R.Session_Ref_T (S)
-              and then R.Supervising /= R.Session_Ref_T (S)
-            then
-               --  3.15.1.3.5: from the Handing Over RBC after the switch
-               --  only the order to terminate the session
-               if Kind = Track_M24 then
-                  Take_Radio_Order;
-               end if;
-               return;
-            elsif Handover.Held (S) then
-               --  4.8.2.1 c), 3.15.1.3.6, 4.8.5.2: the Accepting RBC's
-               --  to the transition buffer; exception 1: the session
-               --  management at once
-               if Kind = Track_M24 then
-                  Take_Radio_Order;
-               end if;
-               Verdict := Buffered;
-               return;
-            end if;
-            --  4.8.4 [14], 5.21.2.2 S050: message 4 or 5 not answering the
-            --  pending request for Supervised Manoeuvre is not taken; A220;
-            --  one that 4.8 rejects ([1], [2], the level) neither answers
-            --  the request nor ends its wait
-            if Kind in Track_M4 | Track_M5
-              and then Network.Accepts
-                         (Kind, EVC_Position.Active_Cab /= EVC_Position.No_Cab,
-                          EVC_Levels.Valid, EVC_Levels.Level)
-            then
-               declare
-                  Matched, Refused : Boolean;
-               begin
-                  Manoeuvre.Take_Answer (S, Kind, Matched, Refused);
-                  if not Matched then
-                     return;
-                  elsif Refused then
-                     Show (EVC_DMI_Port.SS_SM_Refused,
-                           Natural (EVC_DMI_Port.SS_Event_Start));
-                  end if;
-               end;
-            end if;
-            --  3.18.3.10.1: message 7 acknowledges message 133
-            if Kind = Track_M7 then
-               Manoeuvre.Take_Consist_Ack (S);
-            end if;
-            --  3.6.5.1.5: the position report parameters
-            Reports.Take_Message;
-            if Kind = Track_M24 and then Info.Peer = ETCS_Catalogue.RIU then
-               Take_RIU_Session_Order (Info.RBC);
-            elsif Kind = Track_M24 then
-               Take_Radio_Order;
-            end if;
-            --  packet 45 filtered by 4.8 (and message
-            --  6 noted for 4.8.4 [1])
-            Network.Take_Radio_Order
-              (Kind, EVC_Position.Active_Cab /= EVC_Position.No_Cab,
-               EVC_Levels.Valid, EVC_Levels.Level);
-            if R.Supervising = R.Session_Ref_T (S) then
-               Take_Radio_Transition (S);
-            end if;
-            Verdict := Pass;
+            Take_Other_Message (S, Kind, Info, Verdict);
       end case;
    end Take_Message;
 
