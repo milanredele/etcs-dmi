@@ -12,8 +12,7 @@ package body EVC_Outbox
                                    Snap, Snap_N, Walk_N, Walk_At, Put_At,
                                    Len_Of, Image, Image_N, Log_N, Log_At,
                                    Log_NIDs, Log_Len, Stop_Len,
-                                   Held_N, Held_Upto, Held_Heads,
-                                   First_W, First_H),
+                                   Held_Upto, First_W, First_H),
                         Command => (Cmd_Held, Cmd_Payload, Cmd_At))
 is
 
@@ -70,23 +69,22 @@ is
 
    --  The juridical messages kept, each: NID_MESSAGE u8, the time of its
    --  event u64 (little endian), the length in bits of its complementary
-   --  part u16, that part bit-packed
-   Kept_Header : constant := 11;
+   --  part u16, the header held with it (Held_Bits bits in Held_Bytes,
+   --  written once a flush leaves it kept: Store_Header), its
+   --  complementary part bit-packed
+   Entry_Head  : constant := 11;
+   Held_Bits   : constant := 367;
+   Held_Bytes  : constant := (Held_Bits + 7) / 8;
+   Kept_Header : constant := Entry_Head + Held_Bytes;
    Kept        : Byte_Array (1 .. JRU_Capacity) := (others => 0);
    Kept_Count  : Natural range 0 .. JRU_Capacity := 0;
    Lost_Count  : Natural := 0;
    --  The message Flush_JRU builds
    Msg : Byte_Array (1 .. EVC_JRU_Messages.Max_Length) := (others => 0);
 
-   --  The headers held for the messages kept: the group G the entries
-   --  of Kept before the byte Held_Upto (G) + 1 and after those of the
-   --  group G - 1, with the header of the flush that left them
-   Max_Held   : constant := 32;
-   Held_N     : Natural range 0 .. Max_Held := 0;
-   Held_Upto  : array (1 .. Max_Held) of Natural range 0 .. JRU_Capacity :=
-     (others => 0);
-   Held_Heads : array (1 .. Max_Held) of EVC_JRU_Messages.Header_T :=
-     (others => (others => <>));
+   --  The entries of Kept before the byte Held_Upto + 1 hold their
+   --  header, each the one of the flush that first left it kept
+   Held_Upto : Natural range 0 .. JRU_Capacity := 0;
    --  Whether the last Flush_JRU wrote a record, the header of its first
    First_W : Boolean := False
      with Ghost;
@@ -132,7 +130,7 @@ is
 
    procedure Clear
      with Refined_Global => (Output => (Count, Dropped_Count,
-                                        Kept_Count, Lost_Count, Held_N,
+                                        Kept_Count, Lost_Count, Held_Upto,
                                         Status_N,
                                         Cmd_Held, Cmd_At))
    is
@@ -143,7 +141,7 @@ is
       Count := 0;
       Dropped_Count := 0;
       Kept_Count := 0;
-      Held_N := 0;
+      Held_Upto := 0;
       Lost_Count := 0;
    end Clear;
 
@@ -356,18 +354,141 @@ is
    function JRU_Kept return Natural is (Kept_Count)
      with Refined_Global => Kept_Count;
 
-   function Held_Covers return Boolean is
-     (Kept_Count = 0
-      or else (Held_N > 0 and then Held_Upto (Held_N) >= Kept_Count))
-     with Refined_Global => (Kept_Count, Held_N, Held_Upto);
+   --  The field of Bits bits at the bit Pos of Kept, at most Max
+   function Get_Held (Pos : Natural;
+                      Bits : EVC_JRU_Messages.Width_T;
+                      Max  : Natural) return Natural
+     with Global => Kept,
+          Post => Get_Held'Result <= Max
+   is
+      V : constant Unsigned_64 := EVC_JRU_Messages.Get_Bits (Kept, Pos, Bits);
+   begin
+      if V > Unsigned_64 (Max) then
+         return Max;
+      end if;
+      return Natural'Min (Natural (V), Max);
+   end Get_Held;
 
-   function First_Held return Boolean is
-     (Held_N > 0 and then Held_Upto (1) > 0)
-     with Refined_Global => (Held_N, Held_Upto);
+   --  The location reference held at the bit Pos of Kept (75 bits)
+   function Get_Held_Reference (Pos : Natural)
+                                return EVC_JRU_Messages.Reference_T
+     with Global => Kept,
+          Pre => Pos <= 8 * JRU_Capacity
+   is
+      use EVC_JRU_Messages;
+   begin
+      return (Q_Scale => Get_Held (Pos, 2, U2'Last),
+              NID     => Get_Held (Pos + 2, 24, U24'Last),
+              D       => Get_Held (Pos + 26, 15, U15'Last),
+              Q_Dir   => Get_Held (Pos + 41, 2, U2'Last),
+              Q_D     => Get_Held (Pos + 43, 2, U2'Last),
+              Over    => Get_Held (Pos + 45, 15, U15'Last),
+              Under   => Get_Held (Pos + 60, 15, U15'Last));
+   end Get_Held_Reference;
+
+   --  The header held with the kept entry at Kept (At_Byte + 1), the
+   --  fields of Header_T in their order as Store_Header writes them
+   function Held_Header (At_Byte : Natural) return EVC_JRU_Messages.Header_T
+     with Global => Kept,
+          Pre => At_Byte <= JRU_Capacity - Kept_Header
+   is
+      use EVC_JRU_Messages;
+      S : constant Natural := 8 * (At_Byte + Entry_Head);
+      R : Header_T;
+   begin
+      R.Year := Get_Held (S, 7, U7'Last);
+      R.Month := Get_Held (S + 7, 4, U4'Last);
+      R.Day := Get_Held (S + 11, 5, U5'Last);
+      R.Hour := Get_Held (S + 16, 5, U5'Last);
+      R.Minutes := Get_Held (S + 21, 6, U6'Last);
+      R.Seconds := Get_Held (S + 27, 6, U6'Last);
+      R.TTS := Get_Held (S + 33, 5, U5'Last);
+      R.SOLR := Get_Held_Reference (S + 38);
+      R.Q_LRBG := Get_Held (S + 113, 2, U2'Last);
+      R.LRBG := Get_Held_Reference (S + 115);
+      R.V_Train := Get_Held (S + 190, 10, U10'Last);
+      for I in R.Driver_Id'Range loop
+         pragma Loop_Invariant (True);
+         R.Driver_Id (I) := Byte (Get_Held (S + 200 + 8 * (I - 1), 8, 255));
+      end loop;
+      R.NID_Engine := Get_Held (S + 328, 24, U24'Last);
+      R.M_Version := Get_Held (S + 352, 7, U7'Last);
+      R.M_Level := Get_Held (S + 359, 3, U3'Last);
+      R.M_Mode := Get_Held (S + 362, 5, U5'Last);
+      return R;
+   end Held_Header;
+
+   --  Value on Bits bits at the bit Pos of Kept, Pos moved past it
+   procedure Put_Held (Pos   : in out Natural;
+                       Value : Natural;
+                       Bits  : EVC_JRU_Messages.Width_T)
+     with Global => (In_Out => Kept),
+          Pre  => Pos <= 8 * JRU_Capacity - Bits,
+          Post => Pos = Pos'Old + Bits
+   is
+   begin
+      EVC_JRU_Messages.Put_Bits (Kept, Pos, Unsigned_64 (Value), Bits);
+   end Put_Held;
+
+   --  The location reference R at the bit Pos of Kept (75 bits)
+   procedure Put_Held_Reference (Pos : in out Natural;
+                                 R   : EVC_JRU_Messages.Reference_T)
+     with Global => (In_Out => Kept),
+          Pre  => Pos <= 8 * JRU_Capacity - 75,
+          Post => Pos = Pos'Old + 75
+   is
+   begin
+      Put_Held (Pos, R.Q_Scale, 2);
+      Put_Held (Pos, R.NID, 24);
+      Put_Held (Pos, R.D, 15);
+      Put_Held (Pos, R.Q_Dir, 2);
+      Put_Held (Pos, R.Q_D, 2);
+      Put_Held (Pos, R.Over, 15);
+      Put_Held (Pos, R.Under, 15);
+   end Put_Held_Reference;
+
+   --  SUBSET-027 4.2.2.2: the header H held with the kept entry at Kept
+   --  (At_Byte + 1), its Held_Bits bits after the entry's head
+   procedure Store_Header (At_Byte : Natural;
+                           H       : EVC_JRU_Messages.Header_T)
+     with Global => (In_Out => Kept),
+          Pre => At_Byte <= JRU_Capacity - Kept_Header
+   is
+      Start : constant Natural := 8 * (At_Byte + Entry_Head);
+      Pos   : Natural := Start;
+   begin
+      Put_Held (Pos, H.Year, 7);
+      Put_Held (Pos, H.Month, 4);
+      Put_Held (Pos, H.Day, 5);
+      Put_Held (Pos, H.Hour, 5);
+      Put_Held (Pos, H.Minutes, 6);
+      Put_Held (Pos, H.Seconds, 6);
+      Put_Held (Pos, H.TTS, 5);
+      Put_Held_Reference (Pos, H.SOLR);
+      Put_Held (Pos, H.Q_LRBG, 2);
+      Put_Held_Reference (Pos, H.LRBG);
+      Put_Held (Pos, H.V_Train, 10);
+      for I in H.Driver_Id'Range loop
+         pragma Loop_Invariant (Pos = Start + 200 + 8 * (I - 1));
+         Put_Held (Pos, Natural (H.Driver_Id (I)), 8);
+      end loop;
+      Put_Held (Pos, H.NID_Engine, 24);
+      Put_Held (Pos, H.M_Version, 7);
+      Put_Held (Pos, H.M_Level, 3);
+      Put_Held (Pos, H.M_Mode, 5);
+      pragma Assert (Pos = Start + Held_Bits);
+   end Store_Header;
+
+   function Held_Covers return Boolean is
+     (Kept_Count = 0 or else Held_Upto >= Kept_Count)
+     with Refined_Global => (Kept_Count, Held_Upto);
+
+   function First_Held return Boolean is (Held_Upto > 0)
+     with Refined_Global => Held_Upto;
 
    function First_Held_Head return EVC_JRU_Messages.Header_T is
-     (Held_Heads (1))
-     with Refined_Global => Held_Heads;
+     (Held_Header (0))
+     with Refined_Global => Kept;
 
    function First_Written return Boolean is (First_W)
      with Refined_Global => First_W;
@@ -378,7 +499,7 @@ is
    function Headers_Held (Was_Held : Boolean;
                           Was_Head : EVC_JRU_Messages.Header_T)
                           return Boolean
-     with Refined_Global => (Kept_Count, Held_N, Held_Upto, First_W, First_H)
+     with Refined_Global => (Kept_Count, Held_Upto, First_W, First_H)
    is
    begin
       return Held_Covers
@@ -733,35 +854,25 @@ is
       end if;
    end Log_Record;
 
-   --  The messages kept after the last group held are held with the
-   --  header H, as a group of their own while one is free; with every
-   --  group in use they are lost, counted
+   --  The messages kept after the byte Held_Upto, each in its own entry,
+   --  hold the header H: every message kept is then held
    procedure Hold (H : EVC_JRU_Messages.Header_T)
-     with Global => (In_Out => (Held_N, Held_Upto, Held_Heads,
-                                Kept_Count, Lost_Count)),
-          Post => Kept_Count <= Kept_Count'Old
-                  and then (if Held_N'Old < Max_Held
-                            then Kept_Count = Kept_Count'Old)
-                  and then (Kept_Count = 0
-                            or else (Held_N > 0
-                                     and then Held_Upto (Held_N)
-                                              >= Kept_Count))
+     with Global => (Input => Kept_Count, In_Out => (Kept, Held_Upto)),
+          Post => Held_Upto = Kept_Count
    is
-      Last : constant Natural :=
-        (if Held_N = 0 then 0 else Held_Upto (Held_N));
+      P    : Natural := Held_Upto;   -- the entry at Kept (P + 1)
+      Size : Natural;                -- its bytes
    begin
-      if Kept_Count <= Last then
-         return;
-      elsif Held_N < Max_Held then
-         Held_N := Held_N + 1;
-         Held_Upto (Held_N) := Kept_Count;
-         Held_Heads (Held_N) := H;
-      else
-         if Lost_Count < Natural'Last then
-            Lost_Count := Lost_Count + 1;
-         end if;
-         Kept_Count := Last;
-      end if;
+      while P < Kept_Count and then Kept_Count - P >= Kept_Header loop
+         pragma Loop_Invariant (P + Kept_Header <= Kept_Count);
+         pragma Loop_Variant (Increases => P);
+         Size := Kept_Header
+                 + (Natural (Kept (P + 10))
+                    + 256 * Natural (Kept (P + 11)) + 7) / 8;
+         Store_Header (P, H);
+         P := P + Size;
+      end loop;
+      Held_Upto := Kept_Count;
    end Hold;
 
    --  A record written by Flush_JRU with the header Head: the first one
@@ -781,24 +892,6 @@ is
       end if;
    end Note_First;
 
-   --  The first Done bytes of Kept written: the groups held after them
-   --  stay, their ends moved by Done
-   procedure Drop_Held (Done : Natural)
-     with Global => (In_Out => (Held_N, Held_Upto, Held_Heads))
-   is
-      K : Natural := 0;
-   begin
-      for G in 1 .. Held_N loop
-         pragma Loop_Invariant (K < G);
-         if Held_Upto (G) > Done then
-            K := K + 1;
-            Held_Upto (K) := Held_Upto (G) - Done;
-            Held_Heads (K) := Held_Heads (G);
-         end if;
-      end loop;
-      Held_N := K;
-   end Drop_Held;
-
    procedure Flush_JRU (H           : EVC_JRU_Messages.Header_T;
                         UTC_Known   : Boolean;
                         UTC_Seconds : Unsigned_32)
@@ -806,8 +899,7 @@ is
                                           Kept, Kept_Count, Lost_Count, Msg,
                                           Status_N, Status_List,
                                           Log_N, Log_At, Log_NIDs, Log_Len,
-                                          Held_N, Held_Upto, Held_Heads,
-                                          First_H),
+                                          Held_Upto, First_H),
                              Output   => (Stop_Len, First_W),
                              Proof_In => (Image, Image_N, Snap, Snap_N,
                                           Walk_N, Walk_At, Put_At))
@@ -816,9 +908,13 @@ is
       Size   : Natural;        -- of the entry at Kept (Done + 1)
       Length : Natural;
       Full   : Boolean := False;
-      G      : Positive := 1;  -- the group held of that entry, if any
       Head   : EVC_JRU_Messages.Header_T;
       Before   : Natural
+        with Ghost;
+      --  whether the first message kept holds its header, and that header
+      Was_Held : constant Boolean := First_Held
+        with Ghost;
+      Was_Head : constant EVC_JRU_Messages.Header_T := First_Held_Head
         with Ghost;
    begin
       Stop_Len := 0;
@@ -838,21 +934,20 @@ is
            (if Log_N'Loop_Entry * Record_Header <= Count'Loop_Entry
             then Log_N * Record_Header <= Count);
          pragma Loop_Invariant (not Full);
-         pragma Loop_Invariant (G in 1 .. Held_N + 1);
-         pragma Loop_Invariant (if not First_W then G = 1);
+         pragma Loop_Invariant (Held_Upto = Held_Upto'Loop_Entry);
          pragma Loop_Invariant
-           (if First_W and then Held_N > 0 and then Held_Upto (1) > 0
-            then EVC_JRU_Messages."=" (First_H, Held_Heads (1)));
+           (if First_W and then Was_Held
+            then EVC_JRU_Messages."=" (First_H, Was_Head));
          pragma Loop_Variant (Increases => Done);
          Size := Kept_Header
                  + (Natural (Kept (Done + 10))
                     + 256 * Natural (Kept (Done + 11)) + 7) / 8;
          exit when Size > Kept_Count - Done;
          --  the header held with the entry, else the one of this cycle
-         if G <= Held_N and then Done >= Held_Upto (G) then
-            G := G + 1;
-         end if;
-         Head := (if G <= Held_N then Held_Heads (G) else H);
+         Head := (if Done < Held_Upto then Held_Header (Done) else H);
+         pragma Assert
+           (if Done = 0 and then Was_Held
+            then EVC_JRU_Messages."=" (Head, Was_Head));
          Build_JRU (Done, Head, UTC_Known, UTC_Seconds, Length);
          if Length > Capacity - Record_Header
            or else Count > Capacity - Record_Header - Length
@@ -885,9 +980,13 @@ is
       if Done > 0 then
          Kept (1 .. Kept_Count - Done) := Kept (Done + 1 .. Kept_Count);
          Kept_Count := Kept_Count - Done;
-         Drop_Held (Done);
+         Held_Upto := (if Held_Upto > Done then Held_Upto - Done else 0);
       end if;
+      pragma Assert
+        (if First_W and then Was_Held
+         then EVC_JRU_Messages."=" (First_H, Was_Head));
       Hold (H);
+      pragma Assert (Headers_Held (Was_Held, Was_Head));
    end Flush_JRU;
 
    function Capacity_Kept (Was : Boolean) return Boolean is
@@ -931,8 +1030,7 @@ is
                                           Kept, Kept_Count, Lost_Count, Msg,
                                           Status_N, Status_List,
                                           Log_N, Log_At, Log_NIDs, Log_Len,
-                                          Stop_Len, Held_N, Held_Upto,
-                                          Held_Heads),
+                                          Stop_Len, Held_Upto),
                              Proof_In => (Image, Image_N, Snap, Snap_N,
                                           Walk_N, Walk_At, Put_At))
    is
@@ -945,13 +1043,11 @@ is
       Put_JRU (NID, Clock_Ms, Fields, No_Data);
       --  a message that waits keeps the header H of its event
       if Waiting then
-         if Held_N < Max_Held then
-            Hold (H);
-         end if;
+         Hold (H);
          return;
       end if;
       --  the message alone in the kept buffer, its entry at Kept (1)
-      Held_N := 0;
+      Held_Upto := 0;
       Build_JRU (0, H, UTC_Known, UTC_Seconds, Length);
       if Length > Capacity - Record_Header
         or else Count > Capacity - Record_Header - Length
@@ -1010,7 +1106,7 @@ is
 
    procedure Drop_Kept
      with Refined_Global => (In_Out   => (Kept_Count, Lost_Count),
-                             Output   => Held_N,
+                             Output   => Held_Upto,
                              Input    => Kept,
                              Proof_In => (Data, Count, Image, Image_N, Snap,
                                           Snap_N, Walk_N, Walk_At, Put_At,
@@ -1036,7 +1132,7 @@ is
          Done := Done + Natural'Min (Size, Kept_Count - Done);
       end loop;
       Kept_Count := 0;
-      Held_N := 0;
+      Held_Upto := 0;
    end Drop_Kept;
 
    --  After the room's write from the queue whose bytes were B, the log

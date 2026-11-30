@@ -43214,3 +43214,57 @@ the text deleted and its brake released, unacknowledged; the same text
 starting in rear of the new SvL stays shown and braking until the
 driver acknowledges it (3.12.3.4.7.1, 3.14.1.7.5). Passes on master; no
 change of `evc/`. `Text_At_Message` takes a start mode and a display time.
+
+### The header of a waiting juridical message kept with the message (proof/kept-header) (2026-11-30)
+
+B7207's bound (SUBSET-027 4.2.2.2 with the coordinator's ruling on
+B7171: a message that waited is written with the header of the cycle it
+was put in). B7207 stays open for the header of every record written.
+
+**Premises, each checked.** A kept entry held NID, clock and the length
+in bits (`Kept_Header` 11) then its complementary part; the headers
+were in a table of 32 groups (`Held_N`, `Held_Upto`, `Held_Heads`),
+`Flush_JRU` followed an entry's group by a cursor, `Drop_Held` moved
+the groups after a flush, and `Hold` with every group in use cut
+`Kept_Count` back and counted one loss for all the messages cut, as
+the brief says. No caller outside `EVC_Outbox` names `Headers_Held`,
+`First_Held` or `Held_Covers` (`outline --refs`): only `Flush_JRU`'s
+Post, so their profiles could stay. `Header_T` has 367 bits as stored
+field by field (46 bytes); `JRU_Capacity` 4096. `Take` not touched.
+No row of the matrix names 4.2.2.2 of SUBSET-027.
+
+**The layout.** Every kept entry reserves `Held_Bytes` (46) after its
+11 bytes of head (`Kept_Header` 57): `Put_JRU` leaves them, `Hold (H)`
+writes H (`Store_Header`) into each entry after `Held_Upto`, now one
+scalar (the entries before it hold their header), and sets it to
+`Kept_Count`; `Flush_JRU` builds an entry before `Held_Upto` with
+`Held_Header` (the bytes read back), the others with H, and moves
+`Held_Upto` by the bytes written. Only `JRU_Capacity` bounds the
+waiting messages now; a message that does not fit, with room for its
+header, is lost and counted by itself in `Put_JRU`, as before. The cost:
+46 bytes more per message kept, the table's 32 headers less.
+
+**The contract.** `Headers_Held` as it was (`First_Held`: `Held_Upto >
+0`; `First_Held_Head`: `Held_Header (0)`). The first run left
+`Flush_JRU`'s Post unproved (Z3 at the step limit on one path: the
+first entry's header across the shift of `Kept` and `Hold`'s writes);
+two ghost constants of the header on entry (`Was_Held`, `Was_Head`),
+the loop invariant on them and two assertions prove it, still 15 VCs.
+`Get_Held` clamps a field read back to its type (`Natural'Min`), its
+Post proved only in that form.
+
+**Scenario.** `EVC_Test_JRU.Scenario_JRU_Held_Many`: the queue full,
+forty flushes in a row each with a header of its own (V_TRAIN the
+flush's number) leave the message put before each waiting; then the
+host takes the queue each cycle. On master: 32 written, 8 lost (both
+checks failed); now 40 written in their order, each with its own
+flush's header, none lost. `Scenario_JRU_Held_Header` unchanged.
+
+**Results.** `obj/evc_test` 16718 checks, 0 failures (no golden
+changed); `obj/evc_fuzz` raised 0; the runner 1538 / 927 / 725, no
+sequence moved, 0 untriaged; `test/check.sh` ok. Proof `-u evc_outbox`:
+four runs (Post of `Flush_JRU` at the step limit; `Get_Held`'s Post
+twice; then none unproved), 1035 checks, margin 39540 steps (master's,
+`evc_outbox.adb:255`), the largest check 15 VCs, none of 16 or more.
+`EVC_Core` not proved (no profile changed; `Enter_Failure` reads the
+same Post).
