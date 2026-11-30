@@ -1278,7 +1278,8 @@ is
      with Global => (In_Out => (NV, NV_By_Message)),
           Post   => NV.SB_RBC = NV.SB_RBC'Old
                     and then (if NV.SB'Old and then not NV.SB
-                              then From.RBC = NV.SB_RBC)
+                              then From.Peer = ETCS_Catalogue.RBC
+                                   and then From.RBC = NV.SB_RBC)
                     and then (if From.Peer = ETCS_Catalogue.RBC
                                 and then From.RBC = NV.SB_RBC
                               then not NV.SB)
@@ -1331,6 +1332,9 @@ is
       pragma Assert
         (if Brake_In and then New_In and then Info.RBC = RBC_In
          then not NV.SB);
+      pragma Assert
+        (if Brake_In and then not NV.SB
+         then New_In and then Info.RBC = RBC_In);
       if Info.State = R.Terminating then
          if Kind = Track_M39 then
             Close (S, Release => True);       -- 3.5.5.2 c

@@ -117,8 +117,10 @@ is
                   --  3.14.1.7: the service brake of T_NVCONTACT released
                   --  by a message of the RBC whose contact applied it
                   and then (if Service_Brake'Old and then not Service_Brake
-                            then EVC_Radio."=" (EVC_Radio.Info (S).RBC'Old,
-                                                Contact_Brake_RBC'Old))
+                            then New_Message_From_RBC (S)'Old
+                                 and then EVC_Radio."="
+                                            (EVC_Radio.Info (S).RBC'Old,
+                                             Contact_Brake_RBC'Old))
                   --  and released by a new message of that RBC
                   and then (if Service_Brake'Old
                               and then New_Message_From_RBC (S)'Old
