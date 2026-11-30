@@ -2458,9 +2458,14 @@ package body EVC_Test_Authority is
 
    --  Message 24 referring to the group NID_BG with a fixed text from
    --  D metres beyond the group on, L metres long (packet 74), its only
-   --  start sub-condition the location; Confirm its Q_TEXTCONFIRM
+   --  start sub-condition the location; Confirm its Q_TEXTCONFIRM;
+   --  Start_Mode (M_MODETEXTDISPLAY, 15 none) a second start
+   --  sub-condition, one of the two enough (Q_TEXTDISPLAY 0); T_S its
+   --  display time (T_TEXTDISPLAY, 1023 none)
    function Text_At_Message (NID_BG, D : Natural; L : Natural := 1000;
-                             Confirm : Natural := 0)
+                             Confirm : Natural := 0;
+                             Start_Mode : Natural := 15;
+                             T_S : Natural := 1023)
                              return Byte_Array is
       W  : Writer_T;
       V  : ETCS_Message.Value_Array := (others => 0);
@@ -2476,8 +2481,10 @@ package body EVC_Test_Authority is
       P.Q_TEXT := 1;
       P.D_TEXTDISPLAY := ETCS_Variables.D_TEXTDISPLAY_T (D);
       P.L_TEXTDISPLAY := ETCS_Variables.L_TEXTDISPLAY_T (L);
-      P.T_TEXTDISPLAY := 1023;
-      P.M_MODETEXTDISPLAY := 15;
+      P.Q_TEXTDISPLAY := 0;
+      P.T_TEXTDISPLAY := ETCS_Variables.T_TEXTDISPLAY_T (T_S);
+      P.M_MODETEXTDISPLAY :=
+        ETCS_Variables.M_MODETEXTDISPLAY_T (Start_Mode);
       P.M_LEVELTEXTDISPLAY := 4;
       P.M_MODETEXTDISPLAY_2 := 15;
       P.M_LEVELTEXTDISPLAY_2 := 4;
@@ -4100,5 +4107,86 @@ package body EVC_Test_Authority is
              & "(4.8.3), " & Link_Image);
       EVC_Core.Initialise;
    end Scenario_Infill_Linking_By_Radio;
+
+   --  A.3.4.1.3 [8] against 3.12.3.4.7.1: the MA of the RBC to 800 m,
+   --  the train standing at 120 m. A fixed text starting at 100 + Start_D
+   --  metres or in FS, one of the two enough (3.12.3.4.3.1): shown at
+   --  once in FS; ended after 3 s without the driver's acknowledgement,
+   --  its service brake (Q_TEXTCONFIRM 2, 3.12.3.4.7). The MA then
+   --  shortened to 400 m: decision: A.3.4.1.3 [8] to its letter, the
+   --  start location alone judged, so a text starting beyond the new SvL
+   --  is deleted with its brake, unacknowledged; one starting in rear of
+   --  it stays shown and braking until acknowledged (3.12.3.4.7.1,
+   --  3.14.1.7.5)
+   procedure Scenario_Text_Braking_Shortened is
+      SBC : constant Natural := Natural (TIU_SBC);
+      function Commanded return Boolean is ((Last_TIU / SBC) mod 2 = 1);
+      function Image return String is
+        ("texts" & EVC_Text_Messages.Displayed'Image & " brake "
+         & EVC_Text_Messages.Service_Brake'Image & " TIU"
+         & Natural'Image (Last_TIU mod 256) & " EOA"
+         & SI.Current.MA.EOA'Image);
+      procedure Braking (Start_D : Natural; Deleted : Boolean) is
+         Name : constant String :=
+           "braking text from" & Natural'Image (100 + Start_D) & " m: ";
+         Id   : Natural := 0;
+      begin
+         Start_L2;
+         Run_X (11_000);
+         Give_Radio_Message (1, MA_Message (10, MA_Of ((300, 400)), Stamp));
+         Stand_X (100);
+         Run_X (12_000);
+         Give_Radio_Message
+           (1, Text_At_Message (10, Start_D, L => 32_767, Confirm => 2,
+                                Start_Mode => 0, T_S => 3));
+         Stand_X (200);
+         Check (EVC_Text_Messages.Displayed = 1
+                and then not EVC_Text_Messages.Service_Brake
+                and then EVC_Text_Messages.Shown (1),
+                Name & "shown in FS before its start location, one start "
+                & "sub-condition enough (3.12.3.4.3.1); " & Image);
+         if EVC_Text_Messages.Shown (1) then
+            Id := Natural (EVC_Text_Messages.Shown_Output (1).Id);
+         end if;
+         Stand_X (4_000);
+         Check (EVC_Text_Messages.Displayed = 1
+                and then EVC_Text_Messages.Service_Brake and then Commanded,
+                Name & "its time ended, not acknowledged: still shown, its "
+                & "service brake commanded (3.12.3.4.7, 3.12.3.4.7.1); "
+                & Image);
+         Give_Radio_Message (1, MA_Message (10, MA_Of ((200, 100)), Stamp));
+         Stand_X (200);
+         if Deleted then
+            Check (SI.Current.MA.EOA = 40_000
+                   and then EVC_Text_Messages.Displayed = 0
+                   and then not EVC_Text_Messages.Service_Brake
+                   and then not Commanded,
+                   Name & "the MA shortened to 400 m: the text, starting "
+                   & "beyond the new SvL, deleted and its brake released "
+                   & "without an acknowledgement (A.3.4.1.2 b), A.3.4.1.3 "
+                   & "[8]); " & Image);
+         else
+            Check (SI.Current.MA.EOA = 40_000
+                   and then EVC_Text_Messages.Displayed = 1
+                   and then EVC_Text_Messages.Service_Brake
+                   and then Commanded,
+                   Name & "the MA shortened to 400 m: the text, starting "
+                   & "in rear of the new SvL, unchanged: shown, its brake "
+                   & "kept (A.3.4.1.3 [8], 3.12.3.4.7.1, 3.14.1.8); "
+                   & Image);
+            Input (DMI, Frame (16#40#, (2, 2, 0, Byte (Id mod 256), 0)));
+            Stand_X (200);
+            Check (EVC_Text_Messages.Displayed = 0
+                   and then not EVC_Text_Messages.Service_Brake
+                   and then not Commanded,
+                   Name & "acknowledged: removed, its brake released "
+                   & "(3.12.3.4.3.2 a), 3.14.1.7.5); " & Image);
+         end if;
+      end Braking;
+   begin
+      Braking (Start_D => 500, Deleted => True);
+      Braking (Start_D => 200, Deleted => False);
+      EVC_Core.Initialise;
+   end Scenario_Text_Braking_Shortened;
 
 end EVC_Test_Authority;

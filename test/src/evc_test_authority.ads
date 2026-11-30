@@ -174,4 +174,10 @@ package EVC_Test_Authority is
    --  group the linking does not hold, level 2: not taken
    procedure Scenario_Infill_Linking_By_Radio;
 
+   --  A.3.4.1.3 [8]: a text shown by its mode before its start location,
+   --  braking for want of an acknowledgement, deleted with its brake by
+   --  an MA shortened in rear of its start; one starting in rear of the
+   --  new SvL kept, braking until acknowledged
+   procedure Scenario_Text_Braking_Shortened;
+
 end EVC_Test_Authority;
