@@ -498,6 +498,33 @@ is
                     and then C.X_Max <= R.L.P))
    with Ghost;
 
+   --  Tables 8, 9 (3.13.10.4.10.1, .13, .13.1): a triggering condition of
+   --  the service brake holds for target T, t10 or t12, with R its
+   --  supervision limits at the estimated speed: R.L.SBI the SBI2 location
+   --  of the target (the SvL of an EOA, the SR end as an SvL) for the max
+   --  safe front end, R.E.SBI the SBI1 location of the EOA for the
+   --  estimated front end, R.L.EBI the EBI location. An MRSP or LOA
+   --  target not below V_MRSP has no condition of Table 8
+   function Table_SB (C : Ctx_T; T : Target_T; R : Eval_T) return Boolean
+   is (case T.Kind is
+         when MRSP_Target | LOA_Target =>
+           T.Speed < C.V_MRSP
+           and then ((T.Speed + Margin (SBI, T.Speed) < C.V
+                      and then C.V <= C.M_SBI
+                      and then C.X_Max > R.L.SBI)
+                     or else (C.M_SBI < C.V and then C.V <= C.M_EBI
+                              and then C.X_Max <= R.L.EBI)),
+         when EOA_Target =>
+           (V_Release_Table (C) < C.V and then C.V <= C.M_SBI
+            and then (C.X_Max > R.L.SBI or else C.X_Est > R.E.SBI))
+           or else (C.M_SBI < C.V and then C.V <= C.M_EBI
+                    and then C.X_Max <= R.L.EBI),
+         when SR_Target =>
+           (0 < C.V and then C.V <= C.M_SBI and then C.X_Max > R.L.SBI)
+           or else (C.M_SBI < C.V and then C.V <= C.M_EBI
+                    and then C.X_Max <= R.L.EBI))
+   with Ghost;
+
    --  @req 3.13.10.4.10, 3.13.10.4.10.1, 3.13.10.4.10.1 Table 8
    --  @req 3.13.10.4.10.1 Table 9, 3.13.10.4.10.1 Table 10
    --  @req 3.13.10.4.10.1 Table 11, 3.13.10.4.13, 3.13.10.4.13.1, 3.13.10.4.14
@@ -507,6 +534,7 @@ is
                       Between : Boolean) return Flags_T
      with Pre  => C.V_Rel_Table = V_Release_Table (C),
           Post => Flags_Of'Result.Rev = Table_Revocation (C, T, R)
+                  and then Flags_Of'Result.SB = Table_SB (C, T, R)
    is
       V   : constant Speed_T := C.V;
       VM  : constant Speed_T := C.V_MRSP;
@@ -1650,6 +1678,35 @@ is
    is (if Sv.Rev_All then Revoked_Up_To (Work, C, Work.Count))
    with Ghost, Pre => C.Stop > -Max_Cm;
 
+   --  A triggering condition of the service brake of its table holds for
+   --  target K of Work, at the limits the survey evaluates for it
+   --  (Survey_Target)
+   function Target_SB (Work : Work_T; C : Ctx_T; K : Target_Index_T)
+     return Boolean
+   is (Table_SB (C, Work.Targets (K),
+                 Evaluate (Work, C, Work.Targets (K), C.V, False)))
+   with Ghost, Pre => C.Stop > -Max_Cm;
+
+   --  3.13.10.4.14: a triggering condition of the service brake holds for
+   --  at least one of the first N targets of Work, for one of zero speed
+   --  when Zero
+   function SB_Up_To (Work : Work_T;
+                      C    : Ctx_T;
+                      N    : Target_Count_T;
+                      Zero : Boolean) return Boolean
+   is (for some K in 1 .. N =>
+         Target_SB (Work, C, K)
+         and then (if Zero then Work.Targets (K).Speed = 0))
+   with Ghost, Pre => C.Stop > -Max_Cm;
+
+   --  The survey's Trig_SB exactly when a target of Work gives the
+   --  condition, its Trig_SB_Zero exactly when one of zero speed gives it
+   function Trig_SB_Valid (Work : Work_T; C : Ctx_T; Sv : Survey_T)
+     return Boolean
+   is (Sv.Trig_SB = SB_Up_To (Work, C, Work.Count, False)
+       and then Sv.Trig_SB_Zero = SB_Up_To (Work, C, Work.Count, True))
+   with Ghost, Pre => C.Stop > -Max_Cm;
+
    --  Target K: the conditions of Tables 8 to 11, the displayed P and SBI
    --  speeds (3.13.10.4.3, .4, 3.13.10.5.3), the first Indication location
    --  (3.13.10.3.8) and the concerned targets (3.13.10.4.2)
@@ -1671,6 +1728,12 @@ is
                   and then (if Sv.Trig_SB_Zero
                             then Sv.Trig_SB_Zero'Old
                                  or else Work.Targets (K).Speed = 0)
+                  and then Sv.Trig_SB
+                             = (Sv.Trig_SB'Old or else Target_SB (Work, C, K))
+                  and then Sv.Trig_SB_Zero
+                             = (Sv.Trig_SB_Zero'Old
+                                or else (Target_SB (Work, C, K)
+                                         and then Work.Targets (K).Speed = 0))
    is
       T : constant Target_T := Work.Targets (K);
       R : constant Eval_T := Evaluate (Work, C, T, C.V, False);
@@ -1769,6 +1832,7 @@ is
                   and then (if Sv.Trig_SB_Zero
                             then (for some K in 1 .. Work.Count =>
                                     Work.Targets (K).Speed = 0))
+                  and then Trig_SB_Valid (Work, C, Sv)
    is
    begin
       Sv := (others => <>);
@@ -1782,7 +1846,9 @@ is
             and then (if Sv.Rev_All then Revoked_Up_To (Work, C, K - 1))
             and then (if Sv.Trig_SB_Zero
                       then (for some J in 1 .. K - 1 =>
-                              Work.Targets (J).Speed = 0)));
+                              Work.Targets (J).Speed = 0))
+            and then Sv.Trig_SB = SB_Up_To (Work, C, K - 1, False)
+            and then Sv.Trig_SB_Zero = SB_Up_To (Work, C, K - 1, True));
          Survey_Target (Work, C, K, Rel, Start, MRDT_Valid, MRDT, Sv);
       end loop;
       Indication := Sv.Ind_Found;
