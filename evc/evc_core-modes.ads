@@ -83,7 +83,8 @@ is
                                 EVC_Config.State,
                                 EVC_Track_Conditions.State,
                                 EVC_Origins.State),
-                     In_Out => (EVC_Sessions.State, EVC_Radio.State,
+                     In_Out => (EVC_Sessions.State, EVC_Sessions.Contact,
+                                EVC_Radio.State,
                                 EVC_Radio_Authority.State,
                                 EVC_Radio_Info.State, EVC_Position.State,
                                 EVC_Level_Sessions.State,
@@ -219,7 +220,8 @@ is
    --  @req 3.14.1.11.1, 3.14.1.11.2
    procedure Revoke_Brake_Reasons (From, To : Mode_T)
      with Global => (Input  => EVC_Radio_Authority.State,
-                     In_Out => (Brake_State, SDM_State, EVC_Sessions.State),
+                     In_Out => (Brake_State, SDM_State,
+                                EVC_Sessions.Contact),
                      Output => Entered_Turned),
           Pre    => From /= To,
           Post   => Entered_Turned = EVC_Radio_Authority.SM_Opposite
@@ -241,14 +243,15 @@ is
    --  @req 4.12.1.2 Table-footnote [1], 4.12.1.2 Table-footnote [2]
    --  @req 5.4.5.3 g)
    procedure Enter_Mode (From, To : Mode_T)
-     with Global => (Input  => (EVC_Radio.State,
+     with Global => (Input  => (EVC_Radio.State, EVC_Sessions.State,
                                 EVC_Origins.State,
                                 EVC_Odometry.State,
                                 EVC_National_Values.State,
                                 EVC_Train_Inputs.State,
                                 EVC_Radio_Authority.State,
                                 Proc_Ctx, Test_Snapshot_Set),
-                     In_Out => (Snapshot, EVC_Sessions.State,
+                     In_Out => (Snapshot,
+                                EVC_Sessions.Contact,
                                 EVC_Procedures.State, EVC_Text_Messages.State,
                                 EVC_Levels.State, EVC_Mission.State,
                                 EVC_Train_Data.State,

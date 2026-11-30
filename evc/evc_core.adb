@@ -226,7 +226,7 @@ is
      with Refined_Global => (TIU_Sent, Current_Mode, Brake_Output, SB_Given,
                              EVC_Outbox.Command, EVC_Levels.State,
                              EVC_Procedures.State, EVC_Text_Messages.State,
-                             EVC_Sessions.State, EVC_Config.State);
+                             EVC_Sessions.Contact, EVC_Config.State);
 
    function Brake_Reasons return Brake_Reasons_T is
      ((Brakes     => Brake_State,

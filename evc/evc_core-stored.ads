@@ -81,7 +81,7 @@ is
      with Global => (Input  => (Clock_Ms, Config_Last,
                                 EVC_Odometry.State,
                                 TIU_Now, EVC_Config.State, Current_Mode,
-                                EVC_Train_Inputs.State,
+                                EVC_Train_Inputs.State, EVC_Sessions.Contact,
                                 SDM_Result,
                                 EVC_Radio_Info.State,
                                 EVC_Driver_Requests.State, DMI_Restarted),

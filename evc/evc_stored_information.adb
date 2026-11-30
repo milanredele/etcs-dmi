@@ -4365,7 +4365,7 @@ is
    --  @req 3.16.3.4.5 b), 3.8.2.5.1
    procedure Contact_Shortening (T     : Origin_Table_T;
                                  Train : Train_Frame_T)
-     with Global => (Input  => (EVC_Sessions.State, EVC_Odometry.State),
+     with Global => (Input  => (EVC_Sessions.Contact, EVC_Odometry.State),
                      In_Out => (Contact_Braking, Timer_Deletion,
                                 EVC_Track_Description.State,
                                 EVC_Movement_Authority.State,
@@ -4508,7 +4508,8 @@ is
    procedure Brake_Shortenings (T     : Origin_Table_T;
                                 Train : Train_Frame_T;
                                 Mode  : EVC_Modes.Mode_T)
-     with Global => (Input  => (EVC_Sessions.State, EVC_Position.State,
+     with Global => (Input  => (EVC_Sessions.Contact,
+                                EVC_Position.State,
                                 EVC_Odometry.State, EVC_Train_Data.State),
                      Output => Consist_Loss,
                      In_Out => (Contact_Braking, Linking_Braking,

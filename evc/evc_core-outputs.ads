@@ -156,7 +156,8 @@ is
                                 Brake_Output, SDM_Result, EVC_Levels.State,
                                 EVC_Procedures.State, EVC_Text_Messages.State,
                                 EVC_Stored_Information.State,
-                                EVC_Position.State, EVC_Sessions.State),
+                                EVC_Position.State, EVC_Sessions.State,
+                                EVC_Sessions.Contact),
                      In_Out => (Geo_Sent, Status_Brake_Sent,
                                 Status_TTI_Sent, Status_Rev_Sent,
                                 Status_Slip_Sent, Status_BMM_Sent,
@@ -277,7 +278,7 @@ is
                           Text_SB, Text_EB : Boolean)
      return EVC_Bytes.Byte
      with Global => (Current_Mode, Brake_Output, EVC_Levels.State,
-                     EVC_Text_Messages.State, EVC_Sessions.State,
+                     EVC_Text_Messages.State, EVC_Sessions.Contact,
                      EVC_Config.State, SB_Given),
           Post =>
             ((TIU_Commands'Result and TIU_EBC) /= 0)
@@ -385,7 +386,7 @@ is
                                 SDM_Result, Brake_Output, Speed_State,
                                 Status_TTI_Sent, EVC_Levels.State,
                                 EVC_Procedures.State, EVC_Config.State,
-                                EVC_Text_Messages.State, EVC_Sessions.State,
+                                EVC_Text_Messages.State, EVC_Sessions.Contact,
                                 SB_Given),
                      In_Out => (TIU_Sent, TIU_Reasons_Sent,
                                 Supervision_Reported, SDM_Shown_Reported,
@@ -454,9 +455,7 @@ is
                                 EVC_Text_Messages.State, EVC_Mission.State),
                      In_Out => (EVC_Sessions.State,
                                 EVC_Radio_Authority.State, EVC_Radio.State,
-                                EVC_Radio.Queue, EVC_Outbox.Queue)),
-          Post   => EVC_Sessions.Service_Brake
-                      = EVC_Sessions.Service_Brake'Old;
+                                EVC_Radio.Queue, EVC_Outbox.Queue));
 
    --  8. Produce the outputs of the cycle, port by port in this order
    --  (the goldens are their byte stream)
@@ -480,7 +479,8 @@ is
                                 EVC_Odometry.State,
                                 EVC_Track_Conditions.State,
                                 EVC_Track_Description.State,
-                                EVC_Loop.State, Snapshot),
+                                EVC_Loop.State, Snapshot,
+                                EVC_Sessions.Contact),
                      In_Out => (SB_Given,
                                 Reported_Mode, Geo_Sent, EVC_Outbox.Queue,
                                 EVC_Outbox.Command,
@@ -515,8 +515,6 @@ is
                          EVC_Text_Messages.Service_Brake
                          or else EVC_Sessions.Service_Brake,
                          EVC_Text_Messages.Emergency_Brake)
-                  and then EVC_Sessions.Service_Brake
-                             = EVC_Sessions.Service_Brake'Old
                   and then EVC_Outbox.Holds_TIU_Command
                              (TIU_Output (TIU_Sent, TIU_Reasons_Sent))
                   --  3.13.10.2.2, 3.13.10.2.3: each source's service

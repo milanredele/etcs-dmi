@@ -125,7 +125,7 @@ is
                      In_Out => (Latched_RTM_Count, EVC_Received.Store,
                                 EVC_Mission.State,
                                 EVC_Outbox.Queue, EVC_Sessions.State,
-                                EVC_Radio.State,
+                                EVC_Sessions.Contact, EVC_Radio.State,
                                 EVC_Radio_Authority.State,
                                 EVC_Origins.State, EVC_Radio_Info.State));
 
@@ -190,7 +190,8 @@ is
                                 EVC_Outbox.Queue, EVC_Position.State,
                                 EVC_Driver_Requests.State, EVC_Mission.State,
                                 EVC_Levels.State, EVC_Procedures.State,
-                                EVC_Sessions.State, EVC_Radio.State,
+                                EVC_Sessions.State, EVC_Sessions.Contact,
+                                EVC_Radio.State,
                                 EVC_Radio_Authority.State,
                                 EVC_Origins.State, EVC_Radio_Info.State,
                                 EVC_VBC.State)),
