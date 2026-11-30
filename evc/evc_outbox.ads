@@ -418,8 +418,9 @@ is
    --  the header of the end of the cycle it was put in (4.2.2.2) and the
    --  time of its event, as many as the queue above takes; the others
    --  wait for the next cycle (4.1.1.4 allows 5 s between the event and
-   --  the message) with the header of their cycle held. A message that
-   --  does not fit the JRU_Capacity bytes kept is lost and counted.
+   --  the message), each holding the header of its cycle in its own
+   --  entry. A message that does not fit the JRU_Capacity bytes kept,
+   --  with room for its header, is lost and counted.
    JRU_Capacity : constant := 4096;
    Max_Embedded : constant := 1023;
 
@@ -430,10 +431,10 @@ is
 
    --  SUBSET-027 4.2.2.2: the header of a message is the one of its
    --  event's cycle. A flush that leaves messages kept holds its header
-   --  H with them, one group per flush; Held_Covers: every message kept
-   --  is in a group held; First_Held: the first message kept is in the
-   --  first group, whose header is First_Held_Head; First_Written: the
-   --  last Flush_JRU wrote a record, built with the header First_Head
+   --  H in the entry of each it leaves first; Held_Covers: every message
+   --  kept holds its header; First_Held: the first message kept holds
+   --  it, First_Held_Head; First_Written: the last Flush_JRU wrote a
+   --  record, built with the header First_Head
    function Held_Covers return Boolean
      with Ghost, Global => Queue;
    function First_Held return Boolean
@@ -444,7 +445,7 @@ is
      with Ghost, Global => Queue;
    function First_Head return EVC_JRU_Messages.Header_T
      with Ghost, Global => Queue;
-   --  After a flush: every message kept is in a group held, and where the
+   --  After a flush: every message kept holds its header, and where the
    --  first message kept before it was held (Was_Held) with the header
    --  Was_Head, its first record written was built with that header
    function Headers_Held (Was_Held : Boolean;
@@ -486,7 +487,7 @@ is
 
    --  The header H of the cycle, or the one held with a message that
    --  waited (4.2.2.2: the first record written of a message kept before
-   --  is built with the header of its group), with the UTC time of each
+   --  is built with the header it holds), with the UTC time of each
    --  message's event when UTC_Known (UTC_Seconds since 2000-01-01 at
    --  the on-board time 0); the messages left are held with H.
    --  SUBSET-027 4.3.1.1: the queue's bytes before it are kept, only

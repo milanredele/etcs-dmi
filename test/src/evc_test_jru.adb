@@ -1397,4 +1397,68 @@ package body EVC_Test_JRU is
       EVC_Core.Initialise;
    end Scenario_JRU_Failure_Room;
 
+   --  SUBSET-027 4.2.2.2: a message that waits keeps the header of the
+   --  cycle it was put in however many cycles in a row leave messages
+   --  waiting. The queue full, forty flushes each with a header of its
+   --  own (V_TRAIN the flush's number) each leave the message put before
+   --  it waiting; then the host takes the queue: every message is written
+   --  in its order with the header of its own flush, none lost
+   procedure Scenario_JRU_Held_Many is
+      Messages : constant := 40;
+      Filler   : constant Byte_Array (1 .. 200) := (others => 16#AA#);
+      No_Data  : constant Byte_Array (1 .. 0) := (others => 0);
+      H        : Header_T;
+      Got      : Header_T;
+      Lost     : Natural;
+      Written  : Natural := 0;
+      In_Order : Boolean := True;
+   begin
+      EVC_Core.Initialise;
+      Take;
+      while EVC_Outbox.Used + EVC_Outbox.Record_Header + Filler'Length
+        <= EVC_Outbox.Capacity
+      loop
+         EVC_Outbox.Put (JRU, Filler);
+      end loop;
+      Lost := EVC_Outbox.JRU_Lost;
+      for I in U10 range 1 .. Messages loop
+         EVC_Outbox.Put_JRU (NID_Driver_Actions, 0, No_Fields, No_Data);
+         H := (others => <>);
+         H.V_Train := I;
+         EVC_Outbox.Flush_JRU (H, False, 0);
+      end loop;
+      Check (EVC_Outbox.JRU_Kept > 0
+             and then EVC_Outbox.JRU_Lost = Lost,
+             "SUBSET-027 4.2.2.2: forty flushes in a row with no room each "
+             & "leave their message waiting, none lost; lost"
+             & Natural'Image (EVC_Outbox.JRU_Lost - Lost));
+      --  the host takes the queue each cycle, the cycle's flush with a
+      --  header of its own (V_TRAIN 1000)
+      H := (others => <>);
+      H.V_Train := 1000;
+      Take;
+      for Cycle in 1 .. 4 loop
+         EVC_Outbox.Flush_JRU (H, False, 0);
+         Take;
+         for R in 1 .. Rec_Count loop
+            if Recs (R).Port = JRU then
+               Get_Header (Out_Buf (Recs (R).First .. Recs (R).Last), Got);
+               Written := Written + 1;
+               In_Order := In_Order
+                 and then Natural (Got.V_Train) = Written;
+            end if;
+         end loop;
+         exit when EVC_Outbox.JRU_Kept = 0;
+      end loop;
+      Check (Written = Messages and then In_Order
+             and then EVC_Outbox.JRU_Kept = 0
+             and then EVC_Outbox.JRU_Lost = Lost,
+             "SUBSET-027 4.2.2.2: the forty messages that waited are written "
+             & "in their order, each with the header of the flush that left "
+             & "it waiting (V_TRAIN its number), none lost;" & Written'Image
+             & " written, in order " & In_Order'Image & ", lost"
+             & Natural'Image (EVC_Outbox.JRU_Lost - Lost));
+      EVC_Core.Initialise;
+   end Scenario_JRU_Held_Many;
+
 end EVC_Test_JRU;
