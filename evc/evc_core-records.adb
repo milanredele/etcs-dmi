@@ -562,21 +562,21 @@ is
                        NID    : EVC_Bytes.Byte;
                        Fields : EVC_JRU_Messages.Fields_T)
         with Global => (Input  => (Clock_Ms, H, UTC_Known, UTC_Seconds),
-                        In_Out => EVC_Outbox.Queue),
+                        In_Out => (EVC_Outbox.Queue, EVC_Outbox.Room)),
              Pre  => EVC_Outbox.JRU_Kept = 0,
              Post => EVC_Outbox.Kept_As (EVC_Outbox.Snapshot_Bytes'Old,
                                          EVC_Outbox.Image_Bytes'Old,
                                          EVC_Outbox.Image_In_Queue'Old,
                                          EVC_Outbox.JRU_Records_Kept'Old,
-                                         EVC_Outbox.Log_Within'Old)
+                                         False)
                      and then EVC_Outbox.JRU_Kept = 0
-                     and then EVC_Outbox.Used
-                              <= EVC_Outbox.Used'Old
+                     and then EVC_Outbox.Room_Used
+                              <= EVC_Outbox.Room_Used'Old
                                  + EVC_Outbox.Failure_Record
                      and then
-                     (if EVC_Outbox.Used'Old
-                         <= EVC_Outbox.Queue_Size - EVC_Outbox.Failure_Record
-                        and then EVC_Outbox.Log_Within'Old
+                     (if EVC_Outbox.Room_Used'Old
+                         <= EVC_Outbox.Failure_Room - EVC_Outbox.Failure_Record
+                        and then EVC_Outbox.Log_Count'Old < EVC_Outbox.Max_Log
                       then EVC_Outbox.Log_After
                              (EVC_Outbox.Log_List'Old, Wanted, NID));
       procedure Event (Wanted : Boolean;
@@ -602,8 +602,8 @@ is
         with Ghost;
       W0 : constant Boolean := EVC_Outbox.Log_Within
         with Ghost;
-      --  the bytes queued before them, within Capacity: the room free
-      U0 : constant Natural := EVC_Outbox.Used
+      --  the room of the failure's records before them
+      U0 : constant Natural := EVC_Outbox.Room_Used
         with Ghost;
       FR : constant := EVC_Outbox.Failure_Record;
    begin
@@ -611,8 +611,8 @@ is
       Event (Mode_Changed, EVC_JRU_Messages.NID_General,
              EVC_JRU_Messages.No_Fields);
       pragma Assert
-        (if W0 and then U0 <= EVC_Outbox.Capacity
-         then EVC_Outbox.Used <= U0 + FR
+        (if W0 and then U0 = 0
+         then EVC_Outbox.Room_Used <= U0 + FR
               and then EVC_Outbox.Log_Count = C0 + N1
               and then (if N1 = 1
                         then EVC_Outbox.Log_NID (C0 + 1)
@@ -620,8 +620,8 @@ is
       Event ((Before and EVC_Ports.TIU_EBC) = 0, State_NID (0),
              State_Fields (EVC_Ports.TIU_EBC, 0));
       pragma Assert
-        (if W0 and then U0 <= EVC_Outbox.Capacity
-         then EVC_Outbox.Used <= U0 + 2 * FR
+        (if W0 and then U0 = 0
+         then EVC_Outbox.Room_Used <= U0 + 2 * FR
               and then EVC_Outbox.Log_Count = C0 + N1 + N2
               and then (if N1 = 1
                         then EVC_Outbox.Log_NID (C0 + 1)
@@ -632,8 +632,8 @@ is
       Event ((Before and EVC_Ports.TIU_SBC) /= 0, State_NID (1),
              State_Fields (EVC_Ports.TIU_EBC, 1));
       pragma Assert
-        (if W0 and then U0 <= EVC_Outbox.Capacity
-         then EVC_Outbox.Used <= U0 + 3 * FR
+        (if W0 and then U0 = 0
+         then EVC_Outbox.Room_Used <= U0 + 3 * FR
               and then EVC_Outbox.Log_Count = C0 + N1 + N2 + N3
               and then (if N1 = 1
                         then EVC_Outbox.Log_NID (C0 + 1)

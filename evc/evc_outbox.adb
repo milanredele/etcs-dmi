@@ -13,15 +13,16 @@ package body EVC_Outbox
                                    Len_Of, Image, Image_N, Log_N, Log_At,
                                    Log_NIDs, Log_Len, Stop_Len,
                                    Held_Upto, First_W, First_H),
-                        Command => (Cmd_Held, Cmd_Payload, Cmd_At))
+                        Command => (Cmd_Held, Cmd_Payload, Cmd_At),
+                        Room    => (Room_Data, Room_N))
 is
 
    --  What the last Keep_JRU_Records walked: the bytes of the queue
    --  (Snap (1 .. Snap_N)), the first byte of each record (Walk_At) and
    --  the place of its bytes in the queue after it (Put_At)
-   Snap   : Byte_Array (1 .. Queue_Size) := (others => 0)
+   Snap   : Byte_Array (1 .. Capacity) := (others => 0)
      with Ghost;
-   Snap_N : Natural range 0 .. Queue_Size := 0
+   Snap_N : Natural range 0 .. Capacity := 0
      with Ghost;
    Walk_N : Natural range 0 .. Max_Walk := 0
      with Ghost;
@@ -37,9 +38,9 @@ is
    --  The queue as the last Keep_JRU_Records left it (Image (1 ..
    --  Image_N)), the records Flush_JRU wrote since (Log_At, Log_NIDs) and
    --  the length of the message the last Flush_JRU had no room for
-   Image   : Byte_Array (1 .. Queue_Size) := (others => 0)
+   Image   : Byte_Array (1 .. Capacity) := (others => 0)
      with Ghost;
-   Image_N : Natural range 0 .. Queue_Size := 0
+   Image_N : Natural range 0 .. Capacity := 0
      with Ghost;
    Log_N    : Natural range 0 .. Max_Log := 0
      with Ghost;
@@ -59,8 +60,8 @@ is
    Taken_Starts : array (1 .. Max_Taken) of Positive := (others => 1)
      with Ghost;
 
-   Data          : Byte_Array (1 .. Queue_Size) := (others => 0);
-   Count         : Natural range 0 .. Queue_Size := 0;
+   Data          : Byte_Array (1 .. Capacity) := (others => 0);
+   Count         : Natural range 0 .. Capacity := 0;
    Dropped_Count : Natural := 0;
 
    Status_N    : Natural range 0 .. Max_Status := 0;
@@ -91,8 +92,14 @@ is
    First_H : EVC_JRU_Messages.Header_T := (others => <>)
      with Ghost;
 
-   --  The TIU command record held, and the bytes of Data queued before
-   --  the first one not taken (its place in the order of the records)
+   --  The records of a failure's own events (Flush_Failure_Message), the
+   --  first Room_N bytes, after the queue's in the order Take gives
+   Room_Data : Byte_Array (1 .. Failure_Room) := (others => 0);
+   Room_N    : Natural range 0 .. Failure_Room := 0;
+
+   --  The TIU command record held, and the bytes of the queue's records
+   --  then the room's before the first one not taken (its place in the
+   --  order of the records)
    Cmd_Held    : Boolean := False;
    Cmd_Payload : TIU_Output_T := (others => 0);
    Cmd_At      : Natural range 0 .. Queue_Size := 0;
@@ -128,13 +135,22 @@ is
    function TIU_Command return TIU_Output_T is (Cmd_Payload)
      with Refined_Global => Cmd_Payload;
 
+   function Room_Used return Natural is (Room_N)
+     with Refined_Global => Room_N;
+
+   function Shrunk (Was_Used, Was_Room : Natural) return Boolean is
+   begin
+      return Used <= Was_Used and then Room_Used <= Was_Room;
+   end Shrunk;
+
    procedure Clear
      with Refined_Global => (Output => (Count, Dropped_Count,
                                         Kept_Count, Lost_Count, Held_Upto,
                                         Status_N,
-                                        Cmd_Held, Cmd_At))
+                                        Cmd_Held, Cmd_At, Room_N))
    is
    begin
+      Room_N := 0;
       Cmd_Held := False;
       Cmd_At := 0;
       Status_N := 0;
@@ -146,7 +162,7 @@ is
    end Clear;
 
    function Queue_Byte (I : Positive) return Byte is
-     (if I <= Queue_Size then Data (I) else 0)
+     (if I <= Capacity then Data (I) else 0)
      with Refined_Global => Data;
 
    function Queue_Bytes return Byte_Array is (Data (1 .. Count))
@@ -168,7 +184,7 @@ is
      with Refined_Global => (Image, Image_N);
 
    function Image_Byte (I : Positive) return Byte is
-     (if I <= Queue_Size then Image (I) else 0)
+     (if I <= Capacity then Image (I) else 0)
      with Refined_Global => Image;
 
    function Log_Count return Natural is (Log_N)
@@ -193,13 +209,13 @@ is
    --  bytes before To and from From + Length on as they were
    procedure Copy_Record (From, To : Positive; Length : Natural)
      with Global => (In_Out => Data),
-          Pre  => To <= From and then Length <= Queue_Size
-                  and then From <= Queue_Size - Length + 1,
+          Pre  => To <= From and then Length <= Capacity
+                  and then From <= Capacity - Length + 1,
           Post => (for all I in 0 .. Length - 1 =>
                      Data (To + I) = Data'Old (From + I))
                   and then (for all K in 1 .. To - 1 =>
                               Data (K) = Data'Old (K))
-                  and then (for all K in From + Length .. Queue_Size =>
+                  and then (for all K in From + Length .. Capacity =>
                               Data (K) = Data'Old (K))
    is
    begin
@@ -552,28 +568,22 @@ is
       Count := Count + Record_Header + Length;
    end Put;
 
-   --  A record of the port JRU in the queue up to Queue_Size, the room
-   --  kept for a failure's own records beyond Capacity included
+   --  A record of the port JRU in the room, after the records there
    procedure Put_Room (Payload : Byte_Array)
-     with Global => (In_Out => (Data, Count)),
-          Pre  => Payload'Length <= Queue_Size
-                  and then Count
-                           <= Queue_Size - Record_Header - Payload'Length,
-          Post => Count = Count'Old + Record_Header + Payload'Length
-                  and then Data (Count'Old + 1) = Port_T'Pos (JRU)
-                  and then Data (Count'Old + 2) = Byte (Payload'Length mod 256)
-                  and then Data (Count'Old + 3) = Byte (Payload'Length / 256)
-                  and then (for all I in 1 .. Count'Old =>
-                              Data (I) = Data'Old (I))
+     with Global => (In_Out => (Room_Data, Room_N)),
+          Pre  => Payload'Length <= Failure_Room
+                  and then Room_N
+                           <= Failure_Room - Record_Header - Payload'Length,
+          Post => Room_N = Room_N'Old + Record_Header + Payload'Length
    is
       Length : constant Natural := Payload'Length;
    begin
-      Data (Count + 1) := Port_T'Pos (JRU);
-      Data (Count + 2) := Byte (Length mod 256);
-      Data (Count + 3) := Byte (Length / 256);
-      Data (Count + Record_Header + 1 .. Count + Record_Header + Length) :=
-        Payload;
-      Count := Count + Record_Header + Length;
+      Room_Data (Room_N + 1) := Port_T'Pos (JRU);
+      Room_Data (Room_N + 2) := Byte (Length mod 256);
+      Room_Data (Room_N + 3) := Byte (Length / 256);
+      Room_Data (Room_N + Record_Header + 1
+                 .. Room_N + Record_Header + Length) := Payload;
+      Room_N := Room_N + Record_Header + Length;
    end Put_Room;
 
    procedure Put_TIU_Command (Payload : TIU_Output_T)
@@ -588,6 +598,111 @@ is
       end if;
       Cmd_Payload := Payload;
    end Put_TIU_Command;
+
+   procedure Put_Failure_Command (Payload : TIU_Output_T)
+     with Refined_Global => (Input  => (Count, Room_N),
+                             In_Out => (Cmd_Held, Cmd_At),
+                             Output => Cmd_Payload)
+   is
+   begin
+      if not Cmd_Held then
+         Cmd_Held := True;
+         Cmd_At := Count + Room_N;
+      end if;
+      Cmd_Payload := Payload;
+   end Put_Failure_Command;
+
+   --  The byte I of the queue's records then the room's (0 beyond them)
+   function Stream_Byte (I : Positive) return Byte is
+     (if I <= Count then Data (I)
+      elsif I - Count <= Room_N then Room_Data (I - Count)
+      else 0)
+     with Ghost, Global => (Data, Count, Room_Data, Room_N);
+
+   --  The length of the record at the byte Taken + 1 of the queue's
+   --  records then the room's, its header included, where it is whole on
+   --  its side; else 0
+   function Stream_Length (Taken : Natural) return Natural
+     with Global => (Data, Count, Room_Data, Room_N),
+          Post => Stream_Length'Result = 0
+                  or else
+                  (Stream_Length'Result >= Record_Header
+                   and then
+                   (if Taken < Count
+                    then Stream_Length'Result <= Count - Taken
+                    else Taken - Count < Room_N
+                         and then Stream_Length'Result
+                                  <= Room_N - (Taken - Count))
+                   and then Stream_Length'Result
+                            = Record_Header
+                              + Natural (Stream_Byte (Taken + 2))
+                              + 256 * Natural (Stream_Byte (Taken + 3)))
+   is
+      L : Natural;
+   begin
+      if Taken < Count then
+         if Count - Taken < Record_Header then
+            return 0;
+         end if;
+         L := Record_Header + Natural (Data (Taken + 2))
+              + 256 * Natural (Data (Taken + 3));
+         return (if L > Count - Taken then 0 else L);
+      elsif Taken - Count < Room_N then
+         if Room_N - (Taken - Count) < Record_Header then
+            return 0;
+         end if;
+         L := Record_Header + Natural (Room_Data (Taken - Count + 2))
+              + 256 * Natural (Room_Data (Taken - Count + 3));
+         return (if L > Room_N - (Taken - Count) then 0 else L);
+      else
+         return 0;
+      end if;
+   end Stream_Length;
+
+   --  The record of Length bytes at the byte Taken + 1 of the queue's
+   --  records then the room's copied to Buffer (At_Byte); the bytes of
+   --  Buffer before it as they were
+   procedure Copy_Out (Buffer  : in out Byte_Array;
+                       At_Byte : Positive;
+                       Taken   : Natural;
+                       Length  : Natural)
+     with Global => (Input => (Data, Count, Room_Data), Proof_In => Room_N),
+          Pre  => Length = Stream_Length (Taken)
+                  and then Length >= Record_Header
+                  and then Buffer'First >= 1
+                  and then At_Byte >= Buffer'First
+                  and then At_Byte - Buffer'First <= Buffer'Length - Length,
+          Post => (for all K in Buffer'First .. At_Byte - 1 =>
+                     Buffer (K) = Buffer'Old (K))
+                  and then Record_Length (Buffer, At_Byte) = Length
+   is
+   begin
+      if Taken < Count then
+         Buffer (At_Byte .. At_Byte + (Length - 1)) :=
+           Data (Taken + 1 .. Taken + Length);
+      else
+         Buffer (At_Byte .. At_Byte + (Length - 1)) :=
+           Room_Data (Taken - Count + 1 .. Taken - Count + Length);
+      end if;
+   end Copy_Out;
+
+   --  The first Taken bytes of the queue's records then the room's gone
+   procedure Drop_Taken (Taken : Natural)
+     with Global => (In_Out => (Data, Count, Room_Data, Room_N)),
+          Pre  => Taken <= Count + Room_N,
+          Post => Count <= Count'Old and then Room_N <= Room_N'Old
+   is
+   begin
+      if Taken <= Count then
+         Data (1 .. Count - Taken) := Data (Taken + 1 .. Count);
+         Count := Count - Taken;
+      else
+         Room_Data (1 .. Room_N - (Taken - Count)) :=
+           Room_Data (Taken - Count + 1 .. Room_N);
+         Room_N := Room_N - (Taken - Count);
+         Count := 0;
+      end if;
+   end Drop_Taken;
 
    --  Taken_Start of one more record of Buffer, at At_Byte, where the
    --  last one ends; the starts before it kept
@@ -620,11 +735,11 @@ is
 
    procedure Take (Buffer : out Byte_Array; Last : out Natural)
      with Refined_Global => (In_Out => (Data, Count, Cmd_Held, Cmd_At,
-                                        Taken_Starts),
+                                        Taken_Starts, Room_Data, Room_N),
                              Output => Taken_N,
                              Input  => Cmd_Payload)
    is
-      Taken   : Natural := 0;  -- bytes moved from Data to Buffer
+      Taken   : Natural := 0;  -- bytes moved from the queue and the room
       Written : Natural := 0;  -- bytes written to Buffer
       Cmd_Out : Boolean := False;  -- the command record written
       Cmd_Pos : Positive := Buffer'First with Ghost;  -- where it was written
@@ -634,7 +749,7 @@ is
       Buffer := (others => 0);
       Taken_N := 0;
       loop
-         pragma Loop_Invariant (Taken <= Count);
+         pragma Loop_Invariant (Taken <= Count + Room_N);
          pragma Loop_Invariant (Written <= Buffer'Length);
          pragma Loop_Invariant
            (Written = Taken + (if Cmd_Out then TIU_Command_Room else 0));
@@ -685,17 +800,11 @@ is
             Cmd_J := Taken_N + 1;
             Cmd_Out := True;
          else
-            exit when Count - Taken < Record_Header;
-            Length := Record_Header
-                      + Natural (Data (Taken + 2))
-                      + 256 * Natural (Data (Taken + 3));
+            Length := Stream_Length (Taken);
             --  a record that does not fit stays queued, and so do those
             --  behind it: the order of the outputs is kept
-            exit when Length > Count - Taken
-              or else Length > Buffer'Length - Written;
-            Buffer (Buffer'First + Written
-                    .. Buffer'First + (Written + Length - 1))
-              := Data (Taken + 1 .. Taken + Length);
+            exit when Length = 0 or else Length > Buffer'Length - Written;
+            Copy_Out (Buffer, Buffer'First + Written, Taken, Length);
             Taken := Taken + Length;
          end if;
          --  the records before it are below Written, as they were
@@ -716,8 +825,7 @@ is
       end loop;
       Last := Buffer'First - 1 + Written;
       if Taken > 0 then
-         Data (1 .. Count - Taken) := Data (Taken + 1 .. Count);
-         Count := Count - Taken;
+         Drop_Taken (Taken);
       end if;
       if Cmd_Out then
          Cmd_Held := False;
@@ -927,8 +1035,6 @@ is
            (Count >= Count'Loop_Entry
             and then (for all I in 1 .. Count'Loop_Entry =>
                         Data (I) = Data'Loop_Entry (I)));
-         pragma Loop_Invariant
-           (if Count'Loop_Entry <= Capacity then Count <= Capacity);
          pragma Loop_Invariant (Log_N >= Log_N'Loop_Entry);
          pragma Loop_Invariant
            (if Log_N'Loop_Entry * Record_Header <= Count'Loop_Entry
@@ -988,11 +1094,6 @@ is
       Hold (H);
       pragma Assert (Headers_Held (Was_Held, Was_Head));
    end Flush_JRU;
-
-   function Capacity_Kept (Was : Boolean) return Boolean is
-   begin
-      return (if Was then Used <= Capacity);
-   end Capacity_Kept;
 
    function Grown_From (B : Byte_Array) return Boolean is
    begin
@@ -1137,37 +1238,38 @@ is
 
    --  After the room's write from the queue whose bytes were B, the log
    --  whose NIDs were L and the ghosts of Kept_As as they were: B the
-   --  first bytes, the records kept as they were, one record more in the
-   --  log, NID's, where the log was within its records
+   --  queue's bytes, the records kept as they were, one record more in
+   --  the log, NID's, where the log had room for it (Fits)
    function Room_Written (B, L, Snap, Image : Byte_Array;
-                          Image_In, Records, Within : Boolean;
+                          Image_In, Records, Fits : Boolean;
                           NID : Byte) return Boolean
      with Ghost,
           Pre  => B'First = 1 and then L'First = 1,
           Post => Room_Written'Result
                   = (Grown_From (B)
-                     and then Kept_As (Snap, Image, Image_In, Records, Within)
-                     and then (if Within then Log_After (L, True, NID)));
+                     and then Kept_As (Snap, Image, Image_In, Records, False)
+                     and then (if Fits then Log_After (L, True, NID)));
    function Room_Written (B, L, Snap, Image : Byte_Array;
-                          Image_In, Records, Within : Boolean;
+                          Image_In, Records, Fits : Boolean;
                           NID : Byte) return Boolean is
    begin
       return Grown_From (B)
-        and then Kept_As (Snap, Image, Image_In, Records, Within)
-        and then (if Within then Log_After (L, True, NID));
+        and then Kept_As (Snap, Image, Image_In, Records, False)
+        and then (if Fits then Log_After (L, True, NID));
    end Room_Written;
 
    --  The juridical message NID in Payload written as a record in the
-   --  queue up to Queue_Size and logged
+   --  room and logged
    procedure Write_Room (Payload : Byte_Array; NID : Byte)
-     with Pre  => Payload'Length <= Queue_Size
-                  and then Count
-                           <= Queue_Size - Record_Header - Payload'Length,
+     with Pre  => Payload'Length <= Failure_Room
+                  and then Room_N
+                           <= Failure_Room - Record_Header - Payload'Length,
           Post => Room_Written (Queue_Bytes'Old, Log_List'Old,
                                 Snapshot_Bytes'Old, Image_Bytes'Old,
                                 Image_In_Queue'Old, JRU_Records_Kept'Old,
-                                Log_Within'Old, NID)
-                  and then Count = Count'Old + Record_Header + Payload'Length
+                                Log_N'Old < Max_Log, NID)
+                  and then Log_N <= Log_N'Old + 1
+                  and then Room_N = Room_N'Old + Record_Header + Payload'Length
    is
    begin
       Put_Room (Payload);
@@ -1223,17 +1325,19 @@ is
                                     H           : EVC_JRU_Messages.Header_T;
                                     UTC_Known   : Boolean;
                                     UTC_Seconds : Unsigned_32)
-     with Refined_Global => (In_Out   => (Data, Count, Lost_Count, Log_N,
-                                          Log_At, Log_NIDs, Log_Len),
-                             Proof_In => (Kept_Count, Image, Image_N, Snap,
-                                          Snap_N, Walk_N, Walk_At, Put_At))
+     with Refined_Global => (In_Out   => (Room_Data, Room_N, Lost_Count,
+                                          Log_N, Log_At, Log_NIDs, Log_Len),
+                             Input    => Count,
+                             Proof_In => (Data, Kept_Count, Image, Image_N,
+                                          Snap, Snap_N, Walk_N, Walk_At,
+                                          Put_At))
    is
       Message : Failure_Message_T;
       Length  : Failure_Length_T;
    begin
       Build_Failure (NID, Clock_Ms, Fields, H, UTC_Known, UTC_Seconds,
                      Message, Length);
-      if Count <= Queue_Size - Record_Header - Length then
+      if Room_N <= Failure_Room - Record_Header - Length then
          Write_Room (Message (1 .. Length), NID);
       elsif Lost_Count < Natural'Last then
          Lost_Count := Lost_Count + 1;

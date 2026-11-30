@@ -193,10 +193,12 @@ is
                                 EVC_System_Version.State,
                                 EVC_VBC.State, EVC_Loop.State),
                      Input  => EVC_Config.State,
-                     In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command)),
+                     In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command,
+                                EVC_Outbox.Room)),
           Post => Mode = M_NP
                   and then not Failed
                   and then not Fault_Memorised
+                  and then Room_Kept
                   and then Level_Status = Unknown
                   and then Cycle = 0
                   and then Time_Ms = 0
@@ -243,10 +245,12 @@ is
                                 EVC_System_Version.State,
                                 EVC_VBC.State, EVC_Loop.State),
                      Input  => (EVC_Config.State, EVC_Retained.State),
-                     In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command)),
+                     In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command,
+                                EVC_Outbox.Room)),
           Post => Mode = M_NP
                   and then not Failed
                   and then not Fault_Memorised
+                  and then Room_Kept
                   and then Cycle = 0
                   and then Level_Status /= Valid
                   and then EVC_Position.Status /= EVC_Position.Valid;
@@ -311,12 +315,14 @@ is
    --  (EVC_Ports) and ignored when it does not match; otherwise it is
    --  latched for the next cycle. Nothing changes the mode here.
    procedure Handle_Input (Port : Port_T; Payload : EVC_Bytes.Byte_Array)
-     with Global => (In_Out => (State, EVC_Driver_Requests.State)),
+     with Global => (In_Out   => (State, EVC_Driver_Requests.State),
+                     Proof_In => EVC_Outbox.Room),
           Post => Mode = Mode'Old
                   and then Failed = Failed'Old
                   and then Cycle = Cycle'Old
                   and then (if Isolation_Requested'Old
-                            then Isolation_Requested);
+                            then Isolation_Requested)
+                  and then Room_Carried (Room_Kept'Old);
 
    --  The brake and traction cut-off commands of the TIU output sent last
    --  (EVC_Ports TIU_EBC, TIU_SBC, TIU_TCO)
@@ -378,25 +384,38 @@ is
                   = (EVC_Outbox.Kept_From (B)
                      and then EVC_Outbox.Image_In_Queue
                      and then EVC_Outbox.JRU_Kept = 0);
-   --  The room kept for a failure's own records (EVC_Outbox.Failure_Room)
-   --  was free at the last failure: the queue held no more than its
-   --  Capacity, which only the records of a failure not taken yet exceed
-   function Failed_Room return Boolean
-     with Ghost, Global => State;
    function Failure_Events (From   : Mode_T;
                             Before : EVC_Bytes.Byte) return Boolean
      with Ghost, Global => (State, EVC_Outbox.Queue),
           Post => Failure_Events'Result
                   = (if Mode not in M_IS | M_SL | M_NL | M_PS
-                       and then Failed_Room
                      then Failure_Logged (Transition_Exists (From, M_SF),
                                           Before));
-   function Failure_Queued (B      : EVC_Bytes.Byte_Array;
-                            From   : Mode_T;
-                            Before : EVC_Bytes.Byte) return Boolean
+   --  Failure_Kept, and the failure's own events where the room kept for
+   --  them was empty at the failure (Room_Was: EVC_Outbox.Room_Empty'Old)
+   function Failure_Queued (B        : EVC_Bytes.Byte_Array;
+                            From     : Mode_T;
+                            Before   : EVC_Bytes.Byte;
+                            Room_Was : Boolean) return Boolean
      with Ghost, Global => (State, EVC_Outbox.Queue),
           Post => Failure_Queued'Result
-                  = (Failure_Kept (B) and then Failure_Events (From, Before));
+                  = (Failure_Kept (B)
+                     and then (if Room_Was
+                               then Failure_Events (From, Before)));
+
+   --  SUBSET-027 4.3.1.1 with 4.4.5.1.2: the room kept for a failure's own
+   --  records is empty while the on-board has not failed; only
+   --  Enter_Failure writes it (EVC_Outbox.Flush_Failure_Message), the
+   --  power-up empties it, and every other step keeps it by not naming
+   --  EVC_Outbox.Room. Room_Carried: where it held before (Was), it holds
+   --  (one condition with its own contract)
+   function Room_Kept return Boolean
+     with Ghost, Global => (State, EVC_Outbox.Room),
+          Post => Room_Kept'Result
+                  = (if not Failed then EVC_Outbox.Room_Empty);
+   function Room_Carried (Was : Boolean) return Boolean
+     with Ghost, Global => (State, EVC_Outbox.Room),
+          Post => Room_Carried'Result = (if Was then Room_Kept);
 
    --  The emergency brake record after a failure out of the mode From
    --  (4.4.5.1.2), never dropped, but in IS (4.4.3.1.1) and in a mode of
@@ -415,7 +434,7 @@ is
    --  them (SUBSET-027 4.3.1.1): the records queued at the failure kept in
    --  their order, the juridical messages not written yet after them as
    --  far as the queue takes them, none left, then, in the room kept for
-   --  them (Failed_Room), the failure's own events (Failure_Logged) from
+   --  them where it was empty, the failure's own events (Failure_Logged) from
    --  the mode and the commands sent until the failure. One condition with
    --  its own
    --  contract, in the body
@@ -450,7 +469,7 @@ is
    --  @req 3.14.1.2, 4.4.5.1.2
    procedure Tick (Dt_Ms : Natural)
      with Global => (In_Out => (State, EVC_Outbox.Queue, EVC_Outbox.Command,
-                                 EVC_Retained.State,
+                                 EVC_Outbox.Room, EVC_Retained.State,
                                 EVC_Received.Store, EVC_Position.State,
                                 EVC_Odometry.State, EVC_Origins.State,
                                 EVC_Stored_Information.State,
@@ -547,7 +566,10 @@ is
                   --  the installation configuration does not change in
                   --  service (only Configure, in No Power, changes it)
                   and then Configuration = Configuration'Old
-                  and then Configured = Configured'Old;
+                  and then Configured = Configured'Old
+                  --  SUBSET-027 4.3.1.1: the room of a failure's records
+                  --  empty while the on-board has not failed
+                  and then Room_Carried (Room_Kept'Old);
 
    --  Move the queued outputs to Buffer: records (port u8, length u16,
    --  payload) as EVC_Outbox describes, as many whole records as fit;
@@ -568,7 +590,9 @@ is
    --  with a lower bound below 1.)
    procedure Take_Outputs (Buffer : out EVC_Bytes.Byte_Array;
                            Last   : out Natural)
-     with Global => (In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command)),
+     with Global => (In_Out   => (EVC_Outbox.Queue, EVC_Outbox.Command,
+                                  EVC_Outbox.Room),
+                     Proof_In => State),
           Pre => Buffer'First >= 1,
           Post => Last >= Buffer'First - 1
                   and then Last - (Buffer'First - 1) <= Buffer'Length
@@ -577,7 +601,8 @@ is
                   (if EVC_Outbox.TIU_Command_Held'Old
                      and then not EVC_Outbox.TIU_Command_Held
                    then EVC_Outbox.Command_Taken
-                          (Buffer, Last, EVC_Outbox.TIU_Command));
+                          (Buffer, Last, EVC_Outbox.TIU_Command))
+                  and then Room_Carried (Room_Kept'Old);
 
    --  Containment of internal failures, as DMI_Core has it. The host
    --  calls Enter_Failure when any operation above failed (exception
@@ -619,7 +644,8 @@ is
                                 EVC_Levels.State, EVC_Mission.State,
                                 EVC_Radio.State, EVC_System_Version.State),
                      In_Out => (State, EVC_Outbox.Queue,
-                                EVC_Outbox.Command, EVC_Sessions.State)),
+                                EVC_Outbox.Command, EVC_Outbox.Room,
+                                EVC_Sessions.State)),
           Post =>
             (if not Failed'Old and then Fault_Kept_Mode (Mode'Old)
              then Fault_Kept (Mode'Old)
@@ -629,9 +655,11 @@ is
                                           EVC_Outbox.TIU_Command'Old)
              else Failed
                   and then Failure_Queued (EVC_Outbox.Queue_Bytes'Old,
-                                           Mode'Old, Commands_Sent'Old)
+                                           Mode'Old, Commands_Sent'Old,
+                                           EVC_Outbox.Room_Empty'Old)
                   and then Failure_Recorded
-                  and then Failure_Braked (Mode'Old));
+                  and then Failure_Braked (Mode'Old))
+             and then Room_Carried (Room_Kept'Old);
 
    --  Speed and distance monitoring
 

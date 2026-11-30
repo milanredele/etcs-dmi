@@ -43332,3 +43332,14 @@ unproved check, margin 7924. `-u evc_core` once (472 s): no unproved
 check, margin 22731 (Tick's Post, `evc_core.ads:478`, 34 VCs, the only
 wide check of the unit). The whole check green; evc_test 16716 checks,
 0 failures; the runner unchanged (1538 / 927 / 725, 0 regressions).
+
+### The failure's room a state of its own (proof/room-state) (2026-11-30)
+
+**The layout.** `EVC_Outbox` gets a third abstract state, `Room` (its
+buffer `Room_Data`, `Failure_Room` bytes, and its count), written by
+`Flush_Failure_Message` alone, emptied by `Clear` and shrunk by `Take`;
+the queue's storage is `Capacity` bytes and its count bounded by it by
+its type (`Queue_Size`, `Take_Room` and the hosts' buffers unchanged).
+`Take` reads the queue's records then the room's as one stream, the
+command record's place counted in it (`Put_Failure_Command`, at the
+failure, after the room's records): the bytes a host takes are the same.
