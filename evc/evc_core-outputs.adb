@@ -836,25 +836,38 @@ is
    function Sources_By_Rule
      (Level         : Boolean;
       Procedures    : EVC_Procedures.Procedure_SBs_T;
-      Texts         : Boolean;
+      Texts         : EVC_Text_Messages.Slot_Brakes_T;
       Contact       : Boolean;
       Before, After : SB_Sources_T) return Boolean is
      (Source_By_Rule (Level, Before.Level, After.Level)
       and then (for all P in EVC_Procedures.Procedure_SB_T =>
                   Source_By_Rule (Procedures (P), Before.Procedures (P),
                                   After.Procedures (P)))
-      and then Source_By_Rule (Texts, Before.Texts, After.Texts)
+      and then (for all I in EVC_Text_Messages.Slot_T =>
+                  Source_By_Rule (Texts (I), Before.Texts (I),
+                                  After.Texts (I)))
       and then Source_By_Rule (Contact, Before.Contact, After.Contact));
 
    procedure Trigger_Service_Brakes
      (Level      : Boolean;
       Procedures : EVC_Procedures.Procedure_SBs_T;
-      Texts      : Boolean;
+      Texts      : EVC_Text_Messages.Slot_Brakes_T;
       Contact    : Boolean)
    is
       use EVC_Procedures;
-      Old : constant SB_Procedures_T := SB_Given.Procedures;
+      Old       : constant SB_Procedures_T := SB_Given.Procedures;
+      New_Texts : SB_Texts_T := SB_Given.Texts;
    begin
+      --  3.12.3.4.7, 3.14.1.7.5: each text message's command by its slot
+      for I in Texts'Range loop
+         New_Texts (I) := Triggered (Texts (I), New_Texts (I));
+         pragma Loop_Invariant
+           (for all J in Texts'First .. I =>
+              New_Texts (J) = Triggered (Texts (J), SB_Given.Texts (J)));
+         pragma Loop_Invariant
+           (for all J in I + 1 .. Texts'Last =>
+              New_Texts (J) = SB_Given.Texts (J));
+      end loop;
       SB_Given :=
         (Level      => Triggered (Level, SB_Given.Level),
          Procedures =>
@@ -865,7 +878,7 @@ is
             Consist    => Triggered (Procedures (Consist), Old (Consist)),
             Train_Data => Triggered (Procedures (Train_Data),
                                      Old (Train_Data))),
-         Texts      => Triggered (Texts, SB_Given.Texts),
+         Texts      => New_Texts,
          Contact    => Triggered (Contact, SB_Given.Contact));
    end Trigger_Service_Brakes;
 
@@ -879,11 +892,11 @@ is
                          and then (Brake_Output.SB or else EVC_Levels.Ack_Brake
                                    or else EVC_Procedures.Any_SB (D)
                                    or else Text_SB))
-                or else Specified_As (D, Text_SB, As_Emergency)
+                or else Specified_As (D, As_Emergency)
              then TIU_EBC else 0)
             or (if EVC_Config.Service_Brake_Interface
                    and then (Brake_Output.SB
-                             or else Specified_As (D, Text_SB, As_Service))
+                             or else Specified_As (D, As_Service))
                 then TIU_SBC else 0)
             or (if Brake_Output.TCO then TIU_TCO else 0));
 
@@ -1110,7 +1123,7 @@ is
       Send_Procedure_Messages;      -- DMI MSG_SYSTEM_STATUS, MSG_TEXT
       Record_Procedures;            -- JRU 23, 24
       Trigger_Service_Brakes
-        (EVC_Levels.Ack_Brake, D.SB, EVC_Text_Messages.Service_Brake,
+        (EVC_Levels.Ack_Brake, D.SB, EVC_Text_Messages.Service_Brakes,
          EVC_Sessions.Service_Brake);
       Send_Status (D, Text_SB, Text_EB);  -- DMI MSG_STATUS
       Send_Onboard;                 -- DMI MSG_ONBOARD

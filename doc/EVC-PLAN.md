@@ -42840,3 +42840,70 @@ in `EVC_Core` carried by `Tick` and `Handle_Input` (B7267 open).
 ### The contact brake released by a message of its RBC: Take_Message's Post (proof/contact-take) (2026-11-30)
 
 B7168 done. `EVC_Sessions.Take_Message`'s Post has the release (3.14.1.7, 3.16.3.4.5 a)): the T_NVCONTACT service brake applied on entry is released when the message is a new message (3.16.3.3.3) of the RBC whose contact applied it, by the ghost `New_Message_From_RBC (S)` (the session usable, its peer an RBC, its time stamp later than the last one received on it). The premise that a callee after `Contact_Message` lost the brake's state was wrong: none of them names `NV` in its Global. The check was a step limit (CVC5 and Z3 over 100000 steps on one path); ghost constants of the brake and the message on entry with assertions around `Contact_Message` prove it at 1476 steps at most for the unit. The branch of the other messages moved to `Take_Other_Message` (the size rule). No behaviour changed: the runner as on master, 1538 / 927 / 725; three proof runs of `evc_sessions`, the first unproved, no wide check.
+
+### The service brake of the text messages triggered per message (proof/texts-per-message) (2026-11-30)
+
+B7309 built, the saved scenario of proof/texts-brake its scenario.
+
+**The premises, each checked.** `SB_Sources_T` had `Level, Texts,
+Contact : SB_Given_T` and `Procedures` an array, as the brief says.
+`Specified_As`, `EB_Demanded`, `SB_Demanded` read the texts and the safe
+radio connection through one `Text_SB` (`Service_Brake` of the texts or
+of the sessions): `Text_SB and then (Texts = K or else Contact = K)`, so
+the kind of one could answer for the other as well. `Brake_SB` is per
+message, set at the message's end and cleared at its acknowledgement;
+`Max_Messages` is 8. `SB_Commanded_Elsewhere` and `TIU_Commands_Queued`
+read `EVC_Text_Messages.Service_Brake`, as the brief says; the DMI's
+brake indication (`Send_Status`, `TIU_Reasons`) reads the Boolean only
+(`D.Ack_Missing or Text_SB or Text_EB`), not `SB_Given`, and keeps it.
+
+**Does a message keep its slot?** Yes. `Messages (I)` is assigned only
+in `Store` (a free slot, or the slot of `Remove`), in `Evaluate` (its
+own slot back, or the whole slot cleared: an ended message not shown
+and not held to be acknowledged) and cleared by `Remove`; nothing moves
+or compacts. A message with `Brake_SB` is never the one `Oldest` gives
+way (a held one to be acknowledged is excluded among those not shown, an
+unacknowledged one among those shown), and a slot freed while its
+message brakes (`Delete_Beyond` in the stored information, `Mode_Changed`
+after `Evaluate`) takes a new message whose brake can come in a later
+`Evaluate` than its reception only (a message ended in the cycle it
+starts is dropped unless held, and it is held from the cycle after), so
+`Trigger_Service_Brakes` sees the slot without a brake between two
+messages. The kind therefore lives in `EVC_Core`, per slot.
+
+**The contract.** `EVC_Text_Messages.Service_Brakes` gives the brake of
+each slot (`Slot_Brakes_T` over `Slot_T`, its Post: some slot is
+`Service_Brake`). `SB_Given.Texts` is an `SB_Texts_T`, one `SB_Given_T`
+per slot; `Sources_By_Rule` applies `Source_By_Rule` to each slot. With
+master's body written in the new types (one kind for all the slots
+braking, `Triggered` of any of them against the old kind), the Post of
+`Trigger_Service_Brakes` failed: "evc_core-outputs.ads:369:19: high:
+postcondition might fail".
+
+**The fix.** `Trigger_Service_Brakes` triggers each slot by its own
+`Brake_SB` (a loop with its invariants). `Specified_As (D, K)` reads
+each source by its own command: each text slot, and the safe radio
+connection by `EVC_Sessions.Service_Brake` with `SB_Given.Contact`;
+`SB_Demanded (D)` lost its `Text_SB`; `EB_Demanded` keeps it for the
+train without the service brake interface (every service brake
+specified, whichever source). `SB_Commanded_Elsewhere` reads the slots.
+Tick's Post is unchanged: `TIU_Commands_Queued` changed inside.
+
+**Scenario** (`EVC_Test_Sessions.Two_Texts_Brake`, the saved one): two
+texts of Q_TEXTCONFIRM 2, the second held behind the first, its end
+reached while the first's brake holds, in level 1 with Q_NVSBTSMPERM 0;
+the first's brake in ceiling speed monitoring and the second's in
+target speed monitoring, then the reverse. On master 4 checks failed
+(TIU 2 where 3 is due, TIU 2 where 1 is due after the first is
+acknowledged; TIU 1 where 3, TIU 1 where 2), none after. The train
+without the interface is not a check of it: its case is the
+`SB_Specified` term, not changed (`Level_Ack_No_SB_Interface`).
+
+**Results.** `obj/evc_test` 16716 checks, 0 failures; the runner 1538 /
+927 / 725, no sequence moved; `obj/evc_fuzz` raised 0. Proof:
+`evc_text_messages`, `evc_core-outputs`, `evc_core-monitoring` in one
+run, none unproved, at most 7924 steps (the Post of
+`Trigger_Service_Brakes`); `evc_core` flow clean; `TIU_Commands_Queued`,
+`Specified_As`, `EB_Demanded`, `SB_Demanded` and Tick, none unproved,
+at most 23333 steps (Tick's Post, still 34 VCs, the only wide check of
+the run), 784 s.

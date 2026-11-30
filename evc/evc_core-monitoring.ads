@@ -51,8 +51,9 @@ is
                 or else (for some P in EVC_Procedures.Procedure_SB_T =>
                            EVC_Procedures.Brake_Demand.SB (P)
                            and then SB_Given.Procedures (P) = As_Service)
-                or else (EVC_Text_Messages.Service_Brake
-                         and then SB_Given.Texts = As_Service)
+                or else (for some I in EVC_Text_Messages.Slot_T =>
+                           EVC_Text_Messages.Service_Brakes (I)
+                           and then SB_Given.Texts (I) = As_Service)
                 or else (EVC_Sessions.Service_Brake
                          and then SB_Given.Contact = As_Service)))
      with Global => (EVC_Config.State, EVC_Levels.State,

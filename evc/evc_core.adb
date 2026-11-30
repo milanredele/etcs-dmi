@@ -219,9 +219,7 @@ is
                        EVC_Text_Messages.Emergency_Brake)
       and then ((TIU_Sent and TIU_TCO) /= 0) = TCO_Demanded
       and then ((TIU_Sent and TIU_SBC) /= 0)
-                 = SB_Demanded (EVC_Procedures.Brake_Demand,
-                                EVC_Text_Messages.Service_Brake
-                                or else EVC_Sessions.Service_Brake)
+                 = SB_Demanded (EVC_Procedures.Brake_Demand)
       --  every cycle, the zero command included
       and then EVC_Outbox.TIU_Command_Held
       and then EVC_Outbox.TIU_Command (1) = TIU_Sent)

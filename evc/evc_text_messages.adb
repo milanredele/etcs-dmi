@@ -150,6 +150,24 @@ is
         Messages (I).Used and then Messages (I).Brake_SB)
      with Refined_Global => Messages;
 
+   function Service_Brakes return Slot_Brakes_T
+     with Refined_Global => Messages,
+          Refined_Post =>
+            (for all I in Slot_T =>
+               Service_Brakes'Result (I)
+                 = (Messages (I).Used and then Messages (I).Brake_SB))
+   is
+      R : Slot_Brakes_T := (others => False);
+   begin
+      for I in Slot_T loop
+         R (I) := Messages (I).Used and then Messages (I).Brake_SB;
+         pragma Loop_Invariant
+           (for all J in 1 .. I =>
+              R (J) = (Messages (J).Used and then Messages (J).Brake_SB));
+      end loop;
+      return R;
+   end Service_Brakes;
+
    function Emergency_Brake return Boolean is
      (for some I in Messages'Range =>
         Messages (I).Used and then Messages (I).Brake_EB)
