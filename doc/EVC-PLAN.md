@@ -42907,3 +42907,131 @@ run, none unproved, at most 7924 steps (the Post of
 `Specified_As`, `EB_Demanded`, `SB_Demanded` and Tick, none unproved,
 at most 23333 steps (Tick's Post, still 34 VCs, the only wide check of
 the run), 784 s.
+
+### Review of round proof-9: four items re-derived blind (proof/review-7) (2026-11-30)
+
+The four packages of round proof-9 (proof/texts-per-message,
+proof/survey-post, proof/contact-take, proof/outbox-capacity) read
+against the clauses, the readings written before the contracts.
+
+**1. The brake of a text not acknowledged, with several messages.**
+Reading: one command per message (3.12.3.4.7 sets SB or EB per
+message; 3.14.1.7.5 releases it "after the driver has acknowledged the
+text message", the one that triggered it; 3.14.1.10 keeps the brake
+until each reason's condition holds); a second message's brake is a
+trigger of its own, kept as it was triggered (service brake in ceiling
+speed monitoring, the emergency brake instead in target speed
+monitoring under "No" or without the interface) until its own
+acknowledgement; acknowledging one releases that one only; a mode
+entry removes the texts and revokes the reason where 4.12.1.2 says R
+(NP, SB, SH, SL, SN, with 4.10's D) and keeps both elsewhere.
+(a) Agree with the authors: no case in which a slot's kind passes from
+one message to another. A new message is stored at the start of
+`EVC_Text_Messages.Evaluate` and cannot brake in that call (ended at
+once, it is dropped before it is held, 3.12.3.4.4), and
+`Trigger_Service_Brakes` runs once per cycle after `Evaluate`, so it
+sees every refilled slot without a brake before its new message can
+brake; `Oldest` never displaces a braked message. (b) Agree:
+`Sources_By_Rule` applies `Source_By_Rule`, the rule of 3.13.10.2.2 and
+3.13.10.2.3 with the ruling, as an equality per slot, not
+`Triggered`; it rests on slot = message, which (a) gives; the release at
+the acknowledgement itself is the body's (`Evaluate` clears
+`Brake_SB`/`Brake_EB`), no Post of `EVC_Text_Messages` states it.
+(c) Agree: a text's own emergency brake (`Emergency_Brake`, per message
+flag) and its service brake given as the emergency brake instead are
+both released in the cycle of that message's acknowledgement; the
+driver keeps the text with its acknowledgement request (3.12.3.4.7.1)
+and the brake indication of MSG_STATUS. (d) The scenario has two
+service brake texts, the first in CSM and the second in TSM under "No"
+and the reverse, both commands at once, the first acknowledged
+releasing only its own. It lacks: a text's emergency brake beside a
+service brake one; the second acknowledged first; the removal by a mode
+entry (R) and the keeping (M); the deletion below. **Undecided (B7448):**
+`EVC_Text_Messages.Delete_Beyond` (A.3.4.1.3 [8], [13]) deletes every
+location based text whose start location lies beyond the new SvL or the
+max safe front end, started or not; a text started by its mode or
+level sub-condition with "one of" (3.12.3.4.3.1) and ended
+unacknowledged with its brake is deleted with its brake released
+without an acknowledgement. A.3.4.1.3 deletes the text; 3.12.3.4.7.1
+keeps it displayed until acknowledged and 3.14.1.8 keeps its reason
+until the release condition or a revocation by a mode change. The
+authors name `Delete_Beyond` freeing a braking slot and judge only the
+slot's kind; the text is silent on the brake.
+
+**2. Which target triggers the service brake command of the
+monitoring.** Reading of Tables 8 and 9: t10 and t12 give the service
+brake; MRSP or LOA target (only below V_MRSP, 3.13.10.4.10.1): t10
+`Vt + dVsbi(Vt) < Vest <= VMRSP + dVsbi(VMRSP)` and max safe front end
+`> dSBI2`, t12 `VMRSP + dVsbi < Vest <= VMRSP + dVebi` and max safe
+front end `<= dEBI`; the EOA target with its SvL: t10 from `Vrelease <
+Vest`, the SvL by the max safe front end against SBI2 or the EOA by the
+estimated front end against SBI1, t12 against the SvL's EBI; without a
+release speed or with one not below V_MRSP, V_release 0 (3.13.10.4.13);
+the SR end as an SvL with V_release 0 and no EOA term (.13.1); "at least
+one target" over the supervised targets. (a) Agree: `Table_SB` has every
+row, front end and strictness as the tables, `V_Release_Table` the
+substitution of .13. (b) Agree with the authors: the quantifier of
+3.13.10.4.14 (`Trig_SB_Valid`, exactly when some target of 1 .. Count
+gives the condition, the zero flag likewise) is what the Posts prove
+beyond the body; the per target condition is a second transcription of
+the tables that the proof makes equal to `Flags_Of`'s body, at the
+limits `EVC_SDM.Evaluate` computes (no Post states that `R.L.SBI` is the
+SBI2 location or `C.M_SBI` the ceiling's SBI). A reader may rely on the
+quantifier and on the rows as transcribed. (c) Agree: the quantifier
+runs over `Work.Targets` as `Supervised_Targets` builds them (MRSP
+elements, LOA, the EOA with its SvL, the SR end, and the LX
+substitution's survey); that they are the supervised targets of the
+clause is that procedure's, with no Post on its content: not claimed.
+
+**3. The release of the T_NVCONTACT service brake by a message.**
+Reading: released by a message received after the trigger from the RBC
+whose messages the supervision compares (3.16.3.4.1.2: the Handing Over
+RBC until the switch, then the Accepting one), consistent by
+3.16.3.1.1 a) to c) and 3.16.1.1; one refused by the tables of 4.8 or
+only acknowledging is a message received and releases (3.16.3.4.1's
+"latest received message"); at its reception, not deferred. (a) Agree:
+`New_Message_From_RBC` (usable session, peer an RBC, time stamp later
+than the last on the session) with the RBC in the Post's conjunct is my
+list; the codec's acceptance covers a) and c); a message of the brake's
+RBC during a termination releases it by the coordinator's reading on
+the 39 (heading of `Contact_Message`), and the cycle's
+`Supervise_Contact` releases by the supervising session after the
+switch. **(b) Disagree in part (B7449):** the sufficiency conjunct of
+`Take_Message`'s Post (a new message of the brake's RBC releases it) is
+the clause over the ghost; the necessity conjunct, `if Service_Brake'Old
+and then not Service_Brake then Info (S).RBC'Old = Contact_Brake_RBC'Old`,
+omits `New_Message_From_RBC (S)'Old`: a release by a message of that RBC
+whose time stamp is not later (inconsistent, 3.16.3.3.3) or on a session
+not usable satisfies the Post. The body excludes it (the early returns);
+the Post does not, while `Supervise_Contact`'s necessity has the
+newness. Authors: "released when the message is a new message ... of the
+RBC whose contact applied it", both directions. Already filed and not
+judged again: the release is stated per writer, not across the cycle.
+
+**4. The queue of the outputs and its capacity.** Reading (SUBSET-027
+4.3.1.1 Table 2, SUBSET-026 4.4.5.1.2, the decision on the failure's
+room): the room beyond Capacity is free at a failure only if the
+queue is within Capacity whenever a failure is entered, so every writer
+but the failure's own keeps the fill within Capacity, and the room holds
+the failure's own records (1, 3, 4, 43: at most four, `Failure_Records`).
+(a) Agree: every writer of `Queue` in the spec is in the list and none is
+silent on the fill (`Put`, `Flush_JRU`, `Flush_Message` by
+`Capacity_Kept`; `Put_JRU`, `Put_JRU_Sent`, `Clear_Status`, `Drop_Kept`
+`Used = Used'Old`; `Keep_JRU_Records`, `Take` `Used <= Used'Old`;
+`Clear` 0; `Put_TIU_Command` reads `Queue` only; `Flush_Failure_Message`
+at most one `Failure_Record` more). `Put`'s body never passes Capacity
+even from beyond it (its Refined_Post); the public Post says less, which
+no caller needs. (b) Agree with the authors: a caller concludes that a
+writer entered within Capacity leaves the queue within it, and from
+`EVC_Core.Records.Record_Failure_Events` that every failure event is
+logged when the queue is within Capacity at its entry; it cannot
+conclude that it is (no Post of a cycle step or of `Tick` carries
+`Within_Capacity`: the premise already filed), nor anything once the
+failure's room is in use (`Capacity_Kept (False)` is vacuous).
+
+**Counts.** Agreed 9 (1a, 1b, 1c, 2a, 2b, 2c, 3a, 4a, 4b; 1d a list
+of the cases lacking, no verdict), disagreed 1 (3b), undecided 1 (the
+deletion of a braking text by A.3.4.1.3, under item 1). Calls: B7448 is
+for the user (a decision between A.3.4.1.3 and 3.12.3.4.7.1 with
+3.14.1.8 for a text whose brake is on); B7449 is a one-conjunct
+package (`-u evc_sessions`).
