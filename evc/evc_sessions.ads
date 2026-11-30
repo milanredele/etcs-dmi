@@ -96,7 +96,8 @@ is
                          Now_Ms   : EVC_Radio.Time_Ms_T;
                          Reported : EVC_Radio.RBC_Id_T := EVC_Radio.No_RBC)
      with Global => (In_Out => (State, EVC_Radio.State)),
-          Post => Has_Released = Has_Released'Old;
+          Post => Has_Released = Has_Released'Old
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  1. A message received on the session S and accepted by the codec
    --  (EVC_Received.Last_Message): its time stamp and sequence (3.16.3),
@@ -124,7 +125,9 @@ is
                               and then EVC_Radio."="
                                          (EVC_Radio.Info (S).RBC'Old,
                                           Contact_Brake_RBC'Old)
-                            then not Service_Brake);
+                            then not Service_Brake)
+                  --  released by a message only
+                  and then Contact_By_Message (Contact_Brake'Old);
 
    --  3. 3.5.2.6.1, 3.5.3.4 b), 3.5.5.1 a): a session management order
    --  (packet 42) of a balise group accepted (4.8): establish (Q_RBC 1)
@@ -138,7 +141,8 @@ is
                          Radio     : ETCS_Variables.NID_RADIO_T;
                          Trackside : Boolean := False)
      with Global => (In_Out => State),
-          Post => Has_Released = Has_Released'Old;
+          Post => Has_Released = Has_Released'Old
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  3.15.1.3: an RBC transition order (packet 131) of a
    --  balise group accepted (4.8): the Accepting RBC and its number, the
@@ -149,7 +153,8 @@ is
                               Ref   : EVC_Balise_Groups.Identity_T;
                               D     : EVC_Distances.Length_T)
      with Global => (In_Out => State),
-          Post => Has_Released = Has_Released'Old;
+          Post => Has_Released = Has_Released'Old
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  3.9.3.5: the order of a packet 133 (Q_RIU 1) of a balise group
    --  accepted (4.8) to establish a session with the RIU on the number
@@ -168,7 +173,8 @@ is
                              Sense     : EVC_Distances.Sense_T;
                              Establish : Boolean := True)
      with Global => (In_Out => State),
-          Post => Has_Released = Has_Released'Old;
+          Post => Has_Released = Has_Released'Old
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  The places of the orders of packets 133 kept
    Max_RIU_Orders : constant := 4;
@@ -199,13 +205,15 @@ is
    --  Evaluate
    procedure RIU_Order_Reached (I : RIU_Order_Index_T)
      with Global => (In_Out => State),
-          Post => Has_Released = Has_Released'Old;
+          Post => Has_Released = Has_Released'Old
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  A.3.4.1.3, the row "Radio Infill Area information": the order in
    --  place I deleted (its location beyond the location of [1] or [10])
    procedure Delete_RIU_Order (I : RIU_Order_Index_T)
      with Global => (In_Out => State),
-          Post => Has_Released = Has_Released'Old;
+          Post => Has_Released = Has_Released'Old
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  3.9.3.8 b), 3.9.3.10: the next main signal balise group NMBG of
    --  the order of Take_RIU_Order to the RIU RIU, given with it: the end
@@ -213,7 +221,8 @@ is
    procedure Take_Infill_Area (RIU  : EVC_Radio.RBC_Id_T;
                                NMBG : EVC_Balise_Groups.Identity_T)
      with Global => (In_Out => State),
-          Post => Has_Released = Has_Released'Old;
+          Post => Has_Released = Has_Released'Old
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  5.10.3.15.2 b) (for EVC_Level_Sessions):
    --  the driver's Radio data entered outside the start of mission,
@@ -225,7 +234,8 @@ is
                               Radio : out ETCS_Variables.NID_RADIO_T)
      with Global => (In_Out => (State, EVC_Radio.State),
                      Input  => EVC_Driver_Requests.State),
-          Post   => Has_Released = Has_Released'Old;
+          Post   => Has_Released = Has_Released'Old
+                    and then Contact_Brake = Contact_Brake'Old;
 
    --  1b. The transition buffer (4.8.5) has a message to release
    function Has_Released return Boolean
@@ -236,7 +246,8 @@ is
    --  like the one of Take_Message refused by its time stamp
    procedure Take_Inconsistent (S : EVC_Radio.Session_T)
      with Global => (In_Out => State, Input => EVC_Radio.State),
-          Post => Has_Released = Has_Released'Old;
+          Post => Has_Released = Has_Released'Old
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  1d. The message of the last Take_Message or Take_Inconsistent was
    --  inconsistent (3.16.3.1.1) and reported: JRU record 13 with its
@@ -261,7 +272,8 @@ is
                   and then Data'Length >= EVC_Ports.RTM_Max_Length
                   and then Data'Last < Positive'Last,
           Post => Last in Data'Range
-                  and then EVC_Ports.Valid_RTM (Data (Data'First .. Last));
+                  and then EVC_Ports.Valid_RTM (Data (Data'First .. Last))
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  5. The cycle of the half (after the levels and the mission): the
    --  sessions, the link supervision, the reports to send, the
@@ -291,7 +303,12 @@ is
                   and then EVC_Position.Doubt_Over
                              = EVC_Position.Doubt_Over'Old
                   and then EVC_Position.Doubt_Under
-                             = EVC_Position.Doubt_Under'Old;
+                             = EVC_Position.Doubt_Under'Old
+                  --  3.14.1.7, 3.16.3.4.5 a): the service brake of
+                  --  T_NVCONTACT released only at standstill or by a
+                  --  message
+                  and then Contact_Supervised (Contact_Brake'Old,
+                                               EVC_Odometry.Standstill);
 
    --  6. The mode changed from From to To (3.5.3.4 c, 3.6.5.1.4, ...)
    --  @req 3.5.3.4 c), 3.5.3.4 g), 3.5.3.8 b), 3.15.1.3.8 b), 4.10.1.3 Table
@@ -299,14 +316,16 @@ is
    procedure Mode_Changed (From, To : Mode_T)
      with Global => (In_Out => (State, EVC_Radio.State),
                      Input  => EVC_Mission.State),
-          Post => EVC_Radio.Sessions = EVC_Radio.Sessions'Old;
+          Post => EVC_Radio.Sessions = EVC_Radio.Sessions'Old
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  The driver closed the desk during the start of mission
    --  (EVC_Mission.Desk_Closed_In_SoM, A.3.4.1.2 k): A.3.4 column k's
    --  mission with only one radio system deleted (EVC_Sessions.Network)
    procedure Desk_Closed_In_SoM
      with Global => (In_Out => State),
-          Post => Has_Released = Has_Released'Old;
+          Post => Has_Released = Has_Released'Old
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  A safety critical fault memorised in SL or NL whose error
    --  information (packet 4, M_ERROR 6) is not yet given to the
@@ -350,7 +369,8 @@ is
    procedure Take_SH_Request_Failed (Failed : Boolean;
                                      Now    : EVC_Radio.Time_Ms_T)
      with Global => (In_Out => (State, EVC_Radio.State)),
-          Post => EVC_Radio.Sessions = EVC_Radio.Sessions'Old;
+          Post => EVC_Radio.Sessions = EVC_Radio.Sessions'Old
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  8. The messages and requests of the cycle (EVC_Radio.Send); the
    --  service brake of the safe radio connection (3.16.3.4.2 b) is not
@@ -361,7 +381,8 @@ is
                      Input  => (EVC_Position.State, EVC_Odometry.State,
                                 EVC_Levels.State, EVC_Train_Data.State,
                                 EVC_Text_Messages.State, EVC_Mission.State)),
-          Post   => Service_Brake = Service_Brake'Old;
+          Post   => Service_Brake = Service_Brake'Old
+                    and then Contact_Brake = Contact_Brake'Old;
 
    --  The level 2 start of mission (5.4.3.2, EVC_Sessions.Mission), for
    --  EVC_Core after Evaluate: A35 the RBC confirmed the position
@@ -421,7 +442,8 @@ is
    --  of a balise group or of the stored information of an RBC message
    procedure Take_Network_Order (Q_Type : Natural;
                                  NID_MN : ETCS_Variables.NID_MN_T)
-     with Global => (In_Out => State);
+     with Global => (In_Out => State),
+          Post   => Contact_Brake = Contact_Brake'Old;
 
    --  For the tests: the Train Data sent to the RBC (129, or 157 with
    --  packet 11), the SoM position reports (157), the End of Mission
@@ -454,6 +476,55 @@ is
    function Service_Brake return Boolean
      with Global => State;
 
+   --  The service brake of T_NVCONTACT across the cycle (3.14.1.7,
+   --  3.16.3.4.5 a)): Applied is Service_Brake; By_Message says that its
+   --  last release was by a new message, of the RBC whose contact applied
+   --  it (Take_Message) or of the supervising session after the expiry
+   --  (Evaluate), not at standstill nor by a mode; false from each
+   --  application
+   type Contact_Brake_T is record
+      Applied    : Boolean := False;
+      By_Message : Boolean := False;
+   end record
+     with Ghost;
+
+   function Contact_Brake return Contact_Brake_T
+     with Ghost, Global => State,
+          Post => Contact_Brake'Result.Applied = Service_Brake;
+
+   --  4.12.1.2 Table, the row "Check safe radio connection": the modes
+   --  whose cell is R
+   function Contact_Revoked_In (To : Mode_T) return Boolean is
+     (To in M_NP | M_SB | M_SH | M_SR | M_UN | M_TR | M_SN)
+     with Ghost;
+
+   --  From Was, the brake released by a message only (Take_Message)
+   function Contact_By_Message (Was : Contact_Brake_T) return Boolean is
+     (Contact_Brake = Was
+      or else (Was.Applied
+               and then Contact_Brake
+                          = (Applied => False, By_Message => True)))
+     with Ghost, Global => State;
+
+   --  From Was, the brake not applied at the end only as before, at
+   --  Standstill or released by a message (Evaluate)
+   function Contact_Supervised (Was        : Contact_Brake_T;
+                                Standstill : Boolean) return Boolean is
+     (if not Contact_Brake.Applied
+      then Contact_Brake = Was or else Standstill
+           or else Contact_Brake.By_Message)
+     with Ghost, Global => State;
+
+   --  From Was, the brake revoked only on entering To of an R cell
+   --  (Revoke_Contact_Brake)
+   function Contact_Revoked (Was : Contact_Brake_T;
+                             To  : Mode_T) return Boolean is
+     (Contact_Brake = Was
+      or else (Contact_Revoked_In (To)
+               and then Contact_Brake
+                          = (Applied => False, By_Message => Was.By_Message)))
+     with Ghost, Global => State;
+
    --  3.14.1.7: the RBC whose contact was supervised when T_NVCONTACT
    --  passed and applied the service brake still commanded (No_RBC:
    --  none, the reference of 3.16.3.4.1.1 with no session)
@@ -477,7 +548,8 @@ is
           Post   => (if To in M_NP | M_SB | M_SH | M_SR | M_UN | M_TR
                                | M_SN
                      then not Service_Brake
-                     else Service_Brake = Service_Brake'Old);
+                     else Service_Brake = Service_Brake'Old)
+                    and then Contact_Revoked (Contact_Brake'Old, To);
 
    --  3.5.7.1: the indication status of the safe radio connection with
    --  the relevant RBC (Table 1; MSG_STATUS radio: 0, 1, 2)
@@ -550,14 +622,16 @@ is
    --  session established)
    procedure Request_Position_Report
      with Global => (In_Out => State),
-          Post => Has_Released = Has_Released'Old;
+          Post => Has_Released = Has_Released'Old
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  5.21.2.2 A075: a Supervised Manoeuvre authorisation whose MA is
    --  opposite to the train orientation was taken, which turns it: the
    --  train integrity information of 3.6.5.2.5 Table 2c [10] and [3]
    procedure Manoeuvre_Turned
      with Global => (In_Out => State),
-          Post => Has_Released = Has_Released'Old;
+          Post => Has_Released = Has_Released'Old
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  3.7.3.4 b): the RBC transition order, location based information
    --  (the table of 3.6.4.2.4), deleted at a Supervised Manoeuvre
@@ -565,7 +639,8 @@ is
    --  @req 3.7.3.4 b)
    procedure Delete_RBC_Order
      with Global => (In_Out => (State, EVC_Radio.State)),
-          Post => EVC_Radio.Sessions = EVC_Radio.Sessions'Old;
+          Post => EVC_Radio.Sessions = EVC_Radio.Sessions'Old
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  An RBC transition order stored (EVC_Sessions.Handover)
    function RBC_Order_Stored return Boolean
@@ -587,7 +662,8 @@ is
    --  evaluated by the next Evaluate
    procedure Take_Integrity_Input (Value : Natural)
      with Global => (In_Out => State),
-          Post => Has_Released = Has_Released'Old;
+          Post => Has_Released = Has_Released'Old
+                  and then Contact_Brake = Contact_Brake'Old;
 
    --  Q_INTEGRITY the next position report carries (3.6.5.2.3 a))
    function Integrity_Status return Natural

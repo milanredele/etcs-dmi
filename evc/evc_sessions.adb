@@ -32,7 +32,7 @@ package body EVC_Sessions
                                    Held_Back, Held,
                                    Mode_Changes, Cycles, Links, Order,
                                    Pending, RIU_Orders, RIU_End, Acks, Ack_N,
-                                   NV, Ind,
+                                   NV, NV_By_Message, Ind,
                                    Requesting, Timer_On, Timer_Since,
                                    Shown, SB_Shown, Status_List, Status_N,
                                    Noted, Noted_Code, Phones, Mode_Session,
@@ -213,6 +213,9 @@ is
    Acks         : Acks_T := (others => (S => 1, T => 0));
    Ack_N        : Natural range 0 .. Max_Acks := 0;
    NV           : NV_T;
+   --  Contact_Brake.By_Message: the service brake of NV last released by
+   --  a message
+   NV_By_Message : Boolean := False with Ghost;
 
    --  3.5.7: per session (3.5.7.6.1: a transition table and a timer for
    --  each RBC), the indication status, whether requests to set up the
@@ -727,11 +730,14 @@ is
 
    function Service_Brake return Boolean is (NV.SB)
      with Refined_Global => NV;
+   function Contact_Brake return Contact_Brake_T is
+     ((Applied => NV.SB, By_Message => NV_By_Message))
+     with Refined_Global => (NV, NV_By_Message);
    function Contact_Brake_RBC return EVC_Radio.RBC_Id_T is (NV.SB_RBC)
      with Refined_Global => NV;
 
    procedure Revoke_Contact_Brake (To : Mode_T)
-     with Refined_Global => (In_Out => NV)
+     with Refined_Global => (In_Out => NV, Proof_In => NV_By_Message)
    is
    begin
       if To in M_NP | M_SB | M_SH | M_SR | M_UN | M_TR | M_SN then
@@ -814,6 +820,7 @@ is
       Acks := (others => (S => 1, T => 0));
       Ack_N := 0;
       NV := (others => <>);
+      NV_By_Message := False;
       Ind := (others => No_Connection);
       Requesting := (others => False);
       Timer_On := (others => False);
@@ -1268,19 +1275,21 @@ is
    --  whose contact applied the service brake of T_NVCONTACT releases
    --  it, a 39 ending the session too (the coordinator's reading)
    procedure Contact_Message (From : R.Session_Info_T)
-     with Global => (In_Out => NV),
+     with Global => (In_Out => (NV, NV_By_Message)),
           Post   => NV.SB_RBC = NV.SB_RBC'Old
                     and then (if NV.SB'Old and then not NV.SB
                               then From.RBC = NV.SB_RBC)
                     and then (if From.Peer = ETCS_Catalogue.RBC
                                 and then From.RBC = NV.SB_RBC
                               then not NV.SB)
+                    and then Contact_By_Message (Contact_Brake'Old)
    is
    begin
       if NV.SB and then From.Peer = ETCS_Catalogue.RBC
         and then From.RBC = NV.SB_RBC
       then
          NV.SB := False;
+         NV_By_Message := True;
       end if;
    end Contact_Message;
 
@@ -1854,7 +1863,7 @@ is
                                 Standstill : Boolean;
                                 In_L2      : Boolean;
                                 Mode       : Mode_T)
-     with Global => (In_Out => (NV, Held, Links, R.State),
+     with Global => (In_Out => (NV, NV_By_Message, Held, Links, R.State),
                      Output => Contact_Tripped,
                      Input  => (EVC_National_Values.State, In_Hole,
                                 Ref_On, Ref_Ms)),
@@ -1884,6 +1893,12 @@ is
                   --  3.14.1.7: released at standstill, also one applied
                   --  in this call
                   and then (if Standstill then not Service_Brake)
+                  --  across the cycle (Evaluate): released only so, the
+                  --  release by a message noted only away from standstill
+                  and then Contact_Supervised (Contact_Brake'Old, Standstill)
+                  and then (if Contact_Brake.By_Message
+                              and then not Contact_Brake.By_Message'Old
+                            then not Standstill)
    is
       Sv   : constant R.Session_Ref_T := R.Supervising;
       NVal : constant EVC_National_Values.Set_T :=
@@ -1929,6 +1944,9 @@ is
             if Up then
                NV.SB_RBC := R.Info (Session_T (Sv)).RBC;
             end if;
+            if NVal.M_NVCONTACT = 1 then
+               NV_By_Message := False;
+            end if;
          end if;
          NV := (Expired => True, Since => Now,
                 SB => NV.SB or else NVal.M_NVCONTACT = 1,
@@ -1943,6 +1961,9 @@ is
         or else (Up and then R.Info (Session_T (Sv)).Received
                  and then R.Info (Session_T (Sv)).Received_Ms > NV.SB_Since)
       then
+         if NV.SB and then not Standstill then
+            NV_By_Message := True;
+         end if;
          NV.SB := False;
       end if;
       if not NV.Expired then

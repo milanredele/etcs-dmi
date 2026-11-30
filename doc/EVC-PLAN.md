@@ -42907,3 +42907,44 @@ run, none unproved, at most 7924 steps (the Post of
 `Specified_As`, `EB_Demanded`, `SB_Demanded` and Tick, none unproved,
 at most 23333 steps (Tick's Post, still 34 VCs, the only wide check of
 the run), 784 s.
+
+### The contact brake released only by its conditions, across the cycle (proof/contact-cycle) (2026-11-30)
+
+B7087 in part, `EVC_Sessions` only, no behaviour change; Tick not proved.
+
+**The premises.** `Brake_Reasons_T` had no term for this brake and
+`Evaluate`'s Post said nothing of `Service_Brake`, as the brief says. A
+message of the RBC is taken in Tick's input step (`Read_Ports`,
+`Read_Radio_Messages`, `EVC_Sessions.Take_Message`), not in
+`Handle_Input`, so the term needs the message's release too. The
+standstill `Supervise_Contact` reads is `EVC_Odometry.Standstill` of the
+cycle; `Monitored.Standstill` is the stored information snapshot's copy
+of it, not provably the same (a test snapshot replaces it): the term
+reads `EVC_Odometry.Standstill`, written only by `Update_Position`, before
+`Evaluate_Radio`. The mode release runs in `Enter_Mode`
+(`Revoke_Brake_Reasons`), not in `Radio_Mode_Changed`.
+
+**What is in.** The ghost `EVC_Sessions.Contact_Brake` (`Applied` is
+`Service_Brake`; `By_Message`: the last release was by a new message,
+set in `Contact_Message` and in `Supervise_Contact` away from standstill,
+false from each application), `Contact_Revoked_In` (the R cells of the
+row "Check safe radio connection"), and one step property per writer:
+`Contact_By_Message` in `Take_Message`'s Post, `Contact_Supervised` in
+`Evaluate`'s (not applied at the end only as before, at standstill or by
+a message), `Contact_Revoked` in `Revoke_Contact_Brake`'s; every other
+public procedure that writes `State` states `Contact_Brake =
+Contact_Brake'Old`. `-u evc_sessions`: no unproved check, margin 14150 of
+100000 steps, no wide check.
+
+**What is not.** The term in `EVC_Core.Released_By_Rules` needs the frame
+through every step of Tick that writes `EVC_Sessions.State`, and below them
+through `EVC_Stored_Information` and `EVC_Level_Sessions`, which call
+`EVC_Sessions` (RIU orders, network and session orders) and lose the
+abstract state otherwise. Four runs carried it through the children of
+`EVC_Core`, `EVC_Stored_Information` (about seventeen contracts, six loop
+invariants) and `EVC_Level_Sessions`; three checks were left
+(`EVC_Stored_Information.Take_Radio`'s loop, `EVC_Stored_Information.Evaluate`,
+`EVC_Level_Sessions.Evaluate`) when the budget ended, so all of that was
+taken out and B7087 stays open with the list. A separate abstract state
+of `EVC_Sessions` for the brake would give the frames by flow analysis
+instead of by contracts.
