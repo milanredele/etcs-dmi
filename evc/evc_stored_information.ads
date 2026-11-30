@@ -511,7 +511,8 @@ is
                                 EVC_VBC.State),
                      Input  => (EVC_Position.State, EVC_Odometry.State,
                                 EVC_Train_Data.State, EVC_Config.State,
-                                EVC_Radio_Info.State, EVC_Loop.State)),
+                                EVC_Radio_Info.State, EVC_Loop.State,
+                                EVC_Sessions.Contact)),
           Post =>
             --  3.13.7: sorted in the sense Ahead, never above a source
             --  3.11.7 (Mode_Speed), 4.5.2 (Supervise_Of) by the mode

@@ -58,7 +58,7 @@ is
                          and then SB_Given.Contact = As_Service)))
      with Global => (EVC_Config.State, EVC_Levels.State,
                      EVC_Procedures.State, EVC_Text_Messages.State,
-                     EVC_Sessions.State, SB_Given);
+                     EVC_Sessions.Contact, SB_Given);
 
    --  SUBSET-034 2.3.2: the brake pressure input of the cycle, kPa
    function Pressure_Now return EVC_SDM.Pressure_Kpa_T is
@@ -104,7 +104,8 @@ is
                                 EVC_Position.State, EVC_Mission.State,
                                 EVC_Stored_Information.State,
                                 EVC_Config.State, EVC_Procedures.State,
-                                EVC_Text_Messages.State, EVC_Sessions.State,
+                                EVC_Text_Messages.State,
+                                EVC_Sessions.Contact,
                                 SB_Given),
                      Proof_In => EVC_Train_Data.State,
                      In_Out => (Snapshot, SDM_Work, SDM_State, Brake_State,

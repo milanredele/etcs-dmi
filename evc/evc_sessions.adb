@@ -32,7 +32,7 @@ package body EVC_Sessions
                                    Held_Back, Held,
                                    Mode_Changes, Cycles, Links, Order,
                                    Pending, RIU_Orders, RIU_End, Acks, Ack_N,
-                                   NV, NV_By_Message, Ind,
+                                   NV, Ind,
                                    Requesting, Timer_On, Timer_Since,
                                    Shown, SB_Shown, Status_List, Status_N,
                                    Noted, Noted_Code, Phones, Mode_Session,
@@ -45,7 +45,8 @@ package body EVC_Sessions
                                    EVC_Sessions.Manoeuvre.State,
                                    EVC_Sessions.Mission.State,
                                    EVC_Sessions.Network.State,
-                                   EVC_Sessions.Reports.State))
+                                   EVC_Sessions.Reports.State),
+                       Contact => (Contact_SB, NV_By_Message))
 is
 
    package R renames EVC_Radio;
@@ -160,16 +161,21 @@ is
    type Acks_T is array (1 .. Max_Acks) of Ack_T;
 
    --  3.16.3.4: the supervision of the safe radio connection
+   --  3.16.3.4.2 b), 3.14.1.7: the service brake of the expiry of
+   --  T_NVCONTACT, kept over a reset of the supervision (NV_T) until
+   --  standstill, a new message or a mode of an R cell (4.12.1.2)
+   type Contact_SB_T is record
+      SB       : Boolean := False;   -- the service brake commanded
+      --  the on-board time of the expiry that applied it
+      SB_Since : Time_Ms_T := 0;
+      --  the RBC of the supervising session then (No_RBC: none), whose
+      --  next message releases it, the session ended or not
+      SB_RBC   : R.RBC_Id_T := R.No_RBC;
+   end record;
+
    type NV_T is record
       Expired     : Boolean := False;   -- T_NVCONTACT passed
       Since       : Time_Ms_T := 0;     -- at
-      SB          : Boolean := False;   -- the service brake commanded
-      --  the on-board time of the expiry that applied it (3.14.1.7: kept
-      --  over a reset of the supervision until standstill or a message)
-      SB_Since    : Time_Ms_T := 0;
-      --  the RBC of the supervising session then (No_RBC: none), whose
-      --  next message releases it, the session ended or not
-      SB_RBC      : R.RBC_Id_T := R.No_RBC;
       Reconnected : Boolean := False;   -- 3.16.3.4.3 done
       --  the session whose connection 3.16.3.4.3 released, its setting up
       --  again still to report (7.5.1.64, M_ERROR 5)
@@ -213,6 +219,7 @@ is
    Acks         : Acks_T := (others => (S => 1, T => 0));
    Ack_N        : Natural range 0 .. Max_Acks := 0;
    NV           : NV_T;
+   Contact_SB   : Contact_SB_T;
    --  Contact_Brake.By_Message: the service brake of NV last released by
    --  a message
    NV_By_Message : Boolean := False with Ghost;
@@ -728,20 +735,21 @@ is
                 Trackside => Trackside);
    end Take_Order;
 
-   function Service_Brake return Boolean is (NV.SB)
-     with Refined_Global => NV;
+   function Service_Brake return Boolean is (Contact_SB.SB)
+     with Refined_Global => Contact_SB;
    function Contact_Brake return Contact_Brake_T is
-     ((Applied => NV.SB, By_Message => NV_By_Message))
-     with Refined_Global => (NV, NV_By_Message);
-   function Contact_Brake_RBC return EVC_Radio.RBC_Id_T is (NV.SB_RBC)
-     with Refined_Global => NV;
+     ((Applied => Contact_SB.SB, By_Message => NV_By_Message))
+     with Refined_Global => (Contact_SB, NV_By_Message);
+   function Contact_Brake_RBC return EVC_Radio.RBC_Id_T is
+     (Contact_SB.SB_RBC)
+     with Refined_Global => Contact_SB;
 
    procedure Revoke_Contact_Brake (To : Mode_T)
-     with Refined_Global => (In_Out => NV, Proof_In => NV_By_Message)
+     with Refined_Global => (In_Out => Contact_SB, Proof_In => NV_By_Message)
    is
    begin
       if To in M_NP | M_SB | M_SH | M_SR | M_UN | M_TR | M_SN then
-         NV.SB := False;
+         Contact_SB.SB := False;
       end if;
    end Revoke_Contact_Brake;
    function Error_Noted return Boolean is (Noted)
@@ -820,6 +828,7 @@ is
       Acks := (others => (S => 1, T => 0));
       Ack_N := 0;
       NV := (others => <>);
+      Contact_SB := (others => <>);
       NV_By_Message := False;
       Ind := (others => No_Connection);
       Requesting := (others => False);
@@ -1275,21 +1284,21 @@ is
    --  whose contact applied the service brake of T_NVCONTACT releases
    --  it, a 39 ending the session too (the coordinator's reading)
    procedure Contact_Message (From : R.Session_Info_T)
-     with Global => (In_Out => (NV, NV_By_Message)),
-          Post   => NV.SB_RBC = NV.SB_RBC'Old
-                    and then (if NV.SB'Old and then not NV.SB
+     with Global => (In_Out => (Contact_SB, NV_By_Message)),
+          Post   => Contact_SB.SB_RBC = Contact_SB.SB_RBC'Old
+                    and then (if Contact_SB.SB'Old and then not Contact_SB.SB
                               then From.Peer = ETCS_Catalogue.RBC
-                                   and then From.RBC = NV.SB_RBC)
+                                   and then From.RBC = Contact_SB.SB_RBC)
                     and then (if From.Peer = ETCS_Catalogue.RBC
-                                and then From.RBC = NV.SB_RBC
-                              then not NV.SB)
+                                and then From.RBC = Contact_SB.SB_RBC
+                              then not Contact_SB.SB)
                     and then Contact_By_Message (Contact_Brake'Old)
    is
    begin
-      if NV.SB and then From.Peer = ETCS_Catalogue.RBC
-        and then From.RBC = NV.SB_RBC
+      if Contact_SB.SB and then From.Peer = ETCS_Catalogue.RBC
+        and then From.RBC = Contact_SB.SB_RBC
       then
-         NV.SB := False;
+         Contact_SB.SB := False;
          NV_By_Message := True;
       end if;
    end Contact_Message;
@@ -1303,8 +1312,8 @@ is
         T_TRAIN_T (EVC_Received.Last_Value (T_TRAIN) and 16#FFFF_FFFF#);
       Info : constant R.Session_Info_T := R.Info (S);
       --  the T_NVCONTACT brake and the message on entry, for the Post
-      Brake_In : constant Boolean := NV.SB with Ghost;
-      RBC_In   : constant R.RBC_Id_T := NV.SB_RBC with Ghost;
+      Brake_In : constant Boolean := Contact_SB.SB with Ghost;
+      RBC_In   : constant R.RBC_Id_T := Contact_SB.SB_RBC with Ghost;
       New_In   : constant Boolean := New_Message_From_RBC (S) with Ghost;
    begin
       pragma Assert
@@ -1327,13 +1336,14 @@ is
       R.Note_Received (S, T, Now_Ms);
       Ref_On := False;
       pragma Assert (if New_In then Info.Peer = ETCS_Catalogue.RBC);
-      pragma Assert (NV.SB = Brake_In and then NV.SB_RBC = RBC_In);
+      pragma Assert (Contact_SB.SB = Brake_In
+                     and then Contact_SB.SB_RBC = RBC_In);
       Contact_Message (Info);
       pragma Assert
         (if Brake_In and then New_In and then Info.RBC = RBC_In
-         then not NV.SB);
+         then not Contact_SB.SB);
       pragma Assert
-        (if Brake_In and then not NV.SB
+        (if Brake_In and then not Contact_SB.SB
          then New_In and then Info.RBC = RBC_In);
       if Info.State = R.Terminating then
          if Kind = Track_M39 then
@@ -1358,7 +1368,7 @@ is
       end if;
       pragma Assert
         (if Brake_In and then New_In and then Info.RBC = RBC_In
-         then not NV.SB);
+         then not Contact_SB.SB);
       case Kind is
          when Track_M32 =>
             Take_Version
@@ -1854,8 +1864,8 @@ is
 
    --  The on-board time at which T_NVCONTACT passed and its reaction
    --  applied the service brake still commanded
-   function Contact_Brake_Since return Time_Ms_T is (NV.SB_Since)
-     with Ghost, Global => NV;
+   function Contact_Brake_Since return Time_Ms_T is (Contact_SB.SB_Since)
+     with Ghost, Global => Contact_SB;
 
    --  4.5.2 Figure 1, the row Check safe radio connection (only level 2)
    --  of 3.16.3.4: active in level 2 in the modes SM, FS, AD, LS and OS
@@ -1867,7 +1877,8 @@ is
                                 Standstill : Boolean;
                                 In_L2      : Boolean;
                                 Mode       : Mode_T)
-     with Global => (In_Out => (NV, NV_By_Message, Held, Links, R.State),
+     with Global => (In_Out => (NV, Contact_SB, NV_By_Message, Held, Links,
+                                R.State),
                      Output => Contact_Tripped,
                      Input  => (EVC_National_Values.State, In_Hole,
                                 Ref_On, Ref_Ms)),
@@ -1883,7 +1894,8 @@ is
                                                 | M_LS | M_OS
                             then not Contact_Tripped
                                  and then not Held (C_41)
-                                 and then (if NV.SB then NV.SB'Old)
+                                 and then (if Contact_SB.SB
+                                           then Contact_SB.SB'Old)
                                  and then Links = Links'Old)
                   --  3.14.1.7, 3.16.3.4.5 a): nothing but standstill or a
                   --  message of the supervising session later than the
@@ -1936,25 +1948,21 @@ is
          --  while the session lasts; 3.14.1.7: the service brake applied
          --  is kept
          NV := (Released => (if Up then NV.Released else R.No_Session),
-                SB       => NV.SB,
-                SB_Since => NV.SB_Since,
-                SB_RBC   => NV.SB_RBC,
                 others   => <>);
       elsif not NV.Expired then
          --  a brake still applied keeps the time and RBC of its expiry
-         if not NV.SB then
-            NV.SB_Since := Now;
-            NV.SB_RBC := R.No_RBC;
+         if not Contact_SB.SB then
+            Contact_SB.SB_Since := Now;
+            Contact_SB.SB_RBC := R.No_RBC;
             if Up then
-               NV.SB_RBC := R.Info (Session_T (Sv)).RBC;
+               Contact_SB.SB_RBC := R.Info (Session_T (Sv)).RBC;
             end if;
             if NVal.M_NVCONTACT = 1 then
                NV_By_Message := False;
             end if;
          end if;
+         Contact_SB.SB := Contact_SB.SB or else NVal.M_NVCONTACT = 1;
          NV := (Expired => True, Since => Now,
-                SB => NV.SB or else NVal.M_NVCONTACT = 1,
-                SB_Since => NV.SB_Since, SB_RBC => NV.SB_RBC,
                 Reconnected => False, Released => NV.Released);
          Contact_Tripped := True;
       end if;
@@ -1963,12 +1971,13 @@ is
       --  session (not applied again until a new expiry)
       if Standstill
         or else (Up and then R.Info (Session_T (Sv)).Received
-                 and then R.Info (Session_T (Sv)).Received_Ms > NV.SB_Since)
+                 and then R.Info (Session_T (Sv)).Received_Ms
+                            > Contact_SB.SB_Since)
       then
-         if NV.SB and then not Standstill then
+         if Contact_SB.SB and then not Standstill then
             NV_By_Message := True;
          end if;
-         NV.SB := False;
+         Contact_SB.SB := False;
       end if;
       if not NV.Expired then
          return;
@@ -2327,10 +2336,10 @@ is
                          Ctx.Mode);
       --  3.16.3.4.4: the driver informed of the service brake ("Communication
       --  error", the DMI's entry 4; its end: 3.14.1.7)
-      if NV.SB /= SB_Shown then
+      if Contact_SB.SB /= SB_Shown then
          Show (EVC_DMI_Port.SS_Communication_Error_Brake,
-               (if NV.SB then 0 else 1));
-         SB_Shown := NV.SB;
+               (if Contact_SB.SB then 0 else 1));
+         SB_Shown := Contact_SB.SB;
       end if;
       Ind_Timer (Ctx.Now_Ms,
                  (if EVC_Levels.Valid and then EVC_Levels.Level = L1

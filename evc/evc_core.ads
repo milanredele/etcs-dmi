@@ -186,7 +186,7 @@ is
                                 EVC_LS_Display.State,
                                 EVC_JRU_Records.State,
                                 EVC_Radio.State, EVC_Radio.Queue,
-                                EVC_Sessions.State,
+                                EVC_Sessions.State, EVC_Sessions.Contact,
                                 EVC_Level_Sessions.State,
                                 EVC_Radio_Authority.State,
                                 EVC_Radio_Info.State,
@@ -236,7 +236,7 @@ is
                                 EVC_JRU_Records.State,
                                 EVC_Position.State, EVC_Levels.State,
                                 EVC_Radio.State, EVC_Radio.Queue,
-                                EVC_Sessions.State,
+                                EVC_Sessions.State, EVC_Sessions.Contact,
                                 EVC_Level_Sessions.State,
                                 EVC_Radio_Authority.State,
                                 EVC_Radio_Info.State,
@@ -469,7 +469,7 @@ is
                                 EVC_LS_Display.State,
                                 EVC_JRU_Records.State,
                                 EVC_Radio.State, EVC_Radio.Queue,
-                                EVC_Sessions.State,
+                                EVC_Sessions.State, EVC_Sessions.Contact,
                                 EVC_Level_Sessions.State,
                                 EVC_Radio_Authority.State,
                                 EVC_Radio_Info.State,
@@ -695,20 +695,22 @@ is
      with Ghost,
           Global => (State, EVC_Outbox.Command, EVC_Levels.State,
                      EVC_Procedures.State, EVC_Text_Messages.State,
-                     EVC_Sessions.State, EVC_Config.State);
+                     EVC_Sessions.Contact, EVC_Config.State);
 
    --  The brake command reasons the cycle keeps: the protections' and the
    --  data entries' (Brakes), the supervision's emergency brake and its
-   --  re-evaluation after a mode change (4.12.1.2 c)
+   --  re-evaluation after a mode change (4.12.1.2 c), the service brake
+   --  of T_NVCONTACT (Contact, 3.16.3.4.2 b))
    type Brake_Reasons_T is record
       Brakes     : EVC_Brake_Commands.State_T;
       SDM_EB     : Boolean := False;
       Reevaluate : Boolean := False;
+      Contact    : EVC_Sessions.Contact_Brake_T;
    end record
      with Ghost;
 
    function Brake_Reasons return Brake_Reasons_T
-     with Ghost, Global => State;
+     with Ghost, Global => (State, EVC_Sessions.Contact);
 
    --  After a cycle that began with the reasons Before in Mode_Before
    --  (3.14.1.5, 3.14.1.11, 4.12.1.2, Tables 6, 10, 11, 14): a
@@ -719,11 +721,16 @@ is
    --  emergency brake only
    --  as Tables 6, 10, 11, 14 allow (EVC_SDM.Revocable, Q_NVEMRRLS or the
    --  re-evaluation), with nothing supervised, or by entering a mode whose
-   --  cell is R
-   --  @req 3.14.1.11.1, 3.14.1.11.2, 4.12.1.2
+   --  cell is R; the service brake of T_NVCONTACT only at standstill, by
+   --  a new message of the RBC whose contact applied it or of the
+   --  supervising session since the expiry, or by entering a mode whose
+   --  cell of the row "Check safe radio connection" is R (3.14.1.7,
+   --  3.16.3.4.5 a))
+   --  @req 3.14.1.11.1, 3.14.1.11.2, 4.12.1.2, 3.14.1.7, 3.16.3.4.5 a)
    function Brakes_Released (Before      : Brake_Reasons_T;
                              Mode_Before : Mode_T) return Boolean
-     with Ghost, Global => State;
+     with Ghost,
+          Global => (State, EVC_Sessions.Contact, EVC_Odometry.State);
 
 private
 
@@ -1183,7 +1190,7 @@ private
                  and then SB_Given.Texts (I) = K)
       or else (EVC_Sessions.Service_Brake and then SB_Given.Contact = K))
      with Global => (EVC_Levels.State, EVC_Text_Messages.State,
-                     EVC_Sessions.State, SB_Given);
+                     EVC_Sessions.Contact, SB_Given);
 
    --  A service brake command is specified by one of its sources
    function SB_Specified (D       : EVC_Procedures.Brake_Demand_T;
@@ -1234,7 +1241,7 @@ private
                 or else Specified_As (D, As_Emergency)))
      with Ghost,
           Global => (Current_Mode, Brake_Output, EVC_Levels.State,
-                     EVC_Text_Messages.State, EVC_Sessions.State,
+                     EVC_Text_Messages.State, EVC_Sessions.Contact,
                      EVC_Config.State, SB_Given);
 
    --  The service brake: one specified, on a train with its interface
@@ -1247,7 +1254,7 @@ private
       and then (Brake_Output.SB or else Specified_As (D, As_Service)))
      with Ghost,
           Global => (Current_Mode, Brake_Output, EVC_Levels.State,
-                     EVC_Text_Messages.State, EVC_Sessions.State,
+                     EVC_Text_Messages.State, EVC_Sessions.Contact,
                      EVC_Config.State, SB_Given);
 
    --  The traction cut-off: the speed and distance monitoring's (3.13.10,

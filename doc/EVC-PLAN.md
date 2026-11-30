@@ -43268,3 +43268,67 @@ twice; then none unproved), 1035 checks, margin 39540 steps (master's,
 `evc_outbox.adb:255`), the largest check 15 VCs, none of 16 or more.
 `EVC_Core` not proved (no profile changed; `Enter_Failure` reads the
 same Post).
+
+### The contact brake a state of its own, its release across the cycle (proof/contact-state) (2026-11-30)
+
+B7087, no behaviour change: `EVC_Sessions` and `EVC_Core` with its
+children; `EVC_Stored_Information` at three Global lines.
+
+**The premises.** `EVC_Sessions` had one abstract state, `State`, its
+children's states Part_Of it; the brake was three components of `NV_T`
+(`SB`, `SB_Since`, `SB_RBC`) and the ghost `NV_By_Message`, beside the
+supervision's timer (`Expired`, `Since`, `Reconnected`, `Released`). Its
+writers are the four the brief names (`Clear`, `Revoke_Contact_Brake`,
+`Contact_Message` from `Take_Message`, `Supervise_Contact` from
+`Evaluate`), no other; besides the three readers, `Contact_Brake_Since`
+(a ghost of `Supervise_Contact`'s Post) and `Evaluate` itself (the
+DMI's "Communication error" status) read it. Seventeen specs named
+`EVC_Sessions.State`. The frames on the other writers were nineteen
+(`Contact_Brake = Contact_Brake'Old`) and three more of
+`Service_Brake` (`EVC_Sessions.Produce`, `EVC_Core.Outputs.Send_Radio`,
+`Produce_Outputs`). The release steps of the cycle are as the brief
+says: the message in `Read_Ports` (`Read_Radio_Messages`,
+`Take_Message`), the standstill in `Evaluate_Radio`
+(`EVC_Sessions.Evaluate`, `Supervise_Contact`), the mode in
+`Enter_Mode` (`Revoke_Brake_Reasons`, `Revoke_Contact_Brake`), its last
+statement. The power-up `Clear` is reached from `Initialise` and
+`Power_Up`, which name the new state as an Output.
+
+**The split.** `EVC_Sessions` has a second abstract state, `Contact`,
+refined into `Contact_SB` (a record of the three components) and
+`NV_By_Message`; `NV_T` keeps the supervision's timer. The frames are
+gone: a subprogram that does not name `Contact` keeps it by flow
+analysis. Flow analysis asked for `Contact` in: `EVC_Core` (`Initialise`,
+`Power_Up`, `Tick`, `TIU_Commands_Queued`, `Specified_As`,
+`EB_Demanded`, `SB_Demanded`), `.Inputs` (`Read_Radio_Messages`,
+`Read_Ports`), `.Stored` (`Evaluate_Stored_Information`), `.Monitoring`
+(`SB_Commanded_Elsewhere`, `Monitor_Speed_And_Distance`), `.Modes`
+(`Evaluate_Radio`, `Enter_Mode`, `Revoke_Brake_Reasons`), `.Outputs`
+(`Send_Status`, `Send_Supervision`, `TIU_Commands`, `Produce_Outputs`)
+and `EVC_Stored_Information` (`Evaluate`, `Brake_Shortenings`,
+`Contact_Shortening`, which reads `Service_Brake` for 3.16.3.4.5 b));
+where `EVC_Sessions.State` was named only for the brake it is replaced
+(eight places), `Enter_Mode` keeps it as an Input.
+
+**The term.** `Brake_Reasons_T` has `Contact` (`EVC_Sessions.Contact_Brake`);
+`Released_By_Rules` ends with `Contact_Released (Before.Contact,
+Mode_Before)`, a ghost of the body: the brake applied before the cycle
+and not at its end was released at `EVC_Odometry.Standstill`, by a
+message (`By_Message`) or in a mode of an R cell entered in the cycle.
+The step properties carried: `Read_Radio_Messages` (a loop invariant on
+a ghost constant) and `Read_Ports` `Contact_By_Message`,
+`Evaluate_Radio` `Contact_Supervised (.., EVC_Odometry.Standstill)`,
+`Revoke_Brake_Reasons` and `Enter_Mode` `Contact_Revoked (.., To)`; in
+Tick's body two assertions (after `Evaluate_Radio`, after the mode
+change). The standstill is tied by its source: the term reads
+`EVC_Odometry.Standstill`, the value `EVC_Sessions.Evaluate` gives
+`Supervise_Contact`, and no step after `Update_Position` names
+`EVC_Odometry.State` but as an Input. `Brakes_Released` stays one
+premise of Tick's Post; the Post is unchanged.
+
+**Proof.** `-u evc_sessions`: no unproved check, margin 14135 of 100000
+steps. The children and `EVC_Stored_Information` in one run (354 s): no
+unproved check, margin 7924. `-u evc_core` once (472 s): no unproved
+check, margin 22731 (Tick's Post, `evc_core.ads:478`, 34 VCs, the only
+wide check of the unit). The whole check green; evc_test 16716 checks,
+0 failures; the runner unchanged (1538 / 927 / 725, 0 regressions).
