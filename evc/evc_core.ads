@@ -578,7 +578,8 @@ is
    --  (EVC_Outbox.Whole_Records), and a command record taken is one of
    --  them (EVC_Outbox.Command_Taken). The queue holds up to
    --  EVC_Outbox.Capacity bytes, the records of a failure's own events
-   --  beyond them (EVC_Outbox.Failure_Room) and the TIU command record
+   --  in a room of their own (EVC_Outbox.Room, Failure_Room bytes) given
+   --  after them, and the TIU command record
    --  beside them (EVC_Outbox.TIU_Command_Room): a buffer of
    --  EVC_Outbox.Take_Room bytes (2582) takes everything in one take. A
    --  record that does not fit stays queued and so do those behind it,
@@ -780,7 +781,8 @@ private
      with Ghost, Part_Of => State;
    Failed_Commands      : EVC_Bytes.Byte := 0
      with Ghost, Part_Of => State;
-   --  the room for the failure's own records free then (Failed_Room)
+   --  the room for the failure's own records empty then
+   --  (EVC_Outbox.Room_Empty, read by Failure_Recorded)
    Failed_Room_Free     : Boolean := True
      with Ghost, Part_Of => State;
    --  4.11.1.1: data kept over No Power wait for the cold movement

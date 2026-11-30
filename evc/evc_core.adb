@@ -770,6 +770,9 @@ is
       --  the room of the failure's own records empty then
       R0      : constant Boolean := EVC_Outbox.Room_Empty
         with Ghost;
+      --  the room empty or the on-board failed then (Room_Kept)
+      K0      : constant Boolean := Room_Kept
+        with Ghost;
    begin
       --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: memorised and recorded at
       --  each occurrence (SUBSET-027 4.3.1.1), handled by Tick when the
@@ -778,6 +781,7 @@ is
          Fault_Held := True;
          Record_Fault;
          EVC_Sessions.Take_Fault (Current_Mode);
+         pragma Assert (Room_Carried (K0));
          return;
       end if;
       Failed_Flag := True;
@@ -815,6 +819,7 @@ is
          TIU_Reasons_Sent := TIU_Reason_Failure;
       end if;
       pragma Assert (Failure_Kept (B0));
+      pragma Assert (Room_Carried (K0));
       pragma Assert
         (if R0 then Failure_Events (Failed_From, Failed_Commands));
    end Enter_Failure;

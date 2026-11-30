@@ -36,7 +36,7 @@ is
 
    --  SUBSET-027 4.3.1.1: the room kept for the records of a failure's
    --  own events (the messages 1, 3, 4 and 43 of EVC_Core.Enter_Failure)
-   --  beyond the Capacity of the other records, as the TIU command record
+   --  beside the Capacity of the other records, as the TIU command record
    --  is held apart: each a record of the port JRU holding a juridical
    --  message of the longest header with every complementary variable at
    --  its widest. Queue_Size: the bytes of the queue and the room
