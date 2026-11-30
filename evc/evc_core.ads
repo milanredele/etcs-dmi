@@ -699,16 +699,18 @@ is
 
    --  The brake command reasons the cycle keeps: the protections' and the
    --  data entries' (Brakes), the supervision's emergency brake and its
-   --  re-evaluation after a mode change (4.12.1.2 c)
+   --  re-evaluation after a mode change (4.12.1.2 c), the service brake
+   --  of T_NVCONTACT (Contact, 3.16.3.4.2 b))
    type Brake_Reasons_T is record
       Brakes     : EVC_Brake_Commands.State_T;
       SDM_EB     : Boolean := False;
       Reevaluate : Boolean := False;
+      Contact    : EVC_Sessions.Contact_Brake_T;
    end record
      with Ghost;
 
    function Brake_Reasons return Brake_Reasons_T
-     with Ghost, Global => State;
+     with Ghost, Global => (State, EVC_Sessions.Contact);
 
    --  After a cycle that began with the reasons Before in Mode_Before
    --  (3.14.1.5, 3.14.1.11, 4.12.1.2, Tables 6, 10, 11, 14): a
@@ -719,11 +721,16 @@ is
    --  emergency brake only
    --  as Tables 6, 10, 11, 14 allow (EVC_SDM.Revocable, Q_NVEMRRLS or the
    --  re-evaluation), with nothing supervised, or by entering a mode whose
-   --  cell is R
-   --  @req 3.14.1.11.1, 3.14.1.11.2, 4.12.1.2
+   --  cell is R; the service brake of T_NVCONTACT only at standstill, by
+   --  a new message of the RBC whose contact applied it or of the
+   --  supervising session since the expiry, or by entering a mode whose
+   --  cell of the row "Check safe radio connection" is R (3.14.1.7,
+   --  3.16.3.4.5 a))
+   --  @req 3.14.1.11.1, 3.14.1.11.2, 4.12.1.2, 3.14.1.7, 3.16.3.4.5 a)
    function Brakes_Released (Before      : Brake_Reasons_T;
                              Mode_Before : Mode_T) return Boolean
-     with Ghost, Global => State;
+     with Ghost,
+          Global => (State, EVC_Sessions.Contact, EVC_Odometry.State);
 
 private
 

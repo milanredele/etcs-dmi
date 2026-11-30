@@ -231,8 +231,9 @@ is
    function Brake_Reasons return Brake_Reasons_T is
      ((Brakes     => Brake_State,
        SDM_EB     => SDM_State.EB,
-       Reevaluate => SDM_State.Reevaluate))
-     with Refined_Global => (Brake_State, SDM_State);
+       Reevaluate => SDM_State.Reevaluate,
+       Contact    => EVC_Sessions.Contact_Brake))
+     with Refined_Global => (Brake_State, SDM_State, EVC_Sessions.Contact);
 
    function Mode_Revoked (Before, After         : EVC_Brake_Commands.State_T;
                           SDM_Before, SDM_After : EVC_SDM.State_T;
@@ -243,6 +244,22 @@ is
       return Entered_By_Table (Before, After, SDM_Before, SDM_After,
                                From, To, Turned);
    end Mode_Revoked;
+
+   --  3.14.1.7, 3.16.3.4.5 a), 4.12.1.2 Table (the row "Check safe radio
+   --  connection"): the service brake of T_NVCONTACT applied before the
+   --  cycle (Before) and not at its end was released at the standstill
+   --  of the cycle (EVC_Odometry.Standstill, the value
+   --  EVC_Sessions.Evaluate supervised), by a new message (Take_Message,
+   --  Evaluate) or by entering a mode of an R cell (Revoke_Contact_Brake)
+   function Contact_Released (Before      : EVC_Sessions.Contact_Brake_T;
+                              Mode_Before : Mode_T) return Boolean is
+     (if Before.Applied and then not EVC_Sessions.Service_Brake
+      then EVC_Odometry.Standstill
+           or else EVC_Sessions.Contact_Brake.By_Message
+           or else (Current_Mode /= Mode_Before
+                    and then EVC_Sessions.Contact_Revoked_In (Current_Mode)))
+     with Ghost,
+          Global => (EVC_Sessions.Contact, EVC_Odometry.State, Current_Mode);
 
    --  The definition of Brakes_Released
    function Released_By_Rules (Before      : Brake_Reasons_T;
@@ -280,16 +297,19 @@ is
             or else (not SDM_Result.Active and then Monitored.Unsupervised)
             or else (Current_Mode /= Mode_Before
                      and then Revoked_In (R_Speed_Distance, Mode_Before,
-                                          Current_Mode, True))))
+                                          Current_Mode, True)))
+      and then Contact_Released (Before.Contact, Mode_Before))
      with Ghost,
           Global => (Brake_State, SDM_State, SDM_Result, Monitored,
-                     Brake_Ack_Now, Current_Mode, Entered_Turned);
+                     Brake_Ack_Now, Current_Mode, Entered_Turned,
+                     EVC_Sessions.Contact, EVC_Odometry.State);
 
    --  Released_By_Rules as one premise: Tick's Post names it as one check
    function Brakes_Released (Before      : Brake_Reasons_T;
                              Mode_Before : Mode_T) return Boolean
      with Refined_Global => (Brake_State, SDM_State, SDM_Result, Monitored,
-                             Brake_Ack_Now, Current_Mode, Entered_Turned),
+                             Brake_Ack_Now, Current_Mode, Entered_Turned,
+                             EVC_Sessions.Contact, EVC_Odometry.State),
           Refined_Post   => Brakes_Released'Result
                             = Released_By_Rules (Before, Mode_Before)
    is
@@ -646,6 +666,9 @@ is
         with Ghost;
       Under_0 : constant EVC_Distances.Length_T := EVC_Position.Doubt_Under
         with Ghost;
+      Contact_0 : constant EVC_Sessions.Contact_Brake_T :=
+        EVC_Sessions.Contact_Brake with Ghost;
+      Mode_0    : constant Mode_T := Current_Mode with Ghost;
    begin
       if Failed_Flag then
          return;
@@ -684,6 +707,12 @@ is
          EVC_Procedures.Train_Data_Revalidated;
       end if;
       Evaluate_Radio;
+      --  3.14.1.7, 3.16.3.4.5 a): up to here the service brake of
+      --  T_NVCONTACT released only at standstill or by a message
+      pragma Assert
+        (if Contact_0.Applied and then not EVC_Sessions.Service_Brake
+         then EVC_Odometry.Standstill
+              or else EVC_Sessions.Contact_Brake.By_Message);
       Run_Procedures;
       declare
          From : constant Mode_T := Current_Mode;
@@ -697,6 +726,7 @@ is
             EVC_LS_Display.Mode_Changed (From, Current_Mode);
          end if;
       end;
+      pragma Assert (Contact_Released (Contact_0, Mode_0));
       Finish_Procedures;
       Supervise_BTM_Alarm;
       Sync_Train_Length;

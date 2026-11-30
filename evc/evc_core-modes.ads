@@ -101,7 +101,13 @@ is
                                    = EVC_Position.Doubt_Over'Old
                                  and then EVC_Position.Doubt_Under
                                    = EVC_Position.Doubt_Under'Old
-                            else not EVC_Position.LRBG.Valid);
+                            else not EVC_Position.LRBG.Valid)
+                  --  3.14.1.7, 3.16.3.4.5 a): the service brake of
+                  --  T_NVCONTACT released only at the standstill of the
+                  --  cycle or by a message (EVC_Sessions.Evaluate)
+                  and then EVC_Sessions.Contact_Supervised
+                             (EVC_Sessions.Contact_Brake'Old,
+                              EVC_Odometry.Standstill);
 
    --  7d. The mode changed, to the radio (after the mode machine)
    procedure Radio_Mode_Changed (From, To : Mode_T)
@@ -227,7 +233,12 @@ is
           Post   => Entered_Turned = EVC_Radio_Authority.SM_Opposite
                     and then Mode_Revoked (Brake_State'Old, Brake_State,
                                            SDM_State'Old, SDM_State, From,
-                                           To, Entered_Turned);
+                                           To, Entered_Turned)
+                    --  4.12.1.2 Table, the row "Check safe radio
+                    --  connection": the service brake of T_NVCONTACT
+                    --  revoked only in a mode of an R cell
+                    and then EVC_Sessions.Contact_Revoked
+                               (EVC_Sessions.Contact_Brake'Old, To);
 
    --  7. What entering the mode To from From means: the data
    --  of 4.10 (the stores, the position, the level, the mission, the
@@ -277,7 +288,12 @@ is
                   and then EVC_Position.Doubt_Over
                              = EVC_Position.Doubt_Over'Old
                   and then EVC_Position.Doubt_Under
-                             = EVC_Position.Doubt_Under'Old;
+                             = EVC_Position.Doubt_Under'Old
+                  --  4.12.1.2 Table, the row "Check safe radio connection":
+                  --  the service brake of T_NVCONTACT revoked only in a
+                  --  mode of an R cell (Revoke_Brake_Reasons)
+                  and then EVC_Sessions.Contact_Revoked
+                             (EVC_Sessions.Contact_Brake'Old, To);
 
    --  7g. The train length of the valid Train Data to the position
    --  (3.6.1.7, 3.18.3): the min safe rear end and its triggers (packet 58

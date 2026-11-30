@@ -127,7 +127,11 @@ is
                                 EVC_Outbox.Queue, EVC_Sessions.State,
                                 EVC_Sessions.Contact, EVC_Radio.State,
                                 EVC_Radio_Authority.State,
-                                EVC_Origins.State, EVC_Radio_Info.State));
+                                EVC_Origins.State, EVC_Radio_Info.State)),
+          --  3.14.1.7: the service brake of T_NVCONTACT released by a new
+          --  message only (EVC_Sessions.Take_Message)
+          Post => EVC_Sessions.Contact_By_Message
+                    (EVC_Sessions.Contact_Brake'Old);
 
    --  1e. 4.8.5: the messages the transition buffer of the
    --  session half releases, parsed again (in the first slot of the
@@ -206,7 +210,11 @@ is
                   and then EVC_Position.Doubt_Over
                              = EVC_Position.Doubt_Over'Old
                   and then EVC_Position.Doubt_Under
-                             = EVC_Position.Doubt_Under'Old;
+                             = EVC_Position.Doubt_Under'Old
+                  --  3.14.1.7: the service brake of T_NVCONTACT released
+                  --  by a new message only (Read_Radio_Messages)
+                  and then EVC_Sessions.Contact_By_Message
+                             (EVC_Sessions.Contact_Brake'Old);
 
    --  4.8: the context of the filters in the cycle, for the
    --  information the position takes itself (the linking) and the

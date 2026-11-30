@@ -279,10 +279,13 @@ is
       use type EVC_Sessions.Verdict_T;
       M_Status : ETCS_Message.Status_T;
       Verdict  : EVC_Sessions.Verdict_T;
+      --  the T_NVCONTACT brake on entry, for the Post
+      Contact_0 : constant EVC_Sessions.Contact_Brake_T :=
+        EVC_Sessions.Contact_Brake with Ghost;
    begin
       for I in 1 .. Latched_RTM_Count loop
-         --  not unrolled by the proof, nothing needed after the loop
-         pragma Loop_Invariant (True);
+         --  not unrolled by the proof: released by a message only
+         pragma Loop_Invariant (EVC_Sessions.Contact_By_Message (Contact_0));
          declare
             Slot : RTM_Slot_T renames Latched_RTM (I);
          begin
