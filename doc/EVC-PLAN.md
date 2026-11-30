@@ -43183,3 +43183,14 @@ states (the same change as lesson 1).
 **Next.** The three measurements; the user's decision on B7448; B7087
 and B7267 by a state of their own each; B7207 with B7007 (the
 juridical records of `EVC_Outbox`); then E7 round 90 as planned in §16.
+
+**Measured after the round (2026-11-30, a scratch worktree of
+6c1f2b07).** `OCAMLRUNPARAM=s=4M,o=200` for gnatwhy3: `EVC_Core.Tick`
+alone from an empty cache 734 s to 515 s, a full run after a line shift
+of `evc_sessions.ads` 856 s to 657 s, the same checks and margins, the
+largest gnatwhy3 process 1.8 GB to 2.4 GB: taken into `evc/prove.sh`
+(8368a955). `-j6` for the full run: 836 s against 856 s, within the
+noise, not taken (the agent's estimate of four minutes did not hold:
+Tick's process is slower inside a full run by about 120 s at either job
+count). One `-u evc_core` run in place of several `--limit-subp` runs:
+not measured apart; the next package that proves Tick does it that way.
