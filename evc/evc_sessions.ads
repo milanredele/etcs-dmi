@@ -117,7 +117,14 @@ is
                   --  by a message of the RBC whose contact applied it
                   and then (if Service_Brake'Old and then not Service_Brake
                             then EVC_Radio."=" (EVC_Radio.Info (S).RBC'Old,
-                                                Contact_Brake_RBC'Old));
+                                                Contact_Brake_RBC'Old))
+                  --  and released by a new message of that RBC
+                  and then (if Service_Brake'Old
+                              and then New_Message_From_RBC (S)'Old
+                              and then EVC_Radio."="
+                                         (EVC_Radio.Info (S).RBC'Old,
+                                          Contact_Brake_RBC'Old)
+                            then not Service_Brake);
 
    --  3. 3.5.2.6.1, 3.5.3.4 b), 3.5.5.1 a): a session management order
    --  (packet 42) of a balise group accepted (4.8): establish (Q_RBC 1)
@@ -452,6 +459,13 @@ is
    --  none, the reference of 3.16.3.4.1.1 with no session)
    function Contact_Brake_RBC return EVC_Radio.RBC_Id_T
      with Ghost, Global => State;
+
+   --  3.14.1.7, 3.16.3.3.3: the message just received on S
+   --  (EVC_Received) is a new message of an RBC: S usable, its peer an
+   --  RBC, its time stamp later than the one of the message received
+   --  before it on S
+   function New_Message_From_RBC (S : EVC_Radio.Session_T) return Boolean
+     with Ghost, Global => (EVC_Radio.State, EVC_Received.Store);
 
    --  4.12.1.2 Table, "Check safe radio connection (T_NVCONTACT)": the
    --  service brake of the expiry revoked on entering NP, SB, SH, SR,

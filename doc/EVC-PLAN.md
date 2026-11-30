@@ -42801,3 +42801,7 @@ stopped and said what is left.
 scenario), alone because of Tick; B7168's rest; B7327; B7267; B7207;
 B7087; B7007; then E7 round 90 as planned in §16.
 
+
+### The contact brake released by a message of its RBC: Take_Message's Post (proof/contact-take) (2026-11-30)
+
+B7168 done. `EVC_Sessions.Take_Message`'s Post has the release (3.14.1.7, 3.16.3.4.5 a)): the T_NVCONTACT service brake applied on entry is released when the message is a new message (3.16.3.3.3) of the RBC whose contact applied it, by the ghost `New_Message_From_RBC (S)` (the session usable, its peer an RBC, its time stamp later than the last one received on it). The premise that a callee after `Contact_Message` lost the brake's state was wrong: none of them names `NV` in its Global. The check was a step limit (CVC5 and Z3 over 100000 steps on one path); ghost constants of the brake and the message on entry with assertions around `Contact_Message` prove it at 1476 steps at most for the unit. The branch of the other messages moved to `Take_Other_Message` (the size rule). No behaviour changed: the runner as on master, 1538 / 927 / 725; three proof runs of `evc_sessions`, the first unproved, no wide check.
