@@ -623,8 +623,10 @@ is
          Stop_Required => P.Q_STOPLX = 1,
          Stop_Length   => D (Natural (P.L_STOPLX), Scale),
          Msg           => M.Msg,
-         --  5.16: a new information starts the procedure
-         --  again
+         --  decision: 3.12.5.3 the new information replaces the old,
+         --  and for it 5.16.1.1 supervises the start first as EOA and
+         --  SvL: the procedure starts again, also for an LX already
+         --  released
          Released      => False,
          Released_From => 0,
          Indicated     => False);

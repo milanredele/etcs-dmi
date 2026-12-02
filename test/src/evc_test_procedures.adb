@@ -2932,7 +2932,8 @@ package body EVC_Test_Procedures is
 
    --  5.13.1.3, 5.13.1.4, 4.6.3 [59] with its note {6}: the request to
    --  acknowledge RV stands while its conditions hold (the front end at
-   --  standstill inside the reversing area, the controller in reverse);
+   --  standstill inside the reversing area; by decision, the text being
+   --  silent on the request's end, also the controller in reverse);
    --  outside the area an acknowledgement gives no RV (3.15.4.4,
    --  4.4.18.1.1) and an On Sight request due is not held back by it
    procedure Scenario_Reversing_Request_Withdrawn is

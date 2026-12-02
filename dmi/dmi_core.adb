@@ -712,7 +712,8 @@ package body DMI_Core is
       -- not be walked
       Has_Failed := True;
       Outbox_Filled := 0;
-      -- DMI 14.3.3.2: the Warning status is no longer shown, S2 ends
+      -- decision: S2 ends with the failure (DMI 14.3.3.2 ties it to the
+      -- Warning status, which a failed DMI no longer knows)
       DMI_Sounds.Play (DMI_Sounds.S2_Warning_Stop);
       DMI_Sounds.Set_ATO_Warning (False);
    end Enter_Failure;

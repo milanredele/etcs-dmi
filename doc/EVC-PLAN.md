@@ -43847,3 +43847,37 @@ lines not taken (B7578, B7581, B7582, B7589) and the residues (B7576's
 second part, B7612, B7672, B7752, B7772); then the two refactorings
 (B7590, B7591), the proof review's B7548 to B7551, B7207 with B7007,
 and E7 round 90.
+
+### Round fsm-2: the user's decisions and what they build (2026-12-02)
+
+**Decided by the user (2026-12-02).** B7570: as built, to the letter
+(3.12.5.3 with 5.16.1.1): a level crossing's information received
+again starts the procedure again, also after the release. B7571: the
+request for Shunting fails after its time-outs, the count running on
+without a session, as the Supervised Manoeuvre request does (reading
+C; B7752's first half with it). B7574: the pending re-establishment of
+3.5.3.7.4.1 is cancelled by the End of Mission and by a level change
+out of level 2 (reading A: 3.5.3.8 b), d), 5.5.4.1.2). B7792: as
+built, the request of RV withdrawn with the direction controller too.
+B7793: to the letter of 5.4.5.3 e), the level re-entry is refused
+while the acknowledgement of S22 to S24 is owed, the on-board telling
+the DMI (the Level button disabled then, as the Override and VBC
+buttons are by their bits); the withdrawal of B7568 stays as a guard.
+B7795: as built, S2 stops when the DMI fails. The three "as built"
+are worded as decisions in the code (`EVC_Track_Description.Take_LX`,
+`EVC_Procedures.Reversing_Step`, `DMI_Core.Enter_Failure`) and their
+lines closed.
+
+**The packages.** fsm/sh-count (B7571, then B7752's second half:
+`EVC_Radio_Authority`, `EVC_Sessions.Manoeuvre`); fsm/eom-session
+(B7574, then B7578, B7612: `EVC_Sessions`, its children Mission and
+Handover); fsm/level-reentry (B7793, then B7580's trace:
+`EVC_Mission`, `EVC_Levels`, the status bit, `DMI_Conditions`);
+fsm/dmi-rest (B7589 without a change of the frame format, B7672,
+B7772: `DMI_Link`, `DMI_Core`, `DMI_Buttons`, `DMI_Windows`);
+fsm/linking-skip (B7794: a scenario and the readings, no fix before
+the decision); then, as a proving slot frees, fsm/td-change (B7582,
+then B7581: `EVC_Procedures`, `EVC_Core.Modes`); the blind review
+last. Not taken: B7576's second part (the feedback one cycle late at
+the entry of TSM, on the restrictive side: a change of the order of
+`EVC_SDM.Step` with its proof), the refactorings B7590 and B7591.
