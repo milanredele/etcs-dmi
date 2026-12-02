@@ -1454,7 +1454,8 @@ is
    --  S0, D020, A045) starts the request (message 130, Produce), sent
    --  once the session of the Supervising RBC is established, at once a
    --  failure without it (a decision); 5.6.4.1.1: no answer within 15 s,
-   --  sent again, at most 3 times (A.3.1); 5.6.4.1.2: then the driver is
+   --  sent again, at most 3 times (A.3.1), the time-outs running on when
+   --  the session is lost; 5.6.4.1.2: then the driver is
    --  told ("SH request failed") and the request ends (the termination
    --  of the session is the session half's: SH_Request_Failed). [6]:
    --  the grant of the cycle at standstill in level 2
@@ -1485,7 +1486,7 @@ is
             SH_Req.Failed := True;
             Status_Now := EVC_DMI_Port.SS_SH_Request_Failed;
          end if;
-      elsif SH_Req.Pending and then SH_Req.Sent and then not SH_Req.Due
+      elsif SH_Req.Pending and then not SH_Req.Due
         and then Ctx.Now_Ms - SH_Req.Sent_Ms >= SH_Repeat_Ms
       then
          if SH_Req.Repeats < 3 then
@@ -1496,6 +1497,17 @@ is
             SH_Req.Failed := True;
             Status_Now := EVC_DMI_Port.SS_SH_Request_Failed;
          end if;
+      end if;
+      --  decision: 5.6.4.1.1 repeats the message "in case a
+      --  communication session is established"; without the session the
+      --  message due is counted as not sent and its time-out runs on, so
+      --  that 5.6.4.1.2 ends the request after the count, as the request
+      --  for Supervised Manoeuvre (EVC_Sessions.Manoeuvre.Send_Request)
+      if SH_Req.Pending and then SH_Req.Due
+        and then not EVC_Radio.In_Communication
+      then
+         SH_Req.Due := False;
+         SH_Req.Sent_Ms := Ctx.Now_Ms;
       end if;
    end Evaluate_SH;
 

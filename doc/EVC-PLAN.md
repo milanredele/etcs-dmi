@@ -43881,3 +43881,17 @@ then B7581: `EVC_Procedures`, `EVC_Core.Modes`); the blind review
 last. Not taken: B7576's second part (the feedback one cycle late at
 the entry of TSM, on the restrictive side: a change of the order of
 `EVC_SDM.Step` with its proof), the refactorings B7590 and B7591.
+
+### The request for Shunting fails after its time-outs without a session (fsm/sh-count) (2026-12-02)
+
+**B7571**, decided (reading C). `EVC_Test_Sessions.
+Scenario_SH_Request_Session_Lost` rewritten to the decision; on master
+four checks failed: 65 s after the RBC's termination the request still
+awaited, its 130 sent to the next session at its establishment. The fix
+in `EVC_Radio_Authority.Evaluate_SH`: a 130 due while the on-board is
+not in communication is counted as not sent (its time-out from now),
+and the time-out no longer needs a 130 sent, so the four time-outs of
+5.6.4.1.1 run on and 5.6.4.1.2 ends the request ("SH request failed",
+a new selection taken, no stale 130); a session back within the count
+gets the next repetition at its time-out. Proof of the unit: no
+unproved check, at most 2539 steps; the runner unchanged.
