@@ -3,6 +3,7 @@
 
 with Ada.Streams;
 with DMI_Core;
+with DMI_Link;
 with DMI_Planning;
 with DMI_Protocol;
 with DMI_Sounds;
@@ -1014,6 +1015,113 @@ package body DMI_Test_Robustness is
       Reset;
       External_EVC (False);
    end Scenario_Failure_Sounds;
+
+   -- Frames of every known type, each of a length its type refuses,
+   -- through the silence time: the link's supervision is fed only by a
+   -- frame that decodes, so the DMI declares the link lost (MO18 in B7,
+   -- 8.2.3.1.2) and a frame that decodes brings it back
+   procedure Scenario_EVC_Link_Wrong_Length is
+      use DMI_Protocol;
+      Timeout_Ms       : constant Positive := 1000;
+      Steps_To_Timeout : constant Positive := Timeout_Ms / 50;
+      Known : constant array (Positive range <>) of Msg_Type_T :=
+        (MSG_SPEED_STATE, MSG_MODE_LEVEL, MSG_TEXT, MSG_TEXT_REMOVE,
+         MSG_TRACK_COND, MSG_STATUS, MSG_PLANNING, MSG_ONBOARD, MSG_ATO,
+         MSG_SYSTEM_STATUS, MSG_RADIO_NETWORKS, MSG_SYSTEM_VERSION,
+         MSG_VBC_LIST, MSG_RBC_CONTACT, MSG_STORED_VALUES,
+         MSG_TRAIN_TYPES);
+      -- three zero bytes: no known type has that length
+      Wrong : constant Ada.Streams.Stream_Element_Array (1 .. 3) :=
+        (others => 0);
+   begin
+      Reset;
+      General_Parameters.EVC_Link_Timeout_Ms := Timeout_Ms;
+      Send_Mode_Level (Mode => 2, Level => 4); -- FS, L1
+      Step;
+      Check (not DMI_Core.EVC_Link_Lost, "link up after a frame that decodes");
+      for I in 1 .. Steps_To_Timeout + 1 loop
+         for T of Known loop
+            DMI_Core.Handle_Message (T, Wrong);
+         end loop;
+         Step;
+      end loop;
+      Check (DMI_Core.EVC_Link_Lost,
+             "8.2.3.1.2: frames of a refused length keep no link alive,"
+             & " the link lost at the timeout");
+      Send_Mode_Level (Mode => 2, Level => 4);
+      Step;
+      Check (not DMI_Core.EVC_Link_Lost,
+             "a frame that decodes brings the link back");
+      Reset;
+   end Scenario_EVC_Link_Wrong_Length;
+
+   -- The reassembler of the byte stream (DMI_Link) with a length it
+   -- cannot hold and a length that lies within its capacity: an
+   -- oversized frame is skipped whole and the next frame dispatched;
+   -- a length that lies misframes the stream until the reassembler is
+   -- reset, after which a frame on its boundary is dispatched again
+   procedure Scenario_Link_Reassembler is
+      use Ada.Streams;
+      use DMI_Protocol;
+
+      Handled   : Natural := 0;
+      Last_Type : Msg_Type_T := 0;
+
+      procedure Handle (The_Type : Msg_Type_T;
+                        Payload  : Stream_Element_Array) is
+         pragma Unreferenced (Payload);
+      begin
+         Handled := Handled + 1;
+         Last_Type := The_Type;
+      end Handle;
+
+      package Link is new DMI_Link (Handle, Capacity => 64);
+
+      -- A frame of the type with that length announced and Size bytes
+      -- of payload
+      function Frame (The_Type : Msg_Type_T; Length : Natural;
+                      Size : Stream_Element_Offset)
+                      return Stream_Element_Array is
+         Result : Stream_Element_Array (1 .. Header_Length + Size) :=
+           (others => 7);
+         Offset : Stream_Element_Offset := 1;
+      begin
+         Put_Header (Result, Offset, The_Type, Length);
+         return Result;
+      end Frame;
+   begin
+      Link.Reset;
+      Link.Feed (Frame (MSG_STATUS, 1, 1));
+      Check (Handled = 1 and then Last_Type = MSG_STATUS,
+             "reassembler: a frame dispatched");
+
+      -- an oversized frame in two chunks, then a frame: the oversized
+      -- one skipped whole, the next one dispatched
+      Link.Feed (Frame (MSG_PLANNING, 100, 40));
+      Link.Feed ((1 .. 60 => 7));
+      Link.Feed (Frame (MSG_ONBOARD, 2, 2));
+      Check (Link.Oversized_Frames = 1, "reassembler: the oversized frame counted");
+      Check (Handled = 2 and then Last_Type = MSG_ONBOARD,
+             "reassembler: the frame after an oversized one dispatched");
+
+      -- an oversized length still being skipped: Reset ends the skip
+      Link.Feed (Frame (MSG_PLANNING, 1000, 10));
+      Link.Reset;
+      Link.Feed (Frame (MSG_TEXT, 1, 1));
+      Check (Handled = 3 and then Last_Type = MSG_TEXT,
+             "reassembler: Reset ends the skip of an oversized frame");
+
+      -- a length that lies within the capacity: the next frame's header
+      -- is read as payload, nothing dispatched while the stream is out
+      -- of step
+      Link.Feed (Frame (MSG_STATUS, 20, 1));
+      Link.Feed (Frame (MSG_ONBOARD, 2, 2));
+      Check (Handled = 3, "reassembler: a lying length misframes the stream");
+      Link.Reset;
+      Link.Feed (Frame (MSG_SYSTEM_STATUS, 2, 2));
+      Check (Handled = 4 and then Last_Type = MSG_SYSTEM_STATUS,
+             "reassembler: after Reset a frame on its boundary dispatched");
+   end Scenario_Link_Reassembler;
 
    ---------------------------------------------------------------------
    -- SDI-5, SDI-6, SDI-7, GEN-8

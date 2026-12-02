@@ -43881,3 +43881,18 @@ then B7581: `EVC_Procedures`, `EVC_Core.Modes`); the blind review
 last. Not taken: B7576's second part (the feedback one cycle late at
 the entry of TSM, on the restrictive side: a change of the order of
 `EVC_SDM.Step` with its proof), the refactorings B7590 and B7591.
+
+### The link's supervision and reassembler, a press across windows (fsm/dmi-rest) (2026-12-02)
+
+B7589 (a), reproduced: `DMI_Test_Robustness.Scenario_EVC_Link_Wrong_Length`
+(frames of the sixteen known types, each three bytes long, through the
+silence time) failed on master at its one check: `Handle_Message` called
+`Note_EVC_Message` before the length checks, so the link was never lost.
+The supervision is now fed only by a frame that decodes: `Note_EVC_Message`
+runs in the branch of `Handle_Message` once the length holds, or in the
+`Apply_*` procedure once its length and counts hold. (b): `DMI_Link` is a
+generic the hosts instantiate, `DMI_Core` cannot reset it; the hosts' part
+is B7872. (c): `Scenario_Link_Reassembler` shows the reassembler as it is
+(an oversized frame skipped whole, a lying length misframes the stream
+until `Reset`); no better rule exists without a marker, which is a change
+of the wire format: B7589 left open for it. No golden changed.
