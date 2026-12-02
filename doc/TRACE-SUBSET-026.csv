@@ -1680,7 +1680,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 5.12.4.2.2,5,x,,,,,E2,done,4.6.3 [23] in EVC_Procedures.Set_Conditions: a desk open without the Stop Shunting on desk opening information: PS to SH; evc_test Scenario_E4_Continue_Shunting (desk B opened after desk A closed: SH at once)
 5.12.4.3,5,x,,,,,E2,done,"EVC_Position: anchors in the odometer frame, front end and orientation follow the active cab; evc_test position_orientation"
 5.13.1.3,5,x,,,,,E4,done,MSG_STATUS reversing at standstill with the front end in the area (EVC_Procedures.Reversing_Step); evc_test_procedures Scenario_Reversing
-5.13.1.4,5,x,,,,,E4,done,the direction controller in reverse (TIU 6) asks the RV acknowledgement (EVC_Procedures); evc_test_procedures Scenario_Reversing
+5.13.1.4,5,x,,,,,E4,done,"the direction controller in reverse (TIU 6) asks the RV acknowledgement (EVC_Procedures); the request withdrawn when the controller leaves reverse or the front end is no longer at standstill inside the area (4.6.3 [59] note {6}, EVC_Procedures.Reversing_Step); evc_test_procedures Scenario_Reversing, Scenario_Reversing_Request_Withdrawn"
 5.13.1.5,5,x,,,,,E4,done,4.6.3 [59]; evc_test_procedures Scenario_Reversing
 5.15.1.4,5,x,,,,,E5,done,"EVC_Position Border_Front (the max safe front end), whatever the border group; EVC_Sessions.Handover.Switch; evc_test Handover_Radio [E5 session]"
 5.16.1.2,5,x,,,,,E4,done,"the LX speed restriction enters the MRSP from the location of the substitution to the LX end (EVC_Track_Description.Release_LX, Speed_Elements); evc_test_procedures Scenario_Level_Crossing (after SUBSET-076 5160000_01)"
