@@ -43599,3 +43599,11 @@ scenario failing before and passing after, the unit proved) or with
 the line closed as not reproduced, the scenario's result in it. The
 two refactorings of the review (B7590, B7591: each such machine as one
 enumeration with its withdrawal rule) come after the defects.
+
+### Two decisions traced: a level crossing received again, a level selected under an owed acknowledgement (fsm/decisions-trace) (2026-12-02)
+
+B7570, the claim: an LX not protected with a stop required, released after the stop (5.16.2.1), received again with the same NID_LX restarts the procedure. Shown on master (level 2, message 3 repeated while moving at 18 km/h in the stopping area): the start is a temporary EOA and SvL again the next cycle, SB and EB, the symbol LX01 off for one cycle; moving on, a trip at the start passed; stopped by the brake in the stopping area, released again. The text: 3.12.5.3 replaces, 5.16.1.1 supervises a new information first as EOA and SvL (restart), 5.16.2.1 "no longer supervise" (final); A.3.5.1 covers only reverse movement and relocation. Two readings, left to the user; no sequence of the corpus receives an LX again after its substitution.
+
+B7580, the claim: the driver's level selection with a level 0 acknowledgement owed and its service brake applied leaves the acknowledgement and the brake. Shown on master: the selection (level 1, at standstill in UN or SH) is not taken at all; level 0, the acknowledgement asked and the brake held until it is given. The text: 3.18.4.2.4 and 5.10.3.15.1 allow a selection at standstill; 3.14.1.7.3 releases the brake only by the acknowledgement. Left: where the selection is refused (the DMI action filter, the mode, or the owed acknowledgement) and the decision whether it should be taken.
+
+No code changed; the scenarios are patches under the package's brief folder (B7570.patch, B7580.patch).
