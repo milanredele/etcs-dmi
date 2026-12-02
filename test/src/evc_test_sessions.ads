@@ -360,4 +360,9 @@ package EVC_Test_Sessions is
    --  its own acknowledgement
    procedure Scenario_Two_Texts_Brake;
 
+   --  5.6 in level 2: the request for shunting awaiting the RBC's reply
+   --  (S050) when the RBC orders the termination of the session, and
+   --  when the mode changes
+   procedure Scenario_SH_Request_Session_Lost;
+
 end EVC_Test_Sessions;

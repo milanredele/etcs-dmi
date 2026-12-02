@@ -43631,3 +43631,20 @@ set up in SB), not fixed: whether 3.5.3.8 b), d) (counted from the
 first set-up request) and 5.5.4.1.2 cancel a re-establishment not yet
 requested is not decided by the text; the readings are in the line, a
 decision for the coordinator; the scenario not committed.
+
+### The request for Shunting when its session is lost or the mode changes (fsm/sh-request) (2026-12-02)
+
+**B7571**, the claim: the request for Shunting (130) stays pending for
+ever when its session ends, and survives a change of mode. On master
+(`EVC_Test_Sessions.Scenario_SH_Request_Session_Lost`, level 2, SR at
+standstill): the RBC orders the termination, 156, 39; 20 s on the
+request is still awaited (MSG_ONBOARD waiting 4, a new selection
+refused), and the next session with RBC 300 gets a 130. Not fixed: 5.6
+does not say what a lost session does to the request (S050 exits only on
+E090, E215; 5.6.4.1.1 repeats "in case a communication session is
+established"). The readings (A wait and repeat in the next session, B
+fail at once, C let the count run on as the SM request does) are in the
+line, a decision for the coordinator; the checks of B are not committed.
+The mode change is no defect: 4.8.4.2 judges the reply in the new mode
+(rejected in TR, accepted in PT after the exit from TR, [1]); the
+scenario shows it. B7752: the SM request's lost session and mode change.
