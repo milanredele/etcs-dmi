@@ -45,7 +45,8 @@ package DMI_Core is
    -- then on and until Initialise, messages and time are ignored and
    -- Render shows nothing but the system failure symbol on a blank screen
    -- (8.2.3.1.2, 8.2.3.1.2.1): a picture that may be wrong is worse than
-   -- none. The failure picture uses no state and no text.
+   -- none. The failure picture uses no state and no text. A sounding S2
+   -- is stopped and no other sound goes out (14.3.3.2, 14.1.1.1).
    procedure Enter_Failure;
    function Failed return Boolean;
 
