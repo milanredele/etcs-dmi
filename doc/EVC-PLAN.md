@@ -43933,3 +43933,19 @@ E215 or the count; 4.8.4 'SM Authorisation' A [14] in SR) the request
 is kept: `EVC_Sessions.Manoeuvre.Mode_Changed` null, its call in
 `EVC_Sessions` to remove (B7812). Proofs: no unproved check, runner and
 fuzzer unchanged.
+
+### A second change of Train Data; the kept data revalidated late (fsm/td-change) (2026-12-02)
+**B7582**, reproduced, left for a decision. FS moving: a categories change
+(D7, S2: the brake), then a change needing the driver's validation;
+standstill, the acknowledgement: A7 taken, no S6 (`Train_Data_Step` takes
+an E0 only at `TD_Idle`). 5.17 is silent on an E0 inside the procedure;
+the data of the second change are taken at the first's A7 in any reading
+(the configuration's set of now); three readings (not listened for,
+restarted at D0, kept for after) in the line, the scenario as a patch.
+**B7581**: the position part not reproduced (only `EVC_Position.Restore`
+makes it invalid); the level reproduced by `EVC_Test_Modes.
+Scenario_Kept_Revalidated_Late` (no odometer sample, the start of
+mission's D2 takes the entered level to invalid, then 'no cold movement'
+made it valid). `EVC_Levels` marks the invalid status set on entering
+No Power (`Invalid_Kept`); `Revalidate` acts on it only (4.11.1.1,
+4.11.1.3). Runner and fuzzer unchanged.

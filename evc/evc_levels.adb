@@ -6,7 +6,8 @@ with EVC_Location;   use EVC_Location;
 
 package body EVC_Levels
   with SPARK_Mode => On,
-       Refined_State => (State => (Current, Current_Status, Switched_N,
+       Refined_State => (State => (Current, Current_Status, Status_Kept,
+                                   Switched_N,
                                    Applicable, Order, Kept, Kept_Due,
                                    Pending, Pending_Level, Pending_Since,
                                    Pending_Unbraked,
@@ -40,6 +41,9 @@ is
 
    Current        : Level_T := L0;
    Current_Status : Level_Status_T := Unknown;
+   --  4.11.1.1: the invalid status is the one set on entering No Power
+   --  (Restore, Restore_Order); every other write of the status ends it
+   Status_Kept    : Boolean := False;
    Switched_N     : Boolean := False;
    Applicable     : Priority_Table_T;
    Order          : Order_T;
@@ -75,6 +79,9 @@ is
      with Refined_Global => Current;
    function Status return Level_Status_T is (Current_Status)
      with Refined_Global => Current_Status;
+   function Invalid_Kept return Boolean is
+     (Current_Status = Invalid and then Status_Kept)
+     with Refined_Global => (Current_Status, Status_Kept);
    function Switched return Boolean is (Switched_N)
      with Refined_Global => Switched_N;
    function Order_Pending return Boolean is (Order.Stored)
@@ -130,6 +137,7 @@ is
    begin
       Current := L0;
       Current_Status := Unknown;
+      Status_Kept := False;
       Switched_N := False;
       Applicable := (others => <>);
       Order := (others => <>);
@@ -236,7 +244,8 @@ is
      with Global => (In_Out => (Current, Current_Status, Switched_N,
                                 Pending, Pending_Level, Pending_Since,
                                 Pending_Unbraked,
-                                Events, Event_N)),
+                                Events, Event_N),
+                     Output => Status_Kept),
           Post => Current = To and then Current_Status = Valid
    is
    begin
@@ -246,6 +255,7 @@ is
       end if;
       Current := To;
       Current_Status := Valid;
+      Status_Kept := False;
       if Ack then
          Pending := True;
          Pending_Level := To;
@@ -266,7 +276,7 @@ is
                                 Pending, Pending_Level, Pending_Since,
                                 Pending_Unbraked,
                                 Events, Event_N),
-                     Output => Applicable),
+                     Output => (Applicable, Status_Kept)),
           Pre => T.Count >= 1
    is
       To : constant Level_T := T.List (Selected (T)).Level;
@@ -346,7 +356,8 @@ is
 
    procedure Conditional (T : Priority_Table_T; Cause : Natural;
                           C : Context_T)
-     with Global => (In_Out => (Current, Current_Status, Switched_N,
+     with Global => (In_Out => (Current, Current_Status, Status_Kept,
+                                Switched_N,
                                 Pending, Pending_Level, Pending_Since,
                                 Pending_Unbraked,
                                 Events, Event_N),
@@ -574,6 +585,7 @@ is
    begin
       Current := L;
       Current_Status := Invalid;
+      Status_Kept := True;
       Applicable := T;
       Switched_N := False;
    end Restore;
@@ -602,21 +614,25 @@ is
             Current := K.Table.List (Selected (K.Table)).Level;
          end if;
          Current_Status := Invalid;
+         Status_Kept := True;
          Applicable := K.Table;
       end if;
    end Restore_Order;
 
    procedure Revalidate is
    begin
-      if Current_Status = Invalid then
+      if Current_Status = Invalid and then Status_Kept then
          Current_Status := Valid;
       end if;
+      Status_Kept := False;
    end Revalidate;
 
+   --  a valid level only: an invalid one keeps its cause
    procedure Invalidate is
    begin
       if Current_Status = Valid then
          Current_Status := Invalid;
+         Status_Kept := False;
       end if;
    end Invalidate;
 
@@ -629,6 +645,7 @@ is
    begin
       Current := L;
       Current_Status := Valid;
+      Status_Kept := False;
    end Set_For_Test;
 
    procedure Mark (Marks : in out Origin_Marks_T) is
