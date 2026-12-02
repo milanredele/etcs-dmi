@@ -25,4 +25,8 @@ package DMI_Test_Windows is
 
    procedure Scenario_Network_Type_Wait;
 
+   --  DMI 5.3.2.6.2, 5.3.2.6.3: a window replaced under a finger that is
+   --  still down; the release activates no button of the new window
+   procedure Scenario_Button_Replaced_Under_Finger;
+
 end DMI_Test_Windows;

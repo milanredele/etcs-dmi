@@ -2,6 +2,7 @@
 --  Body of DMI_Test_Windows (see dmi_test_windows.ads).
 
 with DMI_Buttons;
+with DMI_Data_Entry;
 with DMI_Data_Format;
 with DMI_Driver_Data;
 with DMI_Protocol;
@@ -1063,6 +1064,75 @@ package body DMI_Test_Windows is
       Drain_Outbox;
       Drain_Sounds;
    end Scenario_Network_Type_Wait;
+
+   procedure Scenario_Button_Replaced_Under_Finger is
+      use type DMI_Windows.Window_ID_T;
+   begin
+      Reset;
+      Send_Mode_Level (Mode => 1, Level => 0); -- SB, level unknown
+      Send_Speed_State (V_Cur => 0, V_Perm => 0, V_Target => 0,
+                        V_Release => 0, V_Sbi => 0, V_Wsl => 0,
+                        D_Target => 0, Monitoring => 0, Dial_Range => 1,
+                        Vrelease_Exists => False);
+      Step;
+      Press (385, 240); Press (487, 90);      -- Driver ID 1
+      Choose_Level;                           -- Level 1 -> Main window
+      Press (410, 140);                       -- Train data
+      Enter_Train_Data (Length => 400, Brake => 135, Speed => 140);
+      Press_Next;
+      Press (167, 440);                       -- entry complete: Yes
+      Press (487, 40);                        -- validation: Yes
+      Step;
+      Press (385, 240); Press (487, 90);      -- TRN 1 -> Main window
+      Step;
+      Drain_Outbox;
+      Drain_Sounds;
+      Check (DMI_Windows.Top = DMI_Windows.W_Main
+             and then DMI_Windows.Button_Enabled (1),
+             "the Main window with 'Start' enabled");
+
+      --  the Train data window over Main, the finger down on its key 1, a
+      --  down-type button activated with the press (5.3.2.6.4)
+      Press (410, 140);
+      Check (DMI_Windows.Top = DMI_Windows.W_Train_Data,
+             "the Train data window over Main");
+      Pointer_Down (385, 240);
+      Step;
+      Check (DMI_Data_Entry.Value (1).Length > 0,
+             "5.3.2.6.4: the key is activated with the press");
+
+      --  Post Trip, level 1: Table 48 stops the Train data entry (its
+      --  button is not enabled in PT, 11.7.1.7) and the Main window comes
+      --  back under the finger with 'Start' enabled (Table 33, PT)
+      Send_Mode_Level (Mode => 13, Level => 4);
+      Step;
+      Check (DMI_Windows.Top = DMI_Windows.W_Main
+             and then DMI_Windows.Button_Enabled (1),
+             "11.7.1.7: the Main window, 'Start' enabled, under the finger");
+      --  5.3.2.6.2: an up-type button is "pressed" on its selection by
+      --  the driver; 'Start' was not selected, the finger is still where
+      --  the key was
+      Check (not DMI_Buttons.Is_Pressed (DMI_Buttons.BTN_Menu_1),
+             "5.3.2.6.2: 'Start' is not shown pressed by a press on a key");
+      Pointer_Up (385, 240);
+      Step;
+      --  5.3.2.6.2, 5.3.2.6.3: an up-type button is activated by the
+      --  release of a selection made on it; the press began on a key of
+      --  the window that is gone, so no button of the new one is
+      --  activated by it
+      Expect_Actions (5, 0,
+                      "5.3.2.6.3: the release activates no 'Start' it did "
+                      & "not select");
+      Check (DMI_Windows.Is_Open
+             and then DMI_Windows.Top = DMI_Windows.W_Main,
+             "the Main window stays");
+
+      --  the next press on 'Start' itself is a selection of its own
+      Press (410, 90);
+      Expect_Actions (5, 1, "5.3.2.6.2: 'Start' pressed and released on it");
+      Drain_Outbox;
+      Drain_Sounds;
+   end Scenario_Button_Replaced_Under_Finger;
 
    ---------------------------------------------------------------------
    -- Input field mechanics of a data entry window (audit WIN-4:

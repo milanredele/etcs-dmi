@@ -43602,13 +43602,18 @@ enumeration with its withdrawal rule) come after the defects.
 
 ### The echo of a field typed in again, a button replaced under the finger (fsm/dmi-entry) (2026-12-02)
 
-B7584, reproduced: `DMI_Test_Data_Entry.Scenario_Echo_Typed_Again` (the
-train category accepted, selected again by its label, one key typed)
-failed on master with two checks: `Accepted (1)` stayed True and the
-echo text was drawn white. DMI 10.3.3.5 makes the echo white only for a
-value the driver accepted; `DMI_Data_Entry.Key_Pressed` now clears
-`Accepted` with the first key, as it clears `Has_Value`, and [Enter]
-sets it again. Three goldens of existing scenarios change with it
-(`entry_cursor_visible`, `entry_cursor_hidden`, `entry_check_operational`:
-the length echo, label and data, white to grey) and are left to the
-coordinator's review, not re-recorded.
+B7584, reproduced (`DMI_Test_Data_Entry.Scenario_Echo_Typed_Again`: a
+field accepted, selected again, one key typed; on master `Accepted`
+stayed True, the echo white). By 10.3.3.5 only an accepted value is
+echoed white: `DMI_Data_Entry.Key_Pressed` clears `Accepted` with the
+first key. Three goldens of existing scenarios change (`entry_cursor_*`,
+`entry_check_operational`: the length echo grey), left to the review.
+B7572, reproduced by another trigger than the line's (a text to
+acknowledge disables every Main button, which ends the press): the
+on-board reporting PT under a finger on the Train data window's key 1
+brings Main back with 'Start' enabled (Table 48); on master 'Start'
+showed pressed and was requested on the lift
+(`DMI_Test_Windows.Scenario_Button_Replaced_Under_Finger`). By 5.3.2.6.2
+and .3 only the button selected is activated: `DMI_Buttons.Set_Active`
+ends the press when its button changes area or kind. Left: the same area
+and kind under the same index (B7672, `DMI_Core`).
