@@ -43884,21 +43884,15 @@ the entry of TSM, on the restrictive side: a change of the order of
 
 ### The link's supervision and reassembler, a press across windows (fsm/dmi-rest) (2026-12-02)
 
-B7589 (a), reproduced: `DMI_Test_Robustness.Scenario_EVC_Link_Wrong_Length`
-(frames of the sixteen known types, each three bytes long, through the
-silence time) failed on master at its one check: `Handle_Message` called
-`Note_EVC_Message` before the length checks, so the link was never lost.
-The supervision is now fed only by a frame that decodes: `Note_EVC_Message`
-runs in the branch of `Handle_Message` once the length holds, or in the
-`Apply_*` procedure once its length and counts hold. (b): `DMI_Link` is a
-generic the hosts instantiate, `DMI_Core` cannot reset it; the hosts' part
-is B7872. (c): `Scenario_Link_Reassembler` shows the reassembler as it is
-(an oversized frame skipped whole, a lying length misframes the stream
-until `Reset`); no better rule exists without a marker, which is a change
-of the wire format: B7589 left open for it. No golden changed.
-B7672, reproduced by [Close], the same place and kind in every window: the
-finger down on [Close] of the Main window, the on-board requesting the
-Train Data again opens the Train data window over it; on master the
-release closed it (`DMI_Test_Windows.Scenario_Close_Replaced_Under_Finger`,
-three checks). `DMI_Core.Update_Buttons` calls `DMI_Buttons.Window_Replaced`
-when the window on display changes (5.3.2.6.2, 5.3.2.6.3). No golden changed.
+B7589 (a), reproduced: frames of the sixteen known types with a refused length kept the link alive past the silence time (`DMI_Test_Robustness.Scenario_EVC_Link_Wrong_Length`, one check on master);
+`Note_EVC_Message` now runs once a frame's length and counts decode, in `Handle_Message`'s branch or the `Apply_*` that checks them.
+(b) `DMI_Link` is the hosts' generic, `DMI_Core` cannot reset it: B7872 for the hosts. (c) `Scenario_Link_Reassembler` shows it as it is
+(an oversized frame skipped whole, a lying length misframing until `Reset`); nothing better without a marker, a change of the wire format: B7589 stays open for it.
+B7672, reproduced by [Close], in the same place and of the same kind in every window: the finger down on [Close] of the Main window,
+the on-board requesting the Train Data again opens the Train data window over it; on master the release closed it
+(`DMI_Test_Windows.Scenario_Close_Replaced_Under_Finger`, three checks). `DMI_Core.Update_Buttons` calls the new
+`DMI_Buttons.Window_Replaced` when the window on display changes (5.3.2.6.2, 5.3.2.6.3).
+B7772, read (Table 49 pp. 230-235, Table 50 pp. 246-250): only S4's wait ends through A42 and D9 in S5; MSG_ONBOARD's waiting = 1
+covers it and the FRMCS registration after the Radio network type (Table 49 S3-4 E5, Table 50 S5-4 E1), which never end in S5.
+A DMI started or recovered during the wait cannot tell them apart and goes to S10, as before: nothing built, the on-board's part is B7873.
+No golden changed.
