@@ -1859,6 +1859,7 @@ is
 
    --  With 3.13.10.6.3, .4 (the commands of target speed monitoring that
    --  stop with it) and the initial values of A.3.10.4 on a change
+   --  @req A.3.10.4
    procedure Monitoring_Type (C         : Ctx_T;
                               Sv        : Survey_T;
                               Cond_2    : Boolean;
@@ -1931,8 +1932,11 @@ is
             State.MRDT_Valid := False;
          end if;
       end if;
-      if Mon /= Old_Mon or else not State.Active then
-         --  A.3.10.4: the initial values
+      if (Mon /= Old_Mon and then not (Old_Mon = TSM and then Mon = RSM))
+        or else not State.Active
+      then
+         --  A.3.10.4: the initial values, but on the release speed
+         --  monitoring entered from the target speed monitoring
          State.Feedback.Active := False;
          State.Feedback.Locked := False;
          State.Feedback.Ratio_Prev := 1_000;
@@ -2426,6 +2430,7 @@ is
    --  The values shown with the pawl (3.13.10.4.8.1, A.3.13) and the
    --  locks (A.3.10) that keep them from increasing; State_T keeps them
    --  for the next cycle
+   --  @req A.3.10.4
    procedure Show_Driver (S             : Snapshot_T;
                           Work          : Work_T;
                           C             : Ctx_T;
@@ -2470,6 +2475,13 @@ is
       then
          V_P := Min (V_P, State.Shown_P);
          V_S := Min (V_S, State.Shown_SBI);
+      end if;
+
+      --  A.3.10.4: a change of the MRDT releases the locks
+      if MRDT_Changed then
+         State.Lock_P := False;
+         State.Lock_SBI := False;
+         State.Lock_D := False;
       end if;
 
       --  3.13.10.4.8.1, A.3.10: locked values do not increase

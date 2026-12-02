@@ -43639,3 +43639,19 @@ B7573, the claim: after the link to the on-board is lost (`DMI_Core.Enter_Link_L
 B7583, the claim: `DMI_Core.Tick` adds the step to the link's silence unclamped. Reproduced: `dmi_fuzz` with a step near Natural'Last after a short one (its new case) raised 377 times there, the only site. The silence now adds `Natural'Min (Dt_Ms, Natural'Last - Since_EVC_Ms)`: counted to the limit, the link lost; the recovery scenario checks it.
 
 B7587, the claim: a failed DMI (`DMI_Core.Enter_Failure`) leaves S2 sounding and still sends its queued sounds. Reproduced: `DMI_Test_Robustness.Scenario_Failure_Sounds` failed on master at two checks (no S2 stop; a Sinfo queued before the failure sent after it). Reading: the failed DMI shows the SF symbol alone (DMI 8.2.3.1.2.1), the Warning status is no longer shown, so S2 ends (14.3.3.2) as it does at a link loss; nothing on the display to draw the attention to (14.1.1.1). `Enter_Failure` ends S2 (plain assignments in `DMI_Sounds`), `Collect_Sounds` lets only the S2 stop out of a failed DMI. Left: nothing of the three lines; no golden changed.
+
+### The display locks and the feedback at a change of target or of monitoring (fsm/sdm-locks) (2026-12-02)
+
+B7575 (A.3.10.4, last line: a new MRDT releases the display locks),
+reproduced by evc_test SB_Feedback_MRDT: in TSM at 130 km/h, the
+display locked at 460 kPa, a 20 km/h step 50 m beyond the 80 km/h one
+became the MRDT and the target distance stayed at the locked 1317 m.
+Show_Driver clears the three locks when MRDT_Changed. B7576 (the
+initial values of A.3.10.4 on TSM, or on RSM not from TSM), first part
+reproduced by SB_Feedback_RSM: T_bs locked in TSM, the brakes released,
+the start of RSM moved back 113 m two cycles into RSM (Q_Tbslocked
+reset); Monitoring_Type no longer resets on TSM to RSM. Second part
+reproduced, left in the line: the feedback is one cycle late on entering
+TSM (Update_Feedback runs before Monitoring_Type; the order changed asks
+for the cycle's survey again with the new T_bs, and TSM entry itself
+depends on T_bs). evc_sdm proved, the runner unchanged.
