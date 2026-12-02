@@ -254,8 +254,7 @@ is
 
    procedure Mode_Changed is
    begin
-      Req.Pending := False;
-      Req.Due := False;
+      null;
    end Mode_Changed;
 
    subtype Writer_T is ETCS_Bits.Writer (128);

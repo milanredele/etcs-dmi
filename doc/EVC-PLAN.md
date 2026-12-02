@@ -43916,3 +43916,20 @@ B7772, read (Table 49 pp. 230-235, Table 50 pp. 246-250): only S4's wait ends th
 covers it and the FRMCS registration after the Radio network type (Table 49 S3-4 E5, Table 50 S5-4 E1), which never end in S5.
 A DMI started or recovered during the wait cannot tell them apart and goes to S10, as before: nothing built, the on-board's part is B7873.
 No golden changed.
+
+### The request for Shunting fails after its time-outs without a session (fsm/sh-count) (2026-12-02)
+
+**B7571**, decided (reading C). `EVC_Test_Sessions.
+Scenario_SH_Request_Session_Lost` rewritten to the decision; on master
+four checks failed (65 s after the termination the request awaited, its
+130 sent at the next session's establishment). `EVC_Radio_Authority.
+Evaluate_SH` counts a 130 due without the session as not sent, its
+time-out no longer needing one sent: 5.6.4.1.2 ends the request after
+the count, a session back within it gets the next repetition.
+**B7752's rest**: `EVC_Test_Manoeuvre.Scenario_SM_Request_Mode_Change`
+(FS to SR by Override while the 131 awaits): on master the wait ended,
+the matching message 4 not taken. To the letter (S050 left by E115,
+E215 or the count; 4.8.4 'SM Authorisation' A [14] in SR) the request
+is kept: `EVC_Sessions.Manoeuvre.Mode_Changed` null, its call in
+`EVC_Sessions` to remove (B7812). Proofs: no unproved check, runner and
+fuzzer unchanged.

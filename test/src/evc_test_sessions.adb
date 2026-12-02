@@ -6914,6 +6914,8 @@ package body EVC_Test_Sessions is
    end SH_Request_In_SR;
 
    procedure Scenario_SH_Request_Session_Lost is
+      N : Natural;
+
       --  message 28 answering the latest request for shunting, LRBG 10
       function SH_Authorised return Byte_Array is
          W : Writer_T;
@@ -6927,10 +6929,13 @@ package body EVC_Test_Sessions is
          return Message_Bytes (W);
       end SH_Authorised;
    begin
-      --  the RBC orders the termination while the reply is awaited;
-      --  what that does to the request 5.6 does not say (5.6.4.1.1
-      --  repeats only with a session established): left to a decision
+      --  the RBC orders the termination while the reply is awaited:
+      --  the time-outs of 5.6.4.1.1 run on without a session, the
+      --  repetitions not sent, and after the count the request fails
+      --  (5.6.4.1.2), no 130 of it to the next session
       SH_Request_In_SR (500);
+      N := EVC_Radio_Authority.SH_Requests_Sent;
+      Order_Group (20, 200, Q_RBC => 1, NID_RBC => 300);
       Give_Radio_Message (1, Terminate_Order (10));
       Stand;
       Check (Output_Of (156) > 0,
@@ -6938,9 +6943,71 @@ package body EVC_Test_Sessions is
              & "(3.5.5.1 a)");
       Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T (1)));
       Stand_X (20_000);
-      Check (not R.In_Communication,
-             "SH request, session lost: no session with the supervising RBC "
-             & "(3.5.5.2 c)");
+      Check (not R.In_Communication
+             and then EVC_Radio_Authority.SH_Waiting
+             and then EVC_Radio_Authority.SH_Requests_Sent = N
+             and then Onboard_Byte (12) = 4,
+             "SH request, session lost: no repetition without a session "
+             & "(5.6.4.1.1), the reply still awaited, got"
+             & R.In_Communication'Image
+             & EVC_Radio_Authority.SH_Requests_Sent'Image & N'Image);
+      Stand_X (45_000);
+      Check (not EVC_Radio_Authority.SH_Waiting
+             and then EVC_Radio_Authority.SH_Request_Failed
+             and then EVC_Radio_Authority.SH_Requests_Sent = N
+             and then Onboard_Byte (12) /= 4,
+             "SH request, session lost: failed after the count (5.6.4.1.2), "
+             & "got" & EVC_Radio_Authority.SH_Waiting'Image
+             & EVC_Radio_Authority.SH_Request_Failed'Image
+             & Onboard_Byte (12)'Image);
+      Run_X (25_000, 80);
+      Establish (1);
+      Stand_X (2_000);
+      Check (R.In_Communication
+             and then EVC_Radio_Authority.SH_Requests_Sent = N,
+             "SH request, session lost: no 130 of the failed request to the "
+             & "next session (5.6.4.1.2), got" & R.In_Communication'Image
+             & EVC_Radio_Authority.SH_Requests_Sent'Image & N'Image);
+      Send (Action (7));
+      Stand;
+      Check (EVC_Radio_Authority.SH_Requests_Sent = N + 1
+             and then EVC_Radio_Authority.SH_Waiting,
+             "SH request, session lost: a new selection taken after the "
+             & "failure (5.6.2.2 A045), got"
+             & EVC_Radio_Authority.SH_Requests_Sent'Image);
+
+      --  the session back within the count: the next repetition goes
+      --  out on it at its time-out (5.6.4.1.1), not at the session's
+      --  establishment; the count ends the request (5.6.4.1.2)
+      SH_Request_In_SR (500);
+      N := EVC_Radio_Authority.SH_Requests_Sent;
+      Order_Group (20, 100, Q_RBC => 1, NID_RBC => 300);
+      Give_Radio_Message (1, Terminate_Order (10));
+      Stand;
+      Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T (1)));
+      Stand_X (20_000);
+      Run_X (15_000, 80);
+      Establish (1);
+      Stand;
+      Check (R.In_Communication
+             and then EVC_Radio_Authority.SH_Requests_Sent = N
+             and then EVC_Radio_Authority.SH_Waiting,
+             "SH request, session back within the count: no 130 at the "
+             & "establishment (5.6.4.1.1), got" & R.In_Communication'Image
+             & EVC_Radio_Authority.SH_Requests_Sent'Image & N'Image);
+      Stand_X (12_000);
+      Check (EVC_Radio_Authority.SH_Requests_Sent = N + 1
+             and then EVC_Radio_Authority.SH_Waiting,
+             "SH request, session back within the count: the third "
+             & "repetition on it (5.6.4.1.1), got"
+             & EVC_Radio_Authority.SH_Requests_Sent'Image & N'Image);
+      Stand_X (15_000);
+      Check (not EVC_Radio_Authority.SH_Waiting
+             and then EVC_Radio_Authority.SH_Request_Failed
+             and then EVC_Radio_Authority.SH_Requests_Sent = N + 1,
+             "SH request, session back within the count: failed after the "
+             & "count (5.6.4.1.2), got" & EVC_Radio_Authority.SH_Waiting'Image
+             & EVC_Radio_Authority.SH_Requests_Sent'Image & N'Image);
 
       --  the mode changes while the reply is awaited: SR to TR at the
       --  end of the SR distance; "SH authorised" naming the request is

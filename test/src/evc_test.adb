@@ -496,6 +496,7 @@ begin
    EVC_Test_Manoeuvre.Scenario_SM_Engine_Front;
    EVC_Test_Manoeuvre.Scenario_SM_Speed;
    EVC_Test_Manoeuvre.Scenario_Override_SM;
+   EVC_Test_Manoeuvre.Scenario_SM_Request_Mode_Change;
    Scenario_Session_Error_Report;
    Scenario_Message_Failed_Check;
    Scenario_Session_JRU_Received;
