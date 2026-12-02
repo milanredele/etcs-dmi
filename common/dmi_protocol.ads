@@ -197,7 +197,14 @@ package DMI_Protocol is
    --    S20 of the start of mission): the Set VBC and Remove VBC buttons
    --    of the Settings window are enabled on this bit with their other
    --    terms (DMI Table 36 #5, #6: bit2 the room, bit3 a VBC stored), so
-   --    that a press is never refused
+   --    that a press is never refused,
+   --    bit6 the on-board refuses the driver's level entry now
+   --    (SUBSET-026 5.4.5.3 e): the level re-entered only at S10 and
+   --    S20, so not while the acknowledgement of S22 to S24 is owed): the
+   --    Level button of the Main window is disabled on this bit with its
+   --    other terms (DMI Table 33 #5), so that a press is never refused;
+   --    set means refused, so that an EVC that does not know the bit
+   --    leaves 'Level' to the terms of the table
    --  som u8: start of mission (SUBSET-026 5.4, DMI Table 49)
    --    0 no start of mission is going on,
    --    1 the cab is active and the mode is SB but a communication

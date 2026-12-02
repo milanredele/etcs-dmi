@@ -523,6 +523,12 @@ is
       then
          EVC_Driver_Requests.Clear;
       end if;
+      --  5.4.5.3 e): the level re-entered only at S10 and S20, so not
+      --  while the acknowledgement of S22 to S24 is owed; refused before
+      --  the levels and the session of the start of mission read it
+      if EVC_Mission.Level_Entry_Refused then
+         EVC_Driver_Requests.Refuse_Level;
+      end if;
       EVC_Levels.Begin_Cycle;
       Take_VBC_Requests;
       Read_Telegrams;

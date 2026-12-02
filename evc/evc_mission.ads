@@ -156,6 +156,14 @@ is
    --  start of mission's (the procedures do not take it)
    function Ack_Taken return Boolean
      with Global => State;
+   --  5.4.5.3 e): the driver re-enters the level only at S10 and S20.
+   --  decision: to the letter, the level entry is refused
+   --  while the acknowledgement of S22 to S24 is owed (a mode proposed
+   --  after 'Start'), and the DMI is told so (MSG_ONBOARD national bit
+   --  6) that its 'Level' is disabled then
+   --  @req 5.4.5.3 e)
+   function Level_Entry_Refused return Boolean
+     with Global => State;
    --  5.4.3.2 S21, 5.11.2.2 S150: 'Start' in level 2 sent the MA request
    --  and waits for the RBC's answer (DMI Table 50 S7: MSG_ONBOARD
    --  "waiting" 3)

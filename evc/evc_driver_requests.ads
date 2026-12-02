@@ -30,6 +30,8 @@
 --  messages acknowledged in a cycle are all kept (Text_Ack, up to
 --  Max_Text_Acks: the DMI sends one per press), not only the last.
 
+pragma Unevaluated_Use_Of_Old (Allow);
+
 with EVC_Bytes;  use EVC_Bytes;
 with Interfaces; use Interfaces;
 
@@ -304,5 +306,14 @@ is
      with Global => (In_Out => State),
           Post => Isolation_Selected = Isolation_Latched'Old
                   and then not Isolation_Latched;
+
+   --  The driver's level selection of the cycle refused, before any step
+   --  reads it (5.4.5.3 e): the level re-entered only at S10 and S20,
+   --  EVC_Mission.Level_Entry_Refused); the other requests kept
+   procedure Refuse_Level
+     with Global => (In_Out => State),
+          Post => not Level_Selected
+                  and then Isolation_Selected = Isolation_Selected'Old
+                  and then Isolation_Latched = Isolation_Latched'Old;
 
 end EVC_Driver_Requests;

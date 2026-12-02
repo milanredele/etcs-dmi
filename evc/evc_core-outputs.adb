@@ -516,6 +516,9 @@ is
    --  a Set VBC / Remove VBC entry now; kept out of EVC_DMI_Port, whose
    --  spec every unit of the ports sees in its proof context
    National_VBC_Entry : constant Bits_T := 32;
+   --  MSG_ONBOARD national bit 6: the on-board refuses the driver's level
+   --  entry now (5.4.5.3 e), EVC_Mission.Level_Entry_Refused)
+   National_Level_Refused : constant Bits_T := 64;
 
    function National_Bits return Bits_T is
      ((if EVC_VBC.Full then 0 else National_VBC_Room)
@@ -611,7 +614,11 @@ is
                      --  5.4.5.3 i), DMI Table 36 #5, #6: the reading of
                      --  the taking itself
                      or (if VBC_Entry_Taken then National_VBC_Entry
-                         else 0),
+                         else 0)
+                     --  5.4.5.3 e), DMI Table 33 #5: the refusal of
+                     --  Read_Ports, so that a press is never refused
+                     or (if EVC_Mission.Level_Entry_Refused
+                         then National_Level_Refused else 0),
          --  SUBSET-026 5.4.3.2 S0 (DMI Table 49): the mode is SB, the
          --  desk is open and no session with an RBC exists or is being
       --  established, so the start of mission may begin (the desk is

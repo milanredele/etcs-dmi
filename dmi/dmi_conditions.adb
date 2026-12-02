@@ -76,12 +76,15 @@ package body DMI_Conditions is
                          | SDI.M_SR | SDI.M_OS | SDI.M_UN | SDI.M_SN
       and then (not Consist_Length or else Consist_Front_Zero));
 
-   --  #5 Level
+   --  #5 Level, and the on-board's refusal of the level entry at S22 to
+   --  S24 (SUBSET-026 5.4.5.3 e), MSG_ONBOARD national bit 6), so that a
+   --  press is never refused
    function Main_Level return Boolean is
      (Standstill and then Driver_ID_Valid
       and then SDI.Mode in SDI.M_SB | SDI.M_FS | SDI.M_AD | SDI.M_LS
                          | SDI.M_SR | SDI.M_OS | SDI.M_NL | SDI.M_UN
-                         | SDI.M_SN);
+                         | SDI.M_SN
+      and then not Level_Refused);
 
    --  #6 Train running number
    function Main_TRN return Boolean is
@@ -453,6 +456,7 @@ package body DMI_Conditions is
       VBC_Stored           := False;
       Override_Selectable  := False;
       VBC_Entry            := False;
+      Level_Refused        := False;
       Start_Of_Mission     := No_Mission_Start;
       Waiting              := Nothing;
       Start_Pending        := False;

@@ -133,6 +133,12 @@ is
       Latched := None;
    end Take;
 
+   procedure Refuse_Level is
+   begin
+      Now.Selected (Level) := False;
+      Now.Args (Level) := 0;
+   end Refuse_Level;
+
    --  A frame ignored (counted)
    procedure Ignore
      with Global => (In_Out => Ignored_N)
