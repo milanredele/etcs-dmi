@@ -37,6 +37,11 @@ procedure Dmi is
    package Link is new DMI_Link (DMI_Core.Handle_Message);
    Chunk : Stream_Element_Array (1 .. 4096);
 
+   -- The link was lost at the last tick: the reassembler is reset once
+   -- when DMI_Core declares the loss, so that what was left of a frame
+   -- cut by the silence does not misframe the bytes that follow
+   Was_Lost : Boolean := False;
+
    procedure Receive_Available is
       Request : Request_Type (N_Bytes_To_Read);
       Last    : Stream_Element_Offset;
@@ -67,6 +72,10 @@ begin
 
          -- 2. Advance time dependent state (flashing, buttons)
          DMI_Core.Tick (50);
+         if DMI_Core.EVC_Link_Lost and then not Was_Lost then
+            Link.Reset;
+         end if;
+         Was_Lost := DMI_Core.EVC_Link_Lost;
 
          -- 3. Render one full screen
          DMI_Core.Render;

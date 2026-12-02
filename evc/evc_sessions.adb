@@ -2414,9 +2414,6 @@ is
    begin
       Count (Mode_Changes);
       Mission.Mode_Changed (From, To);
-      if From /= To then
-         Manoeuvre.Mode_Changed;
-      end if;
       Reports.Mode_Changed (From, To);
       Network.Mode_Changed (To);
       --  3.5.3.4 c): a change reported (4.5.2) that is no End of Mission

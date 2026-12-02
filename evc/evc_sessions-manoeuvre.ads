@@ -83,10 +83,6 @@ is
      with Global => (In_Out => State, Input => EVC_Received.Store),
           Post => (if Refused then Matched);
 
-   --  A change of mode: the request awaiting its answer is kept (3)
-   procedure Mode_Changed
-     with Global => null;
-
    --  3.18.3.10.1: message 7 of session S acknowledges the safe consist
    --  length information sent (message 133) when its second T_TRAIN is
    --  the time stamp of that message

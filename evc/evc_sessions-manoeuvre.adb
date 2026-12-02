@@ -252,11 +252,6 @@ is
       end if;
    end Take_Consist_Ack;
 
-   procedure Mode_Changed is
-   begin
-      null;
-   end Mode_Changed;
-
    subtype Writer_T is ETCS_Bits.Writer (128);
 
    function Consist_Packet return ETCS_Train_Packets.P10.Packet_T is

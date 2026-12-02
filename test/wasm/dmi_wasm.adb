@@ -15,10 +15,16 @@ package body DMI_Wasm is
    Rx : Stream_Element_Array (1 .. 16384);
    Tx : Stream_Element_Array (1 .. DMI_Core.Outbox_Size);
 
+   --  The link was lost at the last tick: the reassembler is reset once
+   --  when DMI_Core declares the loss, so that what was left of a frame
+   --  cut by the silence does not misframe the bytes that follow
+   Was_Lost : Boolean := False;
+
    procedure Initialise is
    begin
       DMI_Core.Initialise;
       Link.Reset;
+      Was_Lost := False;
    end Initialise;
 
    function Rx_Buffer return System.Address is (Rx'Address);
@@ -34,6 +40,10 @@ package body DMI_Wasm is
    procedure Tick (Dt_Ms : Unsigned_32) is
    begin
       DMI_Core.Tick (Natural (Dt_Ms));
+      if DMI_Core.EVC_Link_Lost and then not Was_Lost then
+         Link.Reset;
+      end if;
+      Was_Lost := DMI_Core.EVC_Link_Lost;
    end Tick;
 
    procedure Render is
