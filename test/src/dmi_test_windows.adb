@@ -1134,6 +1134,120 @@ package body DMI_Test_Windows is
       Drain_Sounds;
    end Scenario_Button_Replaced_Under_Finger;
 
+   procedure Scenario_Trip_After_Radio_Data_Reopened is
+   begin
+      Reset;
+      --  level 2 stored, registered to GSM-R, the RBC contact not valid
+      Win_Onboard (Data => Win_Data_All, Radio => Win_Radio_GSMR);
+      Send_Mode_Level (Mode => 1, Level => 5);  -- SB, level 2
+      Win_At_Standstill;
+      Win_Open_Main;
+      Win_Menu (5);
+      Choose_Level (2);
+      Check (Win_Top_Is (DMI_Windows.W_Radio_Data),
+             "Table 50 S4 -> D5: the RBC contact not valid -> S5-1");
+      Win_Close;
+      Check (Win_Top_Is (DMI_Windows.W_Main),
+             "11.7.3.2: [Close] of S5-1 -> S1, the Main window");
+      Win_Menu (10);
+      Check (Win_Top_Is (DMI_Windows.W_Radio_Data),
+             "Table 50 S1 'Radio data' -> S5-1");
+      --  the switch to TR follows S1, not the level entry
+      Send_Mode_Level (Mode => 11, Level => 5, Mode_Ack => 11); -- TR
+      Step;
+      Check (DMI_Windows.Is_Open
+             and then Win_Top_Is (DMI_Windows.W_Radio_Data),
+             "Table 50 D5, exception: only a switch to TR following the "
+             & "level entry presents the default window with MO05");
+      Send_Mode_Level (Mode => 1, Level => 5);
+      Step;
+      Win_Default;
+      Drain_Outbox;
+   end Scenario_Trip_After_Radio_Data_Reopened;
+
+   procedure Scenario_One_Radio_After_Start_Up_Left is
+      use type Interfaces.Unsigned_8;
+      --  FRMCS+GSM-R stored, both radio systems installed
+      R       : constant Win_U8 := Win_FRMCS_GSMR or Win_Both;
+      Level   : constant Win_U8 := 16#04#;   -- the level valid
+      ID      : constant Win_U8 := 16#01#;   -- the Driver ID valid
+      Train   : constant Win_U8 := Win_Standing or Win_Position;
+   begin
+      Reset;
+      Win_At_Standstill;
+      Win_Onboard (Data => 0, SOM => 0);
+      Send_Mode_Level (Mode => 1, Level => 5); -- SB, level 2 stored
+      Win_Onboard (Data => Level, SOM => 2, Radio => R, Train => Train);
+      Press (385, 240); Press (487, 90);      -- Driver ID 1
+      Check (Win_Top_Is (DMI_Windows.W_Main)
+             and then not DMI_Windows.In_Start_Up,
+             "Table 49 D2 / D3 level 2 -> D7, not registered: the Main "
+             & "window");
+      --  no wait reported: the driver goes on in the Main window; GSM-R
+      --  registered and the mission with one radio system chosen enable
+      --  'Use short number' (Table 37)
+      Win_Onboard (Data => ID or Level, SOM => 2,
+                   Radio => R or Win_GSMR_Reg or Win_One_Yes, Train => Train);
+      Win_Menu (5);
+      Choose_Level (2);
+      Check (Win_Top_Is (DMI_Windows.W_Radio_Data),
+             "Table 50 S4 -> D5 -> S5-1 during the start of mission");
+      Win_Menu (2);                           -- 'Use short number'
+      Check (Win_Top_Is (DMI_Windows.W_Main)
+             and then not DMI_Windows.In_Start_Up,
+             "Table 50 S5-1 -> S8: the Main window");
+      Win_Onboard (Data => ID or Level, SOM => 2, Radio => R, Train => Train,
+                   Waiting => 1);
+      Check (DMI_Windows.Waiting_Displayed, "Table 50 S8: hour glass");
+      --  the wait ends without the FRMCS registration, GSM-R registered
+      Win_Onboard (Data => ID or Level, SOM => 2, Radio => R or Win_GSMR_Reg,
+                   Train => Train);
+      Check (Win_Top_Is (DMI_Windows.W_Main)
+             and then not DMI_Windows.In_Start_Up
+             and then DMI_Windows.Close_Enabled,
+             "Table 49 D9 follows S4 of D7 only: the Main window of Table "
+             & "50 S1, [Close] enabled (11.7.3.2)");
+      Win_Default;
+      Drain_Outbox;
+   end Scenario_One_Radio_After_Start_Up_Left;
+
+   procedure Scenario_Restart_During_Start_Up_Wait is
+      use type Interfaces.Unsigned_8;
+      Data  : constant Win_U8 := 16#05#;     -- the Driver ID and level valid
+      Train : constant Win_U8 := Win_Standing or Win_Position;
+   begin
+      --  the DMI starts while the on-board is in Table 49 A31; the
+      --  scenario is the on-board, its first MSG_ONBOARD reports A31
+      Reset;
+      External_EVC;
+      Send_Mode_Level (Mode => 1, Level => 5); -- SB, level 2
+      --  the first MSG_ONBOARD, before the cycle that follows it
+      Send_Onboard_Raw (Data, 0, 0, Train, Win_NV, 2, 2, 0,
+                        Win_Radio_GSMR, 0, 0);
+      Check (DMI_Windows.Is_Open
+             and then Win_Top_Is (DMI_Windows.W_Main)
+             and then DMI_Windows.Waiting_Displayed
+             and then not DMI_Windows.In_Start_Up,
+             "Table 49 A31 reported at the start: the Main window with ST05, "
+             & "not S1");
+      Step;
+      Win_Onboard (Data => Data, SOM => 2, Waiting => 2,
+                   Radio => Win_Radio_GSMR, Train => Train);
+      Check (Win_Top_Is (DMI_Windows.W_Main)
+             and then DMI_Windows.Waiting_Displayed
+             and then not DMI_Windows.In_Start_Up,
+             "Table 49 A31: the wait stays presented");
+      --  the RBC answered: A31 -> D31 .. -> S10
+      Win_Onboard (Data => Data, SOM => 2, Radio => Win_Radio_GSMR,
+                   Train => Train);
+      Check (Win_Top_Is (DMI_Windows.W_Main)
+             and then not DMI_Windows.Waiting_Displayed
+             and then not DMI_Windows.In_Start_Up,
+             "Table 49 A31 -> S10: the Main window");
+      Win_Default;
+      Drain_Outbox;
+   end Scenario_Restart_During_Start_Up_Wait;
+
    ---------------------------------------------------------------------
    -- Input field mechanics of a data entry window (audit WIN-4:
    -- 10.3.1.19, 10.3.1.20, 10.3.1.22, 10.3.1.25, 10.3.1.26, 10.3.2.1 to

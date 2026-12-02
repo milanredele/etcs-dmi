@@ -84,6 +84,9 @@ begin
    DMI_Test_Windows.Scenario_Waiting_Window;
    DMI_Test_Windows.Scenario_Network_Type_Wait;
    DMI_Test_Windows.Scenario_Button_Replaced_Under_Finger;
+   DMI_Test_Windows.Scenario_Trip_After_Radio_Data_Reopened;
+   DMI_Test_Windows.Scenario_One_Radio_After_Start_Up_Left;
+   DMI_Test_Windows.Scenario_Restart_During_Start_Up_Wait;
    DMI_Test_Data_Entry.Scenario_Entry_Mechanics;
    DMI_Test_Data_Entry.Scenario_Validation_Window;
    DMI_Test_Data_Entry.Scenario_Data_Checks;

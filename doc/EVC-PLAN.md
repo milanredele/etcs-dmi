@@ -43714,3 +43714,21 @@ that cycle (747 m) instead of 100 ms later (748 m). Supervise_Windows
 keys the wait on the window, the link and the linking's reference
 (Crossed_Of, Crossed_Ref); a window an infill splice keeps keeps its
 wait. evc_position proved, the runner unchanged.
+
+### Three flags of the DMI's window sequences (fsm/dmi-windows) (2026-12-02)
+
+All three reproduced by scenarios of `DMI_Test_Windows`, fixed in
+`DMI_Windows`. B7585 (`Scenario_Trip_After_Radio_Data_Reopened`: level 2
+from Main -> S5-1, [Close], 'Radio data' -> S5-1, TR; on master the
+default window with MO05): the Table 50 D5 exception holds only for a TR
+following the level entry, `Pop` disarms it when that Radio data window
+leaves the stack. B7586 (`Scenario_One_Radio_After_Start_Up_Left`: D7
+unregistered -> Main, no wait; Level 2 -> S5-1 -> S8, the radio network
+wait ends unregistered; on master S5 with In_Start_Up, [Close] disabled):
+Table 49 D9 follows only the S4 of D7 and S10 is S1 of Table 50,
+`Menu_Pressed` clears D9_Pending on a Main window selection. B7588
+(`Scenario_Restart_During_Start_Up_Wait`: the DMI started, the first
+MSG_ONBOARD reports the mission initiated and A31; on master the Driver ID
+window with In_Start_Up until the next message): by Table 49 A31,
+`Onboard_State_Changed` does not engage S1 when the change comes with the
+wait. Left: D9 after a restart during S4 (B7772).

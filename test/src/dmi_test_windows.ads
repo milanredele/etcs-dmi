@@ -29,4 +29,20 @@ package DMI_Test_Windows is
    --  still down; the release activates no button of the new window
    procedure Scenario_Button_Replaced_Under_Finger;
 
+   --  DMI Table 50 D5, exception: the default window with MO05 first only
+   --  for a switch to TR that follows the level entry, not for one after
+   --  the Radio data window of that entry was left and opened again
+   procedure Scenario_Trip_After_Radio_Data_Reopened;
+
+   --  DMI Table 49 D7 -> S4 -> A42 -> D9 -> S5 only from the Main window
+   --  of D7: once the driver went on in the Main window dialogue sequence
+   --  (Table 50 S1 -> S4 -> D5 -> S5-1 -> S8), the end of the wait for
+   --  the radio network is not Table 49 D9
+   procedure Scenario_One_Radio_After_Start_Up_Left;
+
+   --  DMI Table 49 A31 after the DMI's restart: the on-board reports the
+   --  start of mission initiated and awaits the RBC; the Main window with
+   --  the hour glass, the Driver ID window of S1 not presented again
+   procedure Scenario_Restart_During_Start_Up_Wait;
+
 end DMI_Test_Windows;

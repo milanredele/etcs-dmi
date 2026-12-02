@@ -913,6 +913,11 @@ package body DMI_Windows is
    procedure Pop is
    begin
       if Depth > 0 then
+         -- Table 50 D5, exception: S5-1 of the level entry is left, a
+         -- later switch to TR no longer follows the level entry
+         if Stack (Depth) = W_Radio_Data then
+            Trip_Armed := False;
+         end if;
          Depth := Depth - 1;
          -- 10.6.1.1 / 10.6.1.3 e: leaving the validation window for a
          -- reason other than accepting 'Yes' stops the data entry /
@@ -1273,7 +1278,13 @@ package body DMI_Windows is
       Check_List_Step;
 
       if Start_Of_Mission = Initiated and then Last_SOM /= Initiated then
-         Engage_Start_Up;                                  -- S0 -> S1
+         -- S0 -> S1. The on-board reporting the start of mission and an
+         -- answer awaited in the same message (the first one after the
+         -- DMI's start or the link's recovery) is past S1 (Table 49 S4,
+         -- A31): the Main window presented above for the wait stays
+         if not Waiting_Window then
+            Engage_Start_Up;
+         end if;
       elsif Start_Of_Mission = Train_Data_Request
         and then Last_SOM /= Train_Data_Request
       then
@@ -1603,6 +1614,10 @@ package body DMI_Windows is
    begin
       case ID is
          when W_Main =>
+            -- Table 49 S10 is S1 of Table 50: a selection there goes on in
+            -- the Main window dialogue sequence, and the end of a later
+            -- wait for the radio network is no longer A42 -> D9 of D7
+            D9_Pending := False;
             case Index is
                when 1 => -- Start
                   -- Table 50 S1: with level 0, 1 or NTC back to the
