@@ -43752,3 +43752,98 @@ Each reading was written from the clauses before the code, the scenarios, this s
 **7. Three readings for the user (no line).** (a) A session terminated by 3.5.3.7.4.1 ("terminate the communication session and re-establish a new one"), the desk closed (End of Mission, 5.5.2.1.1) before the termination completes: 3.5.3.8 a), b) abort an establishment under way on the desk closed during the start of mission or End of Mission performed, 5.4.3.2.2 terminates the session on desk closure, 5.5.4.1.2 sets up no session to report the End of Mission; 3.5.3.7.4.1 is an obligation of its own and 3.5.3.8 speaks only of an establishment already under way when its condition is met. The letter leans to no new session (3.5.3.8 b) would abort it at its first request), but no clause orders the two events. (b) Shunting requested in level 2, the session terminated by the RBC before a reply: S050 of 5.6 has only the exits E090 and E215; the repetitions and the failure of 5.6.4.1.1, .2 apply "in case a communication session is established"; a reply is accepted only with the time stamp of the last request (4.8.4, note [14]). The letter leaves the request waiting in S050 for a reply in a later session, the driver's way out being Override (5.6.4.1.3); failing at once or after the time-outs is in no clause: the text decides nothing explicitly. (c) An LX not protected, the train stopped in its stopping area and released, the same NID_LX received again before the crossing: 3.12.5.3 replaces the information, 5.16.1.1 supervises it "first" as temporary EOA and SvL, so the stop is required again; the other reading, the substitution of 5.16.2.1 being a state of the crossing that an identical repetition does not undo, has no clause; the letter favours the stop again.
 
 **Counts and calls.** Eight verdicts on the six items judged: agreed 4 (2, 3, 6 a, 6 b), disagreed 1 (5, the record's sentence on the infill splice), undecided 3 (1 for the controller, 4, 6 c); item 7 holds readings only. Lines B7792 to B7795. Calls: the user decides B7792, B7793 and B7795 (each a silence of the text where the built choice is worded as the text's); B7794 wants a scenario before the decision between 3.4.4.4.5.1 and 3.16.2.3.1.1.
+
+### Integration of round fsm-1 (2026-12-02)
+
+The first round on the lines of the review of the implicit state
+machines (B7568 to B7591): eighteen of the twenty-four taken, each with
+its scenario run on master first. Ten packages and a trace, six side by
+side, the others as proving slots freed, then the blind review. Master
+729fa88c. Before it, by the user's word of 2026-12-02: B7552 closed (no
+indication of ours for a lost juridical message, the inline header not
+built), and the build environment set for macOS 27
+(`MACOSX_DEPLOYMENT_TARGET`, ef23ade4).
+
+**Reproduced and fixed** (the scenario failing on master, passing
+after): B7569 (the request of RV withdrawn with its condition: RV was
+entered outside the reversing area); B7577 (the border deleted with the
+RBC transition order); B7575 (the display locks cleared at a change of
+the MRDT); B7576's first part (the feedback's lock kept from TSM to
+RSM); B7568 (the mode proposed at the start of mission follows the
+level: SR was given in level 0, UN in level 1); B7579 (the linking wait
+tied to its window: reproduced on the radio path only); B7573 (the DMI
+asks for the on-board's state again after a link recovery); B7583 (a
+tick near Natural'Last raised in the DMI); B7587 (the sounds of a
+failed DMI, on a reading); B7584 (the echo of a field typed in again
+grey: three goldens changed, described blind, re-recorded in a0cb66bf);
+B7572 (a button replaced under the finger, by another trigger than the
+line's); B7585, B7586, B7588 (three flags of the DMI's window
+sequences).
+
+**Reproduced, the text not deciding: for the user.** B7574 (a session
+terminated for an unacknowledged session established report is set up
+again after the end of mission); B7571 (a request for Shunting whose
+session is terminated waits for ever, a new selection refused; the
+mode-change half is not a defect, 4.8.4.2); B7570, traced (a level
+crossing's information received again after the stop and the release:
+the stop required again). B7580, traced: not as the line says (the
+driver's level selection is not taken while a level acknowledgement is
+owed); where it is refused was not found: a trace is left.
+
+**Left in their lines.** B7576's second part (the feedback one cycle
+late at the TSM entry: restrictive, the order of the cycle is circular
+there); B7612 (the border's triggers one cycle after the deletion);
+B7672 (a replacing button of the same area and kind); B7752 (the SM and
+SH requests differ on a lost session); B7772 (D9 after a DMI restart
+during S4). Not taken in the round: B7578, B7581, B7582, B7589 and the
+two refactorings B7590, B7591.
+
+**Review** (fsm/review-fsm-1, blind): 8 verdicts, 4 agree, 1 disagrees,
+3 undecided. B7794 (disagree): a window waiting on its linking reaction
+is dropped by `Skip_Passed_Windows` when any new linking is taken, the
+reaction with it; fsm/linking-wait's sentence on an infill splice is
+wrong; a scenario first. B7792 (the request of RV withdrawn also when
+the direction controller leaves reverse: 5.13.1.4 names the intention
+as what raises the request and is silent on its end); B7793 (5.4.5.3 e)
+offers the level re-entry "only at S10 and S20": the on-board takes it
+at S22 to S24, where B7568's fix withdraws the proposal); B7795 (the
+text is silent on a sound playing when the DMI fails; 14.3.3.2 ties S2
+to the status being active). Its readings of the three open
+situations: no new session after the desk is closed (the letter leans,
+no clause orders the two events); the request for Shunting waits (the
+letter decides nothing explicitly); the stop at the level crossing
+required again (3.12.5.3 with 5.16.1.1).
+
+**Verification on 7d01277d** (the chain; the review added records
+only): both builds and the whole check; evc_test 16843 checks and
+dmi_test 2292 checks, 0 failures; the fuzzers raised 0; the runner 1538
+passed, 927 failed, 725 blocked, 0 regressions, 0 untriaged; the full
+proof 17998 checks, none unproved, the margin 47726 of 100000 steps;
+the wide checks 4 of 6; the stack margin 5144 B; the wasm build and
+both smokes 0 failures. The full proof ran 652 s.
+
+**Costs and time** (doc/ROUNDS.csv, round fsm-1): 60.5 USD, twelve
+agents (the packages 2.4 to 6.9 each, the review 9.5, the blind
+description of the goldens 0.1). Launched 15:12, the last package
+merged 16:00, the chain done 16:14. Proof waits at most 106 s.
+
+**Lessons.** (1) The review's lines held up: of eighteen taken, fifteen
+reproduced as written or in the nearest variant, one did not (B7580),
+and in four the situation was real but the text does not decide. A
+reading of the code that names the flag, where it is set and the event
+that should clear it is a good brief; the scenario first is what
+separates a defect from a decision. (2) Two lines reproduced only by
+another path than the one written (B7572, B7579) and one only without
+the test harness's own model of the on-board (B7588): a scenario that
+passes on master is tried once more on the nearest path before the line
+is dropped. (3) After a system update the first thing to run is the
+whole check from a clean environment: the build had failed silently
+for every agent otherwise, and old objects built for another target
+made the links warn until rebuilt.
+
+**Next.** The user's decisions (B7570, B7571, B7574, B7792, B7793,
+B7795) and what each builds; B7794's scenario and B7580's trace; the
+lines not taken (B7578, B7581, B7582, B7589) and the residues (B7576's
+second part, B7612, B7672, B7752, B7772); then the two refactorings
+(B7590, B7591), the proof review's B7548 to B7551, B7207 with B7007,
+and E7 round 90.
