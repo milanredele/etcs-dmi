@@ -180,6 +180,7 @@ begin
    Scenario_Crossing_Direction;
    Scenario_LRBG_Unknown_Accepted;
    Scenario_Stored_Cells;
+   Scenario_Linking_Wait_Replaced;
    Scenario_Relocation;
    Scenario_Repositioning;
    Scenario_MA_Repositioning;

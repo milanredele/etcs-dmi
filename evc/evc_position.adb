@@ -78,6 +78,8 @@ package body EVC_Position
                                    Accept_Geo,
                                    Check_Linking,
                                    Crossed_Link,
+                                   Crossed_Ref,
+                                   Crossed_Of,
                                    Crossed_Ms,
                                    Crossed_Wait_Ms,
                                    Ignore_Groups))
@@ -190,8 +192,12 @@ is
    Check_Linking      : Boolean := True;
    --  3.16.2.3.1.1: the expected window (Crossed_Link, 0 none) whose end
    --  plus the margin the min safe antenna has passed, the cycle's time
-   --  when it first did and the time it must stay beyond it
+   --  when it first did and the time it must stay beyond it; the window
+   --  is the link Crossed_Of of the linking referred to Crossed_Ref, so
+   --  that a new linking's window under the same index has its own wait
    Crossed_Link       : Natural range 0 .. EVC_Linking.Max_Links := 0;
+   Crossed_Ref        : Identity_T := (others => <>);
+   Crossed_Of         : EVC_Linking.Link_T := EVC_Linking.No_Link;
    Crossed_Ms         : Unsigned_64 := 0;
    Crossed_Wait_Ms    : Unsigned_64 := 0;
    --  packet 79 of a balise group is
@@ -843,6 +849,7 @@ is
       for Step in 1 .. EVC_Linking.Max_Links loop
          exit when not Check_Linking or else not EVC_Linking.Checked (Links);
          declare
+            use type EVC_Linking.Link_T;
             E : constant EVC_Linking.Link_Index_T := Links.Expected;
             L : constant EVC_Linking.Link_T := Links.Links (E);
          begin
@@ -850,9 +857,14 @@ is
                Crossed_Link := 0;
                exit;
             end if;
-            --  3.16.2.3.1.1 a), b): beyond the margin for the time
-            if Crossed_Link /= E then
+            --  3.16.2.3.1.1 a), b): beyond the margin for the time, from
+            --  when this window's end plus the margin was passed
+            if Crossed_Link /= E or else Crossed_Ref /= Links.Ref_Id
+              or else Crossed_Of /= L
+            then
                Crossed_Link := E;
+               Crossed_Ref := Links.Ref_Id;
+               Crossed_Of := L;
                Crossed_Ms := Now_Ms;
                Crossed_Wait_Ms :=
                  (if L.Nominal then Nominal_Wait_Ms
@@ -1970,6 +1982,8 @@ is
       Accept_Geo := True;
       Check_Linking := True;
       Crossed_Link := 0;
+      Crossed_Ref := (others => <>);
+      Crossed_Of := EVC_Linking.No_Link;
       Crossed_Ms := 0;
       Crossed_Wait_Ms := 0;
       Ignore_Groups := False;

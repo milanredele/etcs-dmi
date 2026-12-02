@@ -1604,4 +1604,54 @@ package body EVC_Test_Position is
              & "650 m deleted (A.3.4.1.3 [1])");
    end Scenario_Stored_Cells;
 
+   --  3.16.2.3.1.1: level 2, group 10 the LRBG, the radio linking of
+   --  group 12 at 600 m (accuracy 10 m), no group there; the train runs
+   --  to 700 m, then 1 m a cycle (100 ms) until the missed group is found
+   --  (Found_At, the train's position then) or 800 m. When Replace_At is
+   --  not 0, the radio linking of group 14 at 605 m from group 10 comes
+   --  in the cycle the train reaches it, and the train runs 10 m in the
+   --  next cycle
+   procedure Missed_By_Radio (Replace_At : Integer_64;
+                              Found_At   : out Integer_64) is
+   begin
+      EVC_Test_Authority.Start_L2_Announced;
+      Run_X (45_000);
+      Give_Radio_Message (1, M24_With_5 (10, 12, 600));
+      Stand_X (200);
+      Run_X (70_000);
+      Found_At := 0;
+      while Found_At = 0 and then Train_Cm < 80_000 loop
+         if Replace_At /= 0 and then Train_Cm + 100 = Replace_At then
+            Give_Radio_Message (1, M24_With_5 (10, 14, 605));
+         end if;
+         Step_X (if Train_Cm = Replace_At then 1_000 else 100);
+         if Pos.Missed_Group_Found then
+            Found_At := Train_Cm;
+         end if;
+      end loop;
+   end Missed_By_Radio;
+
+   procedure Scenario_Linking_Wait_Replaced is
+      X, X_Replaced : Integer_64;
+   begin
+      Missed_By_Radio (0, X);
+      Check (X > 70_000 and then Pos.Linking.Links (1).Id.NID_BG = 12,
+             "linking wait: group 12 missed, found 100 ms after the min "
+             & "safe antenna passed its window's end plus 1.3 m "
+             & "(3.16.2.3.1.1 a), got" & X'Image);
+      --  the new linking comes in the cycle the wait for group 12 starts
+      --  (X - 1 m); the window of group 14 ends 5 m further, not reached
+      --  then (3.4.4.4.5.1), its end plus 1.3 m passed in the next cycle
+      Missed_By_Radio (X - 100, X_Replaced);
+      Check (Pos.Linking.Links (1).Id.NID_BG = 14,
+             "linking wait: the new linking replaces the old, group 14 "
+             & "the expected group (3.4.4.4.5.1)");
+      Check (X_Replaced = X + 1_000,
+             "linking wait: group 14 missed, found 100 ms after the min "
+             & "safe antenna passed its own window's end plus 1.3 m, not "
+             & "in that cycle by the wait started for group 12 "
+             & "(3.16.2.3.1.1 a), got" & X_Replaced'Image & " for"
+             & X'Image);
+   end Scenario_Linking_Wait_Replaced;
+
 end EVC_Test_Position;
