@@ -538,6 +538,7 @@ begin
    EVC_Test_Handover.Scenario_Handover_TD_Per_Session;
    EVC_Test_Handover.Scenario_Handover_TD_Values_Per_RBC;
    EVC_Test_Handover.Scenario_Handover_Deleted_Border;
+   EVC_Test_Handover.Scenario_Handover_TD_Late_Ack;
    Scenario_Version_Negotiation;
    Scenario_Version_Retained;
    Scenario_Version_Balise_Groups;

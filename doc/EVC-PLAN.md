@@ -43884,13 +43884,14 @@ the entry of TSM, on the restrictive side: a change of the order of
 
 ### No session set up again after the end of mission (fsm/eom-session) (2026-12-02)
 
-**B7574** (decided, reading A): the scenario of round fsm-1 with a level 1
-case (`evc_test` Scenario_Session_Pending_EoM: the desk closed, or an
-immediate order to level 1, while 156 of 3.5.3.7.4.1 is repeated) failed
-on master, 2 checks: a new session set up after the termination. Fix:
-`Pending_T` carries its reason (`Again`: the termination of 3.5.3.7.4.1,
-`In_L2`: begun in level 2); `EVC_Sessions.Mode_Changed` cancels it at the
-End of Mission (3.5.3.8 b), 5.5.4.1.2), `EVC_Sessions.Cancel_Out_Of_L2` once
-the level is no longer 2 (3.5.3.8 d)); a session pending for another reason
-keeps its rule. Left: B7832, the same termination of a session with an
-RIU (3.5.3.8 h)), a reading not run.
+**B7574** (decided, reading A): `evc_test` Scenario_Session_Pending_EoM
+(the desk closed, or an immediate order to level 1, while 156 of
+3.5.3.7.4.1 is repeated) failed on master, 2 checks: a session set up
+again. Fix: `Pending_T` carries its reason (`Again`, `In_L2`);
+`EVC_Sessions.Mode_Changed` cancels it at the End of Mission (3.5.3.8
+b), 5.5.4.1.2), `Cancel_Out_Of_L2` once the level is no longer 2 (d));
+another pending session keeps its rule. Left: B7832 (an RIU's, h)).
+**B7578**, first sentence not reproduced: Scenario_Handover_TD_Late_Ack
+passes on master; the copy left set is read only for the Handing Over
+RBC's messages, of which 3.15.1.3.5 takes only the disconnection order;
+the trip exit (second sentence) left open in the line.
