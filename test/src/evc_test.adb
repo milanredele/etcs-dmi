@@ -259,6 +259,7 @@ begin
    Scenario_SB_Feedback;
    Scenario_SB_Feedback_Target;
    Scenario_SB_Feedback_MRDT;
+   Scenario_SB_Feedback_RSM;
    Scenario_SDM_Mission;
    Scenario_SDM_Build_Up;
    Scenario_PBD_Precision;

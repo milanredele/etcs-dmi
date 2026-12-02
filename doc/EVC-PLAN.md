@@ -43602,14 +43602,16 @@ enumeration with its withdrawal rule) come after the defects.
 
 ### The display locks and the feedback at a change of target or of monitoring (fsm/sdm-locks) (2026-12-02)
 
-B7575, the claim: EVC_SDM never cleared the display locks of A.3.10.4
-(Q_displaylocked_P, _SBI, _TD) when the MRDT changes, only when the
-shown value fell below the locked one. evc_test SB_Feedback_MRDT on
-master: in TSM at 130 km/h before an MRSP step to 80 km/h, the brake
-pipe at 460 kPa locks the display (the target distance kept, as the
-rule wants); a step to 20 km/h 50 m farther becomes the MRDT and the
-target distance stayed at the locked 1317 m. The rule is the last line
-of A.3.10.4 ("If the MRDT changes then ... = false"): Show_Driver now
-clears the three locks when MRDT_Changed, after Configure has set them
-for the cycle and before they are applied; the scenario passes, the
-unit proved (margin 13378 of 100000 steps), the runner unchanged.
+B7575 (A.3.10.4, last line: a new MRDT releases the display locks),
+reproduced by evc_test SB_Feedback_MRDT: in TSM at 130 km/h, the
+display locked at 460 kPa, a 20 km/h step 50 m beyond the 80 km/h one
+became the MRDT and the target distance stayed at the locked 1317 m.
+Show_Driver clears the three locks when MRDT_Changed. B7576 (the
+initial values of A.3.10.4 on TSM, or on RSM not from TSM), first part
+reproduced by SB_Feedback_RSM: T_bs locked in TSM, the brakes released,
+the start of RSM moved back 113 m two cycles into RSM (Q_Tbslocked
+reset); Monitoring_Type no longer resets on TSM to RSM. Second part
+reproduced, left in the line: the feedback is one cycle late on entering
+TSM (Update_Feedback runs before Monitoring_Type; the order changed asks
+for the cycle's survey again with the new T_bs, and TSM entry itself
+depends on T_bs). evc_sdm proved, the runner unchanged.

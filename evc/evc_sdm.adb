@@ -1859,6 +1859,7 @@ is
 
    --  With 3.13.10.6.3, .4 (the commands of target speed monitoring that
    --  stop with it) and the initial values of A.3.10.4 on a change
+   --  @req A.3.10.4
    procedure Monitoring_Type (C         : Ctx_T;
                               Sv        : Survey_T;
                               Cond_2    : Boolean;
@@ -1931,8 +1932,11 @@ is
             State.MRDT_Valid := False;
          end if;
       end if;
-      if Mon /= Old_Mon or else not State.Active then
-         --  A.3.10.4: the initial values
+      if (Mon /= Old_Mon and then not (Old_Mon = TSM and then Mon = RSM))
+        or else not State.Active
+      then
+         --  A.3.10.4: the initial values, but on the release speed
+         --  monitoring entered from the target speed monitoring
          State.Feedback.Active := False;
          State.Feedback.Locked := False;
          State.Feedback.Ratio_Prev := 1_000;
