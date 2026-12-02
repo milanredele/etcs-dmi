@@ -43599,3 +43599,7 @@ scenario failing before and passing after, the unit proved) or with
 the line closed as not reproduced, the scenario's result in it. The
 two refactorings of the review (B7590, B7591: each such machine as one
 enumeration with its withdrawal rule) come after the defects.
+
+### The DMI after a link recovery, a large tick, the sounds of a failed DMI (fsm/dmi-core) (2026-12-02)
+
+B7573, the claim: after the link to the on-board is lost (`DMI_Core.Enter_Link_Lost` wipes the picture) and back, the DMI never asks the on-board again for what it sends once (MSG_DMI_HELLO only in `Initialise`), so a text still awaiting the acknowledgement (SUBSET-026 3.12.3.4.7.1) is gone for good. `DMI_Test_Robustness.Scenario_EVC_Link_Recovery` (the outbox read by `Take_Outbox` as the on-board reads it) failed on master at its two hello checks (no hello at the recovery). The on-board answers every hello alike (`EVC_Core` `Is_DMI_Hello`: the sent-once flags cleared, `DMI_Restarted`), so the DMI's half settles it: `Note_EVC_Message` queues MSG_DMI_HELLO when the link was lost, once per recovery; the text sent again by the on-board is shown and acknowledged.

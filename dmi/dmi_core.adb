@@ -689,6 +689,12 @@ package body DMI_Core is
       if not EVC_Heard or else Link_Lost then
          Settings_Due := True;
       end if;
+      -- the picture was wiped at the loss: the on-board sends again what
+      -- it sends once, the texts still awaiting the driver's
+      -- acknowledgement among them (SUBSET-026 3.12.3.4.7.1)
+      if Link_Lost then
+         Queue_Message (MSG_DMI_HELLO, (1 .. 0 => 0));
+      end if;
       EVC_Heard := True;
       Since_EVC_Ms := 0;
       Link_Lost := False; -- the messages rebuild the picture

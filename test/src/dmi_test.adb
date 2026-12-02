@@ -62,6 +62,7 @@ begin
    DMI_Test_Robustness.Scenario_EVC_Link_Lost;
    DMI_Test_Robustness.Scenario_Failure_Presentation;
    DMI_Test_Robustness.Scenario_Mission;
+   DMI_Test_Robustness.Scenario_EVC_Link_Recovery;
    DMI_Test_Supervision.Scenario_Supervision_Sounds;
    DMI_Test_Supervision.Scenario_TC_Areas_Kept;
    DMI_Test_Supervision.Scenario_Level_NTC_In_C8;
