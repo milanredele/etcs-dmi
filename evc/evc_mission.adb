@@ -11,7 +11,8 @@ package body EVC_Mission
   with SPARK_Mode => On,
        Refined_State => (State => (Driver_S, Driver_V, TRN_S, TRN_V,
                                    Train_Known, Engaged, Mission_On,
-                                   Proposal, Proposal_Mode, Acked_Now,
+                                   Proposal, Proposal_Mode,
+                                   Proposal_Level, Acked_Now,
                                    Acked_M, Desk_Closed_Now, D2_Now,
                                    SR_V, SR_D,
                                    SR_Origin, SR_Driver, SR_Nat_D,
@@ -43,6 +44,8 @@ is
    Mission_On      : Boolean := False;
    Proposal        : Boolean := False;
    Proposal_Mode   : Mode_T := M_SR;
+   --  the level validated when the mode was proposed (5.4.3.2 S20, S21)
+   Proposal_Level  : Level_T := L0;
    Acked_Now       : Boolean := False;
    Acked_M         : Mode_T := M_SR;
    Desk_Closed_Now : Boolean := False;
@@ -188,6 +191,7 @@ is
       Mission_On := False;
       Proposal := False;
       Proposal_Mode := M_SR;
+      Proposal_Level := L0;
       Acked_Now := False;
       Acked_M := M_SR;
       Desk_Closed_Now := False;
@@ -614,6 +618,7 @@ is
    --  @req 5.11.2.2 S150 b), 5.11.2.2 S170, 5.4.5.1
    procedure Take_RBC_Answer (C : Context_T; M : Mode_T)
      with Global => (In_Out => (RBC_Wait, Proposal, Proposal_Mode,
+                                Proposal_Level,
                                 SR_After_Wait, SR_After_Wait_MAs,
                                 Events, Event_N),
                      Input  => (Engaged, RBC_Wait_Count))
@@ -659,6 +664,7 @@ is
          RBC_Wait := False;
          Proposal := True;
          Proposal_Mode := M_SR;
+         Proposal_Level := C.Level;
          SR_After_Wait := True;
          SR_After_Wait_MAs := C.Radio_MAs;
          Put_Event (Event_Proposed, Mode_T'Pos (M_SR), 0);
@@ -669,7 +675,8 @@ is
    --  proposes; 4.6.3 [8], [58], [60]: the driver's acknowledgement of
    --  the mode proposed
    procedure Take_Start (C : Context_T; M : Mode_T)
-     with Global => (In_Out => (Proposal, Proposal_Mode, Acked_Now,
+     with Global => (In_Out => (Proposal, Proposal_Mode, Proposal_Level,
+                                Acked_Now,
                                 Acked_M, RBC_Wait, RBC_Wait_Count,
                                 Events, Event_N),
                      Input  => (Engaged, Driver_S, Train_Known,
@@ -700,6 +707,7 @@ is
                                     when L0      => M_UN,   -- S23
                                     when NTC     => M_SN,   -- S22
                                     when L1 | L2 => M_SR);  -- S24
+               Proposal_Level := C.Level;
                Put_Event (Event_Start, 1, 0);
                Put_Event (Event_Proposed, Mode_T'Pos (Proposal_Mode), 0);
             end if;
@@ -708,6 +716,7 @@ is
          then
             Proposal := True;
             Proposal_Mode := M_SR;
+            Proposal_Level := C.Level;
             Put_Event (Event_Start, 1, 0);
             Put_Event (Event_Proposed, Mode_T'Pos (M_SR), 0);
          elsif M = M_PT and then C.Standstill and then C.Level_Valid
@@ -724,9 +733,15 @@ is
          end if;
       end if;
 
-      --  a proposal lives in SB (the start of mission engaged) and PT
+      --  a proposal lives in SB (the start of mission engaged) and PT, in
+      --  the level it was made for: the mode proposed is the level's
+      --  (5.4.3.2 S20 a) to d), S22 to S24), and the level re-entered
+      --  takes the procedure back to S2 (5.4.3.3, "Following S10 or S20:
+      --  Driver chooses to re-enter the level"), whence 'Start' again
       if Proposal
-        and then not ((M = M_SB and then Engaged) or else M = M_PT)
+        and then (not ((M = M_SB and then Engaged) or else M = M_PT)
+                  or else not C.Level_Valid
+                  or else C.Level /= Proposal_Level)
       then
          Proposal := False;
       end if;

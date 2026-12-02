@@ -9,6 +9,7 @@ with Display.Screen.Files;
 with Display.Screen;
 with EVC_Braking;
 with EVC_Build_Up;
+with EVC_Bytes;
 with EVC_Core;
 with EVC_DMI_Port;
 with EVC_Distances;
@@ -19,6 +20,7 @@ with EVC_Ports;
 with EVC_SDM;
 with EVC_Stored_Information;
 with EVC_Supervision_Input;
+with EVC_Test_Modes;
 with EVC_Train;
 with General_Parameters;
 with Interfaces;
@@ -649,5 +651,110 @@ package body EVC_Test_Mission is
                 & Img (Reduced) & " cases reduced, the kernel at most"
                 & Img_LF (Worst) & " ms longer (never shorter)");
    end Scenario_SDM_Build_Up;
+
+   --  5.4.3.2 S20 to S24: 'Start' proposes the mode of the level validated
+   --  then (S23 UN in level 0, S24 SR in level 1); the driver who
+   --  re-enters the level at S20 or after (5.4.3.3, "Following S10 or
+   --  S20: Driver chooses to re-enter the level") is back at S2, so the
+   --  proposal of the old level is not acknowledged into its mode in the
+   --  new one (4.6.3 [8], [60]): 'Start' is to be pressed again
+   procedure Scenario_SoM_Proposal_Follows_Level is
+      use type EVC_Bytes.Byte_Array;
+      SB_Code : constant := 1;
+      SR_Code : constant := 7;
+      UN_Code : constant := 9;
+      L0_Code : constant := 2;
+      L1_Code : constant := 4;
+
+      --  MSG_MODE_LEVEL of the last Take, payload byte N: 1 mode, 2
+      --  level, 3 mode to acknowledge
+      function ML (N : Positive) return Natural is
+         I : constant Natural := Find_DMI (EVC_DMI_Port.MSG_MODE_LEVEL);
+      begin
+         return (if I = 0 then 16#FFFF# else Byte_At (I, 5 + N));
+      end ML;
+
+      procedure Send (Bytes : Byte_Array) is
+      begin
+         Input (DMI, Bytes);
+         Stand_X (100);
+      end Send;
+
+      function Action (Code : Natural) return Byte_Array is
+        (Frame (EVC_DMI_Port.MSG_DRIVER_ACTION, (Byte (Code), 0, 0)));
+      function Level_Of (Code : Natural) return Byte_Array is
+        (Frame (EVC_DMI_Port.MSG_DRIVER_ACTION, (11, Byte (Code), 0)));
+      function Mode_Ack return Byte_Array is
+        (Frame (EVC_DMI_Port.MSG_DRIVER_ACTION, (2, 1, 0, 0, 0)));
+
+      function Text_Entry (Kind : Natural; Text : String)
+        return Byte_Array
+      is
+         R : Byte_Array (1 .. 2 + Text'Length);
+      begin
+         R (1) := Byte (Kind);
+         R (2) := Byte (Text'Length);
+         for I in Text'Range loop
+            R (3 + I - Text'First) := Character'Pos (Text (I));
+         end loop;
+         return Frame (EVC_DMI_Port.MSG_DRIVER_DATA, R);
+      end Text_Entry;
+
+      --  S1, S2 (the level of Code), S12, S13 and 'Start' (S20)
+      procedure To_Proposal (Code : Natural) is
+      begin
+         EVC_Test_Modes.Start_E4;
+         Send (Text_Entry (0, "1234"));
+         Send (Level_Of (Code));
+         Send (Frame (EVC_DMI_Port.MSG_DRIVER_DATA,
+                      Byte_Array'(1 => 2) & U16 (200) & U16 (135)
+                      & U16 (160) & Byte_Array'(1 => 2) & U16 (4)
+                      & Byte_Array'(0, 0, 1)));
+         Send (Text_Entry (1, "5678"));
+         Send (Action (5));
+      end To_Proposal;
+   begin
+      To_Proposal (L1_Code);
+      Check (ML (2) = L1_Code and then ML (3) = SR_Code,
+             "SoM: 'Start' in level 1 asks to acknowledge SR (5.4.3.2 S24)");
+      Send (Level_Of (L0_Code));
+      Check (ML (2) = L0_Code and then ML (3) /= SR_Code,
+             "SoM: level 0 re-entered after 'Start' in level 1: SR is no "
+             & "longer proposed (5.4.3.3, 5.4.3.2 S2, S23), got level"
+             & Img (ML (2)) & " proposed" & Img (ML (3)));
+      Send (Mode_Ack);
+      Check (ML (1) = SB_Code,
+             "SoM: an acknowledgement in level 0 gives no SR from the "
+             & "proposal of level 1 (4.6.3 [8], 5.4.3.2 S24), got mode"
+             & Img (ML (1)));
+      Send (Action (5));
+      Check (ML (3) = UN_Code,
+             "SoM: 'Start' pressed again in level 0 asks to acknowledge UN "
+             & "(5.4.3.2 S23), got" & Img (ML (3)));
+      Send (Mode_Ack);
+      Check (ML (1) = UN_Code,
+             "SoM: UN acknowledged in level 0 (4.6.3 [60])");
+
+      To_Proposal (L0_Code);
+      Check (ML (2) = L0_Code and then ML (3) = UN_Code,
+             "SoM: 'Start' in level 0 asks to acknowledge UN (5.4.3.2 S23)");
+      Send (Level_Of (L1_Code));
+      Check (ML (2) = L1_Code and then ML (3) /= UN_Code,
+             "SoM: level 1 re-entered after 'Start' in level 0: UN is no "
+             & "longer proposed (5.4.3.3, 5.4.3.2 S2, S24), got level"
+             & Img (ML (2)) & " proposed" & Img (ML (3)));
+      Send (Mode_Ack);
+      Check (ML (1) = SB_Code,
+             "SoM: an acknowledgement in level 1 gives no UN from the "
+             & "proposal of level 0 (4.6.3 [60], 5.4.3.2 S23), got mode"
+             & Img (ML (1)));
+      Send (Action (5));
+      Check (ML (3) = SR_Code,
+             "SoM: 'Start' pressed again in level 1 asks to acknowledge SR "
+             & "(5.4.3.2 S24), got" & Img (ML (3)));
+      Send (Mode_Ack);
+      Check (ML (1) = SR_Code,
+             "SoM: SR acknowledged in level 1 (4.6.3 [8])");
+   end Scenario_SoM_Proposal_Follows_Level;
 
 end EVC_Test_Mission;

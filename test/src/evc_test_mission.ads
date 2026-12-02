@@ -9,5 +9,6 @@ package EVC_Test_Mission is
 
       procedure Scenario_SDM_Mission;
       procedure Scenario_SDM_Build_Up;
+      procedure Scenario_SoM_Proposal_Follows_Level;
 
 end EVC_Test_Mission;

@@ -43673,3 +43673,10 @@ showed pressed and was requested on the lift
 and .3 only the button selected is activated: `DMI_Buttons.Set_Active`
 ends the press when its button changes area or kind. Left: the same area
 and kind under the same index (B7672, `DMI_Core`).
+
+### The mode proposed at the start of mission follows the level (fsm/mission-proposal) (2026-12-02)
+
+**Claim (B7568).** `EVC_Mission`'s proposal (`Proposal`, `Proposal_Mode`, set at `Take_Start` from the level of 'Start') was withdrawn by a new driver ID, train running number or Train Data, by leaving SB or PT and by `Mode_Entered`, not by the driver's level change in SB at standstill (`EVC_Levels.Evaluate` runs before `EVC_Mission.Evaluate`): 4.6.3 [8] and [60] carry no level, so the acknowledgement gave the old level's mode in the new level.
+**Scenario** (`EVC_Test_Mission.Scenario_SoM_Proposal_Follows_Level`): the start of mission in level 1, 'Start', SR asked; level 0 selected, the acknowledgement; 'Start' again, UN acknowledged. The mirror: level 0, UN asked, level 1 selected, the acknowledgement; 'Start' again, SR acknowledged. On master 8 checks failed: the request of SR stayed in level 0 and the acknowledgement gave SR in level 0, UN in level 1 likewise (the checks after them followed).
+**Rule and fix.** 5.4.3.2 S20 a) to d) and S22 to S24: the mode proposed is the one of the level validated at 'Start'; 5.4.3.3 ("Following S10 or S20: Driver chooses to re-enter the level") takes the procedure back to S2, so the flowchart reaches S20 again and 'Start' is pressed again. The proposal now carries the level it was made for (`Proposal_Level`, set where it is made, in `Take_Start` and `Take_RBC_Answer`), and `Take_Start` withdraws it, before taking the acknowledgement, when the level is no longer valid or is another. The driver sees the acknowledgement request withdrawn (MSG_MODE_LEVEL, the mode to acknowledge) and the on-board takes 'Start' again; whether the DMI shows 'Start' enabled then is not checked by the scenario. Proof `-u evc_mission`: 191 checks, at most 555 steps. No sequence moved.
+**Left.** Nothing of the line.

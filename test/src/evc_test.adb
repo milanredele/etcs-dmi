@@ -262,6 +262,7 @@ begin
    Scenario_SB_Feedback_RSM;
    Scenario_SDM_Mission;
    Scenario_SDM_Build_Up;
+   Scenario_SoM_Proposal_Follows_Level;
    Scenario_PBD_Precision;
    Scenario_PBD;
    Scenario_Gradient_Gaps;
