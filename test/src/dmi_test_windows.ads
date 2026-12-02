@@ -45,4 +45,8 @@ package DMI_Test_Windows is
    --  the hour glass, the Driver ID window of S1 not presented again
    procedure Scenario_Restart_During_Start_Up_Wait;
 
+   --  DMI Table 33 #5: Level disabled while the on-board refuses the
+   --  level entry (MSG_ONBOARD national bit 6, SUBSET-026 5.4.5.3 e))
+   procedure Scenario_Level_Refused_By_Onboard;
+
 end DMI_Test_Windows;

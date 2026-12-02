@@ -653,14 +653,14 @@ package body EVC_Test_Mission is
    end Scenario_SDM_Build_Up;
 
    --  5.4.3.2 S20 to S24: 'Start' proposes the mode of the level validated
-   --  then (S23 UN in level 0, S24 SR in level 1); the driver who
-   --  re-enters the level at S20 or after (5.4.3.3, "Following S10 or
-   --  S20: Driver chooses to re-enter the level") is back at S2, so the
-   --  proposal of the old level is not acknowledged into its mode in the
-   --  new one (4.6.3 [8], [60]): 'Start' is to be pressed again
+   --  then (S23 UN in level 0, S24 SR in level 1). The driver re-enters
+   --  the level only at S10 and S20 (5.4.5.3 e), back to S2 by 5.4.3.3,
+   --  "Following S10 or S20: Driver chooses to re-enter the level"), so
+   --  the level is taken at S20 and refused while the acknowledgement of
+   --  S23 or S24 is owed, the on-board telling the DMI so (MSG_ONBOARD
+   --  national bit 6, on which the DMI disables 'Level')
    procedure Scenario_SoM_Proposal_Follows_Level is
       use type EVC_Bytes.Byte_Array;
-      SB_Code : constant := 1;
       SR_Code : constant := 7;
       UN_Code : constant := 9;
       L0_Code : constant := 2;
@@ -673,6 +673,14 @@ package body EVC_Test_Mission is
       begin
          return (if I = 0 then 16#FFFF# else Byte_At (I, 5 + N));
       end ML;
+
+      --  MSG_ONBOARD national bit 6 of the last Take: the level entry
+      --  refused now (False when no MSG_ONBOARD was sent)
+      function Level_Refused return Boolean is
+         I : constant Natural := Find_DMI (EVC_DMI_Port.MSG_ONBOARD);
+      begin
+         return I /= 0 and then (Byte_At (I, 10) / 64) mod 2 = 1;
+      end Level_Refused;
 
       procedure Send (Bytes : Byte_Array) is
       begin
@@ -700,8 +708,8 @@ package body EVC_Test_Mission is
          return Frame (EVC_DMI_Port.MSG_DRIVER_DATA, R);
       end Text_Entry;
 
-      --  S1, S2 (the level of Code), S12, S13 and 'Start' (S20)
-      procedure To_Proposal (Code : Natural) is
+      --  S1, S2 (the level of Code), S12, S13: S20
+      procedure To_S20 (Code : Natural) is
       begin
          EVC_Test_Modes.Start_E4;
          Send (Text_Entry (0, "1234"));
@@ -711,50 +719,46 @@ package body EVC_Test_Mission is
                       & U16 (160) & Byte_Array'(1 => 2) & U16 (4)
                       & Byte_Array'(0, 0, 1)));
          Send (Text_Entry (1, "5678"));
-         Send (Action (5));
-      end To_Proposal;
-   begin
-      To_Proposal (L1_Code);
-      Check (ML (2) = L1_Code and then ML (3) = SR_Code,
-             "SoM: 'Start' in level 1 asks to acknowledge SR (5.4.3.2 S24)");
-      Send (Level_Of (L0_Code));
-      Check (ML (2) = L0_Code and then ML (3) /= SR_Code,
-             "SoM: level 0 re-entered after 'Start' in level 1: SR is no "
-             & "longer proposed (5.4.3.3, 5.4.3.2 S2, S23), got level"
-             & Img (ML (2)) & " proposed" & Img (ML (3)));
-      Send (Mode_Ack);
-      Check (ML (1) = SB_Code,
-             "SoM: an acknowledgement in level 0 gives no SR from the "
-             & "proposal of level 1 (4.6.3 [8], 5.4.3.2 S24), got mode"
-             & Img (ML (1)));
-      Send (Action (5));
-      Check (ML (3) = UN_Code,
-             "SoM: 'Start' pressed again in level 0 asks to acknowledge UN "
-             & "(5.4.3.2 S23), got" & Img (ML (3)));
-      Send (Mode_Ack);
-      Check (ML (1) = UN_Code,
-             "SoM: UN acknowledged in level 0 (4.6.3 [60])");
+      end To_S20;
 
-      To_Proposal (L0_Code);
-      Check (ML (2) = L0_Code and then ML (3) = UN_Code,
-             "SoM: 'Start' in level 0 asks to acknowledge UN (5.4.3.2 S23)");
+      --  'Start' in the level of Code (S23 or S24), the level Other
+      --  selected then, the acknowledgement
+      procedure Refused_After_Start (Code, Other, Proposed : Natural) is
+      begin
+         Send (Action (5));
+         Check (ML (2) = Code and then ML (3) = Proposed
+                and then Level_Refused,
+                "SoM: 'Start' in level" & Img (Code) & " asks to acknowledge"
+                & Img (Proposed) & " (5.4.3.2 S23, S24), MSG_ONBOARD national "
+                & "bit 6 set: the level entry refused (5.4.5.3 e)), got level"
+                & Img (ML (2)) & " proposed" & Img (ML (3)));
+         Send (Level_Of (Other));
+         Check (ML (2) = Code and then ML (3) = Proposed,
+                "SoM: the level" & Img (Other) & " selected while the "
+                & "acknowledgement is owed is refused, only at S10 and S20 "
+                & "(5.4.5.3 e)): the level and the proposal stay, got level"
+                & Img (ML (2)) & " proposed" & Img (ML (3)));
+         Send (Mode_Ack);
+         Check (ML (1) = Proposed and then ML (2) = Code
+                and then not Level_Refused,
+                "SoM: the mode acknowledged in its level (4.6.3 [8], [60]), "
+                & "national bit 6 clear, got mode" & Img (ML (1)) & " level"
+                & Img (ML (2)));
+      end Refused_After_Start;
+   begin
+      --  S20: the level re-entered is taken, and again before 'Start'
+      To_S20 (L1_Code);
+      Check (not Level_Refused,
+             "SoM: at S20 MSG_ONBOARD national bit 6 is clear (5.4.5.3 e))");
+      Send (Level_Of (L0_Code));
+      Check (ML (2) = L0_Code,
+             "SoM: level 0 re-entered at S20 is taken (5.4.5.3 e), 5.4.3.3), "
+             & "got level" & Img (ML (2)));
       Send (Level_Of (L1_Code));
-      Check (ML (2) = L1_Code and then ML (3) /= UN_Code,
-             "SoM: level 1 re-entered after 'Start' in level 0: UN is no "
-             & "longer proposed (5.4.3.3, 5.4.3.2 S2, S24), got level"
-             & Img (ML (2)) & " proposed" & Img (ML (3)));
-      Send (Mode_Ack);
-      Check (ML (1) = SB_Code,
-             "SoM: an acknowledgement in level 1 gives no UN from the "
-             & "proposal of level 0 (4.6.3 [60], 5.4.3.2 S23), got mode"
-             & Img (ML (1)));
-      Send (Action (5));
-      Check (ML (3) = SR_Code,
-             "SoM: 'Start' pressed again in level 1 asks to acknowledge SR "
-             & "(5.4.3.2 S24), got" & Img (ML (3)));
-      Send (Mode_Ack);
-      Check (ML (1) = SR_Code,
-             "SoM: SR acknowledged in level 1 (4.6.3 [8])");
+      Refused_After_Start (L1_Code, L0_Code, SR_Code);
+
+      To_S20 (L0_Code);
+      Refused_After_Start (L0_Code, L1_Code, UN_Code);
    end Scenario_SoM_Proposal_Follows_Level;
 
 end EVC_Test_Mission;

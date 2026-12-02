@@ -83,6 +83,10 @@ package DMI_Conditions is
    --  the on-board takes a Set VBC / Remove VBC entry now (SUBSET-026
    --  5.4.3.2 S1, 5.4.5.3 i): SB at S1, S10 and S20)
    VBC_Entry            : Boolean := False;
+   --  the on-board refuses the driver's level entry now (SUBSET-026
+   --  5.4.5.3 e): only at S10 and S20, not while the acknowledgement of
+   --  S22 to S24 is owed); False from an on-board that does not send it
+   Level_Refused        : Boolean := False;
 
    --  Start of mission (SUBSET-026 5.4, DMI Table 49)
    --  Train_Data_Request: no start of mission, the on-board requests the

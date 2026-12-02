@@ -1479,7 +1479,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 5.4.5.3 b),5,x,,,,,E4,done,"EVC_Mission (5.4.3.2), EVC_Core.Modes.Run_Mode_Machine; evc_test E4_SoM_Level_1, E4_SoM_Other_Levels"
 5.4.5.3 c),5,x,,,,,E4,done,"EVC_Mission (5.4.3.2), EVC_Core.Modes.Run_Mode_Machine; evc_test E4_SoM_Level_1, E4_SoM_Other_Levels"
 5.4.5.3 d),5,x,,,,,E4,done,"EVC_Mission (5.4.3.2), EVC_Core.Modes.Run_Mode_Machine; evc_test E4_SoM_Level_1, E4_SoM_Other_Levels"
-5.4.5.3 e),5,x,,,,,E4,done,"EVC_Mission (5.4.3.2), EVC_Core.Modes.Run_Mode_Machine; evc_test E4_SoM_Level_1, E4_SoM_Other_Levels"
+5.4.5.3 e),5,x,,,,,E4,done,"EVC_Mission (5.4.3.2), EVC_Core.Modes.Run_Mode_Machine; evc_test E4_SoM_Level_1, E4_SoM_Other_Levels; decision (2026-12-02, to the letter): the level re-entered at S10 and S20 only, refused while the acknowledgement of S22 to S24 is owed (EVC_Mission.Level_Entry_Refused, the selection dropped by EVC_Core.Inputs.Read_Ports with EVC_Driver_Requests.Refuse_Level before the levels and the session read it), the DMI told by MSG_ONBOARD national bit 6 (EVC_Core.Outputs.Send_Onboard), on which it disables Level (DMI Table 33 #5, the DMI's condition Main_Level), so that a press is never refused; EVC_Test_Mission.Scenario_SoM_Proposal_Follows_Level, dmi_test Scenario_Level_Refused_By_Onboard"
 5.4.5.3 f),5,x,,,,,E4,done,"EVC_Mission (5.4.3.2), EVC_Core.Modes.Run_Mode_Machine; evc_test E4_SoM_Level_1, E4_SoM_Other_Levels"
 5.4.5.3 g),5,x,,,,,E4,done,"[5] from SB at standstill (EVC_Procedures); the position of this on-board is never ""invalid"" (EVC_Core.Modes.Enter_Mode); evc_test_procedures Shunting_Driver"
 5.4.5.3 h),5,x,,,,,E4,done,"EVC_Mission (5.4.3.2), EVC_Core.Modes.Run_Mode_Machine; evc_test E4_SoM_Level_1, E4_SoM_Other_Levels"

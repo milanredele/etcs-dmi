@@ -1248,6 +1248,45 @@ package body DMI_Test_Windows is
       Drain_Outbox;
    end Scenario_Restart_During_Start_Up_Wait;
 
+   --  DMI Table 33 #5 Level with the on-board's refusal of the level entry
+   --  (SUBSET-026 5.4.5.3 e): only at S10 and S20, MSG_ONBOARD national
+   --  bit 6): disabled while the on-board refuses it, so that a press is
+   --  never refused; enabled by the table's terms when the bit is clear
+   procedure Scenario_Level_Refused_By_Onboard is
+      use type Interfaces.Unsigned_8;
+      Level_Refused : constant Win_U8 := 16#40#;
+
+      procedure Onboard (National : Win_U8) is
+      begin
+         Send_Onboard_Raw (Win_Data_All, 0, 0, Win_Standing, National,
+                           0, 0, 0);
+         Step;
+      end Onboard;
+
+      function Level_Enabled return Boolean is
+        (DMI_Windows.Button_Enabled (5));
+   begin
+      Reset;
+      Onboard (Win_NV);
+      Send_Mode_Level (Mode => 1, Level => 4); -- SB, level 1
+      while DMI_Windows.Is_Open loop
+         Press (370, 440);
+      end loop;
+      Press (610, 40);
+      Check (Win_Top_Is (DMI_Windows.W_Main) and then Level_Enabled,
+             "Table 33 #5: Level enabled in SB at standstill with the "
+             & "national bit 6 clear (5.4.5.3 e): S10, S20)");
+      Onboard (Win_NV or Level_Refused);
+      Check (Win_Top_Is (DMI_Windows.W_Main) and then not Level_Enabled,
+             "Table 33 #5: Level disabled while the on-board refuses the "
+             & "level entry (MSG_ONBOARD national bit 6, 5.4.5.3 e))");
+      Onboard (Win_NV);
+      Check (Level_Enabled,
+             "Table 33 #5: Level enabled again once the bit is clear");
+      Win_Default;
+      Drain_Outbox;
+   end Scenario_Level_Refused_By_Onboard;
+
    ---------------------------------------------------------------------
    -- Input field mechanics of a data entry window (audit WIN-4:
    -- 10.3.1.19, 10.3.1.20, 10.3.1.22, 10.3.1.25, 10.3.1.26, 10.3.2.1 to
