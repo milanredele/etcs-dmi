@@ -1134,6 +1134,37 @@ package body DMI_Test_Windows is
       Drain_Sounds;
    end Scenario_Button_Replaced_Under_Finger;
 
+   procedure Scenario_Trip_After_Radio_Data_Reopened is
+   begin
+      Reset;
+      --  level 2 stored, registered to GSM-R, the RBC contact not valid
+      Win_Onboard (Data => Win_Data_All, Radio => Win_Radio_GSMR);
+      Send_Mode_Level (Mode => 1, Level => 5);  -- SB, level 2
+      Win_At_Standstill;
+      Win_Open_Main;
+      Win_Menu (5);
+      Choose_Level (2);
+      Check (Win_Top_Is (DMI_Windows.W_Radio_Data),
+             "Table 50 S4 -> D5: the RBC contact not valid -> S5-1");
+      Win_Close;
+      Check (Win_Top_Is (DMI_Windows.W_Main),
+             "11.7.3.2: [Close] of S5-1 -> S1, the Main window");
+      Win_Menu (10);
+      Check (Win_Top_Is (DMI_Windows.W_Radio_Data),
+             "Table 50 S1 'Radio data' -> S5-1");
+      --  the switch to TR follows S1, not the level entry
+      Send_Mode_Level (Mode => 11, Level => 5, Mode_Ack => 11); -- TR
+      Step;
+      Check (DMI_Windows.Is_Open
+             and then Win_Top_Is (DMI_Windows.W_Radio_Data),
+             "Table 50 D5, exception: only a switch to TR following the "
+             & "level entry presents the default window with MO05");
+      Send_Mode_Level (Mode => 1, Level => 5);
+      Step;
+      Win_Default;
+      Drain_Outbox;
+   end Scenario_Trip_After_Radio_Data_Reopened;
+
    ---------------------------------------------------------------------
    -- Input field mechanics of a data entry window (audit WIN-4:
    -- 10.3.1.19, 10.3.1.20, 10.3.1.22, 10.3.1.25, 10.3.1.26, 10.3.2.1 to

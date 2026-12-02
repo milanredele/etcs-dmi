@@ -43673,3 +43673,12 @@ showed pressed and was requested on the lift
 and .3 only the button selected is activated: `DMI_Buttons.Set_Active`
 ends the press when its button changes area or kind. Left: the same area
 and kind under the same index (B7672, `DMI_Core`).
+
+### Three flags of the DMI's window sequences (fsm/dmi-windows) (2026-12-02)
+
+B7585, reproduced (`DMI_Test_Windows.Scenario_Trip_After_Radio_Data_Reopened`:
+level 2 entered from Main -> S5-1, [Close], 'Radio data' -> S5-1, TR; on
+master the default window with MO05 came, the check "only a switch to TR
+following the level entry" failed). By Table 50 D5 the exception holds
+only for the TR that follows the level entry: `DMI_Windows.Pop` disarms
+it when the Radio data window leaves the stack.

@@ -29,4 +29,9 @@ package DMI_Test_Windows is
    --  still down; the release activates no button of the new window
    procedure Scenario_Button_Replaced_Under_Finger;
 
+   --  DMI Table 50 D5, exception: the default window with MO05 first only
+   --  for a switch to TR that follows the level entry, not for one after
+   --  the Radio data window of that entry was left and opened again
+   procedure Scenario_Trip_After_Radio_Data_Reopened;
+
 end DMI_Test_Windows;

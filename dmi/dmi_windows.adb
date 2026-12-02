@@ -913,6 +913,11 @@ package body DMI_Windows is
    procedure Pop is
    begin
       if Depth > 0 then
+         -- Table 50 D5, exception: S5-1 of the level entry is left, a
+         -- later switch to TR no longer follows the level entry
+         if Stack (Depth) = W_Radio_Data then
+            Trip_Armed := False;
+         end if;
          Depth := Depth - 1;
          -- 10.6.1.1 / 10.6.1.3 e: leaving the validation window for a
          -- reason other than accepting 'Yes' stops the data entry /
