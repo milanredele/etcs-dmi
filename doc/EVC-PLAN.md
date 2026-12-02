@@ -43886,12 +43886,15 @@ the entry of TSM, on the restrictive side: a change of the order of
 
 **B7571**, decided (reading C). `EVC_Test_Sessions.
 Scenario_SH_Request_Session_Lost` rewritten to the decision; on master
-four checks failed: 65 s after the RBC's termination the request still
-awaited, its 130 sent to the next session at its establishment. The fix
-in `EVC_Radio_Authority.Evaluate_SH`: a 130 due while the on-board is
-not in communication is counted as not sent (its time-out from now),
-and the time-out no longer needs a 130 sent, so the four time-outs of
-5.6.4.1.1 run on and 5.6.4.1.2 ends the request ("SH request failed",
-a new selection taken, no stale 130); a session back within the count
-gets the next repetition at its time-out. Proof of the unit: no
-unproved check, at most 2539 steps; the runner unchanged.
+four checks failed (65 s after the termination the request awaited, its
+130 sent at the next session's establishment). `EVC_Radio_Authority.
+Evaluate_SH` counts a 130 due without the session as not sent, its
+time-out no longer needing one sent: 5.6.4.1.2 ends the request after
+the count, a session back within it gets the next repetition.
+**B7752's rest**: `EVC_Test_Manoeuvre.Scenario_SM_Request_Mode_Change`
+(FS to SR by Override while the 131 awaits): on master the wait ended,
+the matching message 4 not taken. To the letter (S050 left by E115,
+E215 or the count; 4.8.4 'SM Authorisation' A [14] in SR) the request
+is kept: `EVC_Sessions.Manoeuvre.Mode_Changed` null, its call in
+`EVC_Sessions` to remove (B7812). Proofs: no unproved check, runner and
+fuzzer unchanged.

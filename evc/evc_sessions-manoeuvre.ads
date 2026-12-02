@@ -18,8 +18,13 @@
 --      Train Data of the on-board (EVC_Train_Data) as the default Train
 --      Data for Supervised Manoeuvre, sent when the mode is not SM (the
 --      installation has no default set of its own yet).
---  (3) A mode change while the answer is awaited ends the request
---      without an indication (S0 holds no more).
+--  (3) 5.21.4.1 repeats "in case a communication session is
+--      established": without it the message due is counted as not sent
+--      (Send_Request) and the time-outs run on to the end of the count.
+--      A mode change leaves the request, to the letter: S050 is left by
+--      E115, E215 or that count only, and 4.8.4 judges messages 4 and 5
+--      in the mode of their reception ('SM Authorisation', 'SM refused':
+--      A [14] in SB, FS, AD, LS, SR, OS, PT [1]; R elsewhere).
 --  (4) The answer byte of MSG_ONBOARD is this procedure's from a request
 --      for Supervised Manoeuvre until the driver selects Shunting (the
 --      DMI reads it in the frame that ends the wait 5).
@@ -78,9 +83,9 @@ is
      with Global => (In_Out => State, Input => EVC_Received.Store),
           Post => (if Refused then Matched);
 
-   --  (3)
+   --  A change of mode: the request awaiting its answer is kept (3)
    procedure Mode_Changed
-     with Global => (In_Out => State);
+     with Global => null;
 
    --  3.18.3.10.1: message 7 of session S acknowledges the safe consist
    --  length information sent (message 133) when its second T_TRAIN is

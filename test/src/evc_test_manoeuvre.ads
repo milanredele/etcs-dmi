@@ -118,4 +118,10 @@ package EVC_Test_Manoeuvre is
    --  while the override is active
    procedure Scenario_Override_SM;
 
+   --  The request for Supervised Manoeuvre awaiting the RBC's reply
+   --  (5.21.2.2 S050) when the mode changes, FS to SR by the driver's
+   --  Override at standstill: the reply is judged in the new mode
+   --  (4.8.4 'SM Authorisation', SR: A [14])
+   procedure Scenario_SM_Request_Mode_Change;
+
 end EVC_Test_Manoeuvre;

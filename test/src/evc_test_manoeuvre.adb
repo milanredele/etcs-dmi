@@ -2158,4 +2158,33 @@ package body EVC_Test_Manoeuvre is
 
    end Scenario_Override_SM;
 
+   procedure Scenario_SM_Request_Mode_Change is
+      T : Unsigned_64;
+   begin
+      Start_L2_SM;
+      --  the train running number (5.8.2.1 c))
+      Input (DMI, (16#41#, 6, 0, 0, 0, 1, 4, 49, 50, 51, 52));
+      Stand_X (100);
+      Select_SM;
+      T := Wait_For (MCat.Train_M131, 1_000);
+      Check (T /= 0 and then EVC_Sessions.SM_Waiting
+             and then EVC_Core.Mode = M_FS,
+             "SM request, mode change: 131 sent in FS, the reply awaited "
+             & "(5.21.2.2 A045, S050)");
+      --  the driver's Override at standstill: FS to SR (5.8.2.1)
+      Input (DMI, (16#40#, 3, 0, 0, 0, 6, 0, 0));
+      Stand_X (400);
+      Check (EVC_Core.Mode = M_SR and then EVC_Sessions.SM_Waiting,
+             "SM request, mode change FS to SR: the reply still awaited "
+             & "(5.21.2.2 S050 left by E115, E215 only; 5.21.4.1), mode "
+             & Mode_T'Image (EVC_Core.Mode));
+      Give_Radio_Message (1, SM_Authorisation (T));
+      Stand_X (300);
+      Check (not EVC_Sessions.SM_Waiting and then EVC_Sessions.SM_Answer = 1
+             and then EVC_Core.Mode = M_SM,
+             "SM request, mode change FS to SR: message 4 answering it "
+             & "accepted in SR (4.8.4 'SM Authorisation', SR: A [14]; "
+             & "5.21.2.2 E115, A050), mode " & Mode_T'Image (EVC_Core.Mode));
+   end Scenario_SM_Request_Mode_Change;
+
 end EVC_Test_Manoeuvre;
