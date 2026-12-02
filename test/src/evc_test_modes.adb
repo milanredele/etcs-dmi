@@ -12,7 +12,9 @@ with EVC_Brake_Commands;
 with EVC_Config;
 with EVC_Mission;
 with EVC_Movement_Authority;
+with EVC_Levels;
 with EVC_Outbox;
+with EVC_Position;
 with EVC_Train_Data;
 with EVC_Modes;
 with EVC_Ports;
@@ -1704,5 +1706,63 @@ package body EVC_Test_Modes is
              "TIU full outbox: the emergency brake of SF taken from the "
              & "full outbox (4.4.5.1.2), TIU" & Img (Last_TIU));
    end Scenario_TIU_Full_Outbox;
+
+   --  4.11.1.1, 4.11.1.3 with 5.4.3.3: the level and the position kept
+   --  over No Power, no odometer sample after the power-up (the cold
+   --  movement detection not known); the start of mission enters the
+   --  level, the desk closed and opened, the driver ID revalidated (D2:
+   --  the level valid -> invalid, the position being invalid); then the
+   --  first sample: no cold movement
+   procedure Scenario_Kept_Revalidated_Late is
+      use type EVC_Position.Status_T;
+      --  a driver's input and one cycle without an odometer sample
+      procedure Send_Only (Bytes : Byte_Array) is
+      begin
+         Input (DMI, Bytes);
+         Cycle_X;
+      end Send_Only;
+   begin
+      Mission (L1_Code);
+      Add_Group (Group (10, 100));
+      Run_X (15_000);
+      Stand_X (2_000);
+      Check (EVC_Position.Status = EVC_Position.Valid
+             and then EVC_Levels.Valid and then EVC_Levels.Level = L1,
+             "kept late: the position and level 1 valid before No Power");
+      EVC_Core.Power_Up;
+      Cycle_X;
+      Check (EVC_Position.Status = EVC_Position.Invalid
+             and then not EVC_Levels.Valid
+             and then EVC_Core.Mode = M_SB,
+             "kept late: after the power-up in SB, the position and the "
+             & "level invalid, the cold movement detection not known "
+             & "(4.11.1.1)");
+      Send_Only (Text_Entry (0, "1234"));
+      Send_Only (Action (11, L1_Code));
+      Check (EVC_Levels.Valid and then EVC_Levels.Level = L1,
+             "kept late: level 1 entered by the driver, valid (5.4.3.2 S2)");
+      Signal (Cab_A_Active, False);
+      Cycle_X;
+      Signal (Cab_A_Active, True);
+      Send_Only (Action (5));
+      Send_Only (Text_Entry (0, "1234"));
+      Check (not EVC_Levels.Valid
+             and then EVC_Position.Status = EVC_Position.Invalid,
+             "kept late: the driver ID revalidated with the position "
+             & "invalid: the level valid -> invalid (5.4.3.3 'Following "
+             & "D2')");
+      Cold_Byte := 1;
+      Cold_Distance := 100;
+      Stand_X (100);
+      Check (EVC_Position.Status = EVC_Position.Valid,
+             "kept late: no cold movement, the kept position valid "
+             & "(4.11.1.1)");
+      Check (not EVC_Levels.Valid,
+             "kept late: the level invalidated by D2, not on entering No "
+             & "Power, stays invalid until validated otherwise (4.11.1.1, "
+             & "4.11.1.3)");
+      Cold_Byte := 0;
+      Cold_Distance := 0;
+   end Scenario_Kept_Revalidated_Late;
 
 end EVC_Test_Modes;

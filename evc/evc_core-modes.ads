@@ -391,7 +391,8 @@ is
 
    --  2b. 4.11.1.1, 4.11.1.3: the data kept over No Power, once the cold
    --  movement detection is known after the power-up: no cold movement,
-   --  the train position and the level become valid; a cold movement
+   --  the train position and the level become valid (the level only if
+   --  still invalid since No Power, EVC_Levels.Invalid_Kept); a cold movement
    --  detected or the information not available, the table of priority
    --  of the trackside supported levels is deleted and the rest stays
    --  invalid until validated otherwise (the start of mission);

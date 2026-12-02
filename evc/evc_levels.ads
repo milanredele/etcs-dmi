@@ -146,6 +146,11 @@ is
      with Global => State;
    function Valid return Boolean is (Status = Valid)
      with Global => State;
+   --  4.11.1.1: the level is invalid since No Power was entered (Restore,
+   --  Restore_Order), not invalidated since for another cause
+   function Invalid_Kept return Boolean
+     with Global => State,
+          Post => (if Invalid_Kept'Result then Status = Invalid);
 
    --  The level switched in this cycle (since Begin_Cycle): its value or
    --  its status changed (4.6.3 "the ERTMS/ETCS level switches to")
@@ -314,7 +319,7 @@ is
    --  (EVC_Retained); the level is invalid
    procedure Restore (L : Level_T; T : Priority_Table_T)
      with Global => (In_Out => State),
-          Post => Level = L and then Status = Invalid
+          Post => Level = L and then Invalid_Kept
                   and then not Switched;
 
    --  An immediate or conditional level transition order stored in SH,
@@ -341,14 +346,17 @@ is
    procedure Restore_Order (K : Kept_Order_T)
      with Global => (In_Out => State),
           Post => (if K.Stored and then K.Table.Count >= 1
-                   then Status = Invalid and then Ack_Asked = Ack_Asked'Old
+                   then Invalid_Kept and then Ack_Asked = Ack_Asked'Old
                    else Level = Level'Old and then Status = Status'Old);
 
-   --  4.11.1.1: no cold movement occurred, the kept level is valid
+   --  4.11.1.1: no cold movement occurred, the kept level is valid;
+   --  4.11.1.3: a level invalid for another cause (5.4.3.3 'Following
+   --  D2') stays invalid until validated otherwise
+   --  @req 4.11.1.3
    procedure Revalidate
      with Global => (In_Out => State),
-          Post => Level = Level'Old
-                  and then (if Status'Old = Invalid then Status = Valid
+          Post => Level = Level'Old and then not Invalid_Kept
+                  and then (if Invalid_Kept'Old then Status = Valid
                             else Status = Status'Old);
 
    --  5.4.3.3 "Following D2": the stored position invalid or unknown at
