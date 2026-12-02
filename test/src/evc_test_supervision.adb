@@ -2047,6 +2047,72 @@ package body EVC_Test_Supervision is
              & Boolean'Image (Failed));
    end Scenario_SB_Feedback_Target;
 
+   --  A.3.10.4: the displayed values the service brake feedback locks are
+   --  released when the most relevant displayed target changes. The train
+   --  runs at 130 km/h in target speed monitoring of an MRSP step to
+   --  80 km/h at 3 km; the brake pipe falls to 460 kPa and the feedback
+   --  locks the display; a step to 20 km/h at 3.05 km comes and becomes
+   --  the MRDT (3.13.10.4.5), farther away and of a lower speed
+   procedure Scenario_SB_Feedback_MRDT is
+      S        : SIn.Snapshot_T := Base_Snapshot;
+      X        : Integer_64 := 0;
+      V        : constant SIn.Speed_Cms_T := Cms (130.0);
+      D_Free   : Integer_64;
+      D_Locked : Integer_64;
+      D_New    : Integer_64;
+      Id       : Natural;
+
+      procedure Run is
+      begin
+         X := X + Integer_64 (V) / 10;
+         Move (X, V);
+         Sup_Cycle;
+      end Run;
+
+      function Image (Cm : Integer_64) return String is
+        (Integer_64'Image (Cm / 100) & " m");
+   begin
+      S.Extra.Config.Service_Brake_Feedback := True;
+      S.National.Q_NVSBFBPERM := True;
+      S.MRSP.Count := 2;
+      S.MRSP.Segments (2) := (Start => 300_000, Speed => Cms (80.0));
+      Give_MA (S, 6_000);
+      Place (S, X, 0);
+      Sup_Start (S);
+      Input (TIU, (12, 125));   -- 500 kPa
+      for K in 1 .. 40 loop
+         Sup_Cycle;
+      end loop;
+      for K in 1 .. 2_000 loop
+         Run;
+         exit when Res.Monitoring = SDM.TSM;
+      end loop;
+      Run;
+      D_Free := Integer_64 (Res.D_Target);
+      --  460 kPa: below p1, T_bs1 reduced, the displayed values locked
+      Input (TIU, (12, 115));
+      Run;
+      D_Locked := Integer_64 (Res.D_Target);
+      Check (Res.Monitoring = SDM.TSM and then D_Locked = D_Free,
+             "SB feedback and MRDT: in TSM at" & Image (X)
+             & ", the brake pipe at 460 kPa, the target distance kept at"
+             & Image (D_Free) & ":" & Image (D_Locked)
+             & " (A.3.10.4, Q_displaylocked_TD)");
+      Id := Natural (Res.MRDT_Id);
+      Sup.MRSP.Count := 3;
+      Sup.MRSP.Segments (3) := (Start => 305_000, Speed => Cms (20.0));
+      Run;
+      D_New := Integer_64 (Res.D_Target);
+      Check (Natural (Res.MRDT_Id) /= Id and then D_New > D_Locked + 5_000,
+             "SB feedback and MRDT: the 20 km/h step at 3.05 km the MRDT ("
+             & Img (Id) & " ->" & Img (Natural (Res.MRDT_Id))
+             & "), its target distance shown:" & Image (D_New)
+             & ", the locked one" & Image (D_Locked)
+             & " (A.3.10.4: the locks released when the MRDT changes, "
+             & "3.13.10.4.7)");
+   end Scenario_SB_Feedback_MRDT;
+
+
    ---------------------------------------------------------------------
    --  The mission of the mock (dmi_test Scenario_Mission) with the
    --  on-board's speed and distance monitoring

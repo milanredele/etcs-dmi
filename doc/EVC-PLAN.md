@@ -43599,3 +43599,17 @@ scenario failing before and passing after, the unit proved) or with
 the line closed as not reproduced, the scenario's result in it. The
 two refactorings of the review (B7590, B7591: each such machine as one
 enumeration with its withdrawal rule) come after the defects.
+
+### The display locks and the feedback at a change of target or of monitoring (fsm/sdm-locks) (2026-12-02)
+
+B7575, the claim: EVC_SDM never cleared the display locks of A.3.10.4
+(Q_displaylocked_P, _SBI, _TD) when the MRDT changes, only when the
+shown value fell below the locked one. evc_test SB_Feedback_MRDT on
+master: in TSM at 130 km/h before an MRSP step to 80 km/h, the brake
+pipe at 460 kPa locks the display (the target distance kept, as the
+rule wants); a step to 20 km/h 50 m farther becomes the MRDT and the
+target distance stayed at the locked 1317 m. The rule is the last line
+of A.3.10.4 ("If the MRDT changes then ... = false"): Show_Driver now
+clears the three locks when MRDT_Changed, after Configure has set them
+for the cycle and before they are applied; the scenario passes, the
+unit proved (margin 13378 of 100000 steps), the runner unchanged.

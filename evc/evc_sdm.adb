@@ -2426,6 +2426,7 @@ is
    --  The values shown with the pawl (3.13.10.4.8.1, A.3.13) and the
    --  locks (A.3.10) that keep them from increasing; State_T keeps them
    --  for the next cycle
+   --  @req A.3.10.4
    procedure Show_Driver (S             : Snapshot_T;
                           Work          : Work_T;
                           C             : Ctx_T;
@@ -2470,6 +2471,13 @@ is
       then
          V_P := Min (V_P, State.Shown_P);
          V_S := Min (V_S, State.Shown_SBI);
+      end if;
+
+      --  A.3.10.4: a change of the MRDT releases the locks
+      if MRDT_Changed then
+         State.Lock_P := False;
+         State.Lock_SBI := False;
+         State.Lock_D := False;
       end if;
 
       --  3.13.10.4.8.1, A.3.10: locked values do not increase
