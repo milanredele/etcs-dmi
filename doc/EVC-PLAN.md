@@ -43599,3 +43599,16 @@ scenario failing before and passing after, the unit proved) or with
 the line closed as not reproduced, the scenario's result in it. The
 two refactorings of the review (B7590, B7591: each such machine as one
 enumeration with its withdrawal rule) come after the defects.
+
+### The echo of a field typed in again, a button replaced under the finger (fsm/dmi-entry) (2026-12-02)
+
+B7584, reproduced: `DMI_Test_Data_Entry.Scenario_Echo_Typed_Again` (the
+train category accepted, selected again by its label, one key typed)
+failed on master with two checks: `Accepted (1)` stayed True and the
+echo text was drawn white. DMI 10.3.3.5 makes the echo white only for a
+value the driver accepted; `DMI_Data_Entry.Key_Pressed` now clears
+`Accepted` with the first key, as it clears `Has_Value`, and [Enter]
+sets it again. Three goldens of existing scenarios change with it
+(`entry_cursor_visible`, `entry_cursor_hidden`, `entry_check_operational`:
+the length echo, label and data, white to grey) and are left to the
+coordinator's review, not re-recorded.
