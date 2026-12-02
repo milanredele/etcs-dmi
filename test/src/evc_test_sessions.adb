@@ -6890,4 +6890,75 @@ package body EVC_Test_Sessions is
       Two_Texts_Brake (First_TSM => True);
    end Scenario_Two_Texts_Brake;
 
+   --  The request for shunting of Scenario_SH_Request_Failed sent (130,
+   --  5.6.2.2 A045, S050: MSG_ONBOARD waiting 4) in SR at standstill
+   procedure SH_Request_In_SR (D : Unsigned_64) is
+      N : Natural;
+   begin
+      SoM_L2_At_S20;
+      Send (Action (5));
+      Give_Radio_Message (1, SR_Authorisation (D));
+      Stand;
+      Send (Frame (EVC_DMI_Port.MSG_DRIVER_ACTION, (2, 1, 0, 0, 0)));
+      Stand;
+      N := EVC_Radio_Authority.SH_Requests_Sent;
+      Send (Action (7));
+      Stand;
+      Check (EVC_Modes."=" (EVC_Core.Mode, EVC_Modes.M_SR)
+             and then EVC_Radio_Authority.SH_Requests_Sent = N + 1
+             and then EVC_Radio_Authority.SH_Waiting
+             and then Onboard_Byte (12) = 4,
+             "SH request: 130 sent, the RBC's reply awaited (5.6.2.2 A045, "
+             & "S050), got" & EVC_Radio_Authority.SH_Requests_Sent'Image
+             & Onboard_Byte (12)'Image);
+   end SH_Request_In_SR;
+
+   procedure Scenario_SH_Request_Session_Lost is
+      --  message 28 answering the latest request for shunting, LRBG 10
+      function SH_Authorised return Byte_Array is
+         W : Writer_T;
+         V : ETCS_Message.Value_Array := (others => 0);
+      begin
+         V (3) := Now_T;
+         V (5) := 123;
+         V (6) := 10;
+         V (7) := Unsigned_64 (EVC_Radio_Authority.SH_Request_Stamp);
+         Start_Message (W, MCat.Track_M28, V);
+         return Message_Bytes (W);
+      end SH_Authorised;
+   begin
+      --  the RBC orders the termination while the reply is awaited;
+      --  what that does to the request 5.6 does not say (5.6.4.1.1
+      --  repeats only with a session established): left to a decision
+      SH_Request_In_SR (500);
+      Give_Radio_Message (1, Terminate_Order (10));
+      Stand;
+      Check (Output_Of (156) > 0,
+             "SH request, session lost: the termination ordered, 156 "
+             & "(3.5.5.1 a)");
+      Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T (1)));
+      Stand_X (20_000);
+      Check (not R.In_Communication,
+             "SH request, session lost: no session with the supervising RBC "
+             & "(3.5.5.2 c)");
+
+      --  the mode changes while the reply is awaited: SR to TR at the
+      --  end of the SR distance; "SH authorised" naming the request is
+      --  rejected in TR (4.8.4.2), the mode stays
+      SH_Request_In_SR (100);
+      Run_X (20_000, 100);
+      Stand_X (3_000);
+      Give_Radio_Message (1, SH_Authorised);
+      Stand_X (500);
+      Check (EVC_Modes."=" (EVC_Core.Mode, EVC_Modes.M_TR)
+             and then EVC_Radio_Authority.SH_Answer = 0
+             and then EVC_Radio_Authority.SH_Waiting,
+             "SH request, mode changed to TR: SH authorised rejected "
+             & "(4.8.4.2), the reply still awaited (4.8.4.2 [1]: taken in "
+             & "PT after the recognition of the exit from TR), got "
+             & EVC_Core.Mode'Image & EVC_Radio_Authority.SH_Answer'Image
+             & EVC_Radio_Authority.SH_Waiting'Image);
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+   end Scenario_SH_Request_Session_Lost;
+
 end EVC_Test_Sessions;

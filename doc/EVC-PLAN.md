@@ -43680,3 +43680,20 @@ and kind under the same index (B7672, `DMI_Core`).
 **Scenario** (`EVC_Test_Mission.Scenario_SoM_Proposal_Follows_Level`): the start of mission in level 1, 'Start', SR asked; level 0 selected, the acknowledgement; 'Start' again, UN acknowledged. The mirror: level 0, UN asked, level 1 selected, the acknowledgement; 'Start' again, SR acknowledged. On master 8 checks failed: the request of SR stayed in level 0 and the acknowledgement gave SR in level 0, UN in level 1 likewise (the checks after them followed).
 **Rule and fix.** 5.4.3.2 S20 a) to d) and S22 to S24: the mode proposed is the one of the level validated at 'Start'; 5.4.3.3 ("Following S10 or S20: Driver chooses to re-enter the level") takes the procedure back to S2, so the flowchart reaches S20 again and 'Start' is pressed again. The proposal now carries the level it was made for (`Proposal_Level`, set where it is made, in `Take_Start` and `Take_RBC_Answer`), and `Take_Start` withdraws it, before taking the acknowledgement, when the level is no longer valid or is another. The driver sees the acknowledgement request withdrawn (MSG_MODE_LEVEL, the mode to acknowledge) and the on-board takes 'Start' again; whether the DMI shows 'Start' enabled then is not checked by the scenario. Proof `-u evc_mission`: 191 checks, at most 555 steps. No sequence moved.
 **Left.** Nothing of the line.
+
+### The request for Shunting when its session is lost or the mode changes (fsm/sh-request) (2026-12-02)
+
+**B7571**, the claim: the request for Shunting (130) stays pending for
+ever when its session ends, and survives a change of mode. On master
+(`EVC_Test_Sessions.Scenario_SH_Request_Session_Lost`, level 2, SR at
+standstill): the RBC orders the termination, 156, 39; 20 s on the
+request is still awaited (MSG_ONBOARD waiting 4, a new selection
+refused), and the next session with RBC 300 gets a 130. Not fixed: 5.6
+does not say what a lost session does to the request (S050 exits only on
+E090, E215; 5.6.4.1.1 repeats "in case a communication session is
+established"). The readings (A wait and repeat in the next session, B
+fail at once, C let the count run on as the SM request does) are in the
+line, a decision for the coordinator; the checks of B are not committed.
+The mode change is no defect: 4.8.4.2 judges the reply in the new mode
+(rejected in TR, accepted in PT after the exit from TR, [1]); the
+scenario shows it. B7752: the SM request's lost session and mode change.
