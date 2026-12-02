@@ -9,7 +9,7 @@ package body EVC_Sessions.Handover
        Refined_State => (State => (Order, Opened, Single, Switch_Next,
                                    Old_S, Old_C, Rear_Watch, Rear_Since,
                                    Rear_Repeats, Forced, TD_To,
-                                   TD_Given))
+                                   TD_Given, Border_Gone))
 is
    package R renames EVC_Radio;
    use type R.Session_Ref_T;
@@ -52,6 +52,10 @@ is
    --  3.15.1.3.3: the session that is to get the Train Data
    TD_To        : R.Session_Ref_T := R.No_Session;
    TD_Given     : R.Session_Ref_T := R.No_Session;
+   --  4.10, 3.15.1.3.8 b): the order deleted (Delete, on a mode change)
+   --  since the last Evaluate: its border is forgotten there, where the
+   --  position is written
+   Border_Gone  : Boolean := False;
 
    procedure Clear is
    begin
@@ -67,6 +71,7 @@ is
       Forced := False;
       TD_To := R.No_Session;
       TD_Given := R.No_Session;
+      Border_Gone := False;
    end Clear;
 
    --  3.15.1.3.2.2: the new order replaces the stored one
@@ -114,8 +119,13 @@ is
    --  4.10, 4.8.5.4 b): the order and the role of the Accepting RBC go;
    --  3.15.1.3.8 b): the retained contact of the Handing Over RBC too
    --  (decision: the order executed by the switch counts as stored for
-   --  4.10 until such an event; the Handing Over session, if any, goes
-   --  on under 3.5.4)
+   --  4.10 until such an event); the border of the order goes with it,
+   --  forgotten by the next Evaluate. The Handing Over session (Old_S)
+   --  is kept: 3.15.1.3.8 b) names the contact information only, and the
+   --  session ends by its own rules (3.5.4, 3.15.1.2.7, 3.15.1.3.9);
+   --  while it lives it is still the Handing Over RBC's, from which only
+   --  the order to terminate is accepted (3.15.1.3.5) and which gets the
+   --  position reports (3.15.1.3.4)
    procedure Delete is
       Sv : constant R.Session_Ref_T := R.Supervising;
    begin
@@ -130,6 +140,7 @@ is
       Switch_Next := False;
       TD_To := R.No_Session;
       Old_C := R.No_Contact;
+      Border_Gone := True;
    end Delete;
 
    --  The session S, other than the supervising one, set up with the
@@ -330,9 +341,16 @@ is
                        Mode   : Mode_T;
                        Req    : out Request_T)
    is
-      T : EVC_Position.Triggers_T;
+      T    : EVC_Position.Triggers_T;
+      Gone : constant Boolean := Border_Gone;
    begin
       Req := (others => <>);
+      --  4.10, 3.15.1.3.8 b): the border of the deleted order forgotten
+      --  before an order taken since is applied
+      if Gone then
+         EVC_Position.Delete_Border;
+         Border_Gone := False;
+      end if;
       --  3.15.1.3.8 a): the Handing Over session is over
       if Old_S /= R.No_Session
         and then (not R.Usable (R.Session_T (Old_S))
@@ -360,6 +378,11 @@ is
       Apply_Order (Req);
       Find_Accepting;
       T := EVC_Position.Report_Triggers;
+      if Gone then
+         --  what the position found this cycle of the deleted border
+         T.Border_Front := False;
+         T.Border_Rear := False;
+      end if;
       if Order.Present then
          if Switch_Next or else Order.D = 0 then
             Switch;

@@ -43614,3 +43614,20 @@ B7570, the claim: an LX not protected with a stop required, released after the s
 B7580, the claim: the driver's level selection with a level 0 acknowledgement owed and its service brake applied leaves the acknowledgement and the brake. Shown on master: the selection (level 1, at standstill in UN or SH) is not taken at all; level 0, the acknowledgement asked and the brake held until it is given. The text: 3.18.4.2.4 and 5.10.3.15.1 allow a selection at standstill; 3.14.1.7.3 releases the brake only by the acknowledgement. Left: where the selection is refused (the DMI action filter, the mode, or the owed acknowledgement) and the decision whether it should be taken.
 
 No code changed; the scenarios are patches under the package's brief folder (B7570.patch, B7580.patch).
+
+### The border and the pending session of a handover deleted or ended (fsm/handover-border) (2026-12-02)
+
+**B7577**, reproduced (`evc_test` Handover_Deleted_Border, 3 checks
+failed on master): the order deleted on entering SR (4.10) left its
+border, still a location to report, passed by front and rear end, the
+rear end there aborting the session being set up with the Accepting
+RBC (3.5.3.8 f). Fix: `Handover.Delete` marks the border gone, the next
+`Handover.Evaluate` calls `EVC_Position.Delete_Border` and ignores that
+cycle's border triggers; `Old_S` kept, the reason in `Delete`'s heading
+(3.15.1.3.8 b) names the contact only). Left: B7612, the one cycle in
+which `Delete_Inhibition` still sees the border. **B7574**, reproduced
+(the desk closed while 156 of 3.5.3.7.4.1 is repeated: a new session
+set up in SB), not fixed: whether 3.5.3.8 b), d) (counted from the
+first set-up request) and 5.5.4.1.2 cancel a re-establishment not yet
+requested is not decided by the text; the readings are in the line, a
+decision for the coordinator; the scenario not committed.

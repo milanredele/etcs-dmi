@@ -63,7 +63,8 @@ is
      with Global => (In_Out => State);
 
    --  4.10 (the rows of the RBC transition order): the order deleted;
-   --  4.8.5.4 b) follows (the Accepting role cleared)
+   --  4.8.5.4 b) follows (the Accepting role cleared); its border is
+   --  forgotten by the next Evaluate
    procedure Delete
      with Global => (In_Out => (State, EVC_Radio.State)),
           Post => EVC_Radio.Sessions = EVC_Radio.Sessions'Old;
