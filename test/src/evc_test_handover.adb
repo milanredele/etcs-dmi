@@ -4,6 +4,7 @@
 with ETCS_Message;
 with ETCS_Message_Catalogue;
 with ETCS_Track_Packets.P42;
+with ETCS_Track_Packets.P64;
 with ETCS_Track_Packets.P131;
 with ETCS_Track_Packets.P15;
 with ETCS_Track_Packets.P74;
@@ -20,6 +21,7 @@ with EVC_Position;
 with EVC_Ports;           use EVC_Ports;
 with EVC_Radio;
 with EVC_Radio_Authority;
+with EVC_Radio_Info;
 with EVC_Sessions;
 with EVC_Text_Messages;
 with EVC_Track_Description;
@@ -1726,5 +1728,119 @@ package body EVC_Test_Handover is
              "handover deleted border: the session being established not "
              & "aborted at the old border location (3.5.3.8 f)");
    end Scenario_Handover_Deleted_Border;
+
+   procedure Scenario_Handover_TD_Late_Ack is
+      V1, V2, V3 : ETCS_Message.Value_Array := (others => 0);
+      F1, F2, F3 : Boolean := False;
+   begin
+      Start_X;
+      Order_Group (10, 100);
+      Add_Group (Group (20, 300));
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_SR, EVC_Modes.L2);
+      Stand;
+      Run_X (15_000);
+      Establish (1);
+      Give_Radio_Message (1, M24 (10, True, 200, 400));
+      Stand;
+      Give_Radio_Event (2, Connection_Set_Up);
+      Stand;
+      V2 (3) := Now_T;
+      V2 (7) := 48;
+      Give_Radio_Message (2, Message_Of (MCat.Track_M32, V2));
+      Stand;
+      Find_129 (2, V2, F2);
+      V2 (3) := Now_T;
+      Give_Radio_Message (2, Message_Of (MCat.Track_M8, V2));
+      Stand;
+      V2 := (others => 0);
+      V2 (3) := Now_T;
+      Give_Radio_Message (2, Message_Of (MCat.Track_M38, V2));
+      Stand;
+      --  the changed set sent to both RBCs (3.18.3.4), acknowledged by
+      --  RBC 400 only before the switch
+      Enter_Axle_Load (1);
+      Stand;
+      Find_129 (1, V1, F1);
+      Find_129 (2, V3, F3);
+      V3 (3) := Now_T;
+      Give_Radio_Message (2, Message_Of (MCat.Track_M8, V3));
+      Stand;
+      Check (F1 and then F3 and then R.Info (1).TD_Awaited
+             and then not R.Info (2).TD_Awaited,
+             "TD late ack: the changed set acknowledged by RBC 400, RBC "
+             & "300's acknowledgement awaited (3.18.3.4.1)");
+      Run_X (32_000);
+      Stand;
+      Check (R.Supervising = 2 and then R.Info (1).State = R.Established,
+             "TD late ack: RBC 400 supervises, the session with RBC 300 "
+             & "retained (3.15.1.3.5, 3.15.1.3.8)");
+      --  RBC 300's 8 after the switch, then its level crossing
+      V1 (3) := Now_T;
+      Give_Radio_Message (1, Message_Of (MCat.Track_M8, V1));
+      Stand;
+      Give_Radio_Message (1, M24_LX (20, 15, 600));
+      Stand;
+      Check (not LX_Of (15),
+             "TD late ack: RBC 300's level crossing after the switch "
+             & "rejected, only a disconnection order accepted from the "
+             & "Handing Over RBC (3.15.1.3.5)");
+      Give_Radio_Message (2, M24_LX (20, 16, 600));
+      Stand;
+      Check (LX_Of (16),
+             "TD late ack: RBC 400's level crossing taken, it acknowledged "
+             & "the set it was sent (4.8.3 [3])");
+      Give_Radio_Message (1, M24 (20, False, 0, 300));
+      Stand;
+      Check (Sent (156, 1) = 1 and then R.Info (2).State = R.Established,
+             "TD late ack: RBC 300's order to terminate taken (3.15.1.3.5, "
+             & "3.5.5.1 a))");
+   end Scenario_Handover_TD_Late_Ack;
+
+   procedure Scenario_Handover_Deleted_Border_TSR is
+      W  : Writer_T;
+      V  : ETCS_Message.Value_Array := (others => 0);
+      P  : ETCS_Track_Packets.P64.Packet_T;
+      OK : Boolean;
+   begin
+      Setup_Contact (Accepting => False);
+      Give_Radio_Event (2, Connection_Set_Up);
+      Stand;
+      --  RBC 300's message 24 with packet 64 (3.11.5.12)
+      V (3) := Now_T;
+      V (5) := 123;
+      V (6) := 10;
+      Start_Message (W, MCat.Track_M24, V);
+      P.Q_DIR := 1;
+      ETCS_Track_Packets.P64.Encode (P, W, OK);
+      Give_Radio_Message (1, Message_Bytes (W));
+      Stand;
+      Check (OK and then EVC_Radio_Info.TSR_Inhibited
+             and then R.Accepting = 2,
+             "deleted border TSR: the inhibition of revocable TSRs from "
+             & "RBC 300 stored (3.11.5.12), the order to 400 at 300 m "
+             & "taken (3.15.1.3.1 a)");
+      --  10 m a cycle, then 1 m, up to less than a cycle's run before
+      --  the border
+      while EVC_Position.Report_Location_To_Go (True) > 1_100
+        and then Train_Cm < 40_000
+      loop
+         Run_X (Train_Cm + 1_000);
+      end loop;
+      while EVC_Position.Report_Location_To_Go (True) > 100
+        and then Train_Cm < 40_000
+      loop
+         Run_X (Train_Cm + 100);
+      end loop;
+      --  4.10: entering TR deletes the order, not the inhibition; the
+      --  max safe front end passes the old border in the next cycle
+      EVC_Sessions.Mode_Changed (EVC_Modes.M_FS, EVC_Modes.M_TR);
+      Seen := EVC_Position.No_Triggers;
+      Run_X (Train_Cm + 100);
+      Check (R.Accepting = R.No_Session
+             and then EVC_Radio_Info.TSR_Inhibited,
+             "deleted border TSR: the max safe front end past the border "
+             & "of the deleted order in the next cycle, the inhibition "
+             & "kept (3.11.5.14: no RBC/RBC handover any more)");
+   end Scenario_Handover_Deleted_Border_TSR;
 
 end EVC_Test_Handover;

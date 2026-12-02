@@ -127,4 +127,14 @@ package EVC_Test_Handover is
    --  (3.15.1.3.1 b, c)
    procedure Scenario_Handover_Deleted_Border;
 
+   --  3.18.3.4 with 3.15.1.3.5: the changed Train Data sent to both RBCs,
+   --  acknowledged by the Handing Over RBC only after the switch; its
+   --  level crossing then, and its order to terminate
+   procedure Scenario_Handover_TD_Late_Ack;
+
+   --  3.11.5.14 with 4.10: the order deleted on entering TR, the max safe
+   --  front end past its border in the next cycle: the inhibition of
+   --  revocable TSRs is kept
+   procedure Scenario_Handover_Deleted_Border_TSR;
+
 end EVC_Test_Handover;

@@ -453,6 +453,7 @@ begin
    Scenario_Text_Brake_SB_Not_Allowed;
    Scenario_Two_Texts_Brake;
    Scenario_SH_Request_Session_Lost;
+   Scenario_Session_Pending_EoM;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;
@@ -539,6 +540,8 @@ begin
    EVC_Test_Handover.Scenario_Handover_TD_Per_Session;
    EVC_Test_Handover.Scenario_Handover_TD_Values_Per_RBC;
    EVC_Test_Handover.Scenario_Handover_Deleted_Border;
+   EVC_Test_Handover.Scenario_Handover_TD_Late_Ack;
+   EVC_Test_Handover.Scenario_Handover_Deleted_Border_TSR;
    Scenario_Version_Negotiation;
    Scenario_Version_Retained;
    Scenario_Version_Balise_Groups;

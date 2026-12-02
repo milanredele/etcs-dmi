@@ -275,6 +275,7 @@ is
    --  conditions of 4.6.3. Rules: those of chapter 6 of the cycle
    --  (EVC_System_Version.Rules_Of), read by the Supervised Manoeuvre
    --  @req 3.5.3.4, 3.5.3.4 e), 3.5.3.7.4.1, 3.15.1.3.8, 3.17.2.8
+   --  @req 3.5.3.8 d)
    procedure Evaluate (Ctx   : EVC_Radio.Context_T;
                        Rules : EVC_System_Version.Rules_T)
      with Global => (In_Out => (State, Contact, EVC_Radio.State,
@@ -308,7 +309,7 @@ is
 
    --  6. The mode changed from From to To (3.5.3.4 c, 3.6.5.1.4, ...)
    --  @req 3.5.3.4 c), 3.5.3.4 g), 3.5.3.8 b), 3.15.1.3.8 b), 4.10.1.3 Table
-   --  @req 4.4.6.1.10 b)
+   --  @req 4.4.6.1.10 b), 5.5.4.1.2
    procedure Mode_Changed (From, To : Mode_T)
      with Global => (In_Out => (State, EVC_Radio.State),
                      Input  => EVC_Mission.State),

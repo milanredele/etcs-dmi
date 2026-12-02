@@ -7028,4 +7028,79 @@ package body EVC_Test_Sessions is
       EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
    end Scenario_SH_Request_Session_Lost;
 
+   --  The session with RBC 300 terminated by 3.5.3.7.4.1 in FS level 2,
+   --  then, while message 156 is repeated, the desk closed (End of
+   --  Mission) or, By_Level, an immediate order to level 1 taken from
+   --  the group at 160 m
+   procedure Session_Pending_End (By_Level : Boolean) is
+      Opened : Boolean := False;
+      P41    : TP41.Packet_T;
+   begin
+      Start_X;
+      Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
+      if By_Level then
+         P41.Q_DIR := 1;
+         P41.Q_SCALE := 1;
+         P41.D_LEVELTR := ETCS_Variables.D_LEVELTR_Now_The_Level_Transition;
+         P41.M_LEVELTR := ETCS_Variables.M_LEVELTR_Level_1;
+         Add_Group (Group (20, 160));
+         Carry (Track_N, 0, P41);
+      end if;
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L2);
+      Run_X (15_000);
+      Give_Radio_Event (1, Connection_Set_Up);
+      Stand;
+      Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+      Stand;
+      Check (R.Info (1).State = R.Established,
+             "pending EoM: established, 159 sent (3.5.3.7 d)");
+      for I in 1 .. 2 loop
+         Sample (0);
+         EVC_Core.Tick (15_000);
+         Take;
+      end loop;
+      Check (R.Info (1).State = R.Terminating,
+             "pending EoM: 159 repeated and still unacknowledged: the "
+             & "session terminated (3.5.3.7.4.1)");
+      if By_Level then
+         Run_X (17_000);
+         Check (EVC_Modes."=" (EVC_Core.Level, EVC_Modes.L1)
+                and then R.Info (1).State = R.Terminating,
+                "pending level 1: the order to level 1 taken, 156 still "
+                & "repeated (3.5.5.3.1)");
+      else
+         --  the TIU input Cab_A_Active (EVC_Ports) off: SB, End of
+         --  Mission
+         Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 0));
+         Stand;
+         Check (EVC_Core.Mode = EVC_Modes.M_SB,
+                "pending EoM: the desk closed, SB (End of Mission)");
+      end if;
+      for I in 1 .. 8 loop
+         Sample (0);
+         EVC_Core.Tick (15_000);
+         Take;
+         Opened := Opened or else R.Info (1).State = R.Connecting
+           or else R.Info (2).State /= R.Idle;
+      end loop;
+      if By_Level then
+         Check (not Opened and then R.Info (1).State = R.Idle
+                and then R.Info (2).State = R.Idle,
+                "pending level 1: after the termination no session set up "
+                & "again out of level 2 (3.5.3.8 d), h))");
+      else
+         Check (not Opened and then R.Info (1).State = R.Idle
+                and then R.Info (2).State = R.Idle,
+                "pending EoM: after the termination no session set up "
+                & "again in SB after the End of Mission (5.5.4.1.2, "
+                & "3.5.3.8 b))");
+      end if;
+   end Session_Pending_End;
+
+   procedure Scenario_Session_Pending_EoM is
+   begin
+      Session_Pending_End (By_Level => False);
+      Session_Pending_End (By_Level => True);
+   end Scenario_Session_Pending_EoM;
+
 end EVC_Test_Sessions;

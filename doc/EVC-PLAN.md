@@ -43939,3 +43939,20 @@ fuzzer unchanged.
 **B7793, decided.** 5.4.5.3 e) offers the re-entry of the level only at S10 and S20; the user's decision: refused while the acknowledgement of S22 to S24 is owed, the DMI told so. `EVC_Test_Mission.Scenario_SoM_Proposal_Follows_Level` now checks the re-entry taken at S20 and refused after 'Start' in level 1 (SR) and level 0 (UN), the proposal acknowledged in its level: 6 checks failed on master (the level taken, the proposal withdrawn, no bit).
 **Fix.** `EVC_Mission.Level_Entry_Refused` (a mode proposed); `EVC_Core.Inputs.Read_Ports` drops the selection of the cycle with `EVC_Driver_Requests.Refuse_Level` before `EVC_Levels` and `EVC_Sessions.Mission` read it; MSG_ONBOARD national bit 6 set while refused (`EVC_Core.Outputs`), `DMI_Conditions.Main_Level` disables Level on it (Table 33 #5; dmi_test `Scenario_Level_Refused_By_Onboard`). The bit set means refused, so that an on-board that does not send it (`EVC_Mock`, the DMI goldens) leaves Level to the table; the withdrawal of B7568 in `Take_Start` stays. Proof of the four units: 883 checks, at most 7924 steps. The bench goldens `bench_onboard` (national 5 -> 69 in one cycle) and `bench_level2` re-recorded, both unchanged with the bit masked.
 **B7580, traced.** The selection under the owed level 0 acknowledgement is refused by `EVC_Levels.Selectable` (3.18.4.2.5: the announcement's table holds level 0 alone), not by the acknowledgement; with level 1 in the table it is taken, the on-board enters TR and still asks the level 0 acknowledgement. 3.18.4.2.5 limits 3.18.4.2.4: no departure. No sequence of the corpus selects a level while a level acknowledgement is asked. Left: the decision of the line (its variant).
+
+### No session set up again after the end of mission (fsm/eom-session) (2026-12-02)
+
+**B7574** (decided, reading A): `evc_test` Scenario_Session_Pending_EoM
+(the desk closed, or an immediate order to level 1, while 156 of
+3.5.3.7.4.1 is repeated) failed on master, 2 checks: a session set up
+again. Fix: `Pending_T` carries its reason (`Again`, `In_L2`);
+`EVC_Sessions.Mode_Changed` cancels it at the End of Mission (3.5.3.8
+b), 5.5.4.1.2), `Cancel_Out_Of_L2` once the level is no longer 2 (d));
+another pending session keeps its rule. Left: B7832 (an RIU's, h)).
+**B7578**, first sentence not reproduced: Scenario_Handover_TD_Late_Ack
+passes on master; the copy left set is read only for the Handing Over
+RBC's messages, of which 3.15.1.3.5 takes only the disconnection order;
+the trip exit (second sentence) left open in the line. **B7612**,
+reproduced (Scenario_Handover_Deleted_Border_TSR, 1 check failed on
+master: the inhibition deleted at the deleted border, 3.11.5.14 b));
+fix: `EVC_Position.Delete_Border` clears the two border triggers.
