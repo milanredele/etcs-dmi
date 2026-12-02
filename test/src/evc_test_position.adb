@@ -662,7 +662,8 @@ package body EVC_Test_Position is
    --  Message 24 referred to the group Ref of country 123, its packet 5
    --  linking the group Id at D_LINK metres (accuracy 10 m)
    function M24_With_5 (Ref, Id, D_LINK : Natural;
-                        Q_DIR : ETCS_Variables.Q_DIR_T := 1)
+                        Q_DIR : ETCS_Variables.Q_DIR_T := 1;
+                        Reaction : ETCS_Variables.Q_LINKREACTION_T := 2)
      return Byte_Array
    is
       W  : Writer_T;
@@ -680,7 +681,7 @@ package body EVC_Test_Position is
       P.D_LINK := ETCS_Variables.D_LINK_T (D_LINK);
       P.NID_BG := ETCS_Variables.NID_BG_T (Id);
       P.Q_LINKORIENTATION := 1;
-      P.Q_LINKREACTION := 2;
+      P.Q_LINKREACTION := Reaction;
       P.Q_LOCACC := 10;
       T5.Encode (P, W, OK);
       Check (OK, "radio linking: packet 5 encoded");
@@ -1653,5 +1654,71 @@ package body EVC_Test_Position is
              & "(3.16.2.3.1.1 a), got" & X_Replaced'Image & " for"
              & X'Image);
    end Scenario_Linking_Wait_Replaced;
+
+   --  Level 2, group 10 the LRBG, the radio linking of group 12 at 600 m
+   --  (accuracy 10 m, the service brake its reaction), no group there;
+   --  the train runs to 700 m, then 1 m a cycle (100 ms) to 800 m. When
+   --  Replace_At is not 0, the radio linking of the group Id at D_Link
+   --  metres from group 10 (the same accuracy and reaction) comes in the
+   --  cycle the train reaches Replace_At. Reacted_At is the train's
+   --  position in the first cycle that requested a linking reaction (0
+   --  if none), Kind that reaction
+   procedure Reaction_By_Radio
+     (Replace_At : Integer_64;
+      Id, D_Link : Natural;
+      Reacted_At : out Integer_64;
+      Kind       : out ETCS_Variables.Q_LINKREACTION_T) is
+   begin
+      EVC_Test_Authority.Start_L2_Announced;
+      Run_X (45_000);
+      Give_Radio_Message (1, M24_With_5 (10, 12, 600, Reaction => 1));
+      Stand_X (200);
+      Run_X (70_000);
+      Reacted_At := 0;
+      Kind := 2;
+      while Reacted_At = 0 and then Train_Cm < 80_000 loop
+         if Replace_At /= 0 and then Train_Cm + 100 = Replace_At then
+            Give_Radio_Message (1, M24_With_5 (10, Id, D_Link,
+                                               Reaction => 1));
+         end if;
+         Step_X (100);
+         if Pos.Linking_Reaction_Requested then
+            Reacted_At := Train_Cm;
+            Kind := Pos.Reaction;
+         end if;
+      end loop;
+   end Reaction_By_Radio;
+
+   --  3.4.4.4.5.1, 3.7.3.1 m): a radio linking that replaces the stored
+   --  one before the end of the window of its expected group 12 is
+   --  reached: received again with group 12, the window stays the
+   --  expected one and its reaction comes after the wait of 3.16.2.3.1.1;
+   --  without group 12, the first window of the new linking is expected
+   --  and group 12 brings no reaction
+   procedure Scenario_Linking_Replaced_Before_End is
+      X, X_Kept, X_Gone : Integer_64;
+      K, K_Kept, K_Gone : ETCS_Variables.Q_LINKREACTION_T;
+   begin
+      Reaction_By_Radio (0, 0, 0, X, K);
+      Check (X > 70_000 and then K = 1,
+             "linking replaced before the end: group 12 not detected, its "
+             & "service brake requested once its wait is over "
+             & "(3.16.2.3.1 b), 3.16.2.3.1.1 a), got" & X'Image & K'Image);
+      --  10 m before that cycle the min safe antenna is still about 8 m
+      --  in rear of the window's end (last possible location 610 m)
+      Reaction_By_Radio (X - 1_000, 12, 600, X_Kept, K_Kept);
+      Check (X_Kept = X and then K_Kept = 1,
+             "linking replaced before the end: the linking of group 12 "
+             & "received again before its window's end is reached, group "
+             & "12 still the expected group (3.4.4.4.5.1), its reaction "
+             & "after the same wait (3.16.2.3.1 b), 3.16.2.3.1.1 a), got"
+             & X_Kept'Image & K_Kept'Image & " for" & X'Image);
+      Reaction_By_Radio (X - 1_000, 14, 700, X_Gone, K_Gone);
+      Check (X_Gone = 0 and then Pos.Linking.Links (1).Id.NID_BG = 14,
+             "linking replaced before the end: a linking without group 12 "
+             & "replaces the stored one before its window's end, group 14 "
+             & "the expected group (3.7.3.1 m), 3.4.4.4.5.1), no reaction "
+             & "for group 12, got" & X_Gone'Image & K_Gone'Image);
+   end Scenario_Linking_Replaced_Before_End;
 
 end EVC_Test_Position;
