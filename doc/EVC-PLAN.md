@@ -43631,3 +43631,11 @@ set up in SB), not fixed: whether 3.5.3.8 b), d) (counted from the
 first set-up request) and 5.5.4.1.2 cancel a re-establishment not yet
 requested is not decided by the text; the readings are in the line, a
 decision for the coordinator; the scenario not committed.
+
+### The DMI after a link recovery, a large tick, the sounds of a failed DMI (fsm/dmi-core) (2026-12-02)
+
+B7573, the claim: after the link to the on-board is lost (`DMI_Core.Enter_Link_Lost` wipes the picture) and back, the DMI never asks the on-board again for what it sends once (MSG_DMI_HELLO only in `Initialise`), so a text still awaiting the acknowledgement (SUBSET-026 3.12.3.4.7.1) is gone for good. `DMI_Test_Robustness.Scenario_EVC_Link_Recovery` (the outbox read by `Take_Outbox` as the on-board reads it) failed on master at its two hello checks (no hello at the recovery). The on-board answers every hello alike (`EVC_Core` `Is_DMI_Hello`: the sent-once flags cleared, `DMI_Restarted`), so the DMI's half settles it: `Note_EVC_Message` queues MSG_DMI_HELLO when the link was lost, once per recovery; the text sent again by the on-board is shown and acknowledged.
+
+B7583, the claim: `DMI_Core.Tick` adds the step to the link's silence unclamped. Reproduced: `dmi_fuzz` with a step near Natural'Last after a short one (its new case) raised 377 times there, the only site. The silence now adds `Natural'Min (Dt_Ms, Natural'Last - Since_EVC_Ms)`: counted to the limit, the link lost; the recovery scenario checks it.
+
+B7587, the claim: a failed DMI (`DMI_Core.Enter_Failure`) leaves S2 sounding and still sends its queued sounds. Reproduced: `DMI_Test_Robustness.Scenario_Failure_Sounds` failed on master at two checks (no S2 stop; a Sinfo queued before the failure sent after it). Reading: the failed DMI shows the SF symbol alone (DMI 8.2.3.1.2.1), the Warning status is no longer shown, so S2 ends (14.3.3.2) as it does at a link loss; nothing on the display to draw the attention to (14.1.1.1). `Enter_Failure` ends S2 (plain assignments in `DMI_Sounds`), `Collect_Sounds` lets only the S2 stop out of a failed DMI. Left: nothing of the three lines; no golden changed.

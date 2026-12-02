@@ -7,6 +7,7 @@ with DMI_Planning;
 with DMI_Protocol;
 with DMI_Sounds;
 with DMI_Test_Support;
+with DMI_Text_Messages;
 with Display.A_Area;
 with Display.B_Area;
 with Display.Screen;
@@ -831,6 +832,188 @@ package body DMI_Test_Robustness is
       Check (EVC_Train.Position_M < Float (EVC_Track.EOA_M),
              "train stopped before the EOA");
    end Scenario_Mission;
+
+   -- The link to the on-board lost and back while a text awaits the
+   -- driver's acknowledgement: the DMI asks the on-board once for what
+   -- it shows (MSG_DMI_HELLO), and the text the on-board sends again
+   -- stays answerable (SUBSET-026 3.12.3.4.7.1)
+   procedure Scenario_EVC_Link_Recovery is
+      use Ada.Streams;
+      use type DMI_Protocol.Msg_Type_T;
+
+      Timeout_Ms : constant Positive := 1000;
+      Ack_Plain  : constant := 3; -- DMI_Ack.Ack_Kind_T'Pos of a plain text
+      Hellos     : Natural := 0;
+
+      -- The outbox read as the on-board reads it, its hellos counted
+      procedure Listen is
+         Buffer : Stream_Element_Array (1 .. DMI_Core.Outbox_Size);
+         Last   : Stream_Element_Offset;
+         Offset : Stream_Element_Offset := Buffer'First;
+      begin
+         DMI_Core.Take_Outbox (Buffer, Last, With_Sounds => False);
+         while Offset + DMI_Protocol.Header_Length - 1 <= Last loop
+            declare
+               The_Type : constant DMI_Protocol.Msg_Type_T :=
+                 DMI_Protocol.Msg_Type_T
+                   (DMI_Protocol.Get_U8 (Buffer, Offset));
+               Length   : constant Stream_Element_Offset :=
+                 Stream_Element_Offset
+                   (DMI_Protocol.Get_U32 (Buffer, Offset));
+               Next     : constant Stream_Element_Offset := Offset + Length;
+            begin
+               exit when Next - 1 > Last;
+               if The_Type = DMI_Protocol.MSG_DMI_HELLO then
+                  Hellos := Hellos + 1;
+               end if;
+               Offset := Next;
+            end;
+         end loop;
+      end Listen;
+   begin
+      Reset;
+      External_EVC; -- the outbox is the scenario's
+      General_Parameters.EVC_Link_Timeout_Ms := Timeout_Ms;
+      Listen;
+      Check (Hellos = 1, "the DMI's start asks the on-board once");
+
+      Hellos := 0;
+      Send_Mode_Level (Mode => 2, Level => 4); -- FS, L1
+      Send_Text (9, "Level crossing not protected", Ack_Required => True,
+                 HH => 10, MM => 5);
+      Step;
+      Listen;
+      Check (DMI_Text_Messages.Ack_Pending,
+             "3.12.3.4.7.1: the text awaits the driver's acknowledgement");
+
+      -- the on-board silent until the loss
+      for I in 1 .. Timeout_Ms / 50 loop
+         Step;
+         Listen;
+      end loop;
+      Check (DMI_Core.EVC_Link_Lost, "link lost after the timeout");
+      Check (Hellos = 0, "no hello while the link is up or lost");
+
+      -- the on-board heard again: the DMI asks once for what it shows
+      Send_Mode_Level (Mode => 2, Level => 4);
+      Step;
+      Listen;
+      Check (not DMI_Core.EVC_Link_Lost, "link recovered");
+      Check (Hellos = 1,
+             "the recovery asks the on-board again for what it shows");
+      Send_Mode_Level (Mode => 2, Level => 4);
+      for I in 1 .. 4 loop
+         Step;
+         Listen;
+      end loop;
+      Check (Hellos = 1, "the recovery asks once");
+
+      -- the on-board's answer: the text sent again, still awaited
+      Send_Text (9, "Level crossing not protected", Ack_Required => True,
+                 HH => 10, MM => 5, Shown_Before => True);
+      Step;
+      Listen;
+      Check (DMI_Text_Messages.Ack_Pending,
+             "3.12.3.4.7.1: the text awaits the acknowledgement again");
+      Pointer_Down (150, 400); -- E5-E9
+      Pointer_Up (150, 400);
+      Step;
+      Expect_Ack (Ack_Plain, 9,
+                  "3.12.3.4.7.1: the text acknowledged after the recovery");
+
+      -- a host's step near Natural'Last after a short silence: the
+      -- silence is counted up to the limit, the link is lost
+      Send_Mode_Level (Mode => 2, Level => 4);
+      Step;
+      DMI_Core.Tick (Natural'Last);
+      Check (DMI_Core.EVC_Link_Lost, "a step of Natural'Last loses the link");
+      Drain_Sounds;
+      External_EVC (False);
+   end Scenario_EVC_Link_Recovery;
+
+   -- A DMI failure while S2 sounds and a sound waits: the failed DMI,
+   -- whose picture is the SF symbol alone (8.2.3.1.2.1), stops S2 (DMI
+   -- 14.3.3.2: played as long as the Warning status information is
+   -- active) and draws the driver's attention to nothing more (14.1.1.1)
+   procedure Scenario_Failure_Sounds is
+      use Ada.Streams;
+      use type DMI_Protocol.Msg_Type_T;
+
+      Heard : array (DMI_Sounds.Sound_T) of Natural := (others => 0);
+      Total : Natural := 0;
+
+      -- The outbox read as the display unit reads it, its sounds counted
+      procedure Listen is
+         Buffer : Stream_Element_Array (1 .. DMI_Core.Outbox_Size);
+         Last   : Stream_Element_Offset;
+         Offset : Stream_Element_Offset := Buffer'First;
+      begin
+         Heard := (others => 0);
+         Total := 0;
+         DMI_Core.Take_Outbox (Buffer, Last);
+         while Offset + DMI_Protocol.Header_Length - 1 <= Last loop
+            declare
+               The_Type : constant DMI_Protocol.Msg_Type_T :=
+                 DMI_Protocol.Msg_Type_T
+                   (DMI_Protocol.Get_U8 (Buffer, Offset));
+               Length   : constant Stream_Element_Offset :=
+                 Stream_Element_Offset
+                   (DMI_Protocol.Get_U32 (Buffer, Offset));
+               Next     : constant Stream_Element_Offset := Offset + Length;
+            begin
+               exit when Next - 1 > Last;
+               if The_Type = DMI_Protocol.MSG_SOUND then
+                  Total := Total + 1;
+                  if Length = DMI_Protocol.Sound_Length
+                    and then Natural (Buffer (Offset))
+                      <= DMI_Sounds.Sound_T'Pos (DMI_Sounds.Sound_T'Last)
+                  then
+                     Heard (DMI_Sounds.Sound_T'Val
+                              (Natural (Buffer (Offset)))) :=
+                       Heard (DMI_Sounds.Sound_T'Val
+                                (Natural (Buffer (Offset)))) + 1;
+                  end if;
+               end if;
+               Offset := Next;
+            end;
+         end loop;
+      end Listen;
+
+      procedure Send_Warning is
+      begin
+         Send_Speed_State (V_Cur => 128, V_Perm => 120, V_Target => 0,
+                           V_Release => 0, V_Sbi => 135, V_Wsl => 125,
+                           D_Target => 0, Monitoring => 0, Dial_Range => 1,
+                           Vrelease_Exists => False, Status => 3); -- WaS
+      end Send_Warning;
+   begin
+      Reset;
+      External_EVC; -- the outbox is the scenario's
+      Send_Mode_Level (Mode => 2, Level => 4); -- FS, L1
+      Send_Warning;
+      Step;
+      Listen;
+      Check (Heard (DMI_Sounds.S2_Warning_Start) = 1,
+             "14.3.3.2: S2 sounds in the Warning status");
+
+      DMI_Sounds.Play (DMI_Sounds.Sinfo); -- a sound waiting
+      DMI_Core.Enter_Failure;
+      Step;
+      Listen;
+      Check (Heard (DMI_Sounds.S2_Warning_Stop) = 1,
+             "14.3.3.2: the failed DMI stops S2");
+      Check (Total = Heard (DMI_Sounds.S2_Warning_Stop),
+             "14.1.1.1: the failed DMI plays nothing else");
+
+      -- the on-board still in the Warning status: nothing sounds
+      Send_Warning;
+      Step;
+      Listen;
+      Check (Total = 0, "14.1.1.1: nothing sounds after the failure");
+
+      Reset;
+      External_EVC (False);
+   end Scenario_Failure_Sounds;
 
    ---------------------------------------------------------------------
    -- SDI-5, SDI-6, SDI-7, GEN-8

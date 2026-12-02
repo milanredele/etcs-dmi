@@ -689,6 +689,12 @@ package body DMI_Core is
       if not EVC_Heard or else Link_Lost then
          Settings_Due := True;
       end if;
+      -- the picture was wiped at the loss: the on-board sends again what
+      -- it sends once, the texts still awaiting the driver's
+      -- acknowledgement among them (SUBSET-026 3.12.3.4.7.1)
+      if Link_Lost then
+         Queue_Message (MSG_DMI_HELLO, (1 .. 0 => 0));
+      end if;
       EVC_Heard := True;
       Since_EVC_Ms := 0;
       Link_Lost := False; -- the messages rebuild the picture
@@ -706,6 +712,9 @@ package body DMI_Core is
       -- not be walked
       Has_Failed := True;
       Outbox_Filled := 0;
+      -- DMI 14.3.3.2: the Warning status is no longer shown, S2 ends
+      DMI_Sounds.Play (DMI_Sounds.S2_Warning_Stop);
+      DMI_Sounds.Set_ATO_Warning (False);
    end Enter_Failure;
 
    function Failed return Boolean is (Has_Failed);
@@ -1926,7 +1935,8 @@ package body DMI_Core is
       if EVC_Heard and then not Link_Lost
         and then General_Parameters.EVC_Link_Timeout_Ms > 0
       then
-         Since_EVC_Ms := Since_EVC_Ms + Dt_Ms;
+         Since_EVC_Ms :=
+           Since_EVC_Ms + Natural'Min (Dt_Ms, Natural'Last - Since_EVC_Ms);
          if Since_EVC_Ms >= General_Parameters.EVC_Link_Timeout_Ms then
             Enter_Link_Lost;
          end if;
@@ -2197,6 +2207,7 @@ package body DMI_Core is
 
    -- Move the pending sounds into the outbox
    procedure Collect_Sounds is
+      use type DMI_Sounds.Sound_T;
       The_Sound : DMI_Sounds.Sound_T;
    begin
       -- a sound is only taken when the outbox has room for it, so that
@@ -2205,14 +2216,19 @@ package body DMI_Core is
       while Outbox_Filled + Header_Length + Sound_Length <= Outbox'Last
         and then DMI_Sounds.Pop (The_Sound)
       loop
-         declare
-            Payload : Stream_Element_Array (1 .. Sound_Length);
-            Offset  : Stream_Element_Offset := Payload'First;
-         begin
-            Put_U8 (Payload, Offset,
-                    Unsigned_8 (DMI_Sounds.Sound_T'Pos (The_Sound)));
-            Queue_Message (MSG_SOUND, Payload);
-         end;
+         -- a failed DMI draws the driver's attention to nothing
+         -- (14.1.1.1): of its sounds only the S2 stop goes out
+         if not Has_Failed or else The_Sound = DMI_Sounds.S2_Warning_Stop
+         then
+            declare
+               Payload : Stream_Element_Array (1 .. Sound_Length);
+               Offset  : Stream_Element_Offset := Payload'First;
+            begin
+               Put_U8 (Payload, Offset,
+                       Unsigned_8 (DMI_Sounds.Sound_T'Pos (The_Sound)));
+               Queue_Message (MSG_SOUND, Payload);
+            end;
+         end if;
       end loop;
    end Collect_Sounds;
 
