@@ -43712,8 +43712,10 @@ of group 14 at 605 m in the cycle the wait for group 12 (600 m) began,
 its window's end plus 1.3 m passed in the next cycle: found missed in
 that cycle (747 m) instead of 100 ms later (748 m). Supervise_Windows
 keys the wait on the window, the link and the linking's reference
-(Crossed_Of, Crossed_Ref); a window an infill splice keeps keeps its
-wait. evc_position proved, the runner unchanged.
+(Crossed_Of, Crossed_Ref); a window an infill splice keeps is skipped
+with its wait once its end is reached, as by any linking taken
+(Skip_Passed_Windows, 3.4.4.4.5.1: see fsm/linking-skip, B7794).
+evc_position proved, the runner unchanged.
 
 ### Three flags of the DMI's window sequences (fsm/dmi-windows) (2026-12-02)
 
@@ -43881,3 +43883,21 @@ then B7581: `EVC_Procedures`, `EVC_Core.Modes`); the blind review
 last. Not taken: B7576's second part (the feedback one cycle late at
 the entry of TSM, on the restrictive side: a change of the order of
 `EVC_SDM.Step` with its proof), the refactorings B7590 and B7591.
+
+### A window under its wait when a new linking is taken (fsm/linking-skip) (2026-12-02)
+
+B7794, the review's claim, reproduced on master (no fix: the user's
+decision). Level 2, group 12 linked at 600 m (service brake), absent,
+its reaction at 738 m: a radio linking (message 24, packet 5) taken in
+the cycle its wait starts, with group 12 again or without it, or a
+cycle earlier (its end passed, not yet plus 1.3 m), brings no reaction
+up to 800 m; level 1, the infill linking of an RIU (message 37) spliced
+from group 20 on, group 15 kept in the linking, skipped the same way;
+the next linked group read during the wait requests the reaction (the
+3.16.2.3.1 c) branch of `Decide_Linking`, before its packet 5). The
+letter does not decide: 3.4.4.4.5.1 drops the window, 3.16.2.3.1 b)
+with 3.16.2.3.1.1 keeps its reaction; the readings in the line, the
+scenario of the undecided cases in B7794-scenario.diff of the brief.
+evc_test Scenario_Linking_Replaced_Before_End: what the letter decides,
+a linking taken before the window's end keeps or drops it. No corpus
+sequence takes a linking during the wait.
