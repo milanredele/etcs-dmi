@@ -43599,3 +43599,18 @@ scenario failing before and passing after, the unit proved) or with
 the line closed as not reproduced, the scenario's result in it. The
 two refactorings of the review (B7590, B7591: each such machine as one
 enumeration with its withdrawal rule) come after the defects.
+
+### The border and the pending session of a handover deleted or ended (fsm/handover-border) (2026-12-02)
+
+**B7577** (the claim: the RBC transition order deleted by a mode change
+leaves its border). Reproduced: `evc_test` Handover_Deleted_Border, on
+master three checks failed: after the order's deletion on entering SR
+(4.10) the border stayed a location to report, the front and the rear
+end passed it, and the rear end there aborted the session with the
+Accepting RBC being established (3.5.3.8 f). The fix: `Handover.Delete`
+(called by `Mode_Changed`, which does not write the position) marks the
+border gone; the next `Handover.Evaluate` calls
+`EVC_Position.Delete_Border` and ignores the cycle's border triggers.
+`Old_S` kept, its reason in `Delete`'s heading (3.15.1.3.8 b) names the
+contact only; 3.15.1.3.5 and 3.15.1.3.4 hold while the session lives).
+Left: B7612, the one cycle in which `Delete_Inhibition` still sees it.

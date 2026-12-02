@@ -13,6 +13,7 @@ with ETCS_Train_Packets.P0;
 with ETCS_Variables;
 with EVC_Config;
 with EVC_Core;
+with EVC_Distances;
 with EVC_LS_Display;
 with EVC_Modes;
 with EVC_Position;
@@ -36,6 +37,7 @@ package body EVC_Test_Handover is
    use type R.Session_Ref_T;
    use type ETCS_Variables.NID_RBC_T;
    use type MCat.Message_Kind_T;
+   use type EVC_Distances.Length_T;
 
    function Now_T return Unsigned_64 is
      ((Unsigned_64 (EVC_Core.Time_Ms) / 10) mod 2**32);
@@ -1688,5 +1690,41 @@ package body EVC_Test_Handover is
       Bound_Per_Mille := 20;
       Speed_Cms := Saved;
    end Scenario_Handover_Relocated;
+
+   procedure Scenario_Handover_Deleted_Border is
+      Rear : Boolean := False;
+   begin
+      Setup_Contact (Accepting => False);
+      Give_Radio_Event (2, Connection_Set_Up);
+      Stand;
+      Check (R.Being_Established (2) and then R.Info (2).RBC.NID_RBC = 400
+             and then R.Accepting = 2
+             and then EVC_Position.Report_Location_To_Go (True)
+                        < EVC_Distances.Max_Cm,
+             "handover deleted border: the order to 400 at 300 m taken, its "
+             & "session being established (3.15.1.3.1 a)");
+      --  4.10: entering SR deletes the order, with it its border
+      EVC_Sessions.Mode_Changed (EVC_Modes.M_FS, EVC_Modes.M_SR);
+      Stand;
+      Check (R.Accepting = R.No_Session
+             and then EVC_Position.Report_Location_To_Go (True)
+                        = EVC_Distances.Max_Cm
+             and then EVC_Position.Report_Location_To_Go (False)
+                        = EVC_Distances.Max_Cm,
+             "handover deleted border: the order deleted (4.10), no border "
+             & "left to report (3.15.1.3.1 b, c)");
+      --  5 m a cycle to 1000 m, well past the old border with the rear end
+      while Train_Cm < 100_000 loop
+         Seen := EVC_Position.No_Triggers;
+         Run_X (Train_Cm + 500);
+         Rear := Rear or else Seen.Border_Rear or else Seen.Border_Front;
+      end loop;
+      Check (not Rear,
+             "handover deleted border: past the old border location no "
+             & "border passed (3.15.1.3.1 b, c)");
+      Check (R.Being_Established (2) and then R.Info (2).RBC.NID_RBC = 400,
+             "handover deleted border: the session being established not "
+             & "aborted at the old border location (3.5.3.8 f)");
+   end Scenario_Handover_Deleted_Border;
 
 end EVC_Test_Handover;

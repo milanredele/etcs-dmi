@@ -120,4 +120,11 @@ package EVC_Test_Handover is
    --  the RBC that acknowledged the values it was sent keeps its own
    procedure Scenario_Handover_TD_Values_Per_RBC;
 
+   --  4.10 (the row "RBC transition order"), 3.15.1.3.8 b): the order
+   --  deleted by a mode change while its border is ahead: the border
+   --  goes with it, the rear end passing the old location neither aborts
+   --  a session being established (3.5.3.8 f) nor is a location to report
+   --  (3.15.1.3.1 b, c)
+   procedure Scenario_Handover_Deleted_Border;
+
 end EVC_Test_Handover;
