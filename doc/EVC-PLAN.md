@@ -43599,3 +43599,10 @@ scenario failing before and passing after, the unit proved) or with
 the line closed as not reproduced, the scenario's result in it. The
 two refactorings of the review (B7590, B7591: each such machine as one
 enumeration with its withdrawal rule) come after the defects.
+
+### The acknowledgement request of Reversing withdrawn with its condition (fsm/reversing-ack) (2026-12-02)
+
+**Claim (B7569).** `EVC_Procedures.Reversing_Step` raised the request of RV (5.13.1.4) and nothing but the acknowledgement, a mode change, a trip or `Clear` withdrew it: the train leaving the area kept it, [59] then gave RV outside the area, and the request held back the OS, LS and SH requests of `Profiles_Step`.
+**Scenario** (`EVC_Test_Procedures.Scenario_Reversing_Request_Withdrawn`): FS at standstill in the area, the controller in reverse, the request shown; the controller forward, the train run out of the area and stopped, the driver acknowledges; once without and once with an On Sight area whose rectangle begins at the end of the reversing area. On master 5 checks failed: the request stood with the controller forward and beyond the area, the acknowledgement gave RV beyond the area, the On Sight request did not come.
+**Rule and fix.** 4.6.3 [59] note {6} says the request is displayed when the conditions of 5.13 are fulfilled: 5.13.1.3 (the front end at standstill inside the area, with 3.15.4.4 and 4.4.18.1.1: reversing only there) and 5.13.1.4 (the driver's intention, the controller in reverse). The request of RV is withdrawn in `Reversing_Step` as soon as one of them ends: `Rev_Possible` (the standstill, the area, a mode that [59] leaves) false or the controller out of reverse. The acknowledgement of the same cycle is taken before it, at a standstill inside the area. Proof `-u evc_procedures`: 354 checks, at most 4525 steps.
+**Left.** Nothing of the line.

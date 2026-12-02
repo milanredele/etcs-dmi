@@ -2930,6 +2930,68 @@ package body EVC_Test_Procedures is
       end loop;
    end Scenario_Brake_Reevaluated;
 
+   --  5.13.1.3, 5.13.1.4, 4.6.3 [59] with its note {6}: the request to
+   --  acknowledge RV stands while its conditions hold (the front end at
+   --  standstill inside the reversing area, the controller in reverse);
+   --  outside the area an acknowledgement gives no RV (3.15.4.4,
+   --  4.4.18.1.1) and an On Sight request due is not held back by it
+   procedure Scenario_Reversing_Request_Withdrawn is
+   begin
+      for With_OS in Boolean loop
+         --  the area from 100 m to 300 m; with an On Sight area from
+         --  400 m, its rectangle of acknowledgement from 300 m
+         Begin_Scenario (M_FS, L1);
+         Line_Group (EOA_M => 1_000);
+         Add (ST.Reversing_Area (D_M => 100, L_M => 200));
+         Add (ST.Reversing_Supervision (D_M => 150, Kmh => 15));
+         if With_OS then
+            Add (ST.Mode_Profile (D_M => 400, M_MAMODE => 0, L_M => 200,
+                                  Ack_M => 100));
+         end if;
+         Close;
+         Run_Front (200, 20);
+         Stand;
+         TIU_In (6, 2);
+         Cycle;
+         Check (Ack_Byte = Code_RV,
+                "5.13.1.4: the controller in reverse at standstill in the "
+                & "area asks for the acknowledgement of RV");
+         if not With_OS then
+            TIU_In (6, 1);
+            Cycle;
+            Check (Ack_Byte = No_Ack,
+                   "5.13.1.4, 4.6.3 note {6}: the controller forward, the "
+                   & "request of RV withdrawn");
+            TIU_In (6, 2);
+            Cycle;
+            Check (Ack_Byte = Code_RV,
+                   "5.13.1.4: the controller in reverse again, the request "
+                   & "of RV again");
+         end if;
+         TIU_In (6, 1);
+         Run_Front (330, 10);
+         Stand;
+         Check (Reversing = 0,
+                "5.13.1.3, 3.15.4.7: reversing not possible beyond the "
+                & "area");
+         if With_OS then
+            Check (Ack_Byte = Code_OS,
+                   "5.9.3.2: the On Sight request in its rectangle, no "
+                   & "request of RV standing beyond the reversing area");
+         else
+            Check (Ack_Byte = No_Ack,
+                   "5.13.1.3, 3.15.4.4, 4.6.3 note {6}: the request of RV "
+                   & "withdrawn beyond the reversing area");
+         end if;
+         Ack (1);
+         Cycle;
+         Check (Mode_Byte = (if With_OS then Code_OS else Code_FS),
+                "4.4.18.1.1, 3.15.4.4, 4.6.3 [59]: no RV beyond the "
+                & "reversing area on the driver's acknowledgement"
+                & (if With_OS then ", 4.6.3 [15]: OS acknowledged" else ""));
+      end loop;
+   end Scenario_Reversing_Request_Withdrawn;
+
    procedure Run is
    begin
       Scenario_Protocol;
@@ -2962,6 +3024,7 @@ package body EVC_Test_Procedures is
       Scenario_Integration_Text_In_SoM;
       Scenario_Integration_Override_Level;
       Scenario_Integration_Shunting_Levels;
+      Scenario_Reversing_Request_Withdrawn;
       Check (Build_OK and then Parse_OK,
              "E4 procedures: every telegram built, every output parsed");
    end Run;

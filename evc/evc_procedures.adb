@@ -1437,6 +1437,16 @@ is
       if Rev_Possible and then not Was then
          Record_Event (Event_Reversing, 3, 0);
       end if;
+      --  4.6.3 [59] note {6}, 5.13.1.3, 5.13.1.4, 3.15.4.4: the request
+      --  of RV stands while its conditions hold; it is withdrawn when the
+      --  front end is no longer at standstill inside the area or the
+      --  controller leaves reverse
+      if Ack_On and then Ack_M = M_RV
+        and then not (Rev_Possible
+                      and then C.Controller = EVC_Brake_Commands.Backwards)
+      then
+         Ack_On := False;
+      end if;
       --  5.13.1.4: the driver's intention, the direction controller in
       --  reverse
       if Rev_Possible and then not Ack_On
