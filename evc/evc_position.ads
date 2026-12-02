@@ -695,7 +695,10 @@ is
    function Engine_Short_Of_Border return Boolean
      with Global => State;
 
-   --  The border forgotten (the order deleted or executed)
+   --  The border forgotten (the order deleted or executed), with what
+   --  this cycle found of it (Report_Triggers: Border_Front, Border_Rear;
+   --  3.11.5.14 b) is read after it)
+   --  @req 3.11.5.14 2nd bullet
    procedure Delete_Border
      with Global => (In_Out => State, Proof_In => EVC_Odometry.State),
           Post => LRBG = LRBG'Old and then Orientation = Orientation'Old

@@ -132,4 +132,9 @@ package EVC_Test_Handover is
    --  level crossing then, and its order to terminate
    procedure Scenario_Handover_TD_Late_Ack;
 
+   --  3.11.5.14 with 4.10: the order deleted on entering TR, the max safe
+   --  front end past its border in the next cycle: the inhibition of
+   --  revocable TSRs is kept
+   procedure Scenario_Handover_Deleted_Border_TSR;
+
 end EVC_Test_Handover;

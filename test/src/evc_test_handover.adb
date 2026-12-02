@@ -4,6 +4,7 @@
 with ETCS_Message;
 with ETCS_Message_Catalogue;
 with ETCS_Track_Packets.P42;
+with ETCS_Track_Packets.P64;
 with ETCS_Track_Packets.P131;
 with ETCS_Track_Packets.P15;
 with ETCS_Track_Packets.P74;
@@ -20,6 +21,7 @@ with EVC_Position;
 with EVC_Ports;           use EVC_Ports;
 with EVC_Radio;
 with EVC_Radio_Authority;
+with EVC_Radio_Info;
 with EVC_Sessions;
 with EVC_Text_Messages;
 with EVC_Track_Description;
@@ -1793,5 +1795,52 @@ package body EVC_Test_Handover is
              "TD late ack: RBC 300's order to terminate taken (3.15.1.3.5, "
              & "3.5.5.1 a))");
    end Scenario_Handover_TD_Late_Ack;
+
+   procedure Scenario_Handover_Deleted_Border_TSR is
+      W  : Writer_T;
+      V  : ETCS_Message.Value_Array := (others => 0);
+      P  : ETCS_Track_Packets.P64.Packet_T;
+      OK : Boolean;
+   begin
+      Setup_Contact (Accepting => False);
+      Give_Radio_Event (2, Connection_Set_Up);
+      Stand;
+      --  RBC 300's message 24 with packet 64 (3.11.5.12)
+      V (3) := Now_T;
+      V (5) := 123;
+      V (6) := 10;
+      Start_Message (W, MCat.Track_M24, V);
+      P.Q_DIR := 1;
+      ETCS_Track_Packets.P64.Encode (P, W, OK);
+      Give_Radio_Message (1, Message_Bytes (W));
+      Stand;
+      Check (OK and then EVC_Radio_Info.TSR_Inhibited
+             and then R.Accepting = 2,
+             "deleted border TSR: the inhibition of revocable TSRs from "
+             & "RBC 300 stored (3.11.5.12), the order to 400 at 300 m "
+             & "taken (3.15.1.3.1 a)");
+      --  10 m a cycle, then 1 m, up to less than a cycle's run before
+      --  the border
+      while EVC_Position.Report_Location_To_Go (True) > 1_100
+        and then Train_Cm < 40_000
+      loop
+         Run_X (Train_Cm + 1_000);
+      end loop;
+      while EVC_Position.Report_Location_To_Go (True) > 100
+        and then Train_Cm < 40_000
+      loop
+         Run_X (Train_Cm + 100);
+      end loop;
+      --  4.10: entering TR deletes the order, not the inhibition; the
+      --  max safe front end passes the old border in the next cycle
+      EVC_Sessions.Mode_Changed (EVC_Modes.M_FS, EVC_Modes.M_TR);
+      Seen := EVC_Position.No_Triggers;
+      Run_X (Train_Cm + 100);
+      Check (R.Accepting = R.No_Session
+             and then EVC_Radio_Info.TSR_Inhibited,
+             "deleted border TSR: the max safe front end past the border "
+             & "of the deleted order in the next cycle, the inhibition "
+             & "kept (3.11.5.14: no RBC/RBC handover any more)");
+   end Scenario_Handover_Deleted_Border_TSR;
 
 end EVC_Test_Handover;

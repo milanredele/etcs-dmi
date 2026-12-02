@@ -2544,6 +2544,8 @@ is
    procedure Delete_Border is
    begin
       Border := (others => No_Item);
+      Triggers.Border_Front := False;
+      Triggers.Border_Rear := False;
    end Delete_Border;
 
    procedure Report_Sent (Now_Ms : Unsigned_64)

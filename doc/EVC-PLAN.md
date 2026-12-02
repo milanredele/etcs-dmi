@@ -43894,4 +43894,7 @@ another pending session keeps its rule. Left: B7832 (an RIU's, h)).
 **B7578**, first sentence not reproduced: Scenario_Handover_TD_Late_Ack
 passes on master; the copy left set is read only for the Handing Over
 RBC's messages, of which 3.15.1.3.5 takes only the disconnection order;
-the trip exit (second sentence) left open in the line.
+the trip exit (second sentence) left open in the line. **B7612**,
+reproduced (Scenario_Handover_Deleted_Border_TSR, 1 check failed on
+master: the inhibition deleted at the deleted border, 3.11.5.14 b));
+fix: `EVC_Position.Delete_Border` clears the two border triggers.
