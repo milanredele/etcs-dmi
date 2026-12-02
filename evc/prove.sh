@@ -100,6 +100,12 @@ mkdir -p "$cache"
 OCAMLRUNPARAM=${OCAMLRUNPARAM:-s=4M,o=200}
 export OCAMLRUNPARAM
 
+# the deployment target GNAT derives is refused by the clang of macOS 27
+# (see test/check.sh)
+if [ "$(uname)" = Darwin ] && [ -z "${MACOSX_DEPLOYMENT_TARGET:-}" ]; then
+   export MACOSX_DEPLOYMENT_TARGET=15.0
+fi
+
 gnatprove=${GNATPROVE:-gnatprove}
 if ! command -v "$gnatprove" >/dev/null 2>&1; then
    echo "prove.sh: gnatprove not found (set PATH or GNATPROVE)" >&2

@@ -118,6 +118,12 @@ point the Alire GNAT at the current SDK first:
 ```bash
 export SDKROOT=$(xcrun --show-sdk-path) LIBRARY_PATH=$(xcrun --show-sdk-path)/usr/lib
 ```
+From macOS 27 on, the compile step fails with `invalid version number in
+'-mmacosx-version-min=18.0'` (GNAT 15 derives a deployment target the
+system's clang refuses); name one:
+```bash
+export MACOSX_DEPLOYMENT_TARGET=15.0
+```
 
 ### Fonts & Symbols
 Fonts are embedded as bitmaps in source code. FreeSans font is used due to licensing issues and due to similarity to Helvetica (which is recommended by the ERA).

@@ -25,6 +25,12 @@ if [ "$(uname)" = Darwin ] && [ -z "$SDKROOT" ]; then
    export SDKROOT
    export LIBRARY_PATH="$SDKROOT/usr/lib"
 fi
+# GNAT 15 derives the deployment target from the kernel's version, and
+# from macOS 27 on the clang it calls refuses the value it derives
+# ("invalid version number in '-mmacosx-version-min=18.0'"): name one
+if [ "$(uname)" = Darwin ] && [ -z "$MACOSX_DEPLOYMENT_TARGET" ]; then
+   export MACOSX_DEPLOYMENT_TARGET=15.0
+fi
 for d in "$HOME"/.local/share/alire/toolchains/gprbuild_*/bin \
          "$HOME"/.local/share/alire/toolchains/gnat_native_*/bin; do
    [ -d "$d" ] && PATH="$d:$PATH"
