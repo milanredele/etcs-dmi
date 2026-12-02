@@ -920,6 +920,13 @@ package body DMI_Test_Robustness is
       Step;
       Expect_Ack (Ack_Plain, 9,
                   "3.12.3.4.7.1: the text acknowledged after the recovery");
+
+      -- a host's step near Natural'Last after a short silence: the
+      -- silence is counted up to the limit, the link is lost
+      Send_Mode_Level (Mode => 2, Level => 4);
+      Step;
+      DMI_Core.Tick (Natural'Last);
+      Check (DMI_Core.EVC_Link_Lost, "a step of Natural'Last loses the link");
       Drain_Sounds;
       External_EVC (False);
    end Scenario_EVC_Link_Recovery;

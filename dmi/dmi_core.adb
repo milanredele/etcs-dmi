@@ -1932,7 +1932,8 @@ package body DMI_Core is
       if EVC_Heard and then not Link_Lost
         and then General_Parameters.EVC_Link_Timeout_Ms > 0
       then
-         Since_EVC_Ms := Since_EVC_Ms + Dt_Ms;
+         Since_EVC_Ms :=
+           Since_EVC_Ms + Natural'Min (Dt_Ms, Natural'Last - Since_EVC_Ms);
          if Since_EVC_Ms >= General_Parameters.EVC_Link_Timeout_Ms then
             Enter_Link_Lost;
          end if;

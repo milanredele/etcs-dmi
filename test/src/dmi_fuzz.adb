@@ -548,9 +548,15 @@ begin
          end;
       end;
 
-      -- 2. time passes; now and then long enough for the link supervision
+      -- 2. time passes; now and then long enough for the link supervision,
+      -- now and then a host's step near Natural'Last after a short one
       begin
-         DMI_Core.Tick (if Chance (2) then 1_000 else Pick (0, 200));
+         if Chance (1) then
+            DMI_Core.Tick (Pick (1, 200));
+            DMI_Core.Tick (Natural'Last - Pick (0, 200));
+         else
+            DMI_Core.Tick (if Chance (2) then 1_000 else Pick (0, 200));
+         end if;
       exception
          when E : others =>
             Report ("Tick", E, The_Type, True, Step);
