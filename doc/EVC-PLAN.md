@@ -43586,3 +43586,16 @@ the inline header per cycle (B7552's bound); the review's four lines
 planned in §16. For the proof's speed: `Tick` cut into step procedures
 and smaller states for the accessors of `EVC_Position` stay the two
 larger options.
+
+
+## 18. The implicit state machines: the review's lines (2026-12-02)
+
+A review of the implicit state machines of the on-board and of the DMI
+(flags that together form a state, with the events that set and clear
+each) filed B7568 to B7591 on 2026-12-02: readings of the code, not
+run. Each line is a claim until a scenario reproduces it. A package
+takes a line, writes the scenario first, and ends with a fix (the
+scenario failing before and passing after, the unit proved) or with
+the line closed as not reproduced, the scenario's result in it. The
+two refactorings of the review (B7590, B7591: each such machine as one
+enumeration with its withdrawal rule) come after the defects.
