@@ -45,4 +45,10 @@ package DMI_Test_Windows is
    --  the hour glass, the Driver ID window of S1 not presented again
    procedure Scenario_Restart_During_Start_Up_Wait;
 
+   --  DMI 5.3.2.6.2, 5.3.2.6.3: a window replaced under a finger down on
+   --  [Close] by one whose [Close] has the same place and kind (the
+   --  on-board requesting the Train Data again over the Main window);
+   --  the release activates no button of the new window
+   procedure Scenario_Close_Replaced_Under_Finger;
+
 end DMI_Test_Windows;

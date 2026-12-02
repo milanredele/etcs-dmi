@@ -98,6 +98,17 @@ package body DMI_Buttons is
       end if;
    end Set_Inactive;
 
+   procedure Window_Replaced is
+   begin
+      if Tracking and then Tracked in Window_Button_T then
+         Tracking := False;
+      end if;
+      if Pulse_ID in Window_Button_T then
+         Pulse := False;
+         Pulse_Due := False;
+      end if;
+   end Window_Replaced;
+
    procedure Pointer_Event (Event : Pointer_Event_T;
                             X, Y  : Natural) is
    begin

@@ -109,16 +109,35 @@ package body DMI_Core is
       Queue_Message (MSG_DRIVER_ACTION, Payload);
    end Queue_Driver_Ack;
 
+   -- The window whose buttons Update_Buttons registered last (none open:
+   -- the default window)
+   Registered_Open : Boolean := False;
+   Registered_Top  : DMI_Windows.Window_ID_T := DMI_Windows.Window_ID_T'First;
+
    -- Keep the button registry in sync with the displayed state.
    -- DMI 5.3.1.1.5: while a sub-level window is open, only that window
    -- responds to driver input.
    procedure Update_Buttons is
       use type SDI.Mode_T;
+      use type DMI_Windows.Window_ID_T;
       use all type DMI_Buttons.Button_ID_T;
       use all type DMI_Ack.Ack_Kind_T;
 
       Window_Open : constant Boolean := DMI_Windows.Is_Open;
+      Window_Top  : constant DMI_Windows.Window_ID_T :=
+        (if Window_Open then DMI_Windows.Top
+         else DMI_Windows.Window_ID_T'First);
    begin
+      -- DMI 5.3.2.6.2, 5.3.2.6.3: only the button selected is activated;
+      -- the buttons of another window are not, whatever their identity
+      if Window_Open /= Registered_Open
+        or else Window_Top /= Registered_Top
+      then
+         DMI_Buttons.Window_Replaced;
+         Registered_Open := Window_Open;
+         Registered_Top := Window_Top;
+      end if;
+
       if not Window_Open and then Track_Ahead_Free.Show then
          DMI_Buttons.Set_Active (BTN_TAF_Yes,
                                  Display.D_Area.TAF_Answer_Area,

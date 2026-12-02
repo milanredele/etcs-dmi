@@ -43896,3 +43896,9 @@ is B7872. (c): `Scenario_Link_Reassembler` shows the reassembler as it is
 (an oversized frame skipped whole, a lying length misframes the stream
 until `Reset`); no better rule exists without a marker, which is a change
 of the wire format: B7589 left open for it. No golden changed.
+B7672, reproduced by [Close], the same place and kind in every window: the
+finger down on [Close] of the Main window, the on-board requesting the
+Train Data again opens the Train data window over it; on master the
+release closed it (`DMI_Test_Windows.Scenario_Close_Replaced_Under_Finger`,
+three checks). `DMI_Core.Update_Buttons` calls `DMI_Buttons.Window_Replaced`
+when the window on display changes (5.3.2.6.2, 5.3.2.6.3). No golden changed.

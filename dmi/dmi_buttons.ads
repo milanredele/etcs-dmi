@@ -61,6 +61,9 @@ package DMI_Buttons is
 
    subtype Menu_Button_T is Button_ID_T range BTN_Menu_1 .. BTN_Menu_25;
    subtype F_Button_T is Button_ID_T range BTN_F1 .. BTN_F5;
+   --  the buttons of the window on display: [Close] and its own ones
+   subtype Window_Button_T is Button_ID_T
+     range BTN_Window_Close .. BTN_Menu_25;
 
    --  DMI 5.3.2.6. The repeat function of 5.3.2.6.5 is a property of the
    --  button, not of the down type: "a down-type button CAN have a
@@ -82,6 +85,12 @@ package DMI_Buttons is
                          Kind     : Kind_T);
 
    procedure Set_Inactive (ID : Button_ID_T);
+
+   -- The window on display was replaced by another one: a press begun
+   -- on a button of the window that is gone ends there, with no
+   -- activation, also when a button of the new window has the same
+   -- identity, area and kind (DMI 5.3.2.6.2, 5.3.2.6.3)
+   procedure Window_Replaced;
 
    procedure Pointer_Event (Event : Pointer_Event_T;
                             X, Y  : Natural);
