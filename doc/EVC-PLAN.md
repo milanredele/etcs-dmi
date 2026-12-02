@@ -43994,3 +43994,88 @@ Each reading was written from the clauses before the code, the scenarios, the pa
 **8. Two readings for the user (no line).** (a) A linked group not found, and a new linking taken in the wait of 3.16.2.3.1.1. Reading A keeps the reaction: the window ended when the min safe antenna passed the last possible location (3.4.4.4.3), "not detected inside the expectation window" (3.16.2.3.1 b) is then a fact, and the wait only delays its consideration for a late detection; so in (i) and (ii). Reading B drops it: 3.16.2.3.1 b) is about "the expected balise group", the one whose window "is currently supervised" (3.4.4.4.1). On a new linking, 3.4.4.4.5.1 takes as first the group "whose end of expectation window has not yet been reached": in (ii) nothing, and in (i) the group is supervised again if its new window's end is not reached, else skipped. 3.16.2.7.1 is the backstop either way. 3.4.4.4.5.1 favours B for which group is expected, but no clause speaks of a criterion pending at a replacement: the text does not decide (B7794 holds the same pair). (b) A second external change needing validation while 5.17 runs for a first one. E0 is taken at S0 only, and no step handles an E0 at S1 to S6. Three readings: (1) nothing more, so the second change is lost or taken unvalidated at the first's A7, against D0 ("may require validation": the driver's); (2) a second instance at once, S0's conditions holding (valid Train Data, a listed mode): D9, S4 (the brake already commanded), S5, S6; (3) the second judged after the first's A7, which needs a change detected later. The text decides nothing on concurrency. D0 excludes every reading that takes validation-needing data without the driver; (2) is the closest to the letter; a restart on the latest data is named nowhere.
 
 **Counts and calls.** Eleven verdicts on the seven items judged: agreed 7 (1, 2, 3 a, 4 a, 4 b, 5 b, 6 a), disagreed 4 (3 b; 5 a; 6 b for the acknowledgement; 7 for the RBC contact), undecided 0; item 8 holds readings only. Lines B7932 to B7935. Calls: B7932 and B7935 are on-board fixes, each wanting its scenario first (the claims were read, not traced). B7933 is the user's (S21 and S25 under the decision's wording). B7934 is a DMI rule beyond the text's words (5.3.2.6.2 applied to the acknowledgement area), for the user.
+
+### Integration of round fsm-2 (2026-12-02)
+
+Six packages and the blind review, launched 16:49 from b2e11f5f, the
+last package merged 17:27, the chain done 17:40 on 57088aed, the
+review merged after it (records only). The longest wait for the proof
+slot 210 s.
+
+**The decisions built.** B7571: the request for Shunting fails after
+its time-outs without a session (`EVC_Radio_Authority.Evaluate_SH`: a
+130 due without communication is counted as not sent, the time-outs
+run on); with it B7752: the Supervised Manoeuvre request kept across a
+change of mode, to the letter of 4.8.4 (the hook removed, B7812).
+B7574: the re-establishment of 3.5.3.7.4.1 cancelled by the End of
+Mission and out of level 2 (`Pending_T` `Again`, `In_L2`;
+`Mode_Changed`, `Cancel_Out_Of_L2`). B7793: the level re-entry refused
+while a mode is proposed (`EVC_Mission.Level_Entry_Refused`,
+`EVC_Driver_Requests.Refuse_Level`), MSG_ONBOARD national bit 6 set
+while refused, `DMI_Conditions.Main_Level` reading it; the bit means
+refused, so that an on-board that does not send it leaves Level to
+Table 33's terms. B7570, B7792, B7795: as built, the comments worded
+as decisions.
+
+**Claims fixed.** B7612 (`EVC_Position.Delete_Border` clears the
+border triggers: the inhibition of revocable TSRs is not deleted by a
+border the mode change deleted); B7581 for the level (`EVC_Levels`
+`Status_Kept`: a late 'no cold movement' revalidates only the status
+kept from No Power, 4.11.1.1, 4.11.1.3); B7589 in two parts (the DMI's
+link supervision fed only by a frame that decodes; the hosts reset the
+reassembler when the link is declared lost, B7872); B7672 (a press
+begun in one window never activates a button of the window that
+replaced it, `DMI_Buttons.Window_Replaced`).
+
+**Not defects.** B7578 (the late Train Data acknowledgement of the
+Handing Over RBC is not to be taken, 3.15.1.3.5; the line kept for its
+trip exit sentence); B7581's position part (only `Restore` makes the
+position invalid); B7772 (Table 49 gives the DMI nothing to tell S4's
+wait from another; B7873 for what the on-board would have to tell);
+B7580 (the selection is refused by `EVC_Levels.Selectable`, 3.18.4.2.5:
+the order's table holds level 0 alone; with level 1 in the table the
+selection is taken and the mode becomes TR, not traced).
+
+**For the user.** B7794 (a window under its wait when a new linking
+is taken: reproduced, the reaction never requested; 3.4.4.4.5.1
+against 3.16.2.3.1 b), the letter does not decide); B7582 (a second
+change of Train Data during the procedure: a change needing validation
+enters service unvalidated; 5.17 silent, three readings); B7933 (the
+refusal of the level re-entry at S21 and S25: the decision named S22
+to S24, 5.4.5.3 e) names S10 and S20 only); B7934 (an acknowledgement
+request replaced under the finger); B7580's variant.
+
+**Left.** B7932 (3.5.3.8 a) and c) for the pending re-establishment)
+and B7935 (the RBC contact revalidated without a mark), both read by
+the review, a scenario first; B7832 (the same path for an RIU session);
+B7589's frame marker (the serial transport); B7873; B7576's second
+part; the refactorings B7590, B7591.
+
+**The review** (fsm/review-fsm-2): 11 verdicts, 7 agree, 4 disagree
+(B7932 to B7935), none undecided; its two readings: the linking under
+its wait is not decided by the text, the second Train Data change
+neither, but D0 rules out data taken without the driver's validation.
+
+**Verification on 57088aed.** Both builds and the whole check;
+`obj/evc_test` 16971 checks, `obj/dmi_test` 2310 checks, 0 failures;
+the fuzzers raised 0; the runner 1538 passed, 927 failed, 725 blocked,
+0 regressions, 0 untriaged; the full proof 18008 checks, none
+unproved, at most 47726 of 100000 steps, wide checks 4 of 6; stack
+margin 5144 B; the cross build, the wasm build and both smokes, 0
+failures (the full proof 618 s).
+
+**Costs.** 51.3 USD for seven agents (the packages 4.4 to 9.3, the
+review 10.7).
+
+**Lessons.** (1) A decision's wording is built to its words: "while
+the acknowledgement of S22 to S24 is owed" left S21 and S25, which the
+clause it rests on covers; the brief of a decided line names the
+clause's own extent beside the decision's. (2) A saved scenario patch
+goes stale within a round (another scenario at the same place): name
+the scenario, let the package re-place it. (3) A bit's sense is
+chosen for the peer that does not send it.
+
+**Next.** The user's decisions (B7794, B7582, B7933, B7934); the
+scenarios of B7932 and B7935; B7580's variant; then the refactorings
+(B7590, B7591), the proof review's B7548 to B7551, B7207 with B7007,
+and E7 round 90.
