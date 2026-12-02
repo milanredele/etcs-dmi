@@ -1165,6 +1165,52 @@ package body DMI_Test_Windows is
       Drain_Outbox;
    end Scenario_Trip_After_Radio_Data_Reopened;
 
+   procedure Scenario_One_Radio_After_Start_Up_Left is
+      use type Interfaces.Unsigned_8;
+      --  FRMCS+GSM-R stored, both radio systems installed
+      R       : constant Win_U8 := Win_FRMCS_GSMR or Win_Both;
+      Level   : constant Win_U8 := 16#04#;   -- the level valid
+      ID      : constant Win_U8 := 16#01#;   -- the Driver ID valid
+      Train   : constant Win_U8 := Win_Standing or Win_Position;
+   begin
+      Reset;
+      Win_At_Standstill;
+      Win_Onboard (Data => 0, SOM => 0);
+      Send_Mode_Level (Mode => 1, Level => 5); -- SB, level 2 stored
+      Win_Onboard (Data => Level, SOM => 2, Radio => R, Train => Train);
+      Press (385, 240); Press (487, 90);      -- Driver ID 1
+      Check (Win_Top_Is (DMI_Windows.W_Main)
+             and then not DMI_Windows.In_Start_Up,
+             "Table 49 D2 / D3 level 2 -> D7, not registered: the Main "
+             & "window");
+      --  no wait reported: the driver goes on in the Main window; GSM-R
+      --  registered and the mission with one radio system chosen enable
+      --  'Use short number' (Table 37)
+      Win_Onboard (Data => ID or Level, SOM => 2,
+                   Radio => R or Win_GSMR_Reg or Win_One_Yes, Train => Train);
+      Win_Menu (5);
+      Choose_Level (2);
+      Check (Win_Top_Is (DMI_Windows.W_Radio_Data),
+             "Table 50 S4 -> D5 -> S5-1 during the start of mission");
+      Win_Menu (2);                           -- 'Use short number'
+      Check (Win_Top_Is (DMI_Windows.W_Main)
+             and then not DMI_Windows.In_Start_Up,
+             "Table 50 S5-1 -> S8: the Main window");
+      Win_Onboard (Data => ID or Level, SOM => 2, Radio => R, Train => Train,
+                   Waiting => 1);
+      Check (DMI_Windows.Waiting_Displayed, "Table 50 S8: hour glass");
+      --  the wait ends without the FRMCS registration, GSM-R registered
+      Win_Onboard (Data => ID or Level, SOM => 2, Radio => R or Win_GSMR_Reg,
+                   Train => Train);
+      Check (Win_Top_Is (DMI_Windows.W_Main)
+             and then not DMI_Windows.In_Start_Up
+             and then DMI_Windows.Close_Enabled,
+             "Table 49 D9 follows S4 of D7 only: the Main window of Table "
+             & "50 S1, [Close] enabled (11.7.3.2)");
+      Win_Default;
+      Drain_Outbox;
+   end Scenario_One_Radio_After_Start_Up_Left;
+
    ---------------------------------------------------------------------
    -- Input field mechanics of a data entry window (audit WIN-4:
    -- 10.3.1.19, 10.3.1.20, 10.3.1.22, 10.3.1.25, 10.3.1.26, 10.3.2.1 to

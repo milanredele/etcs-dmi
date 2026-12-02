@@ -1608,6 +1608,10 @@ package body DMI_Windows is
    begin
       case ID is
          when W_Main =>
+            -- Table 49 S10 is S1 of Table 50: a selection there goes on in
+            -- the Main window dialogue sequence, and the end of a later
+            -- wait for the radio network is no longer A42 -> D9 of D7
+            D9_Pending := False;
             case Index is
                when 1 => -- Start
                   -- Table 50 S1: with level 0, 1 or NTC back to the

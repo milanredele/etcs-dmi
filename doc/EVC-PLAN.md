@@ -43682,3 +43682,9 @@ master the default window with MO05 came, the check "only a switch to TR
 following the level entry" failed). By Table 50 D5 the exception holds
 only for the TR that follows the level entry: `DMI_Windows.Pop` disarms
 it when the Radio data window leaves the stack.
+B7586, reproduced (`DMI_Test_Windows.Scenario_One_Radio_After_Start_Up_Left`:
+D7 with level 2 unregistered -> Main, no wait; Level 2 -> S5-1 -> 'Use
+short number' -> S8; the radio network wait ends unregistered; on master
+the Mission with one radio system window came, In_Start_Up, [Close]
+disabled). Table 49 D9 follows only the S4 of D7, and S10 is S1 of Table
+50: `DMI_Windows.Menu_Pressed` clears D9_Pending on a Main window selection.
