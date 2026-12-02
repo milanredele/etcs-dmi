@@ -43602,15 +43602,17 @@ enumeration with its withdrawal rule) come after the defects.
 
 ### The border and the pending session of a handover deleted or ended (fsm/handover-border) (2026-12-02)
 
-**B7577** (the claim: the RBC transition order deleted by a mode change
-leaves its border). Reproduced: `evc_test` Handover_Deleted_Border, on
-master three checks failed: after the order's deletion on entering SR
-(4.10) the border stayed a location to report, the front and the rear
-end passed it, and the rear end there aborted the session with the
-Accepting RBC being established (3.5.3.8 f). The fix: `Handover.Delete`
-(called by `Mode_Changed`, which does not write the position) marks the
-border gone; the next `Handover.Evaluate` calls
-`EVC_Position.Delete_Border` and ignores the cycle's border triggers.
-`Old_S` kept, its reason in `Delete`'s heading (3.15.1.3.8 b) names the
-contact only; 3.15.1.3.5 and 3.15.1.3.4 hold while the session lives).
-Left: B7612, the one cycle in which `Delete_Inhibition` still sees it.
+**B7577**, reproduced (`evc_test` Handover_Deleted_Border, 3 checks
+failed on master): the order deleted on entering SR (4.10) left its
+border, still a location to report, passed by front and rear end, the
+rear end there aborting the session being set up with the Accepting
+RBC (3.5.3.8 f). Fix: `Handover.Delete` marks the border gone, the next
+`Handover.Evaluate` calls `EVC_Position.Delete_Border` and ignores that
+cycle's border triggers; `Old_S` kept, the reason in `Delete`'s heading
+(3.15.1.3.8 b) names the contact only). Left: B7612, the one cycle in
+which `Delete_Inhibition` still sees the border. **B7574**, reproduced
+(the desk closed while 156 of 3.5.3.7.4.1 is repeated: a new session
+set up in SB), not fixed: whether 3.5.3.8 b), d) (counted from the
+first set-up request) and 5.5.4.1.2 cancel a re-establishment not yet
+requested is not decided by the text; the readings are in the line, a
+decision for the coordinator; the scenario not committed.
