@@ -132,6 +132,10 @@ is
       Capped : Boolean := False;
       RBC    : R.RBC_Id_T := R.No_RBC;
       Radio  : NID_RADIO_T := 0;
+      --  3.5.3.7.4.1: the session terminated to be established again;
+      --  In_L2: that termination began in level 2
+      Again  : Boolean := False;
+      In_L2  : Boolean := False;
    end record;
 
    --  The order of a packet 133 to establish a session with an RIU
@@ -441,7 +445,7 @@ is
          end if;
       end loop;
       Pending := (Active => True, Capped => Capped,
-                  RBC    => RBC,  Radio  => Radio);
+                  RBC    => RBC,  Radio  => Radio, others => <>);
    end Open;
 
    --  The session S is over (3.5.5.2 c, 3.5.5.3.2, 3.5.3.8, 3.5.4.2.1):
@@ -561,7 +565,7 @@ is
       end loop;
       if Waiting_For_It then
          Pending := (Active => True, Capped => Capped,
-                     RBC    => RBC,  Radio  => Radio);
+                     RBC    => RBC,  Radio  => Radio, others => <>);
       else
          Open (RBC, Radio, Capped);
       end if;
@@ -1407,7 +1411,8 @@ is
    --  @req 3.5.4.3 2nd bullet, 3.5.5.3.1, 3.5.5.3.2
    procedure Supervise_Session (S : Session_T; Now : Time_Ms_T)
      with Global => (In_Out => (Links, Pending, R.State,
-                                Ind, Requesting, Timer_On)),
+                                Ind, Requesting, Timer_On),
+                     Input  => EVC_Levels.State),
           Post => R.Sessions = R.Sessions'Old
    is
       L     : Link_T renames Links (S);
@@ -1433,7 +1438,10 @@ is
                else
                   Terminate_Session (S, Now);
                   Pending := (Active => True, Capped => False,
-                              RBC    => Info.RBC, Radio => Info.Radio);
+                              RBC    => Info.RBC, Radio => Info.Radio,
+                              Again  => True,
+                              In_L2  => EVC_Levels.Valid
+                                        and then EVC_Levels.Level = L2);
                end if;
             end if;
          when R.Connection_Lost =>
@@ -1442,7 +1450,8 @@ is
             if Elapsed (L.Since, Now) >= Keep_Ms then
                Close (S, Release => True);
                Pending := (Active => True, Capped => False,
-                           RBC    => Info.RBC, Radio => Info.Radio);
+                           RBC    => Info.RBC, Radio => Info.Radio,
+                           others => <>);
             end if;
          when R.Terminating =>
             --  3.5.5.3.1: 156 repeated; 3.5.5.3.2: then terminated
@@ -2228,6 +2237,21 @@ is
       Desk_Was_Open := Open;
    end Apply_Desk;
 
+   --  Decision: the session of 3.5.3.7.4.1 (established again without a
+   --  condition) taken as part of the establishment that 3.5.3.8 d)
+   --  aborts: cancelled when the level is no longer 2, the termination
+   --  having begun in level 2
+   procedure Cancel_Out_Of_L2
+     with Global => (In_Out => Pending, Input => EVC_Levels.State)
+   is
+   begin
+      if Pending.Again and then Pending.In_L2
+        and then not (EVC_Levels.Valid and then EVC_Levels.Level = L2)
+      then
+         Pending := (others => <>);
+      end if;
+   end Cancel_Out_Of_L2;
+
    procedure Evaluate (Ctx   : EVC_Radio.Context_T;
                        Rules : EVC_System_Version.Rules_T) is
       N     : constant R.Session_Count_T := R.Sessions;
@@ -2275,6 +2299,7 @@ is
       end loop;
       --  the radio networks (3.5.6, 3.18.4.3.6)
       Apply_Network (Ctx.Now_Ms);
+      Cancel_Out_Of_L2;
       --  3.5.3.4.2, 3.5.3.5.2.1, 3.5.4.3.1: a session waiting for a free
       --  one, or for the end of the one with the same RBC
       declare
@@ -2426,6 +2451,14 @@ is
       if Mission.Ends_Mission (From, To) then
          Abort_Being_Established (Keep_Roles => False);
          RIU_End := True;
+         --  decision: 3.5.3.7.4.1 terminates the session and establishes
+         --  a new one without a condition; the new one is taken as part of
+         --  the establishment that 3.5.3.8 b) aborts, with 5.5.4.1.2 (no
+         --  session established after the End of Mission): cancelled. A
+         --  session pending for another reason keeps its rule
+         if Pending.Again then
+            Pending := (others => <>);
+         end if;
       end if;
       --  4.10 (the row "RBC Transition Order"), 3.15.1.3.8 b): deleted
       --  when entering NP, SB, PS, SH, SM, SR, SL, NL, UN, TR, SN, RV;

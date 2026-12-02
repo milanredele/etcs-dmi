@@ -452,6 +452,7 @@ begin
    Scenario_Text_Brake_SB_Not_Allowed;
    Scenario_Two_Texts_Brake;
    Scenario_SH_Request_Session_Lost;
+   Scenario_Session_Pending_EoM;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;

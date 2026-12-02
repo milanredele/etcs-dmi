@@ -365,4 +365,10 @@ package EVC_Test_Sessions is
    --  when the mode changes
    procedure Scenario_SH_Request_Session_Lost;
 
+   --  3.5.3.7.4.1 with the End of Mission (5.5.4.1.2, 3.5.3.8 b): the
+   --  session established report unacknowledged after its repetition,
+   --  the session terminated to be established again; the desk closed
+   --  while message 156 is repeated
+   procedure Scenario_Session_Pending_EoM;
+
 end EVC_Test_Sessions;
