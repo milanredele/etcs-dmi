@@ -41,5 +41,8 @@ package EVC_Test_Position is
    --  A.3.4.1.3 [1]: the linking, the SH list, the reversing area and the
    --  RBC transition order at a shortened MA
    procedure Scenario_Stored_Cells;
+   --  3.16.2.3.1.1: the wait for a missed group counted from its own
+   --  window, after a new linking replaced the window of the wait
+   procedure Scenario_Linking_Wait_Replaced;
 
 end EVC_Test_Position;

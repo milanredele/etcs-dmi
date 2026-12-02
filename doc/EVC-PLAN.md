@@ -43655,3 +43655,20 @@ reproduced, left in the line: the feedback is one cycle late on entering
 TSM (Update_Feedback runs before Monitoring_Type; the order changed asks
 for the cycle's survey again with the new T_bs, and TSM entry itself
 depends on T_bs). evc_sdm proved, the runner unchanged.
+
+### The wait for a balise group not detected, after its window was replaced (fsm/linking-wait) (2026-12-02)
+
+B7579 (3.16.2.3.1.1: the wait of 100 ms or Tn counts from when the min
+safe antenna passed this group's last possible location plus 1.3 m):
+the claim, a replacement window already passed inheriting the old
+start time, does not hold as written: a window already passed when a
+linking is taken is skipped (Skip_Passed_Windows, 3.4.4.4.5.1), and a
+group's linking is taken in End_Cycle before Supervise_Windows, which
+restarts the wait. Reproduced for the radio linking, taken after the
+position's step: evc_test Scenario_Linking_Wait_Replaced, the linking
+of group 14 at 605 m in the cycle the wait for group 12 (600 m) began,
+its window's end plus 1.3 m passed in the next cycle: found missed in
+that cycle (747 m) instead of 100 ms later (748 m). Supervise_Windows
+keys the wait on the window, the link and the linking's reference
+(Crossed_Of, Crossed_Ref); a window an infill splice keeps keeps its
+wait. evc_position proved, the runner unchanged.
