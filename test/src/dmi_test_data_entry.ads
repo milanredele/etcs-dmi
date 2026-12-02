@@ -25,4 +25,8 @@ package DMI_Test_Data_Entry is
    --  6 and 7) and the pre-configured train types (MSG_TRAIN_TYPES)
    procedure Scenario_Train_Types;
 
+   --  DMI 10.3.3.5: the echo of an input field accepted, selected again
+   --  and typed in is grey until the new value is accepted
+   procedure Scenario_Echo_Typed_Again;
+
 end DMI_Test_Data_Entry;

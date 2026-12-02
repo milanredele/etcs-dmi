@@ -63,7 +63,25 @@ package body DMI_Buttons is
    procedure Set_Active (ID       : Button_ID_T;
                          The_Area : Display.Area_T;
                          Kind     : Kind_T) is
+      use type Display.Area_T;
+      Replaced : constant Boolean :=
+        Buttons (ID).Active
+        and then (Buttons (ID).The_Area /= The_Area
+                  or else Buttons (ID).Kind /= Kind);
    begin
+      -- DMI 5.3.2.6.2, 5.3.2.6.3: a press selects the button it began on.
+      -- Another button under the same identity (a window replaced under
+      -- the finger) was not selected: the press ends there, with no
+      -- activation and no pressed state for the new button.
+      if Replaced then
+         if Tracking and then Tracked = ID then
+            Tracking := False;
+         end if;
+         if Pulse_ID = ID then
+            Pulse := False;
+            Pulse_Due := False;
+         end if;
+      end if;
       Buttons (ID) := (Active => True, The_Area => The_Area, Kind => Kind);
    end Set_Active;
 

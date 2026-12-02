@@ -759,11 +759,14 @@ package body DMI_Data_Entry is
       --  (5.3.2.7.1 e), so with no entry of its own it has nothing to
       --  delete; Figure 97 has it leave the data value all the same
       --  ("one key of the keyboard pressed"), and the field then shows
-      --  an empty entry (implementation choice).
+      --  an empty entry (implementation choice). 10.3.3.5: the value of
+      --  the pressed key is not accepted by the driver, so its echo is
+      --  grey until [Enter] accepts it.
       if not S.Editing then
          S.Value.Length := 0;
          S.Editing := True;
          S.Has_Value := False;
+         S.Accepted := False;
          S.Tap_Key := 0;
          S.Choice := 0;
       end if;

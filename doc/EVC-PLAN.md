@@ -43655,3 +43655,21 @@ reproduced, left in the line: the feedback is one cycle late on entering
 TSM (Update_Feedback runs before Monitoring_Type; the order changed asks
 for the cycle's survey again with the new T_bs, and TSM entry itself
 depends on T_bs). evc_sdm proved, the runner unchanged.
+
+### The echo of a field typed in again, a button replaced under the finger (fsm/dmi-entry) (2026-12-02)
+
+B7584, reproduced (`DMI_Test_Data_Entry.Scenario_Echo_Typed_Again`: a
+field accepted, selected again, one key typed; on master `Accepted`
+stayed True, the echo white). By 10.3.3.5 only an accepted value is
+echoed white: `DMI_Data_Entry.Key_Pressed` clears `Accepted` with the
+first key. Three goldens of existing scenarios change (`entry_cursor_*`,
+`entry_check_operational`: the length echo grey), left to the review.
+B7572, reproduced by another trigger than the line's (a text to
+acknowledge disables every Main button, which ends the press): the
+on-board reporting PT under a finger on the Train data window's key 1
+brings Main back with 'Start' enabled (Table 48); on master 'Start'
+showed pressed and was requested on the lift
+(`DMI_Test_Windows.Scenario_Button_Replaced_Under_Finger`). By 5.3.2.6.2
+and .3 only the button selected is activated: `DMI_Buttons.Set_Active`
+ends the press when its button changes area or kind. Left: the same area
+and kind under the same index (B7672, `DMI_Core`).

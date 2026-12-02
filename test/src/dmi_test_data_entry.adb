@@ -11,6 +11,7 @@ with DMI_Test_Support;
 with DMI_Train_Types;
 with DMI_Train_Data;
 with Display;
+with Display.Screen;
 with DMI_Windows;
 with General_Parameters;
 with Test_Support;
@@ -1007,5 +1008,69 @@ package body DMI_Test_Data_Entry is
       Check (DMI_Train_Data.Layout = DMI_Train_Data.Fixed_Layout,
              "switchable entry: the layout lastly used (11.3.9.7.1)");
    end Scenario_Train_Types;
+
+   procedure Scenario_Echo_Typed_Again is
+      use type DMI_Windows.Window_ID_T;
+      Label_X : constant := 400;              -- Table 23, label part
+
+      --  the cells of a colour in the data part of the first echo text:
+      --  right of X 204 + 5 (10.3.3.9), its base line 112 cells below
+      --  the top of the A/B/C/E area (10.3.3.10), 12 cells high
+      function Echo_Cells (C : General_Parameters.Color) return Natural is
+         use type General_Parameters.Color;
+         Base : constant := 15 + 112;
+         Count : Natural := 0;
+      begin
+         for Y in Base - 14 .. Base + 3 loop
+            for X in 204 + 5 .. 330 loop
+               if Display.Screen.Get_Pixel (X, Y) = C then
+                  Count := Count + 1;
+               end if;
+            end loop;
+         end loop;
+         return Count;
+      end Echo_Cells;
+   begin
+      Reset;
+      Send_Mode_Level (Mode => 1, Level => 0); -- SB, level unknown
+      Send_Speed_State (V_Cur => 0, V_Perm => 0, V_Target => 0,
+                        V_Release => 0, V_Sbi => 0, V_Wsl => 0,
+                        D_Target => 0, Monitoring => 0, Dial_Range => 1,
+                        Vrelease_Exists => False);
+      Step;
+      Press (385, 240); Press (487, 90);      -- Driver ID 1
+      Choose_Level;                           -- Level 1 -> Main window
+      Press (410, 140);                       -- Train data (1/2)
+      Check (DMI_Windows.Top = DMI_Windows.W_Train_Data,
+             "the first train data window");
+
+      Key (1);                                -- 'PASS 1'
+      Enter_Field (1);                        -- accepted -> field 2
+      Step;
+      Check (DMI_Data_Entry.Accepted (1)
+             and then Echo_Cells (General_Parameters.WHITE) > 0
+             and then Echo_Cells (General_Parameters.GREY) = 0,
+             "10.3.3.5: the echo of the accepted value is white");
+
+      --  10.3.1.26: the field selected again by its label part; 10.3.1.19:
+      --  the first key replaces the data value by the value of the key
+      Press (Label_X, 40);
+      Key (2);                                -- 'PASS 2'
+      Step;
+      Check (not DMI_Data_Entry.Accepted (1),
+             "10.3.3.5: the value typed in again is not accepted");
+      Check (Echo_Cells (General_Parameters.GREY) > 0
+             and then Echo_Cells (General_Parameters.WHITE) = 0,
+             "10.3.3.5: the echo of the value not accepted is grey");
+
+      Enter_Field (1);                        -- accepted again
+      Step;
+      Check (DMI_Data_Entry.Accepted (1)
+             and then Echo_Cells (General_Parameters.WHITE) > 0
+             and then Echo_Cells (General_Parameters.GREY) = 0,
+             "10.3.3.5: the echo is white once the new value is accepted");
+      Drain_Sounds;
+      Drain_Outbox;
+   end Scenario_Echo_Typed_Again;
 
 end DMI_Test_Data_Entry;

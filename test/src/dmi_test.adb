@@ -83,6 +83,7 @@ begin
    DMI_Test_Windows.Scenario_Override_Selectable;
    DMI_Test_Windows.Scenario_Waiting_Window;
    DMI_Test_Windows.Scenario_Network_Type_Wait;
+   DMI_Test_Windows.Scenario_Button_Replaced_Under_Finger;
    DMI_Test_Data_Entry.Scenario_Entry_Mechanics;
    DMI_Test_Data_Entry.Scenario_Validation_Window;
    DMI_Test_Data_Entry.Scenario_Data_Checks;
@@ -91,6 +92,7 @@ begin
    DMI_Test_Data_Entry.Scenario_Train_Data_Windows;
    DMI_Test_Data_Entry.Scenario_Train_Data_Request;
    DMI_Test_Data_Entry.Scenario_Train_Types;
+   DMI_Test_Data_Entry.Scenario_Echo_Typed_Again;
    DMI_Test_System_Status.Scenario_SS_Catalogue;
    DMI_Test_System_Status.Scenario_SS_Timers;
    DMI_Test_System_Status.Scenario_SS_Main_Window;
