@@ -1278,7 +1278,13 @@ package body DMI_Windows is
       Check_List_Step;
 
       if Start_Of_Mission = Initiated and then Last_SOM /= Initiated then
-         Engage_Start_Up;                                  -- S0 -> S1
+         -- S0 -> S1. The on-board reporting the start of mission and an
+         -- answer awaited in the same message (the first one after the
+         -- DMI's start or the link's recovery) is past S1 (Table 49 S4,
+         -- A31): the Main window presented above for the wait stays
+         if not Waiting_Window then
+            Engage_Start_Up;
+         end if;
       elsif Start_Of_Mission = Train_Data_Request
         and then Last_SOM /= Train_Data_Request
       then

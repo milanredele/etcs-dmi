@@ -1211,6 +1211,43 @@ package body DMI_Test_Windows is
       Drain_Outbox;
    end Scenario_One_Radio_After_Start_Up_Left;
 
+   procedure Scenario_Restart_During_Start_Up_Wait is
+      use type Interfaces.Unsigned_8;
+      Data  : constant Win_U8 := 16#05#;     -- the Driver ID and level valid
+      Train : constant Win_U8 := Win_Standing or Win_Position;
+   begin
+      --  the DMI starts while the on-board is in Table 49 A31; the
+      --  scenario is the on-board, its first MSG_ONBOARD reports A31
+      Reset;
+      External_EVC;
+      Send_Mode_Level (Mode => 1, Level => 5); -- SB, level 2
+      --  the first MSG_ONBOARD, before the cycle that follows it
+      Send_Onboard_Raw (Data, 0, 0, Train, Win_NV, 2, 2, 0,
+                        Win_Radio_GSMR, 0, 0);
+      Check (DMI_Windows.Is_Open
+             and then Win_Top_Is (DMI_Windows.W_Main)
+             and then DMI_Windows.Waiting_Displayed
+             and then not DMI_Windows.In_Start_Up,
+             "Table 49 A31 reported at the start: the Main window with ST05, "
+             & "not S1");
+      Step;
+      Win_Onboard (Data => Data, SOM => 2, Waiting => 2,
+                   Radio => Win_Radio_GSMR, Train => Train);
+      Check (Win_Top_Is (DMI_Windows.W_Main)
+             and then DMI_Windows.Waiting_Displayed
+             and then not DMI_Windows.In_Start_Up,
+             "Table 49 A31: the wait stays presented");
+      --  the RBC answered: A31 -> D31 .. -> S10
+      Win_Onboard (Data => Data, SOM => 2, Radio => Win_Radio_GSMR,
+                   Train => Train);
+      Check (Win_Top_Is (DMI_Windows.W_Main)
+             and then not DMI_Windows.Waiting_Displayed
+             and then not DMI_Windows.In_Start_Up,
+             "Table 49 A31 -> S10: the Main window");
+      Win_Default;
+      Drain_Outbox;
+   end Scenario_Restart_During_Start_Up_Wait;
+
    ---------------------------------------------------------------------
    -- Input field mechanics of a data entry window (audit WIN-4:
    -- 10.3.1.19, 10.3.1.20, 10.3.1.22, 10.3.1.25, 10.3.1.26, 10.3.2.1 to

@@ -40,4 +40,9 @@ package DMI_Test_Windows is
    --  the radio network is not Table 49 D9
    procedure Scenario_One_Radio_After_Start_Up_Left;
 
+   --  DMI Table 49 A31 after the DMI's restart: the on-board reports the
+   --  start of mission initiated and awaits the RBC; the Main window with
+   --  the hour glass, the Driver ID window of S1 not presented again
+   procedure Scenario_Restart_During_Start_Up_Wait;
+
 end DMI_Test_Windows;
