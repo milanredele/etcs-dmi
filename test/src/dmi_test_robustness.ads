@@ -25,4 +25,8 @@ package DMI_Test_Robustness is
 
    procedure Scenario_Failure_Sounds;
 
+   procedure Scenario_EVC_Link_Wrong_Length;
+
+   procedure Scenario_Link_Reassembler;
+
 end DMI_Test_Robustness;

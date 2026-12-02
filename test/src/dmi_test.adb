@@ -64,6 +64,8 @@ begin
    DMI_Test_Robustness.Scenario_Mission;
    DMI_Test_Robustness.Scenario_EVC_Link_Recovery;
    DMI_Test_Robustness.Scenario_Failure_Sounds;
+   DMI_Test_Robustness.Scenario_EVC_Link_Wrong_Length;
+   DMI_Test_Robustness.Scenario_Link_Reassembler;
    DMI_Test_Supervision.Scenario_Supervision_Sounds;
    DMI_Test_Supervision.Scenario_TC_Areas_Kept;
    DMI_Test_Supervision.Scenario_Level_NTC_In_C8;
@@ -87,6 +89,7 @@ begin
    DMI_Test_Windows.Scenario_Trip_After_Radio_Data_Reopened;
    DMI_Test_Windows.Scenario_One_Radio_After_Start_Up_Left;
    DMI_Test_Windows.Scenario_Restart_During_Start_Up_Wait;
+   DMI_Test_Windows.Scenario_Close_Replaced_Under_Finger;
    DMI_Test_Data_Entry.Scenario_Entry_Mechanics;
    DMI_Test_Data_Entry.Scenario_Validation_Window;
    DMI_Test_Data_Entry.Scenario_Data_Checks;

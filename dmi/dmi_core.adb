@@ -109,16 +109,35 @@ package body DMI_Core is
       Queue_Message (MSG_DRIVER_ACTION, Payload);
    end Queue_Driver_Ack;
 
+   -- The window whose buttons Update_Buttons registered last (none open:
+   -- the default window)
+   Registered_Open : Boolean := False;
+   Registered_Top  : DMI_Windows.Window_ID_T := DMI_Windows.Window_ID_T'First;
+
    -- Keep the button registry in sync with the displayed state.
    -- DMI 5.3.1.1.5: while a sub-level window is open, only that window
    -- responds to driver input.
    procedure Update_Buttons is
       use type SDI.Mode_T;
+      use type DMI_Windows.Window_ID_T;
       use all type DMI_Buttons.Button_ID_T;
       use all type DMI_Ack.Ack_Kind_T;
 
       Window_Open : constant Boolean := DMI_Windows.Is_Open;
+      Window_Top  : constant DMI_Windows.Window_ID_T :=
+        (if Window_Open then DMI_Windows.Top
+         else DMI_Windows.Window_ID_T'First);
    begin
+      -- DMI 5.3.2.6.2, 5.3.2.6.3: only the button selected is activated;
+      -- the buttons of another window are not, whatever their identity
+      if Window_Open /= Registered_Open
+        or else Window_Top /= Registered_Top
+      then
+         DMI_Buttons.Window_Replaced;
+         Registered_Open := Window_Open;
+         Registered_Top := Window_Top;
+      end if;
+
       if not Window_Open and then Track_Ahead_Free.Show then
          DMI_Buttons.Set_Active (BTN_TAF_Yes,
                                  Display.D_Area.TAF_Answer_Area,
@@ -972,6 +991,7 @@ package body DMI_Core is
       then
          return;
       end if;
+      Note_EVC_Message;
       for I in 1 .. Count loop
          declare
             Code : constant Unsigned_32 := Get_U32 (Payload, Offset);
@@ -1131,6 +1151,7 @@ package body DMI_Core is
       if Offset /= Payload'Last + 1 then
          return;  -- bytes beyond the described list
       end if;
+      Note_EVC_Message;
       Set_List (Count, List);
       DMI_Windows.Radio_Networks_Received;
    end Apply_Radio_Networks;
@@ -1160,6 +1181,7 @@ package body DMI_Core is
       if Payload'Length /= Text_Header_Length + Natural (Length) then
          return;
       end if;
+      Note_EVC_Message;
       for I in Text'Range loop
          Text (I) := Wide_Character'Val (Natural (Get_U8 (Payload, Offset)));
       end loop;
@@ -1186,6 +1208,7 @@ package body DMI_Core is
       if Payload'Length /= 1 + Natural (Count) * Track_Cond_Entry_Length then
          return;
       end if;
+      Note_EVC_Message;
       for I in 1 .. Natural (Count) loop
          declare
             ID   : constant Unsigned_8 := Get_U8 (Payload, Offset);
@@ -1382,6 +1405,7 @@ package body DMI_Core is
       if not Well_Formed then
          return;
       end if;
+      Note_EVC_Message;
       MA := Get_U16 (Payload, Offset);
       Ind := Get_U16 (Payload, Offset);
       Advice := Get_U16 (Payload, Offset);
@@ -1477,6 +1501,7 @@ package body DMI_Core is
       if not Well_Formed then
          return;
       end if;
+      Note_EVC_Message;
       declare
          Selector_Raw : constant Unsigned_8 := Get_U8 (Payload, Offset);
          Status_Raw   : constant Unsigned_8 := Get_U8 (Payload, Offset);
@@ -1692,6 +1717,7 @@ package body DMI_Core is
       if Offset /= Payload'Last + 1 then
          return;  -- bytes beyond the described list
       end if;
+      Note_EVC_Message;
       Set_List (Count, List);
    end Apply_Train_Types;
 
@@ -1819,23 +1845,18 @@ package body DMI_Core is
          return;
       end if;
 
-      if The_Type in MSG_SPEED_STATE | MSG_MODE_LEVEL | MSG_TEXT
-                   | MSG_TEXT_REMOVE | MSG_TRACK_COND | MSG_STATUS
-                   | MSG_PLANNING | MSG_ONBOARD | MSG_ATO
-                   | MSG_SYSTEM_STATUS | MSG_RADIO_NETWORKS
-                   | MSG_SYSTEM_VERSION | MSG_VBC_LIST | MSG_RBC_CONTACT
-                   | MSG_STORED_VALUES | MSG_TRAIN_TYPES
-      then
-         Note_EVC_Message;
-      end if;
-
+      -- the link's supervision is fed by a frame of the on-board that
+      -- decodes: Note_EVC_Message runs once its length and counts are
+      -- checked, in the branch or in the Apply procedure that checks them
       case The_Type is
          when MSG_SPEED_STATE =>
             if Payload'Length = Speed_State_Length then
+               Note_EVC_Message;
                Apply_Speed_State (Payload);
             end if;
          when MSG_MODE_LEVEL =>
             if Mode_Level_Length_OK (Payload) then
+               Note_EVC_Message;
                Apply_Mode_Level (Payload);
             end if;
          when MSG_TEXT =>
@@ -1844,6 +1865,7 @@ package body DMI_Core is
             end if;
          when MSG_TEXT_REMOVE =>
             if Payload'Length = Text_Remove_Length then
+               Note_EVC_Message;
                declare
                   Offset : Stream_Element_Offset := Payload'First;
                begin
@@ -1856,10 +1878,12 @@ package body DMI_Core is
             end if;
          when MSG_STATUS =>
             if Payload'Length = Status_Length then
+               Note_EVC_Message;
                Apply_Status (Payload);
             end if;
          when MSG_ONBOARD =>
             if Payload'Length = Onboard_Length then
+               Note_EVC_Message;
                Apply_Onboard (Payload);
             end if;
          when MSG_PLANNING =>
@@ -1868,6 +1892,7 @@ package body DMI_Core is
             Apply_ATO (Payload);
          when MSG_SYSTEM_STATUS =>
             if Payload'Length = System_Status_Length then
+               Note_EVC_Message;
                declare
                   Offset : Stream_Element_Offset := Payload'First;
                   Number : constant Unsigned_8 := Get_U8 (Payload, Offset);
@@ -1880,6 +1905,7 @@ package body DMI_Core is
             Apply_Radio_Networks (Payload);
          when MSG_SYSTEM_VERSION =>
             if Payload'Length = System_Version_Length then
+               Note_EVC_Message;
                DMI_System_Version.Set
                  (Natural (Payload (Payload'First)),
                   Natural (Payload (Payload'First + 1)));
@@ -1888,6 +1914,7 @@ package body DMI_Core is
             Apply_VBC_List (Payload);
          when MSG_RBC_CONTACT =>
             if Payload'Length = RBC_Contact_Length then
+               Note_EVC_Message;
                Apply_RBC_Contact (Payload);
             end if;
          when MSG_STORED_VALUES =>
@@ -1895,6 +1922,7 @@ package body DMI_Core is
               or else Payload'Length = Stored_Values_Typeless_Length
               or else Payload'Length = Stored_Values_Short_Length
             then
+               Note_EVC_Message;
                Apply_Stored_Values (Payload);
             end if;
          when MSG_TRAIN_TYPES =>

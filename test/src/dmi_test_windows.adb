@@ -1248,6 +1248,48 @@ package body DMI_Test_Windows is
       Drain_Outbox;
    end Scenario_Restart_During_Start_Up_Wait;
 
+   procedure Scenario_Close_Replaced_Under_Finger is
+      use type DMI_Windows.Window_ID_T;
+   begin
+      Reset;
+      Win_Onboard (Data => Win_Data_All);
+      Send_Mode_Level (Mode => 1, Level => 4);  -- SB, level 1
+      Win_At_Standstill;
+      Win_Open_Main;
+      Check (Win_Top_Is (DMI_Windows.W_Main)
+             and then DMI_Windows.Close_Enabled,
+             "the Main window from the default window, [Close] enabled");
+      Pointer_Down (370, 440);                  -- [Close]
+      Step;
+      Check (DMI_Buttons.Is_Pressed (DMI_Buttons.BTN_Window_Close),
+             "5.3.2.6.2: [Close] of the Main window pressed");
+
+      --  SUBSET-026 5.17.2.2 S6: the on-board requests the Train Data
+      --  again; the Train data window opens over Main, its [Close] in
+      --  the same place and of the same kind, under the finger
+      Win_Onboard (Data => Win_Data_All, SOM => 3);
+      Check (Win_Top_Is (DMI_Windows.W_Train_Data),
+             "the Train data window over the Main window");
+      Check (not DMI_Buttons.Is_Pressed (DMI_Buttons.BTN_Window_Close),
+             "5.3.2.6.2: [Close] of the Train data window was not "
+             & "selected, not shown pressed");
+      Pointer_Up (370, 440);
+      Step;
+      Check (DMI_Windows.Is_Open
+             and then DMI_Windows.Top = DMI_Windows.W_Train_Data,
+             "5.3.2.6.3: the release activates no [Close] of a window the "
+             & "press did not begin in");
+
+      --  the next press on [Close] is a selection of its own
+      Win_Close;
+      Check (Win_Top_Is (DMI_Windows.W_Main),
+             "5.3.2.6.2: [Close] of the Train data window pressed and "
+             & "released on it");
+      Win_Default;
+      Drain_Outbox;
+      Drain_Sounds;
+   end Scenario_Close_Replaced_Under_Finger;
+
    ---------------------------------------------------------------------
    -- Input field mechanics of a data entry window (audit WIN-4:
    -- 10.3.1.19, 10.3.1.20, 10.3.1.22, 10.3.1.25, 10.3.1.26, 10.3.2.1 to
