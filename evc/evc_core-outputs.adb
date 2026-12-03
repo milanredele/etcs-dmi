@@ -614,8 +614,8 @@ is
                          then National_Override_Selectable else 0)
                      --  5.4.5.3 i), DMI Table 36 #5, #6: the reading of
                      --  the taking itself
-                     or (if VBC_Entry_Taken then National_VBC_Entry
-                         else 0)
+                     or (if Inputs.VBC_Entry_Taken
+                         then National_VBC_Entry else 0)
                      --  5.4.5.3 e), DMI Table 33 #5: the refusal of
                      --  Read_Ports, so that a press is never refused
                      or (if Inputs.Level_Entry_Refused
