@@ -82,6 +82,7 @@ package body EVC_Position
                                    Crossed_Of,
                                    Crossed_Ms,
                                    Crossed_Wait_Ms,
+                                   Held,
                                    Ignore_Groups))
 is
 
@@ -200,6 +201,27 @@ is
    Crossed_Of         : EVC_Linking.Link_T := EVC_Linking.No_Link;
    Crossed_Ms         : Unsigned_64 := 0;
    Crossed_Wait_Ms    : Unsigned_64 := 0;
+   --  decision (3.16.2.3.1 b) with 3.16.2.3.1.1 and 3.4.4.4.6 b), where
+   --  3.4.4.4.5.1 would pass it): the window of the expected group whose
+   --  end was reached when new linking information replaced the stored
+   --  one, its reaction not yet requested, kept with what its reaction
+   --  needs: its first and last possible locations against Ref along
+   --  Sense, the link and its index, its wait (Started, from Ms for
+   --  Wait_Ms) when it had begun
+   type Held_Window_T is record
+      Active  : Boolean := False;
+      Ref     : Anchor_T := (others => <>);
+      Sense   : Sense_T := Plus;
+      First   : Dist_T := 0;
+      Last    : Dist_T := 0;
+      Link    : EVC_Linking.Link_T := EVC_Linking.No_Link;
+      Index   : Natural := 0;
+      Started : Boolean := False;
+      Ms      : Unsigned_64 := 0;
+      Wait_Ms : Unsigned_64 := 0;
+   end record;
+   No_Held            : constant Held_Window_T := (others => <>);
+   Held               : Held_Window_T := No_Held;
    --  packet 79 of a balise group is
    --  accepted (4.8.4.2, e.g. rejected in SH)
    Accept_Geo         : Boolean := True;
@@ -833,6 +855,55 @@ is
               * Unsigned_64 (100 - Min_Spacing_Cm * 1000 / V))
      with Post => Reverse_Wait_Ms'Result <= 800;
 
+   --  3.16.2.3.1 b): the location reference of link L (index E) not
+   --  detected, its reaction requested; 3.16.2.7.1.1: no balise detected
+   --  from the start of the window of the group missed before to the
+   --  end of this one's, the service brake
+   procedure React_Missed (L : EVC_Linking.Link_T; E : Natural) is
+   begin
+      Missed_Flag := True;
+      Put_Identity_Event
+        (Missed_Group, (if L.Known_Id then L.Id else Unknown_Identity));
+      Request_Reaction (L.Reaction, Cause_Not_Detected, E);
+      if Missed_Last then
+         Request_Reaction (Q_LINKREACTION_Apply_Service_Brake,
+                           Cause_Double_Missed, E);
+      end if;
+      Missed_Last := True;
+   end React_Missed;
+
+   --  The min safe antenna position against the held window's reference
+   --  along its sense, at frame position X with the deviations Low, High
+   function Held_Min (X : Dist_T; Low, High : Length_T) return Dist_T
+   is (Min_Safe (Estimated (Held.Ref, Held.Sense, X),
+                 EVC_Location.Doubt_Over (Held.Ref, Held.Sense, Low, High)));
+
+   --  decision (see Held): the reaction of the held window, due as with
+   --  no new linking, once the min safe antenna has passed its last
+   --  possible location plus the margin for the time of 3.16.2.3.1.1
+   --  @req 3.16.2.3.1 b), 3.16.2.3.1.1
+   procedure Supervise_Held (Now_Ms : Unsigned_64) is
+   begin
+      if not Held.Active
+        or else Held_Min (EVC_Odometry.Position, EVC_Odometry.Low,
+                          EVC_Odometry.High)
+                <= Sum (Held.Last, Missed_Margin_Cm)
+      then
+         return;
+      end if;
+      if not Held.Started then
+         Held.Started := True;
+         Held.Ms := Now_Ms;
+         Held.Wait_Ms :=
+           (if Held.Link.Nominal then Nominal_Wait_Ms
+            else Reverse_Wait_Ms (Natural (EVC_Odometry.Speed_Max)));
+      end if;
+      if Now_Ms >= Held.Ms and then Now_Ms - Held.Ms >= Held.Wait_Ms then
+         Held.Active := False;
+         React_Missed (Held.Link, Held.Index);
+      end if;
+   end Supervise_Held;
+
    --  3.16.2.3.1 b), 3.16.2.3.1.1: the expected groups whose windows
    --  were passed without their location reference; 3.16.2.7.1.1: two in
    --  a row without a balise detected between them, the service brake
@@ -845,6 +916,9 @@ is
       --  3.16.2.7.2.1 a)
       if Repos_Watch.Active and then Repos_Window_Passed then
          Repos_Watch.Active := False;
+      end if;
+      if Check_Linking then
+         Supervise_Held (Now_Ms);
       end if;
       for Step in 1 .. EVC_Linking.Max_Links loop
          exit when not Check_Linking or else not EVC_Linking.Checked (Links);
@@ -873,17 +947,7 @@ is
             exit when Now_Ms < Crossed_Ms
               or else Now_Ms - Crossed_Ms < Crossed_Wait_Ms;
             Crossed_Link := 0;
-            Missed_Flag := True;
-            Put_Identity_Event
-              (Missed_Group, (if L.Known_Id then L.Id else Unknown_Identity));
-            Request_Reaction (L.Reaction, Cause_Not_Detected, E);
-            --  3.16.2.7.1.1: no balise detected from the start of the
-            --  window of the group missed before to the end of this one's
-            if Missed_Last then
-               Request_Reaction (Q_LINKREACTION_Apply_Service_Brake,
-                                 Cause_Double_Missed, E);
-            end if;
-            Missed_Last := True;
+            React_Missed (L, E);
             Next_Window;
          end;
       end loop;
@@ -1125,9 +1189,47 @@ is
       end loop;
    end Skip_Passed_Windows;
 
+   --  decision (see Held): the expected window of the stored linking
+   --  whose end the train has reached and whose reaction is not yet
+   --  requested, with its wait if it had begun (No_Held if none)
+   function Passed_Window return Held_Window_T is
+      use type EVC_Linking.Link_T;
+      E       : EVC_Linking.Link_Index_T;
+      Waiting : Boolean;
+   begin
+      if not Check_Linking or else not EVC_Linking.Checked (Links)
+        or else not Window_Passed (Links.Expected, Margin => False)
+      then
+         return No_Held;
+      end if;
+      E := Links.Expected;
+      Waiting := Crossed_Link = E and then Crossed_Ref = Links.Ref_Id
+                 and then Crossed_Of = Links.Links (E);
+      return (Active  => True,
+              Ref     => SOLR_A,
+              Sense   => Links.Sense,
+              First   => Window_First (E),
+              Last    => Window_Last (E),
+              Link    => Links.Links (E),
+              Index   => E,
+              Started => Waiting,
+              Ms      => (if Waiting then Crossed_Ms else 0),
+              Wait_Ms => (if Waiting then Crossed_Wait_Ms else 0));
+   end Passed_Window;
+
+   --  decision (see Held): the window P passed of a linking replaced is
+   --  kept; while one is kept, a second is not
+   procedure Hold (P : Held_Window_T) is
+   begin
+      if P.Active and then not Held.Active then
+         Held := P;
+      end if;
+   end Hold;
+
    procedure Commit_Linking (A : Anchor_T; New_L : EVC_Linking.Linking_T)
    is
    begin
+      Hold (Passed_Window);
       EVC_Linking.Replace (Links, New_L);
       Linking_New := True;
       Set_SOLR (A, 0);
@@ -1139,10 +1241,12 @@ is
    --  linking from that group on, the SOLR kept (EVC_Linking.Replace_Infill)
    procedure Commit_Infill_Linking (New_L : EVC_Linking.Linking_T)
    is
+      P     : constant Held_Window_T := Passed_Window;
       Taken : Boolean;
    begin
       EVC_Linking.Replace_Infill (Links, New_L, Taken);
       if Taken then
+         Hold (P);
          Linking_New := True;
          Skip_Passed_Windows;
       end if;
@@ -1425,6 +1529,28 @@ is
       end if;
    end Watch_Cross_Talk;
 
+   --  decision (see Held): the group of the held window read, its
+   --  location reference R against the window as with no new linking
+   --  (3.4.4.4.3, 3.16.2.3.1 a), b)): the reaction in rear of it or
+   --  beyond it, none inside it; the window is no longer kept
+   procedure Read_Held (Id : Identity_T; R : Reading_T) is
+      Max : Dist_T;
+   begin
+      if Held.Active and then Held.Link.Known_Id and then Held.Link.Id = Id
+      then
+         Held.Active := False;
+         Max := Max_Safe (Estimated (Held.Ref, Held.Sense, R.X),
+                          EVC_Location.Doubt_Under (Held.Ref, Held.Sense,
+                                                    R.Low, R.High));
+         if Max < Held.First then
+            Request_Reaction (Held.Link.Reaction, Cause_Early, Held.Index);
+         elsif Held_Min (R.X, R.Low, R.High) > Held.Last then
+            Request_Reaction (Held.Link.Reaction, Cause_Not_Detected,
+                              Held.Index);
+         end if;
+      end if;
+   end Read_Held;
+
    --  3.4.4.4 (the linking), 3.4.4.5.1, 3.6.4.2.2, 3.6.2.2.2 a), 3.6.4.1.3,
    --  3.16.2.3.1 c): the group Id read with the geometry G in the
    --  direction T, against the linking information: whether it is taken
@@ -1443,7 +1569,7 @@ is
      with Global => (Input  => (Check_Linking, Passage, SOLR_A),
                      In_Out => (Links, Events, Event_N, Reaction_Flag,
                                 Reaction_Value, Unexpected_Flag,
-                                Repos_Watch))
+                                Repos_Watch, Held))
    is
    begin
       Watch_Cross_Talk (Id, G, T);
@@ -1484,6 +1610,7 @@ is
          --  the SOLR read again: its window is no longer supervised
          null;
       else
+         Read_Held (Id, G.Reference);
          declare
             E : constant EVC_Linking.Link_Index_T := Links.Expected;
             L : constant EVC_Linking.Link_T := Links.Links (E);
@@ -1986,6 +2113,7 @@ is
       Crossed_Of := EVC_Linking.No_Link;
       Crossed_Ms := 0;
       Crossed_Wait_Ms := 0;
+      Held := No_Held;
       Ignore_Groups := False;
       Passage := (others => <>);
       Passage.Open := False;
@@ -2867,6 +2995,7 @@ is
                         OK := K /= 0;
                      end if;
                      if OK then
+                        Hold (Passed_Window);
                         Links := L;
                         Linking_New := True;
                         Links.Solr := K;
@@ -2950,6 +3079,7 @@ is
    procedure Delete_Linking is
    begin
       Links := (others => <>);
+      Held := No_Held;
    end Delete_Linking;
 
    procedure Delete_Linking_Beyond (X : Dist_T) is

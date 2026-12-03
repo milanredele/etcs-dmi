@@ -47,5 +47,8 @@ package EVC_Test_Position is
    --  3.4.4.4.5.1: a linking replaced before the end of the window of
    --  its expected group, with that group and without it
    procedure Scenario_Linking_Replaced_Before_End;
+   --  3.16.2.3.1.1, 3.4.4.4.5.1: a linking taken after the end of the
+   --  expected group's window, before its reaction: the reaction kept
+   procedure Scenario_Linking_Replaced_During_Wait;
 
 end EVC_Test_Position;

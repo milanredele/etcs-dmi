@@ -44119,3 +44119,20 @@ TR); then, as a proving slot frees, fsm/pending-marks (B7932, then
 B7935: `EVC_Sessions`, `EVC_Radio` at the contact's revalidation);
 the blind review last. Not taken: B7832, B7873, B7576's second part,
 the refactorings B7590 and B7591.
+
+### The reaction of a passed linking window kept (fsm/linking-keep) (2026-12-03)
+
+B7794, decided Keep. Before new linking information replaces the
+stored one (a group's, a radio linking, an infill splice taken), the
+expected window whose end the min safe antenna has passed is kept
+beside the new linking (`EVC_Position.Held`: reference, sense, first
+and last possible locations, link, its wait if begun); its reaction,
+the missed group to the JRU and the 3.16.2.7.1.1 count come after the
+wait of 3.16.2.3.1.1 as with no new linking (`Supervise_Held`, before
+the new linking's windows, still chosen by 3.4.4.4.5.1: an entry of
+the same group there is passed, one reaction); its group read late
+is judged against it (`Read_Held`). evc_test
+Scenario_Linking_Replaced_During_Wait: b1, b2, b3, i1 at 738 m and
+636 m, five checks failing on master; the B7579 scenario sees group
+12, then 14, each 100 ms after its own wait began (no longer "skipped
+with its wait"). Left: B7952 (a second kept window), B7953.
