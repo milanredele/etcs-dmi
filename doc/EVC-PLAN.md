@@ -44384,3 +44384,109 @@ rear border) and Scenario_Handover_Pending_Accepting (e), a packet 131
 during 156: the Again lost). `Stop_Attempts` and `Apply_Handover` (an RBC
 with no role) cancel `Again`; `Apply_Handover` keeps it across `Open` of
 the Accepting RBC's session, `Evaluate` opens it beside that session.
+
+### Review of round fsm-4: five items re-derived blind (fsm/review-fsm-4) (2026-12-03)
+
+**1. The acknowledgement of a level transition and the driver's level.**
+Reading: the request of 5.10.4.1 is asked before the border (a) or at an
+immediate order (b); its service brake comes only after the transition
+(5.10.4.2) and is released by the acknowledgement (3.14.1.7.3) or revoked
+by a mode entry (4.12.1.2, PDF page 93 of chapter 4: "Change to level 0 /
+NTC not acknowledged", R on every relevant entry, M nowhere); the driver's
+level is taken at standstill only and within the table of supported levels
+(3.18.4.2.4, 3.18.4.2.5); a manual change deletes an order not yet executed
+(5.10.1.6.1). (a) Agree with the authors: `EVC_Levels.Evaluate` step 1 is
+the only way the driver's level is taken (`EVC_Core.Modes` passes
+`EVC_Driver_Requests.Level_Selected`; the other callers of `Switch` are the
+trackside's), guarded by `Selectable`, standstill and the modes; the
+request after the border ends only on a level other than `Pending_Level`,
+with `Release_Brake (1)`; the same level and a refused selection leave the
+request and its brake (run Same_Level); before the border the order goes
+(5.10.1.6.1) and `Ack_Asked` with it. In every combination the other level
+enters TR, SN or UN, all R in the table, TR's emergency brake holding the
+train. Undecided, a sub-point outside the fix: before the border, the
+driver re-selecting the level in force also deletes the announced order
+(`if Order.Stored`, tagged 5.10.1.6.1) and with it the request, though
+5.10.1.6.1 says "changes the level manually": B8172. (b) Reading only: an
+order not yet executed is replaced (5.10.1.6) and its request has no object
+left, the new one asking its own (5.10.4.1.3, .4); after an executed
+transition nothing in the text ends the owed acknowledgement but the
+acknowledgement or a revoking mode entry, so it stays asked (as built,
+B8092); a later selection of the level in force then withdraws it (it is
+another level than `Pending_Level`).
+
+**2. Set / Remove VBC.** Reading: S1 offers it (5.4.3.2 S1), 5.4.5.3 i)
+only at S10 and S20, 3.15.9.2 during a start of mission; DMI Table 36 #5,
+#6 (PDF page 176) only "standstill AND SB" with the storage term, wider
+than the steps. Agree with the authors: `EVC_Core.Inputs.VBC_Entry_Taken`
+(SB and `EVC_Mission.VBC_Step`) refuses S2, S3/S4, S11, S12, S13, the waits
+for the RBC, 'Start' to S25 (`Proposal`, `RBC_Wait`, `SoM_TD_Entry`,
+`Radio_Step`) and every mode but SB; the DMI enables the buttons on
+`DMI_Conditions.Settings_Set_VBC` / `Settings_Remove_VBC` (Table 36's term
+and the on-board's bit 5, from the same function) under the overlay of
+`DMI_Windows.Menu_Def`, so the driver never presses a refused button.
+Neither too narrow nor too wide.
+
+**3. The kept linking window.** (a) Agree: every writer of new linking
+holds the passed window before it writes (`Commit_Linking`,
+`Commit_Infill_Linking` for the balise and radio infill,
+`Take_Released_Linking`, `Take_Radio_Linking`); the others delete (reset,
+`Delete_Linking` clearing `Held`, `Delete_Linking_Beyond`, whose deletion
+in advance does not reach a window already behind). (b) Agree that the
+built answer to a third window (`Hold`: the reaction of the window kept
+earlier requested at once, up to 1.3 m plus its wait, at most 800 ms, before
+it is due) is the least departure under a finite store and restrictive; it
+is reachable only with three window ends inside that distance, each
+followed by a replacing linking (3.4.4.4.5.1 skips windows ended at the
+replacement); the choice is the user's, B8133 (open) holds it. (c) Agree:
+`Delete_Linking` on entry to the D modes of 4.10 (NP, SB, PS, SH, SR, SL,
+NL, UN, TR, SN, RV) and at an SM authorisation reversing the orientation
+ends a kept window; `Read_Held` ends it at a late reading;
+`Supervise_Held` runs only while the check is active (3.4.4.2.1.1 b); a
+level left to 0 or NTC deletes through UN or SN, 1 to 2 keeps (FS: U).
+
+**4. The pending re-establishment.** Reading: 3.5.3.8 speaks of a session
+being established; the re-establishment of 3.5.3.7.4.1 not yet begun has
+the same reasons to fall. Per letter: a) agree (`Apply_Mission`,
+desk closed in the start of mission); b) agree (`Mode_Changed`,
+`Ends_Mission`: the premise); c) agree (`Apply_Order`: the order's RBC, or
+every one when no session is named); d) agree (`Cancel_Out_Of_L2`, the
+premise, and `Abort_Establishment` at the min safe rear end for a
+termination after the level was left, Scenario_Session_Pending_Border); e)
+agree (`Establish` replaces it; an order to an Accepting RBC keeps it,
+`Apply_Handover`); f) agree (`Apply_Handover`, rear end passed: cancelled
+unless its RBC is the Accepting one or the supervising session's; the
+letter does not say which session, the one left behind is the reading);
+g) agree (`Stop_Attempts`, 3.5.3.4 e) after the hole); i) agree
+(`Apply_Network`). h) disagree, left without the rule: `Pending_T.RIU`
+exempts an RIU's re-establishment from d) "for h)", but `End_RIU_Sessions`
+(its Global has no `Pending`) does not cancel it when level 1 is left;
+and `Apply_Pending` asks `R.In_Session_With (P.RBC)` and `Establish` with
+the default peer RBC, so an RIU's re-establishment would be opened as a
+session with an RBC of the RIU's identity, ending the sessions with other
+RBCs (`Establish`), not traced: B8173.
+
+**5. Readings only.** (a) The letter decides "after": 5.4.3.2 and its
+flowchart (PDF page 25 of chapter 5) reach S10 from A34 only through
+A35, A23 with D34 (or A24) and A38 with A40; no time is written for D33
+and D22, so with no answer the driver sees the wait and the menu disabled
+(`DMI_Windows.Menu_Def`) until the desk is closed or the session is lost.
+An MA meanwhile is accepted in SB with a cab active, valid Train Data and a
+valid train running number (Table 4.8.4, A [2][4][11]) and 4.6.3 [10] takes
+SB to FS with no 'Start'; without valid Train Data it is rejected ([4]); an
+SR authorisation is accepted likewise, but 5.4.3.2 gives it a step only in
+S21 (E26): the text is silent on it before 'Start'. (b) New linking that
+does not name a group whose reference was read inside its window, before
+the group's passage is complete: 3.4.4.4.2 applied at the message rejects
+it (not included), applied at the detection accepts it; the text does not
+place the instant, the letter of .2 at the message favours rejection.
+Named again: included, its window ended, its reference read inside it:
+accepted as the LRBG. 3.4.4.4.7 names "the expected balise group", which
+it no longer is (3.4.4.4.1), so the letter does not keep the orientation
+check; keeping it (the trip) is the restrictive reading; the letter
+decides nothing (B7953's readings). (c) As 1 (b).
+
+**Counts.** Verdicts on items 1 to 4: agreed 13 (1 a; 2; 3 a, b, c;
+4 a, b, c, d, e, f, g, i), disagreed 1 (4 h), undecided 1 (1: the level in
+force re-selected before the border); item 5 read only. Calls: B8172
+(decision), B8173 (onboard); B8133 stays the user's.
