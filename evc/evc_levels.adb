@@ -131,6 +131,19 @@ is
       end if;
    end Put_Event;
 
+   --  The service brake of 5.10.4.2 released or revoked, if applied
+   --  (Cause, the event's last byte: 0 the acknowledgement, 1 revoked)
+   procedure Release_Brake (Cause : Natural)
+     with Global => (In_Out => (Brake, Events, Event_N)),
+          Post => not Brake
+   is
+   begin
+      if Brake then
+         Brake := False;
+         Put_Event (Event_Brake, 0, Cause);
+      end if;
+   end Release_Brake;
+
    --  Clear, Begin_Cycle
 
    procedure Clear is
@@ -438,6 +451,16 @@ is
          then
             Put_Event (Event_Switched, Level_T'Pos (Current), 0);
          end if;
+         --  decision (5.10.4.1, silent on the end of the request): the
+         --  driver's level other than the one whose acknowledgement is
+         --  owed withdraws the request, the level it is about being left,
+         --  and the service brake of 5.10.4.2 with it
+         if Pending and then Level_T'Val (Natural (Code) - 2) /= Pending_Level
+         then
+            Pending := False;
+            Pending_Unbraked := False;
+            Release_Brake (1);
+         end if;
          Switch (Level_T'Val (Natural (Code) - 2), 0, False, C.Now_Ms);
       end if;
 
@@ -505,10 +528,7 @@ is
          elsif Pending then
             Pending := False;
             Put_Event (Event_Acked, Level_T'Pos (Pending_Level), 1);
-            if Brake then
-               Brake := False;
-               Put_Event (Event_Brake, 0, 0);
-            end if;
+            Release_Brake (0);
          end if;
       end if;
 
@@ -564,10 +584,7 @@ is
                                 | M_OS | M_UN | M_TR | M_PT))
       then
          Pending_Unbraked := True;
-         if Brake then
-            Brake := False;
-            Put_Event (Event_Brake, 0, 1);
-         end if;
+         Release_Brake (1);
       end if;
    end Mode_Entered;
 

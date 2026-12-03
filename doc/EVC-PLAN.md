@@ -44328,3 +44328,19 @@ as a proving slot frees, fsm/pending-border (B8074, then B8052:
 `EVC_Sessions` but its child Mission); the blind review last. Not
 taken: B7832, B7873, B7576's second part, the refactorings B7590 and
 B7591.
+
+### The level acknowledgement request withdrawn with the driver's level (fsm/level-ack) (2026-12-03)
+**B7580**, built to the user's decision. `EVC_Levels.Evaluate`, step 1: the
+driver's level taken (3.18.4.2.4, 3.18.4.2.5, 5.10.3.15.1) other than the
+level whose acknowledgement is owed ends the request and the service brake
+of 5.10.4.2 if held (`decision:` with 5.10.4.1, silent on the end of the
+request); the same level selected again leaves it. evc_test
+`Scenario_Level_Selected_Under_Ack`, four runs: after T_ACK and before it
+(4 checks failing on master, the request still asked after the selection
+and 10 s on), level 0 selected again, and the trackside's immediate order
+to level 1. In both decided runs TR's emergency brake holds the train
+(4.6.3 [39]); a late acknowledgement of level 0 changes nothing; the trip
+acknowledged: PT, nothing asked. The DMI cancels the request on the status
+without it (`DMI_Core`, `DMI_Ack.Cancel`) and offers the trip's 1 s later
+(5.4.1.9). Left: B8092 (decision: the trackside's order to another level
+leaves the request asked, as built). No sequence moved; 4080300_04 passes.
