@@ -2104,4 +2104,81 @@ package body EVC_Test_Position is
       EVC_Core.Initialise;
    end Scenario_Read_In_Kept_Window;
 
+   --  Level 2, group 10 the LRBG, the radio linking of group 12 at 600 m
+   --  (accuracy 10 m, the service brake), no group on the track; the
+   --  train runs to 700 m, then 30 cm a cycle to 800 m. When B_At is not
+   --  0, the radio linking of group 13 at 601 m comes in the first cycle
+   --  the train reaches B_At or beyond; when C_At is not 0, that of group
+   --  14 at 700 m the same at C_At (the same accuracy and reaction).
+   --  First and Second are the train's positions in the first two cycles
+   --  that requested a linking reaction (0 if none), Count those cycles
+   procedure Two_Kept (B_At, C_At    : Integer_64;
+                       First, Second : out Integer_64;
+                       Count         : out Natural) is
+      B_Given, C_Given : Boolean := False;
+   begin
+      EVC_Test_Authority.Start_L2_Announced;
+      Run_X (45_000);
+      Give_Radio_Message (1, M24_With_5 (10, 12, 600, Reaction => 1));
+      Stand_X (200);
+      Run_X (70_000);
+      First := 0;
+      Second := 0;
+      Count := 0;
+      while Train_Cm < 80_000 loop
+         if B_At /= 0 and then not B_Given and then Train_Cm + 30 >= B_At
+         then
+            B_Given := True;
+            Give_Radio_Message (1, M24_With_5 (10, 13, 601, Reaction => 1));
+         end if;
+         if C_At /= 0 and then not C_Given and then Train_Cm + 30 >= C_At
+         then
+            C_Given := True;
+            Give_Radio_Message (1, M24_With_5 (10, 14, 700, Reaction => 1));
+         end if;
+         Step_X (30);
+         if Pos.Linking_Reaction_Requested then
+            Count := Count + 1;
+            if First = 0 then
+               First := Train_Cm;
+            elsif Second = 0 then
+               Second := Train_Cm;
+            end if;
+         end if;
+      end loop;
+   end Two_Kept;
+
+   --  3.16.2.3.1 b), 3.16.2.3.1.1: two windows whose ends are reached
+   --  within the wait of each other, a new linking taken after each end:
+   --  each window's reaction kept (the decision of B7794), where it comes
+   --  with no further linking
+   procedure Scenario_Two_Windows_Kept is
+      X, X0, F, S, F2, S2 : Integer_64;
+      N, N2 : Natural;
+   begin
+      Two_Kept (0, 0, X, X0, N);
+      Check (X > 70_000 and then N = 1,
+             "two kept windows: group 12 not detected, its reaction once, "
+             & "got" & X'Image & N'Image);
+      --  the linking of group 13 1.3 m in rear of the cycle of group 12's
+      --  reaction (its window's end reached, its wait not begun): group
+      --  12 kept, the end of group 13's window 1 m further
+      Two_Kept (X - 130, 0, F, S, N);
+      Check (F = X and then S > X + 60 and then N = 2,
+             "two kept windows: the linking of group 13 taken at the end "
+             & "of group 12's window, the reactions of 12 and 13 each "
+             & "after its own wait (3.16.2.3.1.1 a), got" & F'Image
+             & S'Image & N'Image & " for" & X'Image);
+      --  the linking of group 14 in the cycle the end of group 13's
+      --  window is reached, group 12 still waiting
+      Two_Kept (X - 130, X - 30, F2, S2, N2);
+      Check (F2 = F and then S2 = S and then N2 = 2,
+             "two kept windows: the linking of group 14 taken at the end "
+             & "of group 13's window while group 12's waits, both "
+             & "reactions where they come with no further linking, got"
+             & F2'Image & S2'Image & N2'Image & " for" & F'Image
+             & S'Image);
+      EVC_Core.Initialise;
+   end Scenario_Two_Windows_Kept;
+
 end EVC_Test_Position;

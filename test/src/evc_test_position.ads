@@ -57,5 +57,8 @@ package EVC_Test_Position is
    --  3.16.2.3.1 a), b), 3.4.4.4.7: the group of a kept window read
    --  inside it after the new linking came
    procedure Scenario_Read_In_Kept_Window;
+   --  3.16.2.3.1 b), 3.16.2.3.1.1: two passed windows kept across two
+   --  new linkings, each with its reaction
+   procedure Scenario_Two_Windows_Kept;
 
 end EVC_Test_Position;

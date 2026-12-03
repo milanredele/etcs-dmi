@@ -44331,17 +44331,18 @@ B7591.
 
 ### The kept linking window at a released linking and its edges (fsm/linking-edges) (2026-12-03)
 
-B8072 (reproduced): a level 1 linking released from the transition
-buffer at the transition (4.8.5.5) in the cycle the wait of the radio
-linking's passed window begins gave no reaction on master (two checks
-of evc_test Scenario_Released_Linking_During_Wait); linking is checked
-in level 1 FS (3.4.4.2.1.1), so B7794's decision holds there:
-`Take_Released_Linking` keeps the window (`Hold (Passed_Window)`) and
-uses `Skip_Passed_Windows`; the reaction at 738 m as in level 2, once.
-Seen beside it: B8132 (`Linking_New` not set there). B7953
-(reproduced, the letter silent): a kept window's group read inside it
-after the new linking gives no reaction (3.16.2.3.1 a), b), committed
-in Scenario_Read_In_Kept_Window) but is rejected, the LRBG kept, and
-passed against its orientation it does not trip (3.4.4.4.7 names the
-expected group, the new linking's); readings R1 (as built), R2
-(accepted as with no new linking), R3 (the trip only) to the user.
+B8072 (reproduced): a level 1 linking released at the transition
+(4.8.5.5) while the radio linking's passed window waited dropped its
+reaction (Scenario_Released_Linking_During_Wait, two checks); linking
+is checked in level 1 FS (3.4.4.2.1.1): `Take_Released_Linking` holds
+the window and uses `Skip_Passed_Windows`. B7953 (reproduced, the
+letter silent): a kept window's group read inside it after the new
+linking gives no reaction (3.16.2.3.1 a), b);
+Scenario_Read_In_Kept_Window) but is rejected and, against its
+orientation, not tripped
+(3.4.4.4.7 names the new linking's expected group); readings R1 (as
+built), R2 (as with no new linking), R3 (the trip only) to the user.
+B7952 (reproduced): a second window passed while a kept one waits lost
+its reaction (Scenario_Two_Windows_Kept); `Held` is a pair. Left:
+B7953's decision, B8132 (`Linking_New`), B8133 (a third window kept:
+the earliest's reaction at once, a criterion of ours).
