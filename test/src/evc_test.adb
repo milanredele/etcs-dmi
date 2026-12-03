@@ -349,6 +349,7 @@ begin
    EVC_Test_Train_Data.Scenario_Driver_ID_Characters;
    Scenario_Driver_Level_Table;
    Scenario_E4_Level_Transition_0;
+   Scenario_Level_Selected_Under_Ack;
    Scenario_E4_Level_0_Ack_In_SH;
    Scenario_Level_Ack_No_SB_Interface;
    Scenario_Level_Ack_SB_No_Feedback;

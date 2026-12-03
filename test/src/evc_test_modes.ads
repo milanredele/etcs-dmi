@@ -39,6 +39,7 @@ package EVC_Test_Modes is
       procedure Scenario_TR_Desk_Closed;
       procedure Scenario_TIU_Full_Outbox;
       procedure Scenario_Kept_Revalidated_Late;
+      procedure Scenario_Level_Selected_Under_Ack;
 
       --  A new on-board in SB at standstill, the cab A active when Cab
       --  (for the level 2 start of mission of EVC_Test_Sessions)
