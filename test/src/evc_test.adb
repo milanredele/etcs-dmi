@@ -182,6 +182,7 @@ begin
    Scenario_Stored_Cells;
    Scenario_Linking_Wait_Replaced;
    Scenario_Linking_Replaced_Before_End;
+   Scenario_Linking_Replaced_During_Wait;
    Scenario_Relocation;
    Scenario_Repositioning;
    Scenario_MA_Repositioning;

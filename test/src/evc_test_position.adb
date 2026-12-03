@@ -7,6 +7,8 @@ with ETCS_Track_Packets.P16;
 with ETCS_Track_Packets.P79;
 with ETCS_Track_Packets.P49;
 with ETCS_Track_Packets.P138;
+with ETCS_Track_Packets.P136;
+with ETCS_Catalogue;
 with ETCS_Train_Packets.P0;
 with ETCS_Train_Packets.P1;
 with ETCS_Variables;
@@ -1647,11 +1649,19 @@ package body EVC_Test_Position is
       Check (Pos.Linking.Links (1).Id.NID_BG = 14,
              "linking wait: the new linking replaces the old, group 14 "
              & "the expected group (3.4.4.4.5.1)");
-      Check (X_Replaced = X + 1_000,
+      --  the window of group 12, passed when the linking came, keeps its
+      --  reaction, due 100 ms after its wait began (the decision of
+      --  B7794): in the next cycle
+      Check (X_Replaced = X + 900,
+             "linking wait: group 12 missed 100 ms after its wait began, "
+             & "its window kept across the new linking (3.16.2.3.1.1 a), "
+             & "got" & X_Replaced'Image & " for" & X'Image);
+      Step_X (100);
+      Check (Pos.Missed_Group_Found and then Train_Cm = X + 1_000,
              "linking wait: group 14 missed, found 100 ms after the min "
              & "safe antenna passed its own window's end plus 1.3 m, not "
              & "in that cycle by the wait started for group 12 "
-             & "(3.16.2.3.1.1 a), got" & X_Replaced'Image & " for"
+             & "(3.16.2.3.1.1 a), at" & Train_Cm'Image & " for"
              & X'Image);
    end Scenario_Linking_Wait_Replaced;
 
@@ -1720,5 +1730,183 @@ package body EVC_Test_Position is
              & "the expected group (3.7.3.1 m), 3.4.4.4.5.1), no reaction "
              & "for group 12, got" & X_Gone'Image & K_Gone'Image);
    end Scenario_Linking_Replaced_Before_End;
+
+   --  3.16.2.3.1 b), 3.16.2.3.1.1, 3.4.4.4.5.1: a linking taken while
+   --  the window of the expected group waits for its reaction (its end
+   --  plus 1.3 m passed, the 100 ms not over), or between its end and
+   --  its end plus 1.3 m: the window's reaction kept (the decision of
+   --  B7794), at the place it comes with no new linking, once, the
+   --  windows of the new linking supervised after it
+   procedure Scenario_Linking_Replaced_During_Wait is
+      X, X1, X2, X3, L0, L1, L2, L3, L4 : Integer_64;
+      K, K1, K2, K3, KL0, KL1, KL2, KL3, KL4 :
+        ETCS_Variables.Q_LINKREACTION_T;
+      Next_X : Integer_64;
+      More   : Natural;
+
+      --  The train runs on 1 m a cycle up to Limit_Cm: More the cycles
+      --  that requested a linking reaction, Next_X the first of them
+      procedure Run_On (Limit_Cm : Integer_64) is
+      begin
+         More := 0;
+         Next_X := 0;
+         while Train_Cm < Limit_Cm loop
+            Step_X (100);
+            if Pos.Linking_Reaction_Requested then
+               More := More + 1;
+               if Next_X = 0 then
+                  Next_X := Train_Cm;
+               end if;
+            end if;
+         end loop;
+      end Run_On;
+
+      --  Level 1 FS: group 10 at 100 m links group 15 at 600 m and
+      --  group 20 at 1000 m (accuracy 10 m, the service brake), no group
+      --  15 on the track; Ev 1: the message 37 of an RIU, naming group 20
+      --  and linking group 40 600 m after it, comes in the cycle the
+      --  train reaches At_X; Ev 2: group 10 links 15, then 14 at At_X,
+      --  read there, whose packet 5 links group 20; Ev 3: group 15 on the
+      --  track at At_X, read late; Ev 4: the same, the message 37 of Ev 1
+      --  in the cycle the train reaches At_X - 1 m
+      procedure L1_Run (Ev : Natural; At_X : Integer_64;
+                        Reacted_At : out Integer_64;
+                        Kind : out ETCS_Variables.Q_LINKREACTION_T)
+      is
+         M : constant Natural := Natural (At_X / 100);
+         function M37 return Byte_Array is
+            W  : Writer_T;
+            V  : ETCS_Message.Value_Array := (others => 0);
+            OK : Boolean;
+            P  : ETCS_Track_Packets.P136.Packet_T;
+         begin
+            V (3) := Interfaces.Unsigned_64
+              (EVC_Radio.T_Train_At
+                 (Interfaces.Unsigned_64 (EVC_Core.Time_Ms)));
+            V (5) := 123;
+            V (6) := 10;
+            Start_Message (W, ETCS_Message_Catalogue.Track_M37, V);
+            P.Q_DIR := 2;
+            P.NID_BG := 20;
+            ETCS_Track_Packets.P136.Encode (P, W, OK);
+            T12.Encode (MA_Of ((300, 600)), W, OK);
+            Put (W, Link_To ((1 => 600), (1 => 40), Locacc => 10,
+                             Reaction => 1));
+            Check (OK, "linking during the wait: message 37 encoded");
+            return Message_Bytes (W);
+         end M37;
+      begin
+         Start_X;
+         if Ev = 2 then
+            Add_Group (With_Links (Group (10, 100),
+                                   Link_To ((500, M - 600, 1000 - M),
+                                            (15, 14, 20), Locacc => 10,
+                                            Reaction => 1)));
+            Add_Group (With_Links (Group (14, Integer_64 (M)),
+                                   Link_To ((1 => 1000 - M), (1 => 20),
+                                            Locacc => 10, Reaction => 1)));
+         else
+            Add_Group (With_Links (Group (10, 100),
+                                   Link_To ((500, 400), (15, 20),
+                                            Locacc => 10, Reaction => 1)));
+         end if;
+         if Ev >= 3 then
+            Add_Group (Group (15, Integer_64 (M)));
+         end if;
+         Add_Group (Group (20, 1000));
+         Carry (1, 0, SSP ((1 => (0, 100, False))));
+         Carry (1, 0, Grad ((1 => (0, 0))));
+         Carry (1, 1, MA_Of ((400, 500)));
+         Run_X (15_000);
+         EVC_Radio.Set_Peer (1, (NID_C => 123, NID_RBC => 77), 0,
+                             ETCS_Catalogue.RIU);
+         EVC_Radio.Set_State (1, EVC_Radio.Established);
+         EVC_Radio.Set_Version (1, 48);
+         Run_X (60_000);
+         Reacted_At := 0;
+         Kind := 2;
+         while Reacted_At = 0 and then Train_Cm < 80_000 loop
+            if (Ev = 1 and then Train_Cm + 100 = At_X)
+              or else (Ev = 4 and then Train_Cm + 200 = At_X)
+            then
+               Give_Radio_Message (1, M37);
+            end if;
+            Step_X (100);
+            if Pos.Linking_Reaction_Requested then
+               Reacted_At := Train_Cm;
+               Kind := Pos.Reaction;
+            end if;
+         end loop;
+      end L1_Run;
+   begin
+      Reaction_By_Radio (0, 0, 0, X, K);
+      --  in the cycle the wait starts (X - 1 m), group 12 again: its
+      --  entry in the new linking is passed (3.4.4.4.5.1), the old
+      --  window's reaction the one due, once
+      Reaction_By_Radio (X - 100, 12, 600, X1, K1);
+      Check (X1 = X and then K1 = 1,
+             "linking during the wait: the radio linking of group 12 "
+             & "received again in the cycle its wait starts, its reaction "
+             & "where it comes with no new linking (3.16.2.3.1 b), "
+             & "3.16.2.3.1.1 a)), got" & X1'Image & K1'Image & " for"
+             & X'Image & ", expected" & Pos.Linking.Expected'Image);
+      Check (Pos.Linking.Expected > Pos.Linking.Count,
+             "linking during the wait: the new linking's entry of group "
+             & "12 passed (3.4.4.4.5.1), expected"
+             & Pos.Linking.Expected'Image & " of" & Pos.Linking.Count'Image);
+      Run_On (90_000);
+      Check (More = 0,
+             "linking during the wait: the reaction of group 12 once, got"
+             & More'Image & " more from" & Next_X'Image);
+      --  the same cycle, a linking without group 12: its reaction, then
+      --  the window of group 14 supervised
+      Reaction_By_Radio (X - 100, 14, 700, X2, K2);
+      Check (X2 = X and then K2 = 1,
+             "linking during the wait: a radio linking without group 12 "
+             & "in the cycle its wait starts, its reaction, got" & X2'Image
+             & K2'Image);
+      Run_On (95_000);
+      Check (More = 1 and then Next_X > X2 + 10_000,
+             "linking during the wait: the window of group 14 of the new "
+             & "linking supervised after the reaction of group 12 "
+             & "(3.4.4.4.5.1, 3.16.2.3.1 b)), got" & More'Image
+             & Next_X'Image);
+      --  a cycle earlier: the window's end passed, not yet plus 1.3 m
+      Reaction_By_Radio (X - 200, 12, 600, X3, K3);
+      Check (X3 = X and then K3 = 1,
+             "linking during the wait: the radio linking of group 12 "
+             & "received again between its window's end and the end plus "
+             & "1.3 m, its reaction where it comes with no new linking, got"
+             & X3'Image & K3'Image);
+
+      L1_Run (0, 0, L0, KL0);
+      Check (L0 /= 0 and then KL0 = 1,
+             "linking during the wait: level 1, group 15 not detected, its "
+             & "service brake, got" & L0'Image & KL0'Image);
+      L1_Run (1, L0 - 100, L1, KL1);
+      Check (L1 = L0 and then KL1 = 1,
+             "linking during the wait: level 1, the infill linking of an "
+             & "RIU spliced from group 20 on, group 15 kept in the linking, "
+             & "in the cycle its wait starts, its reaction (3.7.3.1 n)), "
+             & "got" & L1'Image & KL1'Image & " for" & L0'Image
+             & ", links" & Pos.Linking.Count'Image & " expected"
+             & Pos.Linking.Expected'Image);
+      L1_Run (2, L0 - 100, L2, KL2);
+      Check (L2 /= 0 and then KL2 = 1,
+             "linking during the wait: level 1, the next linked group read "
+             & "where the wait of group 15 starts, its packet 5 taken, the "
+             & "reaction of group 15, got" & L2'Image & KL2'Image
+             & ", LRBG" & Pos.LRBG.Id.NID_BG'Image);
+      --  group 15 read after its window's end (3.16.2.3.1 a), b)): the
+      --  reaction as with no new linking when the infill linking came
+      --  between the window's end and the reading
+      L1_Run (3, L0 - 100, L3, KL3);
+      L1_Run (4, L0 - 100, L4, KL4);
+      Check (L3 /= 0 and then L4 = L3 and then KL4 = KL3,
+             "linking during the wait: level 1, group 15 read late after "
+             & "the infill linking, its reaction as with none, got"
+             & L4'Image & KL4'Image & " for" & L3'Image & KL3'Image);
+      EVC_Core.Initialise;
+   end Scenario_Linking_Replaced_During_Wait;
 
 end EVC_Test_Position;

@@ -44136,3 +44136,20 @@ a request withdrawn and offered again is a new offer and ends it (the conservati
 
 **B7580's variant, traced.** Level 1 FS, the order to level 0 with an acknowledgement area and the table (level 0, level 1), FS -> UN at the border, standstill; the driver selects level 1 after T_ACK (service brake) or before it. On master: level 1, TR by 4.6.3 [39] (the level switched to 1, no MA since UN deleted it, 4.10; `EVC_Procedures.Trip_Step`), the cell 67, 39, 20 of UN -> TR in 4.6.2; 5.10.3.15.2 note b) foresees a driver's transition leading to TR, 5.11 S010 lists UN. The service brake of T_ACK goes at the entry of TR: the row "Change to level 0 not acknowledged" of 4.12.1.2 Table is R in TR (`EVC_Levels.Mode_Entered`); selected before T_ACK, it never comes. The trip acknowledged at standstill: PT, no brake (5.11 S060, A105, [7]). All this is the letter and master follows it: `EVC_Test_Modes.Scenario_Level_Selected_Under_Ack`, 11 checks, pass on master.
 **Left to the user (B7580, narrowed).** The level 0 acknowledgement stays asked after the selection, in TR and PT, with no brake: no clause ends it (5.10.4, 3.14.1.7.3, 5.10.3.15; 4.12.1.2 covers the brake reason only; DMI 5.4.1.9 knows a revoked request without saying when). (A, as built) the driver acknowledges level 0, a level the train has left, before the trip acknowledgement shows (the DMI's FIFO); (B) the request withdrawn when the driver's level is taken, one acknowledgement. The trace patch: briefs/fsm/level-variant/B7580-variant.diff. No unit of `evc/` changed.
+
+### The reaction of a passed linking window kept (fsm/linking-keep) (2026-12-03)
+
+B7794, decided Keep. Before new linking information replaces the
+stored one (a group's, a radio linking, an infill splice taken), the
+expected window whose end the min safe antenna has passed is kept
+beside the new linking (`EVC_Position.Held`: reference, sense, first
+and last possible locations, link, its wait if begun); its reaction,
+the missed group to the JRU and the 3.16.2.7.1.1 count come after the
+wait of 3.16.2.3.1.1 as with no new linking (`Supervise_Held`, before
+the new linking's windows, still chosen by 3.4.4.4.5.1: an entry of
+the same group there is passed, one reaction); its group read late
+is judged against it (`Read_Held`). evc_test
+Scenario_Linking_Replaced_During_Wait: b1, b2, b3, i1 at 738 m and
+636 m, five checks failing on master; the B7579 scenario sees group
+12, then 14, each 100 ms after its own wait began (no longer "skipped
+with its wait"). Left: B7952 (a second kept window), B7953.
