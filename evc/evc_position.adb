@@ -2919,15 +2919,11 @@ is
             return;
          end if;
       end if;
+      Hold (Passed_Window);
       Links := L;
       Links.Solr := K;
       Links.Expected := K + 1;
-      for Step in 1 .. EVC_Linking.Max_Links loop
-         pragma Loop_Invariant (True);
-         exit when not EVC_Linking.Checked (Links)
-           or else not Window_Passed (Links.Expected, Margin => False);
-         Next_Window;
-      end loop;
+      Skip_Passed_Windows;
    end Take_Released_Linking;
 
    procedure Take_Released_Infill_Linking (R     : in out ETCS_Bits.Reader;

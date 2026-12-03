@@ -947,7 +947,9 @@ is
    --  the stored linking (the RBC's) now, not before. Decision: taken
    --  only when the SOLR is its group or a group it announces (the
    --  reference of the windows, 3.4.4.4.5.1); the windows already passed
-   --  are not supervised (as at the passage of the group).
+   --  are not supervised (as at the passage of the group), the expected
+   --  window of the stored linking whose end is reached is kept with its
+   --  reaction (Held, as for the other ways a linking is taken).
    --  @req 4.8.3.1.1 Table
    procedure Take_Released_Linking (R     : in out ETCS_Bits.Reader;
                                     Group : Identity_T;

@@ -44328,3 +44328,14 @@ as a proving slot frees, fsm/pending-border (B8074, then B8052:
 `EVC_Sessions` but its child Mission); the blind review last. Not
 taken: B7832, B7873, B7576's second part, the refactorings B7590 and
 B7591.
+
+### The kept linking window at a released linking and its edges (fsm/linking-edges) (2026-12-03)
+
+B8072 (reproduced): a level 1 linking released from the transition
+buffer at the transition (4.8.5.5) in the cycle the wait of the radio
+linking's passed window begins gave no reaction on master (two checks
+of evc_test Scenario_Released_Linking_During_Wait); linking is checked
+in level 1 FS (3.4.4.2.1.1), so B7794's decision holds there:
+`Take_Released_Linking` keeps the window (`Hold (Passed_Window)`) and
+uses `Skip_Passed_Windows`; the reaction at 738 m as in level 2, once.
+Seen beside it: B8132 (`Linking_New` not set there).
