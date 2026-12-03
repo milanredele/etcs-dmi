@@ -186,13 +186,11 @@ is
          --  the train running number of the start of mission (5.4.2)
          TRN_Valid         => EVC_Mission.TRN_Status = EVC_Mission.Valid,
          --  5.4.5.3 a): the extent of "only at S10 and S20" shared with
-         --  the level entry (EVC_Core.Inputs); SoM_Opening below adds
-         --  the session or registration of the start of mission after
-         --  a registration timed out (A42)
+         --  the level entry (EVC_Core.Inputs), the two terms below
+         --  inside it; a registration timed out (A42 -> D9) is S10
          SoM_Started       => SoM_Not_At_S10_S20,
          TD_Ack_Awaited    => EVC_Sessions.Train_Data_Awaited,
-         SoM_Opening       => EVC_Sessions.SoM_Opening
-                              or else EVC_Sessions.SoM_Awaiting_Registration,
+         SoM_Opening       => SoM_Radio_Wait,
          Speed_Est         =>
            EVC_Supervision_Input.Speed_Cms_T
              (Natural'Min (Natural (Odometer_Now.V_Est),

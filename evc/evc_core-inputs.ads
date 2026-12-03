@@ -234,17 +234,21 @@ is
    --  Data awaited (S11), 'Start' waiting for the RBC (S21) or a mode
    --  proposed (S22 to S24); the extent Override is refused in SB
    --  (EVC_Procedures.Override_Allowed, its context of EVC_Core.Modes)
-   --  and the level entry with it
+   --  and the level entry with it; SoM_Radio_Wait its steps S4 and A31
+   function SoM_Radio_Wait return Boolean is
+     ((EVC_Sessions.SoM_Opening
+       and then (EVC_Sessions.Network_Ready
+                 or else not EVC_Sessions.Registration_Timed_Out))
+      or else (EVC_Sessions.SoM_Awaiting_Registration
+               and then not EVC_Sessions.Network_Ready
+               and then not EVC_Sessions.Registration_Timed_Out))
+     with Global => (EVC_Sessions.State, EVC_Radio.State);
+
    function SoM_Not_At_S10_S20 return Boolean is
      (EVC_Mission.Waiting_For_RBC
       or else EVC_Mission.Proposed
       or else EVC_Sessions.Train_Data_Awaited
-      or else (EVC_Sessions.SoM_Opening
-               and then (EVC_Sessions.Network_Ready
-                         or else not EVC_Sessions.Registration_Timed_Out))
-      or else (EVC_Sessions.SoM_Awaiting_Registration
-               and then not EVC_Sessions.Network_Ready
-               and then not EVC_Sessions.Registration_Timed_Out))
+      or else SoM_Radio_Wait)
      with Global => (EVC_Mission.State, EVC_Sessions.State,
                      EVC_Radio.State);
 

@@ -904,6 +904,38 @@ package body EVC_Test_Mission is
          Cycle;
       end To_S20;
 
+      --  S1, S2 (level 2), no RBC contact, no mobile registered: S4
+      --  (5.4.3.2 D7), the registration awaited
+      procedure To_S4 is
+      begin
+         Auto_Register := False;
+         EVC_Config.Set_Radio_For_Test
+           ((Sessions => 1, Engine_Id => 76_000, others => <>));
+         EVC_Test_Modes.Start_E4;
+         Add_Group (Group (10, 20));
+         Run_X (5_000, 100);
+         Cycle;
+         Send (Action (11, L2_Code));
+         Send (Text_Entry (0, "1234"));
+         Check (EVC_Sessions.SoM_Awaiting_Registration,
+                "level entry: S4, the registration awaited (5.4.3.2 D7)");
+      end To_S4;
+
+      --  S4 until the registration times out (E7 -> A42)
+      procedure To_A42 is
+      begin
+         for J in 1 .. 500 loop
+            exit when EVC_Sessions.Registration_Timed_Out;
+            Cycle;
+         end loop;
+      end To_A42;
+
+      --  MSG_ONBOARD national bit 4 of the last Take: Override selectable
+      function Bit_4 return Boolean is
+        (Find_DMI (EVC_DMI_Port.MSG_ONBOARD) /= 0
+         and then (Byte_At (Find_DMI (EVC_DMI_Port.MSG_ONBOARD), 10) / 16)
+                    mod 2 = 1);
+
       procedure Desk (Open : Boolean) is
       begin
          Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1),
@@ -984,26 +1016,34 @@ package body EVC_Test_Mission is
 
       --  S4: the registration awaited without an RBC contact, until it
       --  times out (A42)
-      Auto_Register := False;
-      EVC_Config.Set_Radio_For_Test
-        ((Sessions => 1, Engine_Id => 76_000, others => <>));
-      EVC_Test_Modes.Start_E4;
-      Add_Group (Group (10, 20));
-      Run_X (5_000, 100);
-      Cycle;
-      Send (Action (11, L2_Code));
-      Send (Text_Entry (0, "1234"));
-      Check (EVC_Sessions.SoM_Awaiting_Registration,
-             "level entry: S4, the registration awaited (5.4.3.2 D7)");
+      To_S4;
       Try ("at S4", False);
-      for J in 1 .. 500 loop
-         exit when EVC_Sessions.Registration_Timed_Out;
-         Cycle;
-      end loop;
+      To_A42;
       Check (EVC_Sessions.Registration_Timed_Out and then not Bit_6,
              "level entry: the registration timed out (A42) ends the "
              & "refusal of S4, bit 6 clear");
       Try ("after A42", True);
+
+      --  5.4.5.3 a): A42 -> D9 -> S10, the Train Data and the train
+      --  running number entered there: Override offered (MSG_ONBOARD
+      --  national bit 4) and taken, Staff Responsible (5.8.3.1 a))
+      To_S4;
+      To_A42;
+      Send (Frame (EVC_DMI_Port.MSG_DRIVER_DATA,
+                   Byte_Array'(1 => 2) & U16 (200) & U16 (135)
+                   & U16 (160) & Byte_Array'(1 => 2) & U16 (4)
+                   & Byte_Array'(0, 0, 1)));
+      Send (Text_Entry (1, "5678"));
+      Check (Bit_4,
+             "override after A42: at S10 (D9) with the Train Data and the "
+             & "train running number valid, MSG_ONBOARD national bit 4 set "
+             & "(5.4.5.3 a), 5.8.2.1)");
+      Send (Action (6));
+      Check (EVC_Procedures.Override_Active
+             and then EVC_Core.Mode = EVC_Modes.M_SR,
+             "override after A42: selected at S10 (D9), taken, SR "
+             & "(5.4.5.3 a), 5.8.3.1 a)), got "
+             & EVC_Modes.Mode_T'Image (EVC_Core.Mode));
       Auto_Register := True;
       EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
    end Scenario_Level_Refused_Until_S10_S20;
