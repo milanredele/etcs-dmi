@@ -44079,3 +44079,43 @@ chosen for the peer that does not send it.
 scenarios of B7932 and B7935; B7580's variant; then the refactorings
 (B7590, B7591), the proof review's B7548 to B7551, B7207 with B7007,
 and E7 round 90.
+
+### Round fsm-3: four decisions built, two claims and a variant traced (2026-12-03)
+
+**Decided by the user (2026-12-03).** B7794: the reaction is kept: a
+linking window whose end is passed and whose reaction still waits
+keeps its reaction when new linking information is taken (3.16.2.3.1
+b) with 3.16.2.3.1.1, 3.4.4.4.6 b); a restrictive reaction is not
+dropped silently). B7582: a second change of Train Data during the
+procedure of 5.17 is judged after the first procedure ends (the
+first's acknowledgement, then D0 for the second: here D2, D9, S6), so
+that both run whole and the driver validates what needs validation.
+B7934: the press ends when the acknowledgement request under the
+finger changes, as for a window replaced (B7672). B7933: the level
+re-entry is refused by the on-board in the same extent as Override
+already is (5.4.5.3 a) and e), "only at S10 and S20"): after 'Start'
+(S21, S22 to S24, S25), while the Train Data acknowledgement of the
+RBC is awaited (S11) and while the session of the start of mission is
+opened (S4, A31).
+
+**B7933 re-read before the decision.** The review's premise for S21
+(the DMI's Level button enabled there) did not hold: the on-board
+reports the wait (MSG_ONBOARD waiting 3) and `DMI_Windows.Menu_Def`
+disables every button of the Main window and its [Close] (DMI Table
+50 S7, 11.7.3.2); at S22 to S25 the DMI's 11.2.1.4 disables them
+under the acknowledgement. Nothing changes at the driver's seat: the
+decision closes the on-board's own port. A review item that names
+what the DMI shows is checked against `Menu_Def`, the overlay on
+`DMI_Conditions`, before it goes further.
+
+**The packages.** fsm/linking-keep (B7794: `EVC_Position` at the
+window bookkeeping, `EVC_Linking`); fsm/td-second (B7582:
+`EVC_Procedures` at `Train_Data_Step`); fsm/level-extent (B7933:
+`EVC_Mission`, `EVC_Core.Inputs` at the refusal, the status bit);
+fsm/ack-press (B7934: `DMI_Buttons`, `DMI_Core` at `Update_Buttons`,
+`DMI_Ack`); fsm/level-variant (B7580's variant, a trace: a selectable
+level chosen under an owed level acknowledgement, why the mode is
+TR); then, as a proving slot frees, fsm/pending-marks (B7932, then
+B7935: `EVC_Sessions`, `EVC_Radio` at the contact's revalidation);
+the blind review last. Not taken: B7832, B7873, B7576's second part,
+the refactorings B7590 and B7591.
