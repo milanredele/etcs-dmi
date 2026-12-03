@@ -386,4 +386,11 @@ package EVC_Test_Sessions is
    --  then level 2 and out of it: no session set up again
    procedure Scenario_Session_Pending_Conditions;
 
+   --  3.5.3.7.4.1 with 3.5.3.8 d): the session terminated to be
+   --  established again after the order to level 1 was executed at the
+   --  border and before the min safe rear end passed it; the rear end
+   --  passing the border while message 156 is repeated: no session set
+   --  up again
+   procedure Scenario_Session_Pending_Border;
+
 end EVC_Test_Sessions;

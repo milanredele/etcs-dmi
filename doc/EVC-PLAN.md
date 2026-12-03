@@ -44344,3 +44344,12 @@ acknowledged: PT, nothing asked. The DMI cancels the request on the status
 without it (`DMI_Core`, `DMI_Ack.Cancel`) and offers the trip's 1 s later
 (5.4.1.9). Left: B8092 (decision: the trackside's order to another level
 leaves the request asked, as built). No sequence moved; 4080300_04 passes.
+
+### The pending re-establishment at the border, a handover and a radio hole (fsm/pending-border) (2026-12-03)
+**B8074**, reproduced: Scenario_Session_Pending_Border (an immediate order
+to level 1 executed at 160 m, then 159 of 3.5.3.7.4.1 unacknowledged twice
+before the min safe rear end passed the border; the rear end past it while
+156 is repeated): one check failed on master, the session set up again.
+`Abort_Establishment` (the border rule of 3.5.3.8 d)) cancels a pending
+`Again` with an RBC (`Pending_T.RIU` keeps an RIU's, h)). The level rule
+of the user's decision stays: it acts at or before the border.

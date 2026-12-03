@@ -133,9 +133,11 @@ is
       RBC    : R.RBC_Id_T := R.No_RBC;
       Radio  : NID_RADIO_T := 0;
       --  3.5.3.7.4.1: the session terminated to be established again;
-      --  In_L2: the level has been 2 since that termination began
+      --  In_L2: the level has been 2 since that termination began;
+      --  RIU: that session was one with an RIU (3.5.3.8 h), not d))
       Again  : Boolean := False;
       In_L2  : Boolean := False;
+      RIU    : Boolean := False;
    end record;
 
    --  The order of a packet 133 to establish a session with an RIU
@@ -1441,7 +1443,8 @@ is
                               RBC    => Info.RBC, Radio => Info.Radio,
                               Again  => True,
                               In_L2  => EVC_Levels.Valid
-                                        and then EVC_Levels.Level = L2);
+                                        and then EVC_Levels.Level = L2,
+                              RIU    => Info.Peer /= ETCS_Catalogue.RBC);
                end if;
             end if;
          when R.Connection_Lost =>
@@ -2787,6 +2790,13 @@ is
    procedure Abort_Establishment is
    begin
       Abort_Being_Established (Keep_Roles => False, RBC_Only => True);
+      --  decision: the session of 3.5.3.7.4.1 (established again without
+      --  a condition) taken as part of the establishment 3.5.3.8 d)
+      --  aborts, as at the level (Cancel_Out_Of_L2): the re-establishment
+      --  with an RBC still pending at the border is cancelled
+      if Pending.Again and then not Pending.RIU then
+         Pending := (others => <>);
+      end if;
    end Abort_Establishment;
 
 end EVC_Sessions;
