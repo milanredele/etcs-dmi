@@ -44119,3 +44119,15 @@ TR); then, as a proving slot frees, fsm/pending-marks (B7932, then
 B7935: `EVC_Sessions`, `EVC_Radio` at the contact's revalidation);
 the blind review last. Not taken: B7832, B7873, B7576's second part,
 the refactorings B7590 and B7591.
+
+### A press across acknowledgement requests (fsm/ack-press) (2026-12-03)
+
+B7934, decided: the press ends when the acknowledgement request under the finger changes, as for a window replaced (B7672).
+On master, with cycles of 50 ms, the press already ended: the 1 s of 5.4.1.9 between two requests sets BTN_Ack inactive.
+A DMI cycle of 1 s or more (a host that ran late) offers the next request in the same Tick as the gap ends, and the release
+acknowledged it: `DMI_Test_Messages.Scenario_Ack_Changed_Under_Finger`, ten checks on master (a text for another in E5-E9,
+a level transition for the OS acknowledgement in C1, the delay-type SR acknowledgement withdrawn and offered again).
+`DMI_Ack.Current_Offer` numbers each display of a request; `DMI_Core.Update_Buttons` calls the new
+`DMI_Buttons.Object_Replaced (BTN_Ack)` when it changes (`decision:` at the call, 5.3.2.6.2 silent on an object replaced).
+The same request sent again (the kind with its mode or level, a text by its id) stays displayed and keeps the press;
+a request withdrawn and offered again is a new offer and ends it (the conservative side). No golden changed.

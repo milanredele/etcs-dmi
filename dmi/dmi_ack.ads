@@ -88,6 +88,17 @@ package DMI_Ack is
    -- Meaningful while a text message request is offered
    function Current_Text_ID return Natural;
 
+   -- The offer on display: another number each time a request is
+   -- displayed, so the press of 5.3.2.6.2 can tell another request from
+   -- the same one. A request is the same while it stays displayed: the
+   -- on-board sending it again (the same kind with the same mode or
+   -- level, a text with the same id) changes nothing here. A request
+   -- that is withdrawn, acknowledged or held and displayed again is a
+   -- new offer, also when it is the same kind and identifier: the
+   -- display has gone in between (the 1 s of 5.4.1.9).
+   type Offer_T is mod 2 ** 16;
+   function Current_Offer return Offer_T;
+
    -- Number of requests held (waiting + displayed)
    function Pending_Count return Natural;
 

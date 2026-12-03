@@ -77,6 +77,7 @@ begin
    DMI_Test_Planning.Scenario_Planning_Order_Limit;
    DMI_Test_Messages.Scenario_Text_Wrap;
    DMI_Test_Messages.Scenario_Ack_And_Windows;
+   DMI_Test_Messages.Scenario_Ack_Changed_Under_Finger;
    DMI_Test_Windows.Scenario_Data_View;
    DMI_Test_Windows.Scenario_Data_View_RBC_Contact;
    DMI_Test_Windows.Scenario_Button_Down_Type;
