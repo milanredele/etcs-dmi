@@ -15,6 +15,7 @@ with EVC_Movement_Authority;
 with EVC_Levels;
 with EVC_Outbox;
 with EVC_Position;
+with EVC_Radio;
 with EVC_Train_Data;
 with EVC_Modes;
 with EVC_Ports;
@@ -1835,5 +1836,53 @@ package body EVC_Test_Modes is
       Run (Early => False);
       Run (Early => True);
    end Scenario_Level_Selected_Under_Ack;
+
+   --  4.11.1.1, 4.11.1.3 with 3.18.4.3.6.3: the RBC contact kept over
+   --  No Power, no odometer sample after the power-up (the cold movement
+   --  detection not known); in a level 2 start of mission the driver
+   --  selects a new GSM-R Radio Network ID at S3; then the first sample:
+   --  no cold movement
+   procedure Scenario_Kept_Contact_Late is
+      Kept : constant EVC_Radio.RBC_Contact_T :=
+        (Known => True, Valid => True,
+         RBC   => (NID_C => 5, NID_RBC => 300), Radio => 16#0077#);
+      --  a driver's input and one cycle without an odometer sample
+      procedure Send_Only (Bytes : Byte_Array) is
+      begin
+         Input (DMI, Bytes);
+         Cycle_X;
+      end Send_Only;
+   begin
+      Mission (L1_Code);
+      Add_Group (Group (10, 100));
+      Run_X (15_000);
+      Stand_X (2_000);
+      EVC_Radio.Set_Contact (Kept);
+      Stand_X (100);
+      EVC_Core.Power_Up;
+      Cycle_X;
+      Check (EVC_Radio.Contact.Known and then not EVC_Radio.Contact.Valid
+             and then EVC_Core.Mode = M_SB,
+             "kept contact late: after the power-up in SB the RBC contact "
+             & "known and invalid, the cold movement detection not known "
+             & "(4.11.1.1)");
+      Send_Only (Text_Entry (0, "1234"));
+      Send_Only (Action (11, L2_Code));
+      Send_Only (Text_Entry (4, "262"));
+      Check (EVC_Radio.Contact.Known and then not EVC_Radio.Contact.Valid
+             and then EVC_Radio.Network.Known,
+             "kept contact late: a new GSM-R Radio Network ID selected by "
+             & "the driver at S3: the contact set invalid (3.18.4.3.6.3 "
+             & "b))");
+      Cold_Byte := 1;
+      Cold_Distance := 100;
+      Stand_X (100);
+      Check (EVC_Radio.Contact.Known and then not EVC_Radio.Contact.Valid,
+             "kept contact late: no cold movement; the contact set invalid "
+             & "by the driver's network, not on entering No Power, stays "
+             & "invalid until validated otherwise (4.11.1.1, 4.11.1.3)");
+      Cold_Byte := 0;
+      Cold_Distance := 0;
+   end Scenario_Kept_Contact_Late;
 
 end EVC_Test_Modes;

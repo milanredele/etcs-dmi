@@ -44155,12 +44155,17 @@ Scenario_Linking_Replaced_During_Wait: b1, b2, b3, i1 at 738 m and
 with its wait"). Left: B7952 (a second kept window), B7953.
 
 ### The pending re-establishment under 3.5.3.8; the RBC contact revalidated late (fsm/pending-marks) (2026-12-03)
-**B7932**, reproduced: evc_test Scenario_Session_Pending_Conditions (the
-session of 3.5.3.7.4.1 terminated, then while 156 is repeated the desk
-closed in the start of mission, a group's order to terminate the session
-with that RBC, or level 2 taken and left after a termination begun in
-level 1) failed one check each on master: the session set up again.
-Fix as for b) and d): `Mission.Evaluate_SoM` reports `Desk_Closed`
-(a)), `Apply_Order` clears an `Again` of the RBC it names (c)),
-`Cancel_Out_Of_L2` marks `In_L2` whenever the level is 2 during it.
-e) and i) apply already; f), g) and `Open` at the Accepting RBC: B8052.
+**B7932**, reproduced: Scenario_Session_Pending_Conditions (156 of
+3.5.3.7.4.1 repeated, then the desk closed in the start of mission, a
+group's order to terminate that RBC's session, or level 2 taken and
+left after a termination begun in level 1): one check each failed on
+master, the session set up again. As b) and d): `Mission.Evaluate_SoM`
+reports `Desk_Closed`, `Apply_Order` clears an `Again` of the RBC it
+names, `Cancel_Out_Of_L2` marks `In_L2` whenever the level is 2.
+e), i) apply already; f), g), `Open` at the Accepting RBC: B8052.
+**B7935**, reproduced: Scenario_Kept_Contact_Late (the contact kept over
+No Power, a new GSM-R network at S3 before the cold movement answer,
+then no cold movement): one check failed on master, the contact valid.
+`EVC_Radio` marks the contact restored at No Power (`Contact_Kept`,
+ended by `Set_Contact`), `Revalidate_Contact` acts on it only, and
+`Invalidate_Contact` writes an invalid contact too (3.18.4.3.6.3).

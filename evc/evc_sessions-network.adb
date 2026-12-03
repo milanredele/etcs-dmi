@@ -174,14 +174,15 @@ is
    end Order;
 
    --  3.18.4.3.6.3, 5.4.3.2 S3: the RBC contact, if not "unknown", is
-   --  set to "invalid"
+   --  set to "invalid"; also one invalid since No Power, so that no
+   --  cold movement does not make it valid (4.11.1.1, 4.11.1.3)
    --  @req 3.18.4.3.6.3
    procedure Invalidate_Contact
      with Global => (In_Out => R.State)
    is
       C : R.RBC_Contact_T := R.Contact;
    begin
-      if C.Known and then C.Valid then
+      if C.Known then
          C.Valid := False;
          R.Set_Contact (C);
       end if;

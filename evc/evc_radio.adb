@@ -6,7 +6,8 @@
 package body EVC_Radio
   with SPARK_Mode => On,
        Refined_State => (State => (Count_Of_Sessions, Table, Supervising_S,
-                                   Accepting_S, Contact_Info, Network_Info,
+                                   Accepting_S, Contact_Info, Kept_Invalid,
+                                  Network_Info,
                                    Engine_Value, TD_Acked, Exit_Known),
                          Queue => (Data, Used, Refused_Count))
 is
@@ -18,6 +19,9 @@ is
    Supervising_S     : Session_Ref_T := No_Session;
    Accepting_S       : Session_Ref_T := No_Session;
    Contact_Info      : RBC_Contact_T := No_Contact;
+   --  4.11.1.1: the contact's invalid status is the one set on entering
+   --  No Power (Restore_Contact); every other write of the contact ends it
+   Kept_Invalid      : Boolean := False;
    Network_Info      : Network_T;
    Engine_Value      : NID_ENGINE_T := 0;
    TD_Acked          : Boolean := False;
@@ -40,6 +44,9 @@ is
      with Refined_Global => Accepting_S;
    function Contact return RBC_Contact_T is (Contact_Info)
      with Refined_Global => Contact_Info;
+   function Contact_Kept return Boolean is
+     (Kept_Invalid and then not Contact_Info.Valid)
+     with Refined_Global => (Kept_Invalid, Contact_Info);
    function Network return Network_T is (Network_Info)
      with Refined_Global => Network_Info;
    function Engine_Id return NID_ENGINE_T is (Engine_Value)
@@ -65,6 +72,7 @@ is
       Supervising_S := No_Session;
       Accepting_S := No_Session;
       Contact_Info := No_Contact;
+      Kept_Invalid := False;
       Network_Info := (others => <>);
       Data := (others => 0);
       Used := 0;
@@ -75,11 +83,15 @@ is
    begin
       Contact_Info := C;
       Contact_Info.Valid := False;
+      Kept_Invalid := True;
    end Restore_Contact;
 
    procedure Revalidate_Contact is
    begin
-      Contact_Info.Valid := Contact_Info.Known;
+      if Kept_Invalid and then not Contact_Info.Valid then
+         Contact_Info.Valid := Contact_Info.Known;
+      end if;
+      Kept_Invalid := False;
    end Revalidate_Contact;
 
    --  EVC_Sessions
@@ -159,6 +171,7 @@ is
    procedure Set_Contact (C : RBC_Contact_T) is
    begin
       Contact_Info := C;
+      Kept_Invalid := False;
    end Set_Contact;
 
    procedure Set_Network (N : Network_T) is
