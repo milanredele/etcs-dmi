@@ -200,7 +200,7 @@ package DMI_Protocol is
    --    that a press is never refused,
    --    bit6 the on-board refuses the driver's level entry now
    --    (SUBSET-026 5.4.5.3 e): the level re-entered only at S10 and
-   --    S20, so not while the acknowledgement of S22 to S24 is owed): the
+   --    S20, so not at the level 2 radio steps or after 'Start'): the
    --    Level button of the Main window is disabled on this bit with its
    --    other terms (DMI Table 33 #5), so that a press is never refused;
    --    set means refused, so that an EVC that does not know the bit

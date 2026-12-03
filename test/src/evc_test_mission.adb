@@ -7,10 +7,20 @@ with DMI_Core;
 with DMI_Protocol;
 with Display.Screen.Files;
 with Display.Screen;
+with ETCS_Message;
+with ETCS_Message_Catalogue;
 with EVC_Braking;
 with EVC_Build_Up;
 with EVC_Bytes;
+with EVC_Config;
 with EVC_Core;
+with EVC_Levels;
+with EVC_Mission;
+with EVC_Modes;
+with EVC_Procedures;
+with EVC_Radio;
+with EVC_Sessions;
+with EVC_Test_Sessions;
 with EVC_DMI_Port;
 with EVC_Distances;
 with EVC_Driver;
@@ -760,5 +770,242 @@ package body EVC_Test_Mission is
       To_S20 (L0_Code);
       Refused_After_Start (L0_Code, L1_Code, UN_Code);
    end Scenario_SoM_Proposal_Follows_Level;
+
+   --  5.4.5.3 e): in a level 2 start of mission the driver re-enters the
+   --  level only at S10 and S20, as he selects Override (5.4.5.3 a)):
+   --  the selection is refused while the registration or the session of
+   --  the start of mission is awaited (S4, A31), while the RBC's
+   --  acknowledgement of the Train Data is awaited (S11), after 'Start'
+   --  (S21) and while the On Sight acknowledgement of the MA is owed
+   --  (S25), MSG_ONBOARD national bit 6 set; the refusal ends with the
+   --  answer, with the session lost (5.4.5.1: S10), with the registration
+   --  timed out (A42) and with the desk closed
+   procedure Scenario_Level_Refused_Until_S10_S20 is
+      use type EVC_Modes.Level_T;
+      use type EVC_Modes.Mode_T;
+      use type EVC_Bytes.Byte_Array;
+      L1_Code : constant := 4;
+      L2_Code : constant := 5;
+      N       : Natural := 0;
+      M       : ETCS_Message.Message_T;
+      St      : ETCS_Message.Status_T;
+
+      procedure Cycle is
+      begin
+         Stand_X (100);
+      end Cycle;
+
+      procedure Send (Bytes : Byte_Array) is
+      begin
+         Input (DMI, Bytes);
+         Cycle;
+      end Send;
+
+      --  MSG_ONBOARD (sent every cycle) national bit 6 of the last Take
+      function Bit_6 return Boolean is
+        (Find_DMI (EVC_DMI_Port.MSG_ONBOARD) /= 0
+         and then (Byte_At (Find_DMI (EVC_DMI_Port.MSG_ONBOARD), 10) / 64)
+                    mod 2 = 1);
+
+      function Action (Code : Natural; Arg : Natural := 0)
+        return Byte_Array
+      is (Frame (EVC_DMI_Port.MSG_DRIVER_ACTION,
+                 (Byte (Code), Byte (Arg), 0)));
+
+      function Text_Entry (Kind : Natural; Text : String)
+        return Byte_Array
+      is
+         R : Byte_Array (1 .. 2 + Text'Length);
+      begin
+         R (1) := Byte (Kind);
+         R (2) := Byte (Text'Length);
+         for I in Text'Range loop
+            R (3 + I - Text'First) := Character'Pos (Text (I));
+         end loop;
+         return Frame (EVC_DMI_Port.MSG_DRIVER_DATA, R);
+      end Text_Entry;
+
+      --  the RBC data: RBC 300 of country 5, phone 0077
+      function RBC_Entry return Byte_Array is
+         R  : Byte_Array (1 .. 23) := (others => 0);
+         Id : constant := 5 * 16_384 + 300;
+      begin
+         R (1 .. 6) := (5, 0, Byte (Id mod 256), Byte (Id / 256 mod 256),
+                        Byte (Id / 65_536), 0);
+         R (7 .. 11) := (4, Character'Pos ('0'), Character'Pos ('0'),
+                         Character'Pos ('7'), Character'Pos ('7'));
+         return Frame (EVC_DMI_Port.MSG_DRIVER_DATA, R);
+      end RBC_Entry;
+
+      --  The driver selects level 1 at the step Where: taken or refused
+      procedure Try (Where : String; Taken : Boolean) is
+      begin
+         Check (Bit_6 /= Taken,
+                "level entry " & Where & ": MSG_ONBOARD national bit 6 "
+                & (if Taken then "clear" else "set") & " (5.4.5.3 e))");
+         Send (Action (11, L1_Code));
+         Check ((EVC_Levels.Level = EVC_Modes.L1) = Taken,
+                "level entry " & Where & ": level 1 selected "
+                & (if Taken then "taken (5.4.5.3 e), S10 and S20)"
+                   else "refused, only at S10 and S20 (5.4.5.3 e)), level 2 "
+                        & "kept")
+                & ", got " & EVC_Modes.Level_T'Image (EVC_Levels.Level));
+      end Try;
+
+      --  S1, S2 (level 2), S3: the session of the start of mission opened
+      --  (A31)
+      procedure To_A31 is
+      begin
+         EVC_Config.Set_Radio_For_Test
+           ((Sessions => 1, Engine_Id => 76_000, others => <>));
+         EVC_Test_Modes.Start_E4;
+         Add_Group (Group (10, 20));
+         Run_X (5_000, 100);
+         Cycle;
+         Send (Text_Entry (0, "1234"));
+         Send (Action (11, L2_Code));
+         Send (RBC_Entry);
+      end To_A31;
+
+      --  A31, the session established (S10), the Train Data and the train
+      --  running number entered: S11, the Train Data of N awaited
+      procedure To_S11 is
+      begin
+         To_A31;
+         Establish_Session (1);
+         Cycle;
+         Send (Frame (EVC_DMI_Port.MSG_DRIVER_DATA,
+                      Byte_Array'(1 => 2) & U16 (200) & U16 (135)
+                      & U16 (160) & Byte_Array'(1 => 2) & U16 (4)
+                      & Byte_Array'(0, 0, 1)));
+         N := 0;
+         for J in 1 .. Radio_Outputs loop
+            if Is_Radio_Message (J, 129) then
+               N := J;
+            end if;
+         end loop;
+         if N > 0 then
+            Decode_Radio_Message (N, M, St);
+         end if;
+         Send (Text_Entry (1, "5678"));
+      end To_S11;
+
+      --  S11, the RBC's message 8 with the T_TRAIN of the Train Data
+      --  (8.7.4): S20
+      procedure To_S20 is
+      begin
+         To_S11;
+         if N > 0 then
+            Give_Radio_Message
+              (1, Radio_Msg (ETCS_Message_Catalogue.Track_M8, Radio_Now, 0,
+                             7, M.Values (3)));
+         end if;
+         Cycle;
+         Cycle;
+      end To_S20;
+
+      procedure Desk (Open : Boolean) is
+      begin
+         Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1),
+                      (if Open then 1 else 0)));
+         Cycle;
+      end Desk;
+   begin
+      --  A31 -> S10 -> S11 -> S20 -> S21 -> S25, each ended by its answer
+      To_A31;
+      Check (EVC_Radio.Being_Established (1),
+             "level entry: A31, the session of the start of mission opened");
+      Try ("at A31", False);
+      Establish_Session (1);
+      Cycle;
+      Check (not Bit_6,
+             "level entry: the session established ends the refusal of A31 "
+             & "(S10), bit 6 clear");
+      To_S11;
+      Check (N > 0 and then not EVC_Radio.Train_Data_Acknowledged,
+             "level entry: S11, the Train Data sent, not acknowledged");
+      Try ("at S11", False);
+      Give_Radio_Message
+        (1, Radio_Msg (ETCS_Message_Catalogue.Track_M8, Radio_Now, 0, 7,
+                       M.Values (3)));
+      Cycle;
+      Cycle;
+      Check (EVC_Radio.Train_Data_Acknowledged and then not Bit_6,
+             "level entry: the acknowledgement of the Train Data ends the "
+             & "refusal of S11 (S20), bit 6 clear");
+      Send (Action (5));
+      Check (EVC_Mission.Waiting_For_RBC,
+             "level entry: 'Start' in level 2 waits (5.4.3.2 S21)");
+      Try ("at S21", False);
+      Give_Radio_Message (1, EVC_Test_Sessions.MA_With_Profile (10, 0, 0));
+      Cycle;
+      Cycle;
+      Check (EVC_Procedures.Ack_Requested
+             and then EVC_Core.Mode = EVC_Modes.M_SB
+             and then not EVC_Mission.Waiting_For_RBC,
+             "level entry: the MA with an On Sight profile at the train "
+             & "proposes On Sight (5.4.3.2 E27, S25)");
+      Try ("at S25", False);
+      Send (Frame (EVC_DMI_Port.MSG_DRIVER_ACTION, (2, 1, 0, 0, 0)));
+      Check (EVC_Core.Mode = EVC_Modes.M_OS and then not Bit_6,
+             "level entry: the acknowledgement of On Sight ends the refusal "
+             & "of S25 (E33, OS), bit 6 clear");
+
+      --  S20 taken
+      To_S20;
+      Try ("at S20", True);
+
+      --  S11, the session lost: S10 (5.4.5.1), taken
+      To_S11;
+      EVC_Radio.Set_State (1, EVC_Radio.Idle);
+      Cycle;
+      Cycle;
+      Try ("at S10 after the session lost at S11 (5.4.5.1)", True);
+
+      --  S21, the session lost: S10 (5.4.5.1), taken
+      To_S20;
+      Send (Action (5));
+      EVC_Radio.Set_State (1, EVC_Radio.Idle);
+      Cycle;
+      Cycle;
+      Try ("at S10 after the session lost at S21 (5.4.5.1)", True);
+
+      --  S11 without an answer: refused as long as the RBC is silent,
+      --  until the desk is closed
+      To_S11;
+      Stand_X (60_000);
+      Check (Bit_6 and then EVC_Radio.In_Communication,
+             "level entry: S11, 60 s without the RBC's acknowledgement, "
+             & "the session kept, the refusal stands");
+      Desk (Open => False);
+      Check (not Bit_6,
+             "level entry: the desk closed at S11 ends the refusal");
+      Desk (Open => True);
+
+      --  S4: the registration awaited without an RBC contact, until it
+      --  times out (A42)
+      Auto_Register := False;
+      EVC_Config.Set_Radio_For_Test
+        ((Sessions => 1, Engine_Id => 76_000, others => <>));
+      EVC_Test_Modes.Start_E4;
+      Add_Group (Group (10, 20));
+      Run_X (5_000, 100);
+      Cycle;
+      Send (Action (11, L2_Code));
+      Send (Text_Entry (0, "1234"));
+      Check (EVC_Sessions.SoM_Awaiting_Registration,
+             "level entry: S4, the registration awaited (5.4.3.2 D7)");
+      Try ("at S4", False);
+      for J in 1 .. 500 loop
+         exit when EVC_Sessions.Registration_Timed_Out;
+         Cycle;
+      end loop;
+      Check (EVC_Sessions.Registration_Timed_Out and then not Bit_6,
+             "level entry: the registration timed out (A42) ends the "
+             & "refusal of S4, bit 6 clear");
+      Try ("after A42", True);
+      Auto_Register := True;
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+   end Scenario_Level_Refused_Until_S10_S20;
 
 end EVC_Test_Mission;

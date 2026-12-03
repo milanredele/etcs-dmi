@@ -116,8 +116,6 @@ is
      with Refined_Global => Proposal;
    function Proposed_Mode return Mode_T is (Proposal_Mode)
      with Refined_Global => Proposal_Mode;
-   function Level_Entry_Refused return Boolean is (Proposal)
-     with Refined_Global => Proposal;
    function Acknowledged (M : Mode_T) return Boolean is
      (Acked_Now and then Acked_M = M)
      with Refined_Global => (Acked_Now, Acked_M);

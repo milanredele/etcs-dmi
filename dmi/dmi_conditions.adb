@@ -76,9 +76,9 @@ package body DMI_Conditions is
                          | SDI.M_SR | SDI.M_OS | SDI.M_UN | SDI.M_SN
       and then (not Consist_Length or else Consist_Front_Zero));
 
-   --  #5 Level, and the on-board's refusal of the level entry at S22 to
-   --  S24 (SUBSET-026 5.4.5.3 e), MSG_ONBOARD national bit 6), so that a
-   --  press is never refused
+   --  #5 Level, and the on-board's refusal of the level entry where the
+   --  start of mission is neither at S10 nor at S20 (SUBSET-026 5.4.5.3
+   --  e), MSG_ONBOARD national bit 6), so that a press is never refused
    function Main_Level return Boolean is
      (Standstill and then Driver_ID_Valid
       and then SDI.Mode in SDI.M_SB | SDI.M_FS | SDI.M_AD | SDI.M_LS

@@ -265,6 +265,7 @@ begin
    Scenario_SDM_Mission;
    Scenario_SDM_Build_Up;
    Scenario_SoM_Proposal_Follows_Level;
+   Scenario_Level_Refused_Until_S10_S20;
    Scenario_PBD_Precision;
    Scenario_PBD;
    Scenario_Gradient_Gaps;
