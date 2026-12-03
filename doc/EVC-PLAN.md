@@ -44490,3 +44490,90 @@ decides nothing (B7953's readings). (c) As 1 (b).
 4 a, b, c, d, e, f, g, i), disagreed 1 (4 h), undecided 1 (1: the level in
 force re-selected before the border); item 5 read only. Calls: B8172
 (decision), B8173 (onboard); B8133 stays the user's.
+
+### Integration of round fsm-4 (2026-12-03)
+
+Four packages and the blind review, launched 20:41 from ffdb168d, the
+last package merged 21:14, the chain done 21:28 on 31c633ad, the
+review merged after it (records only). The longest wait for the proof
+slot 86 s.
+
+**The decision built.** B7580: the request to acknowledge a level
+transition is withdrawn, with its brake if held, when the driver's
+selection of another level is taken (`EVC_Levels.Evaluate` step 1,
+`Release_Brake`); the emergency brake of TR holds the train in both
+traced runs; the same level selected again, a refused selection and a
+mode change that revokes the brake leave the request as before.
+B7972: as built, the comment worded as the decision.
+
+**The decision not built.** B8073 (after A34 not at S10 until the
+RBC's answer): the corpus check its decision asked came first and
+stopped the build: 63 sequences report an invalid or unknown position
+at the start of mission; in 4 test cases (3040200_04, 3060300_02,
+4080445_01, 9990400_43; 12 sequences) the RBC sends neither 41, 43
+nor 40, the driver goes on to the Train Data and 'Start' and the RBC
+answers with an SR authorisation, the sequences expecting the Main
+window and its Start button in that interval; 3040200_04 would stop
+earlier in its three versions. SUBSET-076 reads A34 as S10 at once,
+the flowchart of 5.4.3.2 does not: back to the user.
+
+**Claims fixed.** B7994: Set / Remove VBC was taken at S25 and
+refused at S10 after A42; `VBC_Entry_Taken` now lives in
+`EVC_Core.Inputs` on the extent shared with the level and Override.
+B8072: a linking released from the transition buffer keeps the passed
+window as the three other ways do. B7952: two passed windows are kept
+(`Held` a pair). B8074: the border rule (`Abort_Establishment`)
+cancels the pending re-establishment when the termination began after
+the level left 2. B8052: a radio hole (`Stop_Attempts`) and the rear
+end past an RBC/RBC border (`Apply_Handover`) cancel it; the Accepting
+RBC's session no longer drops the re-establishment of another RBC
+(`Apply_Pending`).
+
+**For the user.** B8073 (above); B7953 (the group of a kept window
+read inside it while the new linking arrives: not accepted and no
+trip against its orientation, the text silent, three readings); B8092
+(the request to acknowledge level 0 left after a trackside order to
+another level, the case of B7580 by the trackside); B8133 (a third
+window to keep while two are kept: the earliest reaction requested at
+once, a bound of ours, built); B8172 (an announced order deleted when
+the driver selects the level already in force, 5.10.1.6.1 "changes
+the level"; read, not run); B7992 (the waits of the start of mission
+without a time-out in the text: S11, S21).
+
+**Left.** B8173 (3.5.3.8 h) for an RIU's pending re-establishment,
+read by the review) with B7832; B8132 (a released linking not
+shielded from a deletion of its cycle, read); B7873, B7576's second
+part, the refactorings B7590, B7591.
+
+**The review** (fsm/review-fsm-4): 15 verdicts, 13 agree, 1 disagree
+(B8173), 1 undecided (B8172); its readings: the letter and the
+flowchart give S10 after A34 only with the RBC's answer and are
+silent when none comes; the group read inside its kept window is not
+decided; nothing in the text ends an owed level acknowledgement but
+the acknowledgement or a mode that revokes it.
+
+**Verification on 31c633ad.** Both builds and the whole check;
+`obj/evc_test` 17309 checks, `obj/dmi_test` 2340 checks, 0 failures;
+the fuzzers raised 0; the runner 1538 passed, 927 failed, 725 blocked,
+0 regressions, 0 untriaged; the full proof 18167 checks, none
+unproved, at most 47726 of 100000 steps, wide checks 4 of 6; stack
+margin 5144 B; the cross build, the wasm build and both smokes, 0
+failures (the full proof 641 s, `EVC_Core` with it after the move of
+`VBC_Entry_Taken`).
+
+**Costs.** 31.1 USD for five agents (the packages 3.8 to 7.6, the
+review 7.1).
+
+**Lessons.** (1) A decision that waits on a check gets the check as
+the package's first step with a stop condition in numbers: the corpus
+answered in five commands and nothing was built against it. (2) A
+decision recommended before the corpus was read was reversed by it:
+where SUBSET-076 has sequences in the situation, they are read before
+the recommendation, not after. (3) A bound of ours built on the
+restrictive side (B8133) is still a criterion of ours: it went to the
+user as a line, but after the build; the brief of a package that may
+need a bound says to ask first.
+
+**Next.** The user's decisions; B8173 with B7832 (the RIU's pending
+session, a scenario first); B8132; then the refactorings, the proof
+review's B7548 to B7551, B7207 with B7007, round 90 of E7.
