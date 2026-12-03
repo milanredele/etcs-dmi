@@ -419,6 +419,7 @@ is
          if Step /= Idle and then Ctx.Mode = M_SB
            and then EVC_Position.Active_Cab = EVC_Position.No_Cab
          then
+            Req.Desk_Closed := True;
             if Sv /= R.No_Session then
                Req.Stop := True;
                Req.Session := R.Session_T (Sv);

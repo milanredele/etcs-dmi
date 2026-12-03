@@ -67,6 +67,8 @@ is
       Session   : EVC_Radio.Session_T := 1;
       --  A40: "Train is rejected" (DMI entry 20) to show
       Rejected  : Boolean := False;
+      --  3.5.3.8 a): the desk closed during the start of mission
+      Desk_Closed : Boolean := False;
    end record;
 
    procedure Clear

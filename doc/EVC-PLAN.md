@@ -44153,3 +44153,14 @@ Scenario_Linking_Replaced_During_Wait: b1, b2, b3, i1 at 738 m and
 636 m, five checks failing on master; the B7579 scenario sees group
 12, then 14, each 100 ms after its own wait began (no longer "skipped
 with its wait"). Left: B7952 (a second kept window), B7953.
+
+### The pending re-establishment under 3.5.3.8; the RBC contact revalidated late (fsm/pending-marks) (2026-12-03)
+**B7932**, reproduced: evc_test Scenario_Session_Pending_Conditions (the
+session of 3.5.3.7.4.1 terminated, then while 156 is repeated the desk
+closed in the start of mission, a group's order to terminate the session
+with that RBC, or level 2 taken and left after a termination begun in
+level 1) failed one check each on master: the session set up again.
+Fix as for b) and d): `Mission.Evaluate_SoM` reports `Desk_Closed`
+(a)), `Apply_Order` clears an `Again` of the RBC it names (c)),
+`Cancel_Out_Of_L2` marks `In_L2` whenever the level is 2 during it.
+e) and i) apply already; f), g) and `Open` at the Accepting RBC: B8052.

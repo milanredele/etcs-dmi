@@ -133,7 +133,7 @@ is
       RBC    : R.RBC_Id_T := R.No_RBC;
       Radio  : NID_RADIO_T := 0;
       --  3.5.3.7.4.1: the session terminated to be established again;
-      --  In_L2: that termination began in level 2
+      --  In_L2: the level has been 2 since that termination began
       Again  : Boolean := False;
       In_L2  : Boolean := False;
    end record;
@@ -1574,6 +1574,10 @@ is
          begin
             if not Named then
                Pending := (others => <>);
+            elsif Pending.Again and then Pending.RBC = Order.RBC then
+               --  decision: 3.5.3.8 c) for the session of 3.5.3.7.4.1
+               --  with the RBC of the order, as b) and d): cancelled
+               Pending := (others => <>);
             end if;
             for S in Session_T loop
                pragma Loop_Invariant (R.Sessions = N);
@@ -2025,6 +2029,11 @@ is
       then
          Terminate_Session (Req.Session, Ctx.Now_Ms);
       end if;
+      --  decision: 3.5.3.8 a) for the session of 3.5.3.7.4.1, as b) and
+      --  d): cancelled
+      if Req.Desk_Closed and then Pending.Again then
+         Pending := (others => <>);
+      end if;
       if Req.Rejected then
          Show (EVC_DMI_Port.SS_Train_Rejected,
                Natural (EVC_DMI_Port.SS_Event_Start));
@@ -2239,15 +2248,17 @@ is
 
    --  Decision: the session of 3.5.3.7.4.1 (established again without a
    --  condition) taken as part of the establishment that 3.5.3.8 d)
-   --  aborts: cancelled when the level is no longer 2, the termination
-   --  having begun in level 2
+   --  aborts: cancelled when the level is no longer 2, the level having
+   --  been 2 since the termination began (when it began or later)
    procedure Cancel_Out_Of_L2
      with Global => (In_Out => Pending, Input => EVC_Levels.State)
    is
+      In_L2 : constant Boolean :=
+        EVC_Levels.Valid and then EVC_Levels.Level = L2;
    begin
-      if Pending.Again and then Pending.In_L2
-        and then not (EVC_Levels.Valid and then EVC_Levels.Level = L2)
-      then
+      if Pending.Again and then In_L2 then
+         Pending.In_L2 := True;
+      elsif Pending.Again and then Pending.In_L2 then
          Pending := (others => <>);
       end if;
    end Cancel_Out_Of_L2;
