@@ -19,6 +19,7 @@ with EVC_Train_Data;
 with EVC_Modes;
 with EVC_Ports;
 with EVC_Stored_Information;
+with EVC_Transition_Conditions;
 with Interfaces;
 with Sim_Telegrams;
 
@@ -1764,5 +1765,75 @@ package body EVC_Test_Modes is
       Cold_Byte := 0;
       Cold_Distance := 0;
    end Scenario_Kept_Revalidated_Late;
+
+   --  3.18.4.2.4, 3.18.4.2.5: at standstill in UN after a transition to
+   --  level 0 whose acknowledgement is owed, the driver selects level 1,
+   --  which the order's table holds; the MA deleted on entering UN (4.10),
+   --  UN -> TR by [39] (4.6.2, 4.6.3) with its emergency brake (5.11
+   --  A025); the reason "Change to level 0 not acknowledged" revoked on
+   --  entering TR (4.12.1.2 a), Table), so no service brake of T_ACK
+   --  (5.10.4.2) whether it had expired before the selection or not; the
+   --  trip acknowledged at standstill: PT, the emergency brake revoked
+   --  (4.6.3 [7], 5.11 S060, A105). Whether the level 0 acknowledgement
+   --  stays asked after the selection is not checked here
+   procedure Scenario_Level_Selected_Under_Ack is
+      PT_Code : constant := 13;
+      procedure Run (Early : Boolean) is
+         Switched_At : Integer_64 := -1;
+         Tag : constant String :=
+           (if Early then "level selected before T_ACK: "
+            else "level selected after T_ACK: ");
+      begin
+         Mission (L1_Code);
+         Group_With_MA (10, 100, (900, 400));
+         Add_Group (Group (20, 300));
+         Carry (2, 0, Order_41 ((Lv_0, Lv_1), 400, Ack_M => 150));
+         Run_X (31_000);
+         while Train_Cm < 80_000 and then Switched_At < 0 loop
+            Step_X (500);
+            if ML (2) = L0_Code then
+               Switched_At := Train_Cm;
+            end if;
+         end loop;
+         Stand_X (100);
+         Check (ML (2) = L0_Code and then ML (1) = UN_Code
+                and then ML (5) = 1 and then not EVC_Levels.Ack_Brake,
+                Tag & "level 0, FS -> UN (4.6.3 [21]), its acknowledgement "
+                & "asked (5.10.4.1 a)), at standstill");
+         if not Early then
+            Stand_X (5_000);
+            Check (Last_Brake = 3 and then EVC_Levels.Ack_Brake,
+                   Tag & "T_ACK expired: the service brake (5.10.4.2)");
+         end if;
+         Send (Action (11, L1_Code));
+         Check (ML (2) = L1_Code and then ML (1) = TR_Code
+                and then EVC_Transition_Conditions.Holds (39)
+                and then not EVC_Movement_Authority.MA_Present
+                and then Last_Brake = 1,
+                Tag & "level 1 of the order's table taken at standstill "
+                & "(3.18.4.2.4, 3.18.4.2.5); no MA: UN -> TR by [39] "
+                & "(4.6.2, 4.6.3), the emergency brake (5.11 A025), "
+                & "MSG_STATUS brake" & Last_Brake'Image);
+         Check (not EVC_Levels.Ack_Brake,
+                Tag & "the reason 'Change to level 0 not acknowledged' "
+                & "revoked on entering TR (4.12.1.2 a), Table)");
+         Stand_X (10_000);
+         Check (ML (1) = TR_Code and then Last_Brake = 1
+                and then not EVC_Levels.Ack_Brake,
+                Tag & "10 s on in TR: the emergency brake until the trip "
+                & "is acknowledged (5.11 S060), no service brake of T_ACK "
+                & "(4.12.1.2 a))");
+         Send (Ack_Of (1));
+         Stand_X (1_000);
+         Check (ML (1) = PT_Code and then ML (2) = L1_Code
+                and then Last_Brake = 0 and then Last_TIU = 0,
+                Tag & "the trip acknowledged at standstill in level 1: "
+                & "PT, the emergency brake revoked (4.6.3 [7], 5.11 S060, "
+                & "A105), no brake left, TIU" & Last_TIU'Image);
+      end Run;
+   begin
+      Run (Early => False);
+      Run (Early => True);
+   end Scenario_Level_Selected_Under_Ack;
 
 end EVC_Test_Modes;
