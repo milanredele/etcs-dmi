@@ -259,8 +259,10 @@ is
    --  driver's 'Train data', DMI action 21, until the data are entered
    --  or the window is left), not with the Train Data valid and the train
    --  running number not (S13, D12), not after 'Start' (S21 to S24);
-   --  Radio_Step, the caller's, the level 2 steps between S2 and S10 or
-   --  S20 (the session being opened, the registration, S11)
+   --  Radio_Step, the caller's, the other steps that are neither S10 nor
+   --  S20 (EVC_Core.Inputs.VBC_Entry_Taken: the session being opened and
+   --  the registration as long as the DMI is told to wait, S11, the
+   --  acknowledgement of S25)
    --  @req 5.4.5.3 i)
    function VBC_Step (Level_Valid, Radio_Step : Boolean) return Boolean
      with Global => (State, EVC_Train_Data.State);

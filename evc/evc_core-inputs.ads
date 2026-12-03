@@ -163,7 +163,8 @@ is
      with Global => (Input  => (Clock_Ms, UTC_Known, UTC_Seconds,
                                 Current_Mode, EVC_Driver_Requests.State,
                                 EVC_Mission.State, EVC_Levels.State,
-                                EVC_Sessions.State, EVC_Train_Data.State),
+                                EVC_Sessions.State, EVC_Train_Data.State,
+                               EVC_Radio.State, EVC_Procedures.State),
                      In_Out => (EVC_VBC.State, EVC_Outbox.Queue));
 
    --  1. Read the ports: take the inputs latched since the last cycle,
@@ -272,5 +273,25 @@ is
                          or else EVC_Procedures.Ack_Requested)))
      with Global => (Current_Mode, EVC_Mission.State, EVC_Sessions.State,
                      EVC_Radio.State, EVC_Procedures.State);
+
+   --  The on-board takes a Set VBC / Remove VBC entry now: SB at the
+   --  steps S1, S10 and S20 of the start of mission (3.15.9.2, 5.4.3.2
+   --  S1, 5.4.5.3 i), EVC_Mission.VBC_Step); its level 2 radio steps and
+   --  'Start' to S25 are the extent of the level entry (SoM_Not_At_S10_S20
+   --  and EVC_Procedures.Ack_Requested), so that a registration timed out
+   --  (A42 -> D9 -> S10) ends the refusal and the acknowledgement of S25
+   --  does not; one reading for the taking (Take_VBC_Requests) and the
+   --  DMI's enabling of the two buttons (MSG_ONBOARD national bit 5, DMI
+   --  Table 36 #5, #6), so that a press is never refused
+   --  @req 5.4.5.3 i)
+   function VBC_Entry_Taken return Boolean is
+     (Current_Mode = EVC_Modes.M_SB
+      and then EVC_Mission.VBC_Step
+                 (Level_Valid => EVC_Levels.Valid,
+                  Radio_Step  => SoM_Not_At_S10_S20
+                                 or else EVC_Procedures.Ack_Requested))
+     with Global => (Current_Mode, EVC_Mission.State, EVC_Levels.State,
+                     EVC_Sessions.State, EVC_Radio.State,
+                     EVC_Procedures.State, EVC_Train_Data.State);
 
 end EVC_Core.Inputs;

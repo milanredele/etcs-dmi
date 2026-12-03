@@ -32,6 +32,7 @@ with EVC_Stored_Information;
 with EVC_Supervision_Input;
 with EVC_Test_Modes;
 with EVC_Train;
+with EVC_VBC;
 with General_Parameters;
 with Interfaces;
 with Test_Support;
@@ -779,7 +780,9 @@ package body EVC_Test_Mission is
    --  (S21) and while the On Sight acknowledgement of the MA is owed
    --  (S25), MSG_ONBOARD national bit 6 set; the refusal ends with the
    --  answer, with the session lost (5.4.5.1: S10), with the registration
-   --  timed out (A42) and with the desk closed
+   --  timed out (A42) and with the desk closed; a Set VBC (5.4.5.3 i),
+   --  MSG_ONBOARD national bit 5) in the same extent, taken at S20 and
+   --  after A42 (D9, S10), refused at A31, S11, S21, S25 and S4
    procedure Scenario_Level_Refused_Until_S10_S20 is
       use type EVC_Modes.Level_T;
       use type EVC_Modes.Mode_T;
@@ -851,6 +854,31 @@ package body EVC_Test_Mission is
                         & "kept")
                 & ", got " & EVC_Modes.Level_T'Image (EVC_Levels.Level));
       end Try;
+
+      --  MSG_ONBOARD national bit 5 of the last Take: the VBC entries taken
+      function Bit_5 return Boolean is
+        (Find_DMI (EVC_DMI_Port.MSG_ONBOARD) /= 0
+         and then (Byte_At (Find_DMI (EVC_DMI_Port.MSG_ONBOARD), 10) / 32)
+                    mod 2 = 1);
+
+      --  5.4.5.3 i): the driver sets a VBC (NID_VBCMK 5, NID_C 123,
+      --  T_VBC 3; MSG_DRIVER_DATA kind 8) at the step Where: taken or
+      --  refused, the store emptied again
+      procedure Try_VBC (Where : String; Taken : Boolean) is
+      begin
+         EVC_VBC.Clear;
+         Check (Bit_5 = Taken,
+                "vbc entry " & Where & ": MSG_ONBOARD national bit 5 "
+                & (if Taken then "set" else "clear") & " (5.4.5.3 i))");
+         Send (Frame (EVC_DMI_Port.MSG_DRIVER_DATA,
+                      (8, 16#C5#, 16#1E#, 3, 0)));
+         Check ((EVC_VBC.Count = 1) = Taken,
+                "vbc entry " & Where & ": Set VBC "
+                & (if Taken then "taken (5.4.5.3 i), S10 and S20)"
+                   else "refused, only at S10 and S20 (5.4.5.3 i))")
+                & ", got" & EVC_VBC.Count'Image & " stored");
+         EVC_VBC.Clear;
+      end Try_VBC;
 
       --  S1, S2 (level 2), S3: the session of the start of mission opened
       --  (A31)
@@ -948,6 +976,7 @@ package body EVC_Test_Mission is
       Check (EVC_Radio.Being_Established (1),
              "level entry: A31, the session of the start of mission opened");
       Try ("at A31", False);
+      Try_VBC ("at A31", False);
       Establish_Session (1);
       Cycle;
       Check (not Bit_6,
@@ -957,6 +986,7 @@ package body EVC_Test_Mission is
       Check (N > 0 and then not EVC_Radio.Train_Data_Acknowledged,
              "level entry: S11, the Train Data sent, not acknowledged");
       Try ("at S11", False);
+      Try_VBC ("at S11", False);
       Give_Radio_Message
         (1, Radio_Msg (ETCS_Message_Catalogue.Track_M8, Radio_Now, 0, 7,
                        M.Values (3)));
@@ -969,6 +999,7 @@ package body EVC_Test_Mission is
       Check (EVC_Mission.Waiting_For_RBC,
              "level entry: 'Start' in level 2 waits (5.4.3.2 S21)");
       Try ("at S21", False);
+      Try_VBC ("at S21", False);
       Give_Radio_Message (1, EVC_Test_Sessions.MA_With_Profile (10, 0, 0));
       Cycle;
       Cycle;
@@ -978,6 +1009,7 @@ package body EVC_Test_Mission is
              "level entry: the MA with an On Sight profile at the train "
              & "proposes On Sight (5.4.3.2 E27, S25)");
       Try ("at S25", False);
+      Try_VBC ("at S25", False);
       Send (Frame (EVC_DMI_Port.MSG_DRIVER_ACTION, (2, 1, 0, 0, 0)));
       Check (EVC_Core.Mode = EVC_Modes.M_OS and then not Bit_6,
              "level entry: the acknowledgement of On Sight ends the refusal "
@@ -985,6 +1017,7 @@ package body EVC_Test_Mission is
 
       --  S20 taken
       To_S20;
+      Try_VBC ("at S20", True);
       Try ("at S20", True);
 
       --  S11, the session lost: S10 (5.4.5.1), taken
@@ -1018,10 +1051,12 @@ package body EVC_Test_Mission is
       --  times out (A42)
       To_S4;
       Try ("at S4", False);
+      Try_VBC ("at S4", False);
       To_A42;
       Check (EVC_Sessions.Registration_Timed_Out and then not Bit_6,
              "level entry: the registration timed out (A42) ends the "
              & "refusal of S4, bit 6 clear");
+      Try_VBC ("after A42 (D9, S10)", True);
       Try ("after A42", True);
 
       --  5.4.5.3 a): A42 -> D9 -> S10, the Train Data and the train
