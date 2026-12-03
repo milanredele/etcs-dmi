@@ -2993,6 +2993,161 @@ package body EVC_Test_Procedures is
       end loop;
    end Scenario_Reversing_Request_Withdrawn;
 
+   --  5.17.2.2 S0: a further change of the train configuration while the
+   --  procedure of a first one runs; decision of the user: it is judged
+   --  once the first has ended, by a D0 of its own (the JRU events of
+   --  the procedure: 1 D0, 2 A1, 3 S2 / S4, 4 the release, 5 S6, 6 A7)
+   procedure Scenario_Train_Data_Change_Again is
+      Cat : constant := 128;
+      Val : constant := 64;
+
+      --  FS, moving: a change of the categories (D1, D3, D7), S2
+      procedure First_At_S2 (Config : Natural) is
+      begin
+         Begin_Scenario (M_FS, L1);
+         TIU_In (13, 0);
+         Line_Group (EOA_M => 2_000);
+         Close;
+         Run_Front (100, 40);
+         TIU_In (13, Cat + Config);
+         Cycle;
+         Check (SB and then Seen_SS (18, 0) and then J23 (11) = 2,
+                "5.17.2.2 D7, S2: the service brake while moving");
+      end First_At_S2;
+   begin
+      --  the second during S2, needing the driver's validation
+      First_At_S2 (1);
+      TIU_In (13, Val + 2);
+      Cycle;
+      Check (SB and then J23 (11) = 2,
+             "5.17.2.2 S0: a change during S2 is not judged then, got"
+             & J23 (11)'Image & " events");
+      Stand;
+      Check (SB and then Status_Brake = 2,
+             "5.17.2.2 E2, S3: at standstill the acknowledgement asked");
+      Forget;
+      Ack (5);
+      Cycle;
+      Check (not SB, "5.17.2.2 E3, A5: released on the acknowledgement");
+      Check (J23 (11) = 4 and then J23_B3 (11) = 5,
+             "5.17.2.2 A7 of the first, then S0, D0, D2, D9, S6: the "
+             & "second change, needing the driver's validation, asks the "
+             & "re-validation, got" & J23 (11)'Image & J23_B3 (11)'Image);
+      Check (Onboard_SoM = 3,
+             "5.17.2.2 S6: the request reaches the DMI, got"
+             & Onboard_SoM'Image);
+
+      --  the second during S3, needing the driver's validation
+      First_At_S2 (3);
+      Stand;
+      Check (Status_Brake = 2, "5.17.2.2 S3: the acknowledgement asked");
+      Forget;
+      TIU_In (13, Val + 4);
+      Cycle;
+      Check (SB and then Status_Brake = 2 and then J23 (11) = 0,
+             "5.17.2.2 S0: a change during S3 is not judged then, the "
+             & "acknowledgement still asked");
+      Ack (5);
+      Cycle;
+      Check (not SB and then J23 (11) = 4 and then J23_B3 (11) = 5
+             and then Onboard_SoM = 3,
+             "5.17.2.2 E3, A5, A7 of the first, then D0, D2, D9, S6 of the "
+             & "second, got" & J23 (11)'Image & J23_B3 (11)'Image);
+
+      --  the second during S2, of a kind that needs no validation and
+      --  concerns other data: its own D0, D1, A1, A7
+      First_At_S2 (5);
+      TIU_In (13, 6);
+      Cycle;
+      Stand;
+      Forget;
+      Ack (5);
+      Cycle;
+      Check (not SB and then J23 (11) = 5 and then J23_B3 (11) = 6
+             and then Seen_SS (17, 0) and then Onboard_SoM /= 3,
+             "5.17.2.2 A7 of the first, then D0, D1, A1, A7 of the second: "
+             & """Train data changed"", no re-validation, got"
+             & J23 (11)'Image & J23_B3 (11)'Image);
+
+      --  two further changes during S2, the first of them needing the
+      --  validation, the latest not: one D0 after the first procedure,
+      --  the validation kept
+      First_At_S2 (7);
+      TIU_In (13, Val + 8);
+      Cycle;
+      TIU_In (13, 9);
+      Cycle;
+      Check (J23 (11) = 2, "5.17.2.2 S0: neither judged during S2");
+      Stand;
+      Forget;
+      Ack (5);
+      Cycle;
+      Check (J23 (11) = 4 and then J23_B3 (11) = 5 and then Onboard_SoM = 3,
+             "5.17.2.2 D0 once for both changes: D2, S6, the validation "
+             & "one of them asked kept, got" & J23 (11)'Image
+             & J23_B3 (11)'Image);
+
+      --  the first ended by entering SB (4.12, the brake revoked): the
+      --  desk closed, the Train Data are no longer valid, S0 does not
+      --  hold and no procedure starts for the kept change
+      First_At_S2 (10);
+      TIU_In (13, Val + 11);
+      Cycle;
+      Stand;
+      Forget;
+      TIU_In (1, 0);
+      Cycle;
+      Cycle;
+      Check (Mode_Byte = Code_SB and then Seen_SS (18, 1)
+             and then J23 (11) = 0,
+             "4.12, 5.17.2.2 S0: the brake revoked in SB, the Train Data "
+             & "invalid, no D0 for the kept change, got" & J23 (11)'Image
+             & J23_B3 (11)'Image);
+
+      --  the first ended by entering SH: S0 does not hold there, no
+      --  procedure starts for the kept change
+      First_At_S2 (12);
+      TIU_In (13, Val + 13);
+      Cycle;
+      Stand;
+      Forget;
+      Driver (7);
+      Cycle;
+      Stand;
+      Check (Mode_Byte = Code_SH and then Seen_SS (18, 1)
+             and then J23 (11) = 0,
+             "4.12, 5.17.2.2 S0: the brake revoked in SH, no D0 for the "
+             & "kept change, got" & J23 (11)'Image & Mode_Byte'Image);
+
+      --  S6 has no brake of its own: a change while the re-validation is
+      --  asked is judged at once (D7, S2 while moving), S6 stays asked
+      Begin_Scenario (M_FS, L1);
+      TIU_In (13, 0);
+      Line_Group (EOA_M => 2_000);
+      Close;
+      Run_Front (100, 40);
+      Stand;
+      TIU_In (13, Val + 14);
+      Cycle;
+      Check (J23_B3 (11) = 5 and then Onboard_SoM = 3,
+             "5.17.2.2 D0, D2, D9, S6 at standstill");
+      Run_Front (150, 40);
+      Forget;
+      TIU_In (13, Cat + 15);
+      Cycle;
+      Check (SB and then J23 (11) = 2 and then J23_B3 (11) = 3,
+             "5.17.2.2 S0, D0, D1, D3, D7, S2: a change during S6 judged at "
+             & "once, the service brake while moving, got" & J23 (11)'Image
+             & J23_B3 (11)'Image);
+      Stand;
+      Ack (5);
+      Cycle;
+      Check (not SB and then J23_B3 (11) = 6 and then Onboard_SoM = 3,
+             "5.17.2.2 A5, A7 of the second, the re-validation of the first "
+             & "(S6) still asked, got" & J23_B3 (11)'Image
+             & Onboard_SoM'Image);
+   end Scenario_Train_Data_Change_Again;
+
    procedure Run is
    begin
       Scenario_Protocol;
@@ -3026,6 +3181,7 @@ package body EVC_Test_Procedures is
       Scenario_Integration_Override_Level;
       Scenario_Integration_Shunting_Levels;
       Scenario_Reversing_Request_Withdrawn;
+      Scenario_Train_Data_Change_Again;
       Check (Build_OK and then Parse_OK,
              "E4 procedures: every telegram built, every output parsed");
    end Run;

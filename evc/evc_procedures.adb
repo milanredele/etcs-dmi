@@ -38,8 +38,8 @@ package body EVC_Procedures
                     Consist_Revoked, Demand, Demand_Sent,
                     Status_N, Status_List, Event_N, Events,
                     TD_Step, TD_Then_Revalidate, TD_Revalidate,
-                    TD_Moving_Due, TD_Categories, TD_A7, TD_A7_Still,
-                    SH_Profile_Seen))
+                    TD_Moving_Due, TD_Pending, TD_Categories, TD_A7,
+                    TD_A7_Still, SH_Profile_Seen))
 is
 
    --  Constants
@@ -302,6 +302,16 @@ is
    TD_Then_Revalidate : Boolean := False;
    TD_Revalidate      : Boolean := False;
    TD_Moving_Due      : Boolean := False;
+   --  A change of the input information seen while the procedure runs
+   --  for an earlier one (S1 to S5), with the kinds of every change seen
+   --  meanwhile: whether one needed the driver's validation (D0) and
+   --  whether one concerned the categories (D1)
+   type TD_Pending_T is record
+      Seen       : Boolean := False;
+      Validation : Boolean := False;
+      Category   : Boolean := False;
+   end record;
+   TD_Pending         : TD_Pending_T := (others => False);
    --  A7 reached in the cycle with the train category, axle load
    --  category, traction systems or loading gauge changed at standstill
    TD_Categories      : Boolean := False;
@@ -520,6 +530,7 @@ is
       TD_Then_Revalidate := False;
       TD_Revalidate := False;
       TD_Moving_Due := False;
+      TD_Pending := (others => False);
       TD_Categories := False;
       TD_A7 := False;
       TD_A7_Still := False;
@@ -1584,28 +1595,29 @@ is
    --  @req 5.17.2.2 S0
    procedure Train_Data_Step (C : Context_T; S : Snapshot_T)
      with Global => (In_Out => (TD_Step, TD_Then_Revalidate, TD_Revalidate,
-                                TD_Moving_Due, Status_List, Status_N,
-                                Events, Event_N),
+                                TD_Moving_Due, TD_Pending, Status_List,
+                                Status_N, Events, Event_N),
                      Output => (TD_Categories, TD_A7, TD_A7_Still))
    is
       Standstill : constant Boolean := S.Train.Standstill;
 
       --  A1, then A7: 3.18.3.7 when the categories changed (D1's bit) at
-      --  standstill; EVC_Core takes the Train Data of the configuration's
+      --  standstill, also when an A7 before it in the cycle found them
+      --  changed; EVC_Core takes the Train Data of the configuration's
       --  set, when the installation has one (3.18.3.4, 3.18.3.8), and
       --  then compares the categories itself
-      procedure Inform
-        with Global => (Input  => (C, Standstill),
-                        Output => (TD_Moving_Due, TD_Categories, TD_A7,
-                                   TD_A7_Still),
-                        In_Out => (Status_List, Status_N, Events, Event_N))
+      procedure Inform (Category : Boolean)
+        with Global => (Input  => Standstill,
+                        Output => (TD_Moving_Due, TD_A7, TD_A7_Still),
+                        In_Out => (TD_Categories, Status_List, Status_N,
+                                   Events, Event_N))
       is
       begin
          Status (SS_Train_Data_Changed, 0);
          Record_Event (Event_Train_Data, 2, 0);
          TD_Moving_Due := True;
          Record_Event (Event_Train_Data, 6, 0);
-         TD_Categories := C.TD_Category and then Standstill;
+         TD_Categories := TD_Categories or else (Category and then Standstill);
          TD_A7 := True;
          TD_A7_Still := Standstill;
       end Inform;
@@ -1621,6 +1633,43 @@ is
          Status (SS_Train_Data_Changed_Brake, 0);
          Record_Event (Event_Train_Data, 3, 0);
       end Brake;
+
+      --  D0 on the kind of the change: Validation when it needs the
+      --  driver's validation (D2), Category when it concerns the
+      --  categories (D1)
+      procedure D0 (Validation, Category : Boolean)
+        with Global => (Input  => (C, Standstill),
+                        In_Out => (TD_Moving_Due, TD_Step, TD_Then_Revalidate,
+                                   TD_Revalidate, TD_Categories, TD_A7,
+                                   TD_A7_Still, Status_List, Status_N,
+                                   Events, Event_N))
+      is
+      begin
+         Record_Event (Event_Train_Data, 1, 0);
+         if Validation then
+            --  D2
+            if C.Mode in M_TR | M_PT then
+               TD_Step := TD_Wait_Trip;                    -- S1
+            elsif Standstill then
+               TD_Request_Revalidation;                    -- D9, S6
+            else
+               Brake (Then_Revalidate => True);            -- S4
+            end if;
+         elsif not Category then
+            Inform (Category);                             -- D1, A1
+         elsif C.Mode in M_SB | M_PT
+           or else (C.Mode in M_UN | M_SN | M_SR | M_TR
+                    and then not C.TD_RBC_Stored)
+         then
+            --  D3; D5: the MA and track description of an RBC are not
+            --  both stored for an ordered transition
+            Inform (Category);                             -- A1
+         elsif Standstill then
+            Inform (Category);                             -- D7, A1
+         else
+            Brake (Then_Revalidate => False);              -- S2
+         end if;
+      end D0;
    begin
       TD_Categories := False;
       TD_A7 := False;
@@ -1656,35 +1705,42 @@ is
             TD_A7_Still := Standstill;
          end if;
       end if;
-      --  S0 -> D0 (5.17.1.3: not in RV)
-      if C.TD_Change and then C.Train_Data_Valid and then TD_Step = TD_Idle
-        and then C.Mode in M_FS | M_AD | M_LS | M_OS | M_SR | M_SB | M_SN
-                         | M_UN | M_TR | M_PT
+      --  decision: 5.17.2.2 S0 says nothing of a change of the input
+      --  information while the procedure runs for an earlier one (S1 to
+      --  S5: the trip's end, the brake or its acknowledgement awaited; at
+      --  S6 no brake is held and a change is judged at once): it is kept,
+      --  not judged then, and judged by a D0 of its own once the step is
+      --  back
+      --  at idle (after A5 / A7, A6, D4, or the brake revoked by 4.12),
+      --  S0 deciding then whether a procedure starts; the kinds of every
+      --  change seen meanwhile are kept together, so that D2 is reached
+      --  whenever one of them alone would have reached it (the data taken
+      --  at A7 are the latest configuration's)
+      if C.TD_Change and then TD_Step /= TD_Idle then
+         TD_Pending :=
+           (Seen       => True,
+            Validation => TD_Pending.Validation or else C.TD_Validation,
+            Category   => TD_Pending.Category or else C.TD_Category);
+      end if;
+      if TD_Step = TD_Idle and then (C.TD_Change or else TD_Pending.Seen)
       then
-         Record_Event (Event_Train_Data, 1, 0);
-         if C.TD_Validation then
-            --  D2
-            if C.Mode in M_TR | M_PT then
-               TD_Step := TD_Wait_Trip;                    -- S1
-            elsif Standstill then
-               TD_Request_Revalidation;                    -- D9, S6
-            else
-               Brake (Then_Revalidate => True);            -- S4
+         declare
+            Validation : constant Boolean :=
+              TD_Pending.Validation
+              or else (C.TD_Change and then C.TD_Validation);
+            Category   : constant Boolean :=
+              TD_Pending.Category
+              or else (C.TD_Change and then C.TD_Category);
+         begin
+            TD_Pending := (others => False);
+            --  S0 -> D0 (5.17.1.3: not in RV)
+            if C.Train_Data_Valid
+              and then C.Mode in M_FS | M_AD | M_LS | M_OS | M_SR | M_SB
+                               | M_SN | M_UN | M_TR | M_PT
+            then
+               D0 (Validation, Category);
             end if;
-         elsif not C.TD_Category then
-            Inform;                                        -- D1, A1
-         elsif C.Mode in M_SB | M_PT
-           or else (C.Mode in M_UN | M_SN | M_SR | M_TR
-                    and then not C.TD_RBC_Stored)
-         then
-            --  D3; D5: the MA and track description of an RBC are not
-            --  both stored for an ordered transition
-            Inform;                                        -- A1
-         elsif Standstill then
-            Inform;                                        -- D7, A1
-         else
-            Brake (Then_Revalidate => False);              -- S2
-         end if;
+         end;
       end if;
    end Train_Data_Step;
 
