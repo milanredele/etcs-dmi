@@ -44338,4 +44338,10 @@ of evc_test Scenario_Released_Linking_During_Wait); linking is checked
 in level 1 FS (3.4.4.2.1.1), so B7794's decision holds there:
 `Take_Released_Linking` keeps the window (`Hold (Passed_Window)`) and
 uses `Skip_Passed_Windows`; the reaction at 738 m as in level 2, once.
-Seen beside it: B8132 (`Linking_New` not set there).
+Seen beside it: B8132 (`Linking_New` not set there). B7953
+(reproduced, the letter silent): a kept window's group read inside it
+after the new linking gives no reaction (3.16.2.3.1 a), b), committed
+in Scenario_Read_In_Kept_Window) but is rejected, the LRBG kept, and
+passed against its orientation it does not trip (3.4.4.4.7 names the
+expected group, the new linking's); readings R1 (as built), R2
+(accepted as with no new linking), R3 (the trip only) to the user.

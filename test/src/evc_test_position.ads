@@ -54,5 +54,8 @@ package EVC_Test_Position is
    --  buffer at the transition to level 1 while the window of the
    --  expected group waits for its reaction: the reaction kept
    procedure Scenario_Released_Linking_During_Wait;
+   --  3.16.2.3.1 a), b), 3.4.4.4.7: the group of a kept window read
+   --  inside it after the new linking came
+   procedure Scenario_Read_In_Kept_Window;
 
 end EVC_Test_Position;

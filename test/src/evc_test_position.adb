@@ -2021,4 +2021,87 @@ package body EVC_Test_Position is
       EVC_Core.Initialise;
    end Scenario_Released_Linking_During_Wait;
 
+   --  Level 2, group 10 the LRBG, the radio linking of group 12 at 600 m
+   --  (accuracy 10 m, the service brake, Orientation its
+   --  Q_LINKORIENTATION); group 12 of two balises on the track, its
+   --  location reference at Ref_Cm, its second balise 3 m further. The
+   --  train runs to 700 m, then 1 m a cycle to 800 m. When Replace_At is
+   --  not 0, the radio linking of group 14 at 700 m from group 10 (the
+   --  same accuracy and reaction) comes in the cycle the train reaches
+   --  Replace_At. Reacted_At is the train's position in the first cycle
+   --  that requested a linking reaction (0 if none), Kind that reaction,
+   --  LRBG the LRBG at 800 m
+   procedure Read_In_Kept_Window
+     (Ref_Cm      : Integer_64;
+      Orientation : ETCS_Variables.Q_LINKORIENTATION_T;
+      Replace_At  : Integer_64;
+      Reacted_At  : out Integer_64;
+      Kind        : out ETCS_Variables.Q_LINKREACTION_T;
+      LRBG        : out Natural)
+   is
+      G : Group_Def := Group (12, 0);
+   begin
+      EVC_Test_Authority.Start_L2_Announced;
+      G.At_Cm := Ref_Cm;
+      Add_Group (G);
+      Run_X (45_000);
+      Give_Radio_Message (1, M24_With_5 (10, 12, 600, Reaction => 1,
+                                         Orientation => Orientation));
+      Stand_X (200);
+      Run_X (70_000);
+      Reacted_At := 0;
+      Kind := 2;
+      while Train_Cm < 80_000 loop
+         if Replace_At /= 0 and then Train_Cm + 100 = Replace_At then
+            Give_Radio_Message (1, M24_With_5 (10, 14, 700, Reaction => 1));
+         end if;
+         Step_X (100);
+         if Reacted_At = 0 and then Pos.Linking_Reaction_Requested then
+            Reacted_At := Train_Cm;
+            Kind := Pos.Reaction;
+         end if;
+      end loop;
+      LRBG := Natural (Pos.LRBG.Id.NID_BG);
+   end Read_In_Kept_Window;
+
+   --  3.16.2.3.1 a), b), 3.4.4.4.6 a), 3.4.4.4.7: the group of a window
+   --  kept at a new linking (the decision of B7794), its location
+   --  reference detected inside that window and its passage closing after
+   --  the new linking came: no linking reaction, as with no new linking
+   procedure Scenario_Read_In_Kept_Window is
+      X, R, Y : Integer_64;
+      K, KR : ETCS_Variables.Q_LINKREACTION_T;
+      B : Natural;
+   begin
+      Reaction_By_Radio (0, 0, 0, X, K);
+      --  the reference 4.5 m in rear of the reaction's cycle, inside the
+      --  window; the second balise read in the cycle the wait begins
+      Read_In_Kept_Window (X - 450, 1, 0, R, KR, B);
+      Check (R = 0 and then B = 12,
+             "read in the kept window: group 12 read inside its window with "
+             & "no new linking, no reaction, the LRBG (3.4.4.4.6 a)), got"
+             & R'Image & KR'Image & B'Image & " for" & X'Image);
+      Read_In_Kept_Window (X - 450, 0, 0, R, KR, B);
+      Check (R = X - 100 and then KR = 0,
+             "read in the kept window: group 12 inside its window passed "
+             & "against its linking's orientation with no new linking, the "
+             & "trip (3.4.4.4.7), got" & R'Image & KR'Image);
+      --  the radio linking of group 14 in the cycle the window's end is
+      --  reached (X - 2 m), before the passage of group 12 closes
+      Read_In_Kept_Window (X - 450, 1, X - 200, R, KR, B);
+      Y := R;
+      Check (R = 0,
+             "read in the kept window: group 12 read inside its kept window "
+             & "after the new linking, no linking reaction (3.16.2.3.1 a), "
+             & "b)), got" & R'Image & KR'Image & ", LRBG" & B'Image
+             & ", expected" & Pos.Linking.Links (1).Id.NID_BG'Image);
+      Read_In_Kept_Window (X - 450, 0, X - 200, R, KR, B);
+      Check (Y = 0 and then R /= X,
+             "read in the kept window: group 12 inside its kept window "
+             & "against the old linking's orientation after the new "
+             & "linking, no reaction of a missed group, got" & R'Image
+             & KR'Image & ", LRBG" & B'Image);
+      EVC_Core.Initialise;
+   end Scenario_Read_In_Kept_Window;
+
 end EVC_Test_Position;
