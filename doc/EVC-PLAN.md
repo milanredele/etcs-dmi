@@ -44119,3 +44119,18 @@ TR); then, as a proving slot frees, fsm/pending-marks (B7932, then
 B7935: `EVC_Sessions`, `EVC_Radio` at the contact's revalidation);
 the blind review last. Not taken: B7832, B7873, B7576's second part,
 the refactorings B7590 and B7591.
+
+### A second change of Train Data judged after the first procedure (fsm/td-second) (2026-12-03)
+**B7582**, built to the user's decision. `EVC_Procedures.Train_Data_Step`
+keeps a change of the input information seen while the step is not idle
+(S1 to S5) in `TD_Pending`, with the kinds of every change seen OR'ed,
+and judges it by a D0 of its own once the step is back at idle (after
+A5 and the first's A7 in the same cycle, A6, D4, or 4.12's revocation);
+S0 decides then (in SB or SH after 4.12 the Train Data are invalid: no
+procedure). The kinds are kept, not the latest configuration's bits, so
+D2 is reached whenever one change alone would have asked validation; the
+data taken at A7 are the latest configuration's in any case.
+`Scenario_Train_Data_Change_Again`: 5 checks fail on master. Proof of
+`evc_procedures` 355 checks, at most 4525 steps; runner and fuzzer
+unchanged. Left: a change during S6 is judged at once as on master
+(no brake held there; B7972, a decision, agreed with the coordinator).
