@@ -1771,24 +1771,36 @@ package body EVC_Test_Modes is
    --  level 0 whose acknowledgement is owed, the driver selects level 1,
    --  which the order's table holds; the MA deleted on entering UN (4.10),
    --  UN -> TR by [39] (4.6.2, 4.6.3) with its emergency brake (5.11
-   --  A025); the reason "Change to level 0 not acknowledged" revoked on
-   --  entering TR (4.12.1.2 a), Table), so no service brake of T_ACK
-   --  (5.10.4.2) whether it had expired before the selection or not; the
-   --  trip acknowledged at standstill: PT, the emergency brake revoked
-   --  (4.6.3 [7], 5.11 S060, A105). Whether the level 0 acknowledgement
-   --  stays asked after the selection is not checked here
+   --  A025), which holds the train from then on; the request to
+   --  acknowledge level 0 withdrawn with the selection, the level it is
+   --  about being left (decision of 5.10.4.1 in EVC_Levels.Evaluate), and
+   --  its service brake of T_ACK (5.10.4.2) with it if applied (the
+   --  reason "Change to level 0 not acknowledged" is also revoked in TR,
+   --  4.12.1.2 a), Table); a late acknowledgement of level 0 is of no
+   --  effect; the trip acknowledged at standstill: PT, the emergency brake
+   --  revoked (4.6.3 [7], 5.11 S060, A105), nothing asked. Beside the
+   --  decision: level 0 selected again leaves the request asked, and an
+   --  immediate order of the trackside to level 1 while it is owed
    procedure Scenario_Level_Selected_Under_Ack is
       PT_Code : constant := 13;
-      procedure Run (Early : Boolean) is
+      type Run_Kind is (After_T_ACK, Before_T_ACK, Same_Level, Trackside);
+      procedure Run (Kind : Run_Kind) is
          Switched_At : Integer_64 := -1;
          Tag : constant String :=
-           (if Early then "level selected before T_ACK: "
-            else "level selected after T_ACK: ");
+           (case Kind is
+               when After_T_ACK  => "level selected after T_ACK: ",
+               when Before_T_ACK => "level selected before T_ACK: ",
+               when Same_Level   => "level 0 selected again: ",
+               when Trackside    => "level 1 ordered by the trackside: ");
       begin
          Mission (L1_Code);
          Group_With_MA (10, 100, (900, 400));
          Add_Group (Group (20, 300));
          Carry (2, 0, Order_41 ((Lv_0, Lv_1), 400, Ack_M => 150));
+         if Kind = Trackside then
+            Add_Group (Group (30, 715));
+            Carry (3, 0, Order_41 ((1 => Lv_1), Order_Now));
+         end if;
          Run_X (31_000);
          while Train_Cm < 80_000 and then Switched_At < 0 loop
             Step_X (500);
@@ -1796,12 +1808,61 @@ package body EVC_Test_Modes is
                Switched_At := Train_Cm;
             end if;
          end loop;
+         if Kind = Trackside then
+            Check (ML (2) = L0_Code and then ML (1) = UN_Code
+                   and then ML (5) = 1,
+                   Tag & "level 0, FS -> UN, its acknowledgement asked "
+                   & "(5.10.4.1 a))");
+            while Train_Cm < 90_000 and then ML (2) /= L1_Code loop
+               Step_X (500);
+            end loop;
+            Stand_X (100);
+            Check (ML (2) = L1_Code and then ML (1) = TR_Code
+                   and then Last_Brake = 1 and then ML (5) = 1
+                   and then ML (4) = L0_Code,
+                   Tag & "the immediate order taken in UN (no acknowledgement "
+                   & "of level 1, 5.10.4.1 table), no MA: TR by [39] with "
+                   & "its emergency brake; as built, the request to "
+                   & "acknowledge level 0 stays asked in level 1");
+            Stand_X (6_000);
+            Check (ML (1) = TR_Code and then Last_Brake = 1
+                   and then not EVC_Levels.Ack_Brake and then ML (5) = 1,
+                   Tag & "6 s on: no service brake of T_ACK, the reason "
+                   & "revoked in TR (4.12.1.2 a), Table); the emergency "
+                   & "brake of TR holds the train");
+            Send (Ack_Of (0));
+            Stand_X (100);
+            Check (ML (5) = 0 and then ML (1) = TR_Code
+                   and then Last_Brake = 1,
+                   Tag & "the acknowledgement of level 0 ends the request; "
+                   & "TR and its emergency brake stay");
+            return;
+         end if;
          Stand_X (100);
          Check (ML (2) = L0_Code and then ML (1) = UN_Code
                 and then ML (5) = 1 and then not EVC_Levels.Ack_Brake,
                 Tag & "level 0, FS -> UN (4.6.3 [21]), its acknowledgement "
                 & "asked (5.10.4.1 a)), at standstill");
-         if not Early then
+         if Kind = Same_Level then
+            Send (Action (11, L0_Code));
+            Check (ML (2) = L0_Code and then ML (1) = UN_Code
+                   and then ML (5) = 1 and then ML (4) = L0_Code,
+                   Tag & "the level in force selected at standstill: the "
+                   & "request to acknowledge level 0 stays asked (5.10.4.1)");
+            Stand_X (5_000);
+            Check (Last_Brake = 3 and then EVC_Levels.Ack_Brake
+                   and then ML (5) = 1,
+                   Tag & "T_ACK expired from the transition: the service "
+                   & "brake (5.10.4.2)");
+            Send (Ack_Of (0));
+            Stand_X (100);
+            Check (ML (5) = 0 and then Last_Brake = 0 and then Last_TIU = 0
+                   and then not EVC_Levels.Ack_Brake,
+                   Tag & "the acknowledgement of level 0 releases the "
+                   & "service brake (3.14.1.7.3)");
+            return;
+         end if;
+         if Kind = After_T_ACK then
             Stand_X (5_000);
             Check (Last_Brake = 3 and then EVC_Levels.Ack_Brake,
                    Tag & "T_ACK expired: the service brake (5.10.4.2)");
@@ -1816,25 +1877,40 @@ package body EVC_Test_Modes is
                 & "(4.6.2, 4.6.3), the emergency brake (5.11 A025), "
                 & "MSG_STATUS brake" & Last_Brake'Image);
          Check (not EVC_Levels.Ack_Brake,
-                Tag & "the reason 'Change to level 0 not acknowledged' "
-                & "revoked on entering TR (4.12.1.2 a), Table)");
+                Tag & "no service brake of T_ACK left (5.10.4.2; the reason "
+                & "'Change to level 0 not acknowledged' revoked in TR too, "
+                & "4.12.1.2 a), Table)");
+         Check (ML (5) = 0 and then ML (4) = No_Code,
+                Tag & "decision (5.10.4.1): the request to acknowledge level "
+                & "0 withdrawn with the driver's level 1 in the next status, "
+                & "MSG_STATUS ack" & ML (5)'Image & ", level" & ML (4)'Image);
          Stand_X (10_000);
          Check (ML (1) = TR_Code and then Last_Brake = 1
-                and then not EVC_Levels.Ack_Brake,
+                and then not EVC_Levels.Ack_Brake and then ML (5) = 0,
                 Tag & "10 s on in TR: the emergency brake until the trip "
-                & "is acknowledged (5.11 S060), no service brake of T_ACK "
-                & "(4.12.1.2 a))");
+                & "is acknowledged (5.11 S060), no service brake of T_ACK, "
+                & "no level acknowledgement asked");
+         Send (Ack_Of (0));
+         Stand_X (1_000);
+         Check (ML (1) = TR_Code and then ML (2) = L1_Code
+                and then Last_Brake = 1 and then ML (5) = 0
+                and then not EVC_Levels.Ack_Brake,
+                Tag & "a late acknowledgement of level 0: of no effect, TR "
+                & "and its emergency brake stay");
          Send (Ack_Of (1));
          Stand_X (1_000);
          Check (ML (1) = PT_Code and then ML (2) = L1_Code
-                and then Last_Brake = 0 and then Last_TIU = 0,
+                and then Last_Brake = 0 and then Last_TIU = 0
+                and then ML (5) = 0,
                 Tag & "the trip acknowledged at standstill in level 1: "
                 & "PT, the emergency brake revoked (4.6.3 [7], 5.11 S060, "
-                & "A105), no brake left, TIU" & Last_TIU'Image);
+                & "A105), no brake and no request left, TIU" & Last_TIU'Image);
       end Run;
    begin
-      Run (Early => False);
-      Run (Early => True);
+      Run (After_T_ACK);
+      Run (Before_T_ACK);
+      Run (Same_Level);
+      Run (Trackside);
    end Scenario_Level_Selected_Under_Ack;
 
    --  4.11.1.1, 4.11.1.3 with 3.18.4.3.6.3: the RBC contact kept over

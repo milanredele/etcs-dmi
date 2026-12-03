@@ -1631,7 +1631,7 @@ A.3.13.2,3,x,,,,,E3,done,"EVC_SDM.Step (the pawl: in TSM / RSM, a reduced time o
 5.10.3.15.2 b),5,x,,,,,E4,done,"EVC_Level_Sessions.Take_Radio_Data: the selection remembered (Radio_Data_Awaited: no contact / no registration) until the driver's RBC data (EVC_Sessions.Take_Radio_Data, read by EVC_Sessions.Mission as at 5.4.3.2 S3) order the session, its set-up held by 3.5.6.7; forgotten out of level 2, the session established, in SB / SL / PS / SF / IS / NP; the request shown by the DMI (Table 50 D5 -> S5-1); the note: not taken in TR, taken in PT (the DMI's MO05 exception of D5 not modelled); evc_test L2_Radio_Data_No_Contact, L2_Radio_Data_No_Registration, L2_Radio_Data_Into_TR [E5 session]"
 5.10.3.15.3,5,x,x,,,,E4,done,"EVC_Sessions.Reports (the level change), EVC_Level_Sessions (the termination awaited); evc_test L2_Driver_Change [E5 session]"
 5.10.3.15.4,5,x,,,,,E4,done,EVC_Level_Sessions.Await_Order; evc_test L2_Driver_Change [E5 session]
-5.10.4.1,5,x,,,,,E4,done,"EVC_Levels; evc_test E4_Level_Transition_0, E4_Level_Orders"
+5.10.4.1,5,x,,,,,E4,done,"EVC_Levels; evc_test E4_Level_Transition_0, E4_Level_Orders, Level_Selected_Under_Ack"
 5.10.4.1 a),5,x,,,,,E4,done,"EVC_Levels; evc_test E4_Level_Transition_0, E4_Level_Orders"
 5.10.4.1 b),5,x,,,,,E4,done,"EVC_Levels; evc_test E4_Level_Transition_0, E4_Level_Orders"
 5.10.4.1.1,5,x,,,,,E4,done,"EVC_Levels (Ack_For, the SB exception, the order acknowledged before)"
