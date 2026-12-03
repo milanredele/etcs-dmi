@@ -2,6 +2,8 @@
 --  Body of DMI_Test_Messages (see dmi_test_messages.ads).
 
 with DMI_Ack;
+with DMI_Buttons;
+with DMI_Core;
 with DMI_Driver_Data;
 with DMI_Sounds;
 with DMI_Test_Support;
@@ -648,6 +650,154 @@ package body DMI_Test_Messages is
       Expect_Shown_After_1_S ("after the stopped validation");
       Drain_Outbox;
    end Scenario_Ack_And_Windows;
+
+   -- The finger stays on the acknowledgement area while the on-board
+   -- changes the request: cycles of 50 ms through the 1 s of 5.4.1.9,
+   -- or one DMI cycle of a second (a host that ran late) in which that
+   -- 1 s runs out and the next request is offered
+   procedure Ack_Hold_Through_Gap (Long_Cycle : Boolean) is
+   begin
+      if Long_Cycle then
+         DMI_Core.Tick (1000);
+         Step;
+      else
+         for I in 1 .. 21 loop
+            Step;
+         end loop;
+      end if;
+   end Ack_Hold_Through_Gap;
+
+   -- 5.3.2.6.6: a delay-type acknowledgement (MO10, 8.2.3.1.4) pressed
+   -- for more than 2 s
+   procedure Ack_Hold_Delay is
+   begin
+      Pointer_Down (190, 340);
+      for I in 1 .. 42 loop
+         Step;
+      end loop;
+      Pointer_Up (190, 340);
+      Step;
+      Drain_Sounds;
+   end Ack_Hold_Delay;
+
+   procedure Ack_Changed_Under_Finger (Long_Cycle : Boolean) is
+      use type DMI_Ack.Ack_Kind_T;
+      Cycles : constant String :=
+        (if Long_Cycle then "one cycle of 1 s: " else "cycles of 50 ms: ");
+   begin
+      --  (1) E5-E9: a text replaced by another, the finger down
+      Ack_Reset;
+      Send_Text (40, "Level crossing not protected", Ack_Required => True);
+      Step;
+      Pointer_Down (150, 400);
+      Step;
+      Check (DMI_Buttons.Is_Pressed (DMI_Buttons.BTN_Ack),
+             Cycles & "5.3.2.6.2: the acknowledgement of text 40 pressed");
+      Send_Text_Remove (40);
+      Send_Text (41, "Route unsuitable - axle load category",
+                 Ack_Required => True);
+      Ack_Hold_Through_Gap (Long_Cycle);
+      Check (DMI_Ack.Current_Valid and then DMI_Ack.Current_Text_ID = 41
+             and then not DMI_Buttons.Is_Pressed (DMI_Buttons.BTN_Ack),
+             Cycles & "5.3.2.6.2: text 41 asks under the finger, its "
+             & "acknowledgement not selected");
+      Pointer_Up (150, 400);
+      Step;
+      Expect_No_Ack (Cycles & "5.3.2.6.3: the release acknowledges no text "
+                     & "the press did not begin on");
+      Check (DMI_Ack.Current_Valid and then DMI_Ack.Current_Text_ID = 41,
+             Cycles & "5.4.1.7: text 41 still asks");
+      Ack_Tap (ACK_PLAIN);
+      Expect_Ack (ACK_PLAIN, 41,
+                  Cycles & "text 41 acknowledged by a press of its own");
+
+      --  (2) C1: a level transition replaced by a mode acknowledgement
+      Ack_Reset;
+      Send_Mode_Level (Mode => 2, Level => 4, Level_Ann => 2,
+                       Level_Ann_Ack => True);
+      Step;
+      Pointer_Down (190, 340);
+      Step;
+      Check (DMI_Buttons.Is_Pressed (DMI_Buttons.BTN_Ack),
+             Cycles & "5.3.2.6.2: the level transition acknowledgement "
+             & "pressed");
+      Send_Mode_Level (Mode => 2, Level => 4, Mode_Ack => 6);  -- OS
+      Ack_Hold_Through_Gap (Long_Cycle);
+      Check (DMI_Ack.Current_Valid
+             and then DMI_Ack.Current_Kind = DMI_Ack.Mode_Change
+             and then not DMI_Buttons.Is_Pressed (DMI_Buttons.BTN_Ack),
+             Cycles & "5.3.2.6.2: the OS acknowledgement asks under the "
+             & "finger, not selected");
+      Pointer_Up (190, 340);
+      Step;
+      Expect_No_Ack (Cycles & "5.3.2.6.3: the release acknowledges neither "
+                     & "the level transition nor OS");
+      Ack_Tap (ACK_MODE);
+      Expect_Ack (ACK_MODE, 0, Cycles & "OS acknowledged by a press of its "
+                  & "own");
+
+      --  (3) the same request sent again keeps the press: a text by its
+      --  id, a mode acknowledgement by its mode
+      Ack_Reset;
+      Send_Text (42, "Level crossing not protected", Ack_Required => True);
+      Step;
+      Pointer_Down (150, 400);
+      Step;
+      Send_Text (42, "Level crossing not protected", Ack_Required => True);
+      Ack_Hold_Through_Gap (Long_Cycle);
+      Check (DMI_Buttons.Is_Pressed (DMI_Buttons.BTN_Ack),
+             Cycles & "text 42 sent again: its acknowledgement still "
+             & "pressed");
+      Pointer_Up (150, 400);
+      Step;
+      Expect_Ack (ACK_PLAIN, 42, Cycles & "5.3.2.6.3: text 42 sent again, "
+                  & "acknowledged on the release");
+      Ack_Reset;
+      Send_Mode_Level (Mode => 2, Level => 4, Mode_Ack => 6);
+      Step;
+      Pointer_Down (190, 340);
+      Step;
+      Send_Mode_Level (Mode => 2, Level => 4, Mode_Ack => 6);
+      Ack_Hold_Through_Gap (Long_Cycle);
+      Send_Mode_Level (Mode => 2, Level => 4, Mode_Ack => 6);
+      Step;
+      Pointer_Up (190, 340);
+      Step;
+      Expect_Ack (ACK_MODE, 0, Cycles & "5.3.2.6.3: OS sent again, "
+                  & "acknowledged on the release");
+
+      --  (4) the delay-type acknowledgement of SR withdrawn and requested
+      --  again under the finger: the 2 s do not run on across the change
+      Ack_Reset;
+      Send_Mode_Level (Mode => 2, Level => 4, Mode_Ack => 7);  -- SR
+      Step;
+      Pointer_Down (190, 340);
+      Step;
+      Send_Mode_Level (Mode => 2, Level => 4);
+      Send_Mode_Level (Mode => 2, Level => 4, Mode_Ack => 7);
+      Ack_Hold_Through_Gap (Long_Cycle);
+      for I in 1 .. 42 loop
+         Step;
+      end loop;
+      Pointer_Up (190, 340);
+      Step;
+      Expect_No_Ack (Cycles & "5.3.2.6.6: SR offered again under the "
+                     & "finger, its 2 s not counted from the first offer");
+      Check (DMI_Ack.Current_Valid
+             and then DMI_Ack.Current_Kind = DMI_Ack.Mode_Change,
+             Cycles & "5.4.1.7: SR still asks");
+      Ack_Hold_Delay;
+      Expect_Ack (ACK_MODE, 0, Cycles & "SR acknowledged by a press of its "
+                  & "own of 2 s");
+      Drain_Outbox;
+      Drain_Sounds;
+   end Ack_Changed_Under_Finger;
+
+   procedure Scenario_Ack_Changed_Under_Finger is
+   begin
+      Ack_Changed_Under_Finger (Long_Cycle => False);
+      Ack_Changed_Under_Finger (Long_Cycle => True);
+   end Scenario_Ack_Changed_Under_Finger;
    -- SDI-1: lines of the text messages (8.2.3.4.6 c) by cell width and
    -- at word boundaries, the same lines for drawing and for scrolling
    -- (8.2.3.4.7 e), a message to be acknowledged of the greatest length

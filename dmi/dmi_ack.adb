@@ -30,6 +30,8 @@ package body DMI_Ack is
 
    -- The head of the queue is presented to the driver (5.4.1.7)
    Displayed : Boolean := False;
+   -- counts the displays, see Current_Offer
+   Offer : Offer_T := 0;
 
    -- DMI 5.4.1.9: 1 s between two consecutively displayed requests
    Gap_Ms      : constant := 1000;
@@ -116,6 +118,7 @@ package body DMI_Ack is
          return;
       end if;
       Displayed := True;
+      Offer := Offer + 1;
       -- DMI 5.1.1.3.2: the flashing frame starts with the visible state
       DMI_Flash.Restart;
       -- DMI 5.4.1.5: flashing frame comes with Sinfo
@@ -229,6 +232,8 @@ package body DMI_Ack is
      (Queue (1).Level);
 
    function Current_Text_ID return Natural is (Queue (1).Text_ID);
+
+   function Current_Offer return Offer_T is (Offer);
 
    function Pending_Count return Natural is (Count);
 

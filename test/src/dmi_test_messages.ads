@@ -28,6 +28,13 @@ package DMI_Test_Messages is
 
    procedure Scenario_Ack_And_Windows;
 
+   --  DMI 5.3.2.6.2, 5.3.2.6.3, 5.3.2.6.6: the request under a finger
+   --  down on the acknowledgement area changes (a text for another in
+   --  E5-E9, a level transition for a mode acknowledgement in C1, the
+   --  delay-type SR acknowledgement offered again): the release
+   --  acknowledges nothing; the same request sent again keeps the press
+   procedure Scenario_Ack_Changed_Under_Finger;
+
    procedure Scenario_Text_Wrap;
 
 end DMI_Test_Messages;

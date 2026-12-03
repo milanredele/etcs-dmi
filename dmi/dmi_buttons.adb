@@ -74,16 +74,21 @@ package body DMI_Buttons is
       -- the finger) was not selected: the press ends there, with no
       -- activation and no pressed state for the new button.
       if Replaced then
-         if Tracking and then Tracked = ID then
-            Tracking := False;
-         end if;
-         if Pulse_ID = ID then
-            Pulse := False;
-            Pulse_Due := False;
-         end if;
+         Object_Replaced (ID);
       end if;
       Buttons (ID) := (Active => True, The_Area => The_Area, Kind => Kind);
    end Set_Active;
+
+   procedure Object_Replaced (ID : Button_ID_T) is
+   begin
+      if Tracking and then Tracked = ID then
+         Tracking := False;
+      end if;
+      if Pulse_ID = ID then
+         Pulse := False;
+         Pulse_Due := False;
+      end if;
+   end Object_Replaced;
 
    procedure Set_Inactive (ID : Button_ID_T) is
    begin

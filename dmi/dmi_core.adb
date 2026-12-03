@@ -113,6 +113,8 @@ package body DMI_Core is
    -- the default window)
    Registered_Open : Boolean := False;
    Registered_Top  : DMI_Windows.Window_ID_T := DMI_Windows.Window_ID_T'First;
+   --  the acknowledgement request BTN_Ack was registered for
+   Registered_Offer : DMI_Ack.Offer_T := 0;
 
    -- Keep the button registry in sync with the displayed state.
    -- DMI 5.3.1.1.5: while a sub-level window is open, only that window
@@ -159,6 +161,15 @@ package body DMI_Core is
       -- column D/F/G, so the button stays available under a menu window.
       -- No request is displayed during the Start Up sequence or over a
       -- data entry / validation window (11.7.1.8, 11.7.1.9, see Tick).
+      -- decision: 5.3.2.6.2 activates the button selected and is silent
+      -- on a request replaced under the finger; as for a window replaced,
+      -- the press ends when the request offered changes (DMI_Ack,
+      -- Current_Offer: the same request sent again keeps it, one offered
+      -- again after its withdrawal does not)
+      if DMI_Ack."/=" (DMI_Ack.Current_Offer, Registered_Offer) then
+         DMI_Buttons.Object_Replaced (BTN_Ack);
+         Registered_Offer := DMI_Ack.Current_Offer;
+      end if;
       if DMI_Ack.Current_Valid then
          DMI_Buttons.Set_Active
            (BTN_Ack,

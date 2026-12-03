@@ -92,6 +92,13 @@ package DMI_Buttons is
    -- identity, area and kind (DMI 5.3.2.6.2, 5.3.2.6.3)
    procedure Window_Replaced;
 
+   -- The object this button stands for was replaced by another one in
+   -- the same area (another acknowledgement request, DMI_Ack): a press
+   -- begun on the button ends there, with no activation, and a
+   -- delay-type button's 2 s do not run on (DMI 5.3.2.6.2, 5.3.2.6.3,
+   -- 5.3.2.6.6)
+   procedure Object_Replaced (ID : Button_ID_T);
+
    procedure Pointer_Event (Event : Pointer_Event_T;
                             X, Y  : Natural);
 
