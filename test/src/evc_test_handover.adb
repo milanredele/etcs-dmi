@@ -107,8 +107,9 @@ package body EVC_Test_Handover is
    --  3.5.3.7 b to e for session S: set up, message 32, 38; the first
    --  session (the Handing Over RBC) acknowledges the Train Data sent
    --  after its message 32 (message 8), as an RBC does before it orders
-   --  a handover (4.8.3 [3] rejects the order before)
-   procedure Establish (S : Natural) is
+   --  a handover (4.8.3 [3] rejects the order before); Ack_38 false: the
+   --  session established report (159) left unacknowledged
+   procedure Establish (S : Natural; Ack_38 : Boolean := True) is
       Values : ETCS_Message.Value_Array := (others => 0);
       M      : ETCS_Message.Message_T;
       St     : ETCS_Message.Status_T;
@@ -132,11 +133,13 @@ package body EVC_Test_Handover is
             exit;
          end if;
       end loop;
-      Values := (others => 0);
-      Values (3) := Now_T;
-      Values (7) := 0;
-      Give_Radio_Message (S, Message_Of (MCat.Track_M38, Values));
-      Stand;
+      if Ack_38 then
+         Values := (others => 0);
+         Values (3) := Now_T;
+         Values (7) := 0;
+         Give_Radio_Message (S, Message_Of (MCat.Track_M38, Values));
+         Stand;
+      end if;
    end Establish;
 
    --  A group NID at At_M metres with packet 42 Q_RBC 1 for RBC 300
@@ -1842,5 +1845,108 @@ package body EVC_Test_Handover is
              & "of the deleted order in the next cycle, the inhibition "
              & "kept (3.11.5.14: no RBC/RBC handover any more)");
    end Scenario_Handover_Deleted_Border_TSR;
+
+   --  SR level 2, the session with RBC 300 set up at 150 m, its session
+   --  established report (159) never acknowledged; an order to switch to
+   --  RBC 400 at 300 m (message 24); 159 repeated, then the session with
+   --  300 terminated by 3.5.3.7.4.1; the train run past the border with
+   --  its min safe rear end while 156 is repeated
+   procedure Scenario_Handover_Pending_Rear is
+      Opened : Boolean := False;
+   begin
+      Start_X;
+      Order_Group (10, 100);
+      Add_Group (Group (20, 300));
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_SR, EVC_Modes.L2);
+      Stand;
+      Run_X (15_000);
+      Establish (1, Ack_38 => False);
+      Give_Radio_Message (1, M24 (10, True, 200, 400));
+      Stand;
+      Check (R.Info (1).State = R.Established
+             and then (for some S in R.Session_T =>
+                         R.Info (S).RBC.NID_RBC = 400
+                         and then R.Being_Established (S)),
+             "pending rear: 159 to 300 unacknowledged, the session with "
+             & "the Accepting RBC 400 being established (3.15.1.3.1 a)");
+      for I in 1 .. 2 loop
+         Sample (0);
+         EVC_Core.Tick (15_000);
+         Take;
+      end loop;
+      Check (R.Info (1).State = R.Terminating,
+             "pending rear: 159 repeated and still unacknowledged: the "
+             & "session with 300 terminated (3.5.3.7.4.1)");
+      Run_X (60_000);
+      Check (R.Info (1).State = R.Terminating,
+             "pending rear: the min safe rear end past the RBC/RBC border, "
+             & "156 to 300 still repeated (3.5.5.3.1)");
+      for I in 1 .. 8 loop
+         Sample (0);
+         EVC_Core.Tick (15_000);
+         Take;
+         Opened := Opened or else
+           (for some S in R.Session_T =>
+              R.Info (S).RBC.NID_RBC = 300
+              and then R.Being_Established (S));
+      end loop;
+      Check (not Opened,
+             "pending rear: after the termination no session with 300 "
+             & "set up again (3.5.3.8 f), 3.5.3.7.4.1)");
+   end Scenario_Handover_Pending_Rear;
+
+   --  SR level 2, the session with RBC 300 set up at 150 m, its session
+   --  established report (159) never acknowledged, then terminated by
+   --  3.5.3.7.4.1; while 156 is repeated, a group at 160 m orders the
+   --  switch to RBC 400 at 500 m (packet 131)
+   procedure Scenario_Handover_Pending_Accepting is
+      W         : Writer_T;
+      OK        : Boolean;
+      Again     : Boolean := False;
+      Ended_400 : Boolean := False;
+   begin
+      Start_X;
+      Order_Group (10, 100);
+      Add_Group (Group (20, 160));
+      ETCS_Track_Packets.P131.Encode (P131 (500, 400), W, OK);
+      Finish_Carry (Track_N, 0, W, OK);
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_SR, EVC_Modes.L2);
+      Stand;
+      Run_X (15_000);
+      Establish (1, Ack_38 => False);
+      for I in 1 .. 2 loop
+         Sample (0);
+         EVC_Core.Tick (15_000);
+         Take;
+      end loop;
+      Check (R.Info (1).State = R.Terminating,
+             "pending accepting: 159 repeated and still unacknowledged: "
+             & "the session with 300 terminated (3.5.3.7.4.1)");
+      Run_X (17_000);
+      Check (R.Info (1).State = R.Terminating
+             and then (for some S in R.Session_T =>
+                         R.Info (S).RBC.NID_RBC = 400
+                         and then R.Being_Established (S)),
+             "pending accepting: the order to switch to RBC 400 taken, its "
+             & "session being established (3.15.1.3.1 a)), 156 to 300 still "
+             & "repeated");
+      for I in 1 .. 8 loop
+         Sample (0);
+         EVC_Core.Tick (15_000);
+         Take;
+         Again := Again or else
+           (for some S in R.Session_T =>
+              R.Info (S).RBC.NID_RBC = 300
+              and then R.Being_Established (S));
+         Ended_400 := Ended_400 or else
+           not (for some S in R.Session_T =>
+                  R.Info (S).RBC.NID_RBC = 400
+                  and then R.Being_Established (S));
+      end loop;
+      Check (Again and then not Ended_400,
+             "pending accepting: after the termination the session with "
+             & "300 set up again (3.5.3.7.4.1) beside the Accepting RBC's, "
+             & "an order to an Accepting RBC aborting nothing (3.5.3.8 e))");
+   end Scenario_Handover_Pending_Accepting;
 
 end EVC_Test_Handover;

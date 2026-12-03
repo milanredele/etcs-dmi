@@ -44368,3 +44368,19 @@ B7952 (reproduced): a second window passed while a kept one waits lost
 its reaction (Scenario_Two_Windows_Kept); `Held` is a pair. Left:
 B7953's decision, B8132 (`Linking_New`), B8133 (a third window kept:
 the earliest's reaction at once, a criterion of ours).
+
+### The pending re-establishment at the border, a handover and a radio hole (fsm/pending-border) (2026-12-03)
+**B8074**, reproduced: Scenario_Session_Pending_Border (an immediate order
+to level 1 executed at 160 m, then 159 of 3.5.3.7.4.1 unacknowledged twice
+before the min safe rear end passed the border; the rear end past it while
+156 is repeated): one check failed on master, the session set up again.
+`Abort_Establishment` (the border rule of 3.5.3.8 d)) cancels a pending
+`Again` with an RBC (`Pending_T.RIU` keeps an RIU's, h)). The level rule
+of the user's decision stays: it acts at or before the border.
+**B8052**, reproduced, one check each on master: Scenario_Session_Pending_Hole
+(g), the engine at an announced radio hole: set up inside it),
+Scenario_Handover_Pending_Rear (f), the Handing Over RBC's again after the
+rear border) and Scenario_Handover_Pending_Accepting (e), a packet 131
+during 156: the Again lost). `Stop_Attempts` and `Apply_Handover` (an RBC
+with no role) cancel `Again`; `Apply_Handover` keeps it across `Open` of
+the Accepting RBC's session, `Evaluate` opens it beside that session.
