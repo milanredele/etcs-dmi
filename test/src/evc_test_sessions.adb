@@ -7102,4 +7102,112 @@ package body EVC_Test_Sessions is
       Session_Pending_End (By_Level => True);
    end Scenario_Session_Pending_EoM;
 
+   --  A packet 41 ordering level M now, in the nominal direction
+   function Level_Now (M : ETCS_Variables.M_LEVELTR_T) return TP41.Packet_T
+   is
+      P41 : TP41.Packet_T;
+   begin
+      P41.Q_DIR := 1;
+      P41.Q_SCALE := 1;
+      P41.D_LEVELTR := ETCS_Variables.D_LEVELTR_Now_The_Level_Transition;
+      P41.M_LEVELTR := M;
+      return P41;
+   end Level_Now;
+
+   --  The three conditions of 3.5.3.8 met while 156 of the session of
+   --  3.5.3.7.4.1 is repeated
+   type Pending_Cond_T is (Desk_In_SoM, Order_From_Group, L2_Passed);
+
+   --  The session with RBC 300 terminated by 3.5.3.7.4.1, then Cond met
+   --  while message 156 is repeated: Desk_In_SoM, the desk closed during
+   --  a level 2 start of mission (3.5.3.8 a)); Order_From_Group, a
+   --  balise group ordering the termination of the session with RBC 300
+   --  (c)); L2_Passed, the termination begun in level 1 (the session
+   --  ordered ahead of level 2), then level 2 and level 1 again (d))
+   procedure Session_Pending_Cond (Cond : Pending_Cond_T) is
+      Opened : Boolean := False;
+   begin
+      if Cond = Desk_In_SoM then
+         SoM_To_S3;
+      else
+         Start_X;
+         Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
+         if Cond = Order_From_Group then
+            Order_Group (20, 160, Q_RBC => 0, NID_RBC => 300);
+            EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L2);
+         else
+            Add_Group (Group (20, 160));
+            Carry (Track_N, 0, Level_Now (ETCS_Variables.M_LEVELTR_Level_2));
+            Add_Group (Group (30, 180));
+            Carry (Track_N, 0, Level_Now (ETCS_Variables.M_LEVELTR_Level_1));
+            EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L1);
+         end if;
+         Run_X (15_000);
+      end if;
+      Give_Radio_Event (1, Connection_Set_Up);
+      Stand;
+      Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+      Stand;
+      Check (R.Info (1).State = R.Established,
+             "pending " & Cond'Image & ": established, 159 sent "
+             & "(3.5.3.7 d)");
+      for I in 1 .. 2 loop
+         Sample (0);
+         EVC_Core.Tick (15_000);
+         Take;
+      end loop;
+      Check (R.Info (1).State = R.Terminating,
+             "pending " & Cond'Image & ": 159 repeated and still "
+             & "unacknowledged: the session terminated (3.5.3.7.4.1)");
+      case Cond is
+         when Desk_In_SoM =>
+            Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 0));
+            Stand;
+            Check (EVC_Core.Mode = EVC_Modes.M_SB
+                   and then R.Info (1).State = R.Terminating,
+                   "pending desk: the desk closed during the start of "
+                   & "mission, 156 still repeated (3.5.5.3.1)");
+         when Order_From_Group =>
+            Run_X (17_000);
+            Check (R.Info (1).State = R.Terminating,
+                   "pending order: the group's order to terminate the "
+                   & "session with RBC 300 passed, 156 still repeated "
+                   & "(3.5.5.3.1)");
+         when L2_Passed =>
+            Run_X (17_000);
+            Check (EVC_Modes."=" (EVC_Core.Level, EVC_Modes.L2)
+                   and then R.Info (1).State = R.Terminating,
+                   "pending L2 passed: level 2 taken during the "
+                   & "termination begun in level 1");
+            Run_X (19_000);
+            Check (EVC_Modes."=" (EVC_Core.Level, EVC_Modes.L1)
+                   and then R.Info (1).State = R.Terminating,
+                   "pending L2 passed: level 1 again, 156 still repeated "
+                   & "(3.5.5.3.1)");
+      end case;
+      for I in 1 .. 8 loop
+         Sample (0);
+         EVC_Core.Tick (15_000);
+         Take;
+         Opened := Opened or else R.Info (1).State = R.Connecting
+           or else (R.Sessions > 1 and then R.Info (2).State /= R.Idle);
+      end loop;
+      Check (not Opened and then R.Info (1).State = R.Idle,
+             "pending " & Cond'Image & ": after the termination no "
+             & "session set up again (3.5.3.8 "
+             & (case Cond is
+                   when Desk_In_SoM      => "a)",
+                   when Order_From_Group => "c)",
+                   when L2_Passed        => "d)")
+             & ", 3.5.3.7.4.1)");
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+   end Session_Pending_Cond;
+
+   procedure Scenario_Session_Pending_Conditions is
+   begin
+      for Cond in Pending_Cond_T loop
+         Session_Pending_Cond (Cond);
+      end loop;
+   end Scenario_Session_Pending_Conditions;
+
 end EVC_Test_Sessions;

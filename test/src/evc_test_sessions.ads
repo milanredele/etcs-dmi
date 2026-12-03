@@ -379,4 +379,11 @@ package EVC_Test_Sessions is
    --  while message 156 is repeated
    procedure Scenario_Session_Pending_EoM;
 
+   --  3.5.3.7.4.1 with 3.5.3.8 a), c) and d): the session terminated to
+   --  be established again; while message 156 is repeated, the desk
+   --  closed during the start of mission, an order to terminate from a
+   --  balise group naming the RBC, or a termination begun in level 1
+   --  then level 2 and out of it: no session set up again
+   procedure Scenario_Session_Pending_Conditions;
+
 end EVC_Test_Sessions;

@@ -44176,3 +44176,19 @@ unchanged. Left: a change during S6 is judged at once as on master
 **Golden.** `bench_level2`: three MSG_ONBOARD records (cycles 4, 5, 10), national byte 5 -> 69; the rest of the stream is identical byte for byte. Re-recorded. `bench_onboard` unchanged.
 **B7993, a claim from building it.** Override was refused at the S10 of A42 -> D9 (its context's own registration term). The coordinator: a claim against the letter. Reproduced: bit 4 clear, Override not taken, 2 checks failed. Fixed with one term: `Context_T.SoM_Opening` from `EVC_Core.Inputs.SoM_Radio_Wait`; the Override scenarios unchanged.
 **Left.** B7992 (S11 with no reply: the only ends are the desk closed or the session lost), B7994 (VBC at S25 and after A42, a reading).
+
+### The pending re-establishment under 3.5.3.8; the RBC contact revalidated late (fsm/pending-marks) (2026-12-03)
+**B7932**, reproduced: Scenario_Session_Pending_Conditions (156 of
+3.5.3.7.4.1 repeated, then the desk closed in the start of mission, a
+group's order to terminate that RBC's session, or level 2 taken and
+left after a termination begun in level 1): one check each failed on
+master, the session set up again. As b) and d): `Mission.Evaluate_SoM`
+reports `Desk_Closed`, `Apply_Order` clears an `Again` of the RBC it
+names, `Cancel_Out_Of_L2` marks `In_L2` whenever the level is 2.
+e), i) apply already; f), g), `Open` at the Accepting RBC: B8052.
+**B7935**, reproduced: Scenario_Kept_Contact_Late (the contact kept over
+No Power, a new GSM-R network at S3 before the cold movement answer,
+then no cold movement): one check failed on master, the contact valid.
+`EVC_Radio` marks the contact restored at No Power (`Contact_Kept`,
+ended by `Set_Contact`), `Revalidate_Contact` acts on it only, and
+`Invalidate_Contact` writes an invalid contact too (3.18.4.3.6.3).

@@ -371,6 +371,7 @@ begin
    Scenario_TR_Desk_Closed;
    Scenario_TIU_Full_Outbox;
    Scenario_Kept_Revalidated_Late;
+   Scenario_Kept_Contact_Late;
    EVC_Test_LS.Scenario_LS_Display;
    EVC_Test_LS.Scenario_LS_Order_Buffered;
    EVC_Test_LS.Scenario_LS_Marker_Deleted;
@@ -458,6 +459,7 @@ begin
    Scenario_Two_Texts_Brake;
    Scenario_SH_Request_Session_Lost;
    Scenario_Session_Pending_EoM;
+   Scenario_Session_Pending_Conditions;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;

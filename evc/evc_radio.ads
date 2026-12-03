@@ -241,6 +241,12 @@ is
    function Contact return RBC_Contact_T
      with Global => State;
 
+   --  4.11.1.1: the RBC contact is invalid since No Power was entered
+   --  (Restore_Contact), not written since for another cause
+   function Contact_Kept return Boolean
+     with Global => State,
+          Post => (if Contact_Kept'Result then not Contact.Valid);
+
    --  @req 3.5.6.2
    function Network return Network_T
      with Global => State;
@@ -377,19 +383,25 @@ is
                   and then Contact.RBC = C.RBC
                   and then Contact.Radio = C.Radio
                   and then not Contact.Valid
+                  and then Contact_Kept
                   and then Sessions = Sessions'Old
                   and then Supervising = Supervising'Old
                   and then Accepting = Accepting'Old;
 
    --  4.11.1.1 table, RBC contact information: no
-   --  cold movement occurred, the contact kept over No Power is valid
+   --  cold movement occurred, the contact kept over No Power is valid;
+   --  4.11.1.3: a contact set invalid since for another cause
+   --  (3.18.4.3.6.3) stays invalid until validated otherwise
    --  @req 4.11.1.1, 4.11.1.3
    procedure Revalidate_Contact
      with Global => (In_Out => State),
           Post => Contact.Known = Contact.Known'Old
                   and then Contact.RBC = Contact.RBC'Old
                   and then Contact.Radio = Contact.Radio'Old
-                  and then Contact.Valid = Contact.Known
+                  and then not Contact_Kept
+                  and then (if Contact_Kept'Old
+                            then Contact.Valid = Contact.Known
+                            else Contact.Valid = Contact.Valid'Old)
                   and then Sessions = Sessions'Old
                   and then Supervising = Supervising'Old
                   and then Accepting = Accepting'Old;
@@ -532,6 +544,7 @@ is
    procedure Set_Contact (C : RBC_Contact_T)
      with Global => (In_Out => State),
           Post => Contact = C
+                  and then not Contact_Kept
                   and then Sessions = Sessions'Old
                   and then Supervising = Supervising'Old
                   and then Accepting = Accepting'Old;
