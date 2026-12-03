@@ -221,7 +221,12 @@ is
       Wait_Ms : Unsigned_64 := 0;
    end record;
    No_Held            : constant Held_Window_T := (others => <>);
-   Held               : Held_Window_T := No_Held;
+   --  decision (see Held_Window_T): two windows kept, a second linking
+   --  taken while the first waits (3.16.2.3.1.1); the first slot holds
+   --  the window kept earlier whenever both are active
+   subtype Held_Index_T is Positive range 1 .. 2;
+   type Held_Pair_T is array (Held_Index_T) of Held_Window_T;
+   Held               : Held_Pair_T := (others => No_Held);
    --  packet 79 of a balise group is
    --  accepted (4.8.4.2, e.g. rejected in SH)
    Accept_Geo         : Boolean := True;
@@ -872,36 +877,60 @@ is
       Missed_Last := True;
    end React_Missed;
 
-   --  The min safe antenna position against the held window's reference
-   --  along its sense, at frame position X with the deviations Low, High
-   function Held_Min (X : Dist_T; Low, High : Length_T) return Dist_T
-   is (Min_Safe (Estimated (Held.Ref, Held.Sense, X),
-                 EVC_Location.Doubt_Over (Held.Ref, Held.Sense, Low, High)));
+   --  The min safe antenna position against the reference of the held
+   --  window K along its sense, at frame position X with the deviations
+   --  Low, High
+   function Held_Min (K : Held_Index_T; X : Dist_T; Low, High : Length_T)
+     return Dist_T
+   is (Min_Safe (Estimated (Held (K).Ref, Held (K).Sense, X),
+                 EVC_Location.Doubt_Over (Held (K).Ref, Held (K).Sense,
+                                          Low, High)));
 
-   --  decision (see Held): the reaction of the held window, due as with
+   --  The window kept earlier in the first slot (see Held)
+   procedure Compact_Held is
+   begin
+      if not Held (1).Active and then Held (2).Active then
+         Held (1) := Held (2);
+         Held (2) := No_Held;
+      end if;
+   end Compact_Held;
+
+   --  decision (see Held): the reaction of the held window K, due as with
    --  no new linking, once the min safe antenna has passed its last
    --  possible location plus the margin for the time of 3.16.2.3.1.1
-   --  @req 3.16.2.3.1 b), 3.16.2.3.1.1
-   procedure Supervise_Held (Now_Ms : Unsigned_64) is
+   procedure Supervise_Held_Window (K : Held_Index_T; Now_Ms : Unsigned_64)
+   is
    begin
-      if not Held.Active
-        or else Held_Min (EVC_Odometry.Position, EVC_Odometry.Low,
+      if not Held (K).Active
+        or else Held_Min (K, EVC_Odometry.Position, EVC_Odometry.Low,
                           EVC_Odometry.High)
-                <= Sum (Held.Last, Missed_Margin_Cm)
+                <= Sum (Held (K).Last, Missed_Margin_Cm)
       then
          return;
       end if;
-      if not Held.Started then
-         Held.Started := True;
-         Held.Ms := Now_Ms;
-         Held.Wait_Ms :=
-           (if Held.Link.Nominal then Nominal_Wait_Ms
+      if not Held (K).Started then
+         Held (K).Started := True;
+         Held (K).Ms := Now_Ms;
+         Held (K).Wait_Ms :=
+           (if Held (K).Link.Nominal then Nominal_Wait_Ms
             else Reverse_Wait_Ms (Natural (EVC_Odometry.Speed_Max)));
       end if;
-      if Now_Ms >= Held.Ms and then Now_Ms - Held.Ms >= Held.Wait_Ms then
-         Held.Active := False;
-         React_Missed (Held.Link, Held.Index);
+      if Now_Ms >= Held (K).Ms
+        and then Now_Ms - Held (K).Ms >= Held (K).Wait_Ms
+      then
+         Held (K).Active := False;
+         React_Missed (Held (K).Link, Held (K).Index);
       end if;
+   end Supervise_Held_Window;
+
+   --  @req 3.16.2.3.1 b), 3.16.2.3.1.1
+   procedure Supervise_Held (Now_Ms : Unsigned_64) is
+   begin
+      for K in Held_Index_T loop
+         pragma Loop_Invariant (True);
+         Supervise_Held_Window (K, Now_Ms);
+      end loop;
+      Compact_Held;
    end Supervise_Held;
 
    --  3.16.2.3.1 b), 3.16.2.3.1.1: the expected groups whose windows
@@ -1218,11 +1247,24 @@ is
    end Passed_Window;
 
    --  decision (see Held): the window P passed of a linking replaced is
-   --  kept; while one is kept, a second is not
+   --  kept beside one already kept (3.16.2.3.1 b), 3.16.2.3.1.1: each
+   --  reaction due as with no new linking). Decision: with two kept, the
+   --  reaction of the one kept earlier, the first due, is requested now
+   --  to keep P (restrictive information not dropped)
    procedure Hold (P : Held_Window_T) is
    begin
-      if P.Active and then not Held.Active then
-         Held := P;
+      if not P.Active then
+         return;
+      end if;
+      if Held (1).Active and then Held (2).Active then
+         Held (1).Active := False;
+         React_Missed (Held (1).Link, Held (1).Index);
+         Held (1) := Held (2);
+         Held (2) := P;
+      elsif Held (1).Active then
+         Held (2) := P;
+      else
+         Held (1) := P;
       end if;
    end Hold;
 
@@ -1536,19 +1578,26 @@ is
    procedure Read_Held (Id : Identity_T; R : Reading_T) is
       Max : Dist_T;
    begin
-      if Held.Active and then Held.Link.Known_Id and then Held.Link.Id = Id
-      then
-         Held.Active := False;
-         Max := Max_Safe (Estimated (Held.Ref, Held.Sense, R.X),
-                          EVC_Location.Doubt_Under (Held.Ref, Held.Sense,
-                                                    R.Low, R.High));
-         if Max < Held.First then
-            Request_Reaction (Held.Link.Reaction, Cause_Early, Held.Index);
-         elsif Held_Min (R.X, R.Low, R.High) > Held.Last then
-            Request_Reaction (Held.Link.Reaction, Cause_Not_Detected,
-                              Held.Index);
+      for K in Held_Index_T loop
+         pragma Loop_Invariant (True);
+         if Held (K).Active and then Held (K).Link.Known_Id
+           and then Held (K).Link.Id = Id
+         then
+            Held (K).Active := False;
+            Max := Max_Safe (Estimated (Held (K).Ref, Held (K).Sense, R.X),
+                             EVC_Location.Doubt_Under
+                               (Held (K).Ref, Held (K).Sense,
+                                R.Low, R.High));
+            if Max < Held (K).First then
+               Request_Reaction (Held (K).Link.Reaction, Cause_Early,
+                                 Held (K).Index);
+            elsif Held_Min (K, R.X, R.Low, R.High) > Held (K).Last then
+               Request_Reaction (Held (K).Link.Reaction, Cause_Not_Detected,
+                                 Held (K).Index);
+            end if;
          end if;
-      end if;
+      end loop;
+      Compact_Held;
    end Read_Held;
 
    --  3.4.4.4 (the linking), 3.4.4.5.1, 3.6.4.2.2, 3.6.2.2.2 a), 3.6.4.1.3,
@@ -2113,7 +2162,7 @@ is
       Crossed_Of := EVC_Linking.No_Link;
       Crossed_Ms := 0;
       Crossed_Wait_Ms := 0;
-      Held := No_Held;
+      Held := (others => No_Held);
       Ignore_Groups := False;
       Passage := (others => <>);
       Passage.Open := False;
@@ -2919,15 +2968,11 @@ is
             return;
          end if;
       end if;
+      Hold (Passed_Window);
       Links := L;
       Links.Solr := K;
       Links.Expected := K + 1;
-      for Step in 1 .. EVC_Linking.Max_Links loop
-         pragma Loop_Invariant (True);
-         exit when not EVC_Linking.Checked (Links)
-           or else not Window_Passed (Links.Expected, Margin => False);
-         Next_Window;
-      end loop;
+      Skip_Passed_Windows;
    end Take_Released_Linking;
 
    procedure Take_Released_Infill_Linking (R     : in out ETCS_Bits.Reader;
@@ -3079,7 +3124,7 @@ is
    procedure Delete_Linking is
    begin
       Links := (others => <>);
-      Held := No_Held;
+      Held := (others => No_Held);
    end Delete_Linking;
 
    procedure Delete_Linking_Beyond (X : Dist_T) is

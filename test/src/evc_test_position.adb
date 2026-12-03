@@ -19,6 +19,7 @@ with EVC_Levels;
 with EVC_Radio;
 with EVC_Radio_Authority;
 with EVC_Test_Authority;
+with EVC_Test_Levels;
 with EVC_Distances;
 with EVC_Linking;
 with EVC_Location;
@@ -665,7 +666,8 @@ package body EVC_Test_Position is
    --  linking the group Id at D_LINK metres (accuracy 10 m)
    function M24_With_5 (Ref, Id, D_LINK : Natural;
                         Q_DIR : ETCS_Variables.Q_DIR_T := 1;
-                        Reaction : ETCS_Variables.Q_LINKREACTION_T := 2)
+                        Reaction : ETCS_Variables.Q_LINKREACTION_T := 2;
+                        Orientation : ETCS_Variables.Q_LINKORIENTATION_T := 1)
      return Byte_Array
    is
       W  : Writer_T;
@@ -682,7 +684,7 @@ package body EVC_Test_Position is
       P.Q_SCALE := 1;
       P.D_LINK := ETCS_Variables.D_LINK_T (D_LINK);
       P.NID_BG := ETCS_Variables.NID_BG_T (Id);
-      P.Q_LINKORIENTATION := 1;
+      P.Q_LINKORIENTATION := Orientation;
       P.Q_LINKREACTION := Reaction;
       P.Q_LOCACC := 10;
       T5.Encode (P, W, OK);
@@ -1908,5 +1910,275 @@ package body EVC_Test_Position is
              & L4'Image & KL4'Image & " for" & L3'Image & KL3'Image);
       EVC_Core.Initialise;
    end Scenario_Linking_Replaced_During_Wait;
+
+   --  Level 2 in FS, the session established, the RBC's MA: the group 10
+   --  at 100 m announces level 1 at Order_At metres with its level 1 MA,
+   --  gradient and SSP and, when Id is not 0, links the group Id at
+   --  D_Link metres (accuracy 10 m, the service brake), kept in the
+   --  transition buffer (4.8.3 [1]); the radio linking of group 12 at
+   --  600 m from group 10 (the same accuracy and reaction), no group 12
+   --  on the track. The train runs to 600 m, then 1 m a cycle to 850 m.
+   --  Switched_At is the train's position in the cycle of the transition
+   --  to level 1, Reacted_At in the first cycle that requested a linking
+   --  reaction (0 if none), Kind that reaction, More the cycles after it
+   --  that requested one
+   procedure Released_In_Wait (Order_At    : Integer;
+                               Id, D_Link  : Natural;
+                               Switched_At : out Integer_64;
+                               Reacted_At  : out Integer_64;
+                               Kind        : out ETCS_Variables.Q_LINKREACTION_T;
+                               More        : out Natural) is
+   begin
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_FS, L2);
+      if Id = 0 then
+         Add_Group (Group (10, 100));
+      else
+         Add_Group (With_Links (Group (10, 100),
+                                Link_To ((1 => D_Link), (1 => Id),
+                                         Locacc => 10, Reaction => 1)));
+      end if;
+      Carry (1, 0, EVC_Test_Levels.Order
+                     (ETCS_Variables.M_LEVELTR_Level_1, Order_At));
+      Carry (1, 0, MA_Of ((1500, 200)));
+      Carry (1, 1, Grad ((1 => (0, 0), 2 => (2500, End_Mark))));
+      Carry (1, 1, SSP ((1 => (0, 100, False),
+                         2 => (2500, End_Mark, False))));
+      EVC_Test_Authority.Establish_Session;
+      Run_X (15_000);
+      Give_Radio_Message (1, EVC_Test_Authority.Radio_MA (10, (600, 400)));
+      Stand_X (100);
+      Give_Radio_Message (1, M24_With_5 (10, 12, 600, Reaction => 1));
+      Stand_X (100);
+      Run_X (60_000);
+      Switched_At := 0;
+      Reacted_At := 0;
+      Kind := 2;
+      More := 0;
+      while Train_Cm < 85_000 loop
+         Step_X (100);
+         if Switched_At = 0 and then EVC_Levels.Level = L1 then
+            Switched_At := Train_Cm;
+         end if;
+         if Pos.Linking_Reaction_Requested then
+            if Reacted_At = 0 then
+               Reacted_At := Train_Cm;
+               Kind := Pos.Reaction;
+            else
+               More := More + 1;
+            end if;
+         end if;
+      end loop;
+   end Released_In_Wait;
+
+   --  3.16.2.3.1 b), 3.16.2.3.1.1, 4.8.3 [1], 4.8.5.5: the level 1
+   --  linking of a group, kept in the transition buffer in level 2 and
+   --  released at the transition to level 1 in the cycle the wait of the
+   --  radio linking's passed window begins: the window's reaction kept
+   --  (the decision of B7794), where it comes with no new linking, once
+   procedure Scenario_Released_Linking_During_Wait is
+      X, T, T0, X0, X1, X2 : Integer_64;
+      K, K0, K1, K2 : ETCS_Variables.Q_LINKREACTION_T;
+      M, M0, M1, M2 : Natural;
+      At_Wait : Integer;
+   begin
+      --  no transition before 850 m: the reaction of group 12 at X
+      Released_In_Wait (2000, 0, 0, T, X, K, M);
+      Check (X > 70_000 and then K = 1 and then M = 0
+               and then EVC_Levels.Level = L2,
+             "released linking during the wait: level 2, group 12 not "
+             & "detected, its service brake once, got" & X'Image & K'Image
+             & M'Image);
+      --  the order placed so that the transition comes at X - 1 m, the
+      --  cycle the wait of group 12 begins
+      Released_In_Wait (600, 0, 0, T, X0, K0, M0);
+      At_Wait := 600 + Integer ((X - 100 - T) / 100);
+      Released_In_Wait (At_Wait, 0, 0, T0, X0, K0, M0);
+      Check (T0 = X - 100 and then X0 = X and then K0 = 1
+               and then EVC_Core.Mode = M_FS,
+             "released linking during the wait: the transition to level 1 "
+             & "in the cycle the wait begins, no released linking: the "
+             & "reaction of group 12 where it comes in level 2, got"
+             & T0'Image & X0'Image & K0'Image & " for" & X'Image);
+      --  the released linking names group 20 only: the reaction of
+      --  group 12 kept
+      Released_In_Wait (At_Wait, 20, 900, T, X1, K1, M1);
+      Check (T = T0 and then X1 = X and then K1 = 1 and then M1 = 0,
+             "released linking during the wait: the level 1 linking of "
+             & "group 20 released at the transition in the cycle the wait "
+             & "of group 12 begins, its reaction where it comes with no "
+             & "new linking, once (3.16.2.3.1 b), 3.16.2.3.1.1, 4.8.5.5), "
+             & "got" & X1'Image & K1'Image & M1'Image & " for" & X'Image
+             & ", linking of" & Pos.Linking.Ref_Id.NID_BG'Image);
+      --  the released linking names group 12 again: its entry passed
+      --  (3.4.4.4.5.1), the reaction kept, once
+      Released_In_Wait (At_Wait, 12, 600, T, X2, K2, M2);
+      Check (T = T0 and then X2 = X and then K2 = 1 and then M2 = 0,
+             "released linking during the wait: the level 1 linking of "
+             & "group 12 released in the cycle its wait begins, its "
+             & "reaction where it comes with no new linking, once, got"
+             & X2'Image & K2'Image & M2'Image & " for" & X'Image);
+      EVC_Core.Initialise;
+   end Scenario_Released_Linking_During_Wait;
+
+   --  Level 2, group 10 the LRBG, the radio linking of group 12 at 600 m
+   --  (accuracy 10 m, the service brake, Orientation its
+   --  Q_LINKORIENTATION); group 12 of two balises on the track, its
+   --  location reference at Ref_Cm, its second balise 3 m further. The
+   --  train runs to 700 m, then 1 m a cycle to 800 m. When Replace_At is
+   --  not 0, the radio linking of group 14 at 700 m from group 10 (the
+   --  same accuracy and reaction) comes in the cycle the train reaches
+   --  Replace_At. Reacted_At is the train's position in the first cycle
+   --  that requested a linking reaction (0 if none), Kind that reaction,
+   --  LRBG the LRBG at 800 m
+   procedure Read_In_Kept_Window
+     (Ref_Cm      : Integer_64;
+      Orientation : ETCS_Variables.Q_LINKORIENTATION_T;
+      Replace_At  : Integer_64;
+      Reacted_At  : out Integer_64;
+      Kind        : out ETCS_Variables.Q_LINKREACTION_T;
+      LRBG        : out Natural)
+   is
+      G : Group_Def := Group (12, 0);
+   begin
+      EVC_Test_Authority.Start_L2_Announced;
+      G.At_Cm := Ref_Cm;
+      Add_Group (G);
+      Run_X (45_000);
+      Give_Radio_Message (1, M24_With_5 (10, 12, 600, Reaction => 1,
+                                         Orientation => Orientation));
+      Stand_X (200);
+      Run_X (70_000);
+      Reacted_At := 0;
+      Kind := 2;
+      while Train_Cm < 80_000 loop
+         if Replace_At /= 0 and then Train_Cm + 100 = Replace_At then
+            Give_Radio_Message (1, M24_With_5 (10, 14, 700, Reaction => 1));
+         end if;
+         Step_X (100);
+         if Reacted_At = 0 and then Pos.Linking_Reaction_Requested then
+            Reacted_At := Train_Cm;
+            Kind := Pos.Reaction;
+         end if;
+      end loop;
+      LRBG := Natural (Pos.LRBG.Id.NID_BG);
+   end Read_In_Kept_Window;
+
+   --  3.16.2.3.1 a), b), 3.4.4.4.6 a), 3.4.4.4.7: the group of a window
+   --  kept at a new linking (the decision of B7794), its location
+   --  reference detected inside that window and its passage closing after
+   --  the new linking came: no linking reaction, as with no new linking
+   procedure Scenario_Read_In_Kept_Window is
+      X, R, Y : Integer_64;
+      K, KR : ETCS_Variables.Q_LINKREACTION_T;
+      B : Natural;
+   begin
+      Reaction_By_Radio (0, 0, 0, X, K);
+      --  the reference 4.5 m in rear of the reaction's cycle, inside the
+      --  window; the second balise read in the cycle the wait begins
+      Read_In_Kept_Window (X - 450, 1, 0, R, KR, B);
+      Check (R = 0 and then B = 12,
+             "read in the kept window: group 12 read inside its window with "
+             & "no new linking, no reaction, the LRBG (3.4.4.4.6 a)), got"
+             & R'Image & KR'Image & B'Image & " for" & X'Image);
+      Read_In_Kept_Window (X - 450, 0, 0, R, KR, B);
+      Check (R = X - 100 and then KR = 0,
+             "read in the kept window: group 12 inside its window passed "
+             & "against its linking's orientation with no new linking, the "
+             & "trip (3.4.4.4.7), got" & R'Image & KR'Image);
+      --  the radio linking of group 14 in the cycle the window's end is
+      --  reached (X - 2 m), before the passage of group 12 closes
+      Read_In_Kept_Window (X - 450, 1, X - 200, R, KR, B);
+      Y := R;
+      Check (R = 0,
+             "read in the kept window: group 12 read inside its kept window "
+             & "after the new linking, no linking reaction (3.16.2.3.1 a), "
+             & "b)), got" & R'Image & KR'Image & ", LRBG" & B'Image
+             & ", expected" & Pos.Linking.Links (1).Id.NID_BG'Image);
+      Read_In_Kept_Window (X - 450, 0, X - 200, R, KR, B);
+      Check (Y = 0 and then R /= X,
+             "read in the kept window: group 12 inside its kept window "
+             & "against the old linking's orientation after the new "
+             & "linking, no reaction of a missed group, got" & R'Image
+             & KR'Image & ", LRBG" & B'Image);
+      EVC_Core.Initialise;
+   end Scenario_Read_In_Kept_Window;
+
+   --  Level 2, group 10 the LRBG, the radio linking of group 12 at 600 m
+   --  (accuracy 10 m, the service brake), no group on the track; the
+   --  train runs to 700 m, then 30 cm a cycle to 800 m. When B_At is not
+   --  0, the radio linking of group 13 at 601 m comes in the first cycle
+   --  the train reaches B_At or beyond; when C_At is not 0, that of group
+   --  14 at 700 m the same at C_At (the same accuracy and reaction).
+   --  First and Second are the train's positions in the first two cycles
+   --  that requested a linking reaction (0 if none), Count those cycles
+   procedure Two_Kept (B_At, C_At    : Integer_64;
+                       First, Second : out Integer_64;
+                       Count         : out Natural) is
+      B_Given, C_Given : Boolean := False;
+   begin
+      EVC_Test_Authority.Start_L2_Announced;
+      Run_X (45_000);
+      Give_Radio_Message (1, M24_With_5 (10, 12, 600, Reaction => 1));
+      Stand_X (200);
+      Run_X (70_000);
+      First := 0;
+      Second := 0;
+      Count := 0;
+      while Train_Cm < 80_000 loop
+         if B_At /= 0 and then not B_Given and then Train_Cm + 30 >= B_At
+         then
+            B_Given := True;
+            Give_Radio_Message (1, M24_With_5 (10, 13, 601, Reaction => 1));
+         end if;
+         if C_At /= 0 and then not C_Given and then Train_Cm + 30 >= C_At
+         then
+            C_Given := True;
+            Give_Radio_Message (1, M24_With_5 (10, 14, 700, Reaction => 1));
+         end if;
+         Step_X (30);
+         if Pos.Linking_Reaction_Requested then
+            Count := Count + 1;
+            if First = 0 then
+               First := Train_Cm;
+            elsif Second = 0 then
+               Second := Train_Cm;
+            end if;
+         end if;
+      end loop;
+   end Two_Kept;
+
+   --  3.16.2.3.1 b), 3.16.2.3.1.1: two windows whose ends are reached
+   --  within the wait of each other, a new linking taken after each end:
+   --  each window's reaction kept (the decision of B7794), where it comes
+   --  with no further linking
+   procedure Scenario_Two_Windows_Kept is
+      X, X0, F, S, F2, S2 : Integer_64;
+      N, N2 : Natural;
+   begin
+      Two_Kept (0, 0, X, X0, N);
+      Check (X > 70_000 and then N = 1,
+             "two kept windows: group 12 not detected, its reaction once, "
+             & "got" & X'Image & N'Image);
+      --  the linking of group 13 1.3 m in rear of the cycle of group 12's
+      --  reaction (its window's end reached, its wait not begun): group
+      --  12 kept, the end of group 13's window 1 m further
+      Two_Kept (X - 130, 0, F, S, N);
+      Check (F = X and then S > X + 60 and then N = 2,
+             "two kept windows: the linking of group 13 taken at the end "
+             & "of group 12's window, the reactions of 12 and 13 each "
+             & "after its own wait (3.16.2.3.1.1 a), got" & F'Image
+             & S'Image & N'Image & " for" & X'Image);
+      --  the linking of group 14 in the cycle the end of group 13's
+      --  window is reached, group 12 still waiting
+      Two_Kept (X - 130, X - 30, F2, S2, N2);
+      Check (F2 = F and then S2 = S and then N2 = 2,
+             "two kept windows: the linking of group 14 taken at the end "
+             & "of group 13's window while group 12's waits, both "
+             & "reactions where they come with no further linking, got"
+             & F2'Image & S2'Image & N2'Image & " for" & F'Image
+             & S'Image);
+      EVC_Core.Initialise;
+   end Scenario_Two_Windows_Kept;
 
 end EVC_Test_Position;

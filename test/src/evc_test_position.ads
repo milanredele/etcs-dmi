@@ -50,5 +50,15 @@ package EVC_Test_Position is
    --  3.16.2.3.1.1, 3.4.4.4.5.1: a linking taken after the end of the
    --  expected group's window, before its reaction: the reaction kept
    procedure Scenario_Linking_Replaced_During_Wait;
+   --  3.16.2.3.1.1, 4.8.5.5: a linking released from the transition
+   --  buffer at the transition to level 1 while the window of the
+   --  expected group waits for its reaction: the reaction kept
+   procedure Scenario_Released_Linking_During_Wait;
+   --  3.16.2.3.1 a), b), 3.4.4.4.7: the group of a kept window read
+   --  inside it after the new linking came
+   procedure Scenario_Read_In_Kept_Window;
+   --  3.16.2.3.1 b), 3.16.2.3.1.1: two passed windows kept across two
+   --  new linkings, each with its reaction
+   procedure Scenario_Two_Windows_Kept;
 
 end EVC_Test_Position;
