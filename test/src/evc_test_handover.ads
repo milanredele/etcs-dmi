@@ -137,4 +137,16 @@ package EVC_Test_Handover is
    --  revocable TSRs is kept
    procedure Scenario_Handover_Deleted_Border_TSR;
 
+   --  3.5.3.7.4.1 with 3.5.3.8 f): the Handing Over RBC's session
+   --  terminated to be established again; the min safe rear end past the
+   --  RBC/RBC border while message 156 is repeated: no session with the
+   --  Handing Over RBC set up again
+   procedure Scenario_Handover_Pending_Rear;
+
+   --  3.5.3.7.4.1 with 3.5.3.8 e): the supervising RBC's session
+   --  terminated to be established again; an order to switch to an
+   --  Accepting RBC while message 156 is repeated: the session set up
+   --  again beside the Accepting RBC's
+   procedure Scenario_Handover_Pending_Accepting;
+
 end EVC_Test_Handover;

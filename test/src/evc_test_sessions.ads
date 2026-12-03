@@ -393,4 +393,10 @@ package EVC_Test_Sessions is
    --  up again
    procedure Scenario_Session_Pending_Border;
 
+   --  3.5.3.7.4.1 with 3.5.3.8 g): the session terminated to be
+   --  established again; the engine front end at the start of an
+   --  announced radio hole while message 156 is repeated: no session set
+   --  up again inside the hole
+   procedure Scenario_Session_Pending_Hole;
+
 end EVC_Test_Sessions;

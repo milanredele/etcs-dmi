@@ -7264,4 +7264,59 @@ package body EVC_Test_Sessions is
              & "again (3.5.3.8 d), 3.5.3.7.4.1)");
    end Scenario_Session_Pending_Border;
 
+   --  FS level 1, the session with RBC 300 ordered at 100 m and
+   --  established at 150 m, an announced radio hole from 300 m to 500 m:
+   --  the session terminated by 3.5.3.7.4.1 before the hole, the engine
+   --  front end at its start while 156 is repeated, the termination
+   --  ended inside it
+   procedure Scenario_Session_Pending_Hole is
+      C      : T68.Packet_T;
+      Opened : Boolean := False;
+   begin
+      Start_X;
+      Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
+      Add_Group (Group (20, 200));
+      C.Q_DIR := 2;
+      C.Q_SCALE := 1;
+      C.Q_TRACKINIT := 0;
+      C.Has_D_TRACKCOND := True;
+      C.D_TRACKCOND := 100;
+      C.L_TRACKCOND := 200;
+      C.M_TRACKCOND := 4;
+      Carry (Track_N, 0, C);
+      Run_X (15_000);
+      Give_Radio_Event (1, Connection_Set_Up);
+      Stand;
+      Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+      Stand;
+      for I in 1 .. 2 loop
+         Sample (0);
+         EVC_Core.Tick (15_000);
+         Take;
+      end loop;
+      Check (R.Info (1).State = R.Terminating,
+             "pending hole: 159 repeated and still unacknowledged: the "
+             & "session terminated (3.5.3.7.4.1)");
+      for I in 1 .. 30 loop
+         Step_X (1000);
+         exit when EVC_Track_Conditions.Engine_In_Radio_Hole;
+      end loop;
+      Check (EVC_Track_Conditions.Engine_In_Radio_Hole
+             and then R.Info (1).State = R.Terminating,
+             "pending hole: the engine front end at the start of the "
+             & "announced radio hole, 156 still repeated (3.5.5.3.1)");
+      for I in 1 .. 8 loop
+         Sample (0);
+         EVC_Core.Tick (15_000);
+         Take;
+         Opened := Opened or else R.Info (1).State = R.Connecting
+           or else (R.Sessions > 1 and then R.Info (2).State /= R.Idle);
+      end loop;
+      Check (EVC_Track_Conditions.Engine_In_Radio_Hole
+             and then not Opened and then R.Info (1).State = R.Idle,
+             "pending hole: after the termination inside the radio hole "
+             & "no session set up again (3.5.3.8 g), 3.5.4.4, "
+             & "3.5.3.7.4.1)");
+   end Scenario_Session_Pending_Hole;
+
 end EVC_Test_Sessions;

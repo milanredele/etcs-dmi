@@ -44353,3 +44353,10 @@ before the min safe rear end passed the border; the rear end past it while
 `Abort_Establishment` (the border rule of 3.5.3.8 d)) cancels a pending
 `Again` with an RBC (`Pending_T.RIU` keeps an RIU's, h)). The level rule
 of the user's decision stays: it acts at or before the border.
+**B8052**, reproduced, one check each on master: Scenario_Session_Pending_Hole
+(g), the engine at an announced radio hole: set up inside it),
+Scenario_Handover_Pending_Rear (f), the Handing Over RBC's again after the
+rear border) and Scenario_Handover_Pending_Accepting (e), a packet 131
+during 156: the Again lost). `Stop_Attempts` and `Apply_Handover` (an RBC
+with no role) cancel `Again`; `Apply_Handover` keeps it across `Open` of
+the Accepting RBC's session, `Evaluate` opens it beside that session.

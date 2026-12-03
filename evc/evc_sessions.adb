@@ -2078,7 +2078,19 @@ is
          Terminate_Session (Req.Stop_S, Now);
       end if;
       if Req.Open then
-         Open (Req.RBC, Req.Radio, Capped => False);
+         declare
+            Kept : constant Pending_T := Pending;
+         begin
+            Open (Req.RBC, Req.Radio, Capped => False);
+            --  3.5.3.8 e): the order to contact an Accepting RBC aborts
+            --  no establishment: the session of 3.5.3.7.4.1 pending with
+            --  another RBC is kept when the Accepting RBC's is opened
+            if Kept.Again and then Kept.RBC /= Req.RBC
+              and then not Pending.Active
+            then
+               Pending := Kept;
+            end if;
+         end;
       end if;
       if Req.Establish then
          Establish (Req.RBC, Req.Radio, Capped => False, Now => Now);
@@ -2088,6 +2100,19 @@ is
       end if;
       if Req.Rear_Passed then
          Abort_Being_Established (Keep_Roles => True);
+         --  decision: the session of 3.5.3.7.4.1 (established again
+         --  without a condition) taken as part of the establishment
+         --  3.5.3.8 f) aborts: still pending with an RBC that has no role
+         --  (neither the supervising session's nor the order's Accepting
+         --  RBC), it is cancelled
+         if Pending.Again
+           and then not Handover.Ordered (Pending.RBC)
+           and then not (R.Supervising /= R.No_Session
+                         and then R.Info (Session_T (R.Supervising)).RBC
+                                    = Pending.RBC)
+         then
+            Pending := (others => <>);
+         end if;
       end if;
    end Apply_Handover;
 
@@ -2209,7 +2234,8 @@ is
    --  goes on as 3.5.4.4 says (set up again once out of the hole)
    --  @req 3.5.4.4, 3.5.3.8 g)
    procedure Stop_Attempts
-     with Global => (In_Out => (Links, R.State, Ind, Requesting, Timer_On)),
+     with Global => (In_Out => (Links, Pending, R.State, Ind, Requesting,
+                                Timer_On)),
           Post => R.Sessions = R.Sessions'Old
    is
       N : constant R.Session_Count_T := R.Sessions;
@@ -2222,6 +2248,12 @@ is
             Ind_Stopped (S, Final_SoM => False);
          end if;
       end loop;
+      --  decision: the session of 3.5.3.7.4.1 (established again without
+      --  a condition) taken as part of the establishment 3.5.3.8 g)
+      --  aborts: the re-establishment still pending is cancelled
+      if Pending.Again then
+         Pending := (others => <>);
+      end if;
    end Stop_Attempts;
 
    --  5.4.1.4: "upon desk opening, there is an already established
@@ -2265,6 +2297,42 @@ is
          Pending := (others => <>);
       end if;
    end Cancel_Out_Of_L2;
+
+   --  3.5.3.4.2, 3.5.3.5.2.1, 3.5.4.3.1: a session waiting for a free
+   --  one, or for the end of the one with the same RBC
+   procedure Apply_Pending (Now : Time_Ms_T)
+     with Global => (In_Out => (Links, Pending, R.State, Ind, Requesting,
+                                Timer_On),
+                     Input  => Handover.State),
+          Post => R.Sessions = R.Sessions'Old
+   is
+      P : constant Pending_T := Pending;
+   begin
+      if P.Active and then not R.In_Session_With (P.RBC) then
+         if Handover.Old_Contact.Known
+           and then Handover.Old_Contact.RBC = P.RBC
+           and then R.Supervising /= R.No_Session
+         then
+            --  3.5.3.4 f), 3.15.1.3.8.1: the Handing Over RBC's session
+            --  set up again with its retained contact, beside the
+            --  supervising one (not Establish, which ends the others)
+            Open (P.RBC, Handover.Old_Contact.Radio, P.Capped);
+         elsif Handover.Ordered (P.RBC)
+           and then R.Supervising /= R.No_Session
+         then
+            --  3.5.3.7.4.1 with 3.15.1.3.1 a): the Accepting RBC's
+            --  session set up again beside the supervising one
+            Open (P.RBC, P.Radio, P.Capped);
+         elsif P.Again and then Handover.Order_Stored then
+            --  3.5.3.7.4.1 with 3.5.3.8 e): the supervising RBC's
+            --  session set up again beside the Accepting RBC's (an
+            --  order to contact an Accepting RBC aborts nothing)
+            Open (P.RBC, P.Radio, P.Capped);
+         else
+            Establish (P.RBC, P.Radio, P.Capped, Now);
+         end if;
+      end if;
+   end Apply_Pending;
 
    procedure Evaluate (Ctx   : EVC_Radio.Context_T;
                        Rules : EVC_System_Version.Rules_T) is
@@ -2314,31 +2382,7 @@ is
       --  the radio networks (3.5.6, 3.18.4.3.6)
       Apply_Network (Ctx.Now_Ms);
       Cancel_Out_Of_L2;
-      --  3.5.3.4.2, 3.5.3.5.2.1, 3.5.4.3.1: a session waiting for a free
-      --  one, or for the end of the one with the same RBC
-      declare
-         P : constant Pending_T := Pending;
-      begin
-         if P.Active and then not R.In_Session_With (P.RBC) then
-            if Handover.Old_Contact.Known
-              and then Handover.Old_Contact.RBC = P.RBC
-              and then R.Supervising /= R.No_Session
-            then
-               --  3.5.3.4 f), 3.15.1.3.8.1: the Handing Over RBC's session
-               --  set up again with its retained contact, beside the
-               --  supervising one (not Establish, which ends the others)
-               Open (P.RBC, Handover.Old_Contact.Radio, P.Capped);
-            elsif Handover.Ordered (P.RBC)
-              and then R.Supervising /= R.No_Session
-            then
-               --  3.5.3.7.4.1 with 3.15.1.3.1 a): the Accepting RBC's
-               --  session set up again beside the supervising one
-               Open (P.RBC, P.Radio, P.Capped);
-            else
-               Establish (P.RBC, P.Radio, P.Capped, Ctx.Now_Ms);
-            end if;
-         end if;
-      end;
+      Apply_Pending (Ctx.Now_Ms);
       Apply_Handover (Ctx.Now_Ms, Ctx.Mode);
       Apply_Mission (Ctx, Rules.EoM_Awaits_Termination);
       declare

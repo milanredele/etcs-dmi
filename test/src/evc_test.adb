@@ -461,6 +461,7 @@ begin
    Scenario_Session_Pending_EoM;
    Scenario_Session_Pending_Conditions;
    Scenario_Session_Pending_Border;
+   Scenario_Session_Pending_Hole;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;
@@ -549,6 +550,8 @@ begin
    EVC_Test_Handover.Scenario_Handover_Deleted_Border;
    EVC_Test_Handover.Scenario_Handover_TD_Late_Ack;
    EVC_Test_Handover.Scenario_Handover_Deleted_Border_TSR;
+   EVC_Test_Handover.Scenario_Handover_Pending_Rear;
+   EVC_Test_Handover.Scenario_Handover_Pending_Accepting;
    Scenario_Version_Negotiation;
    Scenario_Version_Retained;
    Scenario_Version_Balise_Groups;
