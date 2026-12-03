@@ -44303,3 +44303,28 @@ one built in the same package after its scenario.
 **Next.** The user's three decisions; then B8072 and B8074 by
 scenario, B7952 and B7953, B8052, B7994; B7992 with B8073 (both about
 a wait for the RBC with no end in the text).
+
+### Round fsm-4: three decisions, the review's two claims and the edges left (2026-12-03)
+
+**Decided by the user (2026-12-03).** B7580: the request to
+acknowledge a level transition is withdrawn when the driver's
+selection of another level is taken; the driver then acknowledges the
+trip only (the brake of the unacknowledged transition is already
+revoked in TR, 4.12.1.2; the emergency brake of TR holds the train
+throughout). B7972: as built, a change of Train Data at S6 is judged
+at once, so that a brake it asks is not delayed (the comment of
+`EVC_Procedures.Train_Data_Step` worded as the decision, the line
+closed). B8073: to the letter of 5.4.3.2, after A34 the process is not
+at S10 until the RBC's answer (A35; A23 with D34 or A24; A38 with
+A40): the wait told to the DMI and the level and Override refused
+meanwhile, after a check of the corpus for sequences that act in that
+interval.
+
+**The packages.** fsm/level-ack (B7580: `EVC_Levels`); fsm/a34-wait
+(B8073, then B7994, with the reading of B7992: `EVC_Sessions.Mission`,
+`EVC_Core.Inputs`, `EVC_Core.Outputs`, `EVC_Mission` at `VBC_Step`);
+fsm/linking-edges (B8072, then B7953, B7952: `EVC_Position`); then,
+as a proving slot frees, fsm/pending-border (B8074, then B8052:
+`EVC_Sessions` but its child Mission); the blind review last. Not
+taken: B7832, B7873, B7576's second part, the refactorings B7590 and
+B7591.

@@ -1707,15 +1707,17 @@ is
       end if;
       --  decision: 5.17.2.2 S0 says nothing of a change of the input
       --  information while the procedure runs for an earlier one (S1 to
-      --  S5: the trip's end, the brake or its acknowledgement awaited; at
-      --  S6 no brake is held and a change is judged at once): it is kept,
-      --  not judged then, and judged by a D0 of its own once the step is
-      --  back
-      --  at idle (after A5 / A7, A6, D4, or the brake revoked by 4.12),
+      --  S5: the trip's end, the brake or its acknowledgement awaited): it
+      --  is kept, not judged then, and judged by a D0 of its own once the
+      --  step is back at idle (after A5 / A7, A6, D4, or the brake
+      --  revoked by 4.12),
       --  S0 deciding then whether a procedure starts; the kinds of every
       --  change seen meanwhile are kept together, so that D2 is reached
       --  whenever one of them alone would have reached it (the data taken
-      --  at A7 are the latest configuration's)
+      --  at A7 are the latest configuration's).
+      --  decision: at S6 (the re-validation asked, no brake held) a
+      --  change is judged at once, so that a brake it asks is not
+      --  delayed; S6 stays asked
       if C.TD_Change and then TD_Step /= TD_Idle then
          TD_Pending :=
            (Seen       => True,
