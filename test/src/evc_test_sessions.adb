@@ -25,7 +25,6 @@ with DMI_Protocol;
 with EVC_Config;
 with EVC_DMI_Port;
 with EVC_Core;
-with EVC_Bytes;
 with EVC_Levels;
 with EVC_Mission;
 with EVC_National_Values;

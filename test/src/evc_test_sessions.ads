@@ -6,6 +6,8 @@
 --  Run by evc_test (test/src/evc_test.adb); shared machinery is in
 --  EVC_Test_Support.
 
+with EVC_Bytes;
+
 package EVC_Test_Sessions is
 
    --  3.5.3 establishment by a balise group order, 3.16.3.3 and
@@ -39,6 +41,12 @@ package EVC_Test_Sessions is
 
    --  e5/mode-proposal: 5.4.3.2 S21, E27 -> S25, E33
    procedure Scenario_SoM_L2_Mode_Proposal;
+   --  Message 3 referring to the group NID_BG of country 123: an MA of
+   --  2000 m and, when Mode is not negative, a mode profile of M_MAMODE
+   --  Mode (0 OS, 1 SH, 2 LS) from D metres (the MA of 5.4.3.2 E27)
+   function MA_With_Profile (NID_BG : Natural;
+                             Mode   : Integer;
+                             D      : Natural) return EVC_Bytes.Byte_Array;
    procedure Scenario_SoM_L2_Session_Lost;
    --  e5/mode-proposal-2: 5.4.3.2 E27 / S25 with Shunting, E29 (an MA
    --  without a mode profile);

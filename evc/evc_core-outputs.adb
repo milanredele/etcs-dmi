@@ -3,6 +3,7 @@
 
 pragma Unevaluated_Use_Of_Old (Allow);
 
+with EVC_Core.Inputs;
 with EVC_Core.Records; use EVC_Core.Records;
 with EVC_Core.Modes; use EVC_Core.Modes;
 
@@ -517,7 +518,7 @@ is
    --  spec every unit of the ports sees in its proof context
    National_VBC_Entry : constant Bits_T := 32;
    --  MSG_ONBOARD national bit 6: the on-board refuses the driver's level
-   --  entry now (5.4.5.3 e), EVC_Mission.Level_Entry_Refused)
+   --  entry now (5.4.5.3 e), EVC_Core.Inputs.Level_Entry_Refused)
    National_Level_Refused : constant Bits_T := 64;
 
    function National_Bits return Bits_T is
@@ -617,7 +618,7 @@ is
                          else 0)
                      --  5.4.5.3 e), DMI Table 33 #5: the refusal of
                      --  Read_Ports, so that a press is never refused
-                     or (if EVC_Mission.Level_Entry_Refused
+                     or (if Inputs.Level_Entry_Refused
                          then National_Level_Refused else 0),
          --  SUBSET-026 5.4.3.2 S0 (DMI Table 49): the mode is SB, the
          --  desk is open and no session with an RBC exists or is being

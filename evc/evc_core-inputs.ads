@@ -225,4 +225,52 @@ is
      with Global => (Current_Mode, EVC_Levels.State, EVC_Train_Inputs.State,
                      EVC_Train_Data.State, EVC_Mission.State);
 
+   --  5.4.5.3 a), e): "only at S10 and S20": the start of mission is at
+   --  a step of the level 2 radio or after 'Start', so neither at S10
+   --  nor at S20: the session of the start of mission opened or the
+   --  registration awaited (5.4.3.2 S4, A31) as long as the DMI is told
+   --  to wait for them (EVC_Core.Outputs: a registration timed out is
+   --  A42, whence D9 and S10), the RBC's acknowledgement of the Train
+   --  Data awaited (S11), 'Start' waiting for the RBC (S21) or a mode
+   --  proposed (S22 to S24); the extent Override is refused in SB
+   --  (EVC_Procedures.Override_Allowed, its context of EVC_Core.Modes)
+   --  and the level entry with it; SoM_Radio_Wait its steps S4 and A31
+   function SoM_Radio_Wait return Boolean is
+     ((EVC_Sessions.SoM_Opening
+       and then (EVC_Sessions.Network_Ready
+                 or else not EVC_Sessions.Registration_Timed_Out))
+      or else (EVC_Sessions.SoM_Awaiting_Registration
+               and then not EVC_Sessions.Network_Ready
+               and then not EVC_Sessions.Registration_Timed_Out))
+     with Global => (EVC_Sessions.State, EVC_Radio.State);
+
+   function SoM_Not_At_S10_S20 return Boolean is
+     (EVC_Mission.Waiting_For_RBC
+      or else EVC_Mission.Proposed
+      or else EVC_Sessions.Train_Data_Awaited
+      or else SoM_Radio_Wait)
+     with Global => (EVC_Mission.State, EVC_Sessions.State,
+                     EVC_Radio.State);
+
+   --  5.4.5.3 e): the driver re-enters the level only at S10 and S20.
+   --  decision: the level entry is refused in SB during the start of
+   --  mission in the extent of SoM_Not_At_S10_S20, and while the
+   --  acknowledgement of On Sight, Limited Supervision or Shunting the
+   --  MA of S21 asks is owed (S25, EVC_Procedures.Ack_Requested); also
+   --  while a mode is proposed outside SB (the Staff Responsible of
+   --  5.11.2.2 in PT); outside the start of mission a level selected at
+   --  standstill is taken (3.18.4.2.4). Read by EVC_Core.Inputs.Read_Ports
+   --  on the state the last cycle left, and sent to the DMI as MSG_ONBOARD
+   --  national bit 6 at the end of the cycle (EVC_Core.Outputs), so that
+   --  the DMI's 'Level' is disabled when a press would be refused
+   --  @req 5.4.5.3 e)
+   function Level_Entry_Refused return Boolean is
+     (EVC_Mission.Proposed
+      or else (Current_Mode = EVC_Modes.M_SB
+               and then EVC_Mission.SoM_Engaged
+               and then (SoM_Not_At_S10_S20
+                         or else EVC_Procedures.Ack_Requested)))
+     with Global => (Current_Mode, EVC_Mission.State, EVC_Sessions.State,
+                     EVC_Radio.State, EVC_Procedures.State);
+
 end EVC_Core.Inputs;
