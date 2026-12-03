@@ -44215,3 +44215,91 @@ Readings written before the code (outside the worktree), then compared with the 
 - (c) S11 with no acknowledgement: only E14 ends S11 by 5.4.3.2, plus the session lost (5.4.5.1, then S10), the desk closed (5.4.3.2.1, .2) or a mode transition. 3.18.3.4.2 resends only after the safe connection is set up again, which 3.16.3.4.3 does after T_NVCONTACT and its delay, and that only when no message at all arrives. An RBC that keeps sending other messages leaves the wait endless. DMI Table 50 S9's "session terminated due to no reply from RBC" names a termination SUBSET-026 does not give here. The driver sees the Main window disabled with ST05 until he closes the desk. Same as B7992.
 
 **Counts and calls.** Eleven verdicts: eight agreed (1 a/b, 2, 3 b, 4, 5 a a), b), c), 5 b), three disagreed (1 c, 3 a, 5 a d)), none undecided. Lines: B8072 (the linking released from the transition buffer: `Hold (Passed_Window)` in `Take_Released_Linking`, with a scenario), B8073 (A34 to the RBC's answer and A40's termination: refuse the level and Override there, or the user's reading that S10 follows A34; a decision), B8074 (3.5.3.8 d) for `Pending.Again`: the min safe rear end past the border, `Abort_Establishment` clearing an Again; a scenario of the termination begun between the front and the rear passing). Item 6 is for the user: (a) leans to ending the request, (b) leans weakly to after the validation, (c) the text gives no end beyond the desk and the session.
+
+### Integration of round fsm-3 (2026-12-03)
+
+Six packages and the blind review, launched 19:39 from dac07379, the
+last package merged 20:10, the chain done 20:25 on 7d92b768, the
+review merged after it (records only). The longest wait for the proof
+slot 141 s.
+
+**The decisions built.** B7794: a linking window whose end is passed
+and whose reaction waits is kept beside the new linking
+(`EVC_Position` `Held`, `Passed_Window`, `Supervise_Held`,
+`Read_Held`): the reaction of the old Q_LINKREACTION, the JRU record
+and the count of 3.16.2.7.1.1 at the place they had with no new
+linking, once, by radio (with the group or without, or a cycle before
+the wait) and by the infill splice. B7582: a change of Train Data
+arriving at S1 to S5 of the procedure is kept (`TD_Pending`, the kinds
+of the changes combined) and judged by a D0 of its own once the step
+is idle again; S0 decides then. B7933: `EVC_Core.Inputs.
+SoM_Not_At_S10_S20` (after 'Start', the Train Data acknowledgement
+awaited, the wait of S4 / A31) with S25 gives `Level_Entry_Refused`
+and the status bit 6; Override reads the same function. B7934: a
+press on the acknowledgement ends when another request is offered
+(`DMI_Ack.Current_Offer`, `DMI_Buttons.Object_Replaced`); on master
+this happened only with a DMI cycle of 1 s or more, the 1 s of 5.4.1.9
+ending the press otherwise.
+
+**Claims fixed.** B7993, found by fsm/level-extent: Override was
+refused at S10 after the registration timed out (A42, D9), against
+5.4.5.3 a); its term is now the wait the DMI is told. B7932: the
+re-establishment of 3.5.3.7.4.1 also cancelled by the desk closed in
+the start of mission, by a balise group's order naming that RBC, and
+when level 2 is passed through after the termination began. B7935: the
+RBC contact has the kept mark of the level (`EVC_Radio`
+`Kept_Invalid`); the driver's change of the network writes the status
+also when it is already invalid.
+
+**Traced.** B7580's variant: TR after the driver's level 1 is 4.6.3
+[39] (no MA in level 1), the letter (5.10.3.15.2 note b)); the brake
+of the unacknowledged level 0 is revoked in TR (4.12.1.2); the
+acknowledgement request of level 0 stays asked, which the text does
+not decide.
+
+**For the user.** B7580 (the level 0 acknowledgement request after
+the driver left level 0: kept as built, two acknowledgements, or
+withdrawn); B7972 (a change of Train Data at S6: judged at once as
+built, or after the driver validated, which can delay a brake); B8073
+(between A34 and the RBC's answer the on-board is at S10 at once and
+takes the level and Override; by 5.4.3.2 S10 comes with A35, D34, A24
+or A40).
+
+**Left.** B8072 (the kept window lost when a linking is released at a
+level transition) and B8074 (3.5.3.8 d) by the border, not the
+level), both read by the review, a scenario first; B7952, B7953 (two
+edges of the kept window); B8052 (3.5.3.8 f), g)); B7992 (S11 without
+an answer of the RBC: no end but the desk or the session); B7994 (the
+extent of the VBC entry); B7832, B7873, B7576's second part, the
+refactorings B7590, B7591.
+
+**The review** (fsm/review-fsm-3): 11 verdicts, 8 agree, 3 disagree
+(B8072 to B8074), none undecided; its readings: the text does not
+decide the level 0 request (4.12.1.2 leans to ending it), leans
+weakly to judging a change at S6 after the validation, and gives S11
+no end of its own.
+
+**Verification on 7d92b768.** Both builds and the whole check;
+`obj/evc_test` 17138 checks, `obj/dmi_test` 2340 checks, 0 failures;
+the fuzzers raised 0; the runner 1538 passed, 927 failed, 725 blocked,
+0 regressions, 0 untriaged; the full proof 18084 checks, none
+unproved, at most 47726 of 100000 steps, wide checks 4 of 6; stack
+margin 5144 B; the cross build, the wasm build and both smokes, 0
+failures (the full proof 620 s).
+
+**Costs.** 43.1 USD for seven agents (the packages 2.7 to 10.1, the
+review 9.3).
+
+**Lessons.** (1) A review item that names what the DMI shows is
+checked against `DMI_Windows.Menu_Def` before it goes to the user: the
+premise of B7933 at S21 was wrong, and the round brief now says so.
+(2) "The same extent as Override" took Override's terms as they were,
+and the scenario per step found one of them wrong (B7993): a scenario
+of what ends each refusal is part of building an extent. (3) Two
+packages asked the coordinator before building past the decision's
+words (S6, Override after A42); both answers were "a line of its own",
+one built in the same package after its scenario.
+
+**Next.** The user's three decisions; then B8072 and B8074 by
+scenario, B7952 and B7953, B8052, B7994; B7992 with B8073 (both about
+a wait for the RBC with no end in the text).
