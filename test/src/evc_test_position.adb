@@ -2054,7 +2054,9 @@ package body EVC_Test_Position is
    --  1700 m from group 10 is given with the linking of group 12, group
    --  14 is linked at New_D metres, and an MA shortened to Cut_To metres
    --  comes in the cycle the train reaches Cut_At; Requests counts the
-   --  cycles that requested a linking reaction
+   --  cycles that requested a linking reaction. Kept_12_Taken tells
+   --  whether a message of group 12 was taken (EVC_Position.Taken)
+   Kept_12_Taken : Boolean := False;
    procedure Read_In_Kept_Window
      (Ref_Cm      : Integer_64;
       Orientation : ETCS_Variables.Q_LINKORIENTATION_T;
@@ -2084,6 +2086,7 @@ package body EVC_Test_Position is
       Reacted_At := 0;
       Kind := 2;
       Requests := 0;
+      Kept_12_Taken := False;
       while Train_Cm < 80_000 loop
          if Replace_At /= 0 and then Train_Cm + 100 = Replace_At then
             Give_Radio_Message (1, M24_With_5 (10, 14, New_D, Reaction => 1));
@@ -2093,6 +2096,11 @@ package body EVC_Test_Position is
               (1, EVC_Test_Authority.Radio_MA (10, (Cut_To - 100, 100)));
          end if;
          Step_X (100);
+         for I in 1 .. Pos.Taken_Count loop
+            if Natural (Pos.Taken (I).Group.Id.NID_BG) = 12 then
+               Kept_12_Taken := True;
+            end if;
+         end loop;
          if Pos.Linking_Reaction_Requested then
             Requests := Requests + 1;
          end if;
@@ -2195,6 +2203,43 @@ package body EVC_Test_Position is
              "read in the kept window: group 12 in its linking's "
              & "orientation, the new linking cut, the LRBG as with no "
              & "linking stored (3.6.4.2.2 b)), got" & B'Image);
+      Check (Kept_12_Taken,
+             "read in the kept window: group 12 in its linking's "
+             & "orientation, the new linking cut, its message taken");
+      --  3.4.4.4.7 "reject the message from this group and trip the
+      --  train": the new linking cut, group 12 against its kept link's
+      --  orientation
+      Read_In_Kept_Window (X - 350, 0, X - 200, R, KR, B, N,
+                           New_D => 750, Cut_At => X - 100, Cut_To => 720);
+      Check (R = Y and then KR = 0 and then B = 10,
+             "read in the kept window: group 12 against its kept link's "
+             & "orientation, the new linking cut, the trip and the LRBG "
+             & "unchanged (3.4.4.4.7), got" & R'Image & KR'Image & ", LRBG"
+             & B'Image & " for" & Y'Image);
+      Check (not Kept_12_Taken,
+             "read in the kept window: group 12 against its kept link's "
+             & "orientation, the new linking cut, its message rejected "
+             & "(3.4.4.4.7)");
+      --  3.4.4.4.3.2: the location reference of group 12 detected beyond
+      --  its kept window (50 cm in rear of the cycle of the reaction with
+      --  no group): the reaction and the message rejected where they come
+      --  with no new linking
+      Read_In_Kept_Window (X - 50, 1, 0, Y, KR, B, N);
+      Check (Y > X and then KR = 1 and then B = 10
+             and then not Kept_12_Taken,
+             "read in the kept window: group 12 beyond its window with no "
+             & "new linking, the reaction, its message rejected "
+             & "(3.4.4.4.3.2), got" & Y'Image & KR'Image & ", LRBG" & B'Image
+             & " " & Kept_12_Taken'Image & " for" & X'Image);
+      Read_In_Kept_Window (X - 50, 1, X - 200, R, KR, B, N,
+                           New_D => 750, Cut_At => X - 100, Cut_To => 720);
+      Check (R = Y and then KR = 1 and then B = 10
+             and then not Kept_12_Taken,
+             "read in the kept window: group 12 beyond its kept window, the "
+             & "new linking cut, the reaction where it comes with no new "
+             & "linking, its message rejected (3.4.4.4.3.2), got" & R'Image
+             & KR'Image & ", LRBG" & B'Image & " " & Kept_12_Taken'Image
+             & " for" & Y'Image);
       EVC_Core.Initialise;
    end Scenario_Read_In_Kept_Window;
 

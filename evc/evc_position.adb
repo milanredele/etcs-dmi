@@ -1596,12 +1596,16 @@ is
    --  one, 3.4.4.4.7 speaks of the expected group): inside it, the group
    --  read against the orientation its kept link gave is checked by
    --  3.4.4.4.7 as with no new linking, the trip; the group is otherwise
-   --  judged against the new linking as any group
+   --  judged against the new linking as any group. Rejected: a reaction
+   --  requested for the group, its message rejected (3.4.4.4.7,
+   --  3.4.4.4.3.2)
    --  @req 3.4.4.4.7
-   procedure Read_Held (Id : Identity_T; G : Geometry_T) is
+   procedure Read_Held (Id : Identity_T; G : Geometry_T;
+                        Rejected : out Boolean) is
       R   : constant Reading_T := G.Reference;
       Max : Dist_T;
    begin
+      Rejected := False;
       for K in Held_Index_T loop
          pragma Loop_Invariant (True);
          if Held (K).Active and then Held (K).Link.Known_Id
@@ -1615,14 +1619,17 @@ is
             if Max < Held (K).First then
                Request_Reaction (Held (K).Link.Reaction, Cause_Early,
                                  Held (K).Index);
+               Rejected := True;
             elsif Held_Min (K, R.X, R.Low, R.High) > Held (K).Last then
                Request_Reaction (Held (K).Link.Reaction, Cause_Not_Detected,
                                  Held (K).Index);
+               Rejected := True;
             elsif G.Orientation /= Unknown
               and then Same (G.Orientation, Held (K).Sense)
                        /= Held (K).Link.Nominal
             then
                Request_Reaction (0, Cause_Wrong_Direction, Held (K).Index);
+               Rejected := True;
             end if;
          end if;
       end loop;
@@ -1649,14 +1656,20 @@ is
                                 Reaction_Value, Unexpected_Flag,
                                 Repos_Watch, Held))
    is
+      Rejected, Unused : Boolean;
    begin
       Watch_Cross_Talk (Id, G, T);
       if not Check_Linking or else not EVC_Linking.Checked (Links) then
          --  3.4.4.5.1, 3.6.4.2.2 b), 3.6.2.2.2 a) second bullet; a window
          --  kept at a new linking is read as with no new linking, also
-         --  when the new linking is no longer checked (cut, or passed)
+         --  when the new linking is no longer checked (cut, or passed):
+         --  the group of a reaction requested there is rejected
+         --  (3.4.4.4.7, 3.4.4.4.3.2), as Against rejects it
          if Check_Linking then
-            Read_Held (Id, G);
+            Read_Held (Id, G, Rejected);
+            if Rejected then
+               return;
+            end if;
          end if;
          Taken := True;
          Compliant := Passage.Linked;
@@ -1693,7 +1706,9 @@ is
          --  the SOLR read again: its window is no longer supervised
          null;
       else
-         Read_Held (Id, G);
+         --  the group then judged against the new linking as any group:
+         --  not announced there, it is rejected (3.4.4.4.2)
+         Read_Held (Id, G, Unused);
          declare
             E : constant EVC_Linking.Link_Index_T := Links.Expected;
             L : constant EVC_Linking.Link_T := Links.Links (E);

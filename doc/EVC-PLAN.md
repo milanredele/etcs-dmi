@@ -45056,3 +45056,12 @@ expected and the kept reaction come at 736.0 m with group 13's passage
 open (master 736.3 m). Kept waits: group 12's own passage, a
 repositioning link, and the train standing inside the own group's
 passage (as built, not covered by the decision). No sequence moved.
+
+**B8372.** Reproduced: with the new linking cut, `Decide_Linking`'s
+first branch took the kept window's group after `Read_Held` requested
+its trip (3.4.4.4.7) or its late reaction (3.4.4.4.3.2): the LRBG and
+the message (three checks of `Scenario_Read_In_Kept_Window`). Now
+`Read_Held` tells its caller (`Rejected`) and that branch returns with
+the group not taken, as `Against` does. The last branch reads the group
+against the new linking afterwards; a kept group announced again there
+is B8392 (not run). Read before its window: not reachable.
