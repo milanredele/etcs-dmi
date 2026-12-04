@@ -646,11 +646,16 @@ is
                             then 0
                             else Waiting_Registration)
                       --  5.4.3.2 D7 -> S4 without a known RBC contact, until
-                      --  registered (S10, no session) or timed out (A42)
+                      --  registered (S10, no session) or timed out (A42);
+                      --  S3 -> A41 the FRMCS registration after the
+                      --  driver's Radio Network type, a wait of its own
+                      --  (DMI Table 49 S4 -> D9, S3-4 -> A41 -> D10)
                       elsif EVC_Sessions.SoM_Awaiting_Registration
                         and then not EVC_Sessions.Network_Ready
                         and then not EVC_Sessions.Registration_Timed_Out
-                      then Waiting_Registration
+                      then (if EVC_Sessions.SoM_Awaiting_Type
+                            then Waiting_Network_Type
+                            else Waiting_Registration)
                       --  3.5.3.4 h): the session of the driver's RBC
                       --  data, also while the one it replaces terminates
                       --  (3.5.3.4.2; DMI 11.2.1.6, the Main window)

@@ -975,7 +975,7 @@ package body DMI_Test_Windows is
 
    --  The wait for the FRMCS registration that the Radio network type
    --  entry begins (Table 49 S3-4 E5, the hour glass of the Main window:
-   --  MSG_ONBOARD waiting 1), and its end: A41 -> D10, back to S3-1 the
+   --  MSG_ONBOARD waiting 6), and its end: A41 -> D10, back to S3-1 the
    --  Radio data window when the stored type is FRMCS+GSM-R with both
    --  radio systems installed, S10 the Main window otherwise; a
    --  registration in time ends the wait in S3-1 as E6 does
@@ -1021,7 +1021,7 @@ package body DMI_Test_Windows is
       Check (Win_Top_Is (DMI_Windows.W_Radio_Data)
              and then DMI_Windows.In_Start_Up,
              "Table 49 S3-4 E5 (both systems): the Radio data window");
-      Radio (Both_Mixed, Waiting => 1);
+      Radio (Both_Mixed, Waiting => 6);
       Check (Win_Top_Is (DMI_Windows.W_Main)
              and then DMI_Windows.Waiting_Displayed,
              "the FRMCS registration awaited: the Main window with all "
@@ -1043,7 +1043,7 @@ package body DMI_Test_Windows is
 
       -- the FRMCS registration in time: no A41, back to S3-1 (E6)
       Enter_Type (Both_GSMR);
-      Radio (Both_Mixed, Waiting => 1);
+      Radio (Both_Mixed, Waiting => 6);
       Radio (Both_Mixed or Win_FRMCS_Reg, Waiting => 0);
       Check (Win_Top_Is (DMI_Windows.W_Radio_Data)
              and then DMI_Windows.In_Start_Up,
@@ -1055,7 +1055,7 @@ package body DMI_Test_Windows is
       Check (Win_Top_Is (DMI_Windows.W_Main)
              and then not DMI_Windows.In_Start_Up,
              "Table 49 S3-4 E5 (FRMCS alone): D10 -> S10 at the entry");
-      Radio (Only_FRMCS, Waiting => 1);
+      Radio (Only_FRMCS, Waiting => 6);
       Radio (Only_FRMCS, Waiting => 0);
       Check (Win_Top_Is (DMI_Windows.W_Main)
              and then not DMI_Windows.Waiting_Displayed,
@@ -1328,6 +1328,58 @@ package body DMI_Test_Windows is
       Win_Default;
       Drain_Outbox;
    end Scenario_Level_Refused_By_Onboard;
+
+   --  The DMI starts while the on-board awaits the registration to the
+   --  radio network(s) of Table 49 S4 (MSG_ONBOARD waiting 1), so it did
+   --  not see the Driver ID that led there through D7: the wait ends
+   --  unregistered, A42 -> D9 -> S5 with both radio systems and GSM-R
+   --  registered. The FRMCS registration awaited after the driver's Radio
+   --  network type (waiting 6) ends in A41 -> D10 or A6 -> D9, never S5.
+   procedure Scenario_Start_During_Registration_Wait is
+      use type Interfaces.Unsigned_8;
+      Data  : constant Win_U8 := 16#05#;     -- the Driver ID and level valid
+      Train : constant Win_U8 := Win_Standing or Win_Position;
+      --  FRMCS+GSM-R stored, both systems installed, FRMCS not registered,
+      --  a GSM-R Mobile Terminal registered
+      R     : constant Win_U8 := Win_FRMCS_GSMR or Win_Both or Win_GSMR_Reg;
+
+      --  the DMI's start, the on-board's first MSG_ONBOARD reporting the
+      --  start of mission and the wait W
+      procedure Start_In (W : Win_U8) is
+      begin
+         Reset;
+         External_EVC;
+         Send_Mode_Level (Mode => 1, Level => 5); -- SB, level 2
+         Send_Onboard_Raw (Data, 0, 0, Train, Win_NV, 2, W, 0, R, 0, 0);
+         Step;
+      end Start_In;
+   begin
+      Start_In (1);
+      Check (Win_Top_Is (DMI_Windows.W_Main)
+             and then DMI_Windows.Waiting_Displayed,
+             "Table 49 S4 reported at the start: the Main window with all "
+             & "buttons disabled and ST05");
+      Win_Onboard (Data => Data, SOM => 2, Radio => R, Train => Train);
+      Check (Win_Top_Is (DMI_Windows.W_One_Radio)
+             and then DMI_Windows.In_Start_Up
+             and then not DMI_Windows.Waiting_Displayed,
+             "Table 49 S4 -> A42 -> D9 (both systems, GSM-R registered) -> "
+             & "S5: the Mission with one radio system window, after the "
+             & "DMI's start during S4");
+
+      Start_In (6);
+      Check (Win_Top_Is (DMI_Windows.W_Main)
+             and then DMI_Windows.Waiting_Displayed,
+             "the FRMCS registration after the Radio network type reported "
+             & "at the start: the Main window with ST05");
+      Win_Onboard (Data => Data, SOM => 2, Radio => R, Train => Train);
+      Check (Win_Top_Is (DMI_Windows.W_Main)
+             and then not DMI_Windows.Waiting_Displayed,
+             "Table 49 S3-4 E5 -> A41 -> D10, Table 50 S5-4 E1 -> A6 -> D9: "
+             & "not S5; the Main window");
+      Win_Default;
+      Drain_Outbox;
+   end Scenario_Start_During_Registration_Wait;
 
    ---------------------------------------------------------------------
    -- Input field mechanics of a data entry window (audit WIN-4:

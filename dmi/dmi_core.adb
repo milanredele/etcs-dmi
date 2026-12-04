@@ -1095,6 +1095,7 @@ package body DMI_Core is
             when 3      => Authorisation,
             when 4      => Shunting_Answer,
             when 5      => SM_Answer,
+            when 6      => Network_Type,
             when others => RBC_Answer);
 
       DMI_Conditions.Start_Pending := Start /= 0;

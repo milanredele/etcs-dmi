@@ -54,5 +54,6 @@ package DMI_Test_Windows is
    --  DMI Table 33 #5: Level disabled while the on-board refuses the
    --  level entry (MSG_ONBOARD national bit 6, SUBSET-026 5.4.5.3 e))
    procedure Scenario_Level_Refused_By_Onboard;
+   procedure Scenario_Start_During_Registration_Wait;
 
 end DMI_Test_Windows;

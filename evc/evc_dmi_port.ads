@@ -204,6 +204,10 @@ is
    --  Waiting 3, the MA or the SR authorisation after 'Start' (DMI Table
    --  50 S7; SUBSET-026 5.4.3.2 S21)
    Waiting_Start             : constant Byte := 3;
+   --  Waiting 6, the FRMCS registration awaited after the driver's Radio
+   --  network type (DMI Table 49 S3-4 -> A41, Table 50 S5-4 -> A6;
+   --  SUBSET-026 5.4.3.2 S3 before A41)
+   Waiting_Network_Type      : constant Byte := 6;
    --  Bits of Train
    Train_Standstill      : constant Bits_T := 1;
    Train_Below_Override  : constant Bits_T := 2;

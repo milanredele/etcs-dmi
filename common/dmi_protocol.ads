@@ -221,12 +221,11 @@ package DMI_Protocol is
    --    Main window with all buttons disabled and the hour glass ST05
    --    (11.2.1.6)
    --    0 nothing is awaited,
-   --    1 the registration to the radio network(s) (Table 49 S4), or
-   --      the FRMCS registration after the driver's Radio network type
-   --      (Table 49 S3-4 E5, Table 50 S5-4 E1): a wait begun over the
-   --      Radio data window ends in it again when the radio byte says
-   --      FRMCS registered, or FRMCS+GSM-R stored with both systems
-   --      installed (A41 -> D10 -> S3-1), in the Main window otherwise,
+   --    1 the registration to the radio network(s) of the start of
+   --      mission (Table 49 S4, SUBSET-026 5.4.3.2 S4): when it ends
+   --      unregistered, D9 -> S5 if a mission with one radio system is
+   --      possible, the Main window otherwise (S10); the DMI started or
+   --      reconnected during it takes D9 too,
    --    2 an answer from the RBC (Table 49 A31, Table 50 S8 and S9):
    --      the Main window stays when it ends (S10 / S1),
    --    3 the MA or the SR authorisation after 'Start' (Table 50 S7):
@@ -239,6 +238,16 @@ package DMI_Protocol is
    --    5 the answer of the RBC to a "Request for Supervised Manoeuvre"
    --      (Table 54a S1): likewise with 'Supervised Manoeuvre
    --      Authorisation',
+   --    6 the FRMCS registration awaited after the driver's Radio
+   --      network type (Table 49 S3-4 E5, Table 50 S5-4 E1; the
+   --      on-board waits the time of A.3.1 before A41 / A6): a wait
+   --      begun over the Radio data window ends in it again when the
+   --      radio byte says FRMCS registered, or FRMCS+GSM-R stored with
+   --      both systems installed (A41 -> D10 -> S3-1, A6 -> D9 -> S5-1),
+   --      in the Main window otherwise, never in S5. Its own value and
+   --      not 1, which keeps the wait the specification defines (S4): a
+   --      DMI that reads 6 as 2 (below) shows the same Main window with
+   --      ST05 and ends it in the Main window,
    --    any other non-zero value is read as 2
    --  start_pending u8: non-zero while a 'Start' request of the driver
    --    is pending on the EVC. Only the EVC knows when its answer (a new

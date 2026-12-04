@@ -106,7 +106,8 @@ package DMI_Conditions is
                       RBC_Answer,      -- Table 49 A31, Table 50 S8, S9
                       Authorisation,   -- Table 50 S7
                       Shunting_Answer, -- Table 51 S1
-                      SM_Answer);      -- Table 54a S1
+                      SM_Answer,       -- Table 54a S1
+                      Network_Type);   -- Table 49 S3-4 E5, 50 S5-4 E1
    Waiting : Waiting_T := Nothing;
 
    --  A 'Start' request of the driver is pending on the EVC

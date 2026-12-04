@@ -1204,7 +1204,7 @@ package body DMI_Windows is
       if Awaiting_Answer then
          if not Waiting_Window then
             Radio_Data_Resume :=
-              (if Waiting /= Radio_Network or else Depth = 0
+              (if Waiting /= Network_Type or else Depth = 0
                  or else Stack (Depth) /= W_Radio_Data
                then No_Resume
                elsif Sequence_Active then Resume_Start_Up
@@ -1245,12 +1245,15 @@ package body DMI_Windows is
                  and then Mission_With_One_Radio_Possible
                then
                   Start_Up_Window (W_One_Radio);
+               end if;
+            when Network_Type =>
                -- Table 49 S3-4 E5 -> A41 -> D10 (Table 50 S5-4 E1 -> A6
                -- -> D9): back to the Radio data window when the stored
                -- type is FRMCS+GSM-R with both radio systems installed
                -- (the EVC's radio byte); a registration in time ends the
-               -- wait there too, as E6 (E2) does
-               elsif Radio_Data_Resume /= No_Resume
+               -- wait there too, as E6 (E2) does. Never S5: D9 follows S4
+               -- only
+               if Radio_Data_Resume /= No_Resume
                  and then (FRMCS_Registered or else Both_Radio_Systems)
                then
                   if Radio_Data_Resume = Resume_Start_Up then
@@ -1281,9 +1284,13 @@ package body DMI_Windows is
          -- S0 -> S1. The on-board reporting the start of mission and an
          -- answer awaited in the same message (the first one after the
          -- DMI's start or the link's recovery) is past S1 (Table 49 S4,
-         -- A31): the Main window presented above for the wait stays
+         -- A31): the Main window presented above for the wait stays.
+         -- The wait of S4 (waiting 1) was reached through D7, which this
+         -- DMI did not see: its end takes D9 all the same
          if not Waiting_Window then
             Engage_Start_Up;
+         elsif Waiting = Radio_Network then
+            D9_Pending := True;
          end if;
       elsif Start_Of_Mission = Train_Data_Request
         and then Last_SOM /= Train_Data_Request
