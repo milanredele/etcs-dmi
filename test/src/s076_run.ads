@@ -131,6 +131,20 @@ package S076_Run is
                 or else Natural (T.Data (2)) < 128));
    Loop_Flag_Note : constant String := "8.4.3.1: not judged (B6084)";
 
+   --  The monitoring type a step's comment names in its form
+   --  "M_SDMTYPE (Speed and distance monitoring type) = n (Name)": by the
+   --  name, SUBSET-027 4.2.4.20 (0 ceiling, 1 target, 2 release speed
+   --  monitoring), the number before it not read; -1 when none is named
+   function SDM_Type_Named (Comment : String) return Integer;
+   --  A step expecting the JRU message 20 with one M_SDMTYPE whose value
+   --  is not the type its own comment names (the coordinator's runner
+   --  rule: the value and the name contradict, the datum is the
+   --  sequence's): its M_SDMTYPE is not judged, its other fields are, the
+   --  step listed in the report
+   function SDM_Type_Contradicted (St : Step_T) return Boolean;
+   SDM_Type_Note : constant String :=
+     "SUBSET-027 4.2.4.20: the value not judged (B6684)";
+
    --  Replay S076_Sequences.Loaded; Verbose prints a line per step
    procedure Run_Loaded (Verbose : Boolean);
 

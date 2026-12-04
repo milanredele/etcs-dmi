@@ -45273,3 +45273,15 @@ e7/sr-distance, e7/loop-rest, e7/sessions-90, e7/runner-90, e7/pt-level
 first; e7/brake-factors, e7/loop-linking (with B8492) and
 e7/reception-order (B8472, B8532, B5003) as proving slots free; the
 blind review after them.
+
+### The runner: the monitoring type of a contradicting step, the record 45 of a loop's track condition, 4080418_03 (e7/runner-90) (2026-12-04)
+
+**B6684.** A JRU 20 step whose M_SDMTYPE is not the type its comment
+names (by the name, SUBSET-027 4.2.4.20) is judged without it
+(`S076_Run.SDM_Type_Contradicted`; not a release speed step either),
+its other fields as given; the report lists the steps: 20 (8 in sv30,
+6 each in sv21, sv22). Moved: 3130234_02 blocked 58 and 4100103_17
+failed 83 (three forms) passed; 3150800_03 (three forms) failed 97 ->
+failed 113, S2b834cb3, s076 (the loop's SR distance ends near 1234 m,
+the sequence runs on to 1800 m in SR; the national D_NVSTFF of step 98
+does not lift it, 4.4.11.1.6.2 to .5, 3.18.2.11).
