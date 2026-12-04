@@ -20,7 +20,7 @@ is
    Cab_B_Recorded : Boolean := False;
    Cab_Recorded   : Boolean := False;
    Last_TC        : TC_Changes_T :=
-     (Count => 0, List => (others => (others => 0)));
+     (Count => 0, List => (others => <>));
    --  The inputs last recorded (remote shunting: not permitted)
    Power_Up_Inputs : constant Input_Values_T :=
      (Remote_Shunting => 0, others => No_Value);
@@ -114,7 +114,7 @@ is
       Cab_A_Recorded := False;
       Cab_B_Recorded := False;
       Cab_Recorded := False;
-      Last_TC := (Count => 0, List => (others => (others => 0)));
+      Last_TC := (Count => 0, List => (others => <>));
       Last_Inputs := Power_Up_Inputs;
       Shown := 0;
       Entries_Shown := 0;
@@ -571,9 +571,9 @@ is
    procedure Track_Conditions (Info    : EVC_Track_Conditions.External_T;
                                Changes : out TC_Changes_T)
    is
-      Now : TC_Changes_T := (Count => 0, List => (others => (others => 0)));
+      Now : TC_Changes_T := (Count => 0, List => (others => <>));
    begin
-      Changes := (Count => 0, List => (others => (others => 0)));
+      Changes := (Count => 0, List => (others => <>));
       for I in 1 .. Info.Count loop
          pragma Loop_Invariant
            (Now.Count = I - 1 and then Changes.Count <= I - 1);
@@ -583,7 +583,8 @@ is
             C : constant TC_Change_T :=
               (TI    => Trackcond_TI (E.Kind),
                Phase => Byte (E.Phase),
-               Id    => Byte (E.Id));
+               Id    => Byte (E.Id),
+               Start => E.Has_Start);
          begin
             Now.Count := I;
             Now.List (I) := C;

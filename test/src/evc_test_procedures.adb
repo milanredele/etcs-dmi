@@ -125,6 +125,13 @@ package body EVC_Test_Procedures is
    J_Text     : Text_Counts_T := (others => 0);
    J_Text_Var : Text_Counts_T := (others => 0);
    J_Text_Str : String (1 .. 32) := (others => ' ');
+   --  The messages 45 (SUBSET-027 4.2.4.45) in order: D_MINSFE_TO_END and
+   --  D_MAXSFE_TO_START of their first track condition, signed (m)
+   type J45_T is record
+      To_End, To_Start : Integer := 0;
+   end record;
+   J45       : array (1 .. 16) of J45_T;
+   J45_N     : Natural := 0;
    Parse_OK  : Boolean := True;
 
    procedure Forget is
@@ -142,6 +149,7 @@ package body EVC_Test_Procedures is
       J_Text := (others => 0);
       J_Text_Var := (others => 0);
       J_Text_Str := (others => ' ');
+      J45_N := 0;
    end Forget;
 
    function Seen_SS (Entry_N, Event : Natural) return Boolean is
@@ -186,6 +194,22 @@ package body EVC_Test_Procedures is
          end if;
       end if;
    end Collect_Text;
+
+   --  A JRU message 45 into J45 (Q_SCALE, N_TRACKCOND_TI, M_TRACKCOND_TI
+   --  0, 1 or 9, D_MINSFE_TO_END, D_MAXSFE_TO_START of its first item)
+   procedure Collect_45 (M : EVC_Bytes.Byte_Array) is
+      use EVC_JRU_Messages;
+      function S16 (At_Bit : Natural) return Integer is
+        (Integer (Get_Bits (M, Body_Bit (M) + At_Bit, 16))
+         - (if Get_Bits (M, Body_Bit (M) + At_Bit, 1) = 1 then 65_536
+            else 0));
+   begin
+      if Natural (NID_Of (M)) = NID_Track_Conds and then J45_N < J45'Last
+      then
+         J45_N := J45_N + 1;
+         J45 (J45_N) := (To_End => S16 (11), To_Start => S16 (27));
+      end if;
+   end Collect_45;
 
    --  The records of the last Take
    procedure Collect is
@@ -312,6 +336,7 @@ package body EVC_Test_Procedures is
                         when others => Natural (V.B4));
                begin
                   Collect_Text (Out_Buf (F .. F + Len - 1));
+                  Collect_45 (Out_Buf (F .. F + Len - 1));
                   if P (1) = 1 then
                      JRU_Modes := JRU_Modes + 1;
                   elsif P (1) = 2 then
@@ -3148,6 +3173,40 @@ package body EVC_Test_Procedures is
              & Onboard_SoM'Image);
    end Scenario_Train_Data_Change_Again;
 
+   --  SUBSET-027 4.3.1.1 Table 2 (the message 45 each time information
+   --  related to track conditions is provided to an external function)
+   --  with 5.20.2.3 to 5.20.2.5: a powerless section of 300 m (D at
+   --  500 m, E at 800 m) passed by the train of 200 m: a message 45 when
+   --  the item appears at point C, when the max safe front end reaches D,
+   --  when the min safe rear end reaches D (D_MAXSFE_TO_START then "not
+   --  relevant", -32768, 4.2.4.45) and when the min safe front end
+   --  passes E
+   procedure Scenario_JRU_Track_Condition_Start is
+      function Image return String is
+        (J45_N'Image & ":"
+         & (if J45_N >= 3 then J45 (3).To_Start'Image & J45 (3).To_End'Image
+            else ""));
+   begin
+      Begin_Scenario (M_FS, L1);
+      Line_Group (EOA_M => 3_000, Length_M => 4_000);
+      Add (ST.Track_Condition (500, 300, 3));   -- lower pantograph
+      Close;
+      Run_Front (1_100, 36);
+      Check (J45_N = 4
+             and then J45 (1).To_Start > 0 and then J45 (1).To_End > 0
+             and then J45 (2).To_Start in -32_767 .. 0
+             and then J45 (2).To_End > 0
+             and then J45 (3).To_Start = -32_768
+             and then J45 (3).To_End > 0
+             and then J45 (4).To_Start = -32_768
+             and then J45 (4).To_End <= 0,
+             "SUBSET-027 4.3.1.1 Table 2, 5.20.2.4: the messages 45 of a "
+             & "powerless section at point C, at D by the max safe front "
+             & "end, at D by the min safe rear end (D_MAXSFE_TO_START "
+             & "-32768, D_MINSFE_TO_END above zero), at E by the min safe "
+             & "front end:" & Image);
+   end Scenario_JRU_Track_Condition_Start;
+
    procedure Run is
    begin
       Scenario_Protocol;
@@ -3182,6 +3241,7 @@ package body EVC_Test_Procedures is
       Scenario_Integration_Shunting_Levels;
       Scenario_Reversing_Request_Withdrawn;
       Scenario_Train_Data_Change_Again;
+      Scenario_JRU_Track_Condition_Start;
       Check (Build_OK and then Parse_OK,
              "E4 procedures: every telegram built, every output parsed");
    end Run;

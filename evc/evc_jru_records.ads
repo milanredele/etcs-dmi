@@ -137,20 +137,27 @@ is
    function Trackcond_TI (Kind : Natural) return Byte
      with Global => null;
 
+   --  An item of the information for the external functions as recorded:
+   --  its kind, phase and number, and whether the distance to its start
+   --  is generated (External_Item_T.Has_Start)
    type TC_Change_T is record
       TI    : Byte := 0;
       Phase : Byte := 0;
       Id    : Byte := 0;
+      Start : Boolean := False;
    end record;
    type TC_Change_Array is
      array (1 .. EVC_Track_Conditions.Max_External) of TC_Change_T;
    type TC_Changes_T is record
       Count : Natural range 0 .. EVC_Track_Conditions.Max_External := 0;
-      List  : TC_Change_Array := (others => (others => 0));
+      List  : TC_Change_Array := (others => <>);
    end record;
 
-   --  The items of Info that are new or changed their phase since the
-   --  last call
+   --  The items of Info that are new, changed their phase or ended the
+   --  distance to their start since the last call (SUBSET-027 4.3.1.1
+   --  Table 2: the message 45 each time the information is provided;
+   --  5.20.2.4, 5.20.3.4, 5.20.8.5: the distance to the start no longer
+   --  generated once the min safe rear end reached it)
    procedure Track_Conditions (Info    : EVC_Track_Conditions.External_T;
                                Changes : out TC_Changes_T)
      with Global => (In_Out => State);
