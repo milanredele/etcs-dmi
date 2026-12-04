@@ -45154,3 +45154,85 @@ The clauses were read first (the readings outside the worktree), then the code a
 **7. The linking of one message under a shortened MA of another (fsm/linking-message, B8373).** Reading: 3.8.5.1.5 deletes what was stored before the reception of the shortened MA, then 3.7.3.1 m) replaces. With A (the linking) before B (the shortened MA), A's linking is cut beyond; with B before A, or both in one message, it is spared. A group and a radio message are both trackside information, so the order of their reception decides too. For the MA's timers the text is silent (a timer is not a reception). Build: the cycle runs `Update_Position` (groups), then `Take_Radio_Linking` (`Linking_Message` := the message's index in `EVC_Radio_Info`, the order the RTM port delivered), then `Apply_Cut`. `Take_Radio_Cut` keeps the latest message asking a cut, and `Delete_Linking_Beyond` spares a linking taken in the cycle when `From` is 0, `Linking_Message` is 0, or `Linking_Message` >= `From`. That gives A-B cut, B-A spared, one message spared, and B1, A2, C3 cut by C. The release is unchanged: `Next_Message` comes before each released set or message, and a set's own linking is spared from its own cut. Two radio messages and the release: **agree**, as the authors. Between a group and a radio message, and for the timers, the new linking is kept whole. For the group case that is a criterion of ours where the text names the order of reception, which exists at `Handle_Input`; for the timers it fills a gap the text leaves. **Undecided**, B8494, my reading for the open B8472 (the authors: a question for the coordinator).
 
 **Counts and calls.** Ten verdicts: 7 agreed (1, 2, 3 on the decision, 4, 5, 6 (b) and (c), 7 on two messages and the release), 0 disagreed, 3 undecided (3 at a standstill B8492, 6 (a) B8493, 7 group and timers B8494). One candidate cause of mine was refuted at the source (item 2: S3-4's E5 is decided at the entry). My calls: B8492 is worth the user's decision before a scenario, as the wait is unbounded in time. B8493 costs nothing from the driver's seat with our DMI, so as built is defensible if the user takes Table 37 as the reading of S3. For B8472 / B8494 the text asks the order of reception: keeping an input sequence number across the BTM and RTM ports at `Handle_Input` is the text's answer, and keeping the linking whole stays a decision of ours until then.
+
+### Integration of round fsm-7 (2026-12-04)
+
+**Decisions.** B8374 built: a linking window's reaction is held back
+only while the open passage may be the window's own group (no telegram
+read yet, the link's identity, a link of unknown identity:
+`EVC_Position.Passage_May_Be`, judged per window, the kept ones
+included); the coordinator's corpus read before the round and the
+runner after it show no sequence moved. B8292 as built: `Run_Kept` of
+`EVC_Test_Modes.Scenario_Conditional_Under_Order` reaches the decided
+situation and pins it; a `decision:` comment at step 2 of
+`EVC_Levels.Evaluate`.
+
+**Claims fixed.** B8372 (the kept window's group not taken and not the
+LRBG where its trip or reaction was requested, 3.4.4.4.7, 3.4.4.4.3.2),
+B8373 (the linking of a radio message deleted by the shortened MA of a
+later radio message of the same cycle, 3.8.5.1.5: the message of the
+linking and of the cut kept), B8332 (the lost session with an RIU set
+up again with the RIU, in its slot), B8352 with B8412 (5.4.3.2 S3: the
+driver's RBC data are not taken while S3's sub-conditions fail; an
+opening begun at S3 whose registration is lost keeps its set-up
+requests, 3.5.3.7 a) against 3.5.6.7, and ends after the three attempts
+of A.3.1 in A32 and S10, reported as the wait for the RBC; S4's
+handling for D7 only), B8353 (a DMI started during the registration
+after the Radio network type resumes the Radio data window the tables
+name, from the start of mission and radio bytes), B8312 (the routine
+without a caller removed by the coordinator).
+
+**The coordinator's reading in the round.** fsm/riu-lost asked how
+A31's wait ends when the registration never comes. The letter answers:
+S3 offers the contact options "only if" registered, and A31's set-up
+request is the start of mission's (3.5.3.7 a)), which 3.5.6.7 does not
+hold back. No time of ours was taken. The package built the first half
+and filed the second (B8412); a follow-up package, fsm/a31-lost, built
+it in the same round.
+
+**For the user.** Four questions, none blocking: B8492 (the review: a
+train standing inside the passage of the window's own group, the
+reaction waits without bound, where 3.16.2.3.1.1 gives 100 ms or Tn),
+B8493 (the review: with the mission with one radio system elected, S3's
+third sub-condition names no registration, the build asks for one as
+DMI Table 37 does), B8472 with B8494 (a balise group and a radio
+message of one cycle: the on-board keeps no order of their reception,
+as built the linking is kept whole; a deletion by the MA's timers in
+the cycle a linking comes), B8532 (4.8.5.5: a group read in the cycle
+of a level transition, before or after the buffer's release).
+
+**Left.** B8392 (the kept window's group announced again by the new
+linking: the review reads the build as the text's; a scenario closes
+it). Not taken by the round, as its opening says: B7590, B7591, B7589,
+the second part of B7576, the second sentence of B7578.
+
+**Review.** Ten verdicts: 7 agree, none disagrees, 3 undecided (B8492,
+B8493, B8494).
+
+**Verification on 1e11cca5** (the review's record merged after it, no
+code). Both builds and the whole check; `obj/evc_test` 17817 checks,
+`obj/dmi_test` 2351 checks, 0 failures; the fuzzers raised 0; the
+runner 1538 passed, 927 failed, 725 blocked, 0 regressions, 0
+untriaged; the full proof 18200 checks, none unproved, at most 47726
+of 100000 steps, wide checks 4 of 6; stack margin 5144 B; the cross
+build, the wasm build and both smokes, 0 failures. No golden changed.
+The longest wait for the proof slot 115 s.
+
+**Costs.** 49.9 USD for seven agents (the packages 2.0 to 12.7, the
+review 11.0).
+
+**Lessons.** (1) A corpus read by experiment before the decision (one
+temporary edit, the runner, the edit taken back) cost three minutes
+and told the package which checks would change. (2) A brief that says
+"this half needs no end" was wrong from the driver's seat: the package
+found the lock before building it; a value shown to the driver is
+never built without where it ends. (3) Two packages reached their
+bound with a line left; the follow-up on a narrow brief (one line, the
+reading given) took 62 calls. (4) The agents' environment names their
+own model in the attribution line; a brief does not prescribe another.
+
+**The track.** The review of the implicit state machines (2026-12-02)
+ends here: seven rounds, every line that claimed a behaviour built,
+closed by a scenario or dropped. What is open from it is in the
+backlog under its own ids and waits for no round of this track. Next:
+round 90 of E7 (§16).
