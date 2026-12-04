@@ -1287,4 +1287,88 @@ package body EVC_Test_EOLM is
       EVC_Core.Initialise;
    end Scenario_Loop_Linking;
 
+   --  Level 2 FS: the group 10 at 100 m gives the EOLM of loop 7 (its
+   --  area 100 m to 1600 m) and orders level 1 at 1400 m; the RBC's MA
+   --  links the group 20 at 1000 m, then from the group 20 the group 30
+   --  at 1300 m. Past the group 20 (the LRBG) the loop message of loop 7
+   --  holds a packet 70 before a packet 136 naming the group 30 and a
+   --  packet 12 after it
+   procedure Scenario_Loop_Other_L2 is
+      function Mixed_Loop return Byte_Array is
+         W  : Writer_T;
+         OK : Boolean := True;
+         RS : T70.Packet_T;
+         P  : ETCS_Track_Packets.P136.Packet_T;
+         X  : constant T12.Packet_T := MA_Of ((300, 300), V_Main_Kmh => 60);
+      begin
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 7, 48);
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 10, 123);
+         ETCS_Bits.Write (W, 14, 7);
+         RS.Q_DIR := 1;
+         RS.Q_SCALE := 1;
+         RS.Q_TRACKINIT := 0;
+         RS.Has_D_SUITABILITY := True;
+         RS.D_SUITABILITY := 1200;
+         RS.Q_SUITABILITY := 1;
+         RS.Has_M_LINEAXLELOADCAT := True;
+         RS.M_LINEAXLELOADCAT := 7;
+         RS.N_ITER := 0;
+         T70.Encode (RS, W, OK);
+         P.Q_DIR := 2;
+         P.NID_BG := 30;
+         ETCS_Track_Packets.P136.Encode (P, W, OK);
+         T12.Encode (X, W, OK);
+         ETCS_Bits.Write (W, 8, 255);
+         Check (OK, "loop other L2: the loop message encoded");
+         declare
+            Bits : constant Natural := Natural (ETCS_Bits.Position (W));
+            D    : constant Byte_Array := ETCS_Bits.Data (W);
+         begin
+            return U16 (Unsigned_16 (Bits))
+                   & D (D'First .. D'First + (Bits + 7) / 8 - 1);
+         end;
+      end Mixed_Loop;
+   begin
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_FS, L2);
+      EOLM_Group (10, 100, 7, 0, 1500, 5);
+      Carry (Track_N, 0,
+             EVC_Test_Levels.Order (ETCS_Variables.M_LEVELTR_Level_1, 1300));
+      Add_Group (Group (20, 1000));
+      Add_Group (Group (30, 1300));
+      EVC_Test_Authority.Establish_Session;
+      Run_X (15_000);
+      Give_Radio_Message
+        (1, EVC_Test_Authority.Radio_MA_Linked (10, (400, 1000), 20, 900));
+      Run_X (105_000);
+      Give_Radio_Message
+        (2, EVC_Test_Authority.Radio_MA_Linked (20, (400, 500), 30, 300));
+      Stand_X (100);
+      Check (EVC_Levels.L1_Announced and then EVC_Loop.Stored
+             and then Integer_64 (EVC_Position.LRBG.Id.NID_BG) = 20
+             and then EVC_Core.Mode = M_FS,
+             "loop other L2: level 1 announced, the EOLM of the group 10, "
+             & "the group 20 the LRBG, FS");
+      SI_Seen := (others => (others => 0));
+      SI_Detail := (others => (others => 0));
+      Input (LTM, Mixed_Loop);
+      Stand_X (300);
+      Check (EVC_Stored_Information.Balise_Buffered = 1,
+             "loop other L2: the infill part kept in the transition buffer, "
+             & "got" & EVC_Stored_Information.Balise_Buffered'Image);
+      Check (SI_Seen (EVC_Stored_Information.Info_Group,
+                      EVC_Stored_Information.Change_No_Origin) = 1
+             and then SI_Detail (EVC_Stored_Information.Info_Group,
+                                 EVC_Stored_Information.Change_No_Origin)
+                        = 70,
+             "loop other L2: the packet 70 before the 136 not kept (its set "
+             & "is referred to the LRBG, not the EOLM's group), recorded "
+             & "(4.8.3 [1]), got"
+             & SI_Seen (EVC_Stored_Information.Info_Group,
+                        EVC_Stored_Information.Change_No_Origin)'Image);
+      EVC_Core.Initialise;
+   end Scenario_Loop_Other_L2;
+
 end EVC_Test_EOLM;

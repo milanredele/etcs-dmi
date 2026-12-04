@@ -144,7 +144,9 @@ is
    Change_Applicable : constant := 9;   -- national values in use
    Change_Defaults   : constant := 10;  -- national values: defaults
    Change_Trip       : constant := 11;  -- V_MAIN 0, trip order
-   --  a group whose information could not be kept (no origin)
+   --  a group whose information could not be kept (no origin; byte 4
+   --  0), or a non-infill packet of a loop message (byte 4 its
+   --  NID_PACKET)
    Change_No_Origin  : constant := 12;
    --  an information rejected by the filters of 4.8
    --  (byte 2 Info_Group, byte 4 its NID_PACKET)

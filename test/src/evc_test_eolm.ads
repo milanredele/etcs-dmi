@@ -84,4 +84,11 @@ package EVC_Test_EOLM is
    --  transition buffer and taken at the transition (4.8.3 [1])
    procedure Scenario_Loop_Linking;
 
+   --  4.8.3 [1]: the non-infill information of a loop message read in
+   --  level 2 with level 1 announced while the LRBG is not the group
+   --  that gave the EOLM, beside an infill part kept in the transition
+   --  buffer: not kept, and recorded for the juridical recorder (the
+   --  restrictive information is not dropped without a trace)
+   procedure Scenario_Loop_Other_L2;
+
 end EVC_Test_EOLM;

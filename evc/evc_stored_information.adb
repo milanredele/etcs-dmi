@@ -3434,7 +3434,9 @@ is
    --  RBC: No") and by 4.8.4 (4.8.4.1.1 for infill), then to its store
    --  located by M (the next main signal's group for infill, the
    --  reference of Loop_Other_Origin otherwise); nothing without an
-   --  origin; information that 4.8.3 [1] stores is kept by the caller
+   --  origin, recorded for a non-infill packet (Change_No_Origin with its
+   --  NID_PACKET; the infill part's is recorded by the caller);
+   --  information that 4.8.3 [1] stores is kept by the caller
    --  (Keep_Loop_Packet), not taken here
    procedure Take_Loop_Packet (K           : Order_Kind_T;
                                P           : Positive;
@@ -3454,6 +3456,10 @@ is
       R : Reader_T;
    begin
       if M.Origin = 0 then
+         --  the infill part's is recorded once for the message
+         if not A.Infill then
+            Record_Event (Info_Group, Change_No_Origin, NID_Of (K));
+         end if;
          return;
       end if;
       if EVC_Acceptance.Stored (I, A)
