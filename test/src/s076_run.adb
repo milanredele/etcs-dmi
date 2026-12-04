@@ -8125,6 +8125,36 @@ package body S076_Run is
       return 0;
    end Release_Set;
 
+   --  The workbook of the EOA whose SBI curve gives the start of release
+   --  speed monitoring for the release speed V_Kmh when no set has its
+   --  StartRSM for it (a release speed calculated on board, or another
+   --  release speed than the tool's): the tool's StartRSM is that set's
+   --  SBI column (the most restrictive of the SBI1 of the EOA and the
+   --  SBI2 of the SvL, 3.13.9.4.6) at the release speed, so the column
+   --  read at our release speed is the same location. The SBI2 of a
+   --  target between the trip location and the SvL (3.13.9.4.6, a
+   --  release speed calculated on board) is no column of an EOA set:
+   --  where it rules, our start is further from the EOA than this
+   --  reference and the step is judged at our start. The set named last
+   --  when it is such a set, else the first; 0 when none
+   function Release_Row_Set (V_Kmh : Long_Float) return Natural is
+      function For_V (S : Positive) return Boolean is
+        (Seq.Curves (S).Cells.Target /= S076_Sequences.Second
+         and then (Seq.Curves (S).Target_Kmh = No_Value
+                   or else Seq.Curves (S).Target_Kmh = 0.0)
+         and then Curve_Distance (Seq.Curves (S), SBI, V_Kmh) /= No_Value);
+   begin
+      if Unnamed_Set > 0 and then For_V (Unnamed_Set) then
+         return Unnamed_Set;
+      end if;
+      for S in 1 .. Seq.Curve_Count loop
+         if For_V (S) then
+            return S;
+         end if;
+      end loop;
+      return 0;
+   end Release_Row_Set;
+
    function Release_Judgement (St : Step_T; J : Judgement_T;
                                Verbose : Boolean) return Judgement_T
    is
@@ -8144,13 +8174,21 @@ package body S076_Run is
       Ahead  : constant Integer_64 :=
         Integer_64 (R.Shown_At.RSM_Start) - Integer_64 (R.Shown_At.X_Est);
       --  the reference: the workbook's start for our release speed (m
-      --  from the EOA, less the tool margin), else the step's location
+      --  from the EOA, less the tool margin), else the SBI of an EOA
+      --  workbook at our release speed (Release_Row_Set, the same
+      --  location), else the step's location
       V_Ours : constant Long_Float := Long_Float (R.V_Release) * 0.036;
       Set    : constant Natural := Release_Set (V_Ours);
+      Row    : constant Natural :=
+        (if Set = 0 then Release_Row_Set (V_Ours) else 0);
       Wb     : constant Long_Float :=
-        (if Set = 0 then No_Value
-         else Seq.Curves (Set).Limits (S076_Sequences.Start_RSM)
-              - Tool_Margin (Seq.Curves (Set), V_Ours, 0.0));
+        (if Set > 0
+         then Seq.Curves (Set).Limits (S076_Sequences.Start_RSM)
+              - Tool_Margin (Seq.Curves (Set), V_Ours, 0.0)
+         elsif Row > 0
+         then Curve_Distance (Seq.Curves (Row), SBI, V_Ours)
+              - Tool_Margin (Seq.Curves (Row), V_Ours, 0.0)
+         else No_Value);
       Past   : constant Integer_64 :=
         (if Wb /= No_Value
          then Integer_64 (Wb * 100.0)
@@ -8208,9 +8246,12 @@ package body S076_Run is
                          else "estimated") & " front end),"
                       & Integer_64'Image (Past / 100)
                       & " m past the "
-                      & (if Wb /= No_Value
+                      & (if Set > 0
                          then "workbook's (set" & Natural'Image (Set)
                               & ", with its margin)"
+                         elsif Row > 0
+                         then "workbook's SBI at our release speed (set"
+                              & Natural'Image (Row) & ", with its margin)"
                          else "location")
                       & "; driven"
                       & Integer_64'Image (Driven / 100) & " m to "
@@ -8225,7 +8266,9 @@ package body S076_Run is
                return Pass (Image (Again.Sig) & " at our start of release "
                             & "speed monitoring,"
                             & Integer_64'Image (Past / 100) & " m past the "
-                            & (if Wb /= No_Value then "workbook's"
+                            & (if Set > 0 then "workbook's"
+                               elsif Row > 0
+                               then "workbook's SBI at our release speed"
                                else "location"));
             end if;
             return Fail (Image (Again.Sig) & " [release speed " & Origin
