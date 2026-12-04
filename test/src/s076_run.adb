@@ -7872,7 +7872,7 @@ package body S076_Run is
 
    --  The limit a comment says the train passed or reached: the first
    --  limit word after the first of "PASSED", "REACH", "LEFT", "LEAVES",
-   --  "OVERPASS", "PASSES"; the release speed, the
+   --  "OVERPASS", "PASSES", "ENTER"; the release speed, the
    --  start of release speed monitoring, the perturbation location, an
    --  EOA or SvL first: none (no curve column judged)
    procedure Limit_Of (Text : String; Col : out Curve_Column_T;
@@ -7908,6 +7908,10 @@ package body S076_Run is
       Verb (" LEAVES ");
       Verb ("OVERPASS");
       Verb (" PASSES ");
+      --  the status or area of a limit entered ("shall enter TSM -
+      --  Indication status when the MSFE is at", "enters the Indication
+      --  area"): the limit of that status passed, 3.13.10.4.10
+      Verb (" ENTER");
       if P = 0 then
          return;
       end if;
@@ -8009,6 +8013,50 @@ package body S076_Run is
       return True;
    end Sets_Same;
 
+   --  The limit of the supervision status a location expects when no
+   --  comment there names one (B140): step I has the train reach the
+   --  location with one of its ends (an odometer reach point: a
+   --  location passed at the speed held, not a change of speed), and a
+   --  JRU 20 step at the same location expects target speed monitoring
+   --  (M_SDMTYPE 1) with the Indication, Overspeed or Warning status:
+   --  the limit of that status, passed by the location, 3.13.10.4.10
+   --  Tables 8 and 9 (t1, t2 the Indication location; t4, t5 the
+   --  Permitted; t7, t8 the Warning). The Intervention status is the
+   --  SBI or the EBI (t10 to t13): not read (decision: no guess)
+   procedure Status_Limit (I : Positive; Col : out Curve_Column_T;
+                           Found : out Boolean)
+   is
+      St : Step_T renames Seq.Steps (I);
+   begin
+      Col := Permitted;
+      Found := False;
+      if not Starts (Up (Image (St.Line)), "INPUT ODO REACH-POINT") then
+         return;
+      end if;
+      for K in I + 1 .. Seq.Step_Count loop
+         exit when Seq.Steps (K).Dist_Cm /= St.Dist_Cm;
+         declare
+            L : constant String := Up (Image (Seq.Steps (K).Line));
+         begin
+            if Starts (L, "EXPECT JRU RECORD 20 ")
+              and then Has (L, "M_SDMTYPE=1")
+            then
+               Found := True;
+               if Has (L, "M_SDMSUPSTAT=1") then
+                  Col := Indication;
+               elsif Has (L, "M_SDMSUPSTAT=2") then
+                  Col := Permitted;
+               elsif Has (L, "M_SDMSUPSTAT=3") then
+                  Col := Warning;
+               else
+                  Found := False;
+               end if;
+               return;
+            end if;
+         end;
+      end loop;
+   end Status_Limit;
+
    --  Set or clear the reference at step I (above)
    procedure Note_Curve_Ref (I : Positive) is
       St    : Step_T renames Seq.Steps (I);
@@ -8016,6 +8064,7 @@ package body S076_Run is
       N     : constant Natural := Named_Set (C);
       Col   : Curve_Column_T;
       Found : Boolean;
+      By_Status : Boolean := False;
    begin
       if N > 0 then
          Last_Named := N;
@@ -8037,6 +8086,11 @@ package body S076_Run is
       end if;
       Limit_Of (C, Col, Found);
       if not Found then
+         --  the status the location expects; the end its text names
+         Status_Limit (I, Col, Found);
+         By_Status := Found;
+      end if;
+      if not Found then
          return;
       end if;
       Ref :=
@@ -8045,7 +8099,8 @@ package body S076_Run is
          Column  => Col,
          Dist_Cm => St.Dist_Cm,
          End_Cm  => St.Dist_Cm + End_Offset (C),
-         End_Max => Max_End_Named (C),
+         End_Max => Max_End_Named
+                      (if By_Status then Image (St.Text) else C),
          Unnamed => Last_Named = 0 and then Seq.Curve_Count > 1);
       Ref.Valid := not Ref.Unnamed or else Sets_Same (Col);
    end Note_Curve_Ref;
