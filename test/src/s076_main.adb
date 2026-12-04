@@ -706,6 +706,30 @@ package body S076_Main is
       end if;
    end Note_Loop_Flags;
 
+   --  The JRU 20 steps of the corpus whose M_SDMTYPE contradicts the
+   --  type their comment names (S076_Run.SDM_Type_Contradicted), reached
+   --  or not: "name step N: M_SDMTYPE=v, named n"
+   Max_SDM_Flags : constant := 64;
+   SDM_Flags     : array (1 .. Max_SDM_Flags) of Text_T;
+   SDM_Flags_N   : Natural := 0;
+
+   procedure Note_SDM_Flags (Name : String) is
+   begin
+      for I in 1 .. Loaded.Step_Count loop
+         declare
+            St : Step_T renames Loaded.Steps (I);
+         begin
+            if SDM_Type_Contradicted (St) and then SDM_Flags_N < Max_SDM_Flags
+            then
+               SDM_Flags_N := SDM_Flags_N + 1;
+               SDM_Flags (SDM_Flags_N) := To_Text
+                 (Name & " step" & Natural'Image (St.Number) & ": named"
+                  & Integer'Image (SDM_Type_Named (Image (St.Comment))));
+            end if;
+         end;
+      end loop;
+   end Note_SDM_Flags;
+
    procedure Run_One (Path : String; Is_Fixture : Boolean) is
       Ok : Boolean;
    begin
@@ -748,6 +772,7 @@ package body S076_Main is
                end if;
             end;
             Note_Loop_Flags (Name);
+            Note_SDM_Flags (Name);
             for I in 1 .. Loaded.Step_Count loop
                declare
                   R : Result_T renames Results (I);
@@ -1023,6 +1048,13 @@ package body S076_Main is
                 & " sequences (step: Q_UPDOWN, Q_MEDIA)");
       for I in 1 .. Loop_Flags_N loop
          Put_Line (F, "      " & Image (Loop_Flags (I)));
+      end loop;
+      Put_Line (F, "");
+      Put_Line (F, "## JRU 20 steps whose M_SDMTYPE contradicts the type "
+                & "their comment names, " & SDM_Type_Note & ": "
+                & Img (SDM_Flags_N) & " steps (step: the type named)");
+      for I in 1 .. SDM_Flags_N loop
+         Put_Line (F, "      " & Image (SDM_Flags (I)));
       end loop;
       Put_Line (F, "");
       Put_Line (F, "## Per feature");

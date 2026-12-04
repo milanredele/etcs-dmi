@@ -6646,6 +6646,46 @@ package body S076_Run is
                     & Img (Integer (H.Seconds)));
    end Header_Date_Time;
 
+   function SDM_Type_Named (Comment : String) return Integer is
+      Key : constant String :=
+        "M_SDMTYPE (SPEED AND DISTANCE MONITORING TYPE) = ";
+      C   : constant String := Up (Comment);
+      K   : constant Natural := Ada.Strings.Fixed.Index (C, Key);
+      P   : constant Natural :=
+        (if K = 0 then 0
+         else Ada.Strings.Fixed.Index (C (K + Key'Length .. C'Last), "("));
+   begin
+      --  the name follows the number: "= 2 (Release ..."
+      if P = 0 or else P > K + Key'Length + 2 then
+         return -1;
+      end if;
+      declare
+         N : constant String := C (P + 1 .. C'Last);
+      begin
+         if Starts (N, "CEILING") then
+            return 0;
+         elsif Starts (N, "TARGET") or else Starts (N, "TSM") then
+            return 1;
+         elsif Starts (N, "RELEASE") then
+            return 2;
+         end if;
+      end;
+      return -1;
+   end SDM_Type_Named;
+
+   function SDM_Type_Contradicted (St : Step_T) return Boolean is
+      L     : constant String := Up (Image (St.Line));
+      K     : constant Natural := Ada.Strings.Fixed.Index (L, "M_SDMTYPE=");
+      Named : constant Integer := SDM_Type_Named (Image (St.Comment));
+   begin
+      return Starts (L, "EXPECT JRU RECORD 20 ")
+        and then K > 0 and then K + 10 <= L'Last
+        and then L (K + 10) in '0' .. '3'
+        and then (K + 11 > L'Last or else L (K + 11) in ' ' | ';')
+        and then Named >= 0
+        and then Character'Pos (L (K + 10)) - Character'Pos ('0') /= Named;
+   end SDM_Type_Contradicted;
+
    function JRU_Window_Expect (St : Step_T) return Judgement_T is
       Positive : constant Boolean := Same (W (3), "record");
       Id_S     : constant String := W (4);
@@ -6976,6 +7016,9 @@ package body S076_Run is
                         end if;
                      end;
                   end loop;
+                  if Mon_N > 0 and then SDM_Type_Contradicted (St) then
+                     Mon_N := 0;
+                  end if;
                   if Mon_N = 0 and then Sup_N = 0 then
                      return JRU_20_Fields (Positive);
                   end if;
@@ -8158,7 +8201,9 @@ package body S076_Run is
       if R.Verdict = Passed then
          return Pass (Image (J.Sig) & " in its window; at this location");
       end if;
-      if Tag'Length > 0 and then Release_Step then
+      if Tag'Length > 0 and then Release_Step
+        and then not SDM_Type_Contradicted (St)
+      then
          return Release_Judgement (St, J, Verbose);
       end if;
       return Fail (Image (J.Sig) & Tag);

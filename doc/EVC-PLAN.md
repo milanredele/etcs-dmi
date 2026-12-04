@@ -45294,3 +45294,27 @@ level 2, TR, PT by the acknowledgement, message 6, an immediate order to level
 UN, the DMI showing UN in level 0. It passed on master: no branch in
 `EVC_Procedures`; the row is done with an `@req 5.11.4.3` above
 `Level_Holds`. No sequence moved.
+
+### The runner: the monitoring type of a contradicting step, the record 45 of a loop's track condition, 4080418_03 (e7/runner-90) (2026-12-04)
+
+**B6684.** A JRU 20 step whose M_SDMTYPE is not the type its comment
+names (by the name, SUBSET-027 4.2.4.20) is judged without it
+(`S076_Run.SDM_Type_Contradicted`; not a release speed step either),
+its other fields as given; the report lists the steps: 20 (8 in sv30,
+6 each in sv21, sv22). Moved: 3130234_02 blocked 58 and 4100103_17
+failed 83 (three forms) passed; 3150800_03 (three forms) failed 97 ->
+failed 113, S2b834cb3, s076 (the loop's SR distance ends near 1234 m,
+the sequence runs on to 1800 m in SR; the national D_NVSTFF of step 98
+does not lift it, 4.4.11.1.6.2 to .5, 3.18.2.11).
+
+**B6624**, decided by the text: SUBSET-027 4.3.1.1 Table 2 records the
+message 45 each time track condition information is provided, and
+5.20.2.4 changes it when the min safe rear end reaches the start; ours
+records a phase change only: a record owed (B8593, onboard, the unit
+`EVC_JRU_Records` under `EVC_Core.Records`), the runner's phase
+reading after it B8594; 4080445_03 stays at 70, its line onboard.
+
+**B6626, 4080418_03 step 65** (the brief's premise does not hold: the
+80 is not the loop's): the loop message of 2.0 (136, 27) is taken; the
+OS profile and the MA are BG3d's, read at 450 m where BG1d's linking
+places the group 3 at 600 m: rejected by 3.4.4.4.3.2, FS kept; s076.
