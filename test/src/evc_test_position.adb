@@ -1921,13 +1921,14 @@ package body EVC_Test_Position is
    --  Switched_At is the train's position in the cycle of the transition
    --  to level 1, Reacted_At in the first cycle that requested a linking
    --  reaction (0 if none), Kind that reaction, More the cycles after it
-   --  that requested one
+   --  that requested one. L1_MA is the sections of the level 1 MA
    procedure Released_In_Wait (Order_At    : Integer;
                                Id, D_Link  : Natural;
                                Switched_At : out Integer_64;
                                Reacted_At  : out Integer_64;
                                Kind        : out ETCS_Variables.Q_LINKREACTION_T;
-                               More        : out Natural) is
+                               More        : out Natural;
+                               L1_MA       : Nat_List := (1500, 200)) is
    begin
       Start_X;
       EVC_Core.Set_Mode_For_Test (M_FS, L2);
@@ -1940,7 +1941,7 @@ package body EVC_Test_Position is
       end if;
       Carry (1, 0, EVC_Test_Levels.Order
                      (ETCS_Variables.M_LEVELTR_Level_1, Order_At));
-      Carry (1, 0, MA_Of ((1500, 200)));
+      Carry (1, 0, MA_Of (L1_MA));
       Carry (1, 1, Grad ((1 => (0, 0), 2 => (2500, End_Mark))));
       Carry (1, 1, SSP ((1 => (0, 100, False),
                          2 => (2500, End_Mark, False))));
@@ -2236,5 +2237,37 @@ package body EVC_Test_Position is
              & Pos.LRBG.Id.NID_BG'Image);
       EVC_Core.Initialise;
    end Scenario_Two_Windows_Kept;
+
+   --  3.8.5.1.5, A.3.4.1.3 [1], 4.8.3 [1], 4.8.5.5: the level 1 linking
+   --  and MA of group 10, kept in the transition buffer in level 2 and
+   --  released in the cycle of the transition to level 1, the MA shorter
+   --  than the RBC's: the deletion beyond the new SvL applies to the
+   --  information stored before, not to the linking released with the
+   --  shortened MA
+   procedure Scenario_Released_Linking_Cut is
+      T, X : Integer_64;
+      K : ETCS_Variables.Q_LINKREACTION_T;
+      M : Natural;
+      L : EVC_Linking.Linking_T;
+   begin
+      --  the level 1 MA (1700 m) longer than the RBC's (1000 m)
+      Released_In_Wait (700, 20, 1400, T, X, K, M);
+      L := Pos.Linking;
+      Check (T /= 0 and then L.Stored and then L.Count = 1
+               and then L.Links (1).Id.NID_BG = 20,
+             "released linking and cut: the level 1 linking of group 20 "
+             & "at 1400 m released at the transition with a longer MA, "
+             & "taken (4.8.5.5), got" & T'Image & L.Count'Image);
+      --  the level 1 MA of 900 m: a shortening (3.8.5.1.3)
+      Released_In_Wait (700, 20, 1400, T, X, K, M, L1_MA => (700, 200));
+      L := Pos.Linking;
+      Check (T /= 0 and then L.Stored and then L.Count = 1
+               and then L.Links (1).Id.NID_BG = 20,
+             "released linking and cut: the level 1 linking of group 20 "
+             & "released with the shortened MA of its group, not deleted "
+             & "beyond the new SvL (3.8.5.1.5), got" & T'Image
+             & L.Count'Image & " " & L.Stored'Image);
+      EVC_Core.Initialise;
+   end Scenario_Released_Linking_Cut;
 
 end EVC_Test_Position;

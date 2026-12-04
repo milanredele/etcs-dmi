@@ -2987,6 +2987,9 @@ is
       Links.Solr := K;
       Links.Expected := K + 1;
       Skip_Passed_Windows;
+      --  3.8.5.1.5: a shortened MA released with it deletes only what
+      --  was stored before (Delete_Linking_Beyond)
+      Linking_New := True;
    end Take_Released_Linking;
 
    procedure Take_Released_Infill_Linking (R     : in out ETCS_Bits.Reader;

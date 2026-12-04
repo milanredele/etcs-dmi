@@ -951,6 +951,7 @@ is
    --  window of the stored linking whose end is reached is kept with its
    --  reaction (Held, as for the other ways a linking is taken).
    --  @req 4.8.3.1.1 Table
+   --  @req 3.8.5.1.5
    procedure Take_Released_Linking (R     : in out ETCS_Bits.Reader;
                                     Group : Identity_T;
                                     S     : Sense_T)

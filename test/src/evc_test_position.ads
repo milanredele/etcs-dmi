@@ -61,4 +61,8 @@ package EVC_Test_Position is
    --  new linkings, each with its reaction
    procedure Scenario_Two_Windows_Kept;
 
+   --  3.8.5.1.5, A.3.4.1.3 [1], 4.8.5.5: a group's linking and shortened
+   --  MA released together from the transition buffer
+   procedure Scenario_Released_Linking_Cut;
+
 end EVC_Test_Position;
