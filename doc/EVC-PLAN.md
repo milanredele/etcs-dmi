@@ -45276,21 +45276,21 @@ blind review after them.
 
 ### Euroloop: the information of a loop message outside its infill (e7/loop-rest) (2026-12-04)
 
-**B6090.** 3.4.5.2.3 a): the packets before a packet 136, or in a loop
-message without one (8.4.1.3.1), are non-infill. SUBSET-026 gives their
-orientation (3.6.3.1.1 c): the loop's) and no location reference
-(3.6.2.1.1 balise, 3.6.2.2.1 radio, 3.6.2.3.1 infill; 4.4.11.1.3.1 c) the
-13 only). The coordinator: built where the two readings (the EOLM's
-group, the LRBG at reception) agree, that group being the LRBG
-(`EVC_Stored_Information.Loop_Other_Origin`; `EVC_Loop.EOLM_T` keeps the
-group and its order of reception), judged on the Non-infill rows of 4.8.3
-and read by the message's layouts (`Take_Loop_Packet`); elsewhere not
-taken, the choice filed for the user (B8553, recommended: the EOLM's
-group). `EVC_Test_EOLM.Scenario_Loop_Other`: its first check failed
-before the change, its second (another LRBG) failed under a probe without
-the comparison (taken at 2200 m). Rows 3.17.3.6 and b) done; B6090, B6092
-done; B8553, B8554 (the 254 of a loop, EVC_Core.Outputs) new. Corpus: the
-65 of 3040500_02 step 50 and 3040500_03 step 46 precedes its 136, neither
-message accepted; 6060500_03 step 48 s076 (a 2.2 loop message with a
-207, 6.5.1.7.3, rejected by 7.3.3.4); no sequence moved (1538 / 927 /
-725). Proof one run, margin 2487 steps; stack 27624 B, margin 5144 B.
+**B6090.** The packets before a 136, or in a loop message without one,
+are non-infill (3.4.5.2.3 a), 8.4.1.3.1); SUBSET-026 gives their
+orientation (3.6.3.1.1 c)) and no location reference (3.6.2.1.1,
+3.6.2.2.1, 3.6.2.3.1). The coordinator: taken where the two readings (the
+EOLM's group, the LRBG at reception) agree, that group being the LRBG
+(`EVC_Stored_Information.Loop_Other_Origin`), on the Non-infill rows of
+4.8.3 by the message's layouts; elsewhere not taken, B8553 for the user.
+`Scenario_Loop_Other` failed before the change. Rows 3.17.3.6, b) done.
+Corpus: the 65 of 3040500_02/_03 precedes its 136, neither message
+accepted; 6060500_03 step 48 s076 (a 2.2 loop message with a 207,
+6.5.1.7.3, rejected by 7.3.3.4). **B6623**: what 4.8.3 [1] stores of a
+loop message (level 2, level 1 announced) is one set of the transition
+buffer (`Keep_Loop_Packet`: the LRBG's reference, the 136's group; three
+sets, no room added), released with the groups' sets (`Take_Balise_Set`);
+`Scenario_Loop_Infill_L2` failed before. Of the 9 sequences with loop
+steps in level 2, 4080425_03 step 83 passes as before (stops at 128), the
+others stop earlier. No sequence moved (1538 / 927 / 725). New: B8553,
+B8554. Proof margins 2487 and 1880 steps; stack margin 5144 B (27624 B).

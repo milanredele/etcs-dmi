@@ -72,4 +72,9 @@ package EVC_Test_EOLM is
    --  reference in the text)
    procedure Scenario_Loop_Other;
 
+   --  4.8.3 [1], 4.8.5.1, 4.8.5.5, 4.8.5.6: the infill information of a
+   --  loop message read in level 2 with level 1 announced kept in the
+   --  transition buffer, not used, and taken at the transition
+   procedure Scenario_Loop_Infill_L2;
+
 end EVC_Test_EOLM;

@@ -578,8 +578,9 @@ is
    --  main signal's group the 136 names; every other packet, non-infill
    --  information (3.4.5.2.3 a)), taken on the Non-infill rows of 4.8.3
    --  from the group that gave the stored EOLM when it is the LRBG, not
-   --  taken otherwise (the text gives no location reference for it). As
-   --  for Evaluate_Released,
+   --  taken otherwise (the text gives no location reference for it);
+   --  what 4.8.3 [1] stores (level 2 with level 1 announced) kept as a set
+   --  of the transition buffer. As for Evaluate_Released,
    --  the snapshot is the next cycle's. Context: the mode and the inputs
    --  of 4.8 at the call
    procedure Take_Loop_Message (Now_Ms  : Unsigned_64;

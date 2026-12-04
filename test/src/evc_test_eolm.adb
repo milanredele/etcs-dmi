@@ -12,6 +12,7 @@ with EVC_Bytes;
 with EVC_Config;
 with EVC_Core;
 with EVC_JRU_Messages;
+with EVC_Levels;
 with EVC_Loop;
 with EVC_Mission;
 with EVC_Modes;           use EVC_Modes;
@@ -25,6 +26,8 @@ with EVC_System_Version;
 with EVC_Track_Description;
 
 with EVC_Stored_Information;
+with EVC_Test_Authority;
+with EVC_Test_Levels;
 with EVC_Test_Support;    use EVC_Test_Support;
 with Interfaces;          use Interfaces;
 with Sim_Telegrams;
@@ -841,5 +844,84 @@ package body EVC_Test_EOLM is
              & N'Image & Last'Image);
       EVC_Core.Initialise;
    end Scenario_Loop_Other;
+
+   --  Level 2 FS with the RBC's MA to the group 20 at 1000 m (sections to
+   --  500 m and 1000 m from the group 10, its linking of the group 20);
+   --  the group 10 at 100 m gives the EOLM of loop 7 and orders level 1 at
+   --  600 m. The loop message of loop 7: a packet 136 naming the group 20
+   --  and a packet 12 of two sections of 300 m
+   procedure Scenario_Loop_Infill_L2 is
+      function L2_Loop return Byte_Array is
+         W  : Writer_T;
+         OK : Boolean := True;
+         P  : ETCS_Track_Packets.P136.Packet_T;
+         X  : constant T12.Packet_T := MA_Of ((300, 300), V_Main_Kmh => 60);
+      begin
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 7, 48);
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 10, 123);
+         ETCS_Bits.Write (W, 14, 7);
+         P.Q_DIR := 2;
+         P.NID_BG := 20;
+         ETCS_Track_Packets.P136.Encode (P, W, OK);
+         T12.Encode (X, W, OK);
+         ETCS_Bits.Write (W, 8, 255);
+         Check (OK, "loop infill L2: the loop message encoded");
+         declare
+            Bits : constant Natural := Natural (ETCS_Bits.Position (W));
+            D    : constant Byte_Array := ETCS_Bits.Data (W);
+         begin
+            return U16 (Unsigned_16 (Bits))
+                   & D (D'First .. D'First + (Bits + 7) / 8 - 1);
+         end;
+      end L2_Loop;
+
+      function Last_Finish return Integer_64 is
+        (if EVC_Movement_Authority.MA.Count > 0
+         then Est (EVC_Movement_Authority.MA.Sections
+                     (EVC_Movement_Authority.MA.Count).Finish)
+         else -1);
+      Seen : Boolean := False;
+   begin
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_FS, L2);
+      EOLM_Group (10, 100, 7, 0, 1500, 5);
+      Carry (Track_N, 0,
+             EVC_Test_Levels.Order (ETCS_Variables.M_LEVELTR_Level_1, 500));
+      Add_Group (Group (20, 1000));
+      EVC_Test_Authority.Establish_Session;
+      Run_X (15_000);
+      Give_Radio_Message
+        (1, EVC_Test_Authority.Radio_MA_Linked (10, (400, 500), 20, 900));
+      Stand_X (100);
+      Check (EVC_Levels.L1_Announced and then EVC_Loop.Stored
+             and then Last_Finish = 100_000,
+             "loop infill L2: level 1 announced, the EOLM, the RBC's MA to "
+             & "1000 m, got" & Last_Finish'Image);
+      Input (LTM, L2_Loop);
+      Stand_X (300);
+      Check (EVC_Stored_Information.Balise_Buffered = 1
+             and then Last_Finish = 100_000,
+             "loop infill L2: the infill MA of the loop kept in the "
+             & "transition buffer, not used (4.8.3 [1], 4.8.5.1), got"
+             & EVC_Stored_Information.Balise_Buffered'Image
+             & Last_Finish'Image);
+      for X in 151 .. 700 loop
+         Run_X (Integer_64 (X) * 100, 100);
+         if not Seen and then EVC_Levels.Level = L1 then
+            Seen := True;
+            Check (EVC_Stored_Information.Balise_Buffered = 0
+                   and then Last_Finish = 160_000,
+                   "loop infill L2: at the transition to level 1 the loop's "
+                   & "infill MA released and taken (4.8.5.5, 4.8.5.6), got"
+                   & EVC_Stored_Information.Balise_Buffered'Image
+                   & Last_Finish'Image);
+         end if;
+      end loop;
+      Check (Seen and then EVC_Core.Mode = M_FS,
+             "loop infill L2: level 1 reached in FS");
+      EVC_Core.Initialise;
+   end Scenario_Loop_Infill_L2;
 
 end EVC_Test_EOLM;

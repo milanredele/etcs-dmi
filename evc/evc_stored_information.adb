@@ -3180,12 +3180,16 @@ is
    --  packet 136, when the linking does not locate the named group
    --  (3.8.4.6.4), and when that group is no longer ahead among the
    --  linked groups not yet read or missed (3.9.2.11: new infill
-   --  information from the loop is ignored once it is read or missed)
+   --  information from the loop is ignored once it is read or missed).
+   --  Base: the origin of the LRBG the message is referred to, Name the
+   --  group the 136 names (for a set of the transition buffer)
    --  @req 3.9.2.11
    procedure Loop_Infill_Origin (G, Tr : Direction_T;
                                  T      : in out Origin_Table_T;
                                  O      : out EVC_Origins.Count_T;
-                                 S      : out Sense_T)
+                                 S      : out Sense_T;
+                                 Base   : out EVC_Origins.Count_T;
+                                 Name   : out Balise_Buffer.Named_T)
      with No_Inline,
           Global => (In_Out => EVC_Origins.State,
                      Input  => (EVC_Position.State, EVC_Odometry.State,
@@ -3202,6 +3206,8 @@ is
    begin
       O := 0;
       S := Plus;
+      Base := 0;
+      Name := (others => <>);
       for P in 1 .. EVC_Received.Loop_Packet_Count loop
          pragma Loop_Invariant (True);
          if EVC_Received.Loop_Packet (P).Kind = ETCS_Catalogue.Track_P136
@@ -3242,6 +3248,10 @@ is
                         (Origin => Ref, Sense => S, Msg => 0, Start_Ms => 0),
                         T, O);
       end if;
+      if O /= 0 then
+         Base := Ref;
+         Name := Named;
+      end if;
    end Loop_Infill_Origin;
 
    --  3.4.5.2.3 a), 3.6.3.1.1 c): the origin O of the non-infill
@@ -3281,15 +3291,66 @@ is
       end if;
    end Loop_Other_Origin;
 
+   --  4.8.3 [1], 4.8.5.1: the packet P of kind K of the held loop message
+   --  kept in the message's set of the transition buffer (opened by the
+   --  first, Set_Open), as a group's: the set referred to Base, the LRBG
+   --  the message is referred to, with the sense S, the time of the
+   --  reception Now_Ms, the group Name its 136 names; Infill: the packet
+   --  is infill information. Released and judged like a group's set at
+   --  the transition (Take_Balise_Set: its infill from the named group)
+   --  @req 4.8.3.1.1 Table-footnote [1]
+   procedure Keep_Loop_Packet (K        : Order_Kind_T;
+                               P        : Positive;
+                               Infill   : Boolean;
+                               Set_Open : in out Boolean;
+                               Base     : EVC_Origins.Count_T;
+                               S        : Sense_T;
+                               Name     : Balise_Buffer.Named_T;
+                               Now_Ms   : Unsigned_64)
+     with Global => (In_Out => Balise_Buffer.State,
+                     Input  => (EVC_Received.Store, EVC_Position.State,
+                                EVC_Levels.State)),
+          Pre => P <= EVC_Received.Loop_Packet_Count
+   is
+      pragma Warnings
+        (GNATprove, Off, """R"" is set by ""*"" but not used after*",
+         Reason => "the reader of one packet is not used after it");
+      R : Reader_T;
+   begin
+      if not Set_Open then
+         Balise_Buffer.New_Set
+           ((Origin    => Base,
+             Sense     => S,
+             Start_Ms  => Now_Ms,
+             Linked    => True,
+             Has_41    => False,
+             Count     => 0,
+             Group     => EVC_Position.LRBG.Id,
+             For_Level => EVC_Levels.Announced_Level,
+             X1        => EVC_Received.Loop_Header.M_VERSION in 16 .. 17));
+         if Name.Valid then
+            Balise_Buffer.Set_Named (Name);
+         end if;
+         Set_Open := True;
+      end if;
+      EVC_Received.Open_Loop_Packet (P, R);
+      if Infill then
+         Balise_Buffer.Add_Infill_Packet
+           (Kind_Of (K), R, EVC_Received.Loop_Packet (P).Layout);
+      else
+         Balise_Buffer.Add_Packet
+           (Kind_Of (K), R, EVC_Received.Loop_Packet (P).Layout);
+      end if;
+   end Keep_Loop_Packet;
+
    --  The packet P of kind K of the held loop message: its infill or
    --  non-infill information judged by the sub-rows of 4.8.3 its context
    --  A names (4.8.3.1.1: the information of a loop is on the rows "From
    --  RBC: No") and by 4.8.4 (4.8.4.1.1 for infill), then to its store
    --  located by M (the next main signal's group for infill, the
    --  reference of Loop_Other_Origin otherwise); nothing without an
-   --  origin. Decision: information that 4.8.3 [1] keeps in level 2 with
-   --  level 1 announced is not taken (no set of the transition buffer
-   --  holds a loop's information)
+   --  origin; information that 4.8.3 [1] stores is kept by the caller
+   --  (Keep_Loop_Packet), not taken here
    procedure Take_Loop_Packet (K           : Order_Kind_T;
                                P           : Positive;
                                M           : Message_T;
@@ -3465,6 +3526,9 @@ is
       S_Other : Sense_T := Plus;
       M_Other : Message_T;
       MA_Accepted : Boolean := False;
+      Base     : EVC_Origins.Count_T := 0;
+      Name     : Balise_Buffer.Named_T := (others => <>);
+      Set_Open : Boolean := False;
    begin
       if not EVC_Received.Has_Loop_Message or else not EVC_Loop.Stored then
          return;
@@ -3473,7 +3537,7 @@ is
          Msg_Count := Msg_Count + 1;
       end if;
       if Loop_Has (ETCS_Catalogue.Track_P136) then
-         Loop_Infill_Origin (G, Tr, T, O, S);
+         Loop_Infill_Origin (G, Tr, T, O, S, Base, Name);
          if O = 0 then
             Record_Event (Info_MA, Change_Rejected, Msg_Count);
          end if;
@@ -3498,7 +3562,21 @@ is
               and then EVC_Position.Valid_For
                          (EVC_Received.Loop_Packet (P).Q_DIR, G, Tr)
             then
-               if Loop_Infill_Packet (P, G, Tr) then
+               if Loop_Infill_Packet (P, G, Tr)
+                 and then M.Origin /= 0
+                 and then EVC_Acceptance.Stored (Info_Of (K), A)
+               then
+                  Keep_Loop_Packet (K, P, True, Set_Open, Base, S, Name,
+                                    Now_Ms);
+               elsif not Loop_Infill_Packet (P, G, Tr)
+                 and then M_Other.Origin /= 0
+                 and then EVC_Acceptance.Stored (Info_Of (K), A_Other)
+               then
+                  Keep_Loop_Packet (K, P, False, Set_Open,
+                                    (if Base /= 0 then Base else O_Other),
+                                    (if Base /= 0 then S else S_Other),
+                                    Name, Now_Ms);
+               elsif Loop_Infill_Packet (P, G, Tr) then
                   Take_Loop_Packet (K, P, M, T, Train, A, MA_Accepted,
                                     Context, Now_Ms);
                else
