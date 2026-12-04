@@ -45762,3 +45762,23 @@ monitoring compares is run against the corpus before it is ordered.
 (3) Two packages that prove `evc_stored_information` do not run side by
 side. (4) An estimate of a round's cost counts the follow-ups a round of
 old lines will need: a third on top.
+
+### Round 91: the review's lines of round 90, then the closure (2026-12-04)
+
+SUBSET-044 (FFFIS for Euroloop, issue 2.4.0) was imported at the user's
+word for B8553: its 5.2.1 names the End Of Loop Marker as the location
+reference a loop has. The user's decisions of 2026-12-04, each as
+recommended: **B8553**: (a), non-infill loop information is referred to
+the location reference of the group that gave the stored EOLM, with the
+loop's orientation. **The form of the SR distance's end** (the nearer of
+the ends of 3.6.7.3 a) and b)) is kept until B8534's trace is done. **E7
+is closed after this round.**
+
+Round 91, a short one: e7/loop-ref (B8553, then B8694: a record for the
+loop's packets not taken), e7/window-count (B8695: the hold of a window
+while a passage has read no telegram; B8392 by a scenario),
+e7/data-gate (B8696: S3's gate at 5.10.3.15.2 b)), e7/sr-trace (B8534
+with B8693: why eleven sequences fail with 3.6.7.3 b) alone), then
+e7/loop-254 (B8554: a packet 254 of a loop message); the blind review
+after them. Left in the backlog by choice: B8533, B8673 with B8733,
+B8634.
