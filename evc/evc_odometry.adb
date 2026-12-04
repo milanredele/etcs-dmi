@@ -380,7 +380,19 @@ is
         Sense    => Sense,
         Start    => X,
         Over_0   => Over_Acc,
-        Under_0  => Under_Acc))
+        Under_0  => Under_Acc,
+        Under_Ref => 0))
+     with Refined_Global => (X, Over_Acc, Under_Acc);
+
+   function Start_Referred (Distance : Length_T; Sense : Sense_T;
+                            Before   : Length_T) return Virtual_T
+   is ((Active    => True,
+        Distance  => Distance,
+        Sense     => Sense,
+        Start     => X,
+        Over_0    => Over_Acc,
+        Under_0   => Under_Acc,
+        Under_Ref => Before))
      with Refined_Global => (X, Over_Acc, Under_Acc);
 
    procedure Set_Distance (V : in out Virtual_T; Distance : Length_T) is
@@ -400,7 +412,8 @@ is
      with Refined_Global => X;
 
    function Remaining_Max_Safe (V : Virtual_T) return Dist_T is
-     (Diff (Remaining_Estimated (V), Growth (Under_Acc, V.Under_0)))
+     (Diff (Remaining_Estimated (V),
+            Add (Growth (Under_Acc, V.Under_0), V.Under_Ref)))
      with Refined_Global => (X, Under_Acc);
 
    function Remaining_Min_Safe (V : Virtual_T) return Dist_T is

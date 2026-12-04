@@ -754,6 +754,100 @@ package body EVC_Test_EOLM is
              "loop SR: override active, the SR distance from the loop "
              & "rejected (5.8.3.8), got" & SR_End'Image);
       EVC_Core.Initialise;
+
+      --  an odometer reading 5 % short with a bound of 6 %
+      declare
+      --  The end of the SR distance the supervision is given, from the
+      --  max safe front end and from the estimated front end
+      function From_Max return Integer_64 is
+        (Integer_64 (EVC_Stored_Information.Current.Extra.SR_End)
+         - Integer_64 (EVC_Stored_Information.Current.Train.Max_Safe_Front));
+      function From_Est return Integer_64 is
+        (Integer_64 (EVC_Stored_Information.Current.Extra.SR_End)
+         - Integer_64 (EVC_Stored_Information.Current.Train.Est_Front));
+      --  3.6.7.3 a), b) for the SR distance in force
+      function Rem_Est return Integer_64 is
+        (Integer_64 (EVC_Odometry.Remaining_Estimated
+                       (EVC_Mission.SR_Distance)));
+      function Rem_Max return Integer_64 is
+        (Integer_64 (EVC_Odometry.Remaining_Max_Safe
+                       (EVC_Mission.SR_Distance)));
+      NV  : Sim_Telegrams.T3.Packet_T := Sim_Telegrams.National_Values (123);
+      G10, F0, CI0, Want : Integer_64;
+   begin
+      --  the national value: SR from 0, D_NVSTFF 1500 m given at the
+      --  group 10 (100 m), the group 20 (1000 m) passed: the confidence
+      --  interval against the new LRBG is smaller than the under-reading
+      --  since the start of the supervision (3.6.7.3.2)
+      Start_X;
+      Error_Per_Mille := -50;
+      Bound_Per_Mille := 60;
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      NV.D_NVSTFF := 1500;
+      Add_Group (Group (10, 100));
+      Carry (1, 0, NV);
+      Add_Group (Group (20, 1000));
+      Run_X (110_000);
+      Check (EVC_Mission.SR_Distance.Active
+             and then Integer_64 (EVC_Position.LRBG.Id.NID_BG) = 20
+             and then From_Max <= Rem_Max + 100,
+             "SR distance, odometer short: the national value's end "
+             & "reached by the max safe front end where 3.6.7.3 b) puts it "
+             & "over a new LRBG, got" & From_Max'Image & " for"
+             & Rem_Max'Image);
+      --  started again after the LRBG: the end neither beyond 3.6.7.3 a)
+      --  nor b), the trip [42] where the estimated front end passes the
+      --  end of 3.6.7.3 a)
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      F0 := Integer_64 (EVC_Position.Front_X);
+      Run_X (120_000);
+      Check (EVC_Mission.SR_Distance.Active
+             and then From_Est <= Rem_Est + 100
+             and then From_Max <= Rem_Max + 100,
+             "SR distance, odometer short: started after the LRBG, the end "
+             & "not beyond 3.6.7.3 a) nor b), got" & From_Est'Image
+             & " for" & Rem_Est'Image);
+      while EVC_Core.Mode = M_SR and then Train_Cm < 300_000 loop
+         Step_X (1000);
+      end loop;
+      Want := Integer_64 (EVC_Position.Front_X) - F0;
+      Check (EVC_Core.Mode = M_TR
+             and then Want >= 150_000 and then Want <= 151_050,
+             "SR distance, odometer short: the trip where the estimated "
+             & "front end passes the end (3.6.7.3 a), 4.6.3 [42]), at"
+             & Want'Image);
+
+      --  the loop's (4.4.11.1.3.1 c)): referred to the LRBG, its end the
+      --  LRBG's location reference plus D_SR; the group 20 passed, its
+      --  remaining distance from the max safe front end still less the
+      --  confidence interval of the reception and the under-reading since
+      --  (3.6.4.2.5 c) for its "max" item, 3.6.4.2.5.4)
+      Start_X;
+      Error_Per_Mille := -50;
+      Bound_Per_Mille := 60;
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      EOLM_Group (10, 100, 7, 0, 1500, 5);
+      Add_Group (Group (20, 1000));
+      Run_X (60_000);
+      Give_SR (20, (1 => (10, 1000)));
+      G10 := Integer_64 (EVC_Position.LRBG.X);
+      F0 := Integer_64 (EVC_Position.Front_X);
+      CI0 := Integer_64 (EVC_Position.Interval_Under);
+      Check (CI0 > 2_500 and then abs (From_Est - (G10 + 100_000 - F0)) <= 100,
+             "SR distance, odometer short: the loop's end at the LRBG's "
+             & "reference plus D_SR, got" & From_Est'Image);
+      Run_X (105_000);
+      Want := G10 + 100_000 - Integer_64 (EVC_Position.Front_X) - CI0
+              - (Integer_64 (EVC_Position.Front_X) - F0) * 60 / 1000;
+      Check (Integer_64 (EVC_Position.LRBG.Id.NID_BG) = 20
+             and then From_Max <= Want + 100,
+             "SR distance, odometer short: the loop's end reached by the "
+             & "max safe front end over a new LRBG (3.6.4.2.5 c)), got"
+             & From_Max'Image & " for" & Want'Image);
+      Error_Per_Mille := 0;
+      Bound_Per_Mille := 20;
+      EVC_Core.Initialise;
+      end;
    end Scenario_Loop_SR;
 
    --  Level 1 FS: the group 10 at 100 m gives the EOLM of loop 7 (its
