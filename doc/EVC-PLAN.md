@@ -46297,3 +46297,86 @@ Readings first (3.13.5, 3.13.6.2.1, 3.12.1.2.1, 3.13.9.3, 3.13.9.4, 3.13.10.4.10
 **8. 3130810_02 at 45 km/h with its packet 71's area: undecided (no package verdict), an on-board candidate.** At a constant speed V_bec and D_bec are constant (3.13.9.3.2.10, .12, A_est 0) and the EBD's deceleration at a location depends on that location only (gradient 3.13.4.2, rotating mass 3.13.4.3, adhesion 3.13.5.3): no limit moves towards the target as the train advances; Tables 10 and 11 leave the Intervention status only at standstill, at V <= V_release, or behind d_P (r3; the emergency brake only if the national value allows). `drive=900` with `adhesion=1400:1600`: Overspeed at 552 m, Warning 527 m, Intervention with the service brake 502 m, back to status 1 at 500 m with V_Perm 41 and V_SBI 45 unchanged, Overspeed 482 m, Warning 457 m, Intervention 432 m: not the text's (no revocation condition holds); the bisected SBI and W (433 m, -103.2) are that second crossing, not a limit. The EBI 265 against 306.1 m: the workbook's area 1400 to 2350 m is the packet's end plus the 750 m train length, and the tool agrees with ours only when that area is given to the on-board, which extends it again: the workbook's double train length (B8935). B9014 adds the clause basis to B9034.
 
 **Counts and calls.** Eight items: six agreed (1, 2, 3, 5, 6, 7; item 3 with its premise on the guidance cell refuted), one disagreed (4), one undecided (8). Lines: B9013 (item 4, runner), B9014 (item 8, onboard), B9015 (item 3, runner). Not lines, recorded here: `curve_probe.py` drops Kv_int_b and A_NVP12 / A_NVP23 of a passenger set (item 2), and the brief's "+164.8 m at 110 km/h" is at 60 km/h (item 3 b). Calls: 127 of 160 at the commit, the report the 128th.
+
+### Integration of round 92 (2026-12-04)
+
+**The measurement.** Our supervision limits against ERA's tool, every
+curve block of the SV30 workbooks. Lambda: 129 blocks, 99 within 2 m in
+every row; the 30 outside re-derived by family: the three with ours
+nearer the target (3130237_05 sets 1 to 3, 3130237_06) are the
+workbook's cells against the sequence's own packets (Kv_int of the
+passenger subset b, Kr_int, Q_NVINHSMICPERM) and the probe's inputs;
+with the cells' values every row is within 1.5 m. Gamma, measured for
+the first time: 195 blocks, 157 probed, 38 refused with a reason (17
+the tool's target at 0 km/h, 9 a brake inhibition area, 5 another
+sheet, 4 no row to compare, 3 an accelerating train), 131 within 2 m
+with the workbook's confidence interval and rotating mass; the two
+families with our Permitted nearer (3130234_10b, 3130233_06a) are the
+guidance curve, which the tool computed (the packet's Q_NVGUIPERM 1)
+and the first probe had switched off; with it, and the Kn- of the
+sheet for 10b, within 1.3 m. The review found no row left nearer by
+more than 2 m with the terms set as the sequences give them to the
+on-board, but one (below).
+
+**The on-board.** One change: `EVC_Profile.Build` ends the reduced
+adhesion at an area's end plus the train length (3.13.5.3; the segment
+that begins there was capped by A_NVMAXREDADH up to the next boundary:
+restrictive), B8933, `Scenario_Adhesion_End`, the unit proved; three
+sequences pass by it (3130235_05). The review agrees.
+
+**The open point on the nearer side.** 3130810_02 with the area of its
+own packet 71, 43 to 45 km/h: our W and SBI up to 74.5 m and our EBI 14
+to 17 m nearer the target than the tool's, and at a constant 45 km/h
+the status leaves Intervention as the front end passes the start of
+the -50 per mille gradient. c/adhesion-45: the letter of A.3.12.2.3 and
+.5 (A_safe_max and A_expected_max "between the estimated train front
+position and d_target": T_be_reduced falls as the flat ground leaves
+that window; r3 of Table 10 then revokes), the tool taking a row's
+extremes from one position; computed by hand both ways within 1 m. The
+review, without that package, read "no limit may move towards the
+target at a constant speed" and saw the permitted speed shown at 41
+km/h with the train at 45 km/h in status Indication (B9014). The
+coordinator's reading: the review's premise leaves A.3.12 out (the
+brake build up time is not constant), its observation stands: the
+permitted speed shown and the status are two readings of d_P (V) that
+disagree there. B9014 stays open, first item of the next round; the
+letter is kept meanwhile (the user's rule).
+
+**The runner.** `Release_Row_Set` (the start of release speed
+monitoring from the EOA set's SBI column where no set names it),
+`Sets_Same` / `Sets_Agree`, the verb ENTER, `Status_Limit`,
+`Transition_Limit` (Tables 8 and 9), the optional output step of six
+files; B140 closed. The review agrees with the tables' mapping and
+disagrees with `Release_Row_Set` as too wide: 3131050_06 passes with
+our release speed 15 km/h where the sequence's comment gives the
+tool's 23 km/h, the value never compared (B9013; whether 15 km/h is
+the text's, 3.13.9.4.8.2's second inequality, is B8975, not traced).
+The three passes of 3131050_06 are disputed until then.
+
+**Sequences.** 1546 / 922 / 722 before, 1555 / 906 / 729 after; 0
+regressions; 3130237_01 SV21/SV22 stop earlier (blocked at 58, the old
+tool's workbook, B170, where they failed at 77): understood. Failed by
+triage: s076 666 (647), model 211 (189), curves 14 (77), onboard 6
+(0), E8 6, NTC 3. The six on-board ones: 4120100_05 (B8954: the brake
+state record at the power-up: the review reads the record as due at
+every power-up, the decision "never at the start" of
+`Put_Brake_States` not the text's) and 4080425_01 (B8956: a message 33
+after a revoked conditional emergency stop not taken; not traced).
+
+**Lines left.** On-board: B9014, B8954, B8956, B8975, B9033 (a brake
+inhibition area one train length too long, c/adhesion-end; the review
+reads the code as the text's: to settle), B8937 (the Lambda residual
+of up to 3.7 m at 150 to 185 km/h, restrictive). Runner and tooling:
+B9013, B8913 (the rotating mass of the workbook), B8914 (the
+confidence interval in the default probe and the judging), B9053 (the
+Kn of the sheet), B9015 with B9054 (the guidance cell pair), B8934,
+B8935, B9073 (the probe), B8936, B8953, B8955, B8973, B8974, B8993,
+B8994. B016 stays open for these.
+
+**Verification** on 78808f52 (the code's head; the merges after it are
+records): the whole check green (`evc_test` 18036 checks, `dmi_test`
+2351, the fuzzers raised 0, violations 0), the proof 18363 checks, none
+unproved, margin 47726 of 100000 steps, 4 wide checks of at most 6,
+the stack 27424 of 32768 bytes, the cross build, the wasm build and
+both smokes. Blind review: eight items, six agreed, one disagreed, one
+undecided.
