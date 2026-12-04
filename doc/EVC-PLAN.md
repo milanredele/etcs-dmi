@@ -45423,3 +45423,21 @@ Scenarios `Scenario_Config_Brake_Factors`, `Scenario_SDM_Special_Brake_Factors`
 snapshot of `EVC_Stored_Information` and of `EVC_Core`). No sequence moved.
 B8633: the fuzzer's finding of a shifted random stream (harness).
 
+
+### The fuzzer's service brake failure without the feedback: traced (e7/fuzz-sb) (2026-12-04)
+
+B8633, reproduced with the 129 draws in `Random_Snapshot`: 11 violations from
+step 838977, where the core ran on snapshot 16881 (unchanged two cycles
+before) with `Extra.Config.Service_Brake_Feedback` and Q_NVSBFBPERM True, the
+installation's flag False, the failure given in that cycle. Cause (1), **the
+fuzzer's oracle**: it read the installation configuration, the supervision
+reads the snapshot's (`EVC_SDM.Feedback_Acquired`, A.3.10.2). Reading the
+snapshot's flag gave 80, 215, 71 violations (seeds 1, 2, 3), each the latch
+(`Failed_Old`, allowed by `SB_Failure_Given`'s Post while the service brake
+is commanded alone, 3.14.1.2) kept over a new snapshot whose drawn flag was
+False: cause (2), **a state only the fuzzer reaches**, a configuration changed
+between cycles (an on-board's changes at a power-up; `Start` resets
+`Brake_State`). Fixed in test/src/evc_fuzz.adb: the oracle reads the
+snapshot's flag, the snapshot's configuration is held from one `Initialise`
+to the next, the factors by combination drawn. Summary, master: snapshots
+20056, violations 0; now: snapshots 20172 (configurations: 524), violations 0.
