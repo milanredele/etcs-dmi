@@ -46173,3 +46173,20 @@ c/runner-status (the 27 sequences of a status or a brake command at a
 location), c/runner-release (the 15 of the release speed monitoring's
 start), c/runner-unreached (the 27 steps the curve judging cannot
 reach, B140); the blind review after them.
+
+### The Lambda curve blocks outside 2 m, by family (c/lambda-outside) (2026-12-04)
+
+The 30 blocks re-probed on df706289 (`curve_probe.py`, ours minus the workbook after the B175 margin, worst row before; after: with the term named, every row):
+
+| family | blocks | before | the term (cell against packet 3) | after |
+|---|---|---|---|---|
+| nearer | 3130237_05 sets 2, 3, 1 | −393 (80 W), −163, −5.4 (15 I) | Kv_int of the packet 3 in force (x_b 0.5; 0.778 interpolated; the probe fed x_a 1.3, B8934, B8935); Integrated correction factors!B32..B39 Kr_int 1.0 for 400 m (packets 0.9 from 250 m); Q_NVINHSMICPERM_no 1 (packets 1: V_delta0 0, 3.13.9.3.2.1) | ≤ 1.1 |
+| nearer | 3130237_06 | −50 (100 EBI) | Q_NVINHSMICPERM 0 (packet 1); its factors are the packet's | ≤ 1.5 |
+| factors (B200) | 3130237_13, _04/2, _15, _17, 3130234_07 ×2, 3131050_05/7–9, _06, _22, _24 ×3 | +16 to +627 | Kv_int 0.96, Kt_int 1.0 (packets: 0.7 / 1.1 or none) | ≤ 1.6 |
+| factors | 3131040_10 | +948 (190 EBI) | the same | +3.5 (B8937) |
+| probe | 3131020_04 sets 1, 2 | +514, +383 | Q_NVSBTSMPERM 0 of the packets of steps 44, 62 (the probe took the first, B8935) | ≤ 1.1 |
+| on-board | 3130237_12 | +198 | factors, then +9.8 (90 W): the segment after the area's end + L capped by A_NVMAXREDADH (B8933, 3.13.5.3) | ≤ 1.2 |
+| probe, on-board | 3130810_02 | +108 (40 I), +10 (45–60) | the area from Track!B9/B10 1400:1600, not the compensated 1400:2350 (B8935), and B8933 | ≤ 2 but 3 bisection rows |
+| residual | 3131060_14, 3131040_12, 3130233_02/3 | +3.7, +3.5, +2.5 | not traced, October's numbers (B8937) | |
+
+The nearer side holds no defect of ours: the workbooks of 3130237_05 and _06 compute the speed compensation the packets inhibit. Against October (B192, B201): the outside blocks are the same but 3130237_05 set 1 (within 2 m then; the cells explain it now; the probe is unchanged since 2026-10-12, what moved on our side not isolated) and 3131020_04 (within with --nv 0 then and now); October's causes that fall: 3130237_05 sets 2, 3 ("a control that is no cell": the sheet differs), 3130237_06 ("correction factors": the speed compensation). One defect of ours, restrictive (B8933, for a package with its proof); B201 closed; B016 stays open for the Gamma train and B8933. No code changed; no runner sequence moved.
