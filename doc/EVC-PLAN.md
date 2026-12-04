@@ -44913,3 +44913,10 @@ cycle's own group at the transition, an unused release).
 B8212 (traced, as built): `End_Cycle` judges the windows only with no
 passage open; a group read at a window's end defers its reaction a
 cycle, kept or not (Scenario_Two_Windows_Kept); closed.
+
+### The registration wait told to the DMI by its kind (fsm/wait-kind) (2026-12-04)
+
+**The claim (B7873).** MSG_ONBOARD's waiting 1 covered Table 49 S4 and the FRMCS registration after the driver's Radio network type (Table 49 S3-4 E5, Table 50 S5-4 E1), whose ends differ (D9 -> S5 or S10; D10 -> S3-1 or S10; D9 of Table 50 -> S5-1 or S1). It held: `EVC_Core.Outputs` gave 1 from `EVC_Sessions.SoM_Awaiting_Registration`, which is `Mission.Awaiting_Registration or Network.Type_Awaited`; the two children are private.
+**The scenario on master.** `DMI_Test_Windows.Scenario_Start_During_Registration_Wait`: the DMI started while the on-board reports S4 with the start of mission initiated, the wait ends unregistered with both systems and GSM-R registered: the Main window came, Table 49 D9 asks S5.
+**The fix.** S4 keeps 1 (the wait SUBSET-026 5.4.3.2 S4 and DMI Table 49 S4 define, its D9 unchanged for every DMI); the type wait, a wait the on-board decided before A41 / A6, is 6 (`EVC_DMI_Port.Waiting_Network_Type`, from the new `EVC_Sessions.SoM_Awaiting_Type`, the coordinator's leave). The DMI decodes 6 as `DMI_Conditions.Network_Type`; `DMI_Windows.Onboard_State_Changed` resumes the Radio data window on 6 only and sets D9 on 1 when the start of mission and the wait come in one message (the DMI did not see D7). A DMI built before reads 6 as 2 (`DMI_Core`'s decoding, others => RBC_Answer): the Main window with ST05, ended in the Main window. `evc_test`'s type-wait checks and `Scenario_Network_Type_Wait` take 6; the bench's selector has it.
+**Left.** B8352: an opening begun by the driver's radio data while unregistered is supervised as S4 and reported 1 (`EVC_Sessions`, not built). B8353: a DMI started during the type wait ends it in the Main window, the value not saying whether Table 49 S3-1 or Table 50 S5-1 follows.

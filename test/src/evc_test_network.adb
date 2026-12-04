@@ -557,7 +557,7 @@ package body EVC_Test_Network is
       Check (Waiting = 0 and then not EVC_Sessions.SoM_Awaiting_Registration,
              "S3 reached, the contact unknown: no wait yet");
       Send (Type_Entry (2));
-      Check (Waiting = 1 and then EVC_Sessions.SoM_Awaiting_Registration
+      Check (Waiting = 6 and then EVC_Sessions.SoM_Awaiting_Registration
              and then not Status_Shown
                             (EVC_DMI_Port.SS_FRMCS_Registration_Failed, 0),
              "S3 E4: FRMCS+GSM-R entered, FRMCS installed and not "
@@ -568,7 +568,7 @@ package body EVC_Test_Network is
          Stand;
          Shown := Status_Shown
                     (EVC_DMI_Port.SS_FRMCS_Registration_Failed, 0);
-         Early := Early or else (Shown and then Waiting = 1);
+         Early := Early or else (Shown and then Waiting = 6);
          exit when Shown;
       end loop;
       Waited := EVC_Core.Time_Ms - Start;
@@ -590,7 +590,7 @@ package body EVC_Test_Network is
       --  the registration achieved during the wait: back to S3, silent
       To_S3;
       Send (Type_Entry (1));
-      Check (Waiting = 1, "S3 E4: FRMCS entered, the wait");
+      Check (Waiting = 6, "S3 E4: FRMCS entered, the wait");
       Give_Radio_Event (1, FRMCS_Registered);
       Stand;
       Check (Waiting = 0 and then not EVC_Sessions.SoM_Awaiting_Registration
@@ -614,7 +614,7 @@ package body EVC_Test_Network is
          Stand;
       end loop;
       Send (Type_Entry (1));
-      Check (Waiting = 1 and then EVC_Sessions.SoM_Awaiting_Registration,
+      Check (Waiting = 6 and then EVC_Sessions.SoM_Awaiting_Registration,
              "S3 E4, no FRMCS report since the power-up: FRMCS entered, "
              & "the registration awaited (hour glass)");
       Shown := False;
@@ -623,7 +623,7 @@ package body EVC_Test_Network is
          Stand;
          Shown := Status_Shown
                     (EVC_DMI_Port.SS_FRMCS_Registration_Failed, 0);
-         Early := Early or else (Shown and then Waiting = 1);
+         Early := Early or else (Shown and then Waiting = 6);
          exit when Shown;
       end loop;
       Waited := EVC_Core.Time_Ms - Start;

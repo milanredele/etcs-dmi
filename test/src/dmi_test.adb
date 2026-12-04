@@ -92,6 +92,7 @@ begin
    DMI_Test_Windows.Scenario_Restart_During_Start_Up_Wait;
    DMI_Test_Windows.Scenario_Close_Replaced_Under_Finger;
    DMI_Test_Windows.Scenario_Level_Refused_By_Onboard;
+   DMI_Test_Windows.Scenario_Start_During_Registration_Wait;
    DMI_Test_Data_Entry.Scenario_Entry_Mechanics;
    DMI_Test_Data_Entry.Scenario_Validation_Window;
    DMI_Test_Data_Entry.Scenario_Data_Checks;

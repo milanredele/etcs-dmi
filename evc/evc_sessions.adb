@@ -2847,6 +2847,7 @@ is
    function Entry_Opening return Boolean is (Mission.Entry_Opening);
    function SoM_Awaiting_Registration return Boolean is
      (Mission.Awaiting_Registration or else Network.Type_Awaited);
+   function SoM_Awaiting_Type return Boolean is (Network.Type_Awaited);
    function Train_Data_Sent return Natural is (Mission.Train_Data_Sent);
    function SoM_Reports_Sent return Natural is (Mission.Reports_Sent);
    function EoM_Sent return Natural is (Mission.EoM_Sent);

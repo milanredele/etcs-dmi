@@ -400,6 +400,11 @@ is
    --  until the registration ends or times out)
    function SoM_Awaiting_Registration return Boolean
      with Global => State;
+   --  5.4.3.2 S3 -> A41: of the waits above, the FRMCS registration
+   --  awaited after the driver's Radio Network type (MSG_ONBOARD waiting
+   --  6, the rest of SoM_Awaiting_Registration being S4)
+   function SoM_Awaiting_Type return Boolean
+     with Global => State;
 
    --  (3.5.6, EVC_Sessions.Network), for EVC_Core: the
    --  registration conditions of 3.5.6.7 hold (5.4.3.2 S4 otherwise:
