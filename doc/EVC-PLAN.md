@@ -44600,3 +44600,16 @@ level transition order and its request, a scenario first).
 then the blind review. Left for a later round: B7873, the second part
 of B7576, the refactorings B7590 and B7591, the proof review's B7548
 to B7551, B7207 with B7007, round 90 of E7.
+
+### The orientation check of a kept window's group; a released linking and a deletion (fsm/linking-trip) (2026-12-04)
+
+B7953 (decided, R3): `EVC_Position.Read_Held` checks the orientation of
+the kept window's own group read inside it against the kept link
+(`Nominal` and the kept linking's `Sense`, already in `Held_Window_T`:
+no component, no stack) and requests the trip of 3.4.4.4.7 in the cycle
+the passage closes, as with no new linking; the group is then judged
+against the new linking as built (not the LRBG). Both slots of the pair
+(Scenario_Read_In_Kept_Window, Scenario_Two_Windows_Kept: two checks
+failing on master, no trip). Seen beside it, not traced: the reaction
+of group 12 kept in the first slot comes a cycle later (736.3 m, not
+736.0 m) when group 13 of the second slot is read in that cycle: B8212.
