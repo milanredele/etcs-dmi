@@ -45867,3 +45867,111 @@ packets 254 of the three versions are all in balise telegrams.
 No sequence moved (1544 / 924 / 722). Proof of `evc_core-outputs` with
 `evc_core` (the step's Global widened by `EVC_Received.Store`): margin
 23306 steps, wide checks 1 (Tick's Post, 35 VCs).
+
+### Review of round 91: five items re-derived blind (e7/review-91) (2026-12-04)
+
+**1. The location reference of a loop's non-infill information (B8553,
+B8694, B8773).** Reading: 3.6.2 gives references for balise (3.6.2.1.1),
+radio (3.6.2.2.1) and infill (3.6.2.3.1) only; 3.6.3.1.1 c) and 8.4.1.3.2
+give the loop's orientation, SUBSET-044 5.2.1 "location references for a
+train are provided by End of Loop Markers": the decision is the only
+reference the texts point to. With another group the LRBG since the
+marker, the items count from the marker's group as the FRBG of 3.6.4.2.5
+(a) linking distance, else c) travelled distance); a turn of the train
+orientation changes only which Q_DIR applies (3.6.3.1.1 c)), not the
+reference, and the EOLM is deleted by 3.4.5.1.6, not by the turn. Gap named:
+3.6.1.3's ORBG list does not name the marker's group in level 1, while
+3.6.4.2.5.3 needs every reference listed. Build: `Loop_Other_Origin` keeps
+the EOLM's own origin relocated with the SOLR, after a turn the group by
+`Radio_Origin` (LRBG, SOLR, last eight LRBGs); `Scenario_Loop_Other` places
+the packet 70 from the group 10 with the group 20 the LRBG. Not too narrow
+for the decision, not too wide (the Non-infill rows of 4.8.3 judge it).
+A packet without an origin: no clause asks the driver's information, so the
+juridical record (`Change_No_Origin`) is the minimum the user's rule asks
+and enough by the letter. **Agree** with the authors on the build and the
+record. The open case (B8773, "as built"), my reading: 4.8.3 [1] stores
+the non-infill part of a loop message in level 2 under an order to level 1
+whatever group is the LRBG, and 3.6.1.3 makes "the balise groups used as
+reference by information stored in any of the transition buffers" ORBGs
+(plural, no one-reference-per-set rule; 4.8.5.2.1 a set is "the part of a
+message" stored). `Loop_Other_Held` keeping it only when the marker's group
+is the LRBG is a limit of the build, not of the text: restrictive
+information (a packet 70, a 41) is then lost at the transition with a JRU
+record. **Disagree** with "as built": B8873.
+
+**2. A linking window while a balise is detected and not read (B8695,
+B8392).** Reading: under the two decisions the window's time of
+3.16.2.3.1.1 runs and b) is fulfilled when it has run, at that time. The
+unread balise: 3.16.2.2.1 "If the on-board is not able to recognise whether
+a balise group is linked or unlinked (if none of the balises in the balise
+group can be read correctly), it shall consider it as unlinked", so it is
+not the window's (linked) group, and 3.16.2.5.1 b) gives it the service
+brake with 3.16.2.5.2 and .3. Two reactions for one balise are the text's.
+Build: `Passage_May_Be` holds a window only for a passage of its identity
+(or a window of unknown identity) that has read its reference;
+`Evaluate_Detected` answers the closed unread passage by 3.16.2.2.1 and
+3.16.2.5.1 b); the `Unread` cases react at the time running and at the
+standstill, then the service brake at the close. `New_Id`: the kept
+window's b) is fulfilled (its reference not detected inside it) and the
+group is judged against the new window of the replacing linking
+(3.4.4.4.5.1, 3.4.4.4.3.2): the text's. **Agree** on all three.
+
+**3. The driver's RBC contact outside the start of mission (B8696).**
+Reading: (a) 5.10.3.15.2 b) "by the same means as for Start of Mission"
+brings 5.4.3.2 S3, whose RBC contact options are offered "only if any of
+the following sub-conditions is fulfilled" (the registration per network
+type), else S4 waits; (b) 3.5.3.4 h) names no registration, but the
+selection is made in the Radio data window whose rows 1 to 3 Table 37
+enables only with the registration terms, for every use of the window
+(refs 3.18.4.3.2, 5.4.3.2 S3, 5.4.5.3 j). The same gate is the text's, not
+too wide; master's taking 'Contact last RBC' with nothing registered took
+a choice the window does not offer. From the driver's seat:
+`DMI_Windows.Menu_Def` builds `W_Radio_Data` rows 1 to 3 from
+`DMI_Conditions.Radio_Contact_Last_RBC`, `Radio_Use_Short_Number`,
+`Radio_Enter_RBC_Data` (Table 37's terms with the registration), and its
+overlay disables them under an acknowledgement or a radio step: the buttons
+are disabled, no press is refused silently. **Agree** on (a) and (b).
+Remark, no line: the heading of `EVC_Level_Sessions.Take_Radio_Data` still
+cites 3.5.6.7 for the set-up's wait, a clause of trackside orders.
+
+**4. A packet 254 of a loop message (B8554).** Reading: 3.16.2.4.8 names
+balise telegram, loop message and RIU message; 3.16.2.4.9's "default
+balise information" is the SRS's name of the whole information (4.10.1.4.2
+r), A.3.4.1.4.2 r), 9.4.7), read with A.3.3.3 by analogy; the row of 4.8.3
+accepts it in every level. A loop message counts once accepted (3.4.5.2.1)
+with Q_DIR by the loop's orientation (3.6.3.1.1 c)); an RIU's message 24
+carries packet 254 (chapter 8, "From RIU: 44, 45, 143, 180, 254").
+`EVC_Core.Outputs.Show_Trackside_Malfunction` tests the held loop message
+with the stored EOLM's NID_LOOP and Valid_For by `EVC_Loop.Loop_Orientation`;
+`Scenario_Loop_Default` covers another loop and the other direction: not
+too wide. The RIU's 254 is read nowhere (`outline --refs Track_P254`: this
+subprogram alone): too narrow there, which the authors recorded themselves
+(B8793). **Agree.**
+
+**5. The SR distance's end by 3.6.7.3 b) alone (B8534, B8693; B8853 to
+B8855).** Reading: the SR end is an EBD target (3.13.8.3.3) supervised by
+Tables 9 and 11 with SvL substituted and the EOA formulas ignored
+(3.13.10.4.13.1), against the max safe front end: 3.6.7.3 b) is its rule,
+the virtual position not impacted by balise groups (3.6.7.3.2), re-evaluated
+not restarted by new national values (3.6.7.5). Trace of 3131020_03_SV30 on
+master: the start stays at 0 m (190 to 142 m left at BG2d's 1050 m), step 66
+at 913 m with ours at 907 m, 37 km/h, 127 m left by b); the intervention at
+947 m, 30 km/h, inside step 68's window. ERA's PDF, step 66: "when running
+at 40km/h, the EBI supervision limit is reached when the virtual max safe
+front end is at 137m from the SvL"; the workbook's set 2 at 40 km/h, EBI
+136.67 m: 913.33 m; the step's text (above zero, below V_MRSP + dV_EBI, 80 +
+7.5 km/h) admits 40: the speed the step means is 40, the runner's train
+falls with the drawn chart. `Point_Offset` ("virtual-max-safe-front-end")
+is the start step's location plus D minus `Remaining_Max_Safe`, i.e. the
+start plus the estimated distance plus the under-reading: 3.6.7.3 b)'s
+virtual max safe front end. **Agree** with the runner's model as the cause
+for this sequence. My reading of the third question: nothing in the text
+speaks against b) alone; the master's nearer form (`EVC_Core.Stored.SR_End`)
+also supervises the end placed by a) against the real max safe front end,
+which brings the balise-dependent confidence interval in where 3.6.7.3.2
+excludes it: a criterion of ours, to go once B8853 to B8855 are fixed.
+
+**Counts.** Nine verdicts: eight agree (1 build and record, 2 three
+cases, 3 (a) and (b), 4, 5), one disagree (1, the open case B8773), none
+undecided. Calls: B8873 (the non-infill part of a loop message kept for a
+transition to level 1 whatever the LRBG).
