@@ -45043,3 +45043,16 @@ B8352), fsm/dmi-resume (B8353), fsm/level-kept (B8292), then on the
 merged window-passage fsm/linking-message (B8373, B8312); the blind
 review after them. What the review finds goes to the backlog, not to a
 further round of this track.
+
+### A window's reaction under another group's passage; the kept window's group rejected with its trip (fsm/window-passage) (2026-12-04)
+
+**B8374 (decided).** `EVC_Position.End_Cycle` supervised the windows only
+with no passage open. Now `Supervise_Windows` runs every cycle and
+`Passage_May_Be` holds a window back only while the open passage may be
+its group: no telegram read yet, the link's identity, or a link of
+unknown identity. The expected window, each later one and each kept
+window are judged for themselves. `Scenario_Two_Windows_Kept`: the
+expected and the kept reaction come at 736.0 m with group 13's passage
+open (master 736.3 m). Kept waits: group 12's own passage, a
+repositioning link, and the train standing inside the own group's
+passage (as built, not covered by the decision). No sequence moved.
