@@ -151,7 +151,8 @@ is
    --  the transition to level 2 the balise sets of 4.8.3 [2] and the
    --  radio messages one by one in the sequence received across both,
    --  each taken before the next (4.8.5.6 a)); at the transition to
-   --  level 1 the balise sets of [1]
+   --  level 1 the balise sets of [1] the same; a linking of a set or
+   --  message is kept from the deletions of its own MA only (3.8.5.1.5)
    --  @req 4.8.3.1.1 Table-footnote [1], 4.8.5.5, 3.18.4.5.3
    --  @req 4.8.3.1.1 Table-footnote [2]
    procedure Release_Transition_Buffer

@@ -44897,3 +44897,19 @@ master: `Apply_RIU_Termination` (packet 133 or message 143 with Q_RIU 0)
 cancels its RIU's `Pending_RIU`; an RBC's order to terminate keeps it,
 by the split. Not covered, as built: two RBCs or two RIUs waiting. Left:
 B8332 (3.5.4.3.1 for an RIU's lost connection, read).
+
+### The kept window's group under a cut linking; the mark of a linking taken per message (fsm/linking-cut) (2026-12-04)
+
+B8273 (reproduced): a window kept at a new linking cut whole by a
+shortened MA: `EVC_Position.Decide_Linking`'s first branch skipped
+`Read_Held`, the kept group got no 3.4.4.4.7 check and a missed-group
+reaction (Scenario_Read_In_Kept_Window, two checks); `Read_Held` there
+too; the group is the LRBG as with no linking checked (3.6.4.2.2 b)).
+B8213 (reproduced): a later released set's shortened MA spared an
+earlier set's linking (Scenario_Released_Linking_Cut); 4.8.5.6 a), b):
+`EVC_Position.Next_Message` resets the mark before each released set or
+message, level 1 released set by set as level 2. Left: B8312 (the
+cycle's own group at the transition, an unused release).
+B8212 (traced, as built): `End_Cycle` judges the windows only with no
+passage open; a group read at a window's end defers its reaction a
+cycle, kept or not (Scenario_Two_Windows_Kept); closed.
