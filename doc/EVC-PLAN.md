@@ -45782,3 +45782,18 @@ with B8693: why eleven sequences fail with 3.6.7.3 b) alone), then
 e7/loop-254 (B8554: a packet 254 of a loop message); the blind review
 after them. Left in the backlog by choice: B8533, B8673 with B8733,
 B8634.
+
+### A window's reaction with a balise detected and not read (e7/window-count) (2026-12-04)
+
+**B8695.** `EVC_Position.Passage_May_Be` held every window back while the
+open passage had read no telegram (a balise detected, none decoded), until
+`Evaluate_Detected` closed it 15 m on. No clause keeps that wait: such a
+passage has read neither an identity nor a location reference (3.4.2.2.1.1
+names the reference by the telegram received), and 3.16.2.4.1 b) and
+3.16.2.5.1 b) answer the undecoded balise when the group's message is
+evaluated (as built: the service brake at the close, unknown identity). The
+disjunct is dropped; the `decision:` comment says B8374 and B8492 in their
+words. `Scenario_Two_Windows_Kept` (`Two_Kept` with `Unread`): the reaction
+at X = 736.0 m running (master 748.0 m), at the standstill standing (master
+747.1 m), each followed by the service brake at the close; both failed on
+master. No sequence moved; EFS unchanged.
