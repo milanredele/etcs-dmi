@@ -2056,7 +2056,8 @@ package body EVC_Test_Position is
    --  1700 m from group 10 is given with the linking of group 12, group
    --  14 is linked at New_D metres, and an MA shortened to Cut_To metres
    --  comes in the cycle the train reaches Cut_At; Requests counts the
-   --  cycles that requested a linking reaction. Kept_12_Taken tells
+   --  cycles that requested a linking reaction. New_Id is the group the
+   --  new linking announces in place of 14. Kept_12_Taken tells
    --  whether a message of group 12 was taken (EVC_Position.Taken)
    Kept_12_Taken : Boolean := False;
    procedure Read_In_Kept_Window
@@ -2069,7 +2070,8 @@ package body EVC_Test_Position is
       Requests    : out Natural;
       New_D       : Natural := 700;
       Cut_At      : Integer_64 := 0;
-      Cut_To      : Natural := 0)
+      Cut_To      : Natural := 0;
+      New_Id      : Natural := 14)
    is
       G : Group_Def := Group (12, 0);
    begin
@@ -2091,7 +2093,8 @@ package body EVC_Test_Position is
       Kept_12_Taken := False;
       while Train_Cm < 80_000 loop
          if Replace_At /= 0 and then Train_Cm + 100 = Replace_At then
-            Give_Radio_Message (1, M24_With_5 (10, 14, New_D, Reaction => 1));
+            Give_Radio_Message (1, M24_With_5 (10, New_Id, New_D,
+                                               Reaction => 1));
          end if;
          if Cut_At /= 0 and then Train_Cm + 100 = Cut_At then
             Give_Radio_Message
@@ -2242,6 +2245,29 @@ package body EVC_Test_Position is
              & "linking, its message rejected (3.4.4.4.3.2), got" & R'Image
              & KR'Image & ", LRBG" & B'Image & " " & Kept_12_Taken'Image
              & " for" & Y'Image);
+      --  the new linking (in the cycle the kept window's end is reached)
+      --  announces group 12 again at 610 m, its window from 600 m to
+      --  620 m: group 12 read beyond its kept window and inside the new
+      --  one. The kept window reacts where it does with no new linking
+      --  (3.16.2.3.1 a), b)); the group is the first announced in advance
+      --  of the train of the linking stored (3.4.4.4.5.1), its location
+      --  reference inside that window: its message is not rejected by
+      --  3.4.4.4.3.2, which judges a group against its expectation window,
+      --  the one supervised now; the group the LRBG
+      Read_In_Kept_Window (X - 50, 1, X - 200, R, KR, B, N, New_D => 610,
+                           New_Id => 12);
+      Check (R = Y and then KR = 1 and then N = 1,
+             "read in the kept window: group 12 beyond its kept window and "
+             & "inside the window of a new linking announcing it again, the "
+             & "kept window's reaction where it comes with no new linking "
+             & "(3.16.2.3.1 a)), got" & R'Image & KR'Image & N'Image
+             & " for" & Y'Image);
+      Check (B = 12 and then Kept_12_Taken,
+             "read in the kept window: group 12 beyond its kept window and "
+             & "inside the window of a new linking announcing it again, its "
+             & "message taken in the new window, the LRBG (3.4.4.4.5.1, "
+             & "3.4.4.4.3.2), got LRBG" & B'Image & " "
+             & Kept_12_Taken'Image);
       EVC_Core.Initialise;
    end Scenario_Read_In_Kept_Window;
 
