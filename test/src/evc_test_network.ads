@@ -64,4 +64,12 @@ package EVC_Test_Network is
    --  same start of mission, the opening begun from S3 again waiting 2
    procedure Scenario_Network_S3_Opening;
 
+   --  5.4.3.2 S3 E5 -> A31 registered, the registration lost before the
+   --  safe radio connection is set up: the request repeated on each
+   --  failure EURORADIO indicates (3.5.3.7 a), not held back by 3.5.6.7,
+   --  an order from trackside only), MSG_ONBOARD waiting 2, then after
+   --  the number of A.3.1 D31 failed: A32, S10, waiting 0. Beside it
+   --  A31 by D7 with the registration lost: S4's handling as before
+   procedure Scenario_Network_S3_Registration_Lost;
+
 end EVC_Test_Network;

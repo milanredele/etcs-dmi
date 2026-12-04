@@ -45104,3 +45104,19 @@ the message (three checks of `Scenario_Read_In_Kept_Window`). Now
 the group not taken, as `Against` does. The last branch reads the group
 against the new linking afterwards; a kept group announced again there
 is B8392 (not run). Read before its window: not reachable.
+
+### A session opening from the driver's radio data whose registration is lost (fsm/a31-lost) (2026-12-04)
+
+**B8412** (the coordinator's reading, built; reproduced by
+`Scenario_Network_S3_Registration_Lost`, three checks on master: after
+the loss waiting 1, no request repeated on `Set_Up_Failed`, no A32).
+`EVC_Sessions.Mission` marks where A31 began (`By_Driver`, set by
+`Open_SoM`: S3's RBC data or D7). For the opening begun at S3,
+`Produce_Session` sends the set-up request whatever the registration
+(3.5.3.7 a); 3.5.6.7 holds back an order from trackside only),
+`Set_Up_Failed` counts it to the number of A.3.1, then D31 fails: A32,
+S10, waiting 0; `Apply_Network` leaves it out of S4 and
+`EVC_Core.Outputs` reports it waiting 2 throughout. D7 -> A31 keeps S4's
+handling (waiting 1, the request held). The hosts needed nothing:
+`sim_rbc` models no registration loss, `s076_bench` answers an
+unanswered set-up request with `Set_Up_Failed`. No sequence moved.

@@ -149,6 +149,16 @@ is
    function Opening return Boolean
      with Global => State;
 
+   --  Of Opening: A31 begun by the driver's RBC data at S3, not by
+   --  D7, so not S4's: the set-up request repeated on EURORADIO's
+   --  failures whatever the registration (3.5.3.7 a), 3.5.6.7 holding
+   --  back an order received from trackside only) until D31
+   function Driver_Opening return Boolean
+     with Global => State;
+   --  Driver_Opening, and RBC is the one it opens the session with
+   function Driver_Opens (RBC : EVC_Radio.RBC_Id_T) return Boolean
+     with Global => State;
+
    --  3.5.3.4 h): the session the driver's RBC data opened outside the
    --  start of mission is awaited (MSG_ONBOARD waiting 2)
    function Entry_Opening return Boolean

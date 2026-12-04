@@ -640,7 +640,10 @@ is
                       --  5.21.2.2 S050 (DMI Table 54a S1)
                       elsif EVC_Sessions.SM_Waiting then 5
                       elsif EVC_Sessions.SoM_Opening
-                      then (if EVC_Sessions.Network_Ready then Waiting_RBC
+                      then (if EVC_Sessions.Network_Ready
+                            --  S3 -> A31: not S4, D31 its end
+                            or else EVC_Sessions.SoM_Driver_Opening
+                          then Waiting_RBC
                             --  5.4.3.2 S4 -> A42, timed out
                             elsif EVC_Sessions.Registration_Timed_Out
                             then 0

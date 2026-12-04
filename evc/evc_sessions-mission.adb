@@ -19,6 +19,7 @@ package body EVC_Sessions.Mission
   with SPARK_Mode => On,
        Refined_State => (State => (Step, SoM_RBC, SoM_S, Report_Valid,
                                    Reject_Due, Reject_S, Awaiting_Network,
+                                   By_Driver,
                                    TD_Due, TD_Awaited, TD_Stamp, TD_Since,
                                    Was_Up, TD_Repeats,
                                    EoM_Due, EoM_Awaited, EoM_Since,
@@ -71,6 +72,10 @@ is
    --  contact; with a known one A31 follows at once, decision 1, and the
    --  registration is awaited in Opening)
    Awaiting_Network : Boolean := False;
+   --  A31 begun by the driver's RBC data (S3), not by D7: its set-up
+   --  request is not held back by the registration (3.5.6.7 holds back
+   --  an order received from trackside), S4 being reached from D7 only
+   By_Driver    : Boolean := False;
    Reject_S     : R.Session_T := 1;
 
    --  3.18.3.4, per session: the Train Data to send (TD_Due), sent and
@@ -118,6 +123,12 @@ is
      with Refined_Global => Delete;
    function Opening return Boolean is (Step = Opening)
      with Refined_Global => Step;
+   function Driver_Opening return Boolean is
+     (Step = Opening and then By_Driver)
+     with Refined_Global => (Step, By_Driver);
+   function Driver_Opens (RBC : EVC_Radio.RBC_Id_T) return Boolean is
+     (Step = Opening and then By_Driver and then RBC = SoM_RBC)
+     with Refined_Global => (Step, By_Driver, SoM_RBC);
    function Entry_Opening return Boolean is (Entry_Waiting)
      with Refined_Global => Entry_Waiting;
    function Awaiting_Registration return Boolean is
@@ -176,6 +187,7 @@ is
       Reject_Due := False;
       Reject_S := 1;
       Awaiting_Network := False;
+      By_Driver := False;
       TD_Due := (others => False);
       TD_Awaited := (others => False);
       TD_Stamp := (others => 0);
@@ -339,15 +351,18 @@ is
       end if;
    end Take_Radio_Data;
 
-   --  A31: the session with RBC opened, three attempts (A.3.1)
-   procedure Open_SoM (RBC   : R.RBC_Id_T;
-                       Radio : NID_RADIO_T;
-                       Req   : in out Request_T)
+   --  A31: the session with RBC opened, three attempts (A.3.1); Driver:
+   --  begun by the driver's RBC data at S3, else by D7
+   procedure Open_SoM (RBC    : R.RBC_Id_T;
+                       Radio  : NID_RADIO_T;
+                       Driver : Boolean;
+                       Req    : in out Request_T)
      with Global => (Output => (Step, SoM_RBC, Report_Valid,
-                                Awaiting_Network))
+                                Awaiting_Network, By_Driver))
    is
    begin
       Awaiting_Network := False;
+      By_Driver := Driver;
       Req.Open := True;
       Req.RBC := RBC;
       Req.Radio := Radio;
@@ -409,7 +424,8 @@ is
                            Offered    : Boolean;
                            Req        : in out Request_T)
      with Global => (In_Out => (Step, SoM_RBC, SoM_S, Report_Valid,
-                                Reject_Due, Awaiting_Network, R.State),
+                                Reject_Due, Awaiting_Network, By_Driver,
+                                R.State),
                      Input  => (Reject_S, EVC_Mission.State,
                                 EVC_Levels.State, EVC_Position.State,
                                 EVC_Driver_Requests.State))
@@ -462,7 +478,7 @@ is
             end if;
          elsif EVC_Levels.Level = L2 and then C.Known then
             --  D3 -> D7 -> A31 (decision 1)
-            Open_SoM (C.RBC, C.Radio, Req);
+            Open_SoM (C.RBC, C.Radio, Driver => False, Req => Req);
          elsif EVC_Levels.Level = L2 then
             --  D3 -> D7 -> S4 without a contact to open a session with
             Awaiting_Network := True;
@@ -492,7 +508,7 @@ is
             if Entered then
                R.Set_Contact (C);
             end if;
-            Open_SoM (C.RBC, C.Radio, Req);
+            Open_SoM (C.RBC, C.Radio, Driver => True, Req => Req);
          end if;
       end if;
       if Step = Opening and then not Req.Open then

@@ -2218,9 +2218,11 @@ is
       --  the session is opened at once and the registration awaited
       --  while opening (Opening), without one the start of mission
       --  waits at S4 itself (Awaiting_Registration); the time of A.3.1
-      --  ends both
+      --  ends both. A31 begun by the driver's RBC data at S3 is not S4:
+      --  it ends through D31 (A32 after the attempts of 3.5.3.7 a))
       In_S4 : constant Boolean :=
-        Mission.Opening or else Mission.Awaiting_Registration;
+        (Mission.Opening and then not Mission.Driver_Opening)
+        or else Mission.Awaiting_Registration;
    begin
       Network.Evaluate (Now, In_S4, Stop, Failed, FRMCS_Failed);
       if FRMCS_Failed then
@@ -2711,7 +2713,7 @@ is
    --  6.6.5.5.3): in SM (Mode) the session with an RBC below 2.3 is
    --  terminated immediately after its 159 (its 156 sent last in the
    --  same cycle, 3.5.5.3)
-   --  @req 3.5.6.7
+   --  @req 3.5.6.7, 3.5.3.7 a)
    --  @req 6.6.3.4.1.3, 6.6.5.3.4, 6.6.5.4.3, 6.6.5.5.3
    procedure Produce_Session (S    : Session_T;
                               T    : T_TRAIN_T;
@@ -2719,7 +2721,8 @@ is
                               Mode : Mode_T)
      with Global => (In_Out => (Links, R.State, R.Queue, Ind,
                                 Requesting, Timer_On, Timer_Since),
-                     Input  => (Network.State, In_Hole, Phones))
+                     Input  => (Network.State, Mission.State, In_Hole,
+                                Phones))
    is
       L : Link_T renames Links (S);
    begin
@@ -2731,11 +2734,18 @@ is
       --  3.5.6.7: no request while the registration conditions do not
       --  hold; the on-board's own request stays due (decision 5 of
       --  EVC_Sessions.Network: a trackside order received while they
-      --  hold opened no session, Apply_Order);
+      --  hold opened no session, Apply_Order), except A31 begun by the
+      --  driver's RBC data at S3: 3.5.6.7 holds back an order received
+      --  from trackside, 3.5.3.7 a) repeats the request of the start of
+      --  mission until successful or the number of A.3.1;
       --  3.5.4.4: nor while the engine overlaps an announced radio hole,
       --  set up again
       --  once it has left it
-      if L.Request_Due and then Network.Ready and then not In_Hole then
+      if L.Request_Due
+        and then (Network.Ready
+                  or else Mission.Driver_Opens (R.Info (S).RBC))
+        and then not In_Hole
+      then
          R.Request_Set_Up (S, R.Info (S).RBC, R.Info (S).Radio, False);
          L.Request_Due := False;
          Count (L.Attempts);
@@ -2854,6 +2864,7 @@ is
    function Handing_Over_Retained return Boolean is
      (Handover.Old_Contact.Known);
    function SoM_Opening return Boolean is (Mission.Opening);
+   function SoM_Driver_Opening return Boolean is (Mission.Driver_Opening);
    function Entry_Opening return Boolean is (Mission.Entry_Opening);
    function SoM_Awaiting_Registration return Boolean is
      (Mission.Awaiting_Registration or else Network.Type_Awaited);
