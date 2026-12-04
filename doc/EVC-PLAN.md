@@ -44938,3 +44938,75 @@ The clauses were read first (the readings outside the worktree), then the code a
 **6. The wait for the radio network told to the DMI (fsm/wait-kind).** Reading: the text's registration waits are Table 49 S4 (reached from D7 only, ending in A31, or A42 -> D9 -> S5 or S10), S3-2-3 (ending in S3-1) and Table 50 S5-2-3 (ending in S5-1). S3-4 E5 and S5-4 E1 go to A41 or A6 at once. The A.3.1 time belongs to S4's E7, E71 and E72, so the wait 6 fills a gap of the text (a FRMCS registration is not instant). From S3 the driver's choice goes to A31 directly (5.4.3.2 S3 "E5 -> A31"): the Main window with ST05 awaiting the RBC, ending through D31 or A32 in S10. The build: waits 1 and 6 seen from their beginning end where the tables say (D9 on 1, D10 or D9 of Table 50 on 6, never S5). A DMI started during 1 takes D9. Still wrong: the opening from S3 while unregistered is reported 1 (`EVC_Core.Outputs`: `SoM_Opening` and not `Network_Ready`), so a DMI started during it takes D9 -> S5. After an S4 timeout in the same start of mission it is reported 0 (`Registration_Timed_Out` stays set until a new registration order), so A31's Main window with ST05 is not shown. That second half was read, not run. A DMI started during 6 ends it in the Main window. Verdict: too narrow, as the authors record themselves (B8352, B8353); **agree** with that record, and the 0 after a timeout is added to B8352's reading. Reading only, on B8353: a DMI started during 6 needs nothing more from the on-board. The value says the wait began over the Radio data window, the som byte says Table 49 (2) or Table 50 (0), and the radio byte decides D10 or D9. The DMI does not use them (`Radio_Data_Resume` needs the window seen on its stack).
 
 **Counts and calls.** Eight verdicts: 5 agreed (1, 5a, 5b, 5c, 6), 2 disagreed (2, 3), 1 undecided (4); three readings only (1 step 2, 5d, 6's B8353). My calls: the trip of 3.4.4.4.7 rejects the message too, so B8372 is a small fix in `Decide_Linking`'s first branch plus one LRBG check in the scenario. The per-message mark is wanted outside the release (B8373: two radio messages of one cycle). The passage wait of another identity is a decision for the user (B8374). B8352's opening from S3 is A31's wait 2. B8353 can be built in the DMI alone.
+
+### Integration of round fsm-6 (2026-12-04)
+
+**Decisions.** B8233 built: a waiting slot each for a session with an
+RBC (`EVC_Sessions.Pending`) and one with an RIU (`Pending_RIU`),
+neither replacing the other; with one session free and both waiting
+the RBC's is established first (`Apply_Pending`; reached by a scenario
+of two sessions). B8272 not built: its premise was wrong. A
+conditional order is rejected while an announcement is still to be
+executed (4.8.3 exception [11], built in `EVC_Acceptance.Level_Accepts`;
+the SUBSET-076 sequence 5100300_01 expects exactly that), so the
+situation the review read in `EVC_Levels` cannot arise;
+`Scenario_Conditional_Under_Order` pins it and the line is dropped.
+
+**Claims fixed.** B8273 (the check of 3.4.4.4.7 for a kept window's
+group also when the new linking was cut or is exhausted), B8213 (the
+mark of a linking taken per released set, the release to level 1 set
+by set as to level 2, 4.8.5.6 a), b)), B8232 (3.5.3.8 c) for an RIU's
+waiting session), B7873 (the DMI told which registration wait it is
+in: MSG_ONBOARD waiting 6 for the FRMCS registration after the
+driver's Radio network type, 1 kept for S4; a DMI started during S4
+now ends it in S5 as Table 49 asks). B8212 traced and closed as built.
+
+**For the user.** B8292: a conditional order kept in SH, PS or SM and
+carried out after another mode is entered, when an announcement is
+taken in that same cycle (as built: the kept order carried out, the
+announcement kept for its border; the text gives no order). B8374
+(the review, undecided): a window's reaction waits while the passage
+of any group is open, also of another group, bounded by 15 m of
+travel and not in time.
+
+**Left.** B8372 (the review: in the cut branch the group is made the
+LRBG despite the trip, read not run), B8373 (the mark per message
+outside a release: two messages of one cycle), B8332 (a lost session
+with an RIU set up again through the RBC's slot; the review reads
+3.5.3.4 f) as asking the re-establishment), B8352 with the review's
+added case (an opening from the driver's radio data supervised and
+reported as S4), B8353 (a DMI started during the type wait: the
+review reads waiting 6 with the start of mission byte as enough, a
+DMI change), B8312 (`EVC_Stored_Information.Release_Balise_Buffer`
+without a caller; the transition cycle's own group).
+
+**Review.** Eight verdicts: 5 agree, 2 disagree (B8372, B8373), 1
+undecided (B8374).
+
+**Verification on 4eb6d93b** (the review's record merged after it, no
+code). Both builds and the whole check; `obj/evc_test` 17618 checks,
+`obj/dmi_test` 2344 checks, 0 failures; the fuzzers raised 0; the
+runner 1538 passed, 927 failed, 725 blocked, 0 regressions, 0
+untriaged; the full proof 18194 checks, none unproved, at most 47726
+of 100000 steps, wide checks 4 of 6; stack margin 5144 B; the cross
+build, the wasm build and both smokes, 0 failures. The longest wait
+for the proof slot 70 s.
+
+**Costs.** 33.0 USD for five agents (the packages 4.5 to 6.9, the
+review 9.8).
+
+**Lessons.** (1) A decision taken on a line that was read and not run
+was refuted by its scenario (B8272): the first filter rejects the
+packet before the unit the review read; "after a scenario" in the
+decision made that cost one small package and no code. A review line
+about a packet names the acceptance table's row before it goes to the
+user. (2) Three premises of one brief were wrong (wait-kind) because
+the line it was written from was itself read, not run: the brief of
+such a line says "check first" for each premise, as this one did for
+the main one. (3) A package launched early when another needed no
+proof slot kept the round to 40 minutes.
+
+**Next.** The user's decisions (B8292, B8374); scenarios for B8372,
+B8373, B8332, B8352; B8353 and B8312 as build items; then the
+refactorings, the proof review's B7548 to B7551, B7207 with B7007,
+round 90 of E7.
