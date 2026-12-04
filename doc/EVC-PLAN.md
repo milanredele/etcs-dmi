@@ -45658,3 +45658,107 @@ part, 3), undecided 0. Lines: B8693 (item 1), B8694 (item 2), B8695
 (item 3), B8696 (item 4, outside its question). Calls: one trace each
 for items 1, 5 (twice, the records), 6 (b); the sequence files of 6 (a)
 read only.
+
+### Integration of round 90 (2026-12-04)
+
+**The list.** Eleven packages and the review; every line of the list of
+§16 is closed, and the four decisions of the user are built or recorded.
+B6704: its premise was wrong (the under-reading at the reception of a
+loop's SR distance is counted); what was wrong is the loss of the
+under-reading at a new LRBG, for all four sources of the SR distance
+(3.6.7.3 b), 3.6.7.3.2), permissive: `EVC_Core.Stored.SR_End` is now the
+nearer of the ends of 3.6.7.3 a) and b). The form exact for b) alone was
+built on the coordinator's second order and taken back: eleven sequences
+of the corpus failed with it, untraced (B8534). B6683: a loop's distance
+received after the RBC's is in force (the driver's already was). B6090:
+the non-infill information of a loop message is taken where the LRBG at
+reception is the group that gave the EOLM; the text gives no location
+reference for it (3.6.2.1 to 3.6.2.3 name the balise's group, the
+message's LRBG and the infill's named group; 3.6.3.1.1 c) the loop's
+orientation only), so where the two groups differ it is not taken: the
+choice is the user's (B8553). B6623: a loop's infill in level 2 with
+level 1 announced is a set of the transition buffer. B6625: the infill
+linking of a loop. B6663: a packet 143 replaces no placed order of a
+packet 133. B4664: the row 5.11.4.3 done by a scenario, nothing to
+build. B4666: a set of Kdry_rst and Kwet_rst per combination of special
+brakes, the image's format version 7. B5003: the MRSP of the cycle of a
+version order built with the version before the order's groups. The
+runner: a step whose monitoring type contradicts its own comment is not
+judged on it (9 sequences improve); 4080418_03, 4080445_03, 6060500_03,
+4080420_02 and 3150800_03 at its new step are the sequences' data.
+
+**The user's decisions.** B8492 built: the case is reachable (the first
+balise missed, or the group crossed in reverse, the train standing);
+the reaction comes after the time of 3.16.2.3.1.1. B8493 built
+(`RBC_Contact_Offered`: S3's four sub-conditions); with it S3's own
+condition of the short number (B8573, the letter). B8472 built: the
+inputs latched in a cycle are numbered in the order they enter, a
+group's message is received when its passage closes (a `decision:`,
+3.16.2.2.2), a shortened MA deletes the linking received before it.
+B8532 as built, its comment at the release.
+
+**Found in the run.** B8593: a juridical message 45 is owed when the
+distance to a track condition's start is no longer given (5.20.2.4);
+built by a follow-up. B8633: eleven violations of the fuzzer's service
+brake oracle with a shifted random stream; traced by a follow-up: the
+fuzzer's (its oracle read the installation's flag, and it changed the
+configuration between cycles); the on-board is not concerned.
+
+**The coordinator's readings in the round**, each a claim the review
+judged: the case where two readings of the gap of B6090 agree (the
+review: sound, but what is not taken is dropped without a record); the
+nearer of two ends for the SR distance (the review: never permissive,
+stricter than 3.6.7.3 b), not the text's form); the group taken as the
+LRBG after the furthest window's reaction (3.4.4.4 and 3.4.4.5 by
+their headings; the review: the text's); S3's bullet of the short
+number (the review: the text's, and the same gate is missing at
+5.10.3.15.2 b)).
+
+**For the user.** B8553: the location reference of non-infill loop
+information when the LRBG at reception is not the EOLM's group: (a) the
+EOLM's group, (b) the LRBG. The form of `SR_End` (as built: the
+restrictive side, a criterion of the coordinator's) until B8534's trace.
+Whether E7 is closed now or after the review's lines.
+
+**Left.** The review's B8693 (with B8534: why eleven sequences fail
+with 3.6.7.3 b) alone, where ERA's step fits b)), B8694 (a record for
+the loop's packets not taken), B8695 (the hold of a window while a
+passage has read no telegram: neither decision keeps it), B8696 (S3's
+gate at 5.10.3.15.2 b)); B8554 (a packet 254 of a loop message),
+B8533 (the relocation by linking of a loop's SR end), B8673 with B8733
+(a loop message's place in the order of reception; two SR distances of
+one cycle), B8634 (harness).
+
+**The matrix.** Two rows left partial, both of the store on the target
+(4.11.1.1 with its Table, E8); no row of E7 is open. Deferred 8.
+
+**Review.** Eight items: 5 agree, 3 disagree (B8693, B8694, B8695),
+one side finding (B8696).
+
+**Verification on e75ea632** (the review's record merged after it, no
+code). Both builds and the whole check; `obj/evc_test` 17976 checks,
+`obj/dmi_test` 2351 checks, 0 failures; the fuzzers raised 0, 0
+violations; the runner 1544 passed, 924 failed, 722 blocked (before the
+round 1538, 927, 725), 0 regressions, 0 untriaged; the full proof 18353
+checks, none unproved, at most 47726 of 100000 steps, wide checks 4 of
+6; stack margin 5344 B; the cross build, the wasm build and both
+smokes, 0 failures. No golden changed. Proof-slot waits: three above
+four minutes (235 s, 296 s, 347 s), the last over the user's limit of
+five: two packages proving `evc_stored_information` side by side.
+
+**Costs.** 127.5 USD for twelve agents (the packages 3.8 to 17.8, the
+review 11.9); the coordinator announced 80 to 90 for eight packages and
+the review; three follow-ups were added in the run (a record owed, a
+line left at a bound, a fuzzer finding).
+
+**Lessons.** (1) Nine of the eleven packages found a premise of their
+brief wrong; the lines of November were written before two tracks
+changed the units, and the coordinator's briefs repeated them: a line
+older than the last change of its unit is re-read at the source by the
+coordinator before it is briefed, or the brief says "check first" and
+budgets for it. (2) An order of the coordinator given on a package's
+sizing was refuted by the corpus within the hour: a change of what the
+monitoring compares is run against the corpus before it is ordered.
+(3) Two packages that prove `evc_stored_information` do not run side by
+side. (4) An estimate of a round's cost counts the follow-ups a round of
+old lines will need: a third on top.
