@@ -45502,3 +45502,159 @@ group would come after every buffered set, reading B). B5003 held
 `Version_Context (Context, X_0)`; `Scenario_Version_TSR` (Late): the TSR
 in the cycle of the order 39782-50218 cm before, 40000-50000 after
 (6.6.2.1.3). No sequence moved.
+
+### Review of round 90: eight items re-derived blind (e7/review-90) (2026-12-04)
+
+Readings written before the code was read; the authors' records (§19,
+the backlog) read after the verdicts. No code, test or author's line
+changed.
+
+**1. The end of the SR distance when a group is passed: disagree (too
+restrictive, not the text's; permissive nowhere).** By the text the
+national, RBC and driver's distances (3.6.7.1 g), 4.4.11.1.3.1 a), b))
+are supervised on a virtual train position: from the estimated front end
+D - d_est (3.6.7.3 a)), from the max safe front end D - d_est - the
+under-reading since the start (b)), and "overpassing a balise group does
+not impact" them (3.6.7.3.2); 3.6.7.5 restarts them on a new RBC or
+driver's value, a new national value keeps the start. Table 9 with
+3.13.10.4.13.1 (the SR end as the SvL, the EOA formulas ignored) reads
+every limit (I, P, W, SBI2, EBI) on d_maxsafefront, the trip [42] on the
+estimated front end. A loop's distance (4.4.11.1.3.1 c)) is a location
+item referred to the LRBG, relocated by 3.6.4.2.5 (c) in SR, no linking).
+Built: the trip `SR_Distance_Passed` (a)) and the SDM's SR target (X_Max
+only) are the text's, and the loop's `Start_Referred` (Under_Ref = the
+interval at reception) is 3.6.4.2.5 c). But `EVC_Core.Stored.SR_End` is
+the nearer of F + Remaining_Estimated and Max_Front_X +
+Remaining_Max_Safe, read against the snapshot's max safe front end (the
+confidence interval against the SOLR): its distance is min (Rem_Est -
+(Max_Front_X - Front_X), Rem_Max) <= Rem_Max, so wherever the interval
+against the SOLR exceeds the under-reading since the start (an LRBG far
+in rear of the start, a large Q_LOCACC) the brake curves come earlier
+than b), and the next group, which shrinks that interval, moves the end
+(against 3.6.7.3.2). Never beyond b). The trace 3131020_03_SV30 fits b)
+on the virtual position: D_NVSTFF 1150 then 1050 "from the SoM", ERA's
+step 66 places the EBI where the virtual max safe front end is 137 m
+before 1050 (913 m), the start kept over the new national value (3.6.7.5,
+second sentence); it passes here because the LRBG of 850 m makes the
+interval smaller than the virtual under-reading. The eleven sequences
+that failed with b) alone are the open point: settled by re-running them
+with the end of b) and analysing each failure for another cause (B8693).
+
+**2. Information of a Euroloop that is not infill: (a) the gap and the
+built case agree, the silent drop disagrees; (b) agree.** (a) 3.6.2.1,
+3.6.2.2 and 3.6.2.3 (with 8.4.1.3.1) give the location reference of
+balise, radio and infill data; a loop's non-infill location item has
+none (only the packet 13, 4.4.11.1.3.1 c)); the orientation is given
+(3.6.3.1.1 c), 8.4.1.3.2). The gap is real and
+`Loop_Other_Origin` takes the one case where both readings give one
+reference (the LRBG at reception is the EOLM's group, same Seq). What is
+not taken: `Take_Loop_Packet` returns at `M.Origin = 0` with no event,
+where the infill path without an origin records `Change_Rejected`; a 65
+TSR, a 70 unsuitability or a 12 of a loop are then dropped without a
+trace, against the user's rule (B8553 names the drop and leaves it for
+the decision; the record does not depend on it): B8694. (b) 4.8.3, level
+2, "No", Infill: R [1], stored with level 1 announced; 4.8.5.1, .3, .5,
+.6: kept as a set, released at the transition in the order received with
+the groups' sets. `Keep_Loop_Packet` opens one set per held loop message
+in `Balise_Buffer` in reception order; the packet 13 in level 2 stays
+rejected (no [1]; `Take_Loop_SR`). The text's. Remark, not a
+disagreement: a loop repeating its message in level 2 fills one set per
+cycle, and 4.8.5.3 then replaces the oldest sets, the groups' too; the
+letter allows it.
+
+**3. A window while the passage of its own group is open: disagree (too
+narrow against the decision, one case); (b) agree.** By the decision and
+3.4.2.2.1.1 the window waits only while the reference (or the balise
+duplicating it, read alone) was read in the passage. `Passage_May_Be`
+also holds the window while `Passage.Count = 0`: balises detected and no
+telegram decoded, the reference not read; the reaction then waits until
+`Evaluate_Detected` closes the passage `Group_End_Cm` (15 m) beyond the
+last detection (B8695). The other cases are the decision's: `Skip_Ref`
+and `Reversed` react at the standstill, the reference read inside the
+window holds it; the `Dup` case ("the decision does not cover", as built
+no reaction) is covered: by 3.4.2.2.1.1 the duplicate read alone is the
+location reference, the group found. (b) After the reaction of the
+furthest window, 3.4.4.2.1.1 c) ends "linking consistency is checked";
+3.4.4.4.3.2 is under the heading of 3.4.4.4 "when linking consistency is
+checked", 3.4.4.5.1 takes all groups into account: `Decide_Linking`'s
+first branch takes the group as the LRBG. The coordinator's reading is
+the text's. With a later group still announced the linking stays checked
+and 3.4.4.4.3.2 rejects the group's message.
+
+**4. The driver's RBC contact at S3: agree.** S3's options come "only if
+any of the following sub-conditions": the third (FRMCS+GSM-R, both
+systems, one radio elected) names no registration; "Contact last RBC"
+adds the status invalid or valid, "Use short number" its own bullet
+(type FRMCS+GSM-R or GSM-R and a GSM-R mobile registered), "Enter" none.
+`RBC_Contact_Offered` and `Short_Number_Offered` are these words;
+`Evaluate_SoM` gates all three by Offered, the short number also by
+Short. DMI Table 37 button 2 is the same condition (`DMI_Conditions.
+Radio_Use_Short_Number`), so a short number not taken is never offered;
+buttons 1 and 3 with one radio and no registration stay disabled by
+Table 37 although the on-board would take them (the decision's
+consequence on the DMI). Outside the question: at 5.10.3.15.2 b) ("by
+the same means as for Start of Mission") `EVC_Level_Sessions.
+Take_Radio_Data` gates the short number but takes choices 0 and 1
+without S3's sub-conditions; unreachable from our DMI (Table 37), too
+wide on the on-board (B8696).
+
+**5. The juridical record of a track condition: agree, the rule and the
+verdict.** SUBSET-027 Table 2: a message 45 each time track condition
+information is provided; D_MAXSFE_TO_START signed, -32768 not relevant.
+5.20.2.4, 5.20.3.4 (0, 1): the start no longer given once the min safe
+rear end reaches D; 5.20.4.4, 5.20.5.5 (2 to 6): once the max safe front
+end reaches it. `Track_Conditions` records at a new item, a phase change
+and the end of the start; `EVC_Track_Conditions` sets `Has_Start` per
+kind as the text (its heading cites only 5.20.2.4, 5.20.3.4, 5.20.8.5).
+4080445_03: BG1d at 50 m links BG2 by 50 and BG3 by 350, incremental
+(Figure 13b), BG3 at 450 m; the loop's 136 names BG3, its 68 has
+D_TRACKCOND 0, L 300: the section 450 to 750 m. ERA's steps put D at
+700 ("= D_TRACKCOND") and E at 1000 m; from the group instead, 400 m.
+Neither reading gives 700: the sequence's data. Our records of phase 0
+and 1 both fall before 450 m (DEBUG).
+
+**6. Two verdicts "the sequence's data": agree, both.** (a) 6060500_03
+step 48: the loop message is marked 2.2 and carries a 207; 6.5.1.5.24 is
+an exception for system version 1.Y and 6.5.1.7.3 marks a loop message
+with a 207 as 1.1; 7.4.1.1 has the 70 and not the 207, so for X = 2 it
+is a spare identifier (7.3.3.4), and 3.17.3.11 covers only a Y above the
+highest supported version: a message data consistency error, nothing
+shown. ERA's step shows the 207's unsuitability and not the 70's, a 1.1
+reading. (b) 3150800_03: the loop's 13 at 1000 m, reference BG1 (the
+LRBG), D_SR 1150: end 1250 m; at 1050 m a packet 3 with D_NVSTFF 32767.
+4.4.11.1.6.4 keeps the last of the driver's and the trackside's
+distances, the national value is not among them (4.4.11.1.6.2, .5 make
+it the default); 3.6.7.5's re-evaluation is that of the national
+distance's own virtual position, in force only when it is. The loop's
+end stays; step 113 (SR at 1800 m) reads the national value as replacing
+it.
+
+**7. Which SR distance is in force: agree.** 4.8.3: message 2 A [3] in
+level 2 only, the loop's 13 A in level 1 only; no row of 4.10 deletes an
+SR distance at a level transition. In order: the RBC's, the driver's,
+the RBC's, kept over the transition to level 1, the loop's, unchanged by
+new national values unless the national one is in force. `SR_Distance_Of`
+(the RBC's while an authorisation came after the loop's) over
+`EVC_Mission`'s last write (the driver's entry, the loop's, the national
+only when neither, `Take_National_SR`) gives every order, a driver's
+entry after a loop's and a second loop's included. Two in one cycle: the
+text's "last received" is the order of reception; recorded open as
+B8733, which is my reading.
+
+**8. The order of reception for a shortened MA's deletion of linking:
+agree.** 3.8.5.1.5 names no moment at which a group's message is
+received; the authors take the input that closes its passage (its
+message complete; `Rank_End` when closed by distance after every input),
+a reading of the gap. A deletion of the timers (`No_Rank`) keeps the
+cycle's linking whole (the decision); a deletion of what came after the
+shortened MA (`Linking_Rank >= From`) is not made; released sets go one
+by one after `Next_Message` (B8532). The build is too narrow for a loop
+message (`Note_Order` numbers BTM and RTM inputs only: its linking and
+its own deletion have `No_Rank`, both directions), which the authors
+record as B8673: the same finding, no new line.
+
+**Counts.** Agreed 5 (items 4, 5, 6, 7, 8), disagreed 3 (items 1, 2 in
+part, 3), undecided 0. Lines: B8693 (item 1), B8694 (item 2), B8695
+(item 3), B8696 (item 4, outside its question). Calls: one trace each
+for items 1, 5 (twice, the records), 6 (b); the sequence files of 6 (a)
+read only.
