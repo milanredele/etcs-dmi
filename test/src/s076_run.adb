@@ -7818,6 +7818,10 @@ package body S076_Run is
       --  whether it is the max safe front end (else the estimated one)
       End_Cm    : Integer_64 := 0;
       End_Max   : Boolean := False;
+      --  several sets, none named at or before the step: Set is the
+      --  first, judged only where every set gives the same rows at our
+      --  speed (Sets_Agree)
+      Unnamed   : Boolean := False;
    end record;
    Ref        : Curve_Ref_T;
    Last_Named : Natural := 0;
@@ -7868,7 +7872,7 @@ package body S076_Run is
 
    --  The limit a comment says the train passed or reached: the first
    --  limit word after the first of "PASSED", "REACH", "LEFT", "LEAVES",
-   --  "OVERPASS", "PASSES"; the release speed, the
+   --  "OVERPASS", "PASSES", "ENTER"; the release speed, the
    --  start of release speed monitoring, the perturbation location, an
    --  EOA or SvL first: none (no curve column judged)
    procedure Limit_Of (Text : String; Col : out Curve_Column_T;
@@ -7904,6 +7908,10 @@ package body S076_Run is
       Verb (" LEAVES ");
       Verb ("OVERPASS");
       Verb (" PASSES ");
+      --  the status or area of a limit entered ("shall enter TSM -
+      --  Indication status when the MSFE is at", "enters the Indication
+      --  area"): the limit of that status passed, 3.13.10.4.10
+      Verb (" ENTER");
       if P = 0 then
          return;
       end if;
@@ -7976,6 +7984,111 @@ package body S076_Run is
      (if Last_Named in 1 .. Seq.Curve_Count then Last_Named
       elsif Seq.Curve_Count = 1 then 1 else 0);
 
+   --  Several sets none of which is named (B140): whether they give the
+   --  same values of Col and of the EBD, to the hundredth of a metre the
+   --  workbooks print, at every whole km/h where each has a value; a
+   --  reference of such sets does not depend on the set taken
+   --  (Curve_Judgement checks them again at our speed)
+   function Sets_Same (Col : Curve_Column_T) return Boolean is
+      F : Curve_Set_T renames Seq.Curves (1);
+
+      function Same (C : Curve_Set_T; K : Curve_Column_T;
+                     V : Long_Float) return Boolean
+      is
+         A : constant Long_Float := Curve_Distance (F, K, V);
+         D : constant Long_Float := Curve_Distance (C, K, V);
+      begin
+         return A = No_Value or else D = No_Value or else abs (A - D) < 0.01;
+      end Same;
+   begin
+      for S in 2 .. Seq.Curve_Count loop
+         for V in 0 .. 500 loop
+            if not Same (Seq.Curves (S), Col, Long_Float (V))
+              or else not Same (Seq.Curves (S), EBD, Long_Float (V))
+            then
+               return False;
+            end if;
+         end loop;
+      end loop;
+      return True;
+   end Sets_Same;
+
+   --  The limit a comment names by the triggering condition of
+   --  3.13.10.4.10 ("(t7 in 3.13.10.4.10 table 8 of the SRS)", "tables
+   --  8 or 9"), B140: the conditions on the front end's location of
+   --  Tables 8 and 9, t0 and t3 the Indication location, t1 and t4 the
+   --  Permitted, t2 and t7 the Warning, t10 the SBI, t13 the EBI; t6,
+   --  t9, t12 and t15 are the ceiling's speeds, no location: none
+   procedure Transition_Limit (Text : String; Col : out Curve_Column_T;
+                               Found : out Boolean)
+   is
+      U : constant String := Up (Text);
+      K : constant Natural :=
+        Ada.Strings.Fixed.Index (U, " IN 3.13.10.4.10 TABLE");
+      F : Natural;
+   begin
+      Col := Permitted;
+      Found := False;
+      if K = 0 then
+         return;
+      end if;
+      F := K;
+      while F > U'First and then U (F - 1) in '0' .. '9' loop
+         F := F - 1;
+      end loop;
+      if F = K or else F - 1 < U'First or else U (F - 1) /= 'T'
+        or else K - F > 2
+      then
+         return;
+      end if;
+      declare
+         N : constant Natural := Natural'Value (U (F .. K - 1));
+      begin
+         Found := N in 0 .. 4 | 7 | 10 | 13;
+         Col := (case N is
+                    when 0 | 3  => Indication,
+                    when 1 | 4  => Permitted,
+                    when 2 | 7  => Warning,
+                    when 10     => SBI,
+                    when 13     => EBI,
+                    when others => Permitted);
+      end;
+   end Transition_Limit;
+
+   --  The limit of the supervision status a location expects when no
+   --  comment there names one (B140): step I has the train reach the
+   --  location with one of its ends (an odometer reach point: a
+   --  location passed at the speed held, not a change of speed), and a
+   --  JRU 20 step at the same location expects target speed monitoring
+   --  (M_SDMTYPE 1) with the Indication status: the Indication location
+   --  passed, the only condition that gives that status in 3.13.10.4.10
+   --  Tables 8 and 9 (t0, t3). The Overspeed and Warning statuses come
+   --  by the speed alone too (t6, t9), the Intervention status by the
+   --  SBI or the EBI: not read (decision: no guess)
+   procedure Status_Limit (I : Positive; Col : out Curve_Column_T;
+                           Found : out Boolean)
+   is
+      St : Step_T renames Seq.Steps (I);
+   begin
+      Col := Indication;
+      Found := False;
+      if not Starts (Up (Image (St.Line)), "INPUT ODO REACH-POINT") then
+         return;
+      end if;
+      for K in I + 1 .. Seq.Step_Count loop
+         exit when Seq.Steps (K).Dist_Cm /= St.Dist_Cm;
+         declare
+            L : constant String := Up (Image (Seq.Steps (K).Line));
+         begin
+            if Starts (L, "EXPECT JRU RECORD 20 ") then
+               Found := Has (L, "M_SDMTYPE=1")
+                 and then Has (L, "M_SDMSUPSTAT=1");
+               return;
+            end if;
+         end;
+      end loop;
+   end Status_Limit;
+
    --  Set or clear the reference at step I (above)
    procedure Note_Curve_Ref (I : Positive) is
       St    : Step_T renames Seq.Steps (I);
@@ -7983,6 +8096,7 @@ package body S076_Run is
       N     : constant Natural := Named_Set (C);
       Col   : Curve_Column_T;
       Found : Boolean;
+      By_Status : Boolean := False;
    begin
       if N > 0 then
          Last_Named := N;
@@ -8004,17 +8118,26 @@ package body S076_Run is
       end if;
       Limit_Of (C, Col, Found);
       if not Found then
+         Transition_Limit (C, Col, Found);
+      end if;
+      if not Found then
+         --  the status the location expects; the end its text names
+         Status_Limit (I, Col, Found);
+         By_Status := Found;
+      end if;
+      if not Found then
          return;
       end if;
       Ref :=
         (Valid   => True,
-         Set     => (if Last_Named > 0 then Last_Named
-                     elsif Seq.Curve_Count = 1 then 1 else 0),
+         Set     => (if Last_Named > 0 then Last_Named else 1),
          Column  => Col,
          Dist_Cm => St.Dist_Cm,
          End_Cm  => St.Dist_Cm + End_Offset (C),
-         End_Max => Max_End_Named (C));
-      Ref.Valid := Ref.Set > 0;
+         End_Max => Max_End_Named
+                      (if By_Status then Image (St.Text) else C),
+         Unnamed => Last_Named = 0 and then Seq.Curve_Count > 1);
+      Ref.Valid := not Ref.Unnamed or else Sets_Same (Col);
    end Note_Curve_Ref;
 
    --  A failed expectation the braking curves decide: the supervision
@@ -8975,6 +9098,35 @@ package body S076_Run is
       end if;
    end Drive_On;
 
+   --  A reference of several sets none of which is named (B140): every
+   --  set is the same reference at V_Kmh, the same kind of sheet and
+   --  reason not to judge, and the same values of the limit's column,
+   --  of the column of a status passed over and of the EBD (the tool's
+   --  margin) to the hundredth of a metre the workbooks print; then the
+   --  set does not matter (decision: no set is chosen where they differ)
+   function Sets_Agree (V_Kmh : Long_Float; Over : Curve_Column_T)
+                        return Boolean
+   is
+      F : Curve_Set_T renames Seq.Curves (1);
+
+      function Same_At (C : Curve_Set_T; Col : Curve_Column_T)
+                        return Boolean is
+        (abs (Curve_Distance (C, Col, V_Kmh)
+              - Curve_Distance (F, Col, V_Kmh)) < 0.01);
+   begin
+      for S in 2 .. Seq.Curve_Count loop
+         if Gamma_Set (Seq.Curves (S)) /= Gamma_Set (F)
+           or else No_Reference (Seq.Curves (S)) /= No_Reference (F)
+           or else not Same_At (Seq.Curves (S), Ref.Column)
+           or else not Same_At (Seq.Curves (S), Over)
+           or else not Same_At (Seq.Curves (S), EBD)
+         then
+            return False;
+         end if;
+      end loop;
+      return True;
+   end Sets_Agree;
+
    --  The judgement of a failed curve expectation at a reference
    --  (B172, B173): not at the sequence's location but where our status
    --  changed (Change_Of): the named end's distance to our target there
@@ -9034,6 +9186,9 @@ package body S076_Run is
         and then Over /= Col;
       Wb_Over : constant Long_Float :=
         (if Passed then Curve_Distance (C, Over, V) else No_Value);
+      Agree : constant Boolean :=
+        not Ref.Unnamed
+        or else Sets_Agree (V, (if Passed then Over else Ref.Column));
       Res   : Judgement_T;
    begin
       if Verbose and then (N > 0 or else Ch.Shown) then
@@ -9067,7 +9222,10 @@ package body S076_Run is
                       & " m from the estimated front end");
          end loop;
       end if;
-      if not Ch.Shown and then Driven_Cm > 0 then
+      if not Agree then
+         Res := Fail ("curve " & Limit & ": several workbooks, none named,"
+                      & " differ at our speed");
+      elsif not Ch.Shown and then Driven_Cm > 0 then
          --  B176: driven on to the workbook's distance of the limit
          --  without a target of ours shown (ceiling speed monitoring)
          Res := Fail ("curve " & Limit & ": no status change of that kind"
@@ -9127,7 +9285,9 @@ package body S076_Run is
                     else NJ (Res.Reason, Text));
          end;
       end if;
-      if No_Reference (C) /= R_None then
+      if not Agree then
+         return Res;
+      elsif No_Reference (C) /= R_None then
          if Verbose and then No_Reference (C) = R_Factors then
             Put_Factors (C);
          end if;

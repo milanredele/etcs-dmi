@@ -46223,3 +46223,23 @@ The 27 sequences of "~JRU supervision" (18), "~JRU3 state", "~JRU4 state" and "~
 | 4080425_01 (88) | runner fixed | step 88's "Info: Optional step (only if required by the design of the scenario)" is optional without a condition (`S076_Run`, the output steps' optional rule) |
 
 Moved (baseline to re-record at the merge): 4080425_01 SV21, SV22, SV30 failed 88 -> failed 136 (S0b6591e2, onboard, B8956: message 33 of step 107 not taken, the trip past the old SvL; not traced into `EVC_Radio_Authority`). Corpus: 1546 / 922 / 722, 0 regressions, 3 improvements, 0 untriaged; the curves category 77 -> 50.
+
+### The curve steps the judging did not reach (c/runner-unreached) (2026-12-04)
+
+B140 done. The 27 first failures of `~[workbook train]` were 8 test cases. `S076_Run.Note_Curve_Ref` now takes a
+reference where (a) several sets are none named but give the same rows (`Sets_Same`; `Curve_Judgement` checks
+them again at our speed, `Sets_Agree`, and judges no set where they differ), (b) the comment says the train enters
+the status or area of a limit (`Limit_Of`, the verb ENTER), (c) it names the triggering condition of 3.13.10.4.10
+Tables 8/9 (`Transition_Limit`: t0, t3 I; t1, t4 P; t2, t7 W; t10 SBI; t13 EBI; t6, t9, t12, t15 are speeds, none),
+(d) a reach point's location expects the Indication status (`Status_Limit`; Overspeed and Warning also come by the
+speed alone, t6, t9: not read). Moved (old -> new): 3131020_04 SV21/22/30 failed 68 -> blocked 68 placement (SV30:
+our EB at 978 m, 54 km/h, 341 m before the SvL, workbook EBI 354 m, -13 m, margin 13); 3131030_12 SV21/22 failed
+48 -> blocked 48 placement (our Indication 677 m, workbook 683, -6 m; the sequence 78 m off); 4100103_24 SV21/22/30
+failed 87 -> blocked 87 placement (Gamma: ours 517 m, workbook 518 at 60 km/h; the sequence 84 m off);
+3130237_01 SV21/22 failed 77 -> blocked 58 old tool (the optional step 58 now judged against its own Gamma
+sheets, B170: a regression of the stop step, understood). Signature only, step 54 kept: 3131040_75 (3 SV) to
+S3292471b, ours Warning +13 m further out at 33 km/h, Gamma, waits for c/gamma-probe; 3131040_76 to Sdf1e0589,
+s076, its location 63 m in rear of its workbook's Warning at 36 km/h, the chart then under t7's 24 km/h. Left, a
+status by speed or in ceiling speed monitoring (no curve location), each on its own named triage line: 3130232_15/
+_16 model (B8993, ODO_Input's '>>'), 3130700_04 s076 (B421), 3131020_05 curves (Gamma). SUBSET-076: 1546 / 922 /
+722 before, 1546 / 912 / 732 after; curves 77 -> 56 failed. B8994: Limit_Of reads 'has not yet passed' as passed.
