@@ -7319,4 +7319,109 @@ package body EVC_Test_Sessions is
              & "3.5.3.7.4.1)");
    end Scenario_Session_Pending_Hole;
 
+   --  Level 1: the session with RBC 300 ordered at 50 m and established;
+   --  the session with the RIU 1616 ordered by the packet 133 at 100 m,
+   --  its session established report unacknowledged after the
+   --  repetition; Leave: level 2 ordered now at 200 m, passed while
+   --  message 156 to the RIU is repeated
+   procedure Session_RIU_Pending (Leave : Boolean) is
+      Name : constant String :=
+        (if Leave then "RIU pending level: " else "RIU pending: ");
+      Again_RIU : Boolean := False;
+      As_RBC    : Boolean := False;
+      RBC_Kept  : Boolean := True;
+
+      function RBC_300_Up return Boolean is
+        (R.Info (1).State = R.Established
+         and then ETCS_Catalogue."=" (R.Info (1).Peer, ETCS_Catalogue.RBC)
+         and then Natural (R.Info (1).RBC.NID_RBC) = 300);
+   begin
+      Start_X;
+      Order_Group (5, 50, Q_RBC => 1, NID_RBC => 300);
+      RIU_Group (10, 100, 1616);
+      if Leave then
+         Add_Group (Group (20, 200));
+         Carry (Track_N, 0, Level_Now (ETCS_Variables.M_LEVELTR_Level_2));
+      end if;
+      Run_X (6_000);
+      Give_Radio_Event (1, Connection_Set_Up);
+      Stand;
+      Give_Radio_Message (1, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+      Stand;
+      Give_Radio_Message (1, Msg (MCat.Track_M38, Now_T));
+      Stand;
+      Check (RBC_300_Up,
+             Name & "the session with RBC 300 established in level 1 "
+             & "(3.5.3.4 b))");
+      Run_X (11_000);
+      Check (RIU_Connecting (2, 1616),
+             Name & "the session with the RIU 1616 set up beside it "
+             & "(3.9.3.5 b))");
+      Give_Radio_Event (2, Connection_Set_Up);
+      Stand;
+      Give_Radio_Message (2, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+      Stand;
+      Check (R.Info (2).State = R.Established,
+             Name & "the session with the RIU established, 159 sent "
+             & "(3.5.3.7 d))");
+      for I in 1 .. 2 loop
+         Sample (0);
+         EVC_Core.Tick (15_000);
+         Take;
+      end loop;
+      Check (R.Info (2).State = R.Terminating,
+             Name & "159 repeated and still unacknowledged by the RIU "
+             & "(3.5.3.7 e), 8.5.3: message 38 from an RIU too): its "
+             & "session terminated (3.5.3.7.4.1)");
+      Check (RBC_300_Up,
+             Name & "the session with RBC 300 kept at that termination "
+             & "(3.5.3.7.4.1 names the session not acknowledged)");
+      if Leave then
+         Run_X (21_000);
+         Check (EVC_Modes."=" (EVC_Core.Level, EVC_Modes.L2)
+                and then R.Info (2).State = R.Terminating,
+                Name & "level 1 left while 156 is repeated (3.5.5.3.1)");
+      end if;
+      for I in 1 .. 8 loop
+         Sample (0);
+         EVC_Core.Tick (15_000);
+         Take;
+         Again_RIU := Again_RIU or else RIU_Connecting (1, 1616)
+           or else RIU_Connecting (2, 1616);
+         for S in R.Session_T loop
+            As_RBC := As_RBC
+              or else (R.Info (S).State /= R.Idle
+                       and then ETCS_Catalogue."=" (R.Info (S).Peer,
+                                                    ETCS_Catalogue.RBC)
+                       and then Natural (R.Info (S).RBC.NID_RBC) = 1616);
+         end loop;
+         RBC_Kept := RBC_Kept and then RBC_300_Up;
+      end loop;
+      Check (not As_RBC,
+             Name & "the RIU never called as an RBC of its identity "
+             & "(3.9.3.5 b), 3.5.3.7.4.1)");
+      Check (RBC_Kept,
+             Name & "the session with RBC 300 untouched (3.5.3.7.4.1: the "
+             & "session not acknowledged is the one terminated)");
+      if Leave then
+         Check (not Again_RIU and then R.Info (2).State = R.Idle,
+                Name & "after the termination no session with the RIU set "
+                & "up again (3.5.3.8 h), 3.5.3.7.4.1)");
+      else
+         Check (Again_RIU,
+                Name & "after the termination the session set up again "
+                & "with the RIU 1616 as its peer (3.5.3.7.4.1)");
+      end if;
+   end Session_RIU_Pending;
+
+   procedure Scenario_Session_RIU_Pending is
+   begin
+      Session_RIU_Pending (Leave => False);
+   end Scenario_Session_RIU_Pending;
+
+   procedure Scenario_Session_RIU_Pending_Level is
+   begin
+      Session_RIU_Pending (Leave => True);
+   end Scenario_Session_RIU_Pending_Level;
+
 end EVC_Test_Sessions;

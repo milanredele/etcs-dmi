@@ -399,4 +399,18 @@ package EVC_Test_Sessions is
    --  up again inside the hole
    procedure Scenario_Session_Pending_Hole;
 
+   --  3.5.3.7.4.1 with a session with an RIU (3.5.3.7 e), 8.5.3: message
+   --  38 from an RBC or an RIU): in level 1 beside a session with an
+   --  RBC, the session with the RIU ordered by packet 133 established,
+   --  its session established report unacknowledged after the
+   --  repetition: terminated, then set up again with the RIU as its
+   --  peer; the session with the RBC untouched
+   procedure Scenario_Session_RIU_Pending;
+
+   --  3.5.3.7.4.1 with 3.5.3.8 h): the session with the RIU terminated
+   --  to be established again; level 1 left while message 156 is
+   --  repeated: no session set up again, the session with the RBC
+   --  untouched
+   procedure Scenario_Session_RIU_Pending_Level;
+
 end EVC_Test_Sessions;

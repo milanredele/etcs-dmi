@@ -44600,3 +44600,18 @@ level transition order and its request, a scenario first).
 then the blind review. Left for a later round: B7873, the second part
 of B7576, the refactorings B7590 and B7591, the proof review's B7548
 to B7551, B7207 with B7007, round 90 of E7.
+
+### The pending re-establishment of a session with a radio infill unit (fsm/riu-pending) (2026-12-04)
+**B7832 with B8173**, outcome (i): the acknowledgement of 3.5.3.7 e) is
+awaited from an RIU too (message 38 sent by "RBC, RIU", 8.5.3; Figure 3
+"RBC/RIU"; only an RIU below 2.3 excepted, 6.5.2.2.2, already in
+`Take_Version`). Reproduced by Scenario_Session_RIU_Pending (level 1,
+RBC 300's session established, the RIU's by packet 133, its 159
+unacknowledged twice): on master `Apply_Pending` called `Establish` for
+the RIU's identity as an RBC, RBC 300's session terminated and an RBC
+1616 called. `Apply_Pending` sets a `Pending_T.RIU` up with the RIU as
+its peer in a free session once the terminating one is over;
+Scenario_Session_RIU_Pending_Level (level 2 passed while 156 is
+repeated): `End_RIU_Sessions` cancels it (3.5.3.8 h)). Left: B8232 (c)
+for an RIU's order to terminate), B8233 (the one pending slot shared by
+an RBC's and an RIU's session).

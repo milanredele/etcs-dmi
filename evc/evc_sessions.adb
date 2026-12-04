@@ -1819,8 +1819,9 @@ is
    --  4.8.3); 5.5.3.1.2 step 2: likewise after an End of Mission
    --  @req 3.9.3.16, 3.5.3.8 h), 5.5.3.1.2
    procedure End_RIU_Sessions (Now : Time_Ms_T)
-     with Global => (In_Out => (RIU_Orders, RIU_End, Links, R.State, Ind,
-                                Requesting, Timer_On, Reports.State),
+     with Global => (In_Out => (RIU_Orders, RIU_End, Links, Pending,
+                                R.State, Ind, Requesting, Timer_On,
+                                Reports.State),
                      Input  => EVC_Levels.State),
           Post => R.Sessions = R.Sessions'Old
    is
@@ -1829,6 +1830,11 @@ is
       if RIU_End
         or else (EVC_Levels.Valid and then EVC_Levels.Level /= L1)
       then
+         --  decision: 3.5.3.8 h) for the session with an RIU of
+         --  3.5.3.7.4.1, as b) and d): not set up again
+         if Pending.RIU then
+            Pending := (others => <>);
+         end if;
          Reports.Drop_Infill_Area (R.No_RBC, Ending => True, Every => True);
          for S in Session_T loop
             pragma Loop_Invariant (R.Sessions = N);
@@ -2299,16 +2305,36 @@ is
    end Cancel_Out_Of_L2;
 
    --  3.5.3.4.2, 3.5.3.5.2.1, 3.5.4.3.1: a session waiting for a free
-   --  one, or for the end of the one with the same RBC
+   --  one, or for the end of the one with the same RBC. 3.5.3.7.4.1 with
+   --  an RIU (3.5.3.7 e), its message 38, 8.5.3): set up again with the
+   --  RIU as its peer in a free session, as its order of 3.9.3.5 b), the
+   --  sessions with RBCs left as they are
    procedure Apply_Pending (Now : Time_Ms_T)
      with Global => (In_Out => (Links, Pending, R.State, Ind, Requesting,
                                 Timer_On),
                      Input  => Handover.State),
           Post => R.Sessions = R.Sessions'Old
    is
+      N : constant R.Session_Count_T := R.Sessions;
       P : constant Pending_T := Pending;
    begin
-      if P.Active and then not R.In_Session_With (P.RBC) then
+      if P.Active and then P.RIU then
+         if not R.In_Session_With (P.RBC, ETCS_Catalogue.RIU) then
+            for S in Session_T loop
+               pragma Loop_Invariant (R.Sessions = N);
+               if R.Usable (S) and then R.Info (S).State = R.Idle then
+                  R.Reset_Session (S);
+                  R.Set_Peer (S, P.RBC, P.Radio, ETCS_Catalogue.RIU);
+                  R.Set_State (S, R.Connecting);
+                  Links (S) := (Request_Due => True,
+                                Release_Due => Links (S).Release_Due,
+                                others      => <>);
+                  Pending := (others => <>);
+                  return;
+               end if;
+            end loop;
+         end if;
+      elsif P.Active and then not R.In_Session_With (P.RBC) then
          if Handover.Old_Contact.Known
            and then Handover.Old_Contact.RBC = P.RBC
            and then R.Supervising /= R.No_Session
