@@ -7600,4 +7600,106 @@ package body EVC_Test_Sessions is
       Session_RIU_Pending (Lost_Order);
    end Scenario_Session_RIU_Lost;
 
+   procedure Scenario_Session_RIU_143_Before_133 is
+      --  the entries 153 (Q_INFILL 0) on the sessions 1 and 2
+      N : array (1 .. 2) of Natural := (others => 0);
+      procedure Count is
+         M  : ETCS_Message.Message_T;
+         St : ETCS_Message.Status_T;
+      begin
+         for O in 1 .. Radio_Outputs loop
+            for S in 1 .. 2 loop
+               if Is_Message (O, 153, S) then
+                  Decode_Radio_Message (O, M, St, 48, To_RIU => True);
+                  if St = ETCS_Message.Accepted
+                    and then ETCS_Message.Value (M, ETCS_Variables.Q_INFILL)
+                             = 0
+                  then
+                     N (S) := N (S) + 1;
+                  end if;
+               end if;
+            end loop;
+         end loop;
+      end Count;
+      procedure Drive (From_M, To_M : Integer_64) is
+      begin
+         for D in From_M .. To_M loop
+            Run_X (D * 100, 100);
+            Count;
+         end loop;
+      end Drive;
+      procedure Up (S : Positive) is
+      begin
+         Give_Radio_Event (S, Connection_Set_Up);
+         Stand;
+         Count;
+         Give_Radio_Message (S, Msg (MCat.Track_M32, Now_T, 0, 7, 48));
+         Stand;
+         Count;
+         Give_Radio_Message (S, Msg (MCat.Track_M38, Now_T));
+         Stand;
+         Count;
+      end Up;
+      --  a message 24 of the RIU 1601 on session 1 (LRBG the group 11)
+      --  with a packet 143 naming the RIU 1602
+      procedure Order_143 is
+         P  : ETCS_Track_Packets.P143.Packet_T;
+         W  : Writer_T;
+         V  : ETCS_Message.Value_Array := (others => 0);
+         OK : Boolean;
+      begin
+         V (3) := Now_T;
+         V (5) := 123;
+         V (6) := 11;
+         Start_Message (W, MCat.Track_M24, V);
+         P.Q_DIR := 2;
+         P.Q_RIU := 1;
+         P.NID_C := 5;
+         P.NID_RIU := 1602;
+         P.NID_RADIO := 16#0088#;
+         ETCS_Track_Packets.P143.Encode (P, W, OK);
+         Check (OK, "RIU 143 before 133: packet 143 encoded");
+         Give_Radio_Message (1, Message_Bytes (W));
+         Stand;
+         Count;
+      end Order_143;
+   begin
+      --  1601's order at 300 m (its area to the group 30 at 1700 m);
+      --  the group 11 at 400 m orders a session with 1602 at 900 m
+      Start_X;
+      Add_Group (Group (5, 50));
+      Carry (Track_N, 0, SSP ((1 => (0, 100, False))));
+      Carry (Track_N, 0, Grad ((1 => (0, 0))));
+      Carry (Track_N, 1, MA_Of ((1800, 400)));
+      RIU_Group (10, 100, 1601, D_M => 200, NMBG => 30);
+      RIU_Group (11, 400, 1602, D_M => 500, NMBG => 31);
+      Add_Group (Group (30, 1700));
+      Drive (51, 310);
+      Check (RIU_Connecting (1, 1601),
+             "RIU 143 before 133: the session with 1601 set up at its "
+             & "location (3.9.3.5 b))");
+      Up (1);
+      Drive (311, 450);
+      Order_143;
+      Check (RIU_Connecting (2, 1602),
+             "RIU 143 before 133: the session 2 set up with 1602 by the "
+             & "packet 143 (3.9.3.6 a))");
+      Up (2);
+      Drive (451, 880);
+      Check (N (2) = 0,
+             "RIU 143 before 133: no entry 153 to 1602 before the location "
+             & "of its packet 133 (3.9.3.10 a)); got" & N (2)'Image);
+      Drive (881, 920);
+      Check (N (2) = 1,
+             "RIU 143 before 133: the entry 153 to 1602 once the location "
+             & "of its packet 133 is passed (3.9.3.10 a)); got"
+             & N (2)'Image);
+      Check (R.Info (2).State = R.Established
+             and then R.Info (2).RBC
+                      = (NID_C => 5, NID_RBC => 1602),
+             "RIU 143 before 133: at the location the session with 1602 "
+             & "found ongoing, kept (3.9.3.5 b)), got "
+             & R.Info (2).State'Image);
+   end Scenario_Session_RIU_143_Before_133;
+
 end EVC_Test_Sessions;

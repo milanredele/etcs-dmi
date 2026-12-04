@@ -474,6 +474,7 @@ begin
    Scenario_Session_RIU_Slot_Tie;
    Scenario_Session_RIU_Pending_Ended;
    Scenario_Session_RIU_Lost;
+   Scenario_Session_RIU_143_Before_133;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;
@@ -535,6 +536,8 @@ begin
    Scenario_Network_A43_One_Radio;
    Scenario_Network_S3_Opening;
    Scenario_Network_S3_Registration_Lost;
+   Scenario_Network_S3_One_Radio;
+   Scenario_Network_S3_Short_Number;
    EVC_Test_Handover.Scenario_Handover_Radio;
    EVC_Test_Handover.Scenario_Handover_Balise;
    EVC_Test_Handover.Scenario_Handover_Text;

@@ -167,6 +167,24 @@ is
    function Ready return Boolean
      with Global => (State, EVC_Radio.State);
 
+   --  5.4.3.2 S3: the options for the RBC contact information offered,
+   --  "only if any of the following sub-conditions is fulfilled". The
+   --  first, second and fourth are Ready for the stored Radio Network
+   --  type; the third, both systems installed, the type FRMCS+GSM-R and
+   --  the mission with only one radio system elected, names no
+   --  registration and holds whatever the registration (decision of the
+   --  user: S3's letter, not the extra registration of DMI Table 37)
+   --  @req 5.4.3.2 S3
+   function RBC_Contact_Offered return Boolean
+     with Global => (State, EVC_Radio.State);
+
+   --  5.4.3.2 S3, the option of the EIRENE short number: "only if the
+   --  Radio Network type is FRMCS+GSM-R or GSM-R, and if at least one
+   --  GSM-R Mobile Terminal is registered to a GSM-R Radio Network"
+   --  @req 5.4.3.2 S3
+   function Short_Number_Offered return Boolean
+     with Global => (State, EVC_Radio.State);
+
    --  The GSM-R radio system installed on-board (EVC_Config.Radio_Systems_T)
    function GSMR_Installed return Boolean
      with Global => State;

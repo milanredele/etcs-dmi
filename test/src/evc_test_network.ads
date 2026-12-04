@@ -72,4 +72,20 @@ package EVC_Test_Network is
    --  A31 by D7 with the registration lost: S4's handling as before
    procedure Scenario_Network_S3_Registration_Lost;
 
+   --  5.4.3.2 S3, its third sub-condition: both radio systems installed,
+   --  the Radio Network type FRMCS+GSM-R, the mission with only one
+   --  radio system elected (E17) and the elected system's registration
+   --  then lost: the RBC data validated at S3 (E5) are taken whatever
+   --  the registration, A31, the set-up request repeated on each failure
+   --  (3.5.3.7 a)), after the number of A.3.1 D31 failed: A32, S10
+   procedure Scenario_Network_S3_One_Radio;
+
+   --  5.4.3.2 S3, the option of the EIRENE short number "only if the
+   --  Radio Network type is FRMCS+GSM-R or GSM-R, and if at least one
+   --  GSM-R Mobile Terminal is registered": not taken with the type FRMCS
+   --  and FRMCS alone registered (the RBC data entered then taken), nor
+   --  with the mission with one radio system elected and no mobile
+   --  registered; taken with the mobile registered
+   procedure Scenario_Network_S3_Short_Number;
+
 end EVC_Test_Network;
