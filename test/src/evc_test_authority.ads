@@ -131,6 +131,15 @@ package EVC_Test_Authority is
                           Lengths : EVC_Test_Support.Nat_List;
                           TRN     : Interfaces.Unsigned_64)
      return EVC_Bytes.Byte_Array;
+   --  The same with packet 5 after its profiles, linking the group Id at
+   --  D_Link metres (accuracy 10 m, no linking reaction) when Id is not 0,
+   --  time-stamped Ago_Ms before now (3.16.3.3.3: a later message of the
+   --  same cycle needs a later stamp)
+   function Radio_MA_Linked (NID_BG  : Natural;
+                             Lengths : EVC_Test_Support.Nat_List;
+                             Id, D_Link : Natural;
+                             Ago_Ms  : Natural := 0)
+     return EVC_Bytes.Byte_Array;
    --  For EVC_Test_Position (e5/radio-geo-buffer): level 1 in FS, the
    --  session established and the Train Data acknowledged, the group 10
    --  at 100 m announcing level 2 at 400 m, passed

@@ -170,6 +170,11 @@ is
      with Global => State;
    function Cut_X return Dist_T
      with Global => State;
+   --  The radio message of the cycle whose information asked it (its
+   --  index in EVC_Radio_Info), 0 for another source (a balise group,
+   --  the timers of the MA)
+   function Cut_Message return Natural
+     with Global => State;
 
    function Event_Count return Natural
      with Global => State,

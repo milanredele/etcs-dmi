@@ -92,11 +92,14 @@ is
    Event_N         : Natural range 0 .. Max_Events := 0;
    --  A.3.4.1.3 [1], [10]: the last deletion beyond a location asked by
    --  Apply, not yet applied to the stores of the other units; RIU: not
-   --  yet to the orders of packets 133 (Reach_RIU_Order)
+   --  yet to the orders of packets 133 (Reach_RIU_Order); Message: the
+   --  radio message of the cycle that asked it (its index in
+   --  EVC_Radio_Info, Take_Radio_Cut), 0 for another source
    type Cut_T is record
-      Due : Boolean := False;
-      X   : Dist_T := 0;
-      RIU : Boolean := False;
+      Due     : Boolean := False;
+      X       : Dist_T := 0;
+      RIU     : Boolean := False;
+      Message : Natural := 0;
    end record;
    Cut             : Cut_T;
    Indicated       : EVC_DMI_Port.Track_Cond_List_T;
@@ -184,6 +187,8 @@ is
      with Refined_Global => Cut;
    function Cut_X return Dist_T is (Cut.X)
      with Refined_Global => Cut;
+   function Cut_Message return Natural is (Cut.Message)
+     with Refined_Global => Cut;
 
    procedure Cut_Taken
      with Refined_Global => (In_Out => Cut, Proof_In => Snap)
@@ -191,6 +196,21 @@ is
    begin
       Cut.Due := False;
    end Cut_Taken;
+
+   --  After the radio message I was taken with the deletion Was asked
+   --  before it set aside: a deletion asked by I is I's (3.8.5.1.5, the
+   --  linking of an earlier message deleted with the stored one), else
+   --  Was is asked again
+   procedure Take_Radio_Cut (I : Natural; Was : Cut_T)
+     with Global => (In_Out => Cut)
+   is
+   begin
+      if Cut.Due then
+         Cut.Message := I;
+      else
+         Cut := Was;
+      end if;
+   end Take_Radio_Cut;
 
    function Event_Count return Natural is (Event_N)
      with Refined_Global => Event_N;
@@ -497,7 +517,7 @@ is
          EVC_Text_Messages.Delete_Beyond (O.Delete_X);
          --  the linking, the SH list, the reversing area and the RBC
          --  transition order are the other units' (Cut_X)
-         Cut := (Due => True, X => O.Delete_X, RIU => True);
+         Cut := (Due => True, X => O.Delete_X, RIU => True, Message => 0);
          --  [1], [10]: the national values not yet applicable, due at a
          --  location beyond the same location
          if EVC_National_Values.Pending then
@@ -3087,7 +3107,7 @@ is
 
    --  The radio message I of the cycle: a message 37 of a radio infill
    --  unit by Take_Radio_Infill, its origin added to T; any other by
-   --  Take_Radio
+   --  Take_Radio; a deletion it asks is I's (Take_Radio_Cut)
    procedure Take_Radio_Message (I      : EVC_Radio_Info.Index_T;
                                  T      : in out Origin_Table_T;
                                  Train  : Train_Frame_T;
@@ -3095,8 +3115,10 @@ is
                                  Now_Ms : Unsigned_64)
      with Pre => I <= EVC_Radio_Info.Count
    is
-      O : EVC_Origins.Count_T;
+      O   : EVC_Origins.Count_T;
+      Was : constant Cut_T := Cut;
    begin
+      Cut.Due := False;
       if (for some P in 1 .. EVC_Radio_Info.Packet_Count (I) =>
             EVC_Radio_Info.Packet_Entry (I, P).Kind
               = ETCS_Catalogue.Track_P136)
@@ -3106,6 +3128,7 @@ is
       else
          Take_Radio (I, T, Train, Ctx, Now_Ms);
       end if;
+      Take_Radio_Cut (I, Was);
    end Take_Radio_Message;
 
    --  The part of a loop message a packet is in (3.4.5.2.3)
@@ -4774,7 +4797,13 @@ is
    begin
       for I in First .. EVC_Radio_Info.Count loop
          pragma Loop_Invariant (True);
-         Take_Radio (I, T, Train, Context, Now_Ms);
+         declare
+            Was : constant Cut_T := Cut;
+         begin
+            Cut.Due := False;
+            Take_Radio (I, T, Train, Context, Now_Ms);
+            Take_Radio_Cut (I, Was);
+         end;
       end loop;
       --  4.8.5.6 a), c): the mode machine of this cycle judges the
       --  released information (4.6.3 [25], the level switches to 2 with

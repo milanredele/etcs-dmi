@@ -45104,3 +45104,17 @@ the message (three checks of `Scenario_Read_In_Kept_Window`). Now
 the group not taken, as `Against` does. The last branch reads the group
 against the new linking afterwards; a kept group announced again there
 is B8392 (not run). Read before its window: not reachable.
+
+### The linking of a message under a shortened MA of the same cycle (fsm/linking-message) (2026-12-04)
+
+B8373 (reproduced): in one cycle message 24 (A, the linking of group 20
+at 1500 m) then message 3 (B, an MA shortened to 900 m): master kept A's
+link beyond B's SvL (`Scenario_Released_Linking_Cut`, `Messages_In_Cycle`;
+two messages of one time stamp make the second inconsistent, 3.16.3.3.3,
+so each is stamped later). The ports keep the order of the cycle's radio
+messages (the RTM latch, `EVC_Radio_Info`'s index). Fixed per message:
+`EVC_Position.Linking_Message`, `EVC_Stored_Information.Cut_Message`,
+`Delete_Linking_Beyond (X, From)` deletes the linking of an earlier radio
+message (3.8.5.1.5); B before A, B's own linking, the release kept.
+Left: B8472 (a group read and a radio message of one cycle, the timers:
+no order kept, a question for the coordinator).

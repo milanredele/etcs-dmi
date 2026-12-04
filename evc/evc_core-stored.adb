@@ -137,7 +137,9 @@ is
    is
    begin
       if EVC_Stored_Information.Cut_Due then
-         EVC_Position.Delete_Linking_Beyond (EVC_Stored_Information.Cut_X);
+         EVC_Position.Delete_Linking_Beyond
+           (EVC_Stored_Information.Cut_X,
+            From => EVC_Stored_Information.Cut_Message);
          EVC_Procedures.Delete_Beyond (EVC_Stored_Information.Cut_X,
                                        In_SH => Current_Mode = M_SH);
          if EVC_Position.Border_Beyond (EVC_Stored_Information.Cut_X) then
