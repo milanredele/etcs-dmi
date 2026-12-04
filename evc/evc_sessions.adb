@@ -2067,7 +2067,7 @@ is
       Req : Mission.Request_T;
    begin
       Mission.Evaluate (Ctx, Pending.Active, Pending.RBC, X1_EoM,
-                        Network.Ready, Req);
+                        Network.RBC_Contact_Offered, Req);
       if Req.Stop and then R.Usable (Req.Session)
         and then R.Info (Req.Session).State /= R.Idle
       then

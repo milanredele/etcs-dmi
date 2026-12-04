@@ -496,8 +496,7 @@ is
       end if;
       --  S3, and 5.4.5.3 j) at S10 / S20: the driver's RBC contact, the
       --  options offered "only if any of the following sub-conditions is
-      --  fulfilled" (the registration): else not taken, the process
-      --  staying at S3
+      --  fulfilled" (Offered): else not taken, the process staying at S3
       if Step in Decided | Reported
         and then EVC_Driver_Requests.Entered (EVC_Driver_Requests.RBC_Data)
         and then EVC_Levels.Valid and then EVC_Levels.Level = L2

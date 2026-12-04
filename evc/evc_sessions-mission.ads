@@ -89,8 +89,9 @@ is
    --  Queued: a session with Queued_RBC waits for a free session
    --  (3.5.3.5.2: the one it replaces is being terminated); X1_EoM: the
    --  end of mission of X = 1 operated (EVC_System_Version.Rules_T);
-   --  Offered: the registration conditions under which 5.4.3.2 S3
-   --  offers the options for the RBC contact information hold
+   --  Offered: the sub-conditions under which 5.4.3.2 S3 offers the
+   --  options for the RBC contact information hold
+   --  (Network.RBC_Contact_Offered)
    procedure Evaluate (Ctx        : EVC_Radio.Context_T;
                        Queued     : Boolean;
                        Queued_RBC : EVC_Radio.RBC_Id_T;

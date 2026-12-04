@@ -45286,3 +45286,13 @@ overwrites at the last place (the number of places as built). At
 900 m the session is found ongoing and the entry goes then. The
 corpus: 9 sequences carry a 143, each naming another RIU than its 133;
 no sequence moved.
+
+**B8493** (decided: S3's letter; reproduced by `Scenario_Network_S3_One_Radio`,
+three checks failed on master). `EVC_Sessions.Network.RBC_Contact_Offered`
+is S3's four sub-conditions and becomes `Mission.Evaluate`'s `Offered`.
+The first, second and fourth equal `Ready_For` for the stored type. The
+third (FRMCS+GSM-R, both systems, one radio system elected) holds whatever
+the registration, where `Ready` asked one system registered. A31 then
+goes as B8412 built it: three attempts, A32, S10. Our DMI's Table 37 rows
+1 and 3 stay disabled with neither system registered: the on-board accepts
+what that DMI does not offer. The short number's own bullet is B8573.
