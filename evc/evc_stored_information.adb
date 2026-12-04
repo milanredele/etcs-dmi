@@ -1993,7 +1993,7 @@ is
    --  the stores' packets. Decision: the units do not take them then
    --  (EVC_Core gives them the same verdict, EVC_Acceptance.Stored); at
    --  the transition EVC_Core hands them over (Balise_Set_* below) before
-   --  Release_Balise_Buffer deletes the sets; Evaluate deletes them with
+   --  Release_Balise_Set deletes each set; Evaluate deletes them with
    --  the stores' ones when level 1 is no longer announced (4.8.5.4 a).
    --  A packet after a packet 136 is kept as infill information
    --  (Balise_Buffer.Add_Infill_Packet), and the set with the group
@@ -4908,44 +4908,6 @@ is
          (if EVC_Movement_Authority.MA_Present
           then EVC_Movement_Authority.MA_Sense else Train.Sense));
    end Release_Balise_Set;
-
-   --  4.8.5.5, 4.8.5.6
-   procedure Release_Balise_Buffer (Now_Ms  : Unsigned_64;
-                                    Context : Mode_Context_T)
-     with Refined_Global =>
-            (In_Out => (EVC_Track_Description.State,
-                        EVC_Movement_Authority.State,
-                        EVC_Track_Conditions.State,
-                        EVC_Text_Messages.State,
-                        EVC_National_Values.State,
-                        EVC_Levels.State, EVC_Sessions.State,
-                        EVC_LS_Display.State,
-                        Events, Event_N, Cut, Msg_Count,
-                        Balise_Buffer.State,
-                        TAF_L2_New, TAF_L2_Loc, EOLM_New, EOLM_Got,
-                                EVC_Origins.State),
-             Output => (MA_Board, Profile_Overlap, Covered_Flag,
-                        Slippery_Flag),
-             Input  => (EVC_Position.State,
-                        EVC_Odometry.State, EVC_Train_Data.State,
-                        Group_Country))
-   is
-      T     : Origin_Table_T := Origin_Table;
-      Train : constant Train_Frame_T := Train_Frame;
-   begin
-      for S in 1 .. Balise_Buffer.Count loop
-         pragma Loop_Invariant (True);
-         Take_Balise_Set (S, T, Train, Context, Now_Ms);
-      end loop;
-      Balise_Buffer.Delete_All;
-      --  4.6.3 [25] (UN to FS at the switch to level 1 with an MA, SSP
-      --  and gradient on board) is judged in this cycle, after the
-      --  release: its facts again from the stores now
-      Build_Mode_Conditions
-        (T, Train,
-         (if EVC_Movement_Authority.MA_Present
-          then EVC_Movement_Authority.MA_Sense else Train.Sense));
-   end Release_Balise_Buffer;
 
    procedure Train_Data_Shortening (Changed : Boolean) is
       O : EVC_Movement_Authority.Outcome_T;

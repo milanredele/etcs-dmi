@@ -604,7 +604,7 @@ is
           Post => Balise_Buffered'Result <= 3;
 
    --  the sets read by EVC_Core at the transition
-   --  to level 1, before Release_Balise_Buffer, for the packets the units
+   --  to level 1, before Release_Balise_Set, for the packets the units
    --  take themselves (5 by EVC_Position, 138 and 139 by EVC_Procedures):
    --  the packets of set S, the kind of its packet P, the group, the
    --  sense of its distances and the estimated frame position of its
@@ -659,9 +659,13 @@ is
           Post => Balise_Buffered = Balise_Buffered'Old - 1
                   and then Built = Built'Old;
 
-   --  4.8.5.5, 4.8.5.6 at the transition to level 2: the oldest set
-   --  released and judged as Release_Balise_Buffer judges each, when it
-   --  comes before the oldest radio set; the others kept
+   --  4.8.5.5, 4.8.5.6 at the transition to the level the sets are kept
+   --  for (level 1, or level 2 for the rows of 4.8.3 [2]): the oldest set
+   --  released and judged like a new group in the new level, the stores
+   --  updated; the others kept. The caller releases the sets one by one
+   --  in the order received (to level 2 each when it comes before the
+   --  oldest radio set). As Evaluate_Released, the snapshot is the next
+   --  cycle's.
    procedure Release_Balise_Set (Now_Ms  : Unsigned_64;
                                  Context : Mode_Context_T)
      with Global => (In_Out => (State, EVC_Track_Description.State,
@@ -675,24 +679,6 @@ is
                                 EVC_Odometry.State, EVC_Train_Data.State)),
           Pre  => Balise_Buffered > 0,
           Post => Balise_Buffered = Balise_Buffered'Old - 1;
-
-   --  4.8.5.5, 4.8.5.6 at the transition to the level the sets are kept
-   --  for (level 1, or level 2 for the rows of 4.8.3 [2]): the sets released
-   --  and judged in the order received, each like a new group in the
-   --  new level, the stores updated in that order; the buffer emptied.
-   --  As Evaluate_Released, the snapshot is the next cycle's.
-   procedure Release_Balise_Buffer (Now_Ms  : Unsigned_64;
-                                    Context : Mode_Context_T)
-     with Global => (In_Out => (State, EVC_Track_Description.State,
-                                EVC_Movement_Authority.State,
-                                EVC_Track_Conditions.State,
-                                EVC_Text_Messages.State,
-                                EVC_National_Values.State,
-                                EVC_Levels.State, EVC_Sessions.State,
-                                EVC_LS_Display.State, EVC_Origins.State),
-                     Input  => (EVC_Position.State,
-                                EVC_Odometry.State, EVC_Train_Data.State)),
-          Post => Balise_Buffered = 0;
 
    --  3.18.3.7 a): the Train Data regarding train category, axle load
    --  category, loading gauge or traction system changed (Changed:
