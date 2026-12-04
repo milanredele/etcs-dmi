@@ -44648,3 +44648,132 @@ stored order only for a level other than the valid level in force
 the order, its table and request kept (3 checks failing on master), the
 transition at the border acknowledged. No sequence selects the level in
 force under a stored order; no sequence moved.
+
+### Review of round fsm-5: five items re-derived blind (fsm/review-fsm-5) (2026-12-04)
+
+**1. An owed level acknowledgement and a level taken by an order of the
+trackside.** Reading: the table of 5.10.4.1 asks an acknowledgement only on
+entering level 0 (and NTC, out of scope); it is asked a) before the border
+of an announcement or b) at an immediate order, a conditional order taken
+being evaluated as an immediate one (5.10.3.14.3); the service brake of
+5.10.4.2 comes only after the transition and is released by the
+acknowledgement (3.14.1.7.3) or revoked by the mode entered (4.12.1.2, PDF
+page 93 of chapter 4, "Change to level 0 not acknowledged": R entering NP,
+SB, SH, FS, LS, SR, OS, TR, SN; UN grey). Owed after the transition (level
+0, UN), another level is taken by an immediate order to level 1 or 2, a
+conditional order not listing level 0, the border of an announcement, or
+the driver's selection at standstill (3.18.4.2.4); none has an
+acknowledgement of its own (the table's "No"), and the mode the new level
+gives holds the train: FS by [25], TR by [39] (no MA), SR by [44]
+(override), each revoking the brake's reason. Kept: an order to level 0 or
+a conditional order listing it (no change, 5.10.3.14.2), an announcement
+only stored; an order to NTC asks its own. Build: every way a level is
+taken passes through `EVC_Levels.Switch` (`Immediate` for the packet 41
+"now", `Conditional`, the kept order, `Evaluate` steps 1 and 3); the other
+writers of `Current` (`Clear`, `Restore`, `Restore_Order` at power-up,
+`Set_For_Test`) run with no request owed or after NP, which revokes it.
+The condition of `Switch` (owed, no acknowledgement of its own, `To /=
+Pending_Level`) is the premise; `Release_Brake (1)` agrees with the row of
+4.12.1.2, the modes the new level leads to revoking the reason anyway; no
+too wide case found (same level, own acknowledgement, stored order all
+keep it). Open: the request a) belongs to the stored announcement
+(`Ack_Asked`'s second term, `Order.Ack_Shown`); `Take_Order` deletes that
+announcement at an immediate order (5.10.1.6) and the request with it, but
+`Take_Conditional` / `Conditional` never touch `Order`: a conditional order
+that takes another level leaves the announcement and its request owed into
+the new level. Whether 5.10.1.6 ("a new level transition order shall
+replace...") covers a conditional order evaluated "in the same way as an
+immediate" one, and whether 5.10.2.10 a) ("new level transition
+information is received") deletes the stored announcement's table then, is
+a reading the premise does not give. Verdict undecided; the authors: one
+place for both ways, every way covered. B8272.
+
+**2. A stored level transition order and the selection of the level in
+force.** Reading: 5.10.1.6.1 deletes on a manual change; the premise reads
+a selection of the level in force as none; the table not yet applicable
+goes with the announcement only (5.10.2.10 b)); the applicable one is not
+touched by a selection (5.10.2.9, 3.18.4.2.5). An invalid level is still
+"the current level" for an order's evaluation (4.11.1.4 b)), so a
+re-validation at S2 would be the level in force selected; an unknown level
+is no level in force. What survives a same-level selection: the order, its
+table, its request and an acknowledgement already given (5.10.4.1.3,
+5.10.4.1.4 then hold). Build: `Evaluate` step 1 deletes the order only for
+another level or a level not valid, and keeps `Order` whole (`Ack_Shown`,
+`Acked`, `Table`). The "not valid" branch departs from 4.11.1.4 b) on
+paper only: the level is made invalid in the start of mission
+(`EVC_Core.Modes`, D2, in SB) and `Mode_Entered` deletes the announcement
+on entering SB or NP (4.10), so no order is stored when that branch runs.
+Agree.
+
+**3. The group of a kept linking window read inside it.** Reading:
+3.4.4.4.7 trips (condition [66], in SM, FS, AD, LS, OS only) for the
+expected group whose linking names its identity, passed against the
+direction the linking announced; a single balise group takes its
+co-ordinate system from the linking (3.4.2.3.2.2), so its orientation is
+not known from itself and it cannot be passed in an unexpected direction.
+Under the premises: the check once, for the kept window's own group read
+inside it, where it would come with no new linking. Build:
+`Read_Held` matches both slots by a known identity, ends the slot before
+the check (once), asks nothing for an unknown orientation, the reaction
+of 3.16.2.3.1 a) or b) outside the window; `Request_Reaction (0, ...)` is
+the one `Against` asks, so the modes are those of the path with no new
+linking. Too narrow: `Decide_Linking` calls `Read_Held` only in its last
+branch; with `Check_Linking` and the stored linking no longer
+`EVC_Linking.Checked` (its last window passed, or
+`Delete_Linking_Beyond` having cut the new linking's windows ahead, which
+leaves `Expected > Count` or no linking, while `Held` is reset only by
+`Delete_Linking` and `Clear`), the first branch takes the group and skips
+`Read_Held`, while `Supervise_Windows` still runs `Supervise_Held` under
+`Check_Linking` alone: the kept window's group read inside it gets no
+3.4.4.4.7 check and, after the wait, the reaction of a group not
+detected. With no new linking the cut would have kept the expected window
+in rear of the new SvL and the group been judged. Disagree with the
+authors ("both slots", every reading). B8273.
+
+**4. A linking released at a level transition and a shortened MA.**
+Reading: 3.8.5.1.5 applies the deletion of a shortened MA to what was
+stored before the reception of "this trackside information", before any
+replacement, so a set's own linking (4.8.3 [1], [2], PDF page 69) is spared
+by its own MA; the release re-evaluates the sets in the order received,
+each "with the same rules" (4.8.5.5, 4.8.5.6 a), b)), so an earlier set's
+linking is the information in use when a later set's shortened MA comes
+and is deleted beyond its SvL (A.3.4.1.3, Linking D[1]). Build:
+`Take_Released_Linking` sets `Linking_New`, and `Delete_Linking_Beyond`
+spares the whole linking while it is set; the mark is reset only at the
+start of the cycle. One set: the text's. Two sets, or a linking of another
+message of the cycle (`Commit_Linking`, a radio MA): spared too, beyond the
+clause: at level 1 `Release_Unit_Packets` takes every set's linking before
+`Release_Balise_Buffer` and one `Apply_Cut`; at level 2 each message has its
+`Apply_Cut` but the mark of the first stays. Too wide, as the authors'
+own B8213 records with the same settle (the mark per message). Agree with
+the authors' record; no new line.
+
+**5. A session with a radio infill unit set up again.** Reading: message
+38 is sent by "RBC, RIU" (8.5.3) and Figure 3 names "RBC/RIU", so the
+acknowledgement is awaited from an RIU (not from one below 2.3, nor by an
+on-board whose highest version is 2.0 to 2.2: 6.5.2.2.2, 6.5.1.2.1.4);
+3.5.3.7.4.1's "new one" is with the same peer, the RIU. Of 3.5.3.8 an RIU's
+establishment meets h) (RIU only), c) (its own order: Q_RIU 0 by a balise
+group or an RIU, 3.9.3.2, 3.9.3.16), b), a), g), i); d), e), f) concern a
+level 2 border, another RBC and an RBC/RBC border, where an RIU's session
+is not set up (4.8.3: its order is taken in level 1). (a) `Apply_Pending`
+sets the session up with `Set_Peer (..., RIU)` in a free idle session once
+none with that RIU is left, no RBC's touched: agree. (b) `End_RIU_Sessions`
+cancels a `Pending_T.RIU` when level 1 is left or at an End of Mission
+(`RIU_End`): agree. (c) `Apply_RIU_Termination` has no `Pending` in its
+Global: the RIU's order to terminate leaves the re-establishment, which
+`Apply_Pending` carries out once the terminating session is closed (too
+narrow); `Apply_Order`'s termination naming no RBC in session clears the
+whole `Pending`, an RIU's too (too wide; the named branch also compares an
+RIU's identity with an RBC's without `Pending.RIU`). The authors record
+both halves as left (B8232, read, not traced); agree with that record, no
+new line. (d) Reading only: the RBC's establishment ordered (3.5.3.4 b),
+3.5.3.4.2, 3.5.3.5.2.1) and the RIU's re-establishment (3.5.3.7.4.1) are
+each owed, with two different entities (3.5.2.4: at least two sessions);
+the text gives no order between them and lets neither replace the other;
+one slot that `Supervise_Session` overwrites drops one silently, the gap
+of B8233.
+
+**Counts.** Agreed 5 (2; 4; 5 a, b, c), disagreed 1 (3), undecided 1 (1);
+5 d read only. Calls: B8272 (decision), B8273 (onboard); B8213 and B8232
+confirmed by the readings above.
