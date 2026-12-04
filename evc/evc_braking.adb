@@ -532,16 +532,25 @@ is
 
    --  3.13.6.2.1.4: the rolling stock correction factor Kdry_rst (V,
    --  M_NVEBCL) * (Kwet_rst (V) + M_NVAVADH * (1 - Kwet_rst (V))) of the
-   --  step K of a braking model, millionths rounded down
+   --  step K of the braking model of the combination C, millionths
+   --  rounded down: the set of the combination when the installation
+   --  gives one by combination, else the one set (3.13.2.2.9.1.2)
+   --  @req 3.13.2.2.9.1.2
    function Rst_Factor (X     : Train_Data_Extra_T;
+                        C     : Brake_Combination_T;
                         EBCL  : Natural;
                         Avadh : Num;
                         K     : Positive) return Value_T
      with Pre => EBCL <= 9 and then Avadh in 0 .. 1_000
                  and then K <= Max_Curve_Steps
    is
-      Kdry : constant Num := Num (X.Kdry_Rst (EBCL) (K));
-      Kwet : constant Num := Num (X.Kwet_Rst (K));
+      Kdry : constant Num :=
+        Num (if X.Rst_By_Combination
+             then X.Rst_Combination (C).Kdry (EBCL) (K)
+             else X.Kdry_Rst (EBCL) (K));
+      Kwet : constant Num :=
+        Num (if X.Rst_By_Combination then X.Rst_Combination (C).Kwet (K)
+             else X.Kwet_Rst (K));
       --  Kwet + M_NVAVADH * (1 - Kwet), exact in millionths
       Wet  : constant Num :=
         Max (Kwet * 1_000 + Avadh * (1_000 - Kwet), 0);
@@ -576,7 +585,7 @@ is
                pragma Loop_Invariant (Safe.Count = Emergency.Count);
                Safe.Steps (K).Value :=
                  Scaled (Safe.Steps (K).Value,
-                         Rst_Factor (X, EBCL, Avadh, K));
+                         Rst_Factor (X, C, EBCL, Avadh, K));
             end loop;
             Model.Emergency_Safe (C) := Safe;
             Model.Service (C) :=

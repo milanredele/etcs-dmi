@@ -14,7 +14,7 @@ Actions and expectations: translated into primitives of ours / kept verbatim (`e
 | Change of train orientation | change-of-train-orientation.scn | 2 | 6 | 0 / 8 | 0 / 10 | 0 | absent 4, done 2 |
 | Computation of the expected deceleration | computation-of-the-expected-deceleration.scn | 5 | 12 | 28 / 1 | 32 / 4 | 10 | absent 3, done 2 |
 | Computation of the normal service brake deceleration | computation-of-the-normal-service-brake-deceleration.scn | 6 | 16 | 32 / 2 | 53 / 14 | 19 | absent 11, done 4 |
-| Computation of the safe deceleration | computation-of-the-safe-deceleration.scn | 19 | 44 | 91 / 1 | 187 / 10 | 21 | absent 23, done 18, partial 2 |
+| Computation of the safe deceleration | computation-of-the-safe-deceleration.scn | 19 | 44 | 91 / 1 | 187 / 10 | 21 | absent 23, done 20 |
 | Conversion model | conversion-model.scn | 7 | 33 | 70 / 0 | 87 / 46 | 0 | absent 10, done 35 |
 | Date and time | date-and-time.scn | 1 | 2 | 1 / 2 | 0 / 1 | 0 | - |
 | EURORADIO Communication session | euroradio-communication-session.scn | 3 | 10 | 3 / 13 | 0 / 13 | 0 | done 3 |
@@ -55,4 +55,4 @@ Actions and expectations: translated into primitives of ours / kept verbatim (`e
 | Train Trip | train-trip.scn | 64 | 78 | 32 / 156 | 0 / 94 | 0 | absent 1, done 37, n/a 1 |
 | Train position confidence interval | train-position-confidence-interval.scn | 10 | 19 | 21 / 13 | 0 / 22 | 0 | absent 11, done 1 |
 | Undesirable movements supervision | undesirable-movements-supervision.scn | 8 | 46 | 46 / 55 | 0 / 140 | 0 | absent 8, done 28, other 6 |
-| **total** | 49 files | 828 | 2163 | 1576 / 2034 | 657 / 2719 | 94 | absent 597, done 706, n/a 4, other 52, partial 2 |
+| **total** | 49 files | 828 | 2163 | 1576 / 2034 | 657 / 2719 | 94 | absent 597, done 708, n/a 4, other 52 |

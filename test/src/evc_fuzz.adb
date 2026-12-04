@@ -972,6 +972,21 @@ procedure EVC_Fuzz is
          S.Extra.Train.A_Emergency_Combination (C) := Random_Curve;
          S.Extra.Train.A_Service_Combination (C) := Random_Curve;
       end loop;
+      --  the correction factors by combination (3.13.2.2.9.1.2), factors
+      --  of the image's range taken from the random models, so that the
+      --  draws of the generator stay those of the other phases
+      S.Extra.Train.Rst_By_Combination := S.Extra.Train.By_Combination;
+      for C in SI.Brake_Combination_T loop
+         for K in 1 .. SI.Max_Curve_Steps loop
+            S.Extra.Train.Rst_Combination (C).Kdry
+              (S.National.M_NVEBCL) (K) :=
+                S.Extra.Train.A_Emergency_Combination (C).Steps (K).Decel
+                  mod 2_001;
+            S.Extra.Train.Rst_Combination (C).Kwet (K) :=
+              S.Extra.Train.A_Service_Combination (C).Steps (K).Decel
+                mod 2_001;
+         end loop;
+      end loop;
       S.Extra.National.Redadh_Use (Pick (1, 3)) :=
         SI.Redadh_Use_T'Val (Pick (0, 3));
       S.National.A_NVP12 := Pick (0, 3_000);

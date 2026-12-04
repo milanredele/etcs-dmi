@@ -23,5 +23,6 @@ package EVC_Test_Config is
       --  3.4.5.1.6: the image of format version 6 carries the Euroloop
       --  antenna; version 5 keeps the balise antenna's
       procedure Scenario_Config_Loop;
+      procedure Scenario_Config_Brake_Factors;
 
 end EVC_Test_Config;

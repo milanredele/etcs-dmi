@@ -445,9 +445,22 @@ is
 
    --  A factor per step of a deceleration curve (the steps of
    --  A_brake_emergency, 3.13.2.2.9.1.3 and 3.13.2.2.9.1.5)
-   type Factor_Steps_T is array (1 .. Max_Curve_Steps) of Factor_Milli_T;
+   --  (16 bits a factor: a set of Kdry_rst and Kwet_rst is 176 bytes,
+   --  and a train holds one per combination of special brakes)
+   type Factor_Steps_T is array (1 .. Max_Curve_Steps) of Factor_Milli_T
+     with Component_Size => 16;
    --  Kdry_rst by confidence level (M_NVEBCL 0 .. 9)
    type Kdry_T is array (0 .. 9) of Factor_Steps_T;
+
+   --  One set of rolling stock correction factors Kdry_rst (V, EBCL) and
+   --  Kwet_rst (V), for one model of A_brake_emergency (V) (the default:
+   --  1.00, no correction)
+   type Rst_Set_T is record
+      Kdry : Kdry_T := (others => (others => 1_000));
+      Kwet : Factor_Steps_T := (others => 1_000);
+   end record;
+   No_Rst_Set : constant Rst_Set_T := (others => <>);
+   type Combination_Rst_T is array (Brake_Combination_T) of Rst_Set_T;
 
    --  3.13.2.2.3.1.9: a set of three normal service models, chosen by
    --  A_brake_service (V = 0) against A_SB01 and A_SB12
@@ -459,7 +472,8 @@ is
       T_Brake_Emergency_React : Time_Ms_T := 0;
       T_Brake_Service_React   : Time_Ms_T := 0;
       --  3.13.2.2.9.1: the rolling stock correction factors, one set for
-      --  every deceleration model (the default: 1.00, no correction)
+      --  every deceleration model unless Rst_By_Combination (the
+      --  default: 1.00, no correction)
       Kdry_Rst                : Kdry_T := (others => (others => 1_000));
       Kwet_Rst                : Factor_Steps_T := (others => 1_000);
       --  3.13.2.2.9.2: Kn+ and Kn-, mm/s² per unit of gradient (the
@@ -489,6 +503,11 @@ is
         (others => No_Build_Up);
       T_Service_Combination   : Combination_Times_T :=
         (others => No_Build_Up);
+      --  3.13.2.2.9.1.2: a set of correction factors for the model of
+      --  A_brake_emergency (V) of each combination; when False, Kdry_Rst
+      --  and Kwet_Rst serve every combination
+      Rst_By_Combination      : Boolean := False;
+      Rst_Combination         : Combination_Rst_T := (others => No_Rst_Set);
    end record;
 
    --  A_NVMAXREDADHn (7.5.0.1 to 7.5.0.3): a deceleration limit, or one

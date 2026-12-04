@@ -267,6 +267,7 @@ begin
    Scenario_SB_Feedback_Target;
    Scenario_SB_Feedback_MRDT;
    Scenario_SB_Feedback_RSM;
+   Scenario_SDM_Special_Brake_Factors;
    Scenario_SDM_Mission;
    Scenario_SDM_Build_Up;
    Scenario_SoM_Proposal_Follows_Level;
@@ -293,6 +294,7 @@ begin
    Scenario_Config_Traction;
    Scenario_Config_Sets;
    Scenario_Config_Loop;
+   Scenario_Config_Brake_Factors;
    EVC_Test_Core.Scenario_Local_Time;
    Scenario_JRU_Format;
    Scenario_JRU_On_Board;

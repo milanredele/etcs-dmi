@@ -254,7 +254,7 @@ package body EVC_Test_Config is
              & "the fields refused, bad length");
       Field (6, (37, 0), CFG.Bad_Length, "length 37");
       Field (6, (16#E1#, 16#04#), CFG.Bad_Length, "length 1249");
-      Field (4, (7, 0), CFG.Bad_Version, "format version 7");
+      Field (4, (8, 0), CFG.Bad_Version, "format version 8");
       All_OK := True;
       for K in 0 .. L - 1 loop
          if Status_Of (Img (1 .. K)) /= CFG.Truncated then
@@ -1242,5 +1242,101 @@ package body EVC_Test_Config is
              & "its own, the balise antenna's taken");
       CFG.Load (CFG.Encode (CFG.Default));
    end Scenario_Config_Loop;
+
+   --  3.13.2.2.9.1.2: the image of format version 7 carries a set of
+   --  Kdry_rst and Kwet_rst for the model of each combination of special
+   --  brakes (Rst_Image_Length bytes after the brake times by
+   --  combination), each factor its own (Kdry 900 + 10 * combination +
+   --  M_NVEBCL, Kwet 800 + combination + step); a load gives each set
+   --  back. The image of version 6 of the same train, and an image of
+   --  version 7 whose models are not by combination, give the one set for
+   --  every combination
+   procedure Scenario_Config_Brake_Factors is
+      use type SIn.Combination_Rst_T;
+      use type SIn.Kdry_T;
+      use type SIn.Factor_Steps_T;
+      use type SIn.Combination_Curves_T;
+      C     : CFG.Config_T := CFG.Default;
+      G     : CFG.Gamma_T := Gamma_Sample (False, True);
+      Img   : CFG.Max_Image_T;
+      L, L6 : Natural;
+      X     : SIn.Train_Data_Extra_T;
+   begin
+      C.Train.Model := SIn.Gamma;
+      C.Loop_Own := True;
+      C.Loop_To_Cab_A := 2_300;
+      C.Loop_To_Cab_B := 500;
+      G.Extra.Rst_By_Combination := True;
+      for Comb in SIn.Brake_Combination_T loop
+         for EBCL in 0 .. 9 loop
+            for K in 1 .. SIn.Max_Curve_Steps loop
+               G.Extra.Rst_Combination (Comb).Kdry (EBCL) (K) :=
+                 900 + 10 * Comb + EBCL;
+            end loop;
+         end loop;
+         for K in 1 .. SIn.Max_Curve_Steps loop
+            G.Extra.Rst_Combination (Comb).Kwet (K) := 800 + Comb + K;
+         end loop;
+      end loop;
+      CFG.Encode_V6 (C, G, CFG.No_Train_Sets, Img, L6);
+      CFG.Encode_V7 (C, G, CFG.No_Train_Sets, Img, L);
+      Check (L = L6 + CFG.Rst_Image_Length and then Img (5) = 7
+             and then Status_Of (Img (1 .. L)) = CFG.Accepted,
+             "config brake factors: an image of version 7 of a gamma train "
+             & "by combination," & Natural'Image (L) & " bytes, the sets "
+             & "of 1408 bytes beyond version 6, accepted, got "
+             & CFG.Status_T'Image (Status_Of (Img (1 .. L))));
+      Check (File_Bytes ("test/config/brake_factors_v7.img")
+               = Byte_Array (Img (1 .. L)),
+             "config brake factors: test/config/brake_factors_v7.img "
+             & "(test/tools/evc_config.py of test/config/"
+             & "brake_factors_v7.toml) is the kernel's image of version 7");
+      CFG.Load (Img (1 .. L));
+      CFG.Gamma_Extra (X);
+      Check (CFG.Last_Status = CFG.Accepted and then X.Rst_By_Combination
+             and then X.Rst_Combination = G.Extra.Rst_Combination
+             and then X.Kdry_Rst = G.Extra.Kdry_Rst
+             and then X.Kwet_Rst = G.Extra.Kwet_Rst
+             and then X.A_Emergency_Combination
+                        = G.Extra.A_Emergency_Combination,
+             "config brake factors: loaded, the set of each combination "
+             & "given back, the models by combination and the one set "
+             & "kept");
+      declare
+         I : Byte_Array := Img (1 .. L);
+      begin
+         --  Kwet_rst of step 8 of combination 7, the last factor before
+         --  the zones, 2.001
+         I (L - 305 .. L - 304) := (16#D1#, 16#07#);
+         Check (Status_Of (Resealed_V2 (I, L)) = CFG.Bad_Field,
+                "config brake factors: a Kwet_rst of 2.001 in the set of "
+                & "combination 7 refused");
+         I (L - 305 .. L - 304) := (16#D0#, 16#07#);
+         Check (Status_Of (Resealed_V2 (I, L)) = CFG.Accepted,
+                "config brake factors: a Kwet_rst of 2.000 accepted");
+      end;
+      --  the image of version 6 of the same train: one set
+      CFG.Encode_V6 (C, G, CFG.No_Train_Sets, Img, L6);
+      CFG.Load (Img (1 .. L6));
+      CFG.Gamma_Extra (X);
+      Check (CFG.Last_Status = CFG.Accepted and then X.By_Combination
+             and then not X.Rst_By_Combination
+             and then X.Kdry_Rst = G.Extra.Kdry_Rst,
+             "config brake factors: an image of version 6 with the models "
+             & "by combination reads as before, one set for every "
+             & "combination");
+      --  version 7, the models not by combination: no sets
+      G.Extra.By_Combination := False;
+      CFG.Encode_V6 (C, G, CFG.No_Train_Sets, Img, L6);
+      CFG.Encode_V7 (C, G, CFG.No_Train_Sets, Img, L);
+      CFG.Load (Img (1 .. L));
+      CFG.Gamma_Extra (X);
+      Check (L = L6 and then CFG.Last_Status = CFG.Accepted
+             and then not X.By_Combination
+             and then not X.Rst_By_Combination,
+             "config brake factors: an image of version 7 without models "
+             & "by combination has no sets, one set for the one model");
+      CFG.Load (CFG.Encode (CFG.Default));
+   end Scenario_Config_Brake_Factors;
 
 end EVC_Test_Config;
