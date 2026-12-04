@@ -43,6 +43,8 @@
 --      curves set is not of that sheet or the sheet lacks a number)
 --    mrot=15 (M_rotating_nom, %; after gamma=, which sets the sheet's
 --      train with none)
+--    knp=2.0 knm=2.0 (Kn+, Kn- of the normal service brake, m/s2, one
+--      step for every speed; after gamma=, which sets none)
 --    avadh=0.5 (M_NVAVADH) and, after gamma=, a term changed by hand:
 --      kdry=0.8 kwet=0.8 (every step), tbe=2.5 tbs=2.5 (s, the
 --      equivalent build up times), aeb=0.9 (A_brake_emergency scaled)
@@ -307,6 +309,21 @@ procedure EVC_Curve_Probe is
       elsif Key = "mrot" then
          --  M_rotating_nom, percent (3.13.4.3.2 b)
          Base.Extra.Train.M_Rotating_Nom := Natural'Min (100, Integer'Value (Value));
+      elsif Key = "knp" or else Key = "knm" then
+         --  Kn+ or Kn- (3.13.2.2.9.2), one open ended step, m/s2
+         declare
+            Kn : constant SIn.Decel_Curve_T :=
+              (Count => 1,
+               Steps => (1 => (Speed => SIn.Speed_Cms_T'Last,
+                               Decel => Milli (Value)),
+                         others => (0, 0)));
+         begin
+            if Key = "knp" then
+               Base.Extra.Train.Kn_Plus := Kn;
+            else
+               Base.Extra.Train.Kn_Minus := Kn;
+            end if;
+         end;
       elsif Key = "gamma" then
          Set_Gamma_Train (Value);
       elsif Key = "kdry" or else Key = "kwet" or else Key = "tbe"
