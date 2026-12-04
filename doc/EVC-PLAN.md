@@ -45831,3 +45831,20 @@ step, 950 m) and 3131040_51 SV21/SV22 improve (71 to passed); nine still move,
 each by another runner cause: 3131020_03 x3 the chart's fall from 900 m (B8853),
 3131040_42 x3 the speed band of step 58 (B8854), 3180400_04 x3 the stop before
 step 214 (B8855). b) alone not built; the temporary edit taken back.
+
+### The location reference of a loop's non-infill information (e7/loop-ref) (2026-12-04)
+
+**B8553 (a), the user's decision.** The packets of a loop message before
+its 136, or all without one, are referred to the location reference of the
+group that gave the stored EOLM, whatever group is the LRBG
+(`EVC_Stored_Information.Loop_Other_Origin`). That reference is the
+EOLM's own origin (`EVC_Loop.EOLM_T.Start_At`), relocated while the EOLM is
+stored (3.6.4.2.5); after a turn of the train orientation, `Radio_Origin`.
+`Scenario_Loop_Other` failed before (now 1300 m with the group 20 the LRBG).
+In level 2 the one set of a message with an infill part is referred to the
+LRBG: its non-infill part shares it only when the EOLM's group is the LRBG
+(`Loop_Other_Held`), B8773 open (the coordinator: as built). **B8694**: a
+non-infill packet without an origin is recorded, `Change_No_Origin` with its
+NID_PACKET (`Take_Loop_Packet`), for the JRU only; `Scenario_Loop_Other_L2`
+failed before. No sequence moved (1544 / 924 / 722); proof margins 2612 and
+2607 steps; stack 27424 B, margin 5344 B.

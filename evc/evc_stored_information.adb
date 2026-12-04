@@ -3317,15 +3317,20 @@ is
    --  3.4.5.2.3 a), 3.6.3.1.1 c): the origin O of the non-infill
    --  information of the held loop message (the packets before its
    --  packet 136, or all without one) and S the sense of its distances.
-   --  Decision: SUBSET-026 gives the orientation of loop information
-   --  (3.6.3.1.1 c), 3.6.2.3.1.2, 8.4.1.3.2) and no location reference
-   --  for what is not infill (3.6.2.1.1 balise, 3.6.2.2.1 radio, 3.6.2.3.1
-   --  infill); two readings, the group that gave the stored EOLM (from
-   --  which the loop area is measured, 3.4.5.1.5) and the LRBG at the
-   --  reception (as radio), give one reference when that group is the
-   --  LRBG: O is then the LRBG's location reference, as for a message
-   --  referred to it (Radio_Origin), 0 otherwise (not taken: the choice
-   --  between the two is open)
+   --  Decision (the user's): SUBSET-026 gives the orientation of loop
+   --  information (3.6.3.1.1 c), 3.6.2.3.1.2, 8.4.1.3.2) and no location
+   --  reference for what is not infill (3.6.2.1.1 balise, 3.6.2.2.1
+   --  radio, 3.6.2.3.1 infill); it is referred to the location reference
+   --  of the group that gave the stored EOLM, with the loop's orientation
+   --  (the loop area is measured from that group, 3.4.5.1.5, the loop's
+   --  orientation refers to it, 3.4.5.1.3; SUBSET-044 5.2.1: the location
+   --  references of a train are given by the EOLMs), whatever group is
+   --  the LRBG at the reception. O is the EOLM's own reference, kept and
+   --  relocated to the SOLR with it (3.6.4.2.5); after a change of the
+   --  train orientation its distances run the other way, and O is then
+   --  the group's reference found as for a radio message naming it
+   --  (Radio_Origin: the LRBG, the SOLR or one of the last LRBGs); 0 when
+   --  it is neither (not taken)
    procedure Loop_Other_Origin (O : out EVC_Origins.Count_T;
                                 S : out Sense_T)
      with No_Inline,
@@ -3333,23 +3338,42 @@ is
                      Input  => (EVC_Position.State, EVC_Odometry.State,
                                 EVC_Loop.State))
    is
-      B : constant Anchor_T := EVC_Position.LRBG;
       E : constant EVC_Loop.EOLM_T := EVC_Loop.Current;
       pragma Warnings
         (GNATprove, Off, """Ref_*"" is set by ""Radio_Origin"" but not used*",
-         Reason => "the orientations of the LRBG: the loop's are used");
+         Reason => "the orientations of the group: the loop's are used");
       Ref_G : Direction_T;
       Ref_T : Direction_T;
    begin
       O := 0;
       S := Plus;
-      if EVC_Loop.Stored and then B.Valid
-        and then EVC_Balise_Groups."=" (B.Id, E.Group)
-        and then B.Seq = E.Group_Seq
+      if not EVC_Loop.Stored then
+         return;
+      elsif E.Start_At.Origin /= 0
+        and then EVC_Origins.Get (E.Start_At.Origin).Used
+        and then E.Sense = EVC_Position.Orientation
       then
-         EVC_Position.Radio_Origin (B.Id, False, 0, O, Ref_G, Ref_T, S);
+         O := E.Start_At.Origin;
+         S := E.Sense;
+      elsif E.Group_Seq /= 0 then
+         EVC_Position.Radio_Origin (E.Group, False, 0, O, Ref_G, Ref_T, S);
       end if;
    end Loop_Other_Origin;
+
+   --  4.8.3 [1]: the non-infill information of the held loop message
+   --  may be kept in the one set of the transition buffer its message
+   --  opens: the set is referred to Base, the LRBG at the reception,
+   --  when the message has an infill part (0 otherwise), and the
+   --  non-infill information to the group that gave the EOLM; one set
+   --  holds one reference, so both parts share it only when that group
+   --  is the LRBG (otherwise the non-infill part is not kept: a gap)
+   function Loop_Other_Held (Base : EVC_Origins.Count_T) return Boolean is
+     (Base = 0
+      or else (EVC_Loop.Stored and then EVC_Position.LRBG.Valid
+               and then EVC_Balise_Groups."="
+                          (EVC_Position.LRBG.Id, EVC_Loop.Current.Group)
+               and then EVC_Position.LRBG.Seq = EVC_Loop.Current.Group_Seq))
+     with Global => (EVC_Position.State, EVC_Loop.State);
 
    --  4.8.3 [1], 4.8.5.1: the packet P of kind K of the held loop message
    --  kept in the message's set of the transition buffer (opened by the
@@ -3410,7 +3434,9 @@ is
    --  RBC: No") and by 4.8.4 (4.8.4.1.1 for infill), then to its store
    --  located by M (the next main signal's group for infill, the
    --  reference of Loop_Other_Origin otherwise); nothing without an
-   --  origin; information that 4.8.3 [1] stores is kept by the caller
+   --  origin, recorded for a non-infill packet (Change_No_Origin with its
+   --  NID_PACKET; the infill part's is recorded by the caller);
+   --  information that 4.8.3 [1] stores is kept by the caller
    --  (Keep_Loop_Packet), not taken here
    procedure Take_Loop_Packet (K           : Order_Kind_T;
                                P           : Positive;
@@ -3430,6 +3456,10 @@ is
       R : Reader_T;
    begin
       if M.Origin = 0 then
+         --  the infill part's is recorded once for the message
+         if not A.Infill then
+            Record_Event (Info_Group, Change_No_Origin, NID_Of (K));
+         end if;
          return;
       end if;
       if EVC_Acceptance.Stored (I, A)
@@ -3653,6 +3683,7 @@ is
       O_Other : EVC_Origins.Count_T := 0;
       S_Other : Sense_T := Plus;
       M_Other : Message_T;
+      M_Held  : Message_T;
       MA_Accepted : Boolean := False;
       Base     : EVC_Origins.Count_T := 0;
       Name     : Balise_Buffer.Named_T := (others => <>);
@@ -3682,6 +3713,8 @@ is
       end if;
       M_Other := (Origin => O_Other, Sense => S_Other, Msg => Msg_Count,
                   Start_Ms => Now_Ms);
+      M_Held := (Origin => (if Loop_Other_Held (Base) then O_Other else 0),
+                 Sense => S_Other, Msg => Msg_Count, Start_Ms => Now_Ms);
       for K in Order_Kind_T loop
          pragma Loop_Invariant (True);
          for P in 1 .. EVC_Received.Loop_Packet_Count loop
@@ -3697,7 +3730,7 @@ is
                   Keep_Loop_Packet (Kind_Of (K), P, True, Set_Open, Base, S,
                                     Name, Now_Ms);
                elsif not Loop_Infill_Packet (P, G, Tr)
-                 and then M_Other.Origin /= 0
+                 and then M_Held.Origin /= 0
                  and then EVC_Acceptance.Stored (Info_Of (K), A_Other)
                then
                   Keep_Loop_Packet (Kind_Of (K), P, False, Set_Open,
@@ -3707,6 +3740,9 @@ is
                elsif Loop_Infill_Packet (P, G, Tr) then
                   Take_Loop_Packet (K, P, M, T, Train, A, MA_Accepted,
                                     Context, Now_Ms);
+               elsif EVC_Acceptance.Stored (Info_Of (K), A_Other) then
+                  Take_Loop_Packet (K, P, M_Held, T, Train, A_Other,
+                                    MA_Accepted, Context, Now_Ms);
                else
                   Take_Loop_Packet (K, P, M_Other, T, Train, A_Other,
                                     MA_Accepted, Context, Now_Ms);

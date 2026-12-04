@@ -67,9 +67,9 @@ package EVC_Test_EOLM is
 
    --  3.4.5.2.3 a), 3.6.3.1.1 c), 4.8.3: the non-infill information of
    --  an accepted loop message (a packet 70 without a packet 136) taken
-   --  from the location reference of the group that gave the EOLM when
-   --  that group is the LRBG; another LRBG: not taken (no location
-   --  reference in the text)
+   --  from the location reference of the group that gave the EOLM,
+   --  whether that group is the LRBG or another group was read since
+   --  (the text gives none: the user's decision)
    procedure Scenario_Loop_Other;
 
    --  4.8.3 [1], 4.8.5.1, 4.8.5.5, 4.8.5.6: the infill information of a
@@ -83,5 +83,12 @@ package EVC_Test_EOLM is
    --  that group; in level 2 with level 1 announced kept in the
    --  transition buffer and taken at the transition (4.8.3 [1])
    procedure Scenario_Loop_Linking;
+
+   --  4.8.3 [1]: the non-infill information of a loop message read in
+   --  level 2 with level 1 announced while the LRBG is not the group
+   --  that gave the EOLM, beside an infill part kept in the transition
+   --  buffer: not kept, and recorded for the juridical recorder (the
+   --  restrictive information is not dropped without a trace)
+   procedure Scenario_Loop_Other_L2;
 
 end EVC_Test_EOLM;
