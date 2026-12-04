@@ -46173,3 +46173,11 @@ c/runner-status (the 27 sequences of a status or a brake command at a
 location), c/runner-release (the 15 of the release speed monitoring's
 start), c/runner-unreached (the 27 steps the curve judging cannot
 reach, B140); the blind review after them.
+
+### The start of release speed monitoring against the workbooks (c/runner-release) (2026-12-04)
+
+The 15: 3131050_05, _06, _18, _20 (3 SV each), 3131060_18 SV21/SV22, 3131040_14 SV30. By 3.13.9.4.6, .7 the RSM starts at the most restrictive of the SBI1 of the EOA and the SBI2 of the SvL at the release speed (A_est 0, V_delta0rs = f41 (V_release)), and with a release speed calculated on board the SBI2 of the targets between the trip location and the SvL too; JRU 20 with M_SDMTYPE 2 records release speed monitoring and its status. The workbook's StartRSM is the SBI column of its EOA set at its release speed (3131050_18 set 1, 40 km/h: 348.22 m; 3131050_05 set 3, 39.9 km/h: 104.48 m).
+
+Built: `S076_Run.Release_Row_Set`: where no set has a StartRSM for our release speed, `Release_Judgement` takes the SBI column of an EOA set at our release speed (less the tool margin) as the reference instead of the step's location; the 10 m of `Release_Past` unchanged. Moved: 3131050_20 failed 58 -> passed (3 SV; ours 128 m before the EOA at 24 km/h, set 1's SBI 131.45 m, 0 m past with the margin; the step's 176 m is no row of its workbook 20a, B442); 3131050_06 failed 81 -> passed (3 SV; ours 15 km/h, set 1's SBI at 15 km/h 66.76 m, 8 m past with the margin; the step's location 677 m is 723 m before the EOA of its packet 12, B8975 for the release speed value); 3131050_05 failed 78 -> failed 78 (S51e878c9 -> S797ff1cb, judged at our start, the train above our 23 km/h).
+
+Verdicts (triage lines of the signatures): s076 3131050_05 (the comment's 40 km/h ignores the 15 km/h restriction between the trip location 784 m and the SvL, as S388a7b2a), 3131060_18 SV21/SV22 (L_ENDSECTION 290 against the SV30 twin's 233 with the same location and StartRSM 182.60 m); model 3131050_18 (the chart's 29 km/h under the fixed 40 where step 52 names the workbook's 55 km/h, B8974), 3131040_14 (the workbook's acceleration 1.1 m/s2 against the chart's 0.12, B8973). No on-board start off the clause found; B8975 (our calculated release speed 15 km/h against about 15 to 17 by 3.13.9.4.8.2, restrictive) open.
