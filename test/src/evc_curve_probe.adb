@@ -21,6 +21,9 @@
 --      (m/s2: A_NVMAXREDADH1 .. 3 alike)
 --    ci=0 (m: the confidence interval, max safe front end = estimated
 --      front end + ci, min safe front end = estimated front end - ci)
+--    odo=13:3:0 (instead of ci: a + p % of the distance from the
+--      relocation balise at <from> m to the estimated front end, the
+--      workbook's odometer inaccuracy and the balise's location accuracy)
 --    vura=0|f41|<km/h> (V_max - V_est the odometer reports: f41 the
 --      speed accuracy of SUBSET-041, 2 km/h up to 30 km/h, then up to
 --      12 km/h at 500 km/h)
@@ -33,6 +36,16 @@
 --    dip=<m>:<km/h> (with drive: the speed of the one cycle where the
 --      train passes <m>, as the SUBSET-076 runner's last cycle before a
 --      location reports it)
+--    gamma=<sequence .scn>:<set> (a gamma train: the sequence's sheet
+--      "Brake parameters (gamma)" read and built as the SUBSET-076
+--      runner installs it, S076_Bench.Build_Gamma; lambda and pos are
+--      then not used; exit status 3 with "refused: <why>" when the
+--      curves set is not of that sheet or the sheet lacks a number)
+--    mrot=15 (M_rotating_nom, %; after gamma=, which sets the sheet's
+--      train with none)
+--    avadh=0.5 (M_NVAVADH) and, after gamma=, a term changed by hand:
+--      kdry=0.8 kwet=0.8 (every step), tbe=2.5 tbs=2.5 (s, the
+--      equivalent build up times), aeb=0.9 (A_brake_emergency scaled)
 --  Output: one line per speed: the distances (m) from the max safe
 --  front end to the target of I, P, W, SBI, EBI, the same from the
 --  estimated front end, and V_Perm / V_SBI displayed (km/h) with the
@@ -47,9 +60,13 @@ with EVC_Supervision_Input;
 with EVC_Distances;
 with EVC_Limits;
 with EVC_Fixed;
+with EVC_Config;
+with S076_Sequences;
+with S076_Bench;
 
 procedure EVC_Curve_Probe is
    package SIn renames EVC_Supervision_Input;
+   package SQ renames S076_Sequences;
 
    --  the target sits Shift beyond its given distance, so that the
    --  train is never behind the origin of the coordinates
@@ -62,6 +79,10 @@ procedure EVC_Curve_Probe is
    SvL_M    : Integer := 0;
    Rel_Kmh  : Long_Float := 0.0;
    CI_Cm    : Integer_64 := 0;
+   --  odo=<m>:<%>:<from m>: Odo_Pct < 0 none
+   Odo_A_Cm   : Long_Float := 0.0;
+   Odo_Pct    : Long_Float := -1.0;
+   Odo_From_M : Integer := 0;
    Vura     : Integer := 0;        -- cm/s; -1: SUBSET-041
    Ceiling  : Integer := -1;
    Speeds   : String (1 .. 400) := (others => ' ');
@@ -69,6 +90,9 @@ procedure EVC_Curve_Probe is
    Drive_M  : Integer := -1;      -- drive=<m>: a continuous run from there
    Dip_M    : Integer := -1;      -- dip=<m>:<km/h>: one cycle's speed
    Dip_V    : Natural := 0;
+   --  gamma=: the curves set is not the gamma train the probe can build
+   Refused  : Boolean := False;
+   Refused_Status : constant Exit_Status := 3;
 
    function To_LF (S : String) return Long_Float is
      (Long_Float'Value
@@ -139,6 +163,100 @@ procedure EVC_Curve_Probe is
       end loop;
    end Set_Gradient;
 
+   procedure Refuse (Why : String) is
+   begin
+      Put_Line (Standard_Error, "refused: " & Why);
+      Refused := True;
+   end Refuse;
+
+   --  gamma=<sequence .scn>:<set>: the gamma train of the sequence's
+   --  sheet "Brake parameters (gamma)" as the SUBSET-076 runner reads it
+   --  (S076_Sequences.Read) and installs it (S076_Bench.Build_Gamma: the
+   --  models by combination, Kdry_rst of the sheet's EBCL for every
+   --  M_NVEBCL, Kwet_rst), the special brakes the sheet fits and its
+   --  train interfaces. Refused: the set is not of the sequence's gamma
+   --  sheet (Curve_Set_T.Gamma_Other) or a number of the sheet is missing
+   procedure Set_Gamma_Train (Value : String) is
+      Colon : constant Natural :=
+        Ada.Strings.Fixed.Index (Value, ":", Ada.Strings.Backward);
+      Path  : constant String :=
+        (if Colon = 0 then Value else Value (Value'First .. Colon - 1));
+      Set_N : constant Positive :=
+        (if Colon = 0 then 1 else Positive'Value (Value (Colon + 1 .. Value'Last)));
+      Ok    : Boolean;
+      G     : EVC_Config.Gamma_T;
+      TD    : SIn.Train_Data_T renames Base.Train_Data;
+   begin
+      SQ.Read (Path, Ok);
+      if not Ok or else not SQ.Loaded.Gamma.Present then
+         Refuse ("no gamma sheet read in " & Path);
+         return;
+      elsif Set_N > SQ.Loaded.Curve_Count
+        or else Ada.Strings.Fixed.Index
+          (SQ.Image (SQ.Loaded.Curves (Set_N).Sheet), "Gamma") = 0
+      then
+         Refuse ("curves block" & Positive'Image (Set_N)
+                 & " is not a Gamma set of the runner's reading");
+         return;
+      elsif SQ.Loaded.Curves (Set_N).Gamma_Other then
+         Refuse ("the set's gamma sheet is not the sequence's"
+                 & " (Curve_Set_T.Gamma_Other)");
+         return;
+      end if;
+      S076_Bench.Build_Gamma (SQ.Loaded.Gamma, False, G);
+      if S076_Bench.Gamma_Gap /= "" then
+         Refuse ("the gamma sheet lacks " & S076_Bench.Gamma_Gap);
+         return;
+      end if;
+      TD.Model := SIn.Gamma;
+      TD.A_Brake_Emergency := G.A_Brake_Emergency;
+      TD.A_Brake_Service := G.A_Brake_Service;
+      TD.A_Brake_Normal := G.A_Brake_Normal;
+      TD.T_Brake_Emergency := G.T_Brake_Emergency;
+      TD.T_Brake_Service := G.T_Brake_Service;
+      TD.Has_Regenerative := SQ.Loaded.Gamma.Brakes (1, 6);
+      TD.Has_Eddy_Current := SQ.Loaded.Gamma.Brakes (1, 7);
+      TD.Has_Magnetic_Shoe := SQ.Loaded.Gamma.Brakes (1, 8);
+      Base.Extra.Train := G.Extra;
+      Base.Extra.Config.Service_Brake_Command :=
+        SQ.Loaded.Gamma.Service_Brake;
+      Base.Extra.Config.Traction_Cut_Off := SQ.Loaded.Gamma.Traction_Cut_Off;
+   end Set_Gamma_Train;
+
+   --  kdry=, kwet=: every step's factor; tbe=, tbs=: the equivalent
+   --  build up time of every combination (s); aeb=: A_brake_emergency
+   --  of every combination scaled (a term probe of a gamma train)
+   procedure Set_Gamma_Term (Key, Value : String) is
+      X : SIn.Train_Data_Extra_T renames Base.Extra.Train;
+      F : constant Natural := Milli (Value);
+   begin
+      if Key = "kdry" then
+         X.Kdry_Rst := (others => (others => F));
+      elsif Key = "kwet" then
+         X.Kwet_Rst := (others => F);
+      elsif Key = "tbe" then
+         Base.Train_Data.T_Brake_Emergency := F;
+         for T of X.T_Emergency_Combination loop
+            T.Build_Up := F;
+         end loop;
+      elsif Key = "tbs" then
+         Base.Train_Data.T_Brake_Service := F;
+         for T of X.T_Service_Combination loop
+            T.Build_Up := F;
+         end loop;
+      else
+         for K in 1 .. Base.Train_Data.A_Brake_Emergency.Count loop
+            Base.Train_Data.A_Brake_Emergency.Steps (K).Decel :=
+              Base.Train_Data.A_Brake_Emergency.Steps (K).Decel * F / 1_000;
+         end loop;
+         for C of X.A_Emergency_Combination loop
+            for K in 1 .. C.Count loop
+               C.Steps (K).Decel := C.Steps (K).Decel * F / 1_000;
+            end loop;
+         end loop;
+      end if;
+   end Set_Gamma_Term;
+
    procedure Set (Key, Value : String) is
       TD : SIn.Train_Data_T renames Base.Train_Data;
       NV : SIn.National_Values_T renames Base.National;
@@ -184,6 +302,17 @@ procedure EVC_Curve_Probe is
          NV.Kt_Int := Milli (Value);
       elsif Key = "ebcl" then
          NV.M_NVEBCL := Integer'Value (Value);
+      elsif Key = "avadh" then
+         NV.M_NVAVADH := Milli (Value);
+      elsif Key = "mrot" then
+         --  M_rotating_nom, percent (3.13.4.3.2 b)
+         Base.Extra.Train.M_Rotating_Nom := Natural'Min (100, Integer'Value (Value));
+      elsif Key = "gamma" then
+         Set_Gamma_Train (Value);
+      elsif Key = "kdry" or else Key = "kwet" or else Key = "tbe"
+        or else Key = "tbs" or else Key = "aeb"
+      then
+         Set_Gamma_Term (Key, Value);
       elsif Key = "inhsmic" then
          NV.Q_NVINHSMICPERM := Value = "1";
       elsif Key = "adhesion" then
@@ -209,6 +338,16 @@ procedure EVC_Curve_Probe is
          NV.Q_NVGUIPERM := Value = "1";
       elsif Key = "ci" then
          CI_Cm := Integer_64 (To_LF (Value) * 100.0);
+      elsif Key = "odo" then
+         declare
+            C1 : constant Natural := Ada.Strings.Fixed.Index (Value, ":");
+            C2 : constant Natural :=
+              Ada.Strings.Fixed.Index (Value, ":", Ada.Strings.Backward);
+         begin
+            Odo_A_Cm := To_LF (Value (Value'First .. C1 - 1)) * 100.0;
+            Odo_Pct := To_LF (Value (C1 + 1 .. C2 - 1));
+            Odo_From_M := Integer (To_LF (Value (C2 + 1 .. Value'Last)));
+         end;
       elsif Key = "vura" then
          Vura := (if Value = "f41" then -1 else Cms (To_LF (Value)));
       elsif Key = "ceiling" then
@@ -227,14 +366,32 @@ procedure EVC_Curve_Probe is
    --  The supervision level with the max safe front end D_M metres
    --  before the target at V km/h: 0 none, 1 Indication, 2 Overspeed,
    --  3 Warning, 4 Intervention, 5 the emergency brake commanded
+   --  The confidence interval (cm) with the max safe front end D_M
+   --  metres before the target: ci=, or with odo= the workbook's
+   --  odometer inaccuracy over the distance from the relocation balise
+   --  to the estimated front end, plus the balise's location accuracy:
+   --  ci = a + p (est - b), est = msfe - ci
+   function CI_At (D_M : Integer) return Integer_64 is
+      Msfe : constant Long_Float := Long_Float (Target_Cm - Integer_64 (D_M) * 100);
+      B    : constant Long_Float := Long_Float (Odo_From_M + Shift_M) * 100.0;
+      Est  : Long_Float;
+   begin
+      if Odo_Pct < 0.0 then
+         return CI_Cm;
+      end if;
+      Est := (Msfe - Odo_A_Cm + Odo_Pct / 100.0 * B) / (1.0 + Odo_Pct / 100.0);
+      return Integer_64 (Long_Float'Max (0.0, Msfe - Est));
+   end CI_At;
+
    function Level_At (D_M : Integer; V_Kmh : Integer) return Natural is
       S  : SIn.Snapshot_T := Base;
       V  : constant SIn.Speed_Cms_T := Cms (Long_Float (V_Kmh));
       Vu : constant Integer :=
         (if Vura < 0 then Integer (EVC_Limits.F41 (EVC_Fixed.Speed_T (V)))
          else Vura);
+      CI : constant Integer_64 := CI_At (D_M);
    begin
-      Place (S, Target_Cm - Integer_64 (D_M) * 100 - CI_Cm, V, CI_Cm);
+      Place (S, Target_Cm - Integer_64 (D_M) * 100 - CI, V, CI);
       S.Train.Speed_Max := Natural'Min (V + Vu, SIn.Speed_Cms_T'Last);
       Sup_Start (S);
       for K in 1 .. 3 loop
@@ -272,7 +429,6 @@ procedure EVC_Curve_Probe is
       L      : array (1 .. 5) of Integer;
       Line   : String (1 .. 200) := (others => ' ');
       Last   : Natural := 0;
-      CI_M   : constant Integer := Integer (CI_Cm / 100);
       procedure Add (S : String) is
       begin
          Line (Last + 1 .. Last + S'Length + 1) := ' ' & S;
@@ -288,7 +444,8 @@ procedure EVC_Curve_Probe is
       end loop;
       Add ("|");
       for K in L'Range loop
-         Add (Img (if L (K) < 0 then L (K) else L (K) + CI_M));
+         Add (Img (if L (K) < 0 then L (K)
+                   else L (K) + Integer (CI_At (L (K)) / 100)));
       end loop;
       Add ("|");
       if L (2) >= 0 and then Level_At (L (2), V_Kmh) >= 2 then
@@ -370,6 +527,10 @@ begin
          Set (A (A'First .. Eq - 1), A (Eq + 1 .. A'Last));
       end;
    end loop;
+   if Refused then
+      Set_Exit_Status (Refused_Status);
+      return;
+   end if;
    Target_Cm := Integer_64 (Target_M + Shift_M) * 100;
    declare
       From : Positive := 1;
