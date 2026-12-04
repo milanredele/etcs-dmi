@@ -8013,22 +8013,64 @@ package body S076_Run is
       return True;
    end Sets_Same;
 
+   --  The limit a comment names by the triggering condition of
+   --  3.13.10.4.10 ("(t7 in 3.13.10.4.10 table 8 of the SRS)", "tables
+   --  8 or 9"), B140: the conditions on the front end's location of
+   --  Tables 8 and 9, t0 and t3 the Indication location, t1 and t4 the
+   --  Permitted, t2 and t7 the Warning, t10 the SBI, t13 the EBI; t6,
+   --  t9, t12 and t15 are the ceiling's speeds, no location: none
+   procedure Transition_Limit (Text : String; Col : out Curve_Column_T;
+                               Found : out Boolean)
+   is
+      U : constant String := Up (Text);
+      K : constant Natural :=
+        Ada.Strings.Fixed.Index (U, " IN 3.13.10.4.10 TABLE");
+      F : Natural;
+   begin
+      Col := Permitted;
+      Found := False;
+      if K = 0 then
+         return;
+      end if;
+      F := K;
+      while F > U'First and then U (F - 1) in '0' .. '9' loop
+         F := F - 1;
+      end loop;
+      if F = K or else F - 1 < U'First or else U (F - 1) /= 'T'
+        or else K - F > 2
+      then
+         return;
+      end if;
+      declare
+         N : constant Natural := Natural'Value (U (F .. K - 1));
+      begin
+         Found := N in 0 .. 4 | 7 | 10 | 13;
+         Col := (case N is
+                    when 0 | 3  => Indication,
+                    when 1 | 4  => Permitted,
+                    when 2 | 7  => Warning,
+                    when 10     => SBI,
+                    when 13     => EBI,
+                    when others => Permitted);
+      end;
+   end Transition_Limit;
+
    --  The limit of the supervision status a location expects when no
    --  comment there names one (B140): step I has the train reach the
    --  location with one of its ends (an odometer reach point: a
    --  location passed at the speed held, not a change of speed), and a
    --  JRU 20 step at the same location expects target speed monitoring
-   --  (M_SDMTYPE 1) with the Indication, Overspeed or Warning status:
-   --  the limit of that status, passed by the location, 3.13.10.4.10
-   --  Tables 8 and 9 (t1, t2 the Indication location; t4, t5 the
-   --  Permitted; t7, t8 the Warning). The Intervention status is the
-   --  SBI or the EBI (t10 to t13): not read (decision: no guess)
+   --  (M_SDMTYPE 1) with the Indication status: the Indication location
+   --  passed, the only condition that gives that status in 3.13.10.4.10
+   --  Tables 8 and 9 (t0, t3). The Overspeed and Warning statuses come
+   --  by the speed alone too (t6, t9), the Intervention status by the
+   --  SBI or the EBI: not read (decision: no guess)
    procedure Status_Limit (I : Positive; Col : out Curve_Column_T;
                            Found : out Boolean)
    is
       St : Step_T renames Seq.Steps (I);
    begin
-      Col := Permitted;
+      Col := Indication;
       Found := False;
       if not Starts (Up (Image (St.Line)), "INPUT ODO REACH-POINT") then
          return;
@@ -8038,19 +8080,9 @@ package body S076_Run is
          declare
             L : constant String := Up (Image (Seq.Steps (K).Line));
          begin
-            if Starts (L, "EXPECT JRU RECORD 20 ")
-              and then Has (L, "M_SDMTYPE=1")
-            then
-               Found := True;
-               if Has (L, "M_SDMSUPSTAT=1") then
-                  Col := Indication;
-               elsif Has (L, "M_SDMSUPSTAT=2") then
-                  Col := Permitted;
-               elsif Has (L, "M_SDMSUPSTAT=3") then
-                  Col := Warning;
-               else
-                  Found := False;
-               end if;
+            if Starts (L, "EXPECT JRU RECORD 20 ") then
+               Found := Has (L, "M_SDMTYPE=1")
+                 and then Has (L, "M_SDMSUPSTAT=1");
                return;
             end if;
          end;
@@ -8085,6 +8117,9 @@ package body S076_Run is
          return;
       end if;
       Limit_Of (C, Col, Found);
+      if not Found then
+         Transition_Limit (C, Col, Found);
+      end if;
       if not Found then
          --  the status the location expects; the end its text names
          Status_Limit (I, Col, Found);
