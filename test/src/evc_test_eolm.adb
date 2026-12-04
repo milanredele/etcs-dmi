@@ -22,6 +22,7 @@ with EVC_Procedures;
 with EVC_Ports;           use EVC_Ports;
 with EVC_Received;
 with EVC_System_Version;
+with EVC_Track_Description;
 
 with EVC_Stored_Information;
 with EVC_Test_Support;    use EVC_Test_Support;
@@ -751,5 +752,94 @@ package body EVC_Test_EOLM is
              & "rejected (5.8.3.8), got" & SR_End'Image);
       EVC_Core.Initialise;
    end Scenario_Loop_SR;
+
+   --  Level 1 FS: the group 10 at 100 m gives the EOLM of loop 7 (its
+   --  area 100 m to 1600 m), an MA to 1900 m and links the group 20 at
+   --  1000 m. A loop message of loop 7 without a packet 136 holds a
+   --  packet 70 (axle load, D_SUITABILITY D_M)
+   procedure Scenario_Loop_Other is
+      function Other_Loop (D_M : Natural) return Byte_Array is
+         W  : Writer_T;
+         OK : Boolean := True;
+         RS : T70.Packet_T;
+      begin
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 7, 48);
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 10, 123);
+         ETCS_Bits.Write (W, 14, 7);
+         RS.Q_DIR := 1;
+         RS.Q_SCALE := 1;
+         RS.Q_TRACKINIT := 0;
+         RS.Has_D_SUITABILITY := True;
+         RS.D_SUITABILITY := ETCS_Variables.D_SUITABILITY_T (D_M);
+         RS.Q_SUITABILITY := 1;
+         RS.Has_M_LINEAXLELOADCAT := True;
+         RS.M_LINEAXLELOADCAT := 7;
+         RS.N_ITER := 0;
+         Check (T70.Valid (RS), "loop other: the packet 70 valid");
+         T70.Encode (RS, W, OK);
+         ETCS_Bits.Write (W, 8, 255);
+         Check (OK, "loop other: the loop message encoded");
+         declare
+            Bits : constant Natural := Natural (ETCS_Bits.Position (W));
+            D    : constant Byte_Array := ETCS_Bits.Data (W);
+         begin
+            return U16 (Unsigned_16 (Bits))
+                   & D (D'First .. D'First + (Bits + 7) / 8 - 1);
+         end;
+      end Other_Loop;
+
+      --  the number of axle load suitability data stored, and the
+      --  estimated location of the last one
+      N    : Natural := 0;
+      Last : Integer_64 := -1;
+
+      procedure Count_Suitability is
+      begin
+         N := 0;
+         Last := -1;
+         for S of EVC_Track_Description.Suitability loop
+            if S.Used and then S.Kind = 1 then
+               N := N + 1;
+               Last := Est (S.At_Loc);
+            end if;
+         end loop;
+      end Count_Suitability;
+   begin
+      Start_X;
+      EOLM_Group (10, 100, 7, 0, 1500, 5, Link_M => 900, Link_NID => 20,
+                  Locacc => 12);
+      Add_Group (Group (20, 1000));
+      Carry (1, 0, SSP ((1 => (0, 100, False))));
+      Carry (1, 0, Grad ((1 => (0, 0))));
+      Carry (1, 1, MA_Of ((400, 1400)));
+      Run_X (15_000);
+      Check (EVC_Loop.Stored and then EVC_Core.Mode = M_FS,
+             "loop other: the EOLM of the group 10, FS");
+      Input (LTM, Other_Loop (400));
+      Stand_X (300);
+      Count_Suitability;
+      Check (N = 1 and then Last = 50_000,
+             "loop other: the packet 70 of a loop message without a packet "
+             & "136 taken from the group of the EOLM, the LRBG (3.4.5.2.3 "
+             & "a), 3.6.3.1.1 c)), got" & N'Image & Last'Image);
+
+      --  the LRBG is another group than the EOLM's: not taken
+      Run_X (105_000);
+      Check (EVC_Loop.Stored and then EVC_Core.Mode = M_FS,
+             "loop other: the group 20 read, the EOLM kept, FS");
+      Count_Suitability;
+      Check (N = 0, "loop other: the location of the packet 70 passed");
+      --  ahead of the train from either group (1300 m, 2200 m)
+      Input (LTM, Other_Loop (1200));
+      Stand_X (300);
+      Count_Suitability;
+      Check (N = 0,
+             "loop other: the LRBG not the group of the EOLM, the packet 70 "
+             & "of the loop not taken (no location reference), got"
+             & N'Image & Last'Image);
+      EVC_Core.Initialise;
+   end Scenario_Loop_Other;
 
 end EVC_Test_EOLM;

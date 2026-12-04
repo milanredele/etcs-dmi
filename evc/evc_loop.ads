@@ -31,6 +31,7 @@
 pragma Unevaluated_Use_Of_Old (Allow);
 
 with ETCS_Variables;
+with EVC_Balise_Groups;
 with EVC_Distances; use EVC_Distances;
 with EVC_Modes;
 with EVC_Profiles;  use EVC_Profiles;
@@ -62,6 +63,9 @@ is
       Sense     : Sense_T := Plus;
       --  the orientation of the group, a direction on the axis
       Group_Dir : Direction_T := Unknown;
+      --  the group and the order of its reception (EVC_Location.Anchor_T)
+      Group     : EVC_Balise_Groups.Identity_T := (others => <>);
+      Group_Seq : Natural := 0;
    end record;
 
    --  An EOLM is stored

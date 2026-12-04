@@ -1,8 +1,6 @@
 --  ETCS on-board (EVC)
 --  The End Of Loop Marker information (see the spec).
 
-with EVC_Balise_Groups;
-
 package body EVC_Loop
   with SPARK_Mode => On,
        Refined_State => (State => (Has, Cur, Entered, Held))

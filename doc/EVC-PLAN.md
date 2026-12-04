@@ -45273,3 +45273,24 @@ e7/sr-distance, e7/loop-rest, e7/sessions-90, e7/runner-90, e7/pt-level
 first; e7/brake-factors, e7/loop-linking (with B8492) and
 e7/reception-order (B8472, B8532, B5003) as proving slots free; the
 blind review after them.
+
+### Euroloop: the information of a loop message outside its infill (e7/loop-rest) (2026-12-04)
+
+**B6090.** 3.4.5.2.3 a): the packets before a packet 136, or in a loop
+message without one (8.4.1.3.1), are non-infill. SUBSET-026 gives their
+orientation (3.6.3.1.1 c): the loop's) and no location reference
+(3.6.2.1.1 balise, 3.6.2.2.1 radio, 3.6.2.3.1 infill; 4.4.11.1.3.1 c) the
+13 only). The coordinator: built where the two readings (the EOLM's
+group, the LRBG at reception) agree, that group being the LRBG
+(`EVC_Stored_Information.Loop_Other_Origin`; `EVC_Loop.EOLM_T` keeps the
+group and its order of reception), judged on the Non-infill rows of 4.8.3
+and read by the message's layouts (`Take_Loop_Packet`); elsewhere not
+taken, the choice filed for the user (B8553, recommended: the EOLM's
+group). `EVC_Test_EOLM.Scenario_Loop_Other`: its first check failed
+before the change, its second (another LRBG) failed under a probe without
+the comparison (taken at 2200 m). Rows 3.17.3.6 and b) done; B6090, B6092
+done; B8553, B8554 (the 254 of a loop, EVC_Core.Outputs) new. Corpus: the
+65 of 3040500_02 step 50 and 3040500_03 step 46 precedes its 136, neither
+message accepted; 6060500_03 step 48 s076 (a 2.2 loop message with a
+207, 6.5.1.7.3, rejected by 7.3.3.4); no sequence moved (1538 / 927 /
+725). Proof one run, margin 2487 steps; stack 27624 B, margin 5144 B.
