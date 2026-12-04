@@ -45379,3 +45379,19 @@ exact since the SDM reads no SR end against the estimated front end, moved
 11 sequences, 3131020_03 traced to step 66: not built). B6683 not taken. Corpus: no sequence moved; the six loop cases of the packet 13 stay
 (3150800_03 at 97, 4080300_06 at 111, 4100103_10 at 94 failed; 4041100_07,
 _09, 5080300_03 passed).
+
+### The infill linking of a loop; a window's reaction inside its own group's passage (e7/loop-linking) (2026-12-04)
+
+**B6625.** The packet 5 after a valid 136 of a loop message (3.7.3.1 n),
+3.4.5.2.3 b)) is taken by `EVC_Stored_Information.Take_Loop_Linking`
+from `Take_Loop_Message`: the last such 5, its group named and located by
+`Loop_Infill_Origin` (the stored linking holds it, not read or missed),
+spliced by `EVC_Position.Take_Released_Infill_Linking` as an infill
+balise group's; on the linking's Infill sub-row of 4.8.3 and 4.8.4,
+kept in the loop message's set of the transition buffer where 4.8.3 [1]
+stores it. `Scenario_Loop_Linking` (the same linking from an infill
+group and from the loop; a 136 naming a group not held; level 2 with
+level 1 announced) failed 4 checks before. Corpus: 9 sequences have such
+a 5 (4080420_02, 4080424_02, 4080425_03); none moved: 4080420_02 stops at
+53 (s076); without that step it passes 63 and stops at 66 (Q_LINKREACTION
+No Reaction, the service brake expected: s076).

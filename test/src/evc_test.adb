@@ -705,6 +705,7 @@ begin
    EVC_Test_EOLM.Scenario_Loop_SR;
    EVC_Test_EOLM.Scenario_Loop_Other;
    EVC_Test_EOLM.Scenario_Loop_Infill_L2;
+   EVC_Test_EOLM.Scenario_Loop_Linking;
 
    Put_Line ("checks:" & Natural'Image (Checks)
              & "  failures:" & Natural'Image (Failures));

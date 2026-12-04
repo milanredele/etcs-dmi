@@ -1,6 +1,8 @@
 --  ETCS on-board (EVC)
 --  The stored information of the on-board, implementation.
 
+pragma Unevaluated_Use_Of_Old (Allow);
+
 with ETCS_Packet_Index;
 with ETCS_Track_Packets.P2;
 with ETCS_Track_Packets.P6;
@@ -3297,9 +3299,10 @@ is
    --  the message is referred to, with the sense S, the time of the
    --  reception Now_Ms, the group Name its 136 names; Infill: the packet
    --  is infill information. Released and judged like a group's set at
-   --  the transition (Take_Balise_Set: its infill from the named group)
+   --  the transition (Take_Balise_Set: its infill from the named group;
+   --  an infill linking by EVC_Position.Take_Released_Infill_Linking)
    --  @req 4.8.3.1.1 Table-footnote [1]
-   procedure Keep_Loop_Packet (K        : Order_Kind_T;
+   procedure Keep_Loop_Packet (K        : ETCS_Catalogue.Packet_Kind_T;
                                P        : Positive;
                                Infill   : Boolean;
                                Set_Open : in out Boolean;
@@ -3336,10 +3339,10 @@ is
       EVC_Received.Open_Loop_Packet (P, R);
       if Infill then
          Balise_Buffer.Add_Infill_Packet
-           (Kind_Of (K), R, EVC_Received.Loop_Packet (P).Layout);
+           (K, R, EVC_Received.Loop_Packet (P).Layout);
       else
          Balise_Buffer.Add_Packet
-           (Kind_Of (K), R, EVC_Received.Loop_Packet (P).Layout);
+           (K, R, EVC_Received.Loop_Packet (P).Layout);
       end if;
    end Keep_Loop_Packet;
 
@@ -3395,6 +3398,69 @@ is
                   and then Loop_Has_Layout
                              (ETCS_Catalogue.Track_P207_V1_0));
    end Take_Loop_Packet;
+
+   --  3.7.3.1 n), 3.8.4.6.4: the linking of the held loop message, its
+   --  last packet 5 after a packet 136 valid for the loop's orientation G
+   --  and the train's Tr (infill information; of two the later, as for an
+   --  infill balise group), taken as an infill balise group's
+   --  (EVC_Position.Take_Released_Infill_Linking: spliced into the stored
+   --  linking from the group Name the 136 names, its distances along S)
+   --  when the linking row of 4.8.3 and 4.8.4 accepts it in the context
+   --  A; what 4.8.3 [1] stores kept in the message's set of the
+   --  transition buffer (Keep_Loop_Packet, the set open when Set_Open).
+   --  The caller has located Name by the stored linking
+   --  (Loop_Infill_Origin)
+   --  @req 3.7.3.1 n)
+   procedure Take_Loop_Linking (G, Tr     : Direction_T;
+                                A         : EVC_Acceptance.Context_T;
+                                Set_Open  : Boolean;
+                                Base      : EVC_Origins.Count_T;
+                                S         : Sense_T;
+                                Name      : Balise_Buffer.Named_T;
+                                Now_Ms    : Unsigned_64)
+     with Global => (In_Out => (Balise_Buffer.State, EVC_Position.State),
+                     Input  => (EVC_Received.Store, EVC_Levels.State,
+                                EVC_Odometry.State)),
+          Post => EVC_Position.LRBG = EVC_Position.LRBG'Old
+                  and then EVC_Position.Orientation
+                             = EVC_Position.Orientation'Old
+                  and then EVC_Position.Manoeuvre_Orientation
+                             = EVC_Position.Manoeuvre_Orientation'Old
+                  and then EVC_Position.Active_Cab
+                             = EVC_Position.Active_Cab'Old
+                  and then EVC_Position.Doubt_Over
+                             = EVC_Position.Doubt_Over'Old
+                  and then EVC_Position.Doubt_Under
+                             = EVC_Position.Doubt_Under'Old
+   is
+      pragma Warnings
+        (GNATprove, Off, """*"" is set by ""*"" but not used after*",
+         Reason => "the reader of one packet and the set's mark of the "
+                   & "last packet the message keeps are not used after");
+      R    : Reader_T;
+      Open : Boolean := Set_Open;
+      P    : Natural := 0;
+   begin
+      for J in 1 .. EVC_Received.Loop_Packet_Count loop
+         pragma Loop_Invariant (P <= EVC_Received.Loop_Packet_Count);
+         if EVC_Received.Loop_Packet (J).Kind = ETCS_Catalogue.Track_P5
+           and then Loop_Infill_Packet (J, G, Tr)
+         then
+            P := J;
+         end if;
+      end loop;
+      if P = 0 then
+         return;
+      elsif EVC_Acceptance.Stored (EVC_Acceptance.Linking, A) then
+         Keep_Loop_Packet (ETCS_Catalogue.Track_P5, P, True, Open, Base,
+                           S, Name, Now_Ms);
+      elsif EVC_Acceptance.Accepted (EVC_Acceptance.Linking, A)
+        and then Name.Valid
+      then
+         EVC_Received.Open_Loop_Packet (P, R);
+         EVC_Position.Take_Released_Infill_Linking (R, Name.Id, S);
+      end if;
+   end Take_Loop_Linking;
 
    --  The anchor A is the main signal's group of the SR distance S of a
    --  loop, read after the LRBG S was referred to
@@ -3570,13 +3636,13 @@ is
                  and then M.Origin /= 0
                  and then EVC_Acceptance.Stored (Info_Of (K), A)
                then
-                  Keep_Loop_Packet (K, P, True, Set_Open, Base, S, Name,
-                                    Now_Ms);
+                  Keep_Loop_Packet (Kind_Of (K), P, True, Set_Open, Base, S,
+                                    Name, Now_Ms);
                elsif not Loop_Infill_Packet (P, G, Tr)
                  and then M_Other.Origin /= 0
                  and then EVC_Acceptance.Stored (Info_Of (K), A_Other)
                then
-                  Keep_Loop_Packet (K, P, False, Set_Open,
+                  Keep_Loop_Packet (Kind_Of (K), P, False, Set_Open,
                                     (if Base /= 0 then Base else O_Other),
                                     (if Base /= 0 then S else S_Other),
                                     Name, Now_Ms);
@@ -3590,6 +3656,10 @@ is
             end if;
          end loop;
       end loop;
+      --  the infill linking (packet 5 after the 136)
+      if M.Origin /= 0 then
+         Take_Loop_Linking (G, Tr, A, Set_Open, Base, S, Name, Now_Ms);
+      end if;
       --  the SR distance (packet 13: its row of 4.8.3 has no Infill
       --  sub-row, it is judged by its own row wherever it is)
       for P in 1 .. EVC_Received.Loop_Packet_Count loop
