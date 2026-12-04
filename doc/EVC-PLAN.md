@@ -44777,3 +44777,73 @@ of B8233.
 **Counts.** Agreed 5 (2; 4; 5 a, b, c), disagreed 1 (3), undecided 1 (1);
 5 d read only. Calls: B8272 (decision), B8273 (onboard); B8213 and B8232
 confirmed by the readings above.
+
+### Integration of round fsm-5 (2026-12-04)
+
+**Decisions built.** B8092: the request to acknowledge a level
+transition is withdrawn when another level is taken by an order of the
+trackside with no acknowledgement of its own, in the one place every
+level is taken (`EVC_Levels.Switch`; the block of B7580 in `Evaluate`
+removed, its checks unchanged). B8172: the driver's selection of the
+level in force keeps a stored level transition order, its table and
+its request (`Evaluate` step 1; shown on master first, three checks).
+B7953 (R3): the group of a kept linking window read inside it keeps
+the check of 3.4.4.4.7, the trip at the place it comes with no new
+linking, both slots (`EVC_Position.Read_Held`). Closed as built with
+the round's opening: B8073, B8133, B7992.
+
+**Claims, both reproduced and fixed.** B8132: a linking released from
+the transition buffer with a shortened MA was deleted in its own cycle
+(`Linking_New` in `Take_Released_Linking`, 3.8.5.1.5). B7832 with
+B8173: the acknowledgement of the session established report is
+awaited from an RIU too (3.5.3.7 e), message 38 sent by "RBC, RIU");
+master set the pending session up as an RBC's of the RIU's identity
+and terminated a real RBC's session for it; now set up with the RIU as
+its peer (`EVC_Sessions.Apply_Pending`) and cancelled when level 1 is
+left or at the End of Mission (`End_RIU_Sessions`, 3.5.3.8 h)).
+
+**For the user.** B8272 (the review, undecided): a conditional order
+whose list lacks the level in force takes another level "in the same
+way as an immediate" order (5.10.3.14.3), but the stored announcement
+and its request asked before the border stay (an immediate order
+replaces them, 5.10.1.6). B8233 (the package; the review's reading the
+same): one pending slot for a session with an RBC and one with an RIU,
+the later replacing the earlier silently; the text asks both and gives
+no order between them, so a second slot is a bound of ours to be
+decided before it is built.
+
+**Left.** B8273 (the review's disagreement, read not traced: the
+check of B7953 skipped when the new linking is no longer checked while
+the kept window is still supervised), B8232 (3.5.3.8 c) for an RIU's
+pending session, both ways), B8213 (the per-cycle mark of a linking
+taken spares more than 3.8.5.1.5 when two sets are released in one
+cycle), B8212 (a kept reaction one cycle later with a group read in
+the cycle); each needs a scenario first.
+
+**Review.** Seven verdicts: 5 agree, 1 disagree (B8273), 1 undecided
+(B8272); two of the agreements confirm lines the authors filed
+themselves (B8213, B8232).
+
+**Verification on 64e6c26d** (the review's record merged after it, no
+code). Both builds and the whole check; `obj/evc_test` 17438 checks,
+`obj/dmi_test` 2340 checks, 0 failures; the fuzzers raised 0; the
+runner 1538 passed, 927 failed, 725 blocked, 0 regressions, 0
+untriaged; the full proof 18172 checks, none unproved, at most 47726
+of 100000 steps, wide checks 4 of 6; stack margin 5144 B; the cross
+build, the wasm build and both smokes, 0 failures. The longest wait
+for the proof slot 60 s.
+
+**Costs.** 22.5 USD for four agents (the packages 4.8 to 6.4, the
+review 6.6); 35 minutes from the launch to the review's merge.
+
+**Lessons.** (1) "No bound of ours without asking" in the round brief
+worked: the one bound met (B8233) came back as a line and was not
+built. (2) A brief that names what a decision's words do not cover, a
+check each, gave scenarios with the uncovered cases pinned (six runs
+for B8092), and the review's open case lay outside them (a second
+kind of request, the one of the stored announcement). (3) Three
+packages of one unit each needed no follow-up slot.
+
+**Next.** The user's two decisions (B8272, B8233); scenarios for
+B8273, B8232, B8213, B8212; then B7873, the refactorings, the proof
+review's B7548 to B7551, B7207 with B7007, round 90 of E7.
