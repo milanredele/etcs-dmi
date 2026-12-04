@@ -45276,23 +45276,20 @@ blind review after them.
 
 ### A packet 143 beside a placed order of a packet 133; the RBC data at S3 with one radio system elected (e7/sessions-90) (2026-12-04)
 
-**B6663** (reproduced: `Scenario_Session_RIU_143_Before_133`, a 133 for
-RIU 1602 at 900 m, then a 143 naming 1602 at 450 m: master sent the
-entry 153 as soon as the 143's session was up, 3.9.3.10 a) says once
-the location is passed). `EVC_Sessions.RIU_Order_Slot` now gives a
-packet 143 a free place, else the last, never the place of a 133 not
-reached; `Overwrite_RIU_Order` drops the area of a 133 that a 143
-overwrites at the last place (the number of places as built). At
-900 m the session is found ongoing and the entry goes then. The
-corpus: 9 sequences carry a 143, each naming another RIU than its 133;
-no sequence moved.
-
-**B8493** (decided: S3's letter; reproduced by `Scenario_Network_S3_One_Radio`,
-three checks failed on master). `EVC_Sessions.Network.RBC_Contact_Offered`
-is S3's four sub-conditions and becomes `Mission.Evaluate`'s `Offered`.
-The first, second and fourth equal `Ready_For` for the stored type. The
-third (FRMCS+GSM-R, both systems, one radio system elected) holds whatever
-the registration, where `Ready` asked one system registered. A31 then
-goes as B8412 built it: three attempts, A32, S10. Our DMI's Table 37 rows
-1 and 3 stay disabled with neither system registered: the on-board accepts
-what that DMI does not offer. The short number's own bullet is B8573.
+**B6663** (`Scenario_Session_RIU_143_Before_133`: a 133 for RIU 1602 at 900 m,
+a 143 naming 1602 at 450 m; master sent the entry 153 at 450 m, 3.9.3.10 a)
+says once the location is passed). `RIU_Order_Slot` gives a 143 a free
+place, else the last, never a 133's not reached; `Overwrite_RIU_Order`
+drops the area of a 133 a 143 overwrites. At 900 m the session is found
+ongoing, the entry goes then. Corpus: 9 sequences carry a 143, each naming
+another RIU than its 133. **B8493** (S3's letter; `Scenario_Network_S3_One_Radio`,
+three checks failed on master): `Network.RBC_Contact_Offered`, S3's four
+sub-conditions, is `Mission.Evaluate`'s `Offered`: the first, second and
+fourth equal `Ready_For`; the third (FRMCS+GSM-R, both systems, one radio
+elected) holds whatever the registration; A31 ends as B8412 built it. Our
+DMI's Table 37 rows 1 and 3 stay disabled then: the on-board accepts what
+it does not offer. **B8573** (the coordinator: S3's bullet;
+`Scenario_Network_S3_Short_Number`, two checks failed on master): the short
+number only with the type GSM-R or FRMCS+GSM-R and a GSM-R mobile
+registered (`Network.Short_Number_Offered`, also in `Take_Radio_Data`); the
+last RBC's own condition (contact known) was built. No sequence moved.

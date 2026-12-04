@@ -91,12 +91,14 @@ is
    --  end of mission of X = 1 operated (EVC_System_Version.Rules_T);
    --  Offered: the sub-conditions under which 5.4.3.2 S3 offers the
    --  options for the RBC contact information hold
-   --  (Network.RBC_Contact_Offered)
+   --  (Network.RBC_Contact_Offered); Short: the option of the short
+   --  number is offered (Network.Short_Number_Offered)
    procedure Evaluate (Ctx        : EVC_Radio.Context_T;
                        Queued     : Boolean;
                        Queued_RBC : EVC_Radio.RBC_Id_T;
                        X1_EoM     : Boolean;
                        Offered    : Boolean;
+                       Short      : Boolean;
                        Req        : out Request_T)
      with Global => (In_Out => (State, EVC_Radio.State),
                      Input  => (EVC_Mission.State, EVC_Levels.State,
@@ -106,8 +108,10 @@ is
    --  5.10.3.15.2 b): the driver's Radio data
    --  entered outside the start of mission (MSG_DRIVER_DATA kind 5),
    --  read as at S3 of 5.4.3.2: Found when usable, the contact to call
-   --  in RBC / Radio; a contact entered (choice 0) is stored, valid
-   procedure Take_Radio_Data (Found : out Boolean;
+   --  in RBC / Radio; a contact entered (choice 0) is stored, valid;
+   --  the short number only when Short (Network.Short_Number_Offered)
+   procedure Take_Radio_Data (Short : Boolean;
+                              Found : out Boolean;
                               RBC   : out EVC_Radio.RBC_Id_T;
                               Radio : out ETCS_Variables.NID_RADIO_T)
      with Global => (In_Out => (State, EVC_Radio.State),

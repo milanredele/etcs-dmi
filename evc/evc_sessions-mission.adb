@@ -279,11 +279,14 @@ is
    --  NID_RADIO as 16 BCD digits padded with F, 7.5.1.95), 1 'Contact
    --  last RBC' (the stored contact, 3.5.3.13), 2 'Use short number'
    --  (NID_RADIO all F, 3.5.3.11: the stored RBC ID and number not
-   --  used; decision: the RBC identity is unknown, 0). Found: usable;
-   --  Entered: choice 0 (5.4.3.3 "Following S3": the contact valid)
+   --  used; decision: the RBC identity is unknown, 0), taken only when
+   --  Short (S3: the type GSM-R or FRMCS+GSM-R and a GSM-R Mobile
+   --  Terminal registered). Found: usable; Entered: choice 0 (5.4.3.3
+   --  "Following S3": the contact valid)
    --  @req 3.5.3.11, A.3.11 Table, 5.4.5.3 j) 1st bullet
    --  @req 3.18.4.3.2, 3.18.4.3.5
-   procedure Driver_Contact (Found, Entered : out Boolean;
+   procedure Driver_Contact (Short          : Boolean;
+                             Found, Entered : out Boolean;
                              C              : out R.RBC_Contact_T)
      with Global => (Input => (EVC_Driver_Requests.State, R.State))
    is
@@ -319,22 +322,25 @@ is
          when 1 =>
             Found := C.Known;
          when 2 =>
-            C := (Known => True, Valid => C.Valid, RBC => R.No_RBC,
-                  Radio => NID_RADIO_T'Last);
-            Found := True;
+            if Short then
+               C := (Known => True, Valid => C.Valid, RBC => R.No_RBC,
+                     Radio => NID_RADIO_T'Last);
+               Found := True;
+            end if;
          when others =>
             null;
       end case;
    end Driver_Contact;
 
-   procedure Take_Radio_Data (Found : out Boolean;
+   procedure Take_Radio_Data (Short : Boolean;
+                              Found : out Boolean;
                               RBC   : out EVC_Radio.RBC_Id_T;
                               Radio : out ETCS_Variables.NID_RADIO_T)
    is
       C       : R.RBC_Contact_T;
       Entered : Boolean;
    begin
-      Driver_Contact (Found, Entered, C);
+      Driver_Contact (Short, Found, Entered, C);
       if Found and then Entered then
          R.Set_Contact (C);
       end if;
@@ -422,6 +428,7 @@ is
                            Queued     : Boolean;
                            Queued_RBC : R.RBC_Id_T;
                            Offered    : Boolean;
+                           Short      : Boolean;
                            Req        : in out Request_T)
      with Global => (In_Out => (Step, SoM_RBC, SoM_S, Report_Valid,
                                 Reject_Due, Awaiting_Network, By_Driver,
@@ -502,7 +509,7 @@ is
         and then EVC_Levels.Valid and then EVC_Levels.Level = L2
         and then Offered
       then
-         Driver_Contact (Found, Entered, C);
+         Driver_Contact (Short, Found, Entered, C);
          if Found then
             if Entered then
                R.Set_Contact (C);
@@ -705,11 +712,12 @@ is
                        Queued_RBC : EVC_Radio.RBC_Id_T;
                        X1_EoM     : Boolean;
                        Offered    : Boolean;
+                       Short      : Boolean;
                        Req        : out Request_T) is
    begin
       Req := (others => <>);
       Evaluate_Entry (Ctx, Queued, Queued_RBC);
-      Evaluate_SoM (Ctx, Queued, Queued_RBC, Offered, Req);
+      Evaluate_SoM (Ctx, Queued, Queued_RBC, Offered, Short, Req);
       Evaluate_TD (Ctx);
       Evaluate_EoM (Ctx, X1_EoM, Req);
    end Evaluate;

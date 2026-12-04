@@ -1054,4 +1054,73 @@ package body EVC_Test_Network is
       EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
    end Scenario_Network_S3_One_Radio;
 
+   procedure Scenario_Network_S3_Short_Number is
+      --  'Use short number' (MSG_DRIVER_DATA kind 5, choice 2)
+      function Short_Entry return Byte_Array is
+         Res : Byte_Array (1 .. 23) := (others => 0);
+      begin
+         Res (1 .. 2) := (5, 2);
+         return Frame (EVC_DMI_Port.MSG_DRIVER_DATA, Res);
+      end Short_Entry;
+      One_Radio : constant Byte_Array :=
+        Frame (EVC_DMI_Port.MSG_DRIVER_DATA, (7, 1));
+      --  both systems installed, the stored type T; FRMCS registered or
+      --  not, the GSM-R mobile registered or not; the Driver ID, level 2
+      --  (S3); the mission with one radio system elected when One, the
+      --  mobile's registration then lost when Lose
+      procedure To_S3 (T          : EVC_Config.Network_Type_T;
+                       FRMCS, One : Boolean;
+                       Lose       : Boolean := False) is
+      begin
+         Auto_Register := False;
+         EVC_Config.Set_Radio_For_Test
+           ((Sessions => 1, Engine_Id => 76_000,
+             Systems => EVC_Config.Both_Systems, Default_Type => T,
+             Default_MN => 16#262FFF#, Phones => <>));
+         EVC_Test_Modes.Start_E4;
+         Give_Radio_Event
+           (1, (if FRMCS then FRMCS_Registered else FRMCS_Not_Registered));
+         Stand;
+         if One then
+            Give_Radio_Event (1, Registered);
+            Stand;
+         end if;
+         Send (Text_Entry (0, "1234"));
+         Send (Action (11, 5));
+         if One then
+            Send (One_Radio);
+         end if;
+         if Lose then
+            Give_Radio_Event (1, Registration_Failed);
+            Stand;
+         end if;
+      end To_S3;
+   begin
+      To_S3 (EVC_Config.FRMCS, FRMCS => True, One => False);
+      Send (Short_Entry);
+      Check (not EVC_Sessions.SoM_Opening and then Waiting = 0,
+             "S3 short number: the type FRMCS, FRMCS alone registered: "
+             & "the short number not taken (5.4.3.2 S3: only with the type "
+             & "GSM-R or FRMCS+GSM-R and a GSM-R mobile registered)");
+      Send (RBC_Entry);
+      Check (EVC_Sessions.SoM_Opening,
+             "S3 short number: the RBC data entered at the same S3 taken "
+             & "(the other options keep S3's gate)");
+      To_S3 (EVC_Config.FRMCS_GSMR, FRMCS => False, One => True,
+             Lose => True);
+      Send (Short_Entry);
+      Check (not EVC_Sessions.SoM_Opening,
+             "S3 short number: one radio system elected, no mobile "
+             & "registered: the short number not taken (5.4.3.2 S3)");
+      To_S3 (EVC_Config.FRMCS_GSMR, FRMCS => False, One => True);
+      Send (Short_Entry);
+      Check (EVC_Sessions.SoM_Opening
+             and then ETCS_Variables."=" (R.Info (1).Radio,
+                                          ETCS_Variables.NID_RADIO_T'Last),
+             "S3 short number: one radio system elected, the GSM-R mobile "
+             & "registered: the short number taken, A31 on it");
+      Auto_Register := True;
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+   end Scenario_Network_S3_Short_Number;
+
 end EVC_Test_Network;

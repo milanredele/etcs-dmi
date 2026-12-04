@@ -743,7 +743,8 @@ is
                               Radio : out ETCS_Variables.NID_RADIO_T)
    is
    begin
-      Mission.Take_Radio_Data (Found, RBC, Radio);
+      Mission.Take_Radio_Data (Network.Short_Number_Offered, Found, RBC,
+                               Radio);
    end Take_Radio_Data;
 
    procedure Take_Order (Establish : Boolean;
@@ -2067,7 +2068,8 @@ is
       Req : Mission.Request_T;
    begin
       Mission.Evaluate (Ctx, Pending.Active, Pending.RBC, X1_EoM,
-                        Network.RBC_Contact_Offered, Req);
+                        Network.RBC_Contact_Offered,
+                        Network.Short_Number_Offered, Req);
       if Req.Stop and then R.Usable (Req.Session)
         and then R.Info (Req.Session).State /= R.Idle
       then

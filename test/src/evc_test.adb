@@ -537,6 +537,7 @@ begin
    Scenario_Network_S3_Opening;
    Scenario_Network_S3_Registration_Lost;
    Scenario_Network_S3_One_Radio;
+   Scenario_Network_S3_Short_Number;
    EVC_Test_Handover.Scenario_Handover_Radio;
    EVC_Test_Handover.Scenario_Handover_Balise;
    EVC_Test_Handover.Scenario_Handover_Text;

@@ -722,6 +722,11 @@ is
                and then One_Radio))
      with Refined_Global => (Reg, Systems, One_Radio, FRMCS_Reg, R.State);
 
+   function Short_Number_Offered return Boolean is
+     (R.Network.Net_Type in EVC_Config.GSMR | EVC_Config.FRMCS_GSMR
+      and then GSMR_Registered)
+     with Refined_Global => (Reg, R.State);
+
    --  decision: registered to the ordered GSM-R network when a mobile is
    --  registered, no registration of it is due and the network stored
    --  (or the configured default, Power_Up) is the ordered one; received
