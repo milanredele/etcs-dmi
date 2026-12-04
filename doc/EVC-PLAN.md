@@ -44600,3 +44600,16 @@ level transition order and its request, a scenario first).
 then the blind review. Left for a later round: B7873, the second part
 of B7576, the refactorings B7590 and B7591, the proof review's B7548
 to B7551, B7207 with B7007, round 90 of E7.
+
+### The owed level acknowledgement at a trackside order; a stored order at the level in force (fsm/level-order) (2026-12-04)
+**B8092**, built to the user's decision. `EVC_Levels.Switch`, one place for
+the driver's selection and the trackside's orders: a level taken with no
+acknowledgement of its own, other than the level whose acknowledgement is
+owed, withdraws the request and the service brake of 5.10.4.2 if held
+(`decision:` with 5.10.4.1); the block of `Evaluate` step 1 (B7580) went
+into it. evc_test `Scenario_Level_Selected_Under_Ack`, `Run_Order`, six
+runs: level 1 by an immediate order before T_ACK and after it, and at an
+announcement's border (6 checks failing on master), TR's emergency brake
+holding the train, a late acknowledgement of level 0 of no effect; as on
+master: an order to NTC asks its own acknowledgement (SN), an order to
+level 0, an announcement before its border and SH leave the request.
