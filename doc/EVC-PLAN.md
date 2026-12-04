@@ -45797,3 +45797,20 @@ taken); `Scenario_L2_Radio_Data_No_Registration` now expects 'Contact
 last RBC' refused until registered. Decision: 3.5.3.4 h) shares the path
 and the gate (no means of its own). Our DMI's Table 37 rows 1 and 3 now
 agree with the on-board but in B8493's case. No sequence moved.
+
+### A window's reaction with a balise detected and not read (e7/window-count) (2026-12-04)
+
+**B8695.** `EVC_Position.Passage_May_Be` held every window while the open
+passage had read no telegram, until `Evaluate_Detected` closed it 15 m on.
+No clause keeps that wait: such a passage has read no identity and no
+reference (3.4.2.2.1.1); 3.16.2.4.1 b), 3.16.2.5.1 b) answer the undecoded
+balise at the group's evaluation (as built: the service brake at the close).
+Dropped; the `decision:` comment in B8374's and B8492's words.
+`Scenario_Two_Windows_Kept` (`Unread`): the reaction at 736.0 m running
+(master 748.0 m), at the standstill standing (master 747.1 m); both failed on
+master. **B8392** by a scenario, no change: a new linking announcing the kept
+group 12 again, read beyond the kept window and inside the new one
+(`Scenario_Read_In_Kept_Window`, `New_Id`): the kept window's reaction where
+it comes without it (741.0 m), the message taken in the new window, the LRBG
+(3.4.4.4.5.1, 3.4.4.4.3.2); a probe rejecting the group fails both checks.
+No sequence moved; EFS unchanged.
