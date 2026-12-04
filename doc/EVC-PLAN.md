@@ -45043,3 +45043,19 @@ B8352), fsm/dmi-resume (B8353), fsm/level-kept (B8292), then on the
 merged window-passage fsm/linking-message (B8373, B8312); the blind
 review after them. What the review finds goes to the backlog, not to a
 further round of this track.
+
+### A kept conditional order and an announcement of the same cycle (fsm/level-kept) (2026-12-04)
+
+B8292, decided as built. A packet 46 kept in SH, PS or SM is evaluated in the
+first cycle after another mode is entered (4.4.8.1.5, 4.4.20.1.11,
+4.4.21.1.11); an announcement taken in that cycle meets it. 4.8.3 [11] judged
+the kept order when it was received, and the text does not order the two.
+`EVC_Test_Modes.Scenario_Conditional_Under_Order`, `Run_Kept` (18 checks,
+passing on master): level 1 SH, packet 46 kept; packet 132 "stop" trips (SH
+-> TR), level 1 and nothing announced in that cycle; the next group announces
+level 0, and in that cycle the kept order is evaluated (level 2 taken when
+level 1 is not listed, 5.10.3.14.3; level 1 kept with the packet's table when
+listed, 5.10.3.14.2, 5.10.3.14.4) and the announcement is stored; its request
+is asked in its area (5.10.4.1 a)) and level 0 is taken at its border, as with no packet 46
+kept. The premises held: the window is reachable on the test track. Under evc/
+only the `decision:` comment at step 2 of `EVC_Levels.Evaluate` changed.

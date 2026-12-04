@@ -2141,7 +2141,9 @@ package body EVC_Test_Modes is
    --  the level, the applicable table, the announcement and its request
    --  stay, and the announcement is executed at its border (5.10.1.5,
    --  5.10.2.9 a)). Without the announcement the same packet 46 is
-   --  evaluated as an immediate order (5.10.3.14.3)
+   --  evaluated as an immediate order (5.10.3.14.3). A packet 46 kept in
+   --  SH and evaluated in the cycle an announcement is taken (Run_Kept):
+   --  the kept order carried out, the announcement kept for its border
    procedure Scenario_Conditional_Under_Order is
       type Run_Kind is (Other_Levels, In_List, No_Announcement);
       procedure Run (Kind : Run_Kind) is
@@ -2206,9 +2208,102 @@ package body EVC_Test_Modes is
                 Tag & "level 0 at the border (5.10.1.5), the "
                 & "announcement's table applicable (5.10.2.9 a))");
       end Run;
+
+      --  The kept order of SH and an announcement of the same cycle: level
+      --  1 SH, a packet 46 kept (4.4.8.1.5, 4.8.4 [7]); a packet 132
+      --  "stop" trips (SH -> TR, 4.6.3 [49]); the next group, read in the
+      --  next cycle, announces level 0 at 100 m, its acknowledgement area
+      --  50 m long; the kept order is evaluated in that cycle, the first
+      --  after TR is entered (4.4.8.1.5 "when another mode ... has been
+      --  entered")
+      type Kept_Kind is (Kept_Taken, Kept_In_List, Kept_None);
+      procedure Run_Kept (Kind : Kept_Kind) is
+         Tag : constant String :=
+           (case Kind is
+               when Kept_Taken   => "kept packet 46 without level 1: ",
+               when Kept_In_List => "kept packet 46 with level 1: ",
+               when Kept_None    => "no packet 46 kept: ");
+         W  : EVC_Test_Support.Writer_T;
+         OK : Boolean;
+         Table_Level : Natural;
+      begin
+         Mission (L1_Code);
+         Send (Action (7));
+         Stand_X (500);
+         Add_Group (Group (10, 50));
+         if Kind /= Kept_None then
+            Carry (1, 0, Order_46 (if Kind = Kept_In_List then (Lv_2, Lv_1)
+                                   else (1 => Lv_2)));
+         end if;
+         Add_Group (Group (20, 100));
+         Sim_Telegrams.T132.Encode
+           (Sim_Telegrams.Danger_For_Shunting (Stop => True), W, OK);
+         Finish_Carry (2, 0, W, OK);
+         Add_Group (Group (30, 110));
+         Carry (3, 0, Order_41 ((1 => Lv_0), 100, Ack_M => 50));
+         Run_X (6_000);
+         Check (EVC_Core.Mode = M_SH and then ML (2) = L1_Code,
+                Tag & "level 1 SH past the packet 46 (4.4.8.1.5, 4.8.4 [7]: "
+                & "kept, no immediate effect)");
+         while EVC_Core.Mode /= M_TR and then Train_Cm < 12_000 loop
+            Step_X (1000);
+         end loop;
+         Check (EVC_Core.Mode = M_TR and then ML (2) = L1_Code
+                and then not EVC_Levels.Announced,
+                Tag & "the packet 132 trips (4.6.3 [49]); in the cycle TR is "
+                & "entered the kept order is not evaluated yet, level 1");
+         Step_X (1000);
+         Table_Level :=
+           (if EVC_Levels.Table.Count >= 1
+            then EVC_Modes.Level_T'Pos (EVC_Levels.Table.List (1).Level)
+            else 99);
+         Check (EVC_Levels.Announced
+                and then EVC_Modes.Level_T'Pos
+                           (EVC_Levels.Announced_Level) = 0,
+                Tag & "the announcement to level 0 taken in TR in the next "
+                & "cycle (4.8.4 TR: A) is stored");
+         case Kind is
+            when Kept_Taken =>
+               Check (ML (2) = L2_Code and then EVC_Levels.Table.Count = 1
+                      and then Table_Level = 3,
+                      Tag & "in the same cycle the kept order is carried out "
+                      & "(4.4.8.1.5): level 1 not listed, level 2 taken as by "
+                      & "an immediate order (5.10.3.14.3), its table "
+                      & "applicable");
+            when Kept_In_List =>
+               Check (ML (2) = L1_Code and then EVC_Levels.Table.Count = 2
+                      and then Table_Level = 3,
+                      Tag & "in the same cycle the kept order is evaluated "
+                      & "(4.4.8.1.5): level 1 listed, no change "
+                      & "(5.10.3.14.2), its table stored (5.10.3.14.4)");
+            when Kept_None =>
+               Check (ML (2) = L1_Code,
+                      Tag & "no order kept: level 1 in TR");
+         end case;
+         while Train_Cm < 18_000 loop
+            Step_X (1000);
+         end loop;
+         Check (EVC_Levels.Announced and then ML (4) = L0_Code
+                and then ML (5) = 1,
+                Tag & "inside the acknowledgement area the announcement's "
+                & "request is asked (5.10.4.1 a)), MSG_STATUS ack"
+                & ML (5)'Image);
+         while Train_Cm < 23_000 and then ML (2) /= L0_Code loop
+            Step_X (1000);
+         end loop;
+         Check (ML (2) = L0_Code and then not EVC_Levels.Announced
+                and then EVC_Levels.Table.Count = 1
+                and then EVC_Modes.Level_T'Pos
+                           (EVC_Levels.Table.List (1).Level) = 0,
+                Tag & "level 0 at the announcement's border (5.10.1.5), its "
+                & "table applicable (5.10.2.9 a))");
+      end Run_Kept;
    begin
       for K in Run_Kind loop
          Run (K);
+      end loop;
+      for K in Kept_Kind loop
+         Run_Kept (K);
       end loop;
    end Scenario_Conditional_Under_Order;
 

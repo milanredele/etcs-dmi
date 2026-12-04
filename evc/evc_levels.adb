@@ -471,7 +471,12 @@ is
          Switch (Level_T'Val (Natural (Code) - 2), 0, False, C.Now_Ms);
       end if;
 
-      --  2. an order kept in SH, PS or SM, once another mode is entered
+      --  2. an order kept in SH, PS or SM, once another mode is entered;
+      --  decision (4.4.8.1.5, 4.4.20.1.11, 4.4.21.1.11 against 4.8.3
+      --  Table [11], which judged the kept order at its reception, and
+      --  5.10.1.6, silent on an order and an announcement taken in the
+      --  same cycle): the kept order is carried out, the announcement
+      --  stored in this cycle stays and is executed at its border
       if Kept.Stored and then Kept_Due
         and then C.Mode not in M_SH | M_PS | M_SM
       then
