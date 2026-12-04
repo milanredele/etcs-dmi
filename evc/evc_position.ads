@@ -1109,12 +1109,20 @@ is
    --  A.3.4.1.3, the linking deleted beyond the new SvL [1] or the max
    --  safe front end [10], X (a frame position): the links whose
    --  location lies beyond X removed, the ones in rear of it kept; the
-   --  window of a removed link is no longer supervised. Decision: a
-   --  linking taken in the cycle, or since the last Next_Message in the
-   --  release of the transition buffer, is the information of the
-   --  message that asks for the deletion (3.8.5.1.5) and is kept whole
+   --  window of a removed link is no longer supervised. From is the radio
+   --  message of the cycle that asks for the deletion (its index in
+   --  EVC_Radio_Info, received in that order), 0 for another source.
+   --  3.8.5.1.5: a linking of a radio message received before From is
+   --  information stored prior to its reception, deleted as the stored
+   --  one; the linking of From itself or of a later message is kept
+   --  whole. Decision: a linking taken in the cycle from a balise group,
+   --  or since the last Next_Message in the release of the transition
+   --  buffer, against a deletion of any source, and a radio message's
+   --  linking against a deletion not asked by a radio message, are kept
+   --  whole (the ports keep no order between a group read and a radio
+   --  message of one cycle)
    --  @req A.3.4.1.3 Table-footnote [1], A.3.4.1.3 Table-footnote [10]
-   procedure Delete_Linking_Beyond (X : Dist_T)
+   procedure Delete_Linking_Beyond (X : Dist_T; From : Natural)
      with Global => (In_Out => State, Proof_In => EVC_Odometry.State),
           Post => Status = Status'Old and then LRBG = LRBG'Old
                   and then SOLR = SOLR'Old

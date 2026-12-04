@@ -27,6 +27,7 @@ package body EVC_Position
                                    Seq_Counter,
                                    Links,
                                    Linking_New,
+                                   Linking_Message,
                                    Passage,
                                    Pending,
                                    Pending_Stamp,
@@ -250,6 +251,9 @@ is
    Links              : EVC_Linking.Linking_T;
    --  A linking was taken in the cycle (the information of its message)
    Linking_New        : Boolean := False;
+   --  The radio message of the cycle it came from (its index in
+   --  EVC_Radio_Info), 0 when not from a radio message
+   Linking_Message    : Natural := 0;
    Passage            : Passage_T;
    Pending            : Pending_T;
    Pending_Stamp      : Stamps_T := (others => 0);
@@ -1307,6 +1311,7 @@ is
       if Taken then
          Hold (P);
          Linking_New := True;
+         Linking_Message := 0;
          Skip_Passed_Windows;
       end if;
    end Commit_Infill_Linking;
@@ -2253,6 +2258,7 @@ is
       Taken_List := (others => No_Taken);
       Taken_N := 0;
       Linking_New := False;
+      Linking_Message := 0;
       Taken_Tels := (others => ETCS_Telegram.No_Telegram);
       Taken_Tel_N := 0;
       Passage_Ms := 0;
@@ -2529,6 +2535,7 @@ is
       Taken_N := 0;
       Taken_Tel_N := 0;
       Linking_New := False;
+      Linking_Message := 0;
       Event_N := 0;
       Reaction_Flag := False;
       Reaction_Value := 2;
@@ -3094,6 +3101,7 @@ is
                         Hold (Passed_Window);
                         Links := L;
                         Linking_New := True;
+                        Linking_Message := I;
                         Links.Solr := K;
                         Links.Expected := K + 1;
                         Skip_Passed_Windows;
@@ -3181,13 +3189,18 @@ is
    procedure Next_Message is
    begin
       Linking_New := False;
+      Linking_Message := 0;
    end Next_Message;
 
-   procedure Delete_Linking_Beyond (X : Dist_T) is
+   procedure Delete_Linking_Beyond (X : Dist_T; From : Natural) is
       Est  : Dist_T;
       Keep : EVC_Linking.Link_Count_T;
    begin
-      if not Links.Stored or else Linking_New or else not SOLR_A.Valid then
+      if not Links.Stored or else not SOLR_A.Valid
+        or else (Linking_New
+                 and then (From = 0 or else Linking_Message = 0
+                           or else Linking_Message >= From))
+      then
          return;
       end if;
       Est := Estimated (SOLR_A, Links.Sense, X);

@@ -45120,3 +45120,17 @@ S10, waiting 0; `Apply_Network` leaves it out of S4 and
 handling (waiting 1, the request held). The hosts needed nothing:
 `sim_rbc` models no registration loss, `s076_bench` answers an
 unanswered set-up request with `Set_Up_Failed`. No sequence moved.
+
+### The linking of a message under a shortened MA of the same cycle (fsm/linking-message) (2026-12-04)
+
+B8373 (reproduced): in one cycle message 24 (A, the linking of group 20
+at 1500 m) then message 3 (B, an MA shortened to 900 m): master kept A's
+link beyond B's SvL (`Scenario_Released_Linking_Cut`, `Messages_In_Cycle`;
+two messages of one time stamp make the second inconsistent, 3.16.3.3.3,
+so each is stamped later). The ports keep the order of the cycle's radio
+messages (the RTM latch, `EVC_Radio_Info`'s index). Fixed per message:
+`EVC_Position.Linking_Message`, `EVC_Stored_Information.Cut_Message`,
+`Delete_Linking_Beyond (X, From)` deletes the linking of an earlier radio
+message (3.8.5.1.5); B before A, B's own linking, the release kept.
+Left: B8472 (a group read and a radio message of one cycle, the timers:
+no order kept, a question for the coordinator).

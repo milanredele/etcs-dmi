@@ -172,7 +172,9 @@ package body EVC_Test_Authority is
                         P57     : T57.Packet_T := (others => <>);
                         Q_DIR   : ETCS_Variables.Q_DIR_T := 1;
                         Profiles_To : Natural := 0;
-                        TRN     : Unsigned_64 := 0)
+                        TRN     : Unsigned_64 := 0;
+                        Link_Id : Natural := 0;
+                        Link_D  : Natural := 0)
      return Byte_Array
    is
       W  : Writer_T;
@@ -220,6 +222,21 @@ package body EVC_Test_Authority is
             W, OK);
          Check (OK, "authority: packet 140 encoded");
       end if;
+      if Link_Id /= 0 then
+         declare
+            P : ETCS_Track_Packets.P5.Packet_T;
+         begin
+            P.Q_DIR := Q_DIR;
+            P.Q_SCALE := 1;
+            P.D_LINK := ETCS_Variables.D_LINK_T (Link_D);
+            P.NID_BG := ETCS_Variables.NID_BG_T (Link_Id);
+            P.Q_LINKORIENTATION := 1;
+            P.Q_LINKREACTION := 2;
+            P.Q_LOCACC := 10;
+            ETCS_Track_Packets.P5.Encode (P, W, OK);
+            Check (OK, "authority: packet 5 encoded");
+         end;
+      end if;
       return Message_Bytes (W);
    end MA_Message;
 
@@ -246,6 +263,14 @@ package body EVC_Test_Authority is
                           TRN     : Unsigned_64)
      return EVC_Bytes.Byte_Array is
      (MA_Message (NID_BG, MA_Of (Lengths), Stamp, TRN => TRN));
+
+   function Radio_MA_Linked (NID_BG  : Natural;
+                             Lengths : EVC_Test_Support.Nat_List;
+                             Id, D_Link : Natural;
+                             Ago_Ms  : Natural := 0)
+     return EVC_Bytes.Byte_Array is
+     (MA_Message (NID_BG, MA_Of (Lengths), Stamp (Ago_Ms),
+                  Link_Id => Id, Link_D => D_Link));
 
    ---------------------------------------------------------------------
    --  Scenarios

@@ -667,7 +667,8 @@ package body EVC_Test_Position is
    function M24_With_5 (Ref, Id, D_LINK : Natural;
                         Q_DIR : ETCS_Variables.Q_DIR_T := 1;
                         Reaction : ETCS_Variables.Q_LINKREACTION_T := 2;
-                        Orientation : ETCS_Variables.Q_LINKORIENTATION_T := 1)
+                        Orientation : ETCS_Variables.Q_LINKORIENTATION_T := 1;
+                        Ago_Ms : Natural := 0)
      return Byte_Array
    is
       W  : Writer_T;
@@ -676,7 +677,8 @@ package body EVC_Test_Position is
       OK : Boolean;
    begin
       V (3) := Interfaces.Unsigned_64
-        (EVC_Radio.T_Train_At (Interfaces.Unsigned_64 (EVC_Core.Time_Ms)));
+        (EVC_Radio.T_Train_At (Interfaces.Unsigned_64 (EVC_Core.Time_Ms)
+                               - Interfaces.Unsigned_64 (Ago_Ms)));
       V (5) := 123;
       V (6) := Interfaces.Unsigned_64 (Ref);
       Start_Message (W, ETCS_Message_Catalogue.Track_M24, V);
@@ -2434,13 +2436,83 @@ package body EVC_Test_Position is
    --  released in the cycle of the transition to level 1, the MA shorter
    --  than the RBC's: the deletion beyond the new SvL applies to the
    --  information stored before, not to the linking released with the
-   --  shortened MA
+   --  shortened MA; outside a release, two radio messages of one cycle
+   --  are two receptions in their order (the RTM port's latch)
    procedure Scenario_Released_Linking_Cut is
       T, X : Integer_64;
       K : ETCS_Variables.Q_LINKREACTION_T;
       M : Natural;
       L : EVC_Linking.Linking_T;
+
+      --  Level 2 in FS, group 10 the LRBG, the RBC's MA to 2000 m from
+      --  it; then in one cycle message A (a message 24 linking group 20 at
+      --  1500 m) and message B (a message 3, its MA to MA_M + 200 m), A
+      --  first when Link_First (each message time-stamped after the one
+      --  before, 3.16.3.3.3); when Own, B alone with that linking
+      procedure Messages_In_Cycle (Link_First : Boolean; MA_M : Natural;
+                                   Own : Boolean := False) is
+      begin
+         Start_X;
+         EVC_Core.Set_Mode_For_Test (M_FS, L2);
+         Add_Group (Group (10, 100));
+         EVC_Test_Authority.Establish_Session;
+         Run_X (15_000);
+         Give_Radio_Message (1, EVC_Test_Authority.Radio_MA (10, (1800, 200)));
+         Stand_X (100);
+         if Own then
+            Give_Radio_Message
+              (1, EVC_Test_Authority.Radio_MA_Linked
+                    (10, (MA_M, 200), 20, 1500));
+         elsif Link_First then
+            Give_Radio_Message (1, M24_With_5 (10, 20, 1500, Ago_Ms => 20));
+            Give_Radio_Message
+              (1, EVC_Test_Authority.Radio_MA_Linked
+                    (10, (MA_M, 200), 0, 0, Ago_Ms => 10));
+         else
+            Give_Radio_Message
+              (1, EVC_Test_Authority.Radio_MA_Linked
+                    (10, (MA_M, 200), 0, 0, Ago_Ms => 20));
+            Give_Radio_Message (1, M24_With_5 (10, 20, 1500, Ago_Ms => 10));
+         end if;
+         Stand_X (100);
+      end Messages_In_Cycle;
    begin
+      --  3.8.5.1.5: message A links group 20 at 1500 m, message B received
+      --  after it in the same cycle shortens the MA to 900 m: A's linking
+      --  is stored before B's reception, B's deletion beyond the new SvL
+      --  takes the link (A.3.4.1.3 [1])
+      Messages_In_Cycle (Link_First => True, MA_M => 700);
+      Check (not Pos.Linking.Stored
+               and then EVC_Stored_Information.Cut_X = 100_000,
+             "message linking and cut: message A's link of group 20 beyond "
+             & "the SvL of message B's shortened MA received after it in "
+             & "the cycle deleted (3.8.5.1.5, A.3.4.1.3 [1]), got"
+             & Pos.Linking.Stored'Image & Pos.Linking.Count'Image
+             & EVC_Stored_Information.Cut_X'Image);
+      --  B's MA as long as the one in use: no deletion, A's linking kept
+      Messages_In_Cycle (Link_First => True, MA_M => 1800);
+      Check (Pos.Linking.Stored and then Pos.Linking.Count = 1
+               and then Pos.Linking.Links (1).Id.NID_BG = 20,
+             "message linking and cut: message B's MA not shortened, "
+             & "message A's linking kept, got" & Pos.Linking.Stored'Image
+             & Pos.Linking.Count'Image);
+      --  one message with the shortened MA and the linking: the
+      --  information of the message itself, not deleted
+      Messages_In_Cycle (Link_First => False, MA_M => 700, Own => True);
+      Check (Pos.Linking.Stored and then Pos.Linking.Count = 1
+               and then Pos.Linking.Links (1).Id.NID_BG = 20
+               and then EVC_Stored_Information.Cut_X = 100_000,
+             "message linking and cut: the linking of the shortened MA's "
+             & "own message kept (3.8.5.1.5), got" & Pos.Linking.Stored'Image
+             & Pos.Linking.Count'Image);
+      --  B first, then A: A's linking is not stored prior to B's
+      --  reception, kept
+      Messages_In_Cycle (Link_First => False, MA_M => 700);
+      Check (Pos.Linking.Stored and then Pos.Linking.Count = 1
+               and then Pos.Linking.Links (1).Id.NID_BG = 20,
+             "message linking and cut: message A's linking received after "
+             & "message B's shortened MA in the cycle kept (3.8.5.1.5), got"
+             & Pos.Linking.Stored'Image & Pos.Linking.Count'Image);
       --  the level 1 MA (1700 m) longer than the RBC's (1000 m)
       Released_In_Wait (700, 20, 1400, T, X, K, M);
       L := Pos.Linking;
