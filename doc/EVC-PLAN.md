@@ -45292,3 +45292,8 @@ message 45 each time track condition information is provided, and
 records a phase change only: a record owed (B8593, onboard, the unit
 `EVC_JRU_Records` under `EVC_Core.Records`), the runner's phase
 reading after it B8594; 4080445_03 stays at 70, its line onboard.
+
+**B6626, 4080418_03 step 65** (the brief's premise does not hold: the
+80 is not the loop's): the loop message of 2.0 (136, 27) is taken; the
+OS profile and the MA are BG3d's, read at 450 m where BG1d's linking
+places the group 3 at 600 m: rejected by 3.4.4.4.3.2, FS kept; s076.
