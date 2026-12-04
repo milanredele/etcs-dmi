@@ -45273,3 +45273,23 @@ e7/sr-distance, e7/loop-rest, e7/sessions-90, e7/runner-90, e7/pt-level
 first; e7/brake-factors, e7/loop-linking (with B8492) and
 e7/reception-order (B8472, B8532, B5003) as proving slots free; the
 blind review after them.
+
+### The SR distance of a loop as a location of the LRBG's frame (e7/sr-distance) (2026-12-04)
+
+**B6704.** The premise fell at the source: the loop's end was the frame
+position LRBG + D_SR, and EVC_SDM reads an SR end only against the frame
+max safe front end (C.X_Max, interval from the LRBG), so the under-reading
+before the reception was counted; `Remaining_Max_Safe` had no caller.
+What was lost was at a new LRBG (the interval reset), for all four
+sources: 3.6.7.3 b), 3.6.7.3.2 for the national, RBC and driver's,
+3.6.4.2.5 c) with 3.6.4.2.5.4 for the loop's (probe: 44 m and 51 m
+permissive, odometer 5 % short, bound 6 %). Built: `EVC_Core.Stored.SR_End`
+the nearer of the ends of 3.6.7.3 a) and b) (the coordinator's decision),
+the loop's distance started by `EVC_Odometry.Start_Referred` with the
+interval against the LRBG at the reception (`Under_Ref`);
+`Scenario_Loop_SR` fails on master at both cases. Left: B8533 (the
+relocation by linking, 3.6.4.2.5 a), 45 m in the probe), B8534 (b) alone,
+exact since the SDM reads no SR end against the estimated front end, moved
+11 sequences, 3131020_03 traced to step 66: not built). B6683 not taken. Corpus: no sequence moved; the six loop cases of the packet 13 stay
+(3150800_03 at 97, 4080300_06 at 111, 4100103_10 at 94 failed; 4041100_07,
+_09, 5080300_03 passed).

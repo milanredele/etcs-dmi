@@ -104,10 +104,37 @@ is
      (SR_Distance.Active
       and then EVC_Odometry.Remaining_Estimated (SR_Distance) < 0);
 
+   --  The frame position of the max safe front end the snapshot gives the
+   --  supervision (EVC_Stored_Information's train frame)
+   function Max_Front_X return EVC_Distances.Dist_T is
+     (if EVC_Position.Status = EVC_Position.Valid
+        and then EVC_Position.SOLR.Valid
+      then EVC_Distances.Advance
+             (EVC_Position.SOLR.X, EVC_Position.Orientation,
+              EVC_Position.SOLR_Max_Safe_Front)
+      else EVC_Position.Front_X);
+
+   --  Of two frame positions, the nearer along sense S
+   function Nearer (S : EVC_Distances.Sense_T; A, B : EVC_Distances.Dist_T)
+     return EVC_Distances.Dist_T
+   is (if S = EVC_Distances.Plus then EVC_Distances.Dist_T'Min (A, B)
+       else EVC_Distances.Dist_T'Max (A, B));
+
+   --  decision: the supervision reads one end of the SR distance against
+   --  the estimated front end (3.6.7.3 a)) and against the max safe front
+   --  end (3.6.7.3 b)); the end is the nearer along the orientation of
+   --  the end placed by a) from the estimated front end and the end placed
+   --  by b) from the max safe front end of the snapshot (its confidence
+   --  interval against the SOLR, reset by a new one): the restrictive
+   --  side of one end for two rules
    function SR_End return EVC_Distances.Dist_T is
-     (EVC_Distances.Advance
-        (EVC_Position.Front_X, EVC_Position.Orientation,
-         EVC_Odometry.Remaining_Estimated (SR_Distance)));
+     (Nearer (EVC_Position.Orientation,
+              EVC_Distances.Advance
+                (EVC_Position.Front_X, EVC_Position.Orientation,
+                 EVC_Odometry.Remaining_Estimated (SR_Distance)),
+              EVC_Distances.Advance
+                (Max_Front_X, EVC_Position.Orientation,
+                 EVC_Odometry.Remaining_Max_Safe (SR_Distance))));
 
    --  A.3.4.1.3 [1], [10]: a deletion beyond a location asked by the
    --  stored information applied at once to the stores of the other

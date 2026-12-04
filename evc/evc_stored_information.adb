@@ -3313,7 +3313,10 @@ is
    --  under override: EVC_Acceptance.Loop_SR_Accepted): its distance for
    --  the reference group that is the LRBG (of the country of the loop
    --  message's header unless Q_NEWCOUNTRY), counted from the LRBG's
-   --  location reference, to EVC_Mission as the SR distance in force; the
+   --  location reference, to EVC_Mission as the SR distance in force,
+   --  supervised from here with the under-reading of the confidence
+   --  interval against the LRBG at the reception counted for the max safe
+   --  front end (EVC_Odometry.Start_Referred); the
    --  LRBG among none of its reference groups: nothing taken. 4.4.11.1.6.7:
    --  once the main signal's group of the SR distance last taken from the
    --  same loop is read, a new one from that loop is ignored
@@ -3386,11 +3389,12 @@ is
           Seq      => L.Seq),
          (if D = Natural (ETCS_Variables.D_SR_Infinite)
           then (others => <>)
-          else EVC_Odometry.Start_Virtual
+          else EVC_Odometry.Start_Referred
                  (Clamp_Length
                     (Diff (Scaled (D, Natural (X.Q_SCALE)),
                            EVC_Position.Estimated_Front)),
-                  EVC_Position.Orientation)),
+                  EVC_Position.Orientation,
+                  EVC_Position.Interval_Under)),
          Ctx.Mode);
    end Take_Loop_SR;
 

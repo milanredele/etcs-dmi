@@ -250,6 +250,10 @@ is
       Start    : Dist_T := 0;
       Over_0   : Length_T := 0;
       Under_0  : Length_T := 0;
+      --  the under-reading counted before the start: the confidence
+      --  interval against the group the distance is referred to (0 for
+      --  the distances of 3.6.7.1, which are referred to none)
+      Under_Ref : Length_T := 0;
    end record;
 
    --  Start (or re-start, 3.6.7.5) the supervision of Distance from
@@ -262,6 +266,21 @@ is
           Post => Start_Virtual'Result.Active
                   and then Start_Virtual'Result.Distance = Distance
                   and then Start_Virtual'Result.Start = Position;
+
+   --  4.4.11.1.3.1 c): the SR distance of a loop, referred to the LRBG,
+   --  supervised from here as Start_Virtual with the under-reading Before
+   --  of the confidence interval against the LRBG at the reception: its
+   --  "max" location item is relocated to every new SOLR by 3.6.4.2.5 c),
+   --  which leaves its distance from the max safe front end as it is
+   --  (3.6.4.2.5.4), so a new LRBG does not shorten what is counted
+   --  @req 4.4.11.1.3.1 c)
+   function Start_Referred (Distance : Length_T; Sense : Sense_T;
+                            Before   : Length_T) return Virtual_T
+     with Global => State,
+          Post => Start_Referred'Result.Active
+                  and then Start_Referred'Result.Distance = Distance
+                  and then Start_Referred'Result.Start = Position
+                  and then Start_Referred'Result.Under_Ref = Before;
 
    --  3.6.7.5: new National Values change the distance, not the start
    procedure Set_Distance (V : in out Virtual_T; Distance : Length_T)
@@ -281,7 +300,8 @@ is
      with Global => State;
 
    --  3.6.7.3 b): from the max safe front end: minus the under-reading
-   --  amount since the start
+   --  amount since the start (and, for a distance referred to a group,
+   --  the one counted before it, Under_Ref)
    function Remaining_Max_Safe (V : Virtual_T) return Dist_T
      with Global => State,
           Post => Remaining_Max_Safe'Result <= Remaining_Estimated (V);
