@@ -31,6 +31,7 @@ is
                Length : constant Natural := Payload'Last - First + 1;
             begin
                Latched_RTM_Count := Latched_RTM_Count + 1;
+               Note_Order (Latched_RTM_Order (Latched_RTM_Count));
                Latched_RTM (Latched_RTM_Count).Session := S;
                Latched_RTM (Latched_RTM_Count).Failed := True;
                Latched_RTM (Latched_RTM_Count).Length := Length;
@@ -66,6 +67,7 @@ is
             pragma Assert
               (Valid_RTM_Frame (Payload (First .. Payload'Last)));
             Latched_RTM_Count := Latched_RTM_Count + 1;
+            Note_Order (Latched_RTM_Order (Latched_RTM_Count));
             Latched_RTM (Latched_RTM_Count).Session := S;
             Latched_RTM (Latched_RTM_Count).Failed := False;
             Latched_RTM (Latched_RTM_Count).Length := Length;
@@ -76,6 +78,21 @@ is
          Count (Overflow_Count (RTM));
       end if;
    end Latch_RTM;
+
+   procedure Note_Order (O : out Latched_Order_T) is
+   begin
+      if Latched_Order < Latched_Order_T'Last then
+         Latched_Order := Latched_Order + 1;
+      end if;
+      O := Latched_Order;
+   end Note_Order;
+
+   procedure Clear_Order is
+   begin
+      Latched_Order := 0;
+      Latched_BTM_Order := (others => 0);
+      Latched_RTM_Order := (others => 0);
+   end Clear_Order;
 
    procedure Latch_SCL (Payload : EVC_Bytes.Byte_Array) is
       subtype L is EVC_Train_Data.Consist_Length_T;
@@ -155,7 +172,8 @@ is
                     (EVC_Received.Refused_Header,
                      BTM_Stamp (Slot.Data (1 .. Slot.Length)),
                      Compliant =>
-                       T_Status = ETCS_Telegram.Unsupported_Version);
+                       T_Status = ETCS_Telegram.Unsupported_Version,
+                     Rank => Latched_BTM_Order (I));
                end if;
                if T_Status = ETCS_Telegram.Accepted
                  and then EVC_Received.Last_Telegram_Unusable
@@ -166,11 +184,13 @@ is
                   --  (3.16.1.1) with the reactions of 3.16.2
                   EVC_Position.Receive_Refused
                     (EVC_Received.Last_Telegram_Header,
-                     BTM_Stamp (Slot.Data (1 .. Slot.Length)));
+                     BTM_Stamp (Slot.Data (1 .. Slot.Length)),
+                     Rank => Latched_BTM_Order (I));
                elsif T_Status = ETCS_Telegram.Accepted then
                   EVC_Position.Receive_Telegram
                     (EVC_Received.Last_Telegram,
-                     BTM_Stamp (Slot.Data (1 .. Slot.Length)));
+                     BTM_Stamp (Slot.Data (1 .. Slot.Length)),
+                     Latched_BTM_Order (I));
                elsif T_Status = ETCS_Telegram.Unsupported_Version
                  --  3.17.3.5, 4.6.3 [65]: the X of M_VERSION, the three
                  --  most significant of the seven bits after Q_UPDOWN
@@ -275,14 +295,16 @@ is
       end if;
    end Record_Radio_Error;
 
-   procedure Read_Radio_Messages is
+   procedure Read_Radio_Messages (Ranks : out EVC_Position.Radio_Ranks_T) is
       use type EVC_Sessions.Verdict_T;
       M_Status : ETCS_Message.Status_T;
       Verdict  : EVC_Sessions.Verdict_T;
+      Taken    : EVC_Radio_Info.Count_T;
       --  the T_NVCONTACT brake on entry, for the Post
       Contact_0 : constant EVC_Sessions.Contact_Brake_T :=
         EVC_Sessions.Contact_Brake with Ghost;
    begin
+      Ranks := (others => EVC_Position.No_Rank);
       for I in 1 .. Latched_RTM_Count loop
          --  not unrolled by the proof: released by a message only
          pragma Loop_Invariant (EVC_Sessions.Contact_By_Message (Contact_0));
@@ -352,8 +374,14 @@ is
                      --  set, the others taken
                      EVC_Radio_Authority.Keep_Level_2_Part
                        (Slot.Session, Slot.Data (1 .. Slot.Length));
+                     Taken := EVC_Radio_Info.Count;
                      EVC_Radio_Authority.Take_Message
                        (Slot.Session, Unsigned_64 (Clock_Ms));
+                     --  3.8.5.1.5: the message taken, in the order of
+                     --  reception of the cycle
+                     if EVC_Radio_Info.Count > Taken then
+                        Ranks (EVC_Radio_Info.Count) := Latched_RTM_Order (I);
+                     end if;
                      --  3.18.4.5.3: packet 140
                      EVC_Mission.Take_RBC_TRN (Current_Mode);
                   end if;
@@ -387,7 +415,29 @@ is
       Latched_RTM_Count := 0;
    end Read_Radio_Messages;
 
-   procedure Read_Released_Messages is
+   --  3.8.5.1.5: the rank Next of a released message taken (the count
+   --  of EVC_Radio_Info beyond Taken), the next one after it
+   procedure Note_Released (Ranks : in out EVC_Position.Radio_Ranks_T;
+                            Taken : EVC_Radio_Info.Count_T;
+                            Next  : in out EVC_Position.Rank_T)
+     with Global => EVC_Radio_Info.State
+   is
+   begin
+      if EVC_Radio_Info.Count > Taken then
+         if Next < EVC_Position.Rank_End - 1 then
+            Next := Next + 1;
+         end if;
+         Ranks (EVC_Radio_Info.Count) := Next;
+      end if;
+   end Note_Released;
+
+   procedure Read_Released_Messages
+     (Ranks : in out EVC_Position.Radio_Ranks_T)
+   is
+      --  3.8.5.1.5: a message released here is received after every
+      --  input latched in the cycle, in the order of its release
+      Next      : EVC_Position.Rank_T := Latched_Order_T'Last;
+      Taken     : EVC_Radio_Info.Count_T;
       M_Status  : ETCS_Message.Status_T;
       S         : RTM_Session_T;
       Last      : Natural;
@@ -403,7 +453,9 @@ is
                                        M_Status, Message_Version (S),
                                        EVC_Radio.Info (S).Peer);
          if M_Status = ETCS_Message.Accepted then
+            Taken := EVC_Radio_Info.Count;
             EVC_Radio_Authority.Take_Message (S, Unsigned_64 (Clock_Ms));
+            Note_Released (Ranks, Taken, Next);
             --  3.18.4.5.3: packet 140
             EVC_Mission.Take_RBC_TRN (Current_Mode);
          end if;
@@ -421,8 +473,10 @@ is
                                        EVC_Radio.Info (S).Peer);
          if M_Status = ETCS_Message.Accepted then
             --  4.8.2.1 c) exception 2: the Accepting RBC's
+            Taken := EVC_Radio_Info.Count;
             EVC_Radio_Authority.Take_Message (S, Unsigned_64 (Clock_Ms),
                                               Accepting, Part);
+            Note_Released (Ranks, Taken, Next);
             EVC_Mission.Take_RBC_TRN (Current_Mode);
          end if;
       end loop;
@@ -479,6 +533,7 @@ is
    end Take_VBC_Requests;
 
    procedure Read_Ports is
+      Ranks : EVC_Position.Radio_Ranks_T;
    begin
       Odometer_Now := Latched_Odometer;
       Odometer_Fresh := Latched_Odometer_Fresh;
@@ -534,8 +589,10 @@ is
       Read_Telegrams;
       Read_Loop_Messages;
       Read_Radio_Events;
-      Read_Radio_Messages;
-      Read_Released_Messages;
+      Read_Radio_Messages (Ranks);
+      Read_Released_Messages (Ranks);
+      EVC_Position.Set_Radio_Ranks (Ranks);
+      Latched_Order := 0;
    end Read_Ports;
 
    function Acceptance_Context (Infill : Boolean := False)

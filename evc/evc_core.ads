@@ -1131,6 +1131,19 @@ private
    LTM_Key_Unsent : constant := 254;
    LTM_Key_Sent   : EVC_Bytes.Byte := LTM_Key_Unsent
      with Part_Of => State;
+   --  3.8.5.1.5: the order of reception of the telegrams and radio
+   --  messages latched since the last cycle (Handle_Input), and each
+   --  one's number in it
+   subtype Latched_Order_T is
+     Natural range 0 .. BTM_Latch_Size + RTM_Latch_Size;
+   type BTM_Orders_T is array (1 .. BTM_Latch_Size) of Latched_Order_T;
+   type RTM_Orders_T is array (1 .. RTM_Latch_Size) of Latched_Order_T;
+   Latched_Order     : Latched_Order_T := 0
+     with Part_Of => State;
+   Latched_BTM_Order : BTM_Orders_T := (others => 0)
+     with Part_Of => State;
+   Latched_RTM_Order : RTM_Orders_T := (others => 0)
+     with Part_Of => State;
 
    --  Queries
 

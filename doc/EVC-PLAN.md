@@ -45441,3 +45441,24 @@ read, the furthest group: consistency no longer checked (3.4.4.2.1.1 c)), 3.4.4.
 takes it as the LRBG; on master the reading came out by another path (the late
 reading: reaction at 738.1 m, message rejected). For the driver: the reaction at
 the standstill, then the group taken as the LRBG. No sequence moved; EFS unchanged.
+
+### The order of reception within a cycle; the MRSP of the cycle of a version order (e7/reception-order) (2026-12-04)
+
+B8472 (the user's decision of B8494): the order of reception is kept where
+the inputs enter: `EVC_Core.Handle_Input` numbers each BTM telegram and RTM
+message latched (`Latched_Order`, `Latched_BTM_Order`, `Latched_RTM_Order`
+at the end of the state, the coordinator's; `EVC_Core.Inputs.Note_Order`).
+Decision (at `EVC_Position.Take_Telegram`): a group's message is received
+when its passage closes and is judged (3.16.2.4): at the telegram that
+completes it or of another group (3.16.2.2.2 b), c)), or after every input
+of the cycle when it closes by distance (a)). `EVC_Position` ranks the
+linking it takes (`Linking_Rank`, a group's from `Taken_T.Rank`, a radio
+message's from `Set_Radio_Ranks`), `EVC_Stored_Information.Cut_Rank` the
+deletion, and `Delete_Linking_Beyond` deletes the linking of what was
+received before the shortened MA, whatever the medium; No_Rank (the
+timers, an item of a transition release, a loop message: B8673) keeps it
+whole. `Scenario_Released_Linking_Cut`: group 12's packet 5 then an RIU's
+shortened infill MA in one cycle, the link beyond deleted (failed before);
+the message first, kept. B8532: the `decision:` at the release (reading A;
+by the ranks the cycle's own group would come after every buffered set,
+reading B). No sequence moved.

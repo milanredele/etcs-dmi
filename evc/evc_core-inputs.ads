@@ -19,8 +19,18 @@ is
    procedure Latch_RTM (Payload : EVC_Bytes.Byte_Array)
      with Global => (In_Out => (Latched_RTM, Latched_RTM_Count,
                                 Latched_Events, Latched_Event_Count,
-                                Overflow_Count)),
+                                Overflow_Count, Latched_Order,
+                                Latched_RTM_Order)),
           Pre => Valid_RTM_Input (Payload);
+
+   --  3.8.5.1.5: the number in the order of reception of the cycle of
+   --  the telegram or radio message being latched
+   procedure Note_Order (O : out Latched_Order_T)
+     with Global => (In_Out => Latched_Order);
+   --  none at the power-up
+   procedure Clear_Order
+     with Global => (Output => (Latched_Order, Latched_BTM_Order,
+                                Latched_RTM_Order));
 
    --  A TIU input of the safe consist length, latched for Read_Ports
    --  (its lengths when available, EVC_Ports.Valid_TIU_SCL)
@@ -48,7 +58,8 @@ is
    --  @req 3.17.3.5, 3.17.3.5 a), 3.17.3.5 c), 3.17.3.5 d), 3.17.3.5 e)
    --  @req 3.17.3.11 a), 3.17.3.3
    procedure Read_Telegrams
-     with Global => (Input  => (Latched_BTM, Clock_Ms, Brake_State,
+     with Global => (Input  => (Latched_BTM, Latched_BTM_Order, Clock_Ms,
+                                Brake_State,
                                 EVC_Odometry.State, EVC_VBC.State),
                      In_Out => (Latched_BTM_Count, EVC_Received.Store,
                                 EVC_Outbox.Queue, EVC_Position.State,
@@ -118,8 +129,9 @@ is
    --  messages it passes go on to the authority half
    --  @req 3.6.5.1.4 l), 3.16.3.1.1.2, 3.17.3.11, 3.17.3.11 b), 3.17.3.11 c)
    --  @req 8.4.4.1.1
-   procedure Read_Radio_Messages
-     with Global => (Input  => (Latched_RTM, Clock_Ms, Current_Mode,
+   procedure Read_Radio_Messages (Ranks : out EVC_Position.Radio_Ranks_T)
+     with Global => (Input  => (Latched_RTM, Latched_RTM_Order, Clock_Ms,
+                                Current_Mode,
                                 EVC_Position.State, EVC_Odometry.State,
                                 EVC_Levels.State),
                      In_Out => (Latched_RTM_Count, EVC_Received.Store,
@@ -138,7 +150,7 @@ is
    --  latch, free now) and given to the authority half as received in
    --  this cycle; at most RTM_Latch_Size in a cycle
    --  @req 4.8.5.5, 4.8.5.6 a), 3.18.4.5.3
-   procedure Read_Released_Messages
+   procedure Read_Released_Messages (Ranks : in out EVC_Position.Radio_Ranks_T)
      with Global => (Input  => (Clock_Ms, EVC_Position.State,
                                 EVC_Odometry.State, Current_Mode,
                                 EVC_Radio.State),
@@ -181,8 +193,10 @@ is
                                 UTC_Seconds, Current_Mode, Brake_State,
                                 EVC_Odometry.State, Latched_TIU_Value,
                                 Latched_TIU_Known, Latched_Events,
-                                Latched_LTM),
+                                Latched_LTM, Latched_BTM_Order,
+                                Latched_RTM_Order),
                      Output => (Odometer_Now, Odometer_Fresh, TIU_Now,
+                                Latched_Order,
                                 TIU_Value_Now,
                                 TIU_Known_Now, Brake_Ack_Now,
                                 EVC_Train_Inputs.State),

@@ -166,7 +166,7 @@ is
       if EVC_Stored_Information.Cut_Due then
          EVC_Position.Delete_Linking_Beyond
            (EVC_Stored_Information.Cut_X,
-            From => EVC_Stored_Information.Cut_Message);
+            From => EVC_Stored_Information.Cut_Rank);
          EVC_Procedures.Delete_Beyond (EVC_Stored_Information.Cut_X,
                                        In_SH => Current_Mode = M_SH);
          if EVC_Position.Border_Beyond (EVC_Stored_Information.Cut_X) then
@@ -528,6 +528,17 @@ is
          X1_Operated => EVC_System_Version.Operated = 1,
          Override_Active => EVC_Procedures.Override_Active);
    begin
+      --  decision (the user, B8532): the information of the cycle that is
+      --  not from a buffer (a group read in this cycle, the group whose
+      --  own message carries the immediate order) was taken before this
+      --  release (Update_Position, Evaluate_Stored_Information) and is
+      --  the information in use at the moment the transition is effective
+      --  (4.8.5.6 a)); 4.8.5.5 "at the same time" places it neither
+      --  before nor after the released sets, so a released shortened MA
+      --  deletes its linking beyond the new SvL (3.8.5.1.5), the
+      --  restrictive side; the order of reception of the cycle
+      --  (EVC_Position.Rank_T) is not used across the release
+      --  (Next_Message before each set or message)
       --  4.8.5.5: the sets of balise groups kept for
       --  the transition to level 1 (4.8.3 [1]), released and taken in
       --  the cycle of the transition one by one in the sequence they have

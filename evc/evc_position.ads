@@ -423,10 +423,21 @@ is
                   and then Manoeuvre_Orientation
                              = Manoeuvre_Orientation'Old;
 
-   --  An accepted telegram and the stamp of its balise, for the next
-   --  Update; dropped when Max_Pending are waiting
+   --  3.8.5.1.5: the order of reception in its cycle of a telegram, a
+   --  group's message or a radio message (EVC_Core keeps the order of
+   --  the inputs where they enter); No_Rank: no reception (a deletion
+   --  asked by the timers of an MA, an item released from a transition
+   --  buffer, a loop message), Rank_End: after every input of the cycle
+   subtype Rank_T is Natural range 0 .. 255;
+   No_Rank  : constant Rank_T := 0;
+   Rank_End : constant Rank_T := 255;
+   type Radio_Ranks_T is array (EVC_Radio_Info.Index_T) of Rank_T;
+
+   --  An accepted telegram, the stamp of its balise and its rank, for
+   --  the next Update; dropped when Max_Pending are waiting
    procedure Receive_Telegram (T : ETCS_Telegram.Telegram_T;
-                               Stamp : Unsigned_32)
+                               Stamp : Unsigned_32;
+                               Rank : Rank_T := No_Rank)
      with Global => (In_Out => State, Proof_In => EVC_Odometry.State),
           Post => LRBG = LRBG'Old
                   and then SOLR = SOLR'Old
@@ -466,7 +477,8 @@ is
    --  inconsistency
    procedure Receive_Refused (H : ETCS_Telegram.Header_T;
                               Stamp : Unsigned_32;
-                              Compliant : Boolean := False)
+                              Compliant : Boolean := False;
+                              Rank : Rank_T := No_Rank)
      with Global => (In_Out => State, Proof_In => EVC_Odometry.State),
           Post => LRBG = LRBG'Old
                   and then SOLR = SOLR'Old
@@ -1106,23 +1118,38 @@ is
                   and then Doubt_Under = Doubt_Under'Old
                   and then Active_Cab = Active_Cab'Old;
 
+   --  3.8.5.1.5: the ranks of the radio messages of the cycle, by their
+   --  index in EVC_Radio_Info, set when the RTM port has been read
+   procedure Set_Radio_Ranks (R : Radio_Ranks_T)
+     with Global => (In_Out => State, Proof_In => EVC_Odometry.State),
+          Post => Status = Status'Old and then LRBG = LRBG'Old
+                  and then SOLR = SOLR'Old
+                  and then Orientation = Orientation'Old
+                  and then Manoeuvre_Orientation
+                             = Manoeuvre_Orientation'Old
+                  and then Orientation_Known = Orientation_Known'Old
+                  and then Doubt_Over = Doubt_Over'Old
+                  and then Doubt_Under = Doubt_Under'Old
+                  and then Active_Cab = Active_Cab'Old;
+   function Radio_Rank (I : EVC_Radio_Info.Index_T) return Rank_T
+     with Global => State;
+
    --  A.3.4.1.3, the linking deleted beyond the new SvL [1] or the max
    --  safe front end [10], X (a frame position): the links whose
    --  location lies beyond X removed, the ones in rear of it kept; the
-   --  window of a removed link is no longer supervised. From is the radio
-   --  message of the cycle that asks for the deletion (its index in
-   --  EVC_Radio_Info, received in that order), 0 for another source.
-   --  3.8.5.1.5: a linking of a radio message received before From is
-   --  information stored prior to its reception, deleted as the stored
-   --  one; the linking of From itself or of a later message is kept
-   --  whole. Decision: a linking taken in the cycle from a balise group,
-   --  or since the last Next_Message in the release of the transition
-   --  buffer, against a deletion of any source, and a radio message's
-   --  linking against a deletion not asked by a radio message, are kept
-   --  whole (the ports keep no order between a group read and a radio
-   --  message of one cycle)
+   --  window of a removed link is no longer supervised. From is the rank
+   --  of the group's message or radio message of the cycle that asks for
+   --  the deletion (Rank_T). 3.8.5.1.5: a linking taken in the cycle from
+   --  a group or message received before From is information stored
+   --  prior to its reception, deleted as the stored one, whatever the
+   --  medium; the linking of From itself or of a later one is kept
+   --  whole. Decision (the user, B8494): a deletion of No_Rank (the
+   --  timers of the MA, where the text is silent; an item released from
+   --  a transition buffer, each after Next_Message) keeps the linking
+   --  taken in the cycle whole, and so does a linking of No_Rank (a loop
+   --  message's)
    --  @req A.3.4.1.3 Table-footnote [1], A.3.4.1.3 Table-footnote [10]
-   procedure Delete_Linking_Beyond (X : Dist_T; From : Natural)
+   procedure Delete_Linking_Beyond (X : Dist_T; From : Rank_T)
      with Global => (In_Out => State, Proof_In => EVC_Odometry.State),
           Post => Status = Status'Old and then LRBG = LRBG'Old
                   and then SOLR = SOLR'Old
@@ -1187,6 +1214,8 @@ is
       --  3.8.5.2.2: the group met a link announcing an unknown group
       --  with repositioning
       Repositioning : Boolean := False;
+      --  3.8.5.1.5: the rank of the group's message in its cycle
+      Rank : Rank_T := No_Rank;
    end record;
 
    function Taken_Count return Natural

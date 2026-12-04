@@ -27,7 +27,10 @@ package body EVC_Position
                                    Seq_Counter,
                                    Links,
                                    Linking_New,
-                                   Linking_Message,
+                                   Linking_Rank,
+                                   Eval_Rank,
+                                   Radio_Ranks,
+                                   Pending_Rank,
                                    Passage,
                                    Pending,
                                    Pending_Stamp,
@@ -118,6 +121,7 @@ is
    subtype Pending_Index_T is Positive range 1 .. Max_Pending;
    type Pending_T is array (Pending_Index_T) of ETCS_Telegram.Telegram_T;
    type Stamps_T is array (Pending_Index_T) of Unsigned_32;
+   type Ranks_T is array (Pending_Index_T) of Rank_T;
    type Flags_T is array (Pending_Index_T) of Boolean;
 
    type Events_T is array (1 .. Max_Events) of Event_T;
@@ -251,9 +255,17 @@ is
    Links              : EVC_Linking.Linking_T;
    --  A linking was taken in the cycle (the information of its message)
    Linking_New        : Boolean := False;
-   --  The radio message of the cycle it came from (its index in
-   --  EVC_Radio_Info), 0 when not from a radio message
-   Linking_Message    : Natural := 0;
+   --  3.8.5.1.5: the rank of the group's message or radio message of the
+   --  cycle it came from
+   Linking_Rank       : Rank_T := No_Rank;
+   --  the rank of the input that closes the passage being evaluated (the
+   --  telegram of the group or of another group, or Rank_End), No_Rank
+   --  outside Update
+   Eval_Rank          : Rank_T := No_Rank;
+   --  the ranks of the radio messages of the cycle (Note_Radio)
+   Radio_Ranks        : Radio_Ranks_T := (others => No_Rank);
+   --  the rank of each telegram waiting
+   Pending_Rank       : Ranks_T := (others => No_Rank);
    Passage            : Passage_T;
    Pending            : Pending_T;
    Pending_Stamp      : Stamps_T := (others => 0);
@@ -1302,6 +1314,7 @@ is
       Hold (Passed_Window);
       EVC_Linking.Replace (Links, New_L);
       Linking_New := True;
+      Linking_Rank := Eval_Rank;
       Set_SOLR (A, 0);
       Skip_Passed_Windows;
    end Commit_Linking;
@@ -1309,7 +1322,8 @@ is
    --  3.7.3.1 n): the linking New_L received as infill information,
    --  referred to the group its packet 136 names, spliced into the stored
    --  linking from that group on, the SOLR kept (EVC_Linking.Replace_Infill)
-   procedure Commit_Infill_Linking (New_L : EVC_Linking.Linking_T)
+   procedure Commit_Infill_Linking (New_L : EVC_Linking.Linking_T;
+                                    Rank  : Rank_T)
    is
       P     : constant Held_Window_T := Passed_Window;
       Taken : Boolean;
@@ -1318,7 +1332,7 @@ is
       if Taken then
          Hold (P);
          Linking_New := True;
-         Linking_Message := 0;
+         Linking_Rank := Rank;
          Skip_Passed_Windows;
       end if;
    end Commit_Infill_Linking;
@@ -1460,7 +1474,7 @@ is
       --  in the transition buffer (R [1]) and released by
       --  Take_Released_Infill_Linking
       if Infill_Found then
-         Commit_Infill_Linking (Infill_L);
+         Commit_Infill_Linking (Infill_L, Eval_Rank);
       end if;
    end Take_Packets;
 
@@ -1502,7 +1516,8 @@ is
          First    => Taken_Tel_N + 1,
          Count    => Passage.Count,
          Start_Ms => Passage_Ms,
-         Repositioning => Repositioning);
+         Repositioning => Repositioning,
+         Rank     => Eval_Rank);
       for K in 1 .. Passage.Count loop
          pragma Loop_Invariant (Taken_Tel_N + Passage.Count - K + 1
                                 <= Max_Taken_Telegrams);
@@ -2265,7 +2280,10 @@ is
       Taken_List := (others => No_Taken);
       Taken_N := 0;
       Linking_New := False;
-      Linking_Message := 0;
+      Linking_Rank := No_Rank;
+      Eval_Rank := No_Rank;
+      Radio_Ranks := (others => No_Rank);
+      Pending_Rank := (others => No_Rank);
       Taken_Tels := (others => ETCS_Telegram.No_Telegram);
       Taken_Tel_N := 0;
       Passage_Ms := 0;
@@ -2274,7 +2292,8 @@ is
    end Clear;
 
    procedure Receive_Telegram (T : ETCS_Telegram.Telegram_T;
-                               Stamp : Unsigned_32)
+                               Stamp : Unsigned_32;
+                               Rank : Rank_T := No_Rank)
    is
    begin
       if Pending_N < Max_Pending then
@@ -2282,12 +2301,14 @@ is
          Pending (Pending_N) := T;
          Pending_Detected (Pending_N) := False;
          Pending_Stamp (Pending_N) := Stamp;
+         Pending_Rank (Pending_N) := Rank;
       end if;
    end Receive_Telegram;
 
    procedure Receive_Refused (H : ETCS_Telegram.Header_T;
                               Stamp : Unsigned_32;
-                              Compliant : Boolean := False)
+                              Compliant : Boolean := False;
+                              Rank : Rank_T := No_Rank)
    is
    begin
       if Pending_N < Max_Pending then
@@ -2299,6 +2320,7 @@ is
             Pending (Pending_N).Bits := ETCS_Telegram.Short_Bits;
          end if;
          Pending_Stamp (Pending_N) := Stamp;
+         Pending_Rank (Pending_N) := Rank;
       end if;
    end Receive_Refused;
 
@@ -2309,6 +2331,7 @@ is
          Pending (Pending_N) := ETCS_Telegram.No_Telegram;
          Pending_Detected (Pending_N) := True;
          Pending_Stamp (Pending_N) := Stamp;
+         Pending_Rank (Pending_N) := No_Rank;
       end if;
    end Receive_Detection;
 
@@ -2329,6 +2352,13 @@ is
          Decoded => T.Bits /= 0);
       Kept : Count_T := 0;
    begin
+      --  3.8.5.1.5, decision (the text names no moment of reception of a
+      --  group's message): it is received when its passage is closed
+      --  and judged (3.16.2.4), at the telegram that completes it or of
+      --  another group (3.16.2.2.2 b), c)), here, or at the end of the
+      --  cycle when the train went on beyond it (a), End_Cycle), not at
+      --  its first telegram: its information is not used before
+      Eval_Rank := Pending_Rank (I);
       if Passage.Open and then Passage.Count = 0 then
          --  the balises detected just before, of this group
          Kept := Passage.Detected;
@@ -2455,12 +2485,14 @@ is
                             then LRBG_A = LRBG_A'Old)
    is
    begin
-      --  4. 3.16.2.2.2 a): the train went on beyond the group
+      --  4. 3.16.2.2.2 a): the train went on beyond the group, after
+      --  every input of the cycle
       if Passage.Open and then Passage.Count >= 1
         and then Abs_Dist (Diff (EVC_Odometry.Position,
                                  Geometry (Passage).Last_X))
                  > Group_End_Cm
       then
+         Eval_Rank := Rank_End;
          Evaluate (Mode);
       elsif Passage.Open and then Passage.Count = 0
         and then Abs_Dist (Diff (EVC_Odometry.Position, Passage.Detected_X))
@@ -2468,6 +2500,8 @@ is
       then
          Evaluate_Detected;
       end if;
+      --  no passage closed outside Update
+      Eval_Rank := No_Rank;
 
       --  5. the windows of the expected groups, each held back while the
       --  open passage may be its own group
@@ -2542,7 +2576,7 @@ is
       Taken_N := 0;
       Taken_Tel_N := 0;
       Linking_New := False;
-      Linking_Message := 0;
+      Linking_Rank := No_Rank;
       Event_N := 0;
       Reaction_Flag := False;
       Reaction_Value := 2;
@@ -3053,7 +3087,7 @@ is
          EVC_Linking.From_Packet (P, Named, S, L, OK);
       end if;
       if OK then
-         Commit_Infill_Linking (L);
+         Commit_Infill_Linking (L, No_Rank);
       end if;
    end Take_Released_Infill_Linking;
 
@@ -3108,7 +3142,7 @@ is
                         Hold (Passed_Window);
                         Links := L;
                         Linking_New := True;
-                        Linking_Message := I;
+                        Linking_Rank := Radio_Ranks (I);
                         Links.Solr := K;
                         Links.Expected := K + 1;
                         Skip_Passed_Windows;
@@ -3181,7 +3215,7 @@ is
                  (P, Named, EVC_Radio_Info.Slot (I).S, L, OK);
             end if;
             if OK then
-               Commit_Infill_Linking (L);
+               Commit_Infill_Linking (L, Radio_Ranks (I));
             end if;
          end if;
       end loop;
@@ -3196,17 +3230,26 @@ is
    procedure Next_Message is
    begin
       Linking_New := False;
-      Linking_Message := 0;
+      Linking_Rank := No_Rank;
+      Eval_Rank := No_Rank;
    end Next_Message;
 
-   procedure Delete_Linking_Beyond (X : Dist_T; From : Natural) is
+   procedure Set_Radio_Ranks (R : Radio_Ranks_T) is
+   begin
+      Radio_Ranks := R;
+   end Set_Radio_Ranks;
+
+   function Radio_Rank (I : EVC_Radio_Info.Index_T) return Rank_T is
+     (Radio_Ranks (I));
+
+   procedure Delete_Linking_Beyond (X : Dist_T; From : Rank_T) is
       Est  : Dist_T;
       Keep : EVC_Linking.Link_Count_T;
    begin
       if not Links.Stored or else not SOLR_A.Valid
         or else (Linking_New
-                 and then (From = 0 or else Linking_Message = 0
-                           or else Linking_Message >= From))
+                 and then (From = No_Rank or else Linking_Rank = No_Rank
+                           or else Linking_Rank >= From))
       then
          return;
       end if;

@@ -2501,15 +2501,73 @@ package body EVC_Test_Position is
       M : Natural;
       L : EVC_Linking.Linking_T;
 
+      --  The message 37 of an RIU: the infill MA of MA_M + 200 m from
+      --  the group 20 it names (LRBG 10)
+      function M37 (MA_M : Natural) return Byte_Array is
+         W  : Writer_T;
+         V  : ETCS_Message.Value_Array := (others => 0);
+         OK : Boolean;
+         P  : ETCS_Track_Packets.P136.Packet_T;
+      begin
+         V (3) := Interfaces.Unsigned_64
+           (EVC_Radio.T_Train_At
+              (Interfaces.Unsigned_64 (EVC_Core.Time_Ms)));
+         V (5) := 123;
+         V (6) := 10;
+         Start_Message (W, ETCS_Message_Catalogue.Track_M37, V);
+         P.Q_DIR := 2;
+         P.NID_BG := 20;
+         ETCS_Track_Packets.P136.Encode (P, W, OK);
+         T12.Encode (MA_Of ((MA_M, 200)), W, OK);
+         Check (OK, "group and message in a cycle: message 37 encoded");
+         return Message_Bytes (W);
+      end M37;
+
       --  Level 2 in FS, group 10 the LRBG, the RBC's MA to 2000 m from
       --  it; then in one cycle message A (a message 24 linking group 20 at
       --  1500 m) and message B (a message 3, its MA to MA_M + 200 m), A
       --  first when Link_First (each message time-stamped after the one
-      --  before, 3.16.3.3.3); when Own, B alone with that linking
+      --  before, 3.16.3.3.3); when Own, B alone with that linking. When
+      --  By_Group, level 1 in FS with an RIU: group 10 at 100 m gives an
+      --  MA to 3000 m and links the groups 12 (500 m), 20 (1000 m) and 30
+      --  (2500 m); in one cycle group 12, its own packet 5 linking 20 and
+      --  30, and the RIU's message 37 naming 20 with an infill MA to
+      --  1000 + MA_M + 200 m, the group's telegram received first when
+      --  Link_First
       procedure Messages_In_Cycle (Link_First : Boolean; MA_M : Natural;
-                                   Own : Boolean := False) is
+                                   Own : Boolean := False;
+                                   By_Group : Boolean := False) is
       begin
          Start_X;
+         if By_Group then
+            Add_Group (With_Links (Group (10, 100),
+                                   Link_To ((400, 500, 1500), (12, 20, 30),
+                                            Locacc => 12)));
+            Add_Group (With_Links (Group (12, 500),
+                                   Link_To ((500, 1500), (20, 30),
+                                            Locacc => 12)));
+            Add_Group (Group (20, 1000));
+            Add_Group (Group (30, 2500));
+            Carry (1, 0, SSP ((1 => (0, 100, False))));
+            Carry (1, 0, Grad ((1 => (0, 0))));
+            Carry (1, 1, MA_Of ((1400, 1500)));
+            Run_X (15_000);
+            EVC_Radio.Set_Peer (1, (NID_C => 123, NID_RBC => 77), 0,
+                                ETCS_Catalogue.RIU);
+            EVC_Radio.Set_State (1, EVC_Radio.Established);
+            EVC_Radio.Set_Version (1, 48);
+            Run_X (49_000);
+            if Link_First then
+               Feed_X (2_000);
+               Give_Radio_Message (1, M37 (MA_M));
+               Sample (1);
+               Cycle_X;
+            else
+               Give_Radio_Message (1, M37 (MA_M));
+               Step_X (2_000);
+            end if;
+            return;
+         end if;
          EVC_Core.Set_Mode_For_Test (M_FS, L2);
          Add_Group (Group (10, 100));
          EVC_Test_Authority.Establish_Session;
@@ -2569,6 +2627,41 @@ package body EVC_Test_Position is
                and then Pos.Linking.Links (1).Id.NID_BG = 20,
              "message linking and cut: message A's linking received after "
              & "message B's shortened MA in the cycle kept (3.8.5.1.5), got"
+             & Pos.Linking.Stored'Image & Pos.Linking.Count'Image);
+      --  3.8.5.1.5, whatever the medium: group 12's message is received
+      --  when its passage closes (its one telegram), before the RIU's
+      --  message 37 that shortens the MA to 1500 m in the same cycle: its
+      --  link of group 30 at 2500 m beyond the new SvL deleted
+      Messages_In_Cycle (Link_First => True, MA_M => 300, By_Group => True);
+      Check (EVC_Position.LRBG.Id.NID_BG = 12
+               and then EVC_Stored_Information.Cut_X = 150_000
+               and then Pos.Linking.Stored and then Pos.Linking.Count = 2
+               and then Pos.Linking.Links (2).Id.NID_BG = 20,
+             "group and message in a cycle: group 12's link of group 30 "
+             & "received before the shortened infill MA deleted beyond its "
+             & "SvL (3.8.5.1.5, A.3.4.1.3 [1]), got"
+             & EVC_Position.LRBG.Id.NID_BG'Image & Pos.Linking.Stored'Image
+             & Pos.Linking.Count'Image
+             & EVC_Stored_Information.Cut_X'Image);
+      --  the message 37 received first, then group 12: its linking is
+      --  not stored prior to the message's reception, kept whole
+      Messages_In_Cycle (Link_First => False, MA_M => 300, By_Group => True);
+      Check (EVC_Position.LRBG.Id.NID_BG = 12
+               and then EVC_Stored_Information.Cut_X = 150_000
+               and then Pos.Linking.Stored and then Pos.Linking.Count = 3
+               and then Pos.Linking.Links (3).Id.NID_BG = 30,
+             "group and message in a cycle: group 12's linking received "
+             & "after the shortened infill MA kept (3.8.5.1.5), got"
+             & EVC_Position.LRBG.Id.NID_BG'Image & Pos.Linking.Stored'Image
+             & Pos.Linking.Count'Image
+             & EVC_Stored_Information.Cut_X'Image);
+      --  the rule a deletion asked by the timers of the MA takes (rank 0,
+      --  no reception: as built, the user's decision of B8494): the
+      --  linking taken in the cycle kept whole
+      EVC_Position.Delete_Linking_Beyond (150_000, 0);
+      Check (Pos.Linking.Stored and then Pos.Linking.Count = 3,
+             "group and message in a cycle: a deletion of no reception "
+             & "(the timers) keeps the cycle's linking whole, got"
              & Pos.Linking.Stored'Image & Pos.Linking.Count'Image);
       --  the level 1 MA (1700 m) longer than the RBC's (1000 m)
       Released_In_Wait (700, 20, 1400, T, X, K, M);

@@ -95,13 +95,14 @@ is
    --  A.3.4.1.3 [1], [10]: the last deletion beyond a location asked by
    --  Apply, not yet applied to the stores of the other units; RIU: not
    --  yet to the orders of packets 133 (Reach_RIU_Order); Message: the
-   --  radio message of the cycle that asked it (its index in
-   --  EVC_Radio_Info, Take_Radio_Cut), 0 for another source
+   --  rank of the group's message or radio message of the cycle that
+   --  asked it (Take_Group_Cut, Take_Radio_Cut), No_Rank for another
+   --  source
    type Cut_T is record
       Due     : Boolean := False;
       X       : Dist_T := 0;
       RIU     : Boolean := False;
-      Message : Natural := 0;
+      Rank    : EVC_Position.Rank_T := EVC_Position.No_Rank;
    end record;
    Cut             : Cut_T;
    Indicated       : EVC_DMI_Port.Track_Cond_List_T;
@@ -189,7 +190,7 @@ is
      with Refined_Global => Cut;
    function Cut_X return Dist_T is (Cut.X)
      with Refined_Global => Cut;
-   function Cut_Message return Natural is (Cut.Message)
+   function Cut_Rank return EVC_Position.Rank_T is (Cut.Rank)
      with Refined_Global => Cut;
 
    procedure Cut_Taken
@@ -199,16 +200,26 @@ is
       Cut.Due := False;
    end Cut_Taken;
 
+   --  The group G of the cycle by Take_Group; a deletion it asks is the
+   --  group's message's (3.8.5.1.5, its rank), else the one asked before
+   --  is asked again
+   procedure Take_Group_Message (G      : Positive;
+                                 T      : in out Origin_Table_T;
+                                 Train  : Train_Frame_T;
+                                 Ctx    : Mode_Context_T;
+                                 Now_Ms : Unsigned_64)
+     with Pre => G <= EVC_Position.Taken_Count;
+
    --  After the radio message I was taken with the deletion Was asked
    --  before it set aside: a deletion asked by I is I's (3.8.5.1.5, the
    --  linking of an earlier message deleted with the stored one), else
    --  Was is asked again
-   procedure Take_Radio_Cut (I : Natural; Was : Cut_T)
-     with Global => (In_Out => Cut)
+   procedure Take_Radio_Cut (I : EVC_Radio_Info.Index_T; Was : Cut_T)
+     with Global => (Input => EVC_Position.State, In_Out => Cut)
    is
    begin
       if Cut.Due then
-         Cut.Message := I;
+         Cut.Rank := EVC_Position.Radio_Rank (I);
       else
          Cut := Was;
       end if;
@@ -519,7 +530,8 @@ is
          EVC_Text_Messages.Delete_Beyond (O.Delete_X);
          --  the linking, the SH list, the reversing area and the RBC
          --  transition order are the other units' (Cut_X)
-         Cut := (Due => True, X => O.Delete_X, RIU => True, Message => 0);
+         Cut := (Due => True, X => O.Delete_X, RIU => True,
+                 Rank => EVC_Position.No_Rank);
          --  [1], [10]: the national values not yet applicable, due at a
          --  location beyond the same location
          if EVC_National_Values.Pending then
@@ -2560,6 +2572,23 @@ is
       Complete_EOLM (Tk);
       Keep_Unit_Packets (Tk, M, Ctx_G, Has_41, Set_Open, Named);
    end Take_Group;
+
+   procedure Take_Group_Message (G      : Positive;
+                                 T      : in out Origin_Table_T;
+                                 Train  : Train_Frame_T;
+                                 Ctx    : Mode_Context_T;
+                                 Now_Ms : Unsigned_64)
+   is
+      Was : constant Cut_T := Cut;
+   begin
+      Cut.Due := False;
+      Take_Group (G, T, Train, Ctx, Now_Ms);
+      if Cut.Due then
+         Cut.Rank := EVC_Position.Taken (G).Rank;
+      else
+         Cut := Was;
+      end if;
+   end Take_Group_Message;
 
    --  4.8.5.6 b): the set S of the balise transition
    --  buffer judged like a new group message in the level now, its
@@ -4923,7 +4952,7 @@ is
          Balise_Buffer.Delete_All;
       end if;
       for G in 1 .. EVC_Position.Taken_Count loop
-         Take_Group (G, T, Train, Context, Now_Ms);
+         Take_Group_Message (G, T, Train, Context, Now_Ms);
       end loop;
       --  then the radio messages of the cycle
       Radio_MA := False;
