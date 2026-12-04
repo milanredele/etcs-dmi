@@ -45782,3 +45782,20 @@ with B8693: why eleven sequences fail with 3.6.7.3 b) alone), then
 e7/loop-254 (B8554: a packet 254 of a loop message); the blind review
 after them. Left in the backlog by choice: B8533, B8673 with B8733,
 B8634.
+
+### The SR distance's end by 3.6.7.3 b) alone: the eleven sequences traced (e7/sr-trace) (2026-12-04)
+
+**B8534, B8693: the runner's model.** 3131020_03_SV30 with b) alone, step 66
+(reach of the virtual max safe front end, 913 m): ERA's SvL is D_NVSTFF 1050 m
+from the step that started the supervision (step 48: 417 = 1150 - 733), the
+EBI at 136.67 m at 40 km/h (workbook set 2). The runner placed the point by
+the frame interval (12.52 m) where the virtual under-reading was 9.01 m (1 %
+odometer), and from the antenna at the SoM (the front, the virtual start, is
+3 m ahead): 139.76 m left by b) at the step. Built in `S076_Run`
+(`Note_Virtual_Start`, `Point_Offset`): the point is the start step's location
+plus D minus `Remaining_Max_Safe`. With the nearer form nothing moves (0
+regressions); with b) alone 3131060_08 SV21/SV22 pass (start at the override's
+step, 950 m) and 3131040_51 SV21/SV22 improve (71 to passed); nine still move,
+each by another runner cause: 3131020_03 x3 the chart's fall from 900 m (B8853),
+3131040_42 x3 the speed band of step 58 (B8854), 3180400_04 x3 the stop before
+step 214 (B8855). b) alone not built; the temporary edit taken back.

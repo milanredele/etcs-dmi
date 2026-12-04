@@ -30,6 +30,8 @@ with EVC_Core;
 with EVC_Distances;
 with EVC_Odometry;
 with EVC_Position;
+with EVC_Mission;
+with EVC_Radio_Authority;
 with EVC_Level_Sessions;
 with EVC_Ports;
 with EVC_Radio;
@@ -411,6 +413,15 @@ package body S076_Run is
    Both_From      : Natural := 0;
    Step_Start_Ms  : Unsigned_64 := 0;   -- the time the last step ended
    Explicit_Speed : Integer := -1;      -- cm/s set by an ODO input
+   --  The virtual train position of the SR distance (3.6.7.3): the
+   --  on-board's frame position where its supervision started and the
+   --  sequence's location of the step during which it started (the
+   --  sequences count the distance from there: 3131020_03 places the
+   --  SvL of D_NVSTFF 1050 m at 1050 m, 3131060_08 at the step of the
+   --  override plus D_NVSTFF)
+   Virtual_Known    : Boolean := False;
+   Virtual_Start    : EVC_Distances.Dist_T := 0;
+   Virtual_Start_Cm : Integer_64 := 0;
    --  the last Drive_To stopped short of its location, held at standstill
    --  by a protection's emergency brake (S076_Bench.EB_Latched)
    Latch_Short : Boolean := False;
@@ -2690,6 +2701,42 @@ package body S076_Run is
 
    function Point_Offset (Kind : String; Ok : out Boolean) return Integer_64;
 
+   --  The SR distance the on-board supervises (EVC_Core.Stored.SR_Distance)
+   function SR_Virtual return EVC_Odometry.Virtual_T is
+     (EVC_Radio_Authority.SR_Distance_Of
+        (EVC_Mission.SR_Distance, EVC_Mission.Loop_SR_After));
+
+   --  The odometer's frame position at the end of each step, cm (-1
+   --  powered off)
+   Step_Odo : array (1 .. S076_Sequences.Max_Steps) of Integer_64 :=
+     (others => -1);
+
+   --  After step I: a supervision of the SR distance started or
+   --  re-started (3.6.7.5) is noted with the location of the step during
+   --  which the odometer reached its start (an SR distance is supervised
+   --  from the Start of Mission once a national value gives one)
+   procedure Note_Virtual_Start (I : Positive) is
+      V : constant EVC_Odometry.Virtual_T :=
+        (if B.Powered then SR_Virtual else (others => <>));
+      K : Positive := I;
+   begin
+      Step_Odo (I) :=
+        (if B.Powered then Integer_64 (EVC_Odometry.Position) else -1);
+      if not V.Active then
+         Virtual_Known := False;
+      elsif not Virtual_Known
+        or else EVC_Distances."/=" (V.Start, Virtual_Start)
+      then
+         while K > 1 and then Step_Odo (K - 1) >= Integer_64 (V.Start)
+         loop
+            K := K - 1;
+         end loop;
+         Virtual_Known := True;
+         Virtual_Start := V.Start;
+         Virtual_Start_Cm := Seq.Steps (K).Dist_Cm;
+      end if;
+   end Note_Virtual_Start;
+
    --  B6143: the point Kind of a reach-point (any other name: the
    --  antenna, which reads a balise group) is at or beyond To_Cm (cm)
    --  towards increasing distances
@@ -3072,6 +3119,18 @@ package body S076_Run is
       Ok := True;
       if Same (Kind, "estimated-front-end") then
          return F;
+      elsif Same (Kind, "virtual-max-safe-front-end")
+        and then Sg > 0 and then Virtual_Known
+      then
+         --  3.6.7.3 b): the virtual max safe front end has run the
+         --  distance minus its remaining distance from the start
+         declare
+            V : constant EVC_Odometry.Virtual_T := SR_Virtual;
+         begin
+            return Virtual_Start_Cm + Integer_64 (V.Distance)
+              - Integer_64 (EVC_Odometry.Remaining_Max_Safe (V))
+              - B.Position;
+         end;
       elsif Same (Kind, "max-safe-front-end")
         or else Same (Kind, "virtual-max-safe-front-end")
       then
@@ -9678,8 +9737,23 @@ package body S076_Run is
                end if;
             end if;
             Sync_Location_Records;
+            Note_Virtual_Start (I);
             Step_Start_Ms := B.Time_Ms;
             if Verbose and then Debug and then B.Powered then
+               if Virtual_Known then
+                  --  the SR distance's virtual position (3.6.7.3)
+                  Put_Line ("      virtual: start at"
+                            & Integer_64'Image (Virtual_Start_Cm / 100)
+                            & " m, remaining"
+                            & Integer_64'Image (Integer_64
+                                (EVC_Odometry.Remaining_Estimated
+                                   (SR_Virtual)) / 100)
+                            & " m (a)),"
+                            & Integer_64'Image (Integer_64
+                                (EVC_Odometry.Remaining_Max_Safe
+                                   (SR_Virtual)) / 100)
+                            & " m (b))");
+               end if;
                Put_Line ("      brakes: EB "
                          & Boolean'Image (EVC_Core.Brake_Commands.EB)
                          & " SB " & Boolean'Image (EVC_Core.Brake_Commands.SB)
