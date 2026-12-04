@@ -45051,3 +45051,19 @@ further round of this track.
 **The scenario on master.** `DMI_Test_Windows.Scenario_Start_During_Registration_Wait`, now one run per sequence (som 2, som 0) with both systems, two with FRMCS alone and one with som 1: the Table 49 and Table 50 runs with both systems failed (the Main window, 5 checks with their follow-ups).
 **The fix.** `DMI_Windows.Onboard_State_Changed`: at the wait's beginning with the Radio data window not on top, the resume comes from the radio byte (`DMI_Conditions.Both_Radio_Systems`) and the som byte (Initiated: Table 49; No_Mission_Start: Table 50); any other som value (1 or 3, a step of neither sequence) keeps the Main window as before. No protocol change. `Scenario_Network_Type_Wait` unchanged; no golden changed.
 **Left.** A DMI whose driver closed Table 50's S5-1 (both systems) before the on-board reported the wait gets S5-1 back at its end, as A6 -> D9 names; the tables do not show the driver leaving during the wait.
+
+### A kept conditional order and an announcement of the same cycle (fsm/level-kept) (2026-12-04)
+
+B8292, decided as built. A packet 46 kept in SH, PS or SM is evaluated in the
+first cycle after another mode is entered (4.4.8.1.5, 4.4.20.1.11,
+4.4.21.1.11); an announcement taken in that cycle meets it. 4.8.3 [11] judged
+the kept order when it was received, and the text does not order the two.
+`EVC_Test_Modes.Scenario_Conditional_Under_Order`, `Run_Kept` (18 checks,
+passing on master): level 1 SH, packet 46 kept; packet 132 "stop" trips (SH
+-> TR), level 1 and nothing announced in that cycle; the next group announces
+level 0, and in that cycle the kept order is evaluated (level 2 taken when
+level 1 is not listed, 5.10.3.14.3; level 1 kept with the packet's table when
+listed, 5.10.3.14.2, 5.10.3.14.4) and the announcement is stored; its request
+is asked in its area (5.10.4.1 a)) and level 0 is taken at its border, as with no packet 46
+kept. The premises held: the window is reachable on the test track. Under evc/
+only the `decision:` comment at step 2 of `EVC_Levels.Evaluate` changed.
