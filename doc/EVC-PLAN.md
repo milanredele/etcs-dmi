@@ -45285,3 +45285,10 @@ failed 83 (three forms) passed; 3150800_03 (three forms) failed 97 ->
 failed 113, S2b834cb3, s076 (the loop's SR distance ends near 1234 m,
 the sequence runs on to 1800 m in SR; the national D_NVSTFF of step 98
 does not lift it, 4.4.11.1.6.2 to .5, 3.18.2.11).
+
+**B6624**, decided by the text: SUBSET-027 4.3.1.1 Table 2 records the
+message 45 each time track condition information is provided, and
+5.20.2.4 changes it when the min safe rear end reaches the start; ours
+records a phase change only: a record owed (B8593, onboard, the unit
+`EVC_JRU_Records` under `EVC_Core.Records`), the runner's phase
+reading after it B8594; 4080445_03 stays at 70, its line onboard.
