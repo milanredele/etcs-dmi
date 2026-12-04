@@ -473,6 +473,7 @@ begin
    Scenario_Session_RIU_Slot;
    Scenario_Session_RIU_Slot_Tie;
    Scenario_Session_RIU_Pending_Ended;
+   Scenario_Session_RIU_Lost;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;
@@ -532,6 +533,7 @@ begin
    Scenario_Network_Radio_Order;
    Scenario_Network_Level_1;
    Scenario_Network_A43_One_Radio;
+   Scenario_Network_S3_Opening;
    EVC_Test_Handover.Scenario_Handover_Radio;
    EVC_Test_Handover.Scenario_Handover_Balise;
    EVC_Test_Handover.Scenario_Handover_Text;

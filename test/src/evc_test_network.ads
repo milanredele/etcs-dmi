@@ -58,4 +58,10 @@ package EVC_Test_Network is
    --  (entry 33 or 34) once, unless A29 or A41 already displayed it
    procedure Scenario_Network_A43_One_Radio;
 
+   --  5.4.3.2 S3 E5 -> A31 with the Radio Network not registered: the
+   --  opening of the session awaited (MSG_ONBOARD waiting 2), S4 being
+   --  reached from D7 only; after S4's time-out (A42, D9 -> S10) in the
+   --  same start of mission, the opening begun from S3 again waiting 2
+   procedure Scenario_Network_S3_Opening;
+
 end EVC_Test_Network;

@@ -695,9 +695,17 @@ package body EVC_Test_Sessions is
              & "(3.5.6.1 a, 3.5.6.3), the type the configured default "
              & "(3.5.6.4); MSG_ONBOARD radio: GSM-R, both systems, none "
              & "registered");
-      Send (Text_Entry (0, "1234"));
+      --  A31 by D7 with the RBC contact known (the RBC data of S3 are
+      --  offered only while registered, 5.4.3.2 S3): the level 2 by
+      --  balise in SB, the Driver ID entered
+      Add_Group (Group (10, 20));
+      Run_X (5_000, 100);
+      Stand;
       Send (Action (11, 5));
-      Send (RBC_Entry (0, 5 * 16_384 + 300, "0077"));
+      R.Set_Contact ((Known => True, Valid => True,
+                      RBC   => (NID_C => 5, NID_RBC => 300),
+                      Radio => 16#0077#));
+      Send (Text_Entry (0, "1234"));
       Check (R.Info (1).State = R.Connecting and then not Request_Of (1)
              and then Onboard_Byte (12) = 1,
              "registration: no mobile registered, no set-up request "
@@ -7331,13 +7339,18 @@ package body EVC_Test_Sessions is
    --  terminating, RBC 300's 156 acknowledged first; RIU_Ended: the
    --  order of a packet 133 with Q_RIU 0 for the RIU at 150 m, passed
    --  while 156 to the RIU is repeated; RBC_Ended: an order to terminate
-   --  the session with RBC 500 (none in session) at 150 m, passed then
+   --  the session with RBC 500 (none in session) at 150 m, passed then;
+   --  Lost: the RIU's session acknowledged, then its safe radio
+   --  connection lost and not set up again within the defined time;
+   --  Lost_Order: the same, the order to establish a session with RBC
+   --  400 at 150 m passed before that time is over (no session free)
    type RIU_Pending_T is (Plain, Level_Left, Order_Before, Tie, Order_After,
-                          RIU_Ended, RBC_Ended);
+                          RIU_Ended, RBC_Ended, Lost, Lost_Order);
 
    procedure Session_RIU_Pending (V : RIU_Pending_T) is
       Leave : constant Boolean := V = Level_Left;
-      Order : constant Boolean := V in Order_Before | Tie | Order_After;
+      Order : constant Boolean :=
+        V in Order_Before | Tie | Order_After | Lost_Order;
       Name : constant String :=
         (case V is
             when Plain        => "RIU pending: ",
@@ -7346,7 +7359,13 @@ package body EVC_Test_Sessions is
             when Tie          => "RIU slot, tie: ",
             when Order_After  => "RIU slot, order after: ",
             when RIU_Ended    => "RIU pending, RIU's order to terminate: ",
-            when RBC_Ended    => "RIU pending, RBC's order to terminate: ");
+            when RBC_Ended    => "RIU pending, RBC's order to terminate: ",
+            when Lost         => "RIU lost: ",
+            when Lost_Order   => "RIU lost, order waiting: ");
+      --  the clauses that set the RIU's session up again
+      Again : constant String :=
+        (if V in Lost | Lost_Order then "3.5.4.3.1, 3.5.3.4 f)"
+         else "3.5.3.7.4.1");
       Again_RIU : Boolean := False;
       As_RBC    : Boolean := False;
       RBC_Kept  : Boolean := True;
@@ -7372,6 +7391,37 @@ package body EVC_Test_Sessions is
                 & "terminates RBC 300's (3.5.3.5.2), no session free for "
                 & "the new one (3.5.2.4: two)");
       end Pass_Order;
+
+      --  The RIU's session acknowledged, its safe radio connection lost,
+      --  then kept for the defined time and terminated (Lost_Order: the
+      --  order to establish a session with RBC 400 passed before its end)
+      procedure Lose_RIU is
+      begin
+         Give_Radio_Message (2, Msg (MCat.Track_M38, Now_T));
+         Stand;
+         Give_Radio_Event (2, Connection_Lost);
+         Stand;
+         for I in 1 .. 19 loop
+            Sample (0);
+            EVC_Core.Tick (15_000);
+            Take;
+         end loop;
+         Check (R.Info (2).State = R.Connection_Lost and then RBC_300_Up,
+                Name & "the session with the RIU still considered "
+                & "established for the defined time (3.5.4.1, A.3.1)");
+         if V = Lost_Order then
+            Pass_Order;
+         end if;
+         for I in 1 .. 2 loop
+            Sample (0);
+            EVC_Core.Tick (15_000);
+            Take;
+         end loop;
+         Check (R.Info (2).State /= R.Connection_Lost
+                and then R.Info (2).State /= R.Established,
+                Name & "the connection not set up again after the defined "
+                & "time: the session with the RIU terminated (3.5.4.2.1)");
+      end Lose_RIU;
    begin
       Start_X;
       Order_Group (5, 50, Q_RBC => 1, NID_RBC => 300);
@@ -7407,18 +7457,22 @@ package body EVC_Test_Sessions is
       Check (R.Info (2).State = R.Established,
              Name & "the session with the RIU established, 159 sent "
              & "(3.5.3.7 d))");
-      if V in Order_Before | Tie then
-         Pass_Order;
+      if V in Lost | Lost_Order then
+         Lose_RIU;
+      else
+         if V in Order_Before | Tie then
+            Pass_Order;
+         end if;
+         for I in 1 .. 2 loop
+            Sample (0);
+            EVC_Core.Tick (15_000);
+            Take;
+         end loop;
+         Check (R.Info (2).State = R.Terminating,
+                Name & "159 repeated and still unacknowledged by the RIU "
+                & "(3.5.3.7 e), 8.5.3: message 38 from an RIU too): its "
+                & "session terminated (3.5.3.7.4.1)");
       end if;
-      for I in 1 .. 2 loop
-         Sample (0);
-         EVC_Core.Tick (15_000);
-         Take;
-      end loop;
-      Check (R.Info (2).State = R.Terminating,
-             Name & "159 repeated and still unacknowledged by the RIU "
-             & "(3.5.3.7 e), 8.5.3: message 38 from an RIU too): its "
-             & "session terminated (3.5.3.7.4.1)");
       if V = Order_After then
          Pass_Order;
       elsif V = RIU_Ended then
@@ -7436,31 +7490,36 @@ package body EVC_Test_Sessions is
       end if;
       if Order then
          --  the first session free: RBC 300's (Order_Before,
-         --  Order_After) or the RIU's (Tie)
-         Give_Radio_Message ((if V = Tie then 2 else 1),
-                             Msg (MCat.Track_M39, Now_T (1)));
-         Stand;
-         Check (RBC_400_Connecting (if V = Tie then 2 else 1),
+         --  Order_After) or the RIU's (Tie, Lost_Order: over by itself)
+         if V /= Lost_Order then
+            Give_Radio_Message ((if V = Tie then 2 else 1),
+                                Msg (MCat.Track_M39, Now_T (1)));
+            Stand;
+         end if;
+         Check (RBC_400_Connecting (if V in Tie | Lost_Order then 2 else 1),
                 Name & "the session with RBC 400 set up in the first "
                 & "session free (3.5.3.5.2, 3.5.3.4 b)), the RIU's "
-                & "waiting kept beside it (3.5.3.7.4.1, 3.5.2.4)");
+                & "waiting kept beside it (3.5.3.7.4.1, 3.5.4.3.1, "
+                & "3.5.2.4)");
          Check (not RIU_Connecting (1, 1616)
                 and then not RIU_Connecting (2, 1616),
                 Name & "the RIU's session not set up before RBC 400's "
                 & "(decision of the user: the RBC's first)");
-         Give_Radio_Message ((if V = Tie then 1 else 2),
+         Give_Radio_Message ((if V in Tie | Lost_Order then 1 else 2),
                              Msg (MCat.Track_M39, Now_T (2)));
          Stand;
-         Check (RIU_Connecting ((if V = Tie then 1 else 2), 1616)
-                and then RBC_400_Connecting (if V = Tie then 2 else 1),
+         Check (RIU_Connecting ((if V in Tie | Lost_Order then 1 else 2),
+                                1616)
+                and then RBC_400_Connecting
+                  (if V in Tie | Lost_Order then 2 else 1),
                 Name & "the next session free: the RIU's set up again "
-                & "with the RIU as its peer (3.5.3.7.4.1), RBC 400's "
+                & "with the RIU as its peer (" & Again & "), RBC 400's "
                 & "kept");
          return;
       end if;
       Check (RBC_300_Up or else V = RBC_Ended,
              Name & "the session with RBC 300 kept at that termination "
-             & "(3.5.3.7.4.1 names the session not acknowledged)");
+             & "(" & Again & ": the RIU's session is the one ended)");
       if Leave then
          Run_X (21_000);
          Check (EVC_Modes."=" (EVC_Core.Level, EVC_Modes.L2)
@@ -7484,10 +7543,10 @@ package body EVC_Test_Sessions is
       end loop;
       Check (not As_RBC,
              Name & "the RIU never called as an RBC of its identity "
-             & "(3.9.3.5 b), 3.5.3.7.4.1)");
+             & "(3.9.3.5 b), " & Again & ")");
       Check (RBC_Kept or else V = RBC_Ended,
-             Name & "the session with RBC 300 untouched (3.5.3.7.4.1: the "
-             & "session not acknowledged is the one terminated)");
+             Name & "the session with RBC 300 untouched (" & Again
+             & ": the RIU's session is the one terminated)");
       if V = RIU_Ended then
          Check (not Again_RIU and then R.Info (2).State = R.Idle,
                 Name & "after the termination no session with the RIU set "
@@ -7504,7 +7563,7 @@ package body EVC_Test_Sessions is
       else
          Check (Again_RIU,
                 Name & "after the termination the session set up again "
-                & "with the RIU 1616 as its peer (3.5.3.7.4.1)");
+                & "with the RIU 1616 as its peer (" & Again & ")");
       end if;
    end Session_RIU_Pending;
 
@@ -7534,5 +7593,11 @@ package body EVC_Test_Sessions is
       Session_RIU_Pending (RIU_Ended);
       Session_RIU_Pending (RBC_Ended);
    end Scenario_Session_RIU_Pending_Ended;
+
+   procedure Scenario_Session_RIU_Lost is
+   begin
+      Session_RIU_Pending (Lost);
+      Session_RIU_Pending (Lost_Order);
+   end Scenario_Session_RIU_Lost;
 
 end EVC_Test_Sessions;
