@@ -164,7 +164,8 @@ is
                      EVC_Odometry.State, EVC_Mission.State);
 
    --  [21], [25], [32], [44], [45], [56], [77], [78], [79]: the level
-   --  (5.10)
+   --  (5.10); [77], [78] from PT are the D085 of 5.11.2.2 (5.11.4.3)
+   --  @req 5.11.4.3
    function Level_Holds (C : Level_Condition_T) return Boolean is
      (case C is
          when C_21 => EVC_Levels.Switched_To (L0),

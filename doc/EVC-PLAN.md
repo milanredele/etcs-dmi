@@ -45273,3 +45273,24 @@ e7/sr-distance, e7/loop-rest, e7/sessions-90, e7/runner-90, e7/pt-level
 first; e7/brake-factors, e7/loop-linking (with B8492) and
 e7/reception-order (B8472, B8532, B5003) as proving slots free; the
 blind review after them.
+
+### A transition to level 0 executed in Post Trip (e7/pt-level) (2026-12-04)
+
+B4664, the row 5.11.4.3. The reading: 5.11.4.3 sends a transition to level 0
+(or NTC, out of scope by decision) while in PT to D085 of 5.11.2.2: no valid
+Train Data, SH (A140); valid Train Data and level 0, UN (D090, A145). In the
+mode table these are the PT row's 4.6.3 [78] (PT to SH) and [77] (PT to UN),
+both in `EVC_Transition_Conditions.Level_Holds`; [62] and [68], named by the
+backlog line, are the acknowledgement of the trip in TR (D080 to D085), not
+PT. From which levels: in level 1 none is taken in PT (4.8.4 [1]: a level
+transition order "for level 1: rejected"; the driver selects no level in PT,
+4.7.2, the row "ERTMS/ETCS level" empty under TR and PT); in level 2 only an
+announcement after the recognition of the exit from TR (4.8.4 [1], [5]: an
+immediate or conditional order is rejected), executed when the train passes
+its location, which in PT is a forward roll within D_NVROLL. The scenario
+(`EVC_Test_Authority.Scenario_PT_Level_0`, where the level 2 helpers are):
+level 2, TR, PT by the acknowledgement, message 6, an immediate order to level
+0 rejected, an announcement 1 m ahead taken, a roll of 1.5 m: level 0, mode
+UN, the DMI showing UN in level 0. It passed on master: no branch in
+`EVC_Procedures`; the row is done with an `@req 5.11.4.3` above
+`Level_Holds`. No sequence moved.

@@ -4214,4 +4214,69 @@ package body EVC_Test_Authority is
       EVC_Core.Initialise;
    end Scenario_Text_Braking_Shortened;
 
+   --  5.11.4.3: a transition to level 0 while in PT goes to D085 of
+   --  5.11.2.2: valid Train Data, the level 0: UN (D090, A145, 4.6.3
+   --  [77]). In level 2 the RBC, after the recognition of the exit from
+   --  TR (message 6, 4.8.4 [1]), sends the announcement of a transition
+   --  to level 0 (an immediate order is rejected in PT, 4.8.4 [5]); the
+   --  train rolls forward over its location within D_NVROLL
+   procedure Scenario_PT_Level_0 is
+      --  message 24 with packet 41: level 0 at D_M metres from the group
+      --  10, the LRBG
+      function Level_0_Order (D_M : Natural) return Byte_Array is
+         W  : Writer_T;
+         V  : ETCS_Message.Value_Array := (others => 0);
+         OK : Boolean;
+         P  : TP41.Packet_T := Order_L2 (D_M);
+      begin
+         V (3) := Unsigned_64 (Stamp);
+         V (5) := 123;
+         V (6) := 10;
+         Start_Message (W, MCat.Track_M24, V);
+         P.Q_DIR := 2;
+         P.M_LEVELTR := ETCS_Variables.M_LEVELTR_Level_0;
+         TP41.Encode (P, W, OK);
+         Check (OK, "PT, level 0: packet 41 encoded");
+         return Message_Bytes (W);
+      end Level_0_Order;
+      Front : Integer_64;
+   begin
+      Start_L2;
+      Run_X (15_000);
+      EVC_Core.Set_Mode_For_Test (M_TR, L2);
+      Stand_X (200);
+      Input (DMI, Frame (EVC_DMI_Port.MSG_DRIVER_ACTION, (2, 1, 0, 0, 0)));
+      Stand_X (200);
+      Give_Radio_Message (1, Header_Message (MCat.Track_M6));
+      Stand_X (200);
+      Check (EVC_Core.Mode = M_PT and then EVC_Train_Data.Valid,
+             "PT, level 0: PT in level 2, the exit from TR recognised");
+      Give_Radio_Message
+        (1, Level_0_Order (Natural (ETCS_Variables.D_LEVELTR_Now_The_Level_Transition)));
+      Stand_X (200);
+      Check (EVC_Levels.Level = L2 and then not EVC_Levels.Announced
+             and then EVC_Core.Mode = M_PT,
+             "PT, level 0: the immediate order rejected in PT (4.8.4 [5])");
+      --  the location 1 m ahead of the estimated front end
+      Front := Integer_64 (EVC_Position.Estimated_Front);
+      Give_Radio_Message (1, Level_0_Order (Natural (Front / 100) + 1));
+      Stand_X (200);
+      Check (EVC_Levels.Announced and then EVC_Levels.Announced_Level = L0
+             and then EVC_Levels.Level = L2 and then EVC_Core.Mode = M_PT,
+             "PT, level 0: the announcement taken in PT (4.8.4 [1] [5])");
+      Step_X (150);
+      Stand_X (300);
+      Check (EVC_Levels.Level = L0 and then EVC_Core.Mode = M_UN,
+             "5.11.4.3, 5.11.2.2 D085, D090, A145, 4.6.3 [77]: the level 0 "
+             & "taken in PT, mode UN, got " & EVC_Core.Mode'Image);
+      Check (DMI_Mode_Byte = Natural (EVC_DMI_Port.Mode_Code (M_UN))
+             and then EVC_Levels.Valid
+             and then DMI_Level_Byte
+                      = Natural (EVC_DMI_Port.Level_Code
+                                   (EVC_Levels.Status, L0)),
+             "5.11.4.3: the driver is shown UN in level 0, got mode"
+             & Img (DMI_Mode_Byte) & ", level" & Img (DMI_Level_Byte));
+      EVC_Core.Initialise;
+   end Scenario_PT_Level_0;
+
 end EVC_Test_Authority;

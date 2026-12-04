@@ -667,6 +667,7 @@ begin
    Scenario_Infill_MA_By_Radio;
    Scenario_Infill_Linking_By_Radio;
    Scenario_Text_Braking_Shortened;
+   Scenario_PT_Level_0;
    --  e5/levels: the level transitions to and from level 2
    Scenario_L2_Buffer_Same_Cycle;
    Scenario_L2_Order_With_L1_MA;
