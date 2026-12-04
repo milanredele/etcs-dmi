@@ -27,6 +27,7 @@ clauses that cite a clause or use a term (`--cites`, `--term`).
 | SUBSET-035 | 4.0.0 | [SUBSET-035_v400](SUBSET-035_v400/README.md) | Specific Transmission Module FFFIS | Out of scope (no STM interface); for the boundary with level NTC and mode SN. |
 | SUBSET-023 | 4.0.0 | [SUBSET-023_v400](SUBSET-023_v400/README.md) | Glossary of Terms and Abbreviations | The meaning of a term SUBSET-026 uses without defining it, cited beside a reading of a clause. |
 | SUBSET-040 | 4.0.0 | [SUBSET-040_v400](SUBSET-040_v400/README.md) | Dimensioning and Engineering Rules | The trackside's rules the on-board and the bench rely on for the constants SUBSET-026 does not give (balise spacing, group lengths, the antenna's place). |
+| SUBSET-044 | 2.4.0 | [SUBSET-044_v240](SUBSET-044_v240/README.md) | FFFIS for Euroloop | Below the LTM port, out of scope: the loop transmission and its interface to the kernel; read for what it says of the location reference of loop information and of the spread spectrum code. |
 | SUBSET-076 | 4.0.0 | [SUBSET-076_v400](SUBSET-076_v400/README.md) | Test specifications (part 7 in the folder; test cases 5-2 and sequences 6-3 by link) | Validation of the on-board in phases E3 to E5. |
 
 Referenced but not in the repository: SUBSET-094 (reference test facility),
