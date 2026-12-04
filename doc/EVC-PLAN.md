@@ -44631,3 +44631,20 @@ was deleted beyond the new SvL; 3.8.5.1.5 deletes only what was stored
 before: `Take_Released_Linking` sets `Linking_New` like the other three
 ways (Scenario_Released_Linking_Cut). Left: the per-cycle mark spares an
 earlier released set's linking from a later one's shortening (B8213).
+
+### The owed level acknowledgement at a trackside order; a stored order at the level in force (fsm/level-order) (2026-12-04)
+**B8092**, built to the user's decision. `EVC_Levels.Switch`, one place for
+the driver and the trackside: a level taken with no acknowledgement of its
+own, other than the owed one, withdraws the request and the brake of
+5.10.4.2 if held (`decision:` with 5.10.4.1; `Evaluate` step 1's block of
+B7580 moved there). evc_test `Scenario_Level_Selected_Under_Ack`,
+`Run_Order`: level 1 by an immediate order before and after T_ACK and at a
+border (6 checks failing on master), TR's emergency brake holding the
+train; as on master: an order to NTC asks its own acknowledgement, an
+order to level 0, an announcement before its border and SH keep it.
+**B8172**, built to the user's decision: `Evaluate` step 1 deletes a
+stored order only for a level other than the valid level in force
+(`decision:` with 5.10.1.6.1). evc_test `Scenario_Level_In_Force_Under_Order`:
+the order, its table and request kept (3 checks failing on master), the
+transition at the border acknowledged. No sequence selects the level in
+force under a stored order; no sequence moved.

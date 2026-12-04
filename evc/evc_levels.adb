@@ -256,12 +256,22 @@ is
                      Now   : Unsigned_64)
      with Global => (In_Out => (Current, Current_Status, Switched_N,
                                 Pending, Pending_Level, Pending_Since,
-                                Pending_Unbraked,
+                                Pending_Unbraked, Brake,
                                 Events, Event_N),
                      Output => Status_Kept),
           Post => Current = To and then Current_Status = Valid
    is
    begin
+      --  decision (5.10.4.1, silent on the end of the request): another
+      --  level taken with no acknowledgement of its own, by the driver's
+      --  selection or by an order of the trackside, withdraws the request,
+      --  the level it is about being left, and the service brake of
+      --  5.10.4.2 with it
+      if Pending and then not Ack and then To /= Pending_Level then
+         Pending := False;
+         Pending_Unbraked := False;
+         Release_Brake (1);
+      end if;
       if To /= Current or else Current_Status /= Valid then
          Switched_N := True;
          Put_Event (Event_Switched, Level_T'Pos (To), Cause);
@@ -287,7 +297,7 @@ is
                         C         : Context_T)
      with Global => (In_Out => (Current, Current_Status, Switched_N,
                                 Pending, Pending_Level, Pending_Since,
-                                Pending_Unbraked,
+                                Pending_Unbraked, Brake,
                                 Events, Event_N),
                      Output => (Applicable, Status_Kept)),
           Pre => T.Count >= 1
@@ -372,7 +382,7 @@ is
      with Global => (In_Out => (Current, Current_Status, Status_Kept,
                                 Switched_N,
                                 Pending, Pending_Level, Pending_Since,
-                                Pending_Unbraked,
+                                Pending_Unbraked, Brake,
                                 Events, Event_N),
                      Output => Applicable),
           Pre => T.Count >= 1
@@ -439,8 +449,14 @@ is
         and then C.Mode in M_SB | M_FS | M_AD | M_LS | M_SR | M_OS | M_NL
                          | M_UN | M_SN
       then
-         if Order.Stored then
-            --  5.10.1.6.1, 5.10.2.10 b)
+         --  5.10.1.6.1, 5.10.2.10 b); decision (5.10.1.6.1, "changes the
+         --  level manually"): the level in force selected is no change,
+         --  the order, its table and its request are kept; at S2, the
+         --  level not valid, the selection is the level's entry
+         if Order.Stored
+           and then (Level_T'Val (Natural (Code) - 2) /= Current
+                     or else Current_Status /= Valid)
+         then
             Put_Event (Event_Deleted, Level_T'Pos (Order.Target), 0);
             Order := (others => <>);
          end if;
@@ -451,16 +467,7 @@ is
          then
             Put_Event (Event_Switched, Level_T'Pos (Current), 0);
          end if;
-         --  decision (5.10.4.1, silent on the end of the request): the
-         --  driver's level other than the one whose acknowledgement is
-         --  owed withdraws the request, the level it is about being left,
-         --  and the service brake of 5.10.4.2 with it
-         if Pending and then Level_T'Val (Natural (Code) - 2) /= Pending_Level
-         then
-            Pending := False;
-            Pending_Unbraked := False;
-            Release_Brake (1);
-         end if;
+         --  Switch withdraws an owed request of 5.10.4.1 for another level
          Switch (Level_T'Val (Natural (Code) - 2), 0, False, C.Now_Ms);
       end if;
 
