@@ -27,11 +27,24 @@ win over the workbook's).
 `--breadth` runs every curves block of every sequence given and prints, per limit, the median
 and the extremes of ours minus the workbook over all their rows (with
 the margin taken off: `--raw` keeps it), nearer negative; `--lines FILE`
-writes the per-sequence lines there. A Gamma sheet is refused with its
-reason (the Gamma judging is B100), so is a workbook whose train
-accelerates (Train (main)!D22: the probe runs at a constant speed); the
-rows under the release speed of an EOA are not compared (our status
-there is the release speed monitoring's).
+writes the per-sequence lines there, then the blocks within 2 m in
+every row, the others by family (their workbook), ours nearer the target
+first, and the refusals counted by reason. A Gamma set takes the
+sequence's sheet "Brake parameters (gamma)" as the SUBSET-076 runner
+reads and installs it (evc_curve_probe gamma=, S076_Bench.Build_Gamma:
+one reading of the sheet's layout), M_NVAVADH of the packet 3 and the
+nominal rotating mass (Train (main)!D19 when RotatingMassEnter, which
+Build_Gamma leaves out); it has no B175 margin. Refused with the reason:
+a set whose gamma sheet is not the sequence's (the runner's Gamma_Other),
+a brake inhibition area (Track!Brake_inhibition), a train that
+accelerates (Train (main)!D22: the probe runs at a constant speed), the
+tool's LoA/MRSP target at 0 km/h (B192). `--only gamma|lambda` keeps the
+sets of one train. `--odo` gives the train the workbook's confidence
+interval (Train (main)!D9 m + D10 % of the distance from the relocation
+balise Track!F2, its location accuracy G2, the consist in front of the
+engine F17 - D16) and compares the estimated front end's limits, as the
+tool's are. The rows under the release speed of an EOA are not compared
+(our status there is the release speed monitoring's).
 """
 import os
 import re
@@ -46,6 +59,8 @@ COLUMNS = {"I": "Indication", "P": "Permitted", "W": "Warning", "SBI": "SBI-", "
 
 
 WITH = []
+ONLY = []   # --only gamma|lambda: the breadth over the sets of one train
+ODO = []    # --odo: the workbook's confidence interval (Train (main)!D9, D10, Track!G2)
 
 
 class Refused(Exception):
@@ -54,7 +69,7 @@ class Refused(Exception):
 
 def read(path):
     cells, grad, sets, packets, adh = {}, None, [], [], None
-    cur_packet = None
+    cur_packet, workbook = None, ""
     for line in open(path, encoding="utf-8"):
         s = line.strip()
         w = s.split()
@@ -62,11 +77,13 @@ def read(path):
             # B192: a file can hold several workbooks (3131030_24a, _24b):
             # each curves block takes the cells of its own
             cells, grad, adh = {}, None, None
+            workbook = s[9:]
         elif s.startswith("cell "):
             key, _, val = s[5:].partition(" ")
             m = re.match(r"(.*![A-Z]+[0-9]+)$", key)
             if not m:   # sheet names hold spaces: split at the cell ref
-                m2 = re.match(r"(.*?![A-Z]+[0-9]+) (.*)$", s[5:])
+                # (or a named cell, Train (main)!RotatingMassEnter)
+                m2 = re.match(r"(.*?![A-Za-z_][A-Za-z0-9_]*) (.*)$", s[5:])
                 key, val = (m2.group(1), m2.group(2)) if m2 else (key, val)
             cells[key] = val
         elif s.startswith("track Max. Acceleration under reduced adhesion"):
@@ -79,7 +96,8 @@ def read(path):
             grad = [p.split(":") for p in w[2:]]
         elif s.startswith("curves "):
             sets.append({"sheet": s[7:], "limits": {}, "rows": [], "cols": None,
-                         "cells": cells, "grad": grad, "adh": adh})
+                         "cells": cells, "grad": grad, "adh": adh,
+                         "workbook": workbook})
         elif s.startswith("curve-columns") and sets:
             sets[-1]["cols"] = w[1:]
         elif s.startswith("curve ") and sets:
@@ -138,9 +156,12 @@ def setup(path, set_no=1, nv=1, vura="f41"):
     if set_no > len(sets):
         raise Refused("no curves block %d" % set_no)
     cs = sets[set_no - 1]
-    if "gamma" in cs["sheet"].lower():
-        raise Refused("Gamma sheet: the Gamma train is B100, not probed")
+    gamma = "gamma" in cs["sheet"].lower()
     c = lambda k, d=None: cs["cells"].get(k, d)
+    if gamma and c("Track!Brake_inhibition", "0") == "1":
+        raise Refused("a brake inhibition area (Track!Brake_inhibition 1):"
+                      " the tool's combination 2 in it, the probe has no"
+                      " inhibition area")
     grad = cs["grad"]
     if float(c("Train (main)!D22", "0") or 0) != 0:
         raise Refused("the workbook's train accelerates (A_est %s m/s2): the probe runs at a constant speed"
@@ -159,10 +180,35 @@ def setup(path, set_no=1, nv=1, vura="f41"):
         raise Refused("the workbook's target is the tool's LoA/MRSP at 0 km/h,"
                       " not the EOA of the sequence (B192: T_bs not reduced,"
                       " no SBI1, no release speed)")
-    args = ["lambda="+ c("Brake parameters (lambda)!F2", "100"),
-            "length=" + c("Train (main)!D18", "400"),
-            "pos=" + pos, "tco=" + c("Train (main)!D4", "0"),
-            "target=" + c("Track!B3", "2000"), "ci=0"]
+    initial = int(float(c("Track!B4", "0") or 0))
+    if gamma:
+        # the sequence's gamma sheet as the runner reads and installs it
+        # (evc_curve_probe gamma=: S076_Sequences.Read, S076_Bench.Build_Gamma)
+        args = ["gamma=%s:%d" % (os.path.abspath(path), set_no)]
+        if initial > 200:
+            args.append("vmax=%d" % initial)
+        if c("Train (main)!RotatingMassEnter") == "1":
+            # 3.13.4.3.2 b): the nominal rotating mass Train (main)!D19,
+            # which S076_Bench.Build_Gamma leaves out
+            args.append("mrot=%d" % round(float(c("Train (main)!D19", "0") or 0)))
+    else:
+        args = ["lambda=" + c("Brake parameters (lambda)!F2", "100"), "pos=" + pos]
+    args = args[:1] + ["length=" + c("Train (main)!D18", "400")] + args[1:]
+    args += ["tco=" + c("Train (main)!D4", "0"),
+             "target=" + c("Track!B3", "2000"), "ci=0"]
+    odo = [float(c(k, "0") or 0) for k in ("Train (main)!D9", "Train (main)!D10", "Track!G2")]
+    # the consist in front of the engine: its maximum (F17) beyond its
+    # nominal length (D16) is the tool's too
+    front = float(c("Train (main)!F17", "0") or 0) - float(c("Train (main)!D16", "0") or 0)
+    odo[2] += max(0.0, front)
+    if ODO and any(odo):
+        # --odo: the tool's confidence interval (Train (main)!D9 m + D10 %
+        # of the distance run since the relocation balise Track!F2, plus
+        # its location accuracy G2 and the front consist's F17 - D16); its
+        # limits are then those of the estimated front end
+        if c("Track!F3") not in (None, "", "0") and c("Track!F3") != c("Track!F2"):
+            raise Refused("--odo: several relocation balises (Track!F3)")
+        args.append("odo=%g:%g:%s" % (odo[0] + odo[2], odo[1], c("Track!F2", "0") or "0"))
     release = "0"
     if target_speed > 0:
         args.append("loa=%d" % target_speed)
@@ -177,10 +223,13 @@ def setup(path, set_no=1, nv=1, vura="f41"):
         args += ["adhesion=%s:%s" % cs["adh"][:2], "redadh=" + cs["adh"][2]]
     if packets:
         args += national(packets[min(nv, len(packets)) - 1])
+        if gamma:
+            # 3.13.6.2.1.4: the weighting of the wet rail factor
+            avadh = dict(packets[min(nv, len(packets)) - 1]).get("M_NVAVADH", 0)
+            args.append("avadh=%.2f" % (avadh * 0.05))
     inhibit = "inhsmic=1" in args
     args.append("vura=" + ("0" if inhibit else vura))
     args += WITH   # --with: the probe's keys given by hand win
-    initial = int(float(c("Track!B4", "0") or 0))
     args.append("ceiling=%d" % initial)
     idx = {}
     for lim in LIMITS:
@@ -194,18 +243,26 @@ def setup(path, set_no=1, nv=1, vura="f41"):
     floor = float(release) if target_speed == 0 else 0.0
     speeds = sorted(v for v in rows if v > floor and (v % 5 == 0 or v == initial)
                     and v <= initial and rows[v][idx.get("P", 0)] is not None)
-    return args, rows, idx, speeds, c("Brake parameters (lambda)!F3", "100"), cs["sheet"]
+    # the B175 margin is the lambda train's alone: none for a gamma train
+    lambda_eb = None if gamma else c("Brake parameters (lambda)!F3", "100")
+    return args, rows, idx, speeds, lambda_eb, cs["sheet"]
 
 
 def run_probe(args, speeds):
-    out = subprocess.run([PROBE] + args + ["speeds=" + ",".join(map(str, speeds))],
-                         capture_output=True, text=True, check=True).stdout
+    run = subprocess.run([PROBE] + args + ["speeds=" + ",".join(map(str, speeds))],
+                         capture_output=True, text=True)
+    if run.returncode == 3:   # evc_curve_probe's refusal of a gamma set
+        raise Refused(run.stderr.strip().replace("refused: ", "", 1))
+    run.check_returncode()
+    out = run.stdout
     res = {}
+    # with odo= the estimated front end's distances (after the "|")
+    first = 7 if any(a.startswith("odo=") for a in args) else 1
     for line in out.splitlines():
         if line.startswith("#"):
             continue
         w = line.split()
-        res[int(w[0])] = [int(x) for x in w[1:6]]
+        res[int(w[0])] = [int(x) for x in w[first:first + 5]]
     return res
 
 
@@ -228,8 +285,8 @@ def compare(path, set_no=1, nv=1, vura="f41"):
         return best[1]
     args, rows, idx, speeds, lambda_eb, sheet = setup(path, set_no, nv, vura)
     ours = run_probe(args, speeds)
-    eb = run_probe([a for a in args if not a.startswith("lambda=")]
-                   + ["lambda=" + lambda_eb], speeds)
+    eb = ours if lambda_eb is None else run_probe(
+        [a for a in args if not a.startswith("lambda=")] + ["lambda=" + lambda_eb], speeds)
     table = []
     # a limit at the origin of the workbook is its "everywhere" (V = MRSP)
     origin = float([a for a in args if a.startswith("target=")][0][7:])
@@ -254,23 +311,37 @@ def show(path, set_no, nv, vura):
 def breadth(paths, nv, vura, raw, lines_file):
     per = {lim: [] for lim in LIMITS}
     out = open(lines_file, "w") if lines_file else None
+    blocks, refused = [], {}
     for p, set_no in [(p, k) for p in paths
                       for k in range(1, max(1, len(read(p)[2])) + 1)]:
         # every curves block of the file (B192), the second as name/2
         name = os.path.basename(p)[:-4] + ("/%d" % set_no if set_no > 1 else "")
+        sets = read(p)[2]
+        if ONLY and sets and (("gamma" in sets[set_no - 1]["sheet"].lower())
+                              != (ONLY[0] == "gamma")):
+            continue
         try:
             _, _, table = compare(p, set_no, nv, vura)
         except Refused as e:
             print("# %s: refused, %s" % (name, e), file=sys.stderr)
+            refused[str(e)] = refused.get(str(e), 0) + 1
             continue
         except (subprocess.CalledProcessError, KeyError, ValueError) as e:
             print("# %s: not probed, %s" % (name, e), file=sys.stderr)
+            refused["not probed"] = refused.get("not probed", 0) + 1
             continue
+        rests = []
         for v, lim, wb, o, d, m in table:
             rest = d if raw else d - m
             per[lim].append((rest, name, v))
+            rests.append((rest, v, lim))
             if out:
                 out.write("%s %d %s %.1f %d %.1f %d\n" % (name, v, lim, wb, o, d, m))
+        if rests:
+            blocks.append((name, sets[set_no - 1]["workbook"], min(rests), max(rests)))
+        else:
+            print("# %s: no row compared" % name, file=sys.stderr)
+            refused["no row compared"] = refused.get("no row compared", 0) + 1
     print("| limit | rows | median | nearest | furthest |")
     print("|---|---|---|---|---|")
     for lim in LIMITS:
@@ -281,11 +352,36 @@ def breadth(paths, nv, vura, raw, lines_file):
         lo, hi = xs[0], xs[-1]
         print("| %s | %d | %.1f | %.1f (%s, %d) | %.1f (%s, %d) |"
               % (lim, len(xs), med, lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]))
+    summary(blocks, refused)
+
+
+def summary(blocks, refused):
+    """The blocks within 2 m in every row, the others by family (their
+    workbook), the nearer ones (a row of ours nearer the target by more
+    than 2 m) first, and the refusals by reason"""
+    within = [b for b in blocks if b[2][0] >= -2 and b[3][0] <= 2]
+    print("# blocks: %d probed, %d within 2 m in every row, %d refused"
+          % (len(blocks), len(within), sum(refused.values())))
+    for why, n in sorted(refused.items(), key=lambda x: -x[1]):
+        print("#   refused %d: %s" % (n, why))
+    for side, test, key in (("nearer", lambda b: b[2][0] < -2, lambda b: b[2][0]),
+                            ("further", lambda b: b[2][0] >= -2 and b[3][0] > 2,
+                             lambda b: -b[3][0])):
+        fams = {}
+        for b in blocks:
+            if test(b):
+                fams.setdefault(b[1], []).append(b)
+        print("# %s: %d blocks, %d families" % (side, sum(map(len, fams.values())), len(fams)))
+        for wb, bs in sorted(fams.items(), key=lambda f: min(key(b) for b in f[1])):
+            lo = min((b[2] for b in bs))
+            hi = max((b[3] for b in bs))
+            print("#   %s: %s; nearest %.1f (%d km/h %s), furthest %.1f (%d km/h %s)"
+                  % (wb, " ".join(b[0] for b in bs), lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]))
 
 
 def main():
     argv = sys.argv[1:]
-    opts = {"--nv": "1", "--vura": "f41", "--lines": None, "--with": ""}
+    opts = {"--nv": "1", "--vura": "f41", "--lines": None, "--with": "", "--only": ""}
     pos, raw, mode = [], False, "show"
     i = 0
     while i < len(argv):
@@ -298,10 +394,16 @@ def main():
             raw = True
         elif a == "--breadth":
             mode = "breadth"
+        elif a == "--odo":
+            pass
         else:
             pos.append(a)
         i += 1
     WITH.extend(opts["--with"].split())
+    if opts["--only"]:
+        ONLY.append(opts["--only"])
+    if "--odo" in argv:
+        ODO.append(True)
     if not pos:
         print(__doc__)
         return 2

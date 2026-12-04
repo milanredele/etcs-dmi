@@ -85,6 +85,13 @@ package S076_Bench is
    --  the first field the image of the gamma sheet lacked at the last
    --  Power_On (no image offered then), "" when none
    function Gamma_Gap return String;
+   --  The installation data of the gamma train of the sheet S (what
+   --  Power_On offers); a number missing is named by Gamma_Gap.
+   --  Less_T41: combination 1's T_brake_emergency taken 1 s less. Also
+   --  called by the curve probe (evc_curve_probe, key gamma=)
+   procedure Build_Gamma (S        : S076_Sequences.Gamma_Sheet_T;
+                          Less_T41 : Boolean;
+                          G        : out EVC_Config.Gamma_T);
    --  Powered down: no cycle of the on-board until Power_On
    procedure Power_Off;
    --  What the odometer's cold movement detection reports in the first
