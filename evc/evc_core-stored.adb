@@ -98,7 +98,8 @@ is
          EVC_Mission.SR_Speed));
 
    function SR_Distance return EVC_Odometry.Virtual_T is
-     (EVC_Radio_Authority.SR_Distance_Of (EVC_Mission.SR_Distance));
+     (EVC_Radio_Authority.SR_Distance_Of
+        (EVC_Mission.SR_Distance, EVC_Mission.Loop_SR_After));
 
    function SR_Distance_Passed return Boolean is
      (SR_Distance.Active

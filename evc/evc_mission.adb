@@ -16,7 +16,8 @@ package body EVC_Mission
                                    Acked_M, Desk_Closed_Now, D2_Now,
                                    SR_V, SR_D,
                                    SR_Origin, SR_Driver, SR_Nat_D,
-                                   SR_Loop, Continue_On, NL_Lost, NL_Input,
+                                   SR_Loop, SR_Loop_After, SR_RBC_Seen,
+                                   Continue_On, NL_Lost, NL_Input,
                                    TD_Now, TD_Entry, SoM_TD_Entry,
                                    SR_Entry, RBC_Wait,
                                    RBC_Wait_Count,
@@ -59,6 +60,10 @@ is
    SR_Driver       : Boolean := False;
    SR_Nat_D        : Length_T := Max_Cm;
    SR_Loop         : Loop_SR_T;
+   --  4.4.11.1.6.4: the SR authorisations of the RBC as of the last
+   --  Evaluate, and as of the reception of the loop's SR distance
+   SR_RBC_Seen     : Natural := 0;
+   SR_Loop_After   : Natural := 0;
    Continue_On     : Boolean := False;
    --  4.4.15.1.1.3: the input lost in this cycle, the input of the last
    NL_Lost         : Boolean := False;
@@ -153,6 +158,9 @@ is
      with Refined_Global => SR_D;
    function Loop_SR return Loop_SR_T is (SR_Loop)
      with Refined_Global => SR_Loop;
+   function Loop_SR_After return Natural is
+     (if SR_Loop.Given then SR_Loop_After else 0)
+     with Refined_Global => (SR_Loop, SR_Loop_After);
    function SR_Distance_Passed return Boolean is
      (SR_D.Active and then EVC_Odometry.Remaining_Estimated (SR_D) < 0)
      with Refined_Global => (SR_D, EVC_Odometry.State);
@@ -202,6 +210,8 @@ is
       SR_Driver := False;
       SR_Nat_D := Max_Cm;
       SR_Loop := (others => <>);
+      SR_RBC_Seen := 0;
+      SR_Loop_After := 0;
       Continue_On := False;
       NL_Lost := False;
       NL_Input := False;
@@ -825,16 +835,19 @@ is
       Take_Data_Entry (M);
       Take_RBC_Answer (C, M);
       Take_Start (C, M);
+      SR_RBC_Seen := C.SR_Authorisations;
    end Evaluate;
 
    procedure Take_Loop_SR (S : Loop_SR_T; V : EVC_Odometry.Virtual_T;
                            M : Mode_T)
-     with Refined_Global => (In_Out => (SR_D, SR_Loop))
+     with Refined_Global => (In_Out => (SR_D, SR_Loop, SR_Loop_After),
+                             Input  => SR_RBC_Seen)
    is
    begin
       if M = M_SR then
          SR_D := V;
          SR_Loop := S;
+         SR_Loop_After := SR_RBC_Seen;
       end if;
    end Take_Loop_SR;
 

@@ -45423,3 +45423,23 @@ Scenarios `Scenario_Config_Brake_Factors`, `Scenario_SDM_Special_Brake_Factors`
 snapshot of `EVC_Stored_Information` and of `EVC_Core`). No sequence moved.
 B8633: the fuzzer's finding of a shifted random stream (harness).
 
+
+### The SR distance in force the last received (e7/sr-last) (2026-12-04)
+
+**B6683.** One premise fell: a driver's SR entry was not hidden behind the
+RBC's (`EVC_Radio_Authority.Evaluate` deletes the RBC's on the entry);
+a loop's packet 13 after a message 2 was (SR kept from level 2 into
+level 1). Read: 4.4.11.1.6.4 the last received of the driver's and the
+trackside's; 3.6.7.5 new national values re-evaluate only the national
+value's own distance, so a driver's, RBC's or loop's stays (as built);
+4.8.3 takes a message 2 in level 2 only, a packet 13 in level 1 only.
+Built: `EVC_Mission.Loop_SR_After` (the RBC's SR authorisations seen
+at the last `Evaluate` before the loop's distance), and
+`EVC_Radio_Authority.SR_Distance_Of` gives the RBC's only when more were
+taken since. `Scenario_Loop_SR` (fails on master: the RBC's 700 m in
+force for the loop's 350 m, no trip). Two in one cycle (the
+coordinator): what is built is recorded in B8733, decided by the order
+of reception of B8472 once the inputs carry it. Corpus: no sequence has
+a message 2 followed by a driver's entry or a packet 13 (a count over
+sv30, sv22, sv21); nothing moved; 3150800_03 steps 98 to 113 (a loop's
+distance, then D_NVSTFF 32767): the loop's stays, s076 unchanged.

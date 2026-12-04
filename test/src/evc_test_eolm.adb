@@ -2,6 +2,8 @@
 --  The End Of Loop Marker information (see the spec).
 
 with ETCS_Bits;
+with ETCS_Message;
+with ETCS_Message_Catalogue;
 with ETCS_Track_Packets.P13;
 with ETCS_Track_Packets.P134;
 with ETCS_Track_Packets.P2;
@@ -11,6 +13,7 @@ with ETCS_Variables;
 with EVC_Bytes;
 with EVC_Config;
 with EVC_Core;
+with EVC_DMI_Port;
 with EVC_JRU_Messages;
 with EVC_Levels;
 with EVC_Loop;
@@ -20,6 +23,7 @@ with EVC_Movement_Authority;
 with EVC_Odometry;
 with EVC_Position;
 with EVC_Procedures;
+with EVC_Radio;
 with EVC_Ports;           use EVC_Ports;
 with EVC_Received;
 with EVC_System_Version;
@@ -847,6 +851,100 @@ package body EVC_Test_EOLM is
       Error_Per_Mille := 0;
       Bound_Per_Mille := 20;
       EVC_Core.Initialise;
+      end;
+
+      --  4.4.11.1.6.4: the SR distance in force is the last received of
+      --  the driver's and the trackside's, the RBC's and the loop's alike;
+      --  an SR authorisation of level 2 kept over the transition to level
+      --  1 in SR does not hide a later distance from a loop
+      declare
+         --  The message 2 of the RBC for the LRBG 10: D_SR_M metres
+         function SR_Auth (D_SR_M : Natural) return Byte_Array is
+            V : ETCS_Message.Value_Array := (others => 0);
+         begin
+            V (3) := Unsigned_64
+              (EVC_Radio.T_Train_At (Unsigned_64 (EVC_Core.Time_Ms)));
+            V (5) := 123;
+            V (6) := 10;
+            V (7) := 1;
+            V (8) := Unsigned_64 (D_SR_M);
+            return Message_Of (ETCS_Message_Catalogue.Track_M2, V);
+         end SR_Auth;
+         --  The distance from the estimated front end to the end of the
+         --  SR distance the supervision is given
+         function In_Force return Integer_64 is
+           (Integer_64 (EVC_Stored_Information.Current.Extra.SR_End)
+            - Integer_64 (EVC_Stored_Information.Current.Train.Est_Front));
+         --  In_Force for a loop's distance Want from the estimated front
+         --  end: its end referred to the LRBG, nearer by the confidence
+         --  interval against it (EVC_Core.Stored.SR_End, 3.6.4.2.5 c))
+         function Loop_Near (Want : Integer_64) return Boolean is
+           (In_Force <= Want and then In_Force >= Want - 500);
+         use type EVC_Procedures.Trip_Reason_T;
+      begin
+         SR_Track;
+         EVC_Core.Set_Mode_For_Test (M_SR, L2);
+         EVC_Test_Authority.Establish_Session;
+         Give_Radio_Message (1, SR_Auth (600));
+         Stand_X (200);
+         Check (Near (In_Force, 60_000),
+                "SR distance in force: the RBC's in level 2 (4.4.11.1.6.4 "
+                & "b)), got" & In_Force'Image);
+         Input (DMI, Frame (EVC_DMI_Port.MSG_DRIVER_DATA,
+                            Byte_Array'(1 => 3) & U16 (40) & U16 (1000)));
+         Stand_X (200);
+         Check (Near (In_Force, 100_000),
+                "SR distance in force: the driver's entry after the RBC's "
+                & "(4.4.11.1.6.4 a)), got" & In_Force'Image);
+         Give_Radio_Message (1, SR_Auth (700));
+         Stand_X (200);
+         Check (Near (In_Force, 70_000),
+                "SR distance in force: the RBC's again after the driver's "
+                & "(4.4.11.1.6.4 b)), got" & In_Force'Image);
+         --  a message 2 and the driver's entry in one cycle: as built, the
+         --  driver's is in force; the text gives no order inside a cycle,
+         --  the order of reception of B8472 decides it once the inputs
+         --  carry it (B8733)
+         Give_Radio_Message (1, SR_Auth (800));
+         Input (DMI, Frame (EVC_DMI_Port.MSG_DRIVER_DATA,
+                            Byte_Array'(1 => 3) & U16 (40) & U16 (500)));
+         Stand_X (200);
+         Check (Near (In_Force, 50_000),
+                "SR distance in force: a message 2 and the driver's entry in "
+                & "one cycle, the driver's as built, pinned until the order "
+                & "of reception decides (B8733), got" & In_Force'Image);
+         Give_Radio_Message (1, SR_Auth (700));
+         Stand_X (200);
+         EVC_Core.Set_Mode_For_Test (M_SR, L1);
+         Stand_X (200);
+         Check (Near (In_Force, 70_000),
+                "SR distance in force: the RBC's kept over the transition "
+                & "to level 1 in SR, got" & In_Force'Image);
+         Give_SR (20, (1 => (10, 400)));
+         Check (Loop_Near (35_000),
+                "SR distance in force: the loop's after the RBC's, in level "
+                & "1 (4.4.11.1.6.4 b), 4.4.11.1.3.1 c)), got"
+                & In_Force'Image);
+         --  a message 2 in level 1 is rejected (4.8.3: A in level 2
+         --  only), the loop's of the same cycle is taken (B8733)
+         Give_Radio_Message (1, SR_Auth (900));
+         Input (LTM, SR_Loop (20, (1 => (10, 450))));
+         Stand_X (300);
+         Check (Loop_Near (40_000),
+                "SR distance in force: a message 2 in level 1 rejected "
+                & "(4.8.3), the loop's of the cycle in force, got"
+                & In_Force'Image);
+         Give_SR (20, (1 => (10, 400)));
+         Check (Loop_Near (35_000),
+                "SR distance in force: the loop's again after the RBC's, "
+                & "got" & In_Force'Image);
+         Run_X (52_000);
+         Check (EVC_Core.Mode = M_TR
+                and then EVC_Procedures.Trip_Reason
+                           = EVC_Procedures.SR_Distance_Passed,
+                "SR distance in force: the loop's end passed short of the "
+                & "RBC's, train trip (4.6.3 [42])");
+         EVC_Core.Initialise;
       end;
    end Scenario_Loop_SR;
 
