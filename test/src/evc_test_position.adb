@@ -2264,7 +2264,7 @@ package body EVC_Test_Position is
    --  each window's reaction kept (the decision of B7794), where it comes
    --  with no further linking
    procedure Scenario_Two_Windows_Kept is
-      X, X0, F, S, F2, S2, T : Integer_64;
+      X, X0, F, S, F2, S2, T, F0 : Integer_64;
       N, N2 : Natural;
    begin
       Two_Kept (0, 0, X, X0, N, T);
@@ -2311,6 +2311,25 @@ package body EVC_Test_Position is
              & "the second kept window, no trip, not the LRBG (3.4.4.4.2), "
              & "got" & T'Image & F2'Image & S2'Image & N2'Image
              & Pos.LRBG.Id.NID_BG'Image);
+      --  3.16.2.3.1.1: the window of the expected group is judged once
+      --  the passage of a group read at its end has closed (its location
+      --  reference not known before); with no new linking, group 13 on the
+      --  track unlinked, its last balise read in the cycle of group 12's
+      --  reaction with no group: the reaction a cycle later
+      Two_Kept (0, 0, F2, S2, N2, T, X - 320, 1);
+      F0 := F2;
+      Check (F0 > X and then N2 = 1,
+             "two kept windows: group 12 expected, a group read at the end "
+             & "of its window, the reaction once that passage has closed "
+             & "(3.16.2.3.1.1), got" & F0'Image & N2'Image & " for"
+             & X'Image);
+      --  group 12 kept at the linking of group 13, kept in turn at that
+      --  of group 14: the same cycle as with no new linking
+      Two_Kept (X - 130, X - 30, F2, S2, N2, T, X - 320, 1);
+      Check (F2 = F0,
+             "two kept windows: group 12 kept, group 13 read at the end of "
+             & "its window, the reaction where it comes with no new linking "
+             & "(3.16.2.3.1.1), got" & F2'Image & " for" & F0'Image);
       EVC_Core.Initialise;
    end Scenario_Two_Windows_Kept;
 
