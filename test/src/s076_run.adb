@@ -9708,9 +9708,15 @@ package body S076_Run is
                      --  (its comment says so), or one of a choice made at
                      --  the sequence's start ("only if USE_FT... has been
                      --  chosen"), that fails is the other alternative: not
-                     --  judged
+                     --  judged; "Info: Optional step (only if required by
+                     --  the design of the scenario)" is optional without a
+                     --  condition (4080425_01 step 88, the emergency brake
+                     --  after an accepted conditional emergency stop)
                      if J.Verdict = Failed
                        and then (Starts (Image (St.Comment), "Optional step")
+                                 or else Starts (Image (St.Comment),
+                                           "Info: Optional step (only if "
+                                           & "required by the design")
                                  or else Starts (Image (St.Comment),
                                            "Implementation dependent")
                                  or else Has (Image (St.Comment),
