@@ -9,6 +9,7 @@ with ETCS_Track_Packets.P134;
 with ETCS_Track_Packets.P2;
 
 with ETCS_Track_Packets.P136;
+with ETCS_Track_Packets.P254;
 with ETCS_Variables;
 with EVC_Bytes;
 with EVC_Config;
@@ -1285,5 +1286,78 @@ package body EVC_Test_EOLM is
       Check (Seen, "loop linking L2: level 1 reached");
       EVC_Core.Initialise;
    end Scenario_Loop_Linking;
+
+   procedure Scenario_Loop_Default is
+      --  a loop message of Loop_Id with a packet 254 of Q_DIR
+      function Default_Loop (Loop_Id, Q_DIR : Natural) return Byte_Array is
+         W  : Writer_T;
+         OK : Boolean := True;
+         P  : ETCS_Track_Packets.P254.Packet_T;
+      begin
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 7, 48);
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 10, 64);
+         ETCS_Bits.Write (W, 14, Unsigned_64 (Loop_Id));
+         P.Q_DIR := ETCS_Variables.Q_DIR_T (Q_DIR);
+         ETCS_Track_Packets.P254.Encode (P, W, OK);
+         ETCS_Bits.Write (W, 8, 255);
+         Check (OK, "loop default: the loop message encoded");
+         declare
+            Bits : constant Natural := Natural (ETCS_Bits.Position (W));
+            D    : constant Byte_Array := ETCS_Bits.Data (W);
+         begin
+            return U16 (Unsigned_16 (Bits))
+                   & D (D'First .. D'First + (Bits + 7) / 8 - 1);
+         end;
+      end Default_Loop;
+
+      --  the loop message given in one cycle: the indications started
+      function Shown (Loop_Id, Q_DIR : Natural) return Natural is
+      begin
+         SS_Seen := (others => 0);
+         Input (LTM, Default_Loop (Loop_Id, Q_DIR));
+         Step_X (100);
+         return SS_Seen (EVC_DMI_Port.SS_Trackside_Malfunction);
+      end Shown;
+
+      N : Natural;
+   begin
+      Start_X;
+      EOLM_Group (10, 100, 7, 0, 1500, 5);
+      Carry (1, 0, SSP ((1 => (0, 100, False))));
+      Carry (1, 0, Grad ((1 => (0, 0))));
+      Carry (1, 1, MA_Of ((400, 1400)));
+      --  the second EOLM: loop 9 against the group's orientation
+      EOLM_Group (20, 300, 9, 0, 1000, 6, Q_LOOPDIR => 0);
+      Run_X (15_000);
+      Check (EVC_Loop.NID_Loop = 7 and then EVC_Core.Mode = M_FS,
+             "loop default: the EOLM of loop 7, FS");
+      N := Shown (7, 1);
+      Check (N = 1,
+             "loop default: a packet 254 of the accepted loop message valid "
+             & "for the train informs the driver once (3.16.2.4.9), got"
+             & N'Image);
+      N := Shown (8, 2);
+      Check (N = 0,
+             "loop default: a loop message of another loop not accepted, "
+             & "no indication (3.4.5.2.1), got" & N'Image);
+      N := Shown (7, 0);
+      Check (N = 0,
+             "loop default: a packet 254 for the other direction, no "
+             & "indication (3.6.3.1.1 c)), got" & N'Image);
+      Run_X (35_000);
+      Check (EVC_Loop.NID_Loop = 9, "loop default: the EOLM of loop 9");
+      N := Shown (9, 0);
+      Check (N = 1,
+             "loop default: the loop 9 against the group's orientation, "
+             & "its 254 of Q_DIR 0 valid for the train (3.6.3.1.1 c)), got"
+             & N'Image);
+      N := Shown (9, 1);
+      Check (N = 0,
+             "loop default: the loop 9's 254 of Q_DIR 1, no indication, got"
+             & N'Image);
+      EVC_Core.Initialise;
+   end Scenario_Loop_Default;
 
 end EVC_Test_EOLM;

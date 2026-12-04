@@ -162,6 +162,11 @@ is
 
    procedure Show_Trackside_Malfunction is
       use type ETCS_Catalogue.Packet_Kind_T;
+      use type ETCS_Variables.NID_LOOP_T;
+      Train : constant EVC_Distances.Direction_T :=
+        (if EVC_Position.Orientation_Known
+         then EVC_Distances.To_Direction (EVC_Position.Orientation)
+         else EVC_Distances.Unknown);
       Found : Boolean := False;
    begin
       if Current_Mode in M_NP | M_SF | M_IS
@@ -191,6 +196,21 @@ is
             end loop;
          end;
       end loop;
+      if EVC_Received.Has_Loop_Message and then EVC_Loop.Stored
+        and then EVC_Received.Loop_Header.NID_LOOP = EVC_Loop.NID_Loop
+      then
+         for P in 1 .. EVC_Received.Loop_Packet_Count loop
+            pragma Loop_Invariant (True);
+            if EVC_Received.Loop_Packet (P).Kind
+               = ETCS_Catalogue.Track_P254
+              and then EVC_Position.Valid_For
+                         (EVC_Received.Loop_Packet (P).Q_DIR,
+                          EVC_Loop.Loop_Orientation, Train)
+            then
+               Found := True;
+            end if;
+         end loop;
+      end if;
       if Found then
          EVC_Outbox.Put (DMI, System_Status_Frame
                                 (SS_Trackside_Malfunction, SS_Event_Start));
