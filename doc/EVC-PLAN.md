@@ -45043,3 +45043,11 @@ B8352), fsm/dmi-resume (B8353), fsm/level-kept (B8292), then on the
 merged window-passage fsm/linking-message (B8373, B8312); the blind
 review after them. What the review finds goes to the backlog, not to a
 further round of this track.
+
+### A DMI started during the registration after the Radio network type (fsm/dmi-resume) (2026-12-04)
+
+**The claim (B8353).** A DMI started or reconnected while the on-board reports MSG_ONBOARD waiting 6 ended the wait in the Main window: `DMI_Windows.Radio_Data_Resume` was set only when the Radio data window was on top as the wait began.
+**The tables, cell by cell.** Table 49 A41 -> D10: FRMCS+GSM-R stored with both systems installed -> S3-1 (the start up sequence's Radio data window), otherwise S10 (the Main window); Table 50 A6 -> D9: the same -> S5-1 (the Radio data window over the Main window), otherwise S1. The review's premise that the value 6 says the wait began over the Radio data window holds with both systems only: with FRMCS alone the DMI takes D10 / D9 at the driver's entry (`Leave_Radio_Data`) and the wait is shown over the Main window, whose end is the Main window either way.
+**The scenario on master.** `DMI_Test_Windows.Scenario_Start_During_Registration_Wait`, now one run per sequence (som 2, som 0) with both systems, two with FRMCS alone and one with som 1: the Table 49 and Table 50 runs with both systems failed (the Main window, 5 checks with their follow-ups).
+**The fix.** `DMI_Windows.Onboard_State_Changed`: at the wait's beginning with the Radio data window not on top, the resume comes from the radio byte (`DMI_Conditions.Both_Radio_Systems`) and the som byte (Initiated: Table 49; No_Mission_Start: Table 50); any other som value (1 or 3, a step of neither sequence) keeps the Main window as before. No protocol change. `Scenario_Network_Type_Wait` unchanged; no golden changed.
+**Left.** A DMI whose driver closed Table 50's S5-1 (both systems) before the on-board reported the wait gets S5-1 back at its end, as A6 -> D9 names; the tables do not show the driver leaving during the wait.

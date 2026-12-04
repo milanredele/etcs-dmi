@@ -1203,12 +1203,22 @@ package body DMI_Windows is
       -- window with all buttons disabled and the hour glass ST05
       if Awaiting_Answer then
          if not Waiting_Window then
+            -- The FRMCS registration after the Radio network type: the
+            -- window it ends in is the one it began over (A41 -> D10 ->
+            -- S3-1, A6 -> D9 -> S5-1). Not seen on top (the DMI started
+            -- or reconnected during the wait), the Radio data window is
+            -- the one D10 / D9 name with FRMCS+GSM-R stored and both
+            -- systems installed, in the sequence the som byte reports
+            -- (Table 49 when the start of mission is initiated, Table 50
+            -- when none is going on); otherwise the Main window
             Radio_Data_Resume :=
-              (if Waiting /= Network_Type or else Depth = 0
-                 or else Stack (Depth) /= W_Radio_Data
-               then No_Resume
-               elsif Sequence_Active then Resume_Start_Up
-               else Resume_Main);
+              (if Waiting /= Network_Type then No_Resume
+               elsif Depth > 0 and then Stack (Depth) = W_Radio_Data then
+                 (if Sequence_Active then Resume_Start_Up else Resume_Main)
+               elsif not Both_Radio_Systems then No_Resume
+               elsif Start_Of_Mission = Initiated then Resume_Start_Up
+               elsif Start_Of_Mission = No_Mission_Start then Resume_Main
+               else No_Resume);
             To_Default_Window;
             Open (W_Main);
             Waiting_Window := True;
