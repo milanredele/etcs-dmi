@@ -91,4 +91,10 @@ package EVC_Test_EOLM is
    --  restrictive information is not dropped without a trace)
    procedure Scenario_Loop_Other_L2;
 
+   --  3.16.2.4.8, 3.16.2.4.9, 3.6.3.1.1 c): the driver informed
+   --  ("Trackside malfunction") by a packet 254 of an accepted loop
+   --  message valid by the loop's orientation; not by a loop message
+   --  not accepted (3.4.5.2.1), nor by a 254 for the other direction
+   procedure Scenario_Loop_Default;
+
 end EVC_Test_EOLM;

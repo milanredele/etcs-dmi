@@ -59,10 +59,16 @@ is
    --  direction (Q_DIR) and accepted by the filters: 4.8.3 in every
    --  level, 4.8.4 not in NP, SF and IS, in SB only with a cab active
    --  (footnote [2]); the rest of the message is used as it is
-   --  (3.16.2.4.9 asks only for the driver's information)
+   --  (3.16.2.4.9 asks only for the driver's information). The same for
+   --  "default loop information" (3.16.2.4.8): a packet 254 of the loop
+   --  message accepted in the cycle (3.4.5.2.1: the stored EOLM's
+   --  NID_LOOP), valid for the train's orientation by the loop's
+   --  (3.6.3.1.1 c)). Decision: a 254 after a packet 136 counts as well
+   --  (the row of 4.8.3 has no infill line: it tells of the message)
    --  @req 3.16.2.4.9
    procedure Show_Trackside_Malfunction
-     with Global => (Input  => (Current_Mode, EVC_Position.State),
+     with Global => (Input  => (Current_Mode, EVC_Position.State,
+                                EVC_Received.Store, EVC_Loop.State),
                      In_Out => EVC_Outbox.Queue);
 
    --  8c. DMI: the mode and the level (MSG_MODE_LEVEL; 4.4.2.1: a clear
@@ -479,8 +485,8 @@ is
                                 EVC_Odometry.State,
                                 EVC_Track_Conditions.State,
                                 EVC_Track_Description.State,
-                                EVC_Loop.State, Snapshot,
-                                EVC_Sessions.Contact),
+                                EVC_Loop.State, EVC_Received.Store,
+                                Snapshot, EVC_Sessions.Contact),
                      In_Out => (SB_Given,
                                 Reported_Mode, Geo_Sent, EVC_Outbox.Queue,
                                 EVC_Outbox.Command,

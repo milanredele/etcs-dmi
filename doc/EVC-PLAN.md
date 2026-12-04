@@ -45848,3 +45848,22 @@ non-infill packet without an origin is recorded, `Change_No_Origin` with its
 NID_PACKET (`Take_Loop_Packet`), for the JRU only; `Scenario_Loop_Other_L2`
 failed before. No sequence moved (1544 / 924 / 722); proof margins 2612 and
 2607 steps; stack 27424 B, margin 5344 B.
+
+### A packet 254 of a loop message shown to the driver (e7/loop-254) (2026-12-04)
+
+**B8554.** 3.16.2.4.8 lets a loop message carry "default loop
+information"; 3.16.2.4.9 with A.3.3.3 asks for the driver's information,
+4.8.3 accepts it in every level. `EVC_Core.Outputs.Show_Trackside_Malfunction`
+now also looks at the loop message held for the cycle when its NID_LOOP is
+the stored EOLM's (3.4.5.2.1, the test of `Judge_Loop_Message` repeated)
+and a packet 254 is valid for the train's orientation by the loop's
+(`EVC_Loop.Loop_Orientation`, 3.6.3.1.1 c)); decision: a 254 after a
+packet 136 counts too (4.8.3 has no infill line for it). The same frame
+as the balise case; a loop repeating its message repeats the start.
+`Scenario_Loop_Default` (both loop orientations, another loop, the other
+direction) failed before the change. An RIU's 254 travels in a message 24
+(8.4.4.4.1), not in the 37, and is read nowhere: B8793. Corpus: the 102
+packets 254 of the three versions are all in balise telegrams.
+No sequence moved (1544 / 924 / 722). Proof of `evc_core-outputs` with
+`evc_core` (the step's Global widened by `EVC_Received.Store`): margin
+23306 steps, wide checks 1 (Tick's Post, 35 VCs).
