@@ -44866,3 +44866,19 @@ release of the transition buffer), fsm/riu-slot (B8233, then B8232;
 `EVC_Sessions`); as a proving slot frees, fsm/wait-kind (B7873: the
 on-board tells the DMI which wait it is in; the protocol,
 `EVC_Core.Outputs`, `DMI_Windows`); then the blind review.
+
+### A conditional level transition order and a stored announcement (fsm/level-cond) (2026-12-04)
+
+B8272, decided: a packet 46 whose list lacks the level in force replaces
+a stored announcement and its request. The scenario, written first, shows
+that this case cannot happen: the first filter rejects such a packet (4.8.3 Table,
+exception [11] of the conditional order: "a previous level transition
+order has announced a level transition still to be executed";
+`EVC_Acceptance.Level_Accepts`). `EVC_Test_Modes.Scenario_Conditional_Under_Order`
+(10 checks, all passing on master): level 1 FS, an announcement to level 0 with its
+request asked, a packet 46 listing level 2 or levels 2 and 1: level, table,
+announcement and request kept, level 0 at the border; without the
+announcement level 2 taken (5.10.3.14.3). SUBSET-076 5100300_01 (case
+4080300 16) expects the same rejection and passes. Both halves are moot, and
+nothing is built under evc/. B8272 is dropped. Left for the user: B8292, a conditional order kept in
+SH, PS or SM and evaluated one cycle after a newer announcement is stored.

@@ -42,6 +42,7 @@ package EVC_Test_Modes is
       procedure Scenario_Level_Selected_Under_Ack;
       procedure Scenario_Kept_Contact_Late;
       procedure Scenario_Level_In_Force_Under_Order;
+      procedure Scenario_Conditional_Under_Order;
 
       --  A new on-board in SB at standstill, the cab A active when Cab
       --  (for the level 2 start of mission of EVC_Test_Sessions)

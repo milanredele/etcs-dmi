@@ -2131,4 +2131,85 @@ package body EVC_Test_Modes is
       Run (Other_Level);
    end Scenario_Level_In_Force_Under_Order;
 
+   --  4.8.3 Table, exception [11] of the conditional level transition
+   --  order, with 5.10.3.14: level 1 FS, an announced order to level 0
+   --  with its acknowledgement area, the request asked (5.10.4.1 a)); a
+   --  conditional order (packet 46) read before the border, its list
+   --  without level 1 or with it, is rejected by the first filter ("a
+   --  previous level transition order has announced a level transition
+   --  still to be executed"): it is never evaluated (5.10.3.14.1 "accepts"),
+   --  the level, the applicable table, the announcement and its request
+   --  stay, and the announcement is executed at its border (5.10.1.5,
+   --  5.10.2.9 a)). Without the announcement the same packet 46 is
+   --  evaluated as an immediate order (5.10.3.14.3)
+   procedure Scenario_Conditional_Under_Order is
+      type Run_Kind is (Other_Levels, In_List, No_Announcement);
+      procedure Run (Kind : Run_Kind) is
+         Tag : constant String :=
+           (case Kind is
+               when Other_Levels    => "packet 46 without level 1: ",
+               when In_List         => "packet 46 with level 1: ",
+               when No_Announcement => "packet 46, no announcement: ");
+      begin
+         Mission (L1_Code);
+         Group_With_MA (10, 100, (900, 400));
+         Add_Group (Group (20, 300));
+         if Kind /= No_Announcement then
+            Carry (2, 0, Order_41 ((1 => Lv_0), 400, Ack_M => 150));
+         end if;
+         Add_Group (Group (30, 640));
+         Carry (3, 0, Order_46 (if Kind = In_List then (Lv_2, Lv_1)
+                                else (1 => Lv_2)));
+         Run_X (60_000);
+         Stand_X (100);
+         Check (ML (2) = L1_Code and then ML (1) = FS_Code
+                and then EVC_Levels.Announced = (Kind /= No_Announcement)
+                and then ML (5) = (if Kind = No_Announcement then 0 else 1),
+                Tag & "level 1 FS before the packet 46; announced to level "
+                & "0 (its border at 700 m): inside its acknowledgement "
+                & "area, the request asked (5.10.4.1 a))");
+         while Train_Cm < 68_000 loop
+            Step_X (500);
+         end loop;
+         Stand_X (100);
+         if Kind = No_Announcement then
+            Check (ML (2) = L2_Code
+                   and then EVC_Levels.Table.Count = 1
+                   and then EVC_Modes.Level_T'Pos
+                              (EVC_Levels.Table.List (1).Level) = 3,
+                   Tag & "level 1 not listed: evaluated as an immediate "
+                   & "order (5.10.3.14.3), level 2 taken (5.10.2.7), its "
+                   & "table applicable (5.10.2.9 b))");
+            return;
+         end if;
+         Check (ML (2) = L1_Code and then ML (1) = FS_Code
+                and then not (EVC_Levels.Table.Count >= 1
+                              and then EVC_Modes.Level_T'Pos
+                                (EVC_Levels.Table.List (1).Level) = 3),
+                Tag & "rejected by the first filter (4.8.3 Table, [11]): "
+                & "level 1 kept, the table of packet 46 not applicable");
+         Check (EVC_Levels.Announced
+                and then EVC_Modes.Level_T'Pos
+                           (EVC_Levels.Announced_Level) = 0
+                and then ML (5) = 1 and then ML (4) = L0_Code,
+                Tag & "the announcement to level 0 still to be executed, "
+                & "its request asked (5.10.4.1 a)), MSG_STATUS ack"
+                & ML (5)'Image);
+         while Train_Cm < 80_000 and then ML (2) /= L0_Code loop
+            Step_X (500);
+         end loop;
+         Stand_X (100);
+         Check (ML (2) = L0_Code
+                and then EVC_Levels.Table.Count = 1
+                and then EVC_Modes.Level_T'Pos
+                           (EVC_Levels.Table.List (1).Level) = 0,
+                Tag & "level 0 at the border (5.10.1.5), the "
+                & "announcement's table applicable (5.10.2.9 a))");
+      end Run;
+   begin
+      for K in Run_Kind loop
+         Run (K);
+      end loop;
+   end Scenario_Conditional_Under_Order;
+
 end EVC_Test_Modes;
