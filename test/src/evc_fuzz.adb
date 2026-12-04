@@ -27,7 +27,9 @@
 --  Phase E3, supervision: now and then a random snapshot of the stored
 --  information (EVC_Core.Set_Snapshot_For_Test): profiles of random
 --  sizes and orders, random train data, national values, MA, areas and
---  train state; the train then moves a little every cycle. After every
+--  train state, and an installation configuration held from one
+--  power-up of the core to the next, as an on-board's is; the train
+--  then moves a little every cycle. After every
 --  cycle the supervision must be consistent with its limits: no
 --  Intervention status without a brake command, no release speed
 --  monitoring without a release speed, the displayed speeds ordered (P
@@ -732,10 +734,15 @@ procedure EVC_Fuzz is
       return True;
    end Decodes;
 
+   --  The random snapshots' installation configuration is to be drawn
+   --  again (below, Held_Config): the core was initialised
+   Config_Held : Boolean := False;
+
    --  After a raise the host contains the failure; that path must never
    --  raise itself. Then start over.
    procedure Contain_And_Restart (Step : Natural) is
    begin
+      Config_Held := False;
       EVC_Core.Enter_Failure;
       EVC_Core.Initialise;
       Telegrams_Seen := 0;
@@ -782,6 +789,12 @@ procedure EVC_Fuzz is
    Snapshot_Set : Boolean := False;
    Snapshots    : Natural := 0;
    Supervised   : Natural := 0;
+   --  The installation configuration of the random snapshots: an
+   --  on-board's changes only at a power-up, so it is drawn with every
+   --  snapshot and taken only into the first one after the core's
+   --  Initialise (Config_Held False), then held over the later ones
+   Held_Config    : SI.Onboard_Config_T;
+   Configurations : Natural := 0;
 
    function Pick_Cm (Low, High : Integer) return EVC_Distances.Cm_T is
      (EVC_Distances.Cm_T (Low) + EVC_Distances.Cm_T (Next mod Unsigned_32
@@ -960,6 +973,13 @@ procedure EVC_Fuzz is
       end loop;
       S.Extra.Config.Additional_Brake_Allowed := Chance (30);
       S.Extra.Config.Regenerative_Needs_Catenary := Chance (70);
+      if Config_Held then
+         S.Extra.Config := Held_Config;
+      else
+         Held_Config := S.Extra.Config;
+         Config_Held := True;
+         Configurations := Configurations + 1;
+      end if;
       S.Extra.Train.T_Brake_Emergency_React := Pick (0, 20_000);
       S.Extra.Train.T_Brake_Service_React := Pick (0, 20_000);
       S.Extra.Train.Kn_Plus := Random_Curve;
@@ -972,19 +992,15 @@ procedure EVC_Fuzz is
          S.Extra.Train.A_Emergency_Combination (C) := Random_Curve;
          S.Extra.Train.A_Service_Combination (C) := Random_Curve;
       end loop;
-      --  the correction factors by combination (3.13.2.2.9.1.2), factors
-      --  of the image's range taken from the random models, so that the
-      --  draws of the generator stay those of the other phases
-      S.Extra.Train.Rst_By_Combination := S.Extra.Train.By_Combination;
+      --  the correction factors by combination (3.13.2.2.9.1.2), drawn
+      --  in the image's range, whether the models are by combination or
+      --  not
+      S.Extra.Train.Rst_By_Combination := Chance (20);
       for C in SI.Brake_Combination_T loop
          for K in 1 .. SI.Max_Curve_Steps loop
             S.Extra.Train.Rst_Combination (C).Kdry
-              (S.National.M_NVEBCL) (K) :=
-                S.Extra.Train.A_Emergency_Combination (C).Steps (K).Decel
-                  mod 2_001;
-            S.Extra.Train.Rst_Combination (C).Kwet (K) :=
-              S.Extra.Train.A_Service_Combination (C).Steps (K).Decel
-                mod 2_001;
+              (S.National.M_NVEBCL) (K) := Pick (0, 2_000);
+            S.Extra.Train.Rst_Combination (C).Kwet (K) := Pick (0, 2_000);
          end loop;
       end loop;
       S.Extra.National.Redadh_Use (Pick (1, 3)) :=
@@ -1067,8 +1083,13 @@ procedure EVC_Fuzz is
          Violation ("service brake commanded without its interface "
                     & "(3.13.10.2.3)", Step);
       end if;
+      --  the configuration the speed and distance monitoring read: the
+      --  random snapshot's once one is set (EVC_Core.Set_Snapshot_For_Test)
       if B.Reasons (EVC_Brake_Commands.Service_Brake_Failed)
-        and then not EVC_Core.Configuration.Supervision.Service_Brake_Feedback
+        and then not (if Snapshot_Set
+                      then Snapshot.Extra.Config.Service_Brake_Feedback
+                      else EVC_Core.Configuration.Supervision
+                             .Service_Brake_Feedback)
       then
          Violation ("service brake failed without the service brake "
                     & "feedback (3.14.1.2, A.3.10.2)", Step);
@@ -2194,6 +2215,7 @@ begin
          begin
             if EVC_Core.Failed then
                EVC_Core.Initialise;
+               Config_Held := False;
                Telegrams_Seen := 0;
                Messages_Seen := 0;
             elsif EVC_Core.Fault_Kept_Mode (EVC_Core.Mode) then
@@ -2343,6 +2365,7 @@ begin
                                 (ETCS_Message.Accepted))
              & "  packets decoded:" & Natural'Image (Checked)
              & "  snapshots:" & Natural'Image (Snapshots)
+             & " (configurations:" & Natural'Image (Configurations) & ")"
              & "  cycles supervised:" & Natural'Image (Supervised)
              & "  violations:" & Natural'Image (Violations)
              & "  raised:" & Natural'Image (Raised)
