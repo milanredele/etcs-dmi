@@ -189,4 +189,8 @@ package EVC_Test_Authority is
    --  new SvL kept, braking until acknowledged
    procedure Scenario_Text_Braking_Shortened;
 
+   --  5.11.4.3: in level 2 and PT, a transition to level 0 announced by
+   --  the RBC is executed: D085 of 5.11.2.2, mode UN
+   procedure Scenario_PT_Level_0;
+
 end EVC_Test_Authority;
