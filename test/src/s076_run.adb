@@ -6292,6 +6292,8 @@ package body S076_Run is
    is
       B2, B4   : Integer := -1;
       Phase_Ok : array (0 .. 2) of Boolean := (others => True);
+      --  D_MAXSFE_TO_START given: 1 -32768, 0 a distance, -1 not given
+      Gone     : Integer := -1;
 
       procedure Field (F : String) is
          Op : Natural := 0;
@@ -6327,6 +6329,10 @@ package body S076_Run is
             then
                B2 := Num;
             elsif Same (Name, "D_MAXSFE_TO_START") then
+               --  -32768 "not relevant" (the start's distance no longer
+               --  generated, 4.2.4.45) told from any distance by the
+               --  message 45 of the record (B.JRU_Record_T.Start_Gone)
+               Gone := (if Val = "-32768" then 1 else 0);
                if Val = "-32768" or else (Rel = '<' and then Val = "0") then
                   Phase_Ok (0) := False;
                else
@@ -6358,7 +6364,10 @@ package body S076_Run is
         (R.Event = Id
          and then (B2 < 0 or else R.B2 = B2)
          and then (B4 < 0 or else R.B4 = B4)
-         and then (Id /= 45 or else (R.B3 <= 2 and then Phase_Ok (R.B3))));
+         and then (Id /= 45 or else (R.B3 <= 2 and then Phase_Ok (R.B3)
+                                     and then (Gone < 0
+                                               or else R.Start_Gone
+                                                       = (Gone = 1)))));
 
       Found : Boolean := False;
    begin

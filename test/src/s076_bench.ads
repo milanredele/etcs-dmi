@@ -421,6 +421,9 @@ package S076_Bench is
       --  radio error (NID 13) and an unlinked group's inconsistent
       --  message (EVC_Position.Event_Code, a proprietary record, 255)
       NID  : Natural := 0;
+      --  event 45: the message 45 before it gives the condition of byte 2
+      --  D_MAXSFE_TO_START -32768, "not relevant" (SUBSET-027 4.2.4.45)
+      Start_Gone : Boolean := False;
    end record;
    Max_JRU : constant := 2048;
    --  the event of a record 7, a loop message received (no event of

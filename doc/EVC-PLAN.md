@@ -45379,3 +45379,25 @@ exact since the SDM reads no SR end against the estimated front end, moved
 11 sequences, 3131020_03 traced to step 66: not built). B6683 not taken. Corpus: no sequence moved; the six loop cases of the packet 13 stay
 (3150800_03 at 97, 4080300_06 at 111, 4100103_10 at 94 failed; 4041100_07,
 _09, 5080300_03 passed).
+
+### The record of a track condition when its start's distance ends (e7/record-45) (2026-12-04)
+
+**B8593**, read at SUBSET-027 4.3.1.1 Table 2 (page 68: the message 45 each
+time track condition information is provided to an external function) and
+SUBSET-026 5.20: the distance to the start ends with the min safe rear end
+at D for a powerless section (5.20.2.4, 5.20.3.4) and a station platform
+(5.20.8.5); for an air tightness area or a brake inhibition it ends with
+the max safe front end at D (5.20.4.4, 5.20.5.5: the phase 1 already); a
+change of traction system or of current has one point. Owed: a message 45
+when the item appears, at each phase, and at that end (-32768, D_MINSFE_TO_END
+still given). Built: `EVC_JRU_Records.Track_Conditions` compares
+`TC_Change_T.Start` (Has_Start) too; `Scenario_JRU_Track_Condition_Start`
+in `EVC_Test_Procedures` (where the whole on-board is driven past a
+section; its train is 200 m): four messages, 3 on master. Corpus: nothing
+moved. 4080445_03 (three forms) stays at 70, its line now s076: the loop's
+136 names BG3, which BG1d's linking places at 450 m, so D is at 450 m and
+E at 750 m; the steps' columns say 700 m and 1000 m.
+**B8594**: `S076_Bench.Read_Track_Conds` marks the event 45 after a
+message 45 whose item has D_MAXSFE_TO_START -32768 (`Start_Gone`), and
+`S076_Run.Cab_Or_Condition` judges -32768 against it; nothing moved. Its
+reach-point half is dropped: D of 4080445_03 is at 450 m, not 700 m.
