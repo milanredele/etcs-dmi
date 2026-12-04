@@ -413,4 +413,17 @@ package EVC_Test_Sessions is
    --  untouched
    procedure Scenario_Session_RIU_Pending_Level;
 
+   --  3.5.3.7.4.1 with 3.5.3.5.2, 3.5.2.4: two sessions, level 1, RBC
+   --  300's and the RIU's established; an order to establish a session
+   --  with RBC 400 waiting for a free session and the RIU's waiting to be
+   --  set up again, the order passed before or after the RIU's
+   --  termination: neither replaces the other (decision of the user),
+   --  RBC 400's set up in the first session free, the RIU's in the next
+   procedure Scenario_Session_RIU_Slot;
+
+   --  The same, the RIU's session over first (one session free, both
+   --  waiting): RBC 400's set up in it, the RIU's in the next one free
+   --  (decision of the user: the RBC's first)
+   procedure Scenario_Session_RIU_Slot_Tie;
+
 end EVC_Test_Sessions;

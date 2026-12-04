@@ -44866,3 +44866,18 @@ release of the transition buffer), fsm/riu-slot (B8233, then B8232;
 `EVC_Sessions`); as a proving slot frees, fsm/wait-kind (B7873: the
 on-board tells the DMI which wait it is in; the protocol,
 `EVC_Core.Outputs`, `DMI_Windows`); then the blind review.
+
+### A waiting slot each for an RBC's and an RIU's session (fsm/riu-slot) (2026-12-04)
+**B8233** (decided): Scenario_Session_RIU_Slot and _Tie (two sessions,
+level 1, RBC 300's and the RIU 1616's established, an order to establish
+with RBC 400 waiting for a free session, the RIU's 159 unacknowledged
+twice before or after it): on master the one `Pending` slot lost RBC
+400's order (before, and the tie: the RIU's 156 acknowledged first) or
+the RIU's re-establishment (after); six checks failed. `EVC_Sessions`
+now holds `Pending` (an RBC's) and `Pending_RIU` (3.5.3.7.4.1 with an
+RIU); `Apply_Pending` sets the RBC's up first, the RIU's in a session
+still free (`decision:` there, 3.5.2.4, 3.5.3.7.4.1). The cancellations
+keep master's extents (a), b), g), i) both slots; d), e), f) and an
+RBC's order to terminate the RBC's; h) and the End of Mission the
+RIU's). Not covered, as built: two RBCs or two RIUs waiting. B8332
+(3.5.4.3.1 for an RIU's lost connection, read).
