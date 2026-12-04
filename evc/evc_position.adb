@@ -1637,7 +1637,12 @@ is
    begin
       Watch_Cross_Talk (Id, G, T);
       if not Check_Linking or else not EVC_Linking.Checked (Links) then
-         --  3.4.4.5.1, 3.6.4.2.2 b), 3.6.2.2.2 a) second bullet
+         --  3.4.4.5.1, 3.6.4.2.2 b), 3.6.2.2.2 a) second bullet; a window
+         --  kept at a new linking is read as with no new linking, also
+         --  when the new linking is no longer checked (cut, or passed)
+         if Check_Linking then
+            Read_Held (Id, G);
+         end if;
          Taken := True;
          Compliant := Passage.Linked;
          To_SOLR := True;

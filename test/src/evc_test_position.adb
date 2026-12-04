@@ -2031,14 +2031,22 @@ package body EVC_Test_Position is
    --  same accuracy and reaction) comes in the cycle the train reaches
    --  Replace_At. Reacted_At is the train's position in the first cycle
    --  that requested a linking reaction (0 if none), Kind that reaction,
-   --  LRBG the LRBG at 800 m
+   --  LRBG the LRBG at 800 m. When Cut_At is not 0, the RBC's MA to
+   --  1700 m from group 10 is given with the linking of group 12, group
+   --  14 is linked at New_D metres, and an MA shortened to Cut_To metres
+   --  comes in the cycle the train reaches Cut_At; Requests counts the
+   --  cycles that requested a linking reaction
    procedure Read_In_Kept_Window
      (Ref_Cm      : Integer_64;
       Orientation : ETCS_Variables.Q_LINKORIENTATION_T;
       Replace_At  : Integer_64;
       Reacted_At  : out Integer_64;
       Kind        : out ETCS_Variables.Q_LINKREACTION_T;
-      LRBG        : out Natural)
+      LRBG        : out Natural;
+      Requests    : out Natural;
+      New_D       : Natural := 700;
+      Cut_At      : Integer_64 := 0;
+      Cut_To      : Natural := 0)
    is
       G : Group_Def := Group (12, 0);
    begin
@@ -2049,14 +2057,26 @@ package body EVC_Test_Position is
       Give_Radio_Message (1, M24_With_5 (10, 12, 600, Reaction => 1,
                                          Orientation => Orientation));
       Stand_X (200);
+      if Cut_At /= 0 then
+         Give_Radio_Message (1, EVC_Test_Authority.Radio_MA (10, (1500, 200)));
+         Stand_X (100);
+      end if;
       Run_X (70_000);
       Reacted_At := 0;
       Kind := 2;
+      Requests := 0;
       while Train_Cm < 80_000 loop
          if Replace_At /= 0 and then Train_Cm + 100 = Replace_At then
-            Give_Radio_Message (1, M24_With_5 (10, 14, 700, Reaction => 1));
+            Give_Radio_Message (1, M24_With_5 (10, 14, New_D, Reaction => 1));
+         end if;
+         if Cut_At /= 0 and then Train_Cm + 100 = Cut_At then
+            Give_Radio_Message
+              (1, EVC_Test_Authority.Radio_MA (10, (Cut_To - 100, 100)));
          end if;
          Step_X (100);
+         if Pos.Linking_Reaction_Requested then
+            Requests := Requests + 1;
+         end if;
          if Reacted_At = 0 and then Pos.Linking_Reaction_Requested then
             Reacted_At := Train_Cm;
             Kind := Pos.Reaction;
@@ -2072,31 +2092,31 @@ package body EVC_Test_Position is
    procedure Scenario_Read_In_Kept_Window is
       X, R, Y : Integer_64;
       K, KR : ETCS_Variables.Q_LINKREACTION_T;
-      B : Natural;
+      B, N : Natural;
    begin
       Reaction_By_Radio (0, 0, 0, X, K);
       --  the reference 4.5 m in rear of the reaction's cycle, inside the
       --  window; the second balise read in the cycle the wait begins
-      Read_In_Kept_Window (X - 450, 1, 0, R, KR, B);
+      Read_In_Kept_Window (X - 450, 1, 0, R, KR, B, N);
       Check (R = 0 and then B = 12,
              "read in the kept window: group 12 read inside its window with "
              & "no new linking, no reaction, the LRBG (3.4.4.4.6 a)), got"
              & R'Image & KR'Image & B'Image & " for" & X'Image);
-      Read_In_Kept_Window (X - 450, 0, 0, R, KR, B);
+      Read_In_Kept_Window (X - 450, 0, 0, R, KR, B, N);
       Check (R = X - 100 and then KR = 0,
              "read in the kept window: group 12 inside its window passed "
              & "against its linking's orientation with no new linking, the "
              & "trip (3.4.4.4.7), got" & R'Image & KR'Image);
       --  the radio linking of group 14 in the cycle the window's end is
       --  reached (X - 2 m), before the passage of group 12 closes
-      Read_In_Kept_Window (X - 450, 1, X - 200, R, KR, B);
+      Read_In_Kept_Window (X - 450, 1, X - 200, R, KR, B, N);
       Y := R;
       Check (R = 0,
              "read in the kept window: group 12 read inside its kept window "
              & "after the new linking, no linking reaction (3.16.2.3.1 a), "
              & "b)), got" & R'Image & KR'Image & ", LRBG" & B'Image
              & ", expected" & Pos.Linking.Links (1).Id.NID_BG'Image);
-      Read_In_Kept_Window (X - 450, 0, X - 200, R, KR, B);
+      Read_In_Kept_Window (X - 450, 0, X - 200, R, KR, B, N);
       Check (Y = 0 and then R /= X,
              "read in the kept window: group 12 inside its kept window "
              & "against the old linking's orientation after the new "
@@ -2113,12 +2133,49 @@ package body EVC_Test_Position is
              "read in the kept window: group 12 against its linking's "
              & "orientation after the new linking not the LRBG "
              & "(3.4.4.4.2), got" & B'Image);
-      Read_In_Kept_Window (X - 450, 1, X - 200, R, KR, B);
+      Read_In_Kept_Window (X - 450, 1, X - 200, R, KR, B, N);
       Check (R = 0 and then B = 10,
              "read in the kept window: group 12 in its linking's "
              & "orientation after the new linking, no trip, not the LRBG "
              & "(3.4.4.4.2, 3.4.4.4.7), got" & R'Image & KR'Image
              & ", LRBG" & B'Image);
+      --  the new linking (group 14 at 750 m) cut whole by an MA shortened
+      --  to 720 m (A.3.4.1.3 [1]) in the cycle after it came, before the
+      --  passage of group 12 closes (its reference 3.5 m in rear of the
+      --  cycle of the reaction with no group, inside the window): no
+      --  linking left to check, the kept window still waits
+      Read_In_Kept_Window (X - 350, 0, 0, R, KR, B, N);
+      Y := R;
+      Check (R = X and then KR = 0 and then N = 1,
+             "read in the kept window: group 12 inside its window against "
+             & "its linking's orientation, its passage closing a cycle "
+             & "later, the trip (3.4.4.4.7), got" & R'Image & KR'Image
+             & N'Image & " for" & X'Image);
+      Read_In_Kept_Window (X - 350, 0, X - 200, R, KR, B, N,
+                           New_D => 750, Cut_At => X - 100, Cut_To => 720);
+      Check (not Pos.Linking.Stored,
+             "read in the kept window: the new linking cut whole by the "
+             & "shortened MA (A.3.4.1.3 [1]), got"
+             & Pos.Linking.Count'Image);
+      Check (R = Y and then KR = 0 and then N = 1,
+             "read in the kept window: group 12 inside its kept window "
+             & "against its linking's orientation, the new linking cut, the "
+             & "trip where it comes with no new linking (3.4.4.4.7), got"
+             & R'Image & KR'Image & N'Image & ", LRBG" & B'Image
+             & " for" & Y'Image);
+      Read_In_Kept_Window (X - 350, 1, X - 200, R, KR, B, N,
+                           New_D => 750, Cut_At => X - 100, Cut_To => 720);
+      Check (R = 0 and then N = 0,
+             "read in the kept window: group 12 inside its kept window in "
+             & "its linking's orientation, the new linking cut, no linking "
+             & "reaction (3.16.2.3.1 a), b)), got" & R'Image & KR'Image
+             & N'Image & ", LRBG" & B'Image);
+      --  no linking checked any more: the group taken as any group read
+      --  with no linking (3.4.4.2.1.1, 3.6.4.2.2 b)), the LRBG
+      Check (B = 12,
+             "read in the kept window: group 12 in its linking's "
+             & "orientation, the new linking cut, the LRBG as with no "
+             & "linking stored (3.6.4.2.2 b)), got" & B'Image);
       EVC_Core.Initialise;
    end Scenario_Read_In_Kept_Window;
 

@@ -44866,3 +44866,14 @@ release of the transition buffer), fsm/riu-slot (B8233, then B8232;
 `EVC_Sessions`); as a proving slot frees, fsm/wait-kind (B7873: the
 on-board tells the DMI which wait it is in; the protocol,
 `EVC_Core.Outputs`, `DMI_Windows`); then the blind review.
+
+### The kept window's group under a cut linking; the mark of a linking taken per message (fsm/linking-cut) (2026-12-04)
+
+B8273 (reproduced): a window kept at a new linking, the new linking cut
+whole by a shortened MA before the kept group's passage closes: the
+first branch of `EVC_Position.Decide_Linking` (no linking checked) took
+the group without `Read_Held`, and `Supervise_Held` gave the reaction of
+a group not detected after the wait, against the orientation no trip
+(two failing checks of Scenario_Read_In_Kept_Window). Fixed: `Read_Held`
+in that branch too, under `Check_Linking`; the group is then the LRBG
+as any group read while no linking is checked (3.6.4.2.2 b)).
