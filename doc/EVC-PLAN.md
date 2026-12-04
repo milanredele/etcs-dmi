@@ -44847,3 +44847,22 @@ packages of one unit each needed no follow-up slot.
 **Next.** The user's two decisions (B8272, B8233); scenarios for
 B8273, B8232, B8213, B8212; then B7873, the refactorings, the proof
 review's B7548 to B7551, B7207 with B7007, round 90 of E7.
+
+### Round fsm-6: two decisions, the review's disagreement and the lines left (2026-12-04)
+
+**Decided by the user (2026-12-04), as recommended.** B8272: a
+conditional order whose list lacks the level in force replaces the
+stored announcement and its request as an immediate order does
+(5.10.3.14.3, 5.10.1.6), a scenario first; the half where the level is
+in the list stays as built until read with a scenario. B8233: a
+waiting slot each for a session with an RBC and one with an RIU,
+neither replacing the other; where both wait for the same free
+session the RBC's first (the user: the infill is optional, the RBC's
+session is needed at a level 2 border).
+
+**The round.** fsm/level-cond (B8272; `EVC_Levels`), fsm/linking-cut
+(B8273, then B8213, B8212; `EVC_Position`, `EVC_Core.Stored` at the
+release of the transition buffer), fsm/riu-slot (B8233, then B8232;
+`EVC_Sessions`); as a proving slot frees, fsm/wait-kind (B7873: the
+on-board tells the DMI which wait it is in; the protocol,
+`EVC_Core.Outputs`, `DMI_Windows`); then the blind review.
