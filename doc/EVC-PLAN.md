@@ -46133,3 +46133,43 @@ objects' sizes: to measure on the linked image).
 
 **Next.** E8, the TMS570 board, is the phase left of the plan; the open
 lines above can go before it, with it, or wait: the user's decision.
+
+## 21. The SUBSET-076 corpus after E7: the braking curves first (2026-12-04)
+
+With E7 closed, the plan's phases have E8 left; the conformance corpus
+has 1546 of 3190 sequences passed, 922 failed and 722 blocked, each
+under a cause (§20). The user's word of 2026-12-04: the corpus is taken
+further, the braking curves first, since that is where the on-board
+itself may be off (B016, an on-board line open since E3).
+
+**The state, measured by the coordinator before the round**
+(`test/tools/curve_probe.py --breadth` over the 254 sequences of SV30
+with workbook results, the margin of B175 taken off). The Lambda
+train: 129 curve blocks probed, 99 within 2 m of ERA's tool in every
+row (the median over 6371 rows: ours 0.4 m nearer the target), 30
+outside, in the families the rounds of October named (B192, B201):
+3131050_05, _06, _22, _24 (three sets each, ours 16 to 92 m further
+out), 3130237_04, _12, _13, _15, _17 (190 to 627 m further out),
+3131040_10 and _12, 3131060_14, 3131020_04, 3130234_07, 3130810_02,
+3130233_02; and three where ours is nearer the target than the tool,
+the side that matters: 3130237_05 (its sets 2 and 3: 393 m and 163 m
+at 80 km/h; its set 1: 5 m) and 3130237_06 (50 m at 100 km/h). **The
+Gamma train: 195 curve blocks, none probed** (the probe refuses a Gamma
+sheet): the on-board's Gamma braking model has been judged against
+ERA's tool only through the runner's steps. The failed sequences filed
+under the curves: 77, by the triage's own families: 27 a step the curve
+judging cannot reach (B140), 18 a supervision status at a location, 14
+the start of release speed monitoring, 9 a brake command at a location,
+8 a Gamma train, 1 a location passed; 8 more are blocked on the Gamma
+train's braking model.
+
+### Round 92: the Gamma workbooks probed, the Lambda families re-derived, the runner's three curve families (2026-12-04)
+
+Packages, none expected to change `evc/` (a defect found is a line and a
+follow-up): c/gamma-probe (the probe for the Gamma workbooks and its
+breadth over the 195 blocks), c/lambda-outside (the 30 Lambda blocks
+outside 2 m re-derived by family, the three nearer ones first),
+c/runner-status (the 27 sequences of a status or a brake command at a
+location), c/runner-release (the 15 of the release speed monitoring's
+start), c/runner-unreached (the 27 steps the curve judging cannot
+reach, B140); the blind review after them.
