@@ -204,6 +204,14 @@ is
    function Loop_SR return Loop_SR_T
      with Global => State;
 
+   --  4.4.11.1.6.4: the number of SR authorisations of the RBC
+   --  (Context_T.SR_Authorisations) taken before the SR distance of the
+   --  loop of Loop_SR was received, as of the last Evaluate before it; 0
+   --  when no loop's distance is Given. An RBC's distance is the last
+   --  received when more were taken (EVC_Radio_Authority.SR_Distance_Of)
+   function Loop_SR_After return Natural
+     with Global => State;
+
    --  4.4.11.1.3.1 c), 4.4.11.1.6.4 b): in SR, the SR distance V given by
    --  the loop S (its end referred to the LRBG, kept as a frame position
    --  over a new LRBG, 4.4.11.1.3.1.1; not Active for D_SR "infinite")

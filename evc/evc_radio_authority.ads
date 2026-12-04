@@ -303,11 +303,18 @@ is
    function SR_Authorisations return Natural
      with Global => State;
 
-   --  The SR distance that applies: the RBC's while it is the last one
-   --  received, else Mission (EVC_Mission's: the national or the driver's)
-   function SR_Distance_Of (Mission : EVC_Odometry.Virtual_T)
+   --  4.4.11.1.6.4: the SR distance that applies: the RBC's while it is
+   --  the last one received, else Mission (EVC_Mission's: the national,
+   --  the driver's or a loop's). The driver's entry deletes the RBC's
+   --  (Evaluate); a loop's was received after the RBC's when no SR
+   --  authorisation was taken since the Loop_After that EVC_Mission saw
+   --  before it (EVC_Mission.Loop_SR_After)
+   --  @req 4.4.11.1.6.4
+   function SR_Distance_Of (Mission    : EVC_Odometry.Virtual_T;
+                            Loop_After : Natural)
      return EVC_Odometry.Virtual_T
-   is (if RBC_SR_Given then RBC_SR_Distance else Mission)
+   is (if RBC_SR_Given and then SR_Authorisations > Loop_After
+       then RBC_SR_Distance else Mission)
      with Global => State;
 
    --  4.4.11.1.3 c), d): the RBC sent a list of expected balise groups in
