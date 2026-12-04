@@ -3262,8 +3262,15 @@ package body S076_Run is
 
    --  The train runs until the on-board's nearest location of that kind
    --  is passed (EVC_Position.Report_Location_To_Go: none left, or 0);
-   --  the doubts grow with the move: a few rounds
-   function Reach_Stored_Location (Front : Boolean) return Judgement_T is
+   --  the doubts grow with the move: a few rounds. A comment (C) that
+   --  names the RBC/RBC border and no location of packet 58 means the
+   --  border: the locations of packet 58 before it are run past
+   --  (3110500_03 step 97: D_LOC 1300 m and D_RBCTR 1950 m from BG1d)
+   function Reach_Stored_Location (Front : Boolean; C : String)
+                                   return Judgement_T is
+      Border_Only : constant Boolean :=
+        Front and then (Has (C, "D_RBCTR") or else Has (C, "RBC transition"))
+        and then not (Has (C, "Q_LGTLOC") or else Has (C, "D_LOC"));
       Go : Integer_64 :=
         Integer_64 (EVC_Position.Report_Location_To_Go (Front));
       --  the antenna where the first location is reached; a location
@@ -3273,7 +3280,10 @@ package body S076_Run is
    begin
       for Round in 1 .. 4 loop
          exit when Go = 0 or else Go >= EVC_Distances.Max_Cm
-           or else B.Position + Go > Target + 100;
+           or else (B.Position + Go > Target + 100
+                    and then not (Border_Only
+                                  and then EVC_Position.Border_Beyond
+                                             (EVC_Position.Front_X)));
          Target := B.Position + Go;
          Move_To (Target + 1);
          Go := Integer_64 (EVC_Position.Report_Location_To_Go (Front));
@@ -3502,8 +3512,9 @@ package body S076_Run is
             end if;
             if Stored_Location (St) then
                Reached_Column := St.Dist_Cm;
-               return Reach_Stored_Location (Same (W (4),
-                                                   "max-safe-front-end"));
+               return Reach_Stored_Location
+                 (Same (W (4), "max-safe-front-end"),
+                  Image (St.Comment));
             end if;
             --  B226: a location the train reaches above the warning speed
             --  (the comment says so; the charts are drawings and may run
