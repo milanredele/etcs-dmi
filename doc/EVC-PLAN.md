@@ -45981,3 +45981,155 @@ transition to level 1 whatever the LRBG).
 A trace package, no code of evc/ changed. S49bc1c1a, two causes, both the sequence's data (s076): 3120200_05 SV21, SV22 step 72: the packet 70 of the RBC of 2.1 / 2.2 is accepted and translated (6.6.5.2.2 with 6.6.3.2.3 [18], `EVC_Air_Gap.Decode_70`): its M_AXLELOADCAT 6 (C4, a maximum by 6.5.2.3.12.2) becomes 0000 0000 0111 1111, and the train of the sequence is of category A (its packet 11, 0): no unsuitability by 3.12.2.3 c); a probe with the train entered as D2 shows the message at step 72. The SV30 variant's line accepts C4 alone (0000 0000 0100 0000), which excludes A; the older variants carry that bit as a maximum. 9990400_28 SV21 step 69: its packet 70 is a loading gauge element (Q_SUITABILITY 00, M_LINEGAUGE 1) for a train of gauge G1, no axle load category at all; ERA's PDFs have the same bits in both.
 S30d22b77@3110500_03_SV21+3110500_03_SV22: the runner's model (model), fixed: the message 24 of the Accepting RBC with M_LEVELTEXTDISPLAY 5 is accepted now and its text stored until the switch, but the reach-point of step 97 ("LRBG + D_RBCTR") stopped the train at the nearer packet 58 location (D_LOC 1300 m) before the border (D_RBCTR 1950 m), so the switch of 3.15.1.3.5 did not come. `S076_Run.Reach_Stored_Location` now runs past the packet 58 locations to the border when the step's comment names the border and no packet 58 location (`EVC_Position.Border_Beyond`). Moved: 3110500_03 SV21 and SV22, failed 98 -> passed; nothing else moved. B8893 (runner): steps 100 and 102 pass on the 136 of the D_LOC location, sent before the border's.
 After it no failed sequence takes a triage line of the category E7.
+
+### Integration of round 91 (2026-12-04)
+
+**The decision.** B8553 built: the non-infill information of a loop
+message is referred to the group that gave the stored EOLM, by the
+EOLM's own origin (kept and relocated with the SOLR, 3.6.4.2.5),
+whatever group is the LRBG since.
+
+**The review's lines of round 90.** B8694: a packet of a loop message
+that cannot be placed leaves a juridical record (`Change_No_Origin`).
+B8695: a linking window is no longer held back while a balise is
+detected and no telegram read; B8392 closed by a scenario (the build is
+the text's). B8696: S3's condition of registration where the driver's
+RBC contact is taken outside the start of mission (5.10.3.15.2 b), and
+3.5.3.4 h) by the same window). B8554: a packet 254 of an accepted loop
+message tells the driver.
+
+**The trace.** B8534 with B8693: the eleven sequences that failed with
+the SR distance's end by 3.6.7.3 b) alone fail for causes of the
+runner. One is fixed (the virtual reach point is now 3.6.7.3 b)'s);
+three are lines (B8853 the train's speed by ERA's drawn chart where the
+step means 40 km/h, B8854 a step input against its own comment, B8855 a
+button that needs standstill while the train creeps). b) alone is not
+built: nine sequences would still fail. The form of `SR_End` stays the
+nearer of the two ends, as the user said, until those three are fixed;
+the review reads nothing in the text against b) alone then.
+
+**Left.** B8873 (the review's one disagreement: the non-infill part of a
+loop message in level 2 with level 1 announced is kept for the
+transition only when the EOLM's group is the LRBG; the coordinator had
+accepted it as built, the text stores it whatever the LRBG), B8793 (an
+RIU's packet 254 in a message 24 is read nowhere), B8853 to B8855, then
+B8534; from round 90: B8533, B8673 with B8733, B8634.
+
+**Review.** Nine verdicts: 8 agree, 1 disagrees (B8873).
+
+**The closure's traces.** Five failed sequences were still filed E7 by
+two triage lines older than the translations: traced (e7/traces-91):
+three are the sequences' data, two the runner's (a reach point at the
+RBC border; fixed, both pass): the runner 1546 passed, 922 failed, 722
+blocked, none filed E7.
+
+**Verification on df7f5b84** (the review's record and the traces of
+e7/traces-91 merged after it, no code of evc/). Both builds and the
+whole check; `obj/evc_test` 18034 checks, `obj/dmi_test` 2351 checks, 0
+failures; the fuzzers raised 0, 0 violations; the runner 1544 passed,
+924 failed, 722 blocked (1546, 922, 722 after e7/traces-91, the whole
+check run again on 16c22984), 0 regressions, 0 untriaged; the full proof
+18363 checks, none unproved, at most 47726 of 100000 steps, wide checks
+4 of 6; stack margin 5344 B; the cross build, the wasm build and both
+smokes, 0 failures. No golden changed. The longest wait for the proof
+slot 25 s.
+
+**Costs.** 42.4 USD for seven agents (the packages 2.9 to 9.6, the
+review 6.4, the closure's traces 6.3).
+
+**In the run.** Three packages were stopped by the account's usage limit
+and resumed in place twenty minutes later, nothing lost. The last merge
+conflicted in three test files (two packages appended a scenario to the
+same package): resolved by hand; the coordinator's command had started
+the chain behind the failed merge and stopped it at once: the merge
+helper's exit status gates what follows it.
+
+## 20. E7 — Compatibility: outcome (2026-12-04)
+
+E7 was planned (§16) as the compatibility of the on-board with trackside
+of older system versions (chapter 6) and the infill the earlier phases
+left out (3.9: by balise group, by radio, by Euroloop; the user's
+decision of 2026-11-15: all three). It ran in sixteen rounds, 76 to 91,
+from 2026-11-15 to 2026-12-04, each merged, verified with the full chain
+and reviewed blind after the merge; between them ran the proofs of §17
+and the review of the implicit state machines of §18. The detail is in
+§16 and §19. Closed on the user's word of 2026-12-04 ("round 91, then
+close").
+
+**What the on-board has.** Chapter 6: every balise telegram, loop
+message and radio message is read by the system version of its sender;
+the layouts of the versions before 3.0 are language data
+(`evc/language/etcs_language.toml`: layouts and value tables by version,
+generated), their translation to the information of 4.0.0 is
+`EVC_Air_Gap` (6.6.3, 6.6.5), the rules that differ by the operated
+version are the record `EVC_System_Version.Rules_T` the units read
+(6.6.2, 6.6.4), and what the on-board sends to an RBC of an older
+version is written in that version. Infill by balise group: the
+location reference of the next main signal's group, the infill MA
+joined to the current one, the infill linking (3.6.2.3, 3.8.4.6,
+3.7.3.1 n)). Radio infill: the sessions with radio infill units beside
+the RBC's, the orders of the packets 133 and 143, the infill areas and
+their reports, the infill MA of the message 37 (3.9.3, 3.5;
+`EVC_Sessions`, `EVC_Sessions.Reports`, `EVC_Radio_Authority`).
+Euroloop: the LTM port and the parser of a loop message, the End Of
+Loop Marker with the key told to the loop reader, the loop's messages
+accepted by their identity, their infill and non-infill information
+with their references, the infill linking, the SR distance from a loop,
+the version operated by a loop, the default information of a loop
+(3.4.5, 3.9.2; `EVC_Loop`, `EVC_Stored_Information`). With the phase
+came, from the proofs and the two reviews run beside it, the order of
+reception of a cycle's inputs, the SR distance's end over a new balise
+group, a set of brake correction factors per combination of special
+brakes (the image's format version 7) and the juridical record of a
+track condition's start.
+
+**The matrix.** Of the rows of phase E7: 151 done, 1 n/a, 4 deferred
+(the clauses chapter 6 adds to Automatic Driving, which this on-board
+does not enter), none todo or partial. Over all phases: 2359 done, 29
+n/a, 8 deferred (all of Automatic Driving and its port), 2 partial:
+4.11.1.1 and its Table, the data kept over No Power, built but for the
+non-volatile store of the target (E8).
+
+**Verification at the closure** (master df7f5b84 with the runner's last
+fix after it). The whole check, `evc_test` (18034 checks) and
+`dmi_test` (2351 checks) at 0 failures, the fuzzers at raised 0 and 0
+violations, the EFS frames at 0 failures; the full proof 18363 checks,
+none unproved, the hardest at 47726 of 100000 steps, 4 checks of 16 VCs
+or more of the 6 allowed; the cross build for the TMS570 and the stack
+at 27424 of 32768 bytes; the wasm bench and both smokes. The on-board
+is 70 units and 71100 lines under `evc/` beside the generated language,
+all SPARK, with 575 scenarios in `evc_test`.
+
+**The SUBSET-076 corpus at the closure** (3190 sequences): 1546 passed,
+922 failed, 722 blocked (at the closure of E6: 1276, 986, 928). The
+blocked, by reason: 268 a defect of SUBSET-076 of the known list, 109
+of a kind the runner does not run, 104 radio the runner does not model,
+66 NTC, 56 ATO, 32 unreadable in the sibling, 20 and 16 and 8 a workbook
+off its sequence or without the model, 12 optional steps, 11 written
+for an on-board whose highest version is 2.1 or 2.2 (6.4.2), 8 the
+Gamma train's braking model, 6 an input or output not modelled, 5 level
+3, 1 vocabulary. The failed, each by the triage of its first failure
+under its own line: 647 the sequences' data (s076), 189 the runner's
+model, 77 the braking curves against ERA's workbook, 6 E8, 3 NTC; none
+onboard, dmi, runner or E7. The blind reviews: forty-five rounds.
+
+**Left open, by where it belongs** (doc/BACKLOG.csv, 54 open). From the
+phase's last two rounds: B8873 (the non-infill part of a loop message
+kept for a level transition only when the EOLM's group is the LRBG),
+B8793 (an RIU's packet 254 in a message 24), B8533 (the relocation by
+linking of a loop's SR end), B8673 with B8733 (a loop message's place
+in the order of reception; two SR distances of one cycle), B8534 with
+B8693 behind the runner's B8853 to B8855 (the SR distance's end by
+3.6.7.3 b) alone: the built form is the restrictive side), the
+runner's B8893, the harness's B8634. From §18, by choice: B7590, B7591
+(refactorings), B7589 (a frame marker, with the serial transport of
+E8), B7576's second part, B7578's second sentence. From §17: B7548 to
+B7551, B7207 with B7007. E8: the non-volatile store (4.11.1.1), the
+report of a safety critical fault, the calendar clock, and the memory
+of the target (the on-board's static data sum to some 272 kB by the
+objects' sizes: to measure on the linked image).
+
+**Costs.** 1260.6 USD for 129 agents in sixteen rounds (doc/ROUNDS.csv).
+
+**Next.** E8, the TMS570 board, is the phase left of the plan; the open
+lines above can go before it, with it, or wait: the user's decision.
