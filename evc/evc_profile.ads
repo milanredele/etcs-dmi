@@ -26,8 +26,8 @@
 --      gradient profile gives nothing, when one is stored (3.13.4.1.2,
 --      3.13.4.1.3 a);
 --    - Reduced: 3.13.5.3 to 3.13.5.5, the segment meets a reduced
---      adhesion area extended by the train length, or the driver
---      selected "slippery rail";
+--      adhesion area extended by the train length ([start, end + L)),
+--      or the driver selected "slippery rail";
 --    - Inhibited: 3.13.5.1, a special brake inhibition area of that kind
 --      starts in or before the segment (the inhibition then holds up to
 --      the foot of any curve, which is always beyond the segments a

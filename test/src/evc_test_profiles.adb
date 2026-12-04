@@ -3753,5 +3753,61 @@ package body EVC_Test_Profiles is
              & Integer_64 (SI.Current.Train.Est_Front)'Image);
    end Scenario_Infill_V_Main;
 
+   --  3.13.5.3: the reduced adhesion conditions of a trackside area hold
+   --  from its start to its end plus the train length, not beyond: a
+   --  Lambda train of 250 % (A_brake_safe above A_NVMAXREDADH2, 0.7 m/s²)
+   --  400 m long, an area from 0 to 100 m (reduced up to 500 m), a
+   --  gradient boundary at 1000 m and an SvL at 2000 m: the segment from
+   --  500 m to 1000 m is not reduced, and the EBD at 700 m is the one
+   --  without the area; at 300 m the area lowers it
+   procedure Scenario_Adhesion_End is
+      use EVC_Fixed;
+      Far : constant EVC_Distances.Dist_T := -EVC_Distances.Max_Cm + 1;
+      SvL : constant EVC_Curves.Curve_T :=
+        (EVC_Curves.EBD, 200_000, 0, 0, False);
+      P, Plain : EVC_Profile.Profile_T;
+      M : EVC_Braking.Model_T;
+
+      procedure Build (Area : Boolean; Q : out EVC_Profile.Profile_T) is
+         S : SIn.Snapshot_T := Case_Snapshot (Lambda_250, Flat);
+      begin
+         S.Gradients :=
+           (Count    => 2,
+            Segments => (1 => (-100_000, 0), 2 => (100_000, 0),
+                         others => (0, 0)),
+            others   => <>);
+         if Area then
+            S.Adhesion.Count := 1;
+            S.Adhesion.Areas (1) := (0, 10_000);
+         end if;
+         EVC_Braking.Build (S, (others => False), False, M);
+         EVC_Profile.Build (S, M, Far, Q);
+      end Build;
+
+      function Reduced (Q : EVC_Profile.Profile_T; X : Num) return Boolean
+      is (Q.Points (EVC_Profile.Segment_Of (Q, X)).Reduced);
+
+      function EBD (Q : EVC_Profile.Profile_T; X : Num) return Speed_T is
+        (EVC_Curves.Speed_At (M, Q, SvL, X));
+   begin
+      Build (False, Plain);
+      Build (True, P);
+      Check (M.Redadh = 100 * 700
+             and then Reduced (P, 0) and then Reduced (P, 49_999)
+             and then not Reduced (P, 50_000)
+             and then not Reduced (P, 70_000)
+             and then not Reduced (P, 100_000),
+             "adhesion end: an area from 0 to 100 m of a 400 m train is "
+             & "reduced up to 500 m, not from it (3.13.5.3), got"
+             & Reduced (P, 49_999)'Image & Reduced (P, 50_000)'Image
+             & Reduced (P, 70_000)'Image);
+      Check (EBD (P, 70_000) = EBD (Plain, 70_000)
+             and then EBD (P, 30_000) < EBD (Plain, 30_000),
+             "adhesion end: the EBD of an SvL at 2000 m at 700 m is the one"
+             & " without the area, at 300 m lower (3.13.5.3, 3.13.6.2.1.3),"
+             & " got" & EBD (P, 70_000)'Image & EBD (Plain, 70_000)'Image
+             & EBD (P, 30_000)'Image & EBD (Plain, 30_000)'Image);
+   end Scenario_Adhesion_End;
+
 
 end EVC_Test_Profiles;

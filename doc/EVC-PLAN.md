@@ -46243,3 +46243,15 @@ s076, its location 63 m in rear of its workbook's Warning at 36 km/h, the chart 
 status by speed or in ceiling speed monitoring (no curve location), each on its own named triage line: 3130232_15/
 _16 model (B8993, ODO_Input's '>>'), 3130700_04 s076 (B421), 3131020_05 curves (Gamma). SUBSET-076: 1546 / 922 /
 722 before, 1546 / 912 / 732 after; curves 77 -> 56 failed. B8994: Limit_Of reads 'has not yet passed' as passed.
+
+### The end of a reduced adhesion area in the profile (c/adhesion-end) (2026-12-04)
+
+The letter: 3.13.5.3 takes the reduced adhesion conditions "from the start location of the profile to the location derived by adding the train length to the end location". `EVC_Profile.Build` now marks a segment [Lo, Hi) reduced when `A.First < Hi and then A.Last + L > Lo` (was `>=`): the area covers [start, end + L), the segment that begins at end + L is not reduced (B8933 done). The start test, the gradient's `Start + L` (`Lowest`, strict), the driver's slippery rail (every segment) and an area without an end (every segment up to its end + L) are unchanged.
+
+The red scenario, `EVC_Test_Profiles.Scenario_Adhesion_End`: a Lambda train of 250 % (A_NVMAXREDADH2 0.7 m/s² below A_brake_safe), 400 m long, an area 0..100 m, a gradient boundary at 1000 m, an SvL at 2000 m: on master the segment from 500 m was reduced and the EBD at 700 m 5364 cm/s against 5497 without the area; now equal, and lower at 300 m.
+
+The two blocks (curve_probe, ours minus the workbook after the B175 margin): master's default probe moves no row of the 6371 Lambda rows of sv30 (it gives the workbook's area already compensated, 0:2050 and 1400:2350, B8935, which the on-board extends again past the target either way). With the cells by hand: 3130237_12 (`kv=0:0.96 kt=1.0`) worst row +9.8 to +5.8 m (90 W), 67 rows moved, none to the nearer side beyond 2 m; 3130810_02 with its packet 71's area (`adhesion=1400:1600`): every row from 50 to 80 km/h within 2 m (before up to +10.3), but at 45 km/h the EBI goes from -4.1 to -13.1 (302 to 265 m, workbook 306.1) and the bisected SBI to -72.2 (the drive's first SBI at 502 m; the status falls back at 500 m): B9034, a trace on the nearer side. The probe's area 0:10 m: the EBI at 90 km/h 766 m, as without an area (807 before).
+
+The runner: 1546 / 922 / 722 to 1549 / 922 / 719, no regression: 3130235_05 SV21, SV22, SV30 blocked at 62 to passed (Overspeed now at 785 m, the step at 789 m). evc_test 18036 checks, no golden changed; the inhibition areas' end one length late (3.12.1.2.1, 3.12.1.2.1.3): B9033, not built.
+
+The proof: the full run with no unproved check, margin 47726 of 100000 steps (etcs_bits.adb:69), 3.6 of 60 s, 4 checks of 16 VCs or more (of 6), waited 0 s, ran 92 s; evc_profile alone: 55 checks, at most 3137 steps. Stack: 27424 of 32768 bytes.
