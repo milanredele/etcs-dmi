@@ -46173,3 +46173,18 @@ c/runner-status (the 27 sequences of a status or a brake command at a
 location), c/runner-release (the 15 of the release speed monitoring's
 start), c/runner-unreached (the 27 steps the curve judging cannot
 reach, B140); the blind review after them.
+
+### The curve sequences of a status or a brake at a location, by family (c/runner-status) (2026-12-04)
+
+The 27 sequences of "~JRU supervision" (18), "~JRU3 state", "~JRU4 state" and "~TIU emergency-brake" (3 each) are 11 test cases, each traced at SV30. **The brief's premise falls**: none of them has a workbook (no curves block, no braking data in its packet 11), so no ERA limit exists to probe against; the curve judging does not reach them and the runner's train is its default, 40 m at 109 %. Verdicts (triage lines `id@names`, the pointer lines kept, now taken by none):
+
+| test case (step) | verdict | numbers |
+|---|---|---|
+| 3060700_01 (72), 4100103_43 (114), 3131040_57 (50) | model, B8953 | the chart's location of an Indication against ours for the runner's train: 587 m drawn before the SR end at 36 km/h (ours about 305 m), 294 m before an EOA at 28 km/h (ours 221 m), 142 m before a TSR 80 to 60 km/h (ours 645 m): no one train fits |
+| 3131040_51 (71), 3131040_69 (61) | model, B8953 | the chart's ramp above the ceiling before the step that accelerates meets our EBI; the EB held (Q_NVEMRRLS 0), Intervention where the sequence has the SB released |
+| 4080435_01 (74), 9990400_16 (70), 9990400_13 (75) | s076 | TSM expected 994 to 2700 m before the only target at 35 to 36 km/h after a conditional emergency stop whose D_EMERGENCYSTOP contradicts the step's comment (beyond the LOA; between an EOA and an SvL that coincide) |
+| 4120100_05 (130) | onboard, B8954 | JRU 3 state 0 at the power-up after a trip: 4.4.4.1.2 against the decision of `EVC_Core.Records.Put_Brake_States` |
+| 9990400_23 (68) | model, B8955 | the chart's dip to 0.3 km/h at BG3d: the SB of the read error released at 201 m, the sequence's standstill at 250 m |
+| 4080425_01 (88) | runner fixed | step 88's "Info: Optional step (only if required by the design of the scenario)" is optional without a condition (`S076_Run`, the output steps' optional rule) |
+
+Moved (baseline to re-record at the merge): 4080425_01 SV21, SV22, SV30 failed 88 -> failed 136 (S0b6591e2, onboard, B8956: message 33 of step 107 not taken, the trip past the old SvL; not traced into `EVC_Radio_Authority`). Corpus: 1546 / 922 / 722, 0 regressions, 3 improvements, 0 untriaged; the curves category 77 -> 50.
