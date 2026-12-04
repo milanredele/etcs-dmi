@@ -13,8 +13,11 @@
 --  (1) D7 and the radio networks: the session is opened at D7 (stored
 --      level 2, position and level valid) with the stored contact when
 --      one is known; with none the driver's entry (S3) opens it. The
---      Radio Network type and registration of D7 / S4 are not modelled
---      (3.5.6 is left): the network is taken as registered.
+--      Radio Network type and the registration of D7 / S4 (3.5.6) are
+--      the Network child's: this unit is told whether S3's contact
+--      options are offered (the driver's RBC data are taken only then)
+--      and marks where the opening began (S3 or D7), which S4's
+--      handling and the set-up request read.
 --  (2) The Train Data of the start of mission go in the SoM position
 --      report (A33 / A34, packet 11) when they are valid then; message 8
 --      acknowledges them as it does message 129 (D15).
