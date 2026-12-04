@@ -44882,3 +44882,18 @@ announcement level 2 taken (5.10.3.14.3). SUBSET-076 5100300_01 (case
 4080300 16) expects the same rejection and passes. Both halves are moot, and
 nothing is built under evc/. B8272 is dropped. Left for the user: B8292, a conditional order kept in
 SH, PS or SM and evaluated one cycle after a newer announcement is stored.
+
+### A waiting slot each for an RBC's and an RIU's session (fsm/riu-slot) (2026-12-04)
+**B8233** (decided): Scenario_Session_RIU_Slot and _Tie (two sessions,
+level 1, RBC 300's and the RIU's established, an order for RBC 400
+waiting for a free session, the RIU's 159 unacknowledged twice before or
+after it): on master the one `Pending` lost RBC 400's order or the RIU's
+re-establishment (six checks). `Pending` (an RBC's) and `Pending_RIU`;
+`Apply_Pending` sets the RBC's up first (`decision:` there, 3.5.2.4,
+3.5.3.7.4.1). Cancellations at master's extents: a), b), g), i) both;
+d), e), f) the RBC's; h), the End of Mission the RIU's. **B8232**
+(3.5.3.8 c)), Scenario_Session_RIU_Pending_Ended, one check each half on
+master: `Apply_RIU_Termination` (packet 133 or message 143 with Q_RIU 0)
+cancels its RIU's `Pending_RIU`; an RBC's order to terminate keeps it,
+by the split. Not covered, as built: two RBCs or two RIUs waiting. Left:
+B8332 (3.5.4.3.1 for an RIU's lost connection, read).

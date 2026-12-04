@@ -31,7 +31,8 @@ package body EVC_Sessions
        Refined_State => (State => (Events, Messages, Rejected_N,
                                    Held_Back, Held,
                                    Mode_Changes, Cycles, Links, Order,
-                                   Pending, RIU_Orders, RIU_End, Acks, Ack_N,
+                                   Pending, Pending_RIU, RIU_Orders, RIU_End,
+                                   Acks, Ack_N,
                                    NV, Ind,
                                    Requesting, Timer_On, Timer_Since,
                                    Shown, SB_Shown, Status_List, Status_N,
@@ -133,11 +134,9 @@ is
       RBC    : R.RBC_Id_T := R.No_RBC;
       Radio  : NID_RADIO_T := 0;
       --  3.5.3.7.4.1: the session terminated to be established again;
-      --  In_L2: the level has been 2 since that termination began;
-      --  RIU: that session was one with an RIU (3.5.3.8 h), not d))
+      --  In_L2: the level has been 2 since that termination began
       Again  : Boolean := False;
       In_L2  : Boolean := False;
-      RIU    : Boolean := False;
    end record;
 
    --  The order of a packet 133 to establish a session with an RIU
@@ -200,7 +199,13 @@ is
    Cycles       : Natural := 0;
    Links        : Links_T := (others => (others => <>));
    Order        : Order_T;
+   --  The session waiting with an RBC (Pending) and the one with an RIU
+   --  (Pending_RIU, 3.5.3.7.4.1 only, its RBC the RIU's identity): each
+   --  its own, neither replacing the other (decision of the user on
+   --  3.5.3.4.2, 3.5.3.5.2.1 and 3.5.3.7.4.1, which wait for one session
+   --  at a time)
    Pending      : Pending_T;
+   Pending_RIU  : Pending_T;
    type RIU_Orders_T is array (RIU_Order_Index_T) of RIU_Order_T;
    RIU_Orders   : RIU_Orders_T := (others => (others => <>));
    --  5.5.3.1.2 step 2: an End of Mission performed, the sessions with
@@ -829,6 +834,7 @@ is
       Ref_On := False;
       Ref_Ms := 0;
       Pending := (others => <>);
+      Pending_RIU := (others => <>);
       RIU_Orders := (others => (others => <>));
       RIU_End := False;
       Acks := (others => (S => 1, T => 0));
@@ -1412,7 +1418,7 @@ is
    --  @req 3.5.3.4 f), 3.5.3.7.3, 3.5.3.7.4, 3.5.3.7.4.1, 3.5.4.2.1
    --  @req 3.5.4.3 2nd bullet, 3.5.5.3.1, 3.5.5.3.2
    procedure Supervise_Session (S : Session_T; Now : Time_Ms_T)
-     with Global => (In_Out => (Links, Pending, R.State,
+     with Global => (In_Out => (Links, Pending, Pending_RIU, R.State,
                                 Ind, Requesting, Timer_On),
                      Input  => EVC_Levels.State),
           Post => R.Sessions = R.Sessions'Old
@@ -1439,12 +1445,18 @@ is
                   L.Since := Now;
                else
                   Terminate_Session (S, Now);
-                  Pending := (Active => True, Capped => False,
-                              RBC    => Info.RBC, Radio => Info.Radio,
-                              Again  => True,
-                              In_L2  => EVC_Levels.Valid
-                                        and then EVC_Levels.Level = L2,
-                              RIU    => Info.Peer /= ETCS_Catalogue.RBC);
+                  if Info.Peer = ETCS_Catalogue.RBC then
+                     Pending := (Active => True, Capped => False,
+                                 RBC    => Info.RBC, Radio => Info.Radio,
+                                 Again  => True,
+                                 In_L2  => EVC_Levels.Valid
+                                           and then EVC_Levels.Level = L2);
+                  else
+                     Pending_RIU := (Active => True, Capped => False,
+                                     RBC    => Info.RBC,
+                                     Radio  => Info.Radio,
+                                     Again  => True, In_L2 => False);
+                  end if;
                end if;
             end if;
          when R.Connection_Lost =>
@@ -1571,7 +1583,8 @@ is
       else
          --  the session with the RBC of the order when there
          --  is one (3.15.1.3.5: the Handing Over RBC's), else all those
-         --  with an RBC (an RIU's is ended by its own orders, 3.9.3.16)
+         --  with an RBC (an RIU's is ended by its own orders, 3.9.3.16,
+         --  and its waiting session, Pending_RIU, kept)
          declare
             Named : constant Boolean := R.In_Session_With (Order.RBC);
          begin
@@ -1746,10 +1759,10 @@ is
    --  progress released; decision: the session is considered terminated
    --  at once, as no acknowledgement of a 156 can come without the
    --  connection (3.5.5.2 c)), so no 156 is repeated (3.5.5.3.1)
-   --  @req 3.9.3.16, 3.5.4.3 3rd bullet
+   --  @req 3.9.3.16, 3.5.4.3 3rd bullet, 3.5.3.8 c)
    procedure Apply_RIU_Termination (I : RIU_Order_Index_T; Now : Time_Ms_T)
      with Global => (In_Out => (RIU_Orders, Links, R.State, Ind, Requesting,
-                                Timer_On, Reports.State)),
+                                Timer_On, Reports.State, Pending_RIU)),
           Post => R.Sessions = R.Sessions'Old
    is
       N : constant R.Session_Count_T := R.Sessions;
@@ -1757,6 +1770,11 @@ is
    begin
       if O.Placed and then O.Reached then
          Reports.Drop_Infill_Area (O.RIU, Ending => True);
+         --  decision: 3.5.3.8 c) for the session of 3.5.3.7.4.1 with the
+         --  RIU of the order, as for an RBC's (Apply_Order): cancelled
+         if Pending_RIU.Active and then Pending_RIU.RBC = O.RIU then
+            Pending_RIU := (others => <>);
+         end if;
          for S in Session_T loop
             pragma Loop_Invariant (R.Sessions = N);
             if R.Info (S).Peer = ETCS_Catalogue.RIU
@@ -1787,7 +1805,7 @@ is
    --  first Evaluate (EVC_Acceptance), deleted when rejected
    procedure Apply_RIU_Orders (Now : Time_Ms_T; Mode : Mode_T)
      with Global => (In_Out => (RIU_Orders, Links, R.State, Ind, Requesting,
-                                Timer_On, Reports.State),
+                                Timer_On, Reports.State, Pending_RIU),
                      Input  => (Network.State, EVC_Levels.State)),
           Post => R.Sessions = R.Sessions'Old
    is
@@ -1819,7 +1837,7 @@ is
    --  4.8.3); 5.5.3.1.2 step 2: likewise after an End of Mission
    --  @req 3.9.3.16, 3.5.3.8 h), 5.5.3.1.2
    procedure End_RIU_Sessions (Now : Time_Ms_T)
-     with Global => (In_Out => (RIU_Orders, RIU_End, Links, Pending,
+     with Global => (In_Out => (RIU_Orders, RIU_End, Links, Pending_RIU,
                                 R.State, Ind, Requesting, Timer_On,
                                 Reports.State),
                      Input  => EVC_Levels.State),
@@ -1832,9 +1850,7 @@ is
       then
          --  decision: 3.5.3.8 h) for the session with an RIU of
          --  3.5.3.7.4.1, as b) and d): not set up again
-         if Pending.RIU then
-            Pending := (others => <>);
-         end if;
+         Pending_RIU := (others => <>);
          Reports.Drop_Infill_Area (R.No_RBC, Ending => True, Every => True);
          for S in Session_T loop
             pragma Loop_Invariant (R.Sessions = N);
@@ -2023,9 +2039,9 @@ is
    --  A.3.1), A40 and 5.5.4.1.1 (the termination), A40 "Train is
    --  rejected" (DMI entry 20); X1_EoM: the end of mission of X = 1
    procedure Apply_Mission (Ctx : EVC_Radio.Context_T; X1_EoM : Boolean)
-     with Global => (In_Out => (Mission.State, Links, Pending, R.State,
-                                Ind, Requesting, Timer_On, Status_List,
-                                Status_N),
+     with Global => (In_Out => (Mission.State, Links, Pending, Pending_RIU,
+                                R.State, Ind, Requesting, Timer_On,
+                                Status_List, Status_N),
                      Input  => (EVC_Mission.State, EVC_Levels.State,
                                 EVC_Position.State, EVC_Train_Data.State,
                                 EVC_Driver_Requests.State))
@@ -2039,9 +2055,12 @@ is
          Terminate_Session (Req.Session, Ctx.Now_Ms);
       end if;
       --  decision: 3.5.3.8 a) for the session of 3.5.3.7.4.1, as b) and
-      --  d): cancelled
+      --  d): cancelled, with an RBC or an RIU
       if Req.Desk_Closed and then Pending.Again then
          Pending := (others => <>);
+      end if;
+      if Req.Desk_Closed then
+         Pending_RIU := (others => <>);
       end if;
       if Req.Rejected then
          Show (EVC_DMI_Port.SS_Train_Rejected,
@@ -2180,8 +2199,8 @@ is
    --  @req 3.18.4.3.6.1, 3.5.3.8 i)
    procedure Apply_Network (Now : Time_Ms_T)
      with Global => (In_Out => (Network.State, R.State, Links, Pending,
-                                Status_List, Status_N, Ind, Requesting,
-                                Timer_On),
+                                Pending_RIU, Status_List, Status_N, Ind,
+                                Requesting, Timer_On),
                      Input  => (EVC_Config.State, EVC_Driver_Requests.State,
                                 Mission.State))
    is
@@ -2204,6 +2223,7 @@ is
       end if;
       if Stop then
          Pending := (others => <>);
+         Pending_RIU := (others => <>);
          for S in Session_T loop
             pragma Loop_Invariant (True);
             if R.Info (S).State /= R.Idle then
@@ -2241,7 +2261,8 @@ is
    --  @req 3.5.4.4, 3.5.3.8 g)
    procedure Stop_Attempts
      with Global => (In_Out => (Links, Pending, R.State, Ind, Requesting,
-                                Timer_On)),
+                                Timer_On),
+                     Output => Pending_RIU),
           Post => R.Sessions = R.Sessions'Old
    is
       N : constant R.Session_Count_T := R.Sessions;
@@ -2256,10 +2277,12 @@ is
       end loop;
       --  decision: the session of 3.5.3.7.4.1 (established again without
       --  a condition) taken as part of the establishment 3.5.3.8 g)
-      --  aborts: the re-establishment still pending is cancelled
+      --  aborts: the re-establishment still pending is cancelled, with
+      --  an RBC or an RIU
       if Pending.Again then
          Pending := (others => <>);
       end if;
+      Pending_RIU := (others => <>);
    end Stop_Attempts;
 
    --  5.4.1.4: "upon desk opening, there is an already established
@@ -2308,33 +2331,23 @@ is
    --  one, or for the end of the one with the same RBC. 3.5.3.7.4.1 with
    --  an RIU (3.5.3.7 e), its message 38, 8.5.3): set up again with the
    --  RIU as its peer in a free session, as its order of 3.9.3.5 b), the
-   --  sessions with RBCs left as they are
+   --  sessions with RBCs left as they are. Decision (of the user): 3.5.2.4
+   --  asks two sessions at least and 3.5.3.7.4.1 gives no order with the
+   --  session an RBC's waits for; where both wait for the same free
+   --  session the RBC's is set up first (the infill is optional,
+   --  2.6.5.2.1; the RBC's is needed at a level 2 border, 4.6.3 [39]),
+   --  the RIU's waiting on for the next one
    procedure Apply_Pending (Now : Time_Ms_T)
-     with Global => (In_Out => (Links, Pending, R.State, Ind, Requesting,
-                                Timer_On),
+     with Global => (In_Out => (Links, Pending, Pending_RIU, R.State, Ind,
+                                Requesting, Timer_On),
                      Input  => Handover.State),
           Post => R.Sessions = R.Sessions'Old
    is
       N : constant R.Session_Count_T := R.Sessions;
       P : constant Pending_T := Pending;
+      Q : constant Pending_T := Pending_RIU;
    begin
-      if P.Active and then P.RIU then
-         if not R.In_Session_With (P.RBC, ETCS_Catalogue.RIU) then
-            for S in Session_T loop
-               pragma Loop_Invariant (R.Sessions = N);
-               if R.Usable (S) and then R.Info (S).State = R.Idle then
-                  R.Reset_Session (S);
-                  R.Set_Peer (S, P.RBC, P.Radio, ETCS_Catalogue.RIU);
-                  R.Set_State (S, R.Connecting);
-                  Links (S) := (Request_Due => True,
-                                Release_Due => Links (S).Release_Due,
-                                others      => <>);
-                  Pending := (others => <>);
-                  return;
-               end if;
-            end loop;
-         end if;
-      elsif P.Active and then not R.In_Session_With (P.RBC) then
+      if P.Active and then not R.In_Session_With (P.RBC) then
          if Handover.Old_Contact.Known
            and then Handover.Old_Contact.RBC = P.RBC
            and then R.Supervising /= R.No_Session
@@ -2357,6 +2370,22 @@ is
          else
             Establish (P.RBC, P.Radio, P.Capped, Now);
          end if;
+      end if;
+      if Q.Active and then not R.In_Session_With (Q.RBC, ETCS_Catalogue.RIU)
+      then
+         for S in Session_T loop
+            pragma Loop_Invariant (R.Sessions = N);
+            if R.Usable (S) and then R.Info (S).State = R.Idle then
+               R.Reset_Session (S);
+               R.Set_Peer (S, Q.RBC, Q.Radio, ETCS_Catalogue.RIU);
+               R.Set_State (S, R.Connecting);
+               Links (S) := (Request_Due => True,
+                             Release_Due => Links (S).Release_Due,
+                             others      => <>);
+               Pending_RIU := (others => <>);
+               return;
+            end if;
+         end loop;
       end if;
    end Apply_Pending;
 
@@ -2536,10 +2565,12 @@ is
          --  a new one without a condition; the new one is taken as part of
          --  the establishment that 3.5.3.8 b) aborts, with 5.5.4.1.2 (no
          --  session established after the End of Mission): cancelled. A
-         --  session pending for another reason keeps its rule
+         --  session pending for another reason keeps its rule; the one
+         --  with an RIU cancelled too (End_RIU_Sessions, 5.5.3.1.2)
          if Pending.Again then
             Pending := (others => <>);
          end if;
+         Pending_RIU := (others => <>);
       end if;
       --  4.10 (the row "RBC Transition Order"), 3.15.1.3.8 b): deleted
       --  when entering NP, SB, PS, SH, SM, SR, SL, NL, UN, TR, SN, RV;
@@ -2864,7 +2895,7 @@ is
       --  a condition) taken as part of the establishment 3.5.3.8 d)
       --  aborts, as at the level (Cancel_Out_Of_L2): the re-establishment
       --  with an RBC still pending at the border is cancelled
-      if Pending.Again and then not Pending.RIU then
+      if Pending.Again then
          Pending := (others => <>);
       end if;
    end Abort_Establishment;
