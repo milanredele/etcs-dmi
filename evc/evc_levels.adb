@@ -449,8 +449,14 @@ is
         and then C.Mode in M_SB | M_FS | M_AD | M_LS | M_SR | M_OS | M_NL
                          | M_UN | M_SN
       then
-         if Order.Stored then
-            --  5.10.1.6.1, 5.10.2.10 b)
+         --  5.10.1.6.1, 5.10.2.10 b); decision (5.10.1.6.1, "changes the
+         --  level manually"): the level in force selected is no change,
+         --  the order, its table and its request are kept; at S2, the
+         --  level not valid, the selection is the level's entry
+         if Order.Stored
+           and then (Level_T'Val (Natural (Code) - 2) /= Current
+                     or else Current_Status /= Valid)
+         then
             Put_Event (Event_Deleted, Level_T'Pos (Order.Target), 0);
             Order := (others => <>);
          end if;

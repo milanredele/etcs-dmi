@@ -1773,7 +1773,7 @@ package body EVC_Test_Modes is
    --  UN -> TR by [39] (4.6.2, 4.6.3) with its emergency brake (5.11
    --  A025), which holds the train from then on; the request to
    --  acknowledge level 0 withdrawn with the selection, the level it is
-   --  about being left (decision of 5.10.4.1 in EVC_Levels.Evaluate), and
+   --  about being left (decision of 5.10.4.1 in EVC_Levels.Switch), and
    --  its service brake of T_ACK (5.10.4.2) with it if applied (the
    --  reason "Change to level 0 not acknowledged" is also revoked in TR,
    --  4.12.1.2 a), Table); a late acknowledgement of level 0 is of no
@@ -2049,5 +2049,86 @@ package body EVC_Test_Modes is
       Cold_Byte := 0;
       Cold_Distance := 0;
    end Scenario_Kept_Contact_Late;
+
+   --  5.10.1.6.1, 3.18.4.2.4: level 1 FS, an announced order to level 0
+   --  with its acknowledgement area, the train at standstill inside the
+   --  area, the request asked (5.10.4.1 a)); the driver selects level 1,
+   --  the level in force: no change of level, so the order, its table
+   --  (5.10.2.10 b)) and the request are kept (decision of 5.10.1.6.1 in
+   --  EVC_Levels.Evaluate); acknowledged, the transition at the border
+   --  asks nothing. At power-up the level is not valid and no order is
+   --  stored: the driver's level at S2 is the level's entry. Beside the
+   --  decision: level 0 selected deletes the order (5.10.1.6.1)
+   procedure Scenario_Level_In_Force_Under_Order is
+      type Run_Kind is (In_Force, Other_Level);
+      procedure Run (Kind : Run_Kind) is
+         Tag : constant String :=
+           (case Kind is
+               when In_Force    => "level in force selected: ",
+               when Other_Level => "level 0 selected: ");
+      begin
+         Start_E4;
+         Check (not EVC_Levels.Valid and then not EVC_Levels.Order_Pending,
+                Tag & "at power-up the level not valid, no order stored");
+         Driver_SoM (L1_Code);
+         Send (Ack_Of (1));
+         Check (EVC_Levels.Valid and then ML (2) = L1_Code,
+                Tag & "level 1 entered at S2 (5.4.3.2), valid");
+         Group_With_MA (10, 100, (900, 400));
+         Add_Group (Group (20, 300));
+         Carry (2, 0, Order_41 ((1 => Lv_0), 400, Ack_M => 150));
+         Run_X (60_000);
+         Stand_X (100);
+         Check (ML (2) = L1_Code and then ML (1) = FS_Code
+                and then EVC_Levels.Announced
+                and then ML (5) = 1 and then ML (4) = L0_Code,
+                Tag & "level 1 FS, the order to level 0 stored (its border "
+                & "at 700 m), at standstill inside its acknowledgement "
+                & "area: the request asked (5.10.4.1 a))");
+         if Kind = Other_Level then
+            Send (Action (11, L0_Code));
+            Stand_X (100);
+            Check (ML (2) = L0_Code and then not EVC_Levels.Announced
+                   and then ML (5) = 0,
+                   Tag & "another level: the order deleted with its "
+                   & "request (5.10.1.6.1, 5.10.2.10 b))");
+            return;
+         end if;
+         Send (Action (11, L1_Code));
+         Stand_X (100);
+         Check (ML (2) = L1_Code and then ML (1) = FS_Code
+                and then EVC_Levels.Announced
+                and then EVC_Modes.Level_T'Pos
+                           (EVC_Levels.Announced_Level) = 0
+                and then ML (5) = 1 and then ML (4) = L0_Code,
+                Tag & "decision (5.10.1.6.1): no change of level, the order "
+                & "to level 0 kept with its request, MSG_STATUS ack"
+                & ML (5)'Image);
+         Send (Ack_Of (0));
+         Stand_X (100);
+         Check (ML (5) = 0 and then EVC_Levels.Announced,
+                Tag & "the acknowledgement taken before the border "
+                & "(5.10.4.1 a))");
+         while Train_Cm < 80_000 and then ML (2) /= L0_Code loop
+            Step_X (500);
+         end loop;
+         Stand_X (100);
+         Check (ML (2) = L0_Code and then ML (1) = UN_Code
+                and then ML (5) = 0
+                and then EVC_Levels.Table.Count >= 1
+                and then EVC_Modes.Level_T'Pos
+                           (EVC_Levels.Table.List (1).Level) = 0,
+                Tag & "the transition at the border (5.10.1.5), the "
+                & "order's table applicable, nothing asked (acknowledged "
+                & "before, 5.10.4.1)");
+         Stand_X (6_000);
+         Check (Last_Brake = 0 and then not EVC_Levels.Ack_Brake
+                and then ML (5) = 0,
+                Tag & "6 s on: no service brake of T_ACK (5.10.4.2)");
+      end Run;
+   begin
+      Run (In_Force);
+      Run (Other_Level);
+   end Scenario_Level_In_Force_Under_Order;
 
 end EVC_Test_Modes;
