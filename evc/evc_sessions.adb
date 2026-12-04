@@ -743,7 +743,8 @@ is
                               Radio : out ETCS_Variables.NID_RADIO_T)
    is
    begin
-      Mission.Take_Radio_Data (Network.Short_Number_Offered, Found, RBC,
+      Mission.Take_Radio_Data (Network.RBC_Contact_Offered,
+                               Network.Short_Number_Offered, Found, RBC,
                                Radio);
    end Take_Radio_Data;
 

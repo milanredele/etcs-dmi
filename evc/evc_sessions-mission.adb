@@ -332,15 +332,21 @@ is
       end case;
    end Driver_Contact;
 
-   procedure Take_Radio_Data (Short : Boolean;
-                              Found : out Boolean;
-                              RBC   : out EVC_Radio.RBC_Id_T;
-                              Radio : out ETCS_Variables.NID_RADIO_T)
+   procedure Take_Radio_Data (Offered : Boolean;
+                              Short   : Boolean;
+                              Found   : out Boolean;
+                              RBC     : out EVC_Radio.RBC_Id_T;
+                              Radio   : out ETCS_Variables.NID_RADIO_T)
    is
       C       : R.RBC_Contact_T;
       Entered : Boolean;
    begin
       Driver_Contact (Short, Found, Entered, C);
+      --  S3's gate: none of the options offered, the entry not taken
+      --  (the Radio data stay awaited)
+      if not Offered then
+         Found := False;
+      end if;
       if Found and then Entered then
          R.Set_Contact (C);
       end if;

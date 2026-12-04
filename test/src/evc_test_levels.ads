@@ -54,5 +54,7 @@ package EVC_Test_Levels is
    --  6.6.3.2.2: a packet of an older layout kept in the transition
    --  buffer, translated at its release
    procedure Scenario_L1_Buffer_Old_Layout;
+   --  5.10.3.15.2 b): the Radio data under 5.4.3.2 S3's gate
+   procedure Scenario_L2_Radio_Data_S3_Gate;
 
 end EVC_Test_Levels;

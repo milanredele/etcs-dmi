@@ -178,7 +178,11 @@ is
    --  the RBC contact the driver selects in the Radio data window
    --  establishes the session the same way, awaited or not (with the
    --  same RBC as a session established or being established: none,
-   --  3.5.3.4.1; with another: that one terminated, Establish)
+   --  3.5.3.4.1; with another: that one terminated, Establish). The
+   --  data are taken only under S3's gate ("by the same means as for
+   --  Start of Mission", EVC_Sessions.Take_Radio_Data); decision: 3.5.3.4
+   --  h) names no means of its own, its selection is the same window's
+   --  and passes the same gate
    --  @req 5.10.3.15.2 b), 3.5.3.4 h)
    procedure Take_Radio_Data (Mode : Mode_T; In_L2 : Boolean)
      with Global => (In_Out => (Awaited, N_Ordered, EVC_Sessions.State,

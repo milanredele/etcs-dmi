@@ -45782,3 +45782,18 @@ with B8693: why eleven sequences fail with 3.6.7.3 b) alone), then
 e7/loop-254 (B8554: a packet 254 of a loop message); the blind review
 after them. Left in the backlog by choice: B8533, B8673 with B8733,
 B8634.
+
+### S3's conditions where the Radio data are entered at a level transition (e7/data-gate) (2026-12-04)
+
+**B8696.** 5.10.3.15.2 b) has the driver select the Radio data "by the
+same means as for Start of Mission" when a) does not hold; b)'s own
+condition says when b) applies (built in `Driver_To_L2`), not which
+options: S3's gate ("only if any of the following sub-conditions is
+fulfilled") goes with the means. `EVC_Sessions.Take_Radio_Data` passes
+`Network.RBC_Contact_Offered` as `Mission.Take_Radio_Data`'s `Offered`
+(Post: not Offered => not Found). `Scenario_L2_Radio_Data_S3_Gate` (GSM-R,
+no mobile registered: master took the RBC data entered; registered:
+taken); `Scenario_L2_Radio_Data_No_Registration` now expects 'Contact
+last RBC' refused until registered. Decision: 3.5.3.4 h) shares the path
+and the gate (no means of its own). Our DMI's Table 37 rows 1 and 3 now
+agree with the on-board but in B8493's case. No sequence moved.
