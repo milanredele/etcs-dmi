@@ -44869,15 +44869,15 @@ on-board tells the DMI which wait it is in; the protocol,
 
 ### A waiting slot each for an RBC's and an RIU's session (fsm/riu-slot) (2026-12-04)
 **B8233** (decided): Scenario_Session_RIU_Slot and _Tie (two sessions,
-level 1, RBC 300's and the RIU 1616's established, an order to establish
-with RBC 400 waiting for a free session, the RIU's 159 unacknowledged
-twice before or after it): on master the one `Pending` slot lost RBC
-400's order (before, and the tie: the RIU's 156 acknowledged first) or
-the RIU's re-establishment (after); six checks failed. `EVC_Sessions`
-now holds `Pending` (an RBC's) and `Pending_RIU` (3.5.3.7.4.1 with an
-RIU); `Apply_Pending` sets the RBC's up first, the RIU's in a session
-still free (`decision:` there, 3.5.2.4, 3.5.3.7.4.1). The cancellations
-keep master's extents (a), b), g), i) both slots; d), e), f) and an
-RBC's order to terminate the RBC's; h) and the End of Mission the
-RIU's). Not covered, as built: two RBCs or two RIUs waiting. B8332
-(3.5.4.3.1 for an RIU's lost connection, read).
+level 1, RBC 300's and the RIU's established, an order for RBC 400
+waiting for a free session, the RIU's 159 unacknowledged twice before or
+after it): on master the one `Pending` lost RBC 400's order or the RIU's
+re-establishment (six checks). `Pending` (an RBC's) and `Pending_RIU`;
+`Apply_Pending` sets the RBC's up first (`decision:` there, 3.5.2.4,
+3.5.3.7.4.1). Cancellations at master's extents: a), b), g), i) both;
+d), e), f) the RBC's; h), the End of Mission the RIU's. **B8232**
+(3.5.3.8 c)), Scenario_Session_RIU_Pending_Ended, one check each half on
+master: `Apply_RIU_Termination` (packet 133 or message 143 with Q_RIU 0)
+cancels its RIU's `Pending_RIU`; an RBC's order to terminate keeps it,
+by the split. Not covered, as built: two RBCs or two RIUs waiting. Left:
+B8332 (3.5.4.3.1 for an RIU's lost connection, read).

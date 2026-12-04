@@ -7328,8 +7328,12 @@ package body EVC_Test_Sessions is
    --  session free: it waits), then RBC 300's 156 acknowledged first
    --  (Order_Before) or the RIU's (Tie: one session free, both waiting);
    --  Order_After: that order passed once the RIU's session is
-   --  terminating, RBC 300's 156 acknowledged first
-   type RIU_Pending_T is (Plain, Level_Left, Order_Before, Tie, Order_After);
+   --  terminating, RBC 300's 156 acknowledged first; RIU_Ended: the
+   --  order of a packet 133 with Q_RIU 0 for the RIU at 150 m, passed
+   --  while 156 to the RIU is repeated; RBC_Ended: an order to terminate
+   --  the session with RBC 500 (none in session) at 150 m, passed then
+   type RIU_Pending_T is (Plain, Level_Left, Order_Before, Tie, Order_After,
+                          RIU_Ended, RBC_Ended);
 
    procedure Session_RIU_Pending (V : RIU_Pending_T) is
       Leave : constant Boolean := V = Level_Left;
@@ -7340,7 +7344,9 @@ package body EVC_Test_Sessions is
             when Level_Left   => "RIU pending level: ",
             when Order_Before => "RIU slot, order before: ",
             when Tie          => "RIU slot, tie: ",
-            when Order_After  => "RIU slot, order after: ");
+            when Order_After  => "RIU slot, order after: ",
+            when RIU_Ended    => "RIU pending, RIU's order to terminate: ",
+            when RBC_Ended    => "RIU pending, RBC's order to terminate: ");
       Again_RIU : Boolean := False;
       As_RBC    : Boolean := False;
       RBC_Kept  : Boolean := True;
@@ -7375,6 +7381,10 @@ package body EVC_Test_Sessions is
          Carry (Track_N, 0, Level_Now (ETCS_Variables.M_LEVELTR_Level_2));
       elsif Order then
          Order_Group (15, 150, Q_RBC => 1, NID_RBC => 400);
+      elsif V = RIU_Ended then
+         RIU_Group (15, 150, 1616, Q_RIU => 0);
+      elsif V = RBC_Ended then
+         Order_Group (15, 150, Q_RBC => 0, NID_RBC => 500);
       end if;
       Run_X (6_000);
       Give_Radio_Event (1, Connection_Set_Up);
@@ -7411,6 +7421,18 @@ package body EVC_Test_Sessions is
              & "session terminated (3.5.3.7.4.1)");
       if V = Order_After then
          Pass_Order;
+      elsif V = RIU_Ended then
+         Run_X (16_000);
+         Check (R.Info (2).State = R.Terminating and then RBC_300_Up,
+                Name & "the order to terminate the session with the RIU "
+                & "reached while 156 is repeated (3.9.3.16)");
+      elsif V = RBC_Ended then
+         Run_X (16_000);
+         Check (R.Info (1).State = R.Terminating
+                and then R.Info (2).State = R.Terminating,
+                Name & "the order to terminate the session with an RBC "
+                & "not in session ends RBC 300's (3.5.5.1 a)), not the "
+                & "RIU's (3.9.3.16)");
       end if;
       if Order then
          --  the first session free: RBC 300's (Order_Before,
@@ -7436,7 +7458,7 @@ package body EVC_Test_Sessions is
                 & "kept");
          return;
       end if;
-      Check (RBC_300_Up,
+      Check (RBC_300_Up or else V = RBC_Ended,
              Name & "the session with RBC 300 kept at that termination "
              & "(3.5.3.7.4.1 names the session not acknowledged)");
       if Leave then
@@ -7463,10 +7485,19 @@ package body EVC_Test_Sessions is
       Check (not As_RBC,
              Name & "the RIU never called as an RBC of its identity "
              & "(3.9.3.5 b), 3.5.3.7.4.1)");
-      Check (RBC_Kept,
+      Check (RBC_Kept or else V = RBC_Ended,
              Name & "the session with RBC 300 untouched (3.5.3.7.4.1: the "
              & "session not acknowledged is the one terminated)");
-      if Leave then
+      if V = RIU_Ended then
+         Check (not Again_RIU and then R.Info (2).State = R.Idle,
+                Name & "after the termination no session with the RIU set "
+                & "up again (3.5.3.8 c), 3.5.3.7.4.1)");
+      elsif V = RBC_Ended then
+         Check (Again_RIU,
+                Name & "the session with the RIU set up again after its "
+                & "termination, an RBC's order to terminate not its "
+                & "(3.5.3.7.4.1, 3.9.3.16)");
+      elsif Leave then
          Check (not Again_RIU and then R.Info (2).State = R.Idle,
                 Name & "after the termination no session with the RIU set "
                 & "up again (3.5.3.8 h), 3.5.3.7.4.1)");
@@ -7497,5 +7528,11 @@ package body EVC_Test_Sessions is
    begin
       Session_RIU_Pending (Tie);
    end Scenario_Session_RIU_Slot_Tie;
+
+   procedure Scenario_Session_RIU_Pending_Ended is
+   begin
+      Session_RIU_Pending (RIU_Ended);
+      Session_RIU_Pending (RBC_Ended);
+   end Scenario_Session_RIU_Pending_Ended;
 
 end EVC_Test_Sessions;

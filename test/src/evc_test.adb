@@ -471,6 +471,7 @@ begin
    Scenario_Session_RIU_Pending_Level;
    Scenario_Session_RIU_Slot;
    Scenario_Session_RIU_Slot_Tie;
+   Scenario_Session_RIU_Pending_Ended;
    Scenario_Session_SoM_Failures;
    Scenario_Session_EoM;
    Scenario_Session_Reports;

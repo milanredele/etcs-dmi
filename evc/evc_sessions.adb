@@ -1759,10 +1759,10 @@ is
    --  progress released; decision: the session is considered terminated
    --  at once, as no acknowledgement of a 156 can come without the
    --  connection (3.5.5.2 c)), so no 156 is repeated (3.5.5.3.1)
-   --  @req 3.9.3.16, 3.5.4.3 3rd bullet
+   --  @req 3.9.3.16, 3.5.4.3 3rd bullet, 3.5.3.8 c)
    procedure Apply_RIU_Termination (I : RIU_Order_Index_T; Now : Time_Ms_T)
      with Global => (In_Out => (RIU_Orders, Links, R.State, Ind, Requesting,
-                                Timer_On, Reports.State)),
+                                Timer_On, Reports.State, Pending_RIU)),
           Post => R.Sessions = R.Sessions'Old
    is
       N : constant R.Session_Count_T := R.Sessions;
@@ -1770,6 +1770,11 @@ is
    begin
       if O.Placed and then O.Reached then
          Reports.Drop_Infill_Area (O.RIU, Ending => True);
+         --  decision: 3.5.3.8 c) for the session of 3.5.3.7.4.1 with the
+         --  RIU of the order, as for an RBC's (Apply_Order): cancelled
+         if Pending_RIU.Active and then Pending_RIU.RBC = O.RIU then
+            Pending_RIU := (others => <>);
+         end if;
          for S in Session_T loop
             pragma Loop_Invariant (R.Sessions = N);
             if R.Info (S).Peer = ETCS_Catalogue.RIU
@@ -1800,7 +1805,7 @@ is
    --  first Evaluate (EVC_Acceptance), deleted when rejected
    procedure Apply_RIU_Orders (Now : Time_Ms_T; Mode : Mode_T)
      with Global => (In_Out => (RIU_Orders, Links, R.State, Ind, Requesting,
-                                Timer_On, Reports.State),
+                                Timer_On, Reports.State, Pending_RIU),
                      Input  => (Network.State, EVC_Levels.State)),
           Post => R.Sessions = R.Sessions'Old
    is

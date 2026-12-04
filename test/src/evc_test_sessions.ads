@@ -426,4 +426,10 @@ package EVC_Test_Sessions is
    --  (decision of the user: the RBC's first)
    procedure Scenario_Session_RIU_Slot_Tie;
 
+   --  3.5.3.8 c) for the session with an RIU of 3.5.3.7.4.1: the order of
+   --  a packet 133 with Q_RIU 0 for that RIU reached while message 156 is
+   --  repeated: not set up again; an RBC's order to terminate naming no
+   --  RBC in session meanwhile: set up again (3.9.3.16)
+   procedure Scenario_Session_RIU_Pending_Ended;
+
 end EVC_Test_Sessions;
