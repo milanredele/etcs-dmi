@@ -45397,3 +45397,7 @@ section; its train is 200 m): four messages, 3 on master. Corpus: nothing
 moved. 4080445_03 (three forms) stays at 70, its line now s076: the loop's
 136 names BG3, which BG1d's linking places at 450 m, so D is at 450 m and
 E at 750 m; the steps' columns say 700 m and 1000 m.
+**B8594**: `S076_Bench.Read_Track_Conds` marks the event 45 after a
+message 45 whose item has D_MAXSFE_TO_START -32768 (`Start_Gone`), and
+`S076_Run.Cab_Or_Condition` judges -32768 against it; nothing moved. Its
+reach-point half is dropped: D of 4080445_03 is at 450 m, not 700 m.

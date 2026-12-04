@@ -156,6 +156,8 @@ package body S076_Bench is
    --  the last balise group whose telegram was accepted, No_Value before
    LRBG_Id, Last_BG_Id : Natural := No_Value;
    TC_Phase   : array (0 .. 255) of Integer := (others => -1);
+   --  By M_TRACKCOND_TI, the last message 45 gave D_MAXSFE_TO_START -32768
+   Start_Gone : array (0 .. 15) of Boolean := (others => False);
    --  the spread spectrum key the on-board last told the loop reader
    Loop_Key : Natural := EVC_Ports.LTM_No_Key;
 
@@ -451,6 +453,36 @@ package body S076_Bench is
    --  records (EVC_JRU_Messages.View): the event and its three bytes
    procedure Observe_Event (P : Byte_Array);
 
+   --  A message 45 (SUBSET-027 4.2.4.45) into Start_Gone, each condition
+   --  it lists by its M_TRACKCOND_TI (the length of an item by it)
+   procedure Read_Track_Conds (P : Byte_Array)
+     with Pre => P'Length <= 2**16;
+   procedure Read_Track_Conds (P : Byte_Array) is
+      use EVC_JRU_Messages;
+      At_Bit : Natural := Body_Bit (P) + 2;
+      N      : constant Natural := Natural (Get_Bits (P, At_Bit, 5));
+      TI     : Natural;
+   begin
+      At_Bit := At_Bit + 5;
+      Start_Gone := (others => False);
+      for K in 1 .. N loop
+         TI := Natural (Get_Bits (P, At_Bit, 4));
+         At_Bit := At_Bit + 4;
+         case TI is
+            when 0 | 1 => At_Bit := At_Bit + 16;
+            when 2 .. 6 => At_Bit := At_Bit + 15;
+            when 7 =>
+               At_Bit := At_Bit + 4
+                 + (if Get_Bits (P, At_Bit, 4) /= 0 then 10 else 0);
+            when 8 => At_Bit := At_Bit + 10;
+            when 9 => At_Bit := At_Bit + 16 + 4 + 2;
+            when others => return;
+         end case;
+         Start_Gone (TI) := Get_Bits (P, At_Bit, 16) = 32_768;
+         At_Bit := At_Bit + 16;
+      end loop;
+   end Read_Track_Conds;
+
    procedure Observe_JRU (P : Byte_Array) is
       V : EVC_JRU_Messages.View_T;
    begin
@@ -463,6 +495,9 @@ package body S076_Bench is
          Messages (Messages_N).Data (1 .. P'Length) := P;
       end if;
       V := EVC_JRU_Messages.View (P);
+      if P (P'First) = EVC_JRU_Messages.NID_Track_Conds then
+         Read_Track_Conds (P);
+      end if;
       if V.Event /= 0 then
          Observe_Event ((V.Event, V.B2, V.B3, V.B4));
          if JRU_N >= 1 then
@@ -497,7 +532,10 @@ package body S076_Bench is
          JRU_List (JRU_N) := (Natural (P (P'First)), Natural (P (P'First + 1)),
                               Natural (P (P'First + 2)),
                               Natural (P (P'First + 3)), Last_Commands,
-                              0);
+                              0,
+                              P (P'First) = 45
+                              and then Start_Gone (Natural (P (P'First + 1))
+                                                   mod 16));
       end if;
       if P (P'First) = 1 then
          if Natural (P (P'First + 1)) = EVC_Modes.Mode_T'Pos (EVC_Modes.M_TR)
@@ -843,6 +881,7 @@ package body S076_Bench is
       LRBG_Id := No_Value;
       Last_BG_Id := No_Value;
       TC_Phase := (others => -1);
+      Start_Gone := (others => False);
       Loop_Key := EVC_Ports.LTM_No_Key;
       Change_Head := 0;
       Changes_Kept := 0;
@@ -1190,6 +1229,7 @@ package body S076_Bench is
       LRBG_Id := No_Value;
       Last_BG_Id := No_Value;
       TC_Phase := (others => -1);
+      Start_Gone := (others => False);
       Last_Commands := 0;
       Last_Mon := 0;
       Last_Sup := 0;
