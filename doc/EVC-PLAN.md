@@ -45236,3 +45236,40 @@ ends here: seven rounds, every line that claimed a behaviour built,
 closed by a scenario or dropped. What is open from it is in the
 backlog under its own ids and waits for no round of this track. Next:
 round 90 of E7 (§16).
+
+## 19. E7 — Compatibility: round 90 and the closure (2026-12-04)
+
+The plan of E7 is §16; its last integration ("E7 integration after the
+eighty-ninth round") lists what round 90 takes. The rounds between (§17
+the proofs, §18 the implicit state machines) changed the units since:
+the subsections of round 90 are written here, at the end of the file.
+
+### Round 90: the list of the closure and four decisions of the user (2026-12-04)
+
+The user's decisions of 2026-12-04, each as recommended, from the last
+round of §18. **B8492**: the time of 3.16.2.3.1.1 holds for a window
+also while the passage of its own group is open and the group's
+location reference has not been read (the scenario first: the
+recommendation was provisional on the case being reachable). **B8493**:
+S3's letter: with the mission with one radio system elected the RBC
+data are taken whatever the registration. **B8472** (the review's
+reading, B8494): the order of reception is kept where the inputs enter
+and a shortened MA deletes the linking received before it in the cycle,
+whatever the medium; a deletion by an MA's timers, where the text is
+silent, as built. **B8532**: as built (the transition cycle's own
+information before the buffer's release).
+
+Round 90 takes the list of §16: B6704 and B6683 (the SR distance from a
+loop: its end a location of the LRBG's frame; the distance in force the
+last received), B6090 and B6623 (the non-infill information of a loop;
+a loop's infill in level 2 with level 1 announced), B6625 (the infill
+linking of a loop), B6663 (a packet 143 and a placed order of a packet
+133), B4664 (a transition to level 0 in PT), B4666 (the correction
+factors per combination of special brakes), B5003 (the MRSP of the
+cycle an order changes the operated version), the runner's B6624,
+B6684 and the trace left of B6626 (4080418_03). The four decisions ride
+with the packages of their units. Packages, three proving at a time:
+e7/sr-distance, e7/loop-rest, e7/sessions-90, e7/runner-90, e7/pt-level
+first; e7/brake-factors, e7/loop-linking (with B8492) and
+e7/reception-order (B8472, B8532, B5003) as proving slots free; the
+blind review after them.
