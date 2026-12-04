@@ -2052,11 +2052,12 @@ is
                                 Status_List, Status_N),
                      Input  => (EVC_Mission.State, EVC_Levels.State,
                                 EVC_Position.State, EVC_Train_Data.State,
-                                EVC_Driver_Requests.State))
+                                EVC_Driver_Requests.State, Network.State))
    is
       Req : Mission.Request_T;
    begin
-      Mission.Evaluate (Ctx, Pending.Active, Pending.RBC, X1_EoM, Req);
+      Mission.Evaluate (Ctx, Pending.Active, Pending.RBC, X1_EoM,
+                        Network.Ready, Req);
       if Req.Stop and then R.Usable (Req.Session)
         and then R.Info (Req.Session).State /= R.Idle
       then

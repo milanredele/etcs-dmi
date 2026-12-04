@@ -45046,11 +45046,15 @@ further round of this track.
 
 ### The lost connection of an infill unit's session; a session opened from the driver's radio data while not registered (fsm/riu-lost) (2026-12-04)
 
-**B8332** (reproduced): 3.5.3.4 f) and 3.5.4.3.1 name no peer, 3.5.4.3's
-third bullet shows 3.5.4 covers an RIU's session: set up again with the
-RIU. Scenario_Session_RIU_Lost (RBC 300's and the RIU's sessions, the
-RIU's connection lost and kept 300 s; then also RBC 400's order waiting
-for a free session): on master six checks, RBC 300's session ended and
-an RBC 1616 called, RBC 400's waiting session replaced.
-`Supervise_Session`'s `Connection_Lost` branch writes `Pending_RIU` for
-an RIU; `Apply_Pending` sets it up as an RIU, RBC 400's first.
+**B8332** (reproduced, Scenario_Session_RIU_Lost, six checks: RBC 300's
+session ended, an RBC 1616 called, RBC 400's waiting session replaced):
+3.5.3.4 f), 3.5.4.3.1 name no peer; `Supervise_Session`'s lost branch
+writes `Pending_RIU` for an RIU, set up as an RIU, RBC 400's first.
+**B8352** (reproduced, Scenario_Network_S3_Opening, four checks): the
+opening from S3 unregistered was reported 1 and ended by S4's A42; after
+an S4 time-out it was reported 0. Waiting 2 alone would lock the Main
+window (no end): the coordinator's reading, S3 offers the RBC contact
+"only if" registered (DMI 11.2.5.6 rows 1-3): `Mission.Evaluate_SoM`
+does not take the RBC data then (waiting 0, S3's options). Three S4
+scenarios now reach A31 by D7. Left: B8412, the registration lost after
+E5 (3.5.3.7 a) attempts not held back by 3.5.6.7, then A32).

@@ -406,6 +406,7 @@ is
    procedure Evaluate_SoM (Ctx        : R.Context_T;
                            Queued     : Boolean;
                            Queued_RBC : R.RBC_Id_T;
+                           Offered    : Boolean;
                            Req        : in out Request_T)
      with Global => (In_Out => (Step, SoM_RBC, SoM_S, Report_Valid,
                                 Reject_Due, Awaiting_Network, R.State),
@@ -477,10 +478,14 @@ is
          C.Valid := False;
          R.Set_Contact (C);
       end if;
-      --  S3, and 5.4.5.3 j) at S10 / S20: the driver's RBC contact
+      --  S3, and 5.4.5.3 j) at S10 / S20: the driver's RBC contact, the
+      --  options offered "only if any of the following sub-conditions is
+      --  fulfilled" (the registration): else not taken, the process
+      --  staying at S3
       if Step in Decided | Reported
         and then EVC_Driver_Requests.Entered (EVC_Driver_Requests.RBC_Data)
         and then EVC_Levels.Valid and then EVC_Levels.Level = L2
+        and then Offered
       then
          Driver_Contact (Found, Entered, C);
          if Found then
@@ -684,11 +689,12 @@ is
                        Queued     : Boolean;
                        Queued_RBC : EVC_Radio.RBC_Id_T;
                        X1_EoM     : Boolean;
+                       Offered    : Boolean;
                        Req        : out Request_T) is
    begin
       Req := (others => <>);
       Evaluate_Entry (Ctx, Queued, Queued_RBC);
-      Evaluate_SoM (Ctx, Queued, Queued_RBC, Req);
+      Evaluate_SoM (Ctx, Queued, Queued_RBC, Offered, Req);
       Evaluate_TD (Ctx);
       Evaluate_EoM (Ctx, X1_EoM, Req);
    end Evaluate;

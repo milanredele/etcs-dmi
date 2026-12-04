@@ -695,9 +695,17 @@ package body EVC_Test_Sessions is
              & "(3.5.6.1 a, 3.5.6.3), the type the configured default "
              & "(3.5.6.4); MSG_ONBOARD radio: GSM-R, both systems, none "
              & "registered");
-      Send (Text_Entry (0, "1234"));
+      --  A31 by D7 with the RBC contact known (the RBC data of S3 are
+      --  offered only while registered, 5.4.3.2 S3): the level 2 by
+      --  balise in SB, the Driver ID entered
+      Add_Group (Group (10, 20));
+      Run_X (5_000, 100);
+      Stand;
       Send (Action (11, 5));
-      Send (RBC_Entry (0, 5 * 16_384 + 300, "0077"));
+      R.Set_Contact ((Known => True, Valid => True,
+                      RBC   => (NID_C => 5, NID_RBC => 300),
+                      Radio => 16#0077#));
+      Send (Text_Entry (0, "1234"));
       Check (R.Info (1).State = R.Connecting and then not Request_Of (1)
              and then Onboard_Byte (12) = 1,
              "registration: no mobile registered, no set-up request "

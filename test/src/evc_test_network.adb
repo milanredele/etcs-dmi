@@ -21,6 +21,7 @@ with EVC_Ports;           use EVC_Ports;
 package body EVC_Test_Network is
 
    package R renames EVC_Radio;
+   use type R.Session_State_T;
    use type ETCS_Variables.NID_MN_T;
 
    --  The DMI's frames (dmi_protocol.ads): a driver action, a text entry
@@ -103,6 +104,23 @@ package body EVC_Test_Network is
       Send (RBC_Entry);
    end SoM_To_S3;
 
+   --  A level 2 start of mission reaching A31 by D7 with the RBC contact
+   --  known (5.4.3.2 D7; EVC_Sessions.Mission's decision 1: the session
+   --  opened at once, the registration awaited while opening, as at S4):
+   --  the level 2 by balise in SB, the Driver ID entered. The RBC data
+   --  of S3 are offered only while registered (5.4.3.2 S3)
+   procedure To_A31_By_D7 is
+   begin
+      Add_Group (Group (10, 20));
+      Run_X (5_000, 100);
+      Stand;
+      Send (Action (11, 5));
+      R.Set_Contact ((Known => True, Valid => True,
+                      RBC   => (NID_C => 5, NID_RBC => 300),
+                      Radio => 16#0077#));
+      Send (Text_Entry (0, "1234"));
+   end To_A31_By_D7;
+
    --  B007, DMI 11.7.1.4: the RBC contact stored on-board goes to the
    --  DMI (MSG_RBC_CONTACT) when it changes, so that the RBC data window
    --  proposes it: RBC ID 5 * 16384 + 300 (NID_C above the 14 bits of
@@ -181,8 +199,12 @@ package body EVC_Test_Network is
       Shown : Boolean := False;
    begin
       Auto_Register := False;
-      SoM_To_S3;
+      EVC_Config.Set_Radio_For_Test
+        ((Sessions => 1, Engine_Id => 76_000, Default_MN => 16#262FFF#,
+          others => <>));
+      EVC_Test_Modes.Start_E4;
       Start := EVC_Core.Time_Ms;
+      To_A31_By_D7;
       Check (Waiting = 1,
              "S4: no mobile registered, the start of mission waits for the "
              & "registration (5.4.3.2 S4)");
@@ -249,9 +271,7 @@ package body EVC_Test_Network is
       EVC_Test_Modes.Start_E4;
       Give_Radio_Event (1, FRMCS_Not_Registered);
       Start := EVC_Core.Time_Ms;
-      Send (Text_Entry (0, "1234"));
-      Send (Action (11, 5));
-      Send (RBC_Entry);
+      To_A31_By_D7;
       Check (Waiting = 1 and then not EVC_Sessions.Network_Ready,
              "FRMCS alone: reported connected, not registered: the start "
              & "of mission waits at S4 (5.4.3.2 S4, 3.5.6.7 a))");
@@ -285,9 +305,7 @@ package body EVC_Test_Network is
       EVC_Test_Modes.Start_E4;
       Give_Radio_Event (1, FRMCS_Not_Registered);
       Start := EVC_Core.Time_Ms;
-      Send (Text_Entry (0, "1234"));
-      Send (Action (11, 5));
-      Send (RBC_Entry);
+      To_A31_By_D7;
       while EVC_Core.Time_Ms - Start < 38_000 loop
          Stand;
       end loop;
@@ -311,9 +329,7 @@ package body EVC_Test_Network is
           Default_Type => EVC_Config.FRMCS, others => <>));
       EVC_Test_Modes.Start_E4;
       Start := EVC_Core.Time_Ms;
-      Send (Text_Entry (0, "1234"));
-      Send (Action (11, 5));
-      Send (RBC_Entry);
+      To_A31_By_D7;
       Check (Waiting = 1 and then not EVC_Sessions.Network_Ready,
              "FRMCS alone, no report since the power-up: S4 waits");
       while EVC_Core.Time_Ms - Start < 38_000 loop
@@ -337,9 +353,7 @@ package body EVC_Test_Network is
       EVC_Test_Modes.Start_E4;
       Give_Radio_Event (1, FRMCS_Registered);
       Start := EVC_Core.Time_Ms;
-      Send (Text_Entry (0, "1234"));
-      Send (Action (11, 5));
-      Send (RBC_Entry);
+      To_A31_By_D7;
       Check (Waiting = 1 and then not EVC_Sessions.Network_Ready,
              "both systems, FRMCS registered, no GSM-R mobile: S4 waits "
              & "(E62)");
@@ -708,7 +722,7 @@ package body EVC_Test_Network is
    end Scenario_Network_Radio_Order;
 
    procedure Scenario_Network_Level_1 is
-      use type EVC_Modes.Mode_T, EVC_Modes.Level_T, R.Session_State_T;
+      use type EVC_Modes.Mode_T, EVC_Modes.Level_T;
       use type EVC_Bytes.Byte_Array;
       Train : constant Byte_Array :=
         Frame (EVC_DMI_Port.MSG_DRIVER_DATA,
@@ -826,5 +840,65 @@ package body EVC_Test_Network is
              & "the entry not shown again " & Shown'Image & Again'Image);
       EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
    end Scenario_Network_A43_One_Radio;
+
+   procedure Scenario_Network_S3_Opening is
+      use type EVC_Core.Time_Ms_T;
+      Start : EVC_Core.Time_Ms_T;
+      Asked : Boolean := False;
+   begin
+      --  one GSM-R system, no mobile registered: the level 2 entered at
+      --  S2, the RBC data validated at S3 although not offered
+      Auto_Register := False;
+      SoM_To_S3;
+      for O in 1 .. Radio_Outputs loop
+         Asked := Asked
+           or else (Radio_Output (O).Request
+                    and then Radio_Output (O).Kind = 1);
+      end loop;
+      Check (not EVC_Sessions.SoM_Opening and then not R.Contact.Known
+             and then R.Info (1).State = R.Idle and then not Asked
+             and then Waiting = 0,
+             "S3 opening: no mobile registered, the options for the RBC "
+             & "contact not offered (5.4.3.2 S3 'only if'; DMI 11.2.5.6 "
+             & "rows 1-3): the RBC data not taken, no A31, the process at "
+             & "S3, waiting 0; got" & Waiting'Image);
+      Give_Radio_Event (1, Registered);
+      Stand;
+      Send (RBC_Entry);
+      Check (EVC_Sessions.SoM_Opening and then Waiting = 2,
+             "S3 opening: registered, the RBC data validated at S3 (E5) "
+             & "go to A31, the opening awaited (waiting 2)");
+
+      --  S4 by D7 (the level 2 by balise in SB, no RBC contact), its time
+      --  out (E7 -> A42, D9 -> S10), then the Radio data re-entered at
+      --  S10 (5.4.5.3 j): S3) and the RBC data validated, still not
+      --  registered
+      EVC_Config.Set_Radio_For_Test
+        ((Sessions => 1, Engine_Id => 76_000,
+          Systems => EVC_Config.GSMR_Only, Default_Type => EVC_Config.GSMR,
+          Default_MN => 16#262FFF#, Phones => <>));
+      EVC_Test_Modes.Start_E4;
+      Start := EVC_Core.Time_Ms;
+      Add_Group (Group (10, 20));
+      Run_X (5_000, 100);
+      Stand;
+      Send (Action (11, 5));
+      Send (Text_Entry (0, "1234"));
+      Check (EVC_Sessions.SoM_Awaiting_Registration and then Waiting = 1,
+             "S3 opening after S4: S4 by D7, waiting 1 (5.4.3.2 D7 -> S4)");
+      while EVC_Core.Time_Ms - Start < 45_000 loop
+         Stand;
+      end loop;
+      Check (Waiting = 0 and then EVC_Sessions.Registration_Timed_Out,
+             "S3 opening after S4: E7 -> A42, D9 -> S10, the wait ended");
+      Send (RBC_Entry);
+      Check (not EVC_Sessions.SoM_Opening and then Waiting = 0
+             and then R.Info (1).State = R.Idle,
+             "S3 opening after S4: the RBC data at S3 (5.4.5.3 j)) while "
+             & "not registered not taken (5.4.3.2 S3 'only if'): no A31, "
+             & "waiting 0 with S3's options; got" & Waiting'Image);
+      Auto_Register := True;
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+   end Scenario_Network_S3_Opening;
 
 end EVC_Test_Network;
