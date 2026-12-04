@@ -45338,3 +45338,24 @@ it does not offer. **B8573** (the coordinator: S3's bullet;
 number only with the type GSM-R or FRMCS+GSM-R and a GSM-R mobile
 registered (`Network.Short_Number_Offered`, also in `Take_Radio_Data`); the
 last RBC's own condition (contact known) was built. No sequence moved.
+
+### Euroloop: the information of a loop message outside its infill (e7/loop-rest) (2026-12-04)
+
+**B6090.** The packets before a 136, or in a loop message without one,
+are non-infill (3.4.5.2.3 a), 8.4.1.3.1); SUBSET-026 gives their
+orientation (3.6.3.1.1 c)) and no location reference (3.6.2.1.1,
+3.6.2.2.1, 3.6.2.3.1). The coordinator: taken where the two readings (the
+EOLM's group, the LRBG at reception) agree, that group being the LRBG
+(`EVC_Stored_Information.Loop_Other_Origin`), on the Non-infill rows of
+4.8.3 by the message's layouts; elsewhere not taken, B8553 for the user.
+`Scenario_Loop_Other` failed before the change. Rows 3.17.3.6, b) done.
+Corpus: the 65 of 3040500_02/_03 precedes its 136, neither message
+accepted; 6060500_03 step 48 s076 (a 2.2 loop message with a 207,
+6.5.1.7.3, rejected by 7.3.3.4). **B6623**: what 4.8.3 [1] stores of a
+loop message (level 2, level 1 announced) is one set of the transition
+buffer (`Keep_Loop_Packet`: the LRBG's reference, the 136's group; three
+sets, no room added), released with the groups' sets (`Take_Balise_Set`);
+`Scenario_Loop_Infill_L2` failed before. Of the 9 sequences with loop
+steps in level 2, 4080425_03 step 83 passes as before (stops at 128), the
+others stop earlier. No sequence moved (1538 / 927 / 725). New: B8553,
+B8554. Proof margins 2487 and 1880 steps; stack margin 5144 B (27624 B).

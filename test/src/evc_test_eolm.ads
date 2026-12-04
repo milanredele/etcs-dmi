@@ -65,4 +65,16 @@ package EVC_Test_EOLM is
    --  override active: not taken
    procedure Scenario_Loop_SR;
 
+   --  3.4.5.2.3 a), 3.6.3.1.1 c), 4.8.3: the non-infill information of
+   --  an accepted loop message (a packet 70 without a packet 136) taken
+   --  from the location reference of the group that gave the EOLM when
+   --  that group is the LRBG; another LRBG: not taken (no location
+   --  reference in the text)
+   procedure Scenario_Loop_Other;
+
+   --  4.8.3 [1], 4.8.5.1, 4.8.5.5, 4.8.5.6: the infill information of a
+   --  loop message read in level 2 with level 1 announced kept in the
+   --  transition buffer, not used, and taken at the transition
+   procedure Scenario_Loop_Infill_L2;
+
 end EVC_Test_EOLM;
