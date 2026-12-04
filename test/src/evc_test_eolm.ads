@@ -77,4 +77,11 @@ package EVC_Test_EOLM is
    --  transition buffer, not used, and taken at the transition
    procedure Scenario_Loop_Infill_L2;
 
+   --  3.7.3.1 n), 3.8.4.6.4: the linking after the packet 136 of a loop
+   --  message taken as an infill balise group's, from the next main
+   --  signal's group on; not taken when the stored linking does not hold
+   --  that group; in level 2 with level 1 announced kept in the
+   --  transition buffer and taken at the transition (4.8.3 [1])
+   procedure Scenario_Loop_Linking;
+
 end EVC_Test_EOLM;

@@ -13,6 +13,8 @@ with EVC_Config;
 with EVC_Core;
 with EVC_JRU_Messages;
 with EVC_Levels;
+with EVC_Balise_Groups;
+with EVC_Linking;
 with EVC_Loop;
 with EVC_Mission;
 with EVC_Modes;           use EVC_Modes;
@@ -39,6 +41,8 @@ package body EVC_Test_EOLM is
    use type ETCS_Variables.NID_C_T;
    use type ETCS_Variables.Q_LOOPDIR_T;
    use type EVC_Bytes.Byte_Array;
+   use type EVC_Linking.Links_T;
+   use type EVC_Balise_Groups.Identity_T;
 
    procedure EOLM_Group (NID       : Natural;
                          At_M      : Integer_64;
@@ -1017,5 +1021,171 @@ package body EVC_Test_EOLM is
              "loop infill L2: level 1 reached in FS");
       EVC_Core.Initialise;
    end Scenario_Loop_Infill_L2;
+
+   --  Level 1 FS: the group 10 at 100 m gives the EOLM of loop 7, an MA
+   --  to 1000 m and links the next main signal's group 20 at 1000 m
+   --  (Q_LOCACC 12 m). The infill information, a packet 136 naming the
+   --  group 20 and a packet 5 linking the group 30 at 300 m from it,
+   --  given once by an unlinked infill balise group 15 at 300 m and once
+   --  by a loop message: the same linking in force from the group 20 on
+   --  (3.7.3.1 n)); a 136 naming the group 40 the linking does not hold:
+   --  not taken. In level 2 with level 1 announced the loop's infill
+   --  linking is kept in the transition buffer and taken at the
+   --  transition (4.8.3 [1], 4.8.5.5)
+   procedure Scenario_Loop_Linking is
+      function Infill_Writer (NID_BG, Link_NID : Natural) return Writer_T
+      is
+         W  : Writer_T;
+         OK : Boolean := True;
+         P  : ETCS_Track_Packets.P136.Packet_T;
+         L  : T5.Packet_T := Link_To ((1 => 300), (1 => Link_NID),
+                                      Locacc => 5, Reaction => 2);
+      begin
+         P.Q_DIR := 2;
+         P.NID_BG := ETCS_Variables.NID_BG_T (NID_BG);
+         ETCS_Track_Packets.P136.Encode (P, W, OK);
+         L.Q_DIR := 2;
+         T5.Encode (L, W, OK);
+         Check (OK, "loop linking: the packets 136 and 5 encoded");
+         return W;
+      end Infill_Writer;
+
+      function Linked_Loop (NID_BG, Link_NID : Natural) return Byte_Array
+      is
+         W  : Writer_T;
+         OK : Boolean := True;
+         P  : ETCS_Track_Packets.P136.Packet_T;
+         L  : T5.Packet_T := Link_To ((1 => 300), (1 => Link_NID),
+                                      Locacc => 5, Reaction => 2);
+      begin
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 7, 48);
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 10, 123);
+         ETCS_Bits.Write (W, 14, 7);
+         P.Q_DIR := 2;
+         P.NID_BG := ETCS_Variables.NID_BG_T (NID_BG);
+         ETCS_Track_Packets.P136.Encode (P, W, OK);
+         L.Q_DIR := 2;
+         T5.Encode (L, W, OK);
+         ETCS_Bits.Write (W, 8, 255);
+         Check (OK, "loop linking: the loop message encoded");
+         declare
+            Bits : constant Natural := Natural (ETCS_Bits.Position (W));
+            D    : constant Byte_Array := ETCS_Bits.Data (W);
+         begin
+            return U16 (Unsigned_16 (Bits))
+                   & D (D'First .. D'First + (Bits + 7) / 8 - 1);
+         end;
+      end Linked_Loop;
+
+      function Link_Image return String is
+         L : constant EVC_Linking.Linking_T := EVC_Position.Linking;
+         function Rest (I : Positive) return String is
+           (if I > L.Count then ""
+            else " " & L.Links (I).Id.NID_BG'Image & "@"
+                 & L.Links (I).D'Image & Rest (I + 1));
+      begin
+         return " links" & L.Count'Image & Rest (1);
+      end Link_Image;
+
+      --  The group 30 linked 300 m beyond the group 20
+      function Linked_30 return Boolean is
+         L  : constant EVC_Linking.Linking_T := EVC_Position.Linking;
+         K  : constant EVC_Linking.Link_Count_T :=
+           EVC_Linking.Find (L, (NID_C => 123, NID_BG => 30), 1);
+         K2 : constant EVC_Linking.Link_Count_T :=
+           EVC_Linking.Find (L, (NID_C => 123, NID_BG => 20), 1);
+      begin
+         return L.Stored and then K /= 0 and then K2 /= 0
+           and then K = K2 + 1
+           and then Integer_64 (L.Links (K).D)
+                    = Integer_64 (L.Links (K2).D) + 30_000;
+      end Linked_30;
+
+      procedure Lay (Infill_Group : Boolean) is
+      begin
+         Start_X;
+         EOLM_Group (10, 100, 7, 0, 1500, 5, Link_M => 900, Link_NID => 20,
+                     Locacc => 12);
+         Carry (1, 0, SSP ((1 => (0, 100, False))));
+         Carry (1, 0, Grad ((1 => (0, 0))));
+         Carry (1, 1, MA_Of ((400, 500)));
+         if Infill_Group then
+            Add_Group (Group (15, 300));
+            Track (Track_N).Linked := False;
+            Finish_Carry (Track_N, 0, Infill_Writer (20, 30), True);
+         end if;
+         Add_Group (Group (20, 1000));
+         Run_X (35_000);
+      end Lay;
+
+      By_Group : EVC_Linking.Linking_T;
+      Seen     : Boolean := False;
+   begin
+      Lay (Infill_Group => True);
+      By_Group := EVC_Position.Linking;
+      Check (Linked_30,
+             "loop linking: the infill linking of the infill balise group "
+             & "from the group 20 on (3.7.3.1 n)), got" & Link_Image);
+
+      Lay (Infill_Group => False);
+      Check (EVC_Loop.Stored and then not Linked_30,
+             "loop linking: the EOLM, the group 30 not linked before the "
+             & "loop message, got" & Link_Image);
+      Input (LTM, Linked_Loop (20, 30));
+      Stand_X (300);
+      Check (Linked_30
+             and then EVC_Position.Linking.Count = By_Group.Count
+             and then EVC_Position.Linking.Ref_Id = By_Group.Ref_Id
+             and then EVC_Position.Linking.Links (1 .. By_Group.Count)
+                      = By_Group.Links (1 .. By_Group.Count),
+             "loop linking: the packet 5 after the 136 of the loop message "
+             & "taken as the infill balise group's (3.7.3.1 n), 3.8.4.6), "
+             & "got" & Link_Image);
+
+      Input (LTM, Linked_Loop (40, 50));
+      Stand_X (300);
+      Check (Linked_30
+             and then EVC_Linking.Find
+                        (EVC_Position.Linking,
+                         (NID_C => 123, NID_BG => 50), 1) = 0,
+             "loop linking: a 136 naming a group the stored linking does "
+             & "not hold, the linking not taken (3.8.4.6.4), got"
+             & Link_Image);
+
+      --  level 2, level 1 announced at 600 m
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_FS, L2);
+      EOLM_Group (10, 100, 7, 0, 1500, 5);
+      Carry (Track_N, 0,
+             EVC_Test_Levels.Order (ETCS_Variables.M_LEVELTR_Level_1, 500));
+      Add_Group (Group (20, 1000));
+      EVC_Test_Authority.Establish_Session;
+      Run_X (15_000);
+      Give_Radio_Message
+        (1, EVC_Test_Authority.Radio_MA_Linked (10, (400, 500), 20, 900));
+      Stand_X (100);
+      Input (LTM, Linked_Loop (20, 30));
+      Stand_X (300);
+      Check (EVC_Levels.L1_Announced
+             and then EVC_Stored_Information.Balise_Buffered = 1
+             and then not Linked_30,
+             "loop linking L2: the loop's infill linking kept in the "
+             & "transition buffer, not used (4.8.3 [1]), got"
+             & EVC_Stored_Information.Balise_Buffered'Image & Link_Image);
+      for X in 151 .. 700 loop
+         Run_X (Integer_64 (X) * 100, 100);
+         if not Seen and then EVC_Levels.Level = L1 then
+            Seen := True;
+            Check (Linked_30,
+                   "loop linking L2: at the transition to level 1 the "
+                   & "loop's infill linking released and taken (4.8.5.5), "
+                   & "got" & Link_Image);
+         end if;
+      end loop;
+      Check (Seen, "loop linking L2: level 1 reached");
+      EVC_Core.Initialise;
+   end Scenario_Loop_Linking;
 
 end EVC_Test_EOLM;

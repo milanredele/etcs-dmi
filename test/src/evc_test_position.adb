@@ -2258,7 +2258,11 @@ package body EVC_Test_Position is
    --  at Ref_Cm, and its linking carries Orientation. First_Id is the
    --  identity of the first linking (16383 "unknown"), On_Track that of
    --  the group placed at Ref_Cm; when Stand_At is not 0, the train stands
-   --  5 s in the first cycle it reaches Stand_At or beyond
+   --  5 s in the first cycle it reaches Stand_At or beyond. That group
+   --  crossed in reverse (Reversed: its other balise 3 m in rear of the
+   --  reference, read first), its reference not read (Skip_Ref), its
+   --  second balise duplicating the reference (Dup); First_Orientation
+   --  the direction the first linking announces
    procedure Two_Kept (B_At, C_At    : Integer_64;
                        First, Second : out Integer_64;
                        Count         : out Natural;
@@ -2267,7 +2271,12 @@ package body EVC_Test_Position is
                        Orientation   : ETCS_Variables.Q_LINKORIENTATION_T := 1;
                        First_Id      : Natural := 12;
                        On_Track      : Natural := 13;
-                       Stand_At      : Integer_64 := 0)
+                       Stand_At      : Integer_64 := 0;
+                       Reversed      : Boolean := False;
+                       Skip_Ref      : Boolean := False;
+                       Dup           : Boolean := False;
+                       First_Orientation :
+                         ETCS_Variables.Q_LINKORIENTATION_T := 1)
    is
       B_Given, C_Given, Stood : Boolean := False;
       G : Group_Def := Group (On_Track, 0);
@@ -2289,11 +2298,15 @@ package body EVC_Test_Position is
       EVC_Test_Authority.Start_L2_Announced;
       if Ref_Cm /= 0 then
          G.At_Cm := Ref_Cm;
+         G.Reversed := Reversed;
+         G.Skip := (if Skip_Ref then 1 else 0);
+         G.Dup_1_2 := Dup;
          Add_Group (G);
       end if;
       Trip := 0;
       Run_X (45_000);
-      Give_Radio_Message (1, M24_With_5 (10, First_Id, 600, Reaction => 1));
+      Give_Radio_Message (1, M24_With_5 (10, First_Id, 600, Reaction => 1,
+                                         Orientation => First_Orientation));
       Stand_X (200);
       Run_X (70_000);
       First := 0;
@@ -2406,8 +2419,9 @@ package body EVC_Test_Position is
              & X'Image);
       --  the train standing 5 s beyond the window's end, 30 cm in rear of
       --  the reaction's cycle: with no group the reaction at the standstill
-      --  (3.16.2.3.1.1, a time); inside the passage of group 12 it waits as
-      --  long as the train stands (a case the decision leaves as built)
+      --  (3.16.2.3.1.1, a time); inside the passage of group 12 whose
+      --  reference was read inside the window, the group found: no
+      --  reaction while the train stands
       Two_Kept (0, 0, F2, S2, N2, T, Stand_At => X - 30);
       Check (F2 < X and then F2 >= X - 30 and then N2 = 1,
              "two kept windows: group 12 not detected, the train standing "
@@ -2428,6 +2442,49 @@ package body EVC_Test_Position is
              & "at its end, the reaction once that passage has closed "
              & "(3.16.2.3.1 b)), got" & F2'Image & N2'Image & " for"
              & X'Image);
+      --  the passage of group 12 open, its location reference not read in
+      --  it, the train standing at X - 30 beyond the window's end plus
+      --  1.3 m: the reaction after the time of 3.16.2.3.1.1, at the
+      --  standstill. Its reference missed, its other balise read at X - 100
+      Two_Kept (0, 0, F2, S2, N2, T, X - 400, 1, On_Track => 12,
+                Stand_At => X - 30, Skip_Ref => True);
+      Check (F2 >= X - 30 and then F2 < X and then N2 >= 1,
+             "two kept windows: group 12's reference missed, its other "
+             & "balise read, the train standing inside its passage: the "
+             & "reaction at the standstill (3.16.2.3.1.1 a)), got" & F2'Image
+             & N2'Image & " for" & X'Image);
+      --  crossed in reverse as its linking announces: its other balise read
+      --  at X - 100, the reference 3 m on at X + 200 (3.4.4.4.6.2)
+      Two_Kept (0, 0, F2, S2, N2, T, X + 200, 1, On_Track => 12,
+                Stand_At => X - 30, Reversed => True,
+                First_Orientation => 0);
+      Check (F2 >= X - 30 and then F2 < X and then N2 >= 1,
+             "two kept windows: group 12 crossed in reverse, its reference "
+             & "not yet read, the train standing inside its passage: the "
+             & "reaction at the standstill (3.16.2.3.1.1 b)), got"
+             & F2'Image & N2'Image & " for" & X'Image);
+      --  the reference read once the window is no longer supervised:
+      --  group 12 the furthest announced, its reaction stopped the
+      --  supervision of its window (3.4.4.4.6 b)), so linking consistency
+      --  is no longer checked (3.4.4.2.1.1 c)); 3.4.4.4 ("when linking
+      --  consistency is checked", its 3.4.4.4.3.2) no longer applies and
+      --  3.4.4.5 ("when linking consistency is not checked") does: all
+      --  groups taken into account (3.4.4.5.1), the group the LRBG
+      Check (Pos.LRBG.Id.NID_BG = 12,
+             "two kept windows: group 12's reference read after its "
+             & "window's reaction, linking consistency no longer checked "
+             & "(3.4.4.2.1.1 c)): the group taken by 3.4.4.5.1, not "
+             & "rejected by 3.4.4.4.3.2, got" & Pos.LRBG.Id.NID_BG'Image);
+      --  a case the decision does not cover: the reference missed and the
+      --  balise duplicating it read (3.4.2.2.1.1, 3.16.2.3.4): as built,
+      --  the reaction waits while the train stands
+      Two_Kept (0, 0, F2, S2, N2, T, X - 400, 1, On_Track => 12,
+                Stand_At => X - 30, Skip_Ref => True, Dup => True);
+      Check (F2 = 0 or else F2 >= X,
+             "two kept windows: group 12's reference missed, its duplicate "
+             & "read, the train standing inside its passage: no reaction "
+             & "while it stands, as built, got" & F2'Image & N2'Image
+             & " for" & X'Image);
       EVC_Core.Initialise;
    end Scenario_Two_Windows_Kept;
 

@@ -66,6 +66,7 @@ with EVC_Distances;          use EVC_Distances;
 with EVC_Levels;
 with EVC_Modes;
 with EVC_LS_Display;
+with EVC_Location;
 with EVC_Loop;
 with EVC_Mission;
 with EVC_Movement_Authority;
@@ -99,6 +100,9 @@ package EVC_Stored_Information
        Abstract_State => State,
        Initializes => State
 is
+
+   use type EVC_Location.Anchor_T;
+   use type EVC_Position.Cab_T;
 
    --  Juridical recording (EVC_Ports: event 32, stored information)
 
@@ -592,11 +596,23 @@ is
                                 EVC_Text_Messages.State,
                                 EVC_National_Values.State,
                                 EVC_Levels.State, EVC_Sessions.State,
-                                EVC_LS_Display.State, EVC_Mission.State),
-                     Input  => (EVC_Position.State, EVC_Odometry.State,
+                                EVC_LS_Display.State, EVC_Mission.State,
+                                EVC_Position.State),
+                     Input  => (EVC_Odometry.State,
                                 EVC_Train_Data.State,
                                 EVC_Received.Store, EVC_Loop.State)),
-          Post => Built = Built'Old;
+          Post => Built = Built'Old
+                  and then EVC_Position.LRBG = EVC_Position.LRBG'Old
+                  and then EVC_Position.Orientation
+                             = EVC_Position.Orientation'Old
+                  and then EVC_Position.Manoeuvre_Orientation
+                             = EVC_Position.Manoeuvre_Orientation'Old
+                  and then EVC_Position.Active_Cab
+                             = EVC_Position.Active_Cab'Old
+                  and then EVC_Position.Doubt_Over
+                             = EVC_Position.Doubt_Over'Old
+                  and then EVC_Position.Doubt_Under
+                             = EVC_Position.Doubt_Under'Old;
 
    --  the sets of the balise transition buffer (4.8.3
    --  [1], 4.8.5.1: level 1 information of groups read in level 0 or 2

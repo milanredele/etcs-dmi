@@ -45423,3 +45423,21 @@ Scenarios `Scenario_Config_Brake_Factors`, `Scenario_SDM_Special_Brake_Factors`
 snapshot of `EVC_Stored_Information` and of `EVC_Core`). No sequence moved.
 B8633: the fuzzer's finding of a shifted random stream (harness).
 
+### The infill linking of a loop; a window's reaction inside its own group's passage (e7/loop-linking) (2026-12-04)
+
+**B6625.** The last packet 5 after a valid 136 of a loop message (3.7.3.1 n)):
+`EVC_Stored_Information.Take_Loop_Linking` from `Take_Loop_Message`, the group
+located by `Loop_Infill_Origin`, spliced by `EVC_Position.Take_Released_Infill_Linking`
+(the infill group's rule), kept in the loop's set where 4.8.3 [1] stores it.
+`Scenario_Loop_Linking` failed 4 checks before. 9 sequences carry such a 5;
+none moved: 4080420_02 stops at 53 (s076); without it, 63 passes, 66 fails (No
+Reaction given, service brake expected: s076). **B8492 (decided).**
+`EVC_Position.Passage_May_Be` holds a window only while its own group's open
+passage has read the reference (N_PIG 0 or its duplicate); else the time of
+3.16.2.3.1.1 runs. `Scenario_Two_Windows_Kept`, train standing at 735.7 m: the
+reference missed, or crossed in reverse: the reaction at the standstill (master
+750.1 m and 738.1 m). B8653 (closed as built, the coordinator): the reference then
+read, the furthest group: consistency no longer checked (3.4.4.2.1.1 c)), 3.4.4.5.1
+takes it as the LRBG; on master the reading came out by another path (the late
+reading: reaction at 738.1 m, message rejected). For the driver: the reaction at
+the standstill, then the group taken as the LRBG. No sequence moved; EFS unchanged.
