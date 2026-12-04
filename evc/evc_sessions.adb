@@ -200,7 +200,8 @@ is
    Links        : Links_T := (others => (others => <>));
    Order        : Order_T;
    --  The session waiting with an RBC (Pending) and the one with an RIU
-   --  (Pending_RIU, 3.5.3.7.4.1 only, its RBC the RIU's identity): each
+   --  (Pending_RIU, 3.5.3.7.4.1 and 3.5.4.3.1, its RBC the RIU's
+   --  identity): each
    --  its own, neither replacing the other (decision of the user on
    --  3.5.3.4.2, 3.5.3.5.2.1 and 3.5.3.7.4.1, which wait for one session
    --  at a time)
@@ -1461,12 +1462,19 @@ is
             end if;
          when R.Connection_Lost =>
             --  3.5.4.2.1: not set up again in time: terminated (the
-            --  attempts stopped); 3.5.4.3.1, 3.5.3.4 f): a new one
+            --  attempts stopped); 3.5.4.3.1, 3.5.3.4 f): a new one with
+            --  the same peer, an RIU's in the RIU's slot
             if Elapsed (L.Since, Now) >= Keep_Ms then
                Close (S, Release => True);
-               Pending := (Active => True, Capped => False,
-                           RBC    => Info.RBC, Radio => Info.Radio,
-                           others => <>);
+               if Info.Peer = ETCS_Catalogue.RBC then
+                  Pending := (Active => True, Capped => False,
+                              RBC    => Info.RBC, Radio => Info.Radio,
+                              others => <>);
+               else
+                  Pending_RIU := (Active => True, Capped => False,
+                                  RBC    => Info.RBC, Radio => Info.Radio,
+                                  others => <>);
+               end if;
             end if;
          when R.Terminating =>
             --  3.5.5.3.1: 156 repeated; 3.5.5.3.2: then terminated
@@ -2329,7 +2337,8 @@ is
 
    --  3.5.3.4.2, 3.5.3.5.2.1, 3.5.4.3.1: a session waiting for a free
    --  one, or for the end of the one with the same RBC. 3.5.3.7.4.1 with
-   --  an RIU (3.5.3.7 e), its message 38, 8.5.3): set up again with the
+   --  an RIU (3.5.3.7 e), its message 38, 8.5.3), and 3.5.4.3.1 with an
+   --  RIU (3.5.3.4 f) names no peer): set up again with the
    --  RIU as its peer in a free session, as its order of 3.9.3.5 b), the
    --  sessions with RBCs left as they are. Decision (of the user): 3.5.2.4
    --  asks two sessions at least and 3.5.3.7.4.1 gives no order with the

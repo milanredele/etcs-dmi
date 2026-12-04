@@ -45043,3 +45043,14 @@ B8352), fsm/dmi-resume (B8353), fsm/level-kept (B8292), then on the
 merged window-passage fsm/linking-message (B8373, B8312); the blind
 review after them. What the review finds goes to the backlog, not to a
 further round of this track.
+
+### The lost connection of an infill unit's session; a session opened from the driver's radio data while not registered (fsm/riu-lost) (2026-12-04)
+
+**B8332** (reproduced): 3.5.3.4 f) and 3.5.4.3.1 name no peer, 3.5.4.3's
+third bullet shows 3.5.4 covers an RIU's session: set up again with the
+RIU. Scenario_Session_RIU_Lost (RBC 300's and the RIU's sessions, the
+RIU's connection lost and kept 300 s; then also RBC 400's order waiting
+for a free session): on master six checks, RBC 300's session ended and
+an RBC 1616 called, RBC 400's waiting session replaced.
+`Supervise_Session`'s `Connection_Lost` branch writes `Pending_RIU` for
+an RIU; `Apply_Pending` sets it up as an RIU, RBC 400's first.

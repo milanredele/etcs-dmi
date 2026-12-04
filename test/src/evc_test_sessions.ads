@@ -432,4 +432,13 @@ package EVC_Test_Sessions is
    --  RBC in session meanwhile: set up again (3.9.3.16)
    procedure Scenario_Session_RIU_Pending_Ended;
 
+   --  3.5.4.2.1, 3.5.4.3.1, 3.5.3.4 f) for a session with an RIU: its
+   --  safe radio connection lost and not set up again within the defined
+   --  time (A.3.1), RBC 300's session beside it: set up again with the
+   --  RIU as its peer, RBC 300's untouched; an order to establish a
+   --  session with RBC 400 waiting for a free session meanwhile: RBC
+   --  400's set up first, in the session of the RIU over, the RIU's in
+   --  the next one free (neither waiting session replacing the other)
+   procedure Scenario_Session_RIU_Lost;
+
 end EVC_Test_Sessions;
