@@ -44877,3 +44877,11 @@ a group not detected after the wait, against the orientation no trip
 (two failing checks of Scenario_Read_In_Kept_Window). Fixed: `Read_Held`
 in that branch too, under `Check_Linking`; the group is then the LRBG
 as any group read while no linking is checked (3.6.4.2.2 b)).
+B8213 (reproduced): two level 1 sets released, the second's MA
+shortened: master kept the first set's link beyond the new SvL (the mark
+per cycle, one `Apply_Cut` after all sets). 4.8.5.6 a), b): each set an
+update by the same rules, from the information in use at the transition;
+`EVC_Position.Next_Message` resets the mark before each released set or
+message, level 1 releases set by set as level 2
+(Scenario_Released_Linking_Cut). Left: B8312 (an unused release, the
+cycle's own group).

@@ -501,14 +501,25 @@ is
    begin
       --  4.8.5.5: the sets of balise groups kept for
       --  the transition to level 1 (4.8.3 [1]), released and taken in
-      --  the cycle of the transition
-      if EVC_Levels.Switched_To (L1)
-        and then EVC_Stored_Information.Balise_Buffered > 0
-      then
-         Release_Unit_Packets (EVC_Stored_Information.Balise_Buffered);
-         EVC_Stored_Information.Release_Balise_Buffer
-           (Unsigned_64 (Clock_Ms), Ctx);
-         Apply_Cut;
+      --  the cycle of the transition one by one in the sequence they have
+      --  been received, each with its deletions before the next
+      --  (4.8.5.6 a), b), 3.8.5.1.5)
+      if EVC_Levels.Switched_To (L1) then
+         for I in 1 .. 3 loop
+            pragma Loop_Invariant
+              (EVC_Position.Orientation = O0
+               and then EVC_Position.Manoeuvre_Orientation = M0
+               and then EVC_Position.Active_Cab = C0
+               and then EVC_Position.LRBG = L0
+               and then EVC_Position.Doubt_Over = DO0
+               and then EVC_Position.Doubt_Under = DU0);
+            exit when EVC_Stored_Information.Balise_Buffered = 0;
+            EVC_Position.Next_Message;
+            Release_Unit_Packets (1);
+            EVC_Stored_Information.Release_Balise_Set
+              (Unsigned_64 (Clock_Ms), Ctx);
+            Apply_Cut;
+         end loop;
       end if;
       if not EVC_Levels.Switched_To (L2) then
          return;
@@ -530,6 +541,9 @@ is
             and then EVC_Position.Doubt_Under = DU0);
          exit when EVC_Stored_Information.Balise_Buffered = 0
            and then not EVC_Radio_Authority.Has_Released;
+         --  4.8.5.6 a), b), 3.8.5.1.5: what was taken before this set or
+         --  message is stored information for its deletions
+         EVC_Position.Next_Message;
          if EVC_Stored_Information.Balise_Buffered > 0
            and then (not EVC_Radio_Authority.Has_Released
                      or else EVC_Radio_Authority.Buffered = 0

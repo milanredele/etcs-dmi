@@ -3149,6 +3149,11 @@ is
       Held := (others => No_Held);
    end Delete_Linking;
 
+   procedure Next_Message is
+   begin
+      Linking_New := False;
+   end Next_Message;
+
    procedure Delete_Linking_Beyond (X : Dist_T) is
       Est  : Dist_T;
       Keep : EVC_Linking.Link_Count_T;

@@ -1921,19 +1921,29 @@ package body EVC_Test_Position is
    --  Switched_At is the train's position in the cycle of the transition
    --  to level 1, Reacted_At in the first cycle that requested a linking
    --  reaction (0 if none), Kind that reaction, More the cycles after it
-   --  that requested one. L1_MA is the sections of the level 1 MA
+   --  that requested one. L1_MA is the sections of the level 1 MA. When
+   --  Second_MA is not empty, the linking of group 10 announces group 11
+   --  at 200 m before the group Id, group 11 at 300 m carries a level 1
+   --  MA of these sections (its gradient and SSP with it), kept in the
+   --  transition buffer after group 10's set, and the RBC gives no
+   --  linking
    procedure Released_In_Wait (Order_At    : Integer;
                                Id, D_Link  : Natural;
                                Switched_At : out Integer_64;
                                Reacted_At  : out Integer_64;
                                Kind        : out ETCS_Variables.Q_LINKREACTION_T;
                                More        : out Natural;
-                               L1_MA       : Nat_List := (1500, 200)) is
+                               L1_MA       : Nat_List := (1500, 200);
+                               Second_MA   : Nat_List := (1 .. 0 => 0)) is
    begin
       Start_X;
       EVC_Core.Set_Mode_For_Test (M_FS, L2);
       if Id = 0 then
          Add_Group (Group (10, 100));
+      elsif Second_MA'Length > 0 then
+         Add_Group (With_Links (Group (10, 100),
+                                Link_To ((200, D_Link - 200), (11, Id),
+                                         Locacc => 10, Reaction => 1)));
       else
          Add_Group (With_Links (Group (10, 100),
                                 Link_To ((1 => D_Link), (1 => Id),
@@ -1945,11 +1955,20 @@ package body EVC_Test_Position is
       Carry (1, 1, Grad ((1 => (0, 0), 2 => (2500, End_Mark))));
       Carry (1, 1, SSP ((1 => (0, 100, False),
                          2 => (2500, End_Mark, False))));
+      if Second_MA'Length > 0 then
+         Add_Group (Group (11, 300));
+         Carry (2, 0, MA_Of (Second_MA));
+         Carry (2, 1, Grad ((1 => (0, 0), 2 => (2300, End_Mark))));
+         Carry (2, 1, SSP ((1 => (0, 100, False),
+                            2 => (2300, End_Mark, False))));
+      end if;
       EVC_Test_Authority.Establish_Session;
       Run_X (15_000);
       Give_Radio_Message (1, EVC_Test_Authority.Radio_MA (10, (600, 400)));
       Stand_X (100);
-      Give_Radio_Message (1, M24_With_5 (10, 12, 600, Reaction => 1));
+      if Second_MA'Length = 0 then
+         Give_Radio_Message (1, M24_With_5 (10, 12, 600, Reaction => 1));
+      end if;
       Stand_X (100);
       Run_X (60_000);
       Switched_At := 0;
@@ -2323,6 +2342,31 @@ package body EVC_Test_Position is
              "released linking and cut: the level 1 linking of group 20 "
              & "released with the shortened MA of its group, not deleted "
              & "beyond the new SvL (3.8.5.1.5), got" & T'Image
+             & L.Count'Image & " " & L.Stored'Image);
+      --  two sets released in the order received (4.8.5.5): group 10's
+      --  (the level 1 MA to 1800 m, the linking of group 11 at 300 m and
+      --  group 20 at 1500 m), then group 11's with an MA to 2000 m: the
+      --  linking kept whole
+      Released_In_Wait (700, 20, 1400, T, X, K, M,
+                        Second_MA => (1500, 200));
+      L := Pos.Linking;
+      Check (T /= 0 and then L.Stored and then L.Count = 2
+               and then L.Links (2).Id.NID_BG = 20,
+             "released linking and cut: two sets, the second's MA longer, "
+             & "the first's linking kept (4.8.5.6 a)), got" & T'Image
+             & L.Count'Image & " " & L.Stored'Image);
+      --  group 11's MA to 900 m, shorter than the first set's: its
+      --  deletion applies to the information stored before its reception,
+      --  the first set's linking beyond the new SvL included (3.8.5.1.5,
+      --  4.8.5.6 a), b))
+      Released_In_Wait (700, 20, 1400, T, X, K, M,
+                        Second_MA => (500, 100));
+      L := Pos.Linking;
+      Check (T /= 0 and then L.Stored and then L.Count = 1
+               and then L.Links (1).Id.NID_BG = 11,
+             "released linking and cut: two sets, the second's MA "
+             & "shortened, the first set's link of group 20 beyond the new "
+             & "SvL deleted (3.8.5.1.5, A.3.4.1.3 [1]), got" & T'Image
              & L.Count'Image & " " & L.Stored'Image);
       EVC_Core.Initialise;
    end Scenario_Released_Linking_Cut;
