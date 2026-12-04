@@ -45782,3 +45782,19 @@ with B8693: why eleven sequences fail with 3.6.7.3 b) alone), then
 e7/loop-254 (B8554: a packet 254 of a loop message); the blind review
 after them. Left in the backlog by choice: B8533, B8673 with B8733,
 B8634.
+
+### The location reference of a loop's non-infill information (e7/loop-ref) (2026-12-04)
+
+**B8553 (a), the user's decision.** The packets of a loop message before
+its 136, or all without one, are referred to the location reference of the
+group that gave the stored EOLM, whatever group is the LRBG
+(`EVC_Stored_Information.Loop_Other_Origin`). That reference is the
+EOLM's own origin (`EVC_Loop.EOLM_T.Start_At`), kept and relocated to the
+SOLR while the EOLM is stored (3.6.4.2.5). So the brief's case "the group
+no longer kept" does not arise. Only after a change of the train
+orientation is the group looked up as for a radio message
+(`EVC_Position.Radio_Origin`). `Scenario_Loop_Other` failed before (its
+check with the group 20 as the LRBG now gets 1300 m). In level 2 the one set
+of a message with an infill part is referred to the LRBG: its non-infill part
+shares it only when the EOLM's group is the LRBG (`Loop_Other_Held`), B8773.
+Corpus: no sequence moved (1544 / 924 / 722). Proof margin 2612 steps.

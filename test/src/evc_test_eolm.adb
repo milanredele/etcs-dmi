@@ -1024,7 +1024,8 @@ package body EVC_Test_EOLM is
              & "136 taken from the group of the EOLM, the LRBG (3.4.5.2.3 "
              & "a), 3.6.3.1.1 c)), got" & N'Image & Last'Image);
 
-      --  the LRBG is another group than the EOLM's: not taken
+      --  the LRBG is another group than the EOLM's: still from the
+      --  EOLM's group (the user's decision)
       Run_X (105_000);
       Check (EVC_Loop.Stored and then EVC_Core.Mode = M_FS,
              "loop other: the group 20 read, the EOLM kept, FS");
@@ -1034,10 +1035,10 @@ package body EVC_Test_EOLM is
       Input (LTM, Other_Loop (1200));
       Stand_X (300);
       Count_Suitability;
-      Check (N = 0,
+      Check (N = 1 and then Last = 130_000,
              "loop other: the LRBG not the group of the EOLM, the packet 70 "
-             & "of the loop not taken (no location reference), got"
-             & N'Image & Last'Image);
+             & "of the loop taken from the location reference of the EOLM's "
+             & "group (3.6.3.1.1 c), 3.4.5.1.5), got" & N'Image & Last'Image);
       EVC_Core.Initialise;
    end Scenario_Loop_Other;
 
