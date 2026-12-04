@@ -95,5 +95,8 @@ package EVC_Test_Profiles is
    --  3.11.6.2: the signalling related speed restriction of an infill MA
    --  from the next main signal's group on
    procedure Scenario_Infill_V_Main;
+   --  3.13.5.3: the reduced adhesion of a trackside area ends at its end
+   --  plus the train length
+   procedure Scenario_Adhesion_End;
 
 end EVC_Test_Profiles;

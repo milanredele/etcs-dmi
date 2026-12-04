@@ -172,7 +172,9 @@ is
                     Span (S, S.Adhesion.Areas (K).Start,
                           S.Adhesion.Areas (K).Finish);
                begin
-                  if A.First < Hi and then A.Last + L >= Lo then
+                  --  3.13.5.3: from the start to the end plus the train
+                  --  length, the segment that begins there not reduced
+                  if A.First < Hi and then A.Last + L > Lo then
                      Point.Reduced := True;
                   end if;
                end;
