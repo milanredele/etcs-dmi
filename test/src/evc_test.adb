@@ -698,6 +698,7 @@ begin
    Scenario_SH_Order_At_Zero;
    Scenario_SH_Order_Power_Up;
    Scenario_L1_Buffer_Old_Layout;
+   Scenario_L2_Radio_Data_S3_Gate;
    EVC_Test_Loop.Scenario_Loop_Message;
    EVC_Test_EOLM.Scenario_EOLM;
    EVC_Test_EOLM.Scenario_Loop_Key;

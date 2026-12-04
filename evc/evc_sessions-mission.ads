@@ -107,15 +107,21 @@ is
 
    --  5.10.3.15.2 b): the driver's Radio data
    --  entered outside the start of mission (MSG_DRIVER_DATA kind 5),
-   --  read as at S3 of 5.4.3.2: Found when usable, the contact to call
-   --  in RBC / Radio; a contact entered (choice 0) is stored, valid;
-   --  the short number only when Short (Network.Short_Number_Offered)
-   procedure Take_Radio_Data (Short : Boolean;
-                              Found : out Boolean;
-                              RBC   : out EVC_Radio.RBC_Id_T;
-                              Radio : out ETCS_Variables.NID_RADIO_T)
+   --  read as at S3 of 5.4.3.2 ("by the same means as for Start of
+   --  Mission"): no option taken unless Offered (S3's "only if any of
+   --  the following sub-conditions is fulfilled",
+   --  Network.RBC_Contact_Offered); Found when usable, the contact to
+   --  call in RBC / Radio; a contact entered (choice 0) is stored,
+   --  valid; the short number only when Short
+   --  (Network.Short_Number_Offered)
+   procedure Take_Radio_Data (Offered : Boolean;
+                              Short   : Boolean;
+                              Found   : out Boolean;
+                              RBC     : out EVC_Radio.RBC_Id_T;
+                              Radio   : out ETCS_Variables.NID_RADIO_T)
      with Global => (In_Out => (State, EVC_Radio.State),
-                     Input  => EVC_Driver_Requests.State);
+                     Input  => EVC_Driver_Requests.State),
+          Post   => (if not Offered then not Found);
 
    --  5.5.2.1, 5.5.2.3: the change From -> To ends a mission (also what
    --  3.5.3.4 c) leaves out)

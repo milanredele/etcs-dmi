@@ -553,15 +553,18 @@ package body EVC_Test_Levels is
              & "registered: the Radio data awaited (5.10.3.15.2 a, b)");
       Input (DMI, RBC_Data (1));
       Stand_X (100);
-      Check (LS.Sessions_Ordered = 1
-             and then not EVC_Sessions.Network_Ready
+      Check (LS.Sessions_Ordered = 0
+             and then LS.Radio_Data_Awaited = LS.No_Registration
              and then not Set_Up_Sent (20),
-             "levels: 'Contact last RBC' selected: the session ordered, "
-             & "its set-up waits for the registration (5.10.3.15.2 b, "
-             & "3.5.6.7)");
+             "levels: 'Contact last RBC' selected with no mobile "
+             & "registered: not taken, S3's gate (5.10.3.15.2 b, "
+             & "5.4.3.2 S3)");
       Give_Radio_Event (1, Registered);
-      Check (Set_Up_Sent (20),
-             "levels: registered: the set-up requested (3.5.6.7)");
+      Stand_X (100);
+      Input (DMI, RBC_Data (1));
+      Check (Set_Up_Sent (100) and then LS.Sessions_Ordered = 1,
+             "levels: registered, 'Contact last RBC' selected: the "
+             & "session ordered, the set-up requested (5.10.3.15.2 b)");
       Auto_Register := True;
    end Scenario_L2_Radio_Data_No_Registration;
 
@@ -956,5 +959,45 @@ package body EVC_Test_Levels is
              & "(6.6.3.2.2, 6.6.3.2.3 [3])");
       EVC_Core.Initialise;
    end Scenario_L1_Buffer_Old_Layout;
+
+   --  5.10.3.15.2 b): the Radio data selected "by the same means as for
+   --  Start of Mission", so under 5.4.3.2 S3's gate ("only if any of
+   --  the following sub-conditions is fulfilled"): with the stored type
+   --  GSM-R, one system installed and no mobile registered, the RBC data
+   --  the driver enters are not taken; once registered, they are
+   procedure Scenario_L2_Radio_Data_S3_Gate is
+      C : EVC_Radio.RBC_Contact_T;
+   begin
+      Auto_Register := False;
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (M_SR, L1);
+      Stand_X (100);
+      Driver_Level (L2_Code);
+      Stand_X (100);
+      Check (LS.Radio_Data_Awaited = LS.No_Contact
+             and then not EVC_Sessions.Network_Ready,
+             "levels: level 2 selected, no contact, no mobile registered: "
+             & "the Radio data awaited (5.10.3.15.2 b)");
+      Input (DMI, RBC_Data (0));
+      Stand_X (100);
+      C := EVC_Radio.Contact;
+      Check (LS.Sessions_Ordered = 0
+             and then LS.Radio_Data_Awaited = LS.No_Contact
+             and then not C.Known
+             and then EVC_Radio.Info (1).State = EVC_Radio.Idle,
+             "levels: no mobile registered: the RBC data entered not "
+             & "taken (5.10.3.15.2 b, 5.4.3.2 S3's sub-conditions)");
+      Give_Radio_Event (1, Registered);
+      Stand_X (100);
+      Input (DMI, RBC_Data (0));
+      Stand_X (100);
+      C := EVC_Radio.Contact;
+      Check (LS.Sessions_Ordered = 1
+             and then LS.Radio_Data_Awaited = LS.Nothing
+             and then C.Valid and then C.RBC.NID_RBC = 1,
+             "levels: the mobile registered: the RBC data entered taken, "
+             & "the session ordered (5.10.3.15.2 b, 5.4.3.2 S3)");
+      Auto_Register := True;
+   end Scenario_L2_Radio_Data_S3_Gate;
 
 end EVC_Test_Levels;

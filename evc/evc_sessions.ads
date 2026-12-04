@@ -224,8 +224,9 @@ is
 
    --  5.10.3.15.2 b) (for EVC_Level_Sessions):
    --  the driver's Radio data entered outside the start of mission,
-   --  read by EVC_Sessions.Mission as at 5.4.3.2 S3 (Found: usable; a
-   --  contact entered is stored, valid)
+   --  read by EVC_Sessions.Mission as at 5.4.3.2 S3, its gate included
+   --  (Network.RBC_Contact_Offered, Network.Short_Number_Offered;
+   --  Found: usable; a contact entered is stored, valid)
    --  @req 5.10.3.15.2 b)
    procedure Take_Radio_Data (Found : out Boolean;
                               RBC   : out EVC_Radio.RBC_Id_T;
