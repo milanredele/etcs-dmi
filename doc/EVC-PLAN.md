@@ -44615,3 +44615,19 @@ Scenario_Session_RIU_Pending_Level (level 2 passed while 156 is
 repeated): `End_RIU_Sessions` cancels it (3.5.3.8 h)). Left: B8232 (c)
 for an RIU's order to terminate), B8233 (the one pending slot shared by
 an RBC's and an RIU's session).
+
+### The orientation check of a kept window's group; a released linking and a deletion (fsm/linking-trip) (2026-12-04)
+
+B7953 (decided, R3): `EVC_Position.Read_Held` checks the kept window's
+own group read inside it against the kept link's orientation (`Nominal`,
+`Sense`, already in `Held_Window_T`: no component, no stack) and asks
+the trip of 3.4.4.4.7 at the closure, as with no new linking; the group
+is then judged against the new linking as built (not the LRBG). Both
+slots (Scenario_Read_In_Kept_Window, Scenario_Two_Windows_Kept; two
+checks failed on master). Seen, not traced: a kept reaction a cycle
+later when another group is read in that cycle (B8212). B8132
+(reproduced): a level 1 linking released with its group's shortened MA
+was deleted beyond the new SvL; 3.8.5.1.5 deletes only what was stored
+before: `Take_Released_Linking` sets `Linking_New` like the other three
+ways (Scenario_Released_Linking_Cut). Left: the per-cycle mark spares an
+earlier released set's linking from a later one's shortening (B8213).

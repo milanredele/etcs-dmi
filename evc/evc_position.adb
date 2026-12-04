@@ -1576,8 +1576,15 @@ is
    --  decision (see Held): the group of the held window read, its
    --  location reference R against the window as with no new linking
    --  (3.4.4.4.3, 3.16.2.3.1 a), b)): the reaction in rear of it or
-   --  beyond it, none inside it; the window is no longer kept
-   procedure Read_Held (Id : Identity_T; R : Reading_T) is
+   --  beyond it, none inside it; the window is no longer kept.
+   --  decision (3.4.4.4.5.1 makes the new linking's group the expected
+   --  one, 3.4.4.4.7 speaks of the expected group): inside it, the group
+   --  read against the orientation its kept link gave is checked by
+   --  3.4.4.4.7 as with no new linking, the trip; the group is otherwise
+   --  judged against the new linking as any group
+   --  @req 3.4.4.4.7
+   procedure Read_Held (Id : Identity_T; G : Geometry_T) is
+      R   : constant Reading_T := G.Reference;
       Max : Dist_T;
    begin
       for K in Held_Index_T loop
@@ -1596,6 +1603,11 @@ is
             elsif Held_Min (K, R.X, R.Low, R.High) > Held (K).Last then
                Request_Reaction (Held (K).Link.Reaction, Cause_Not_Detected,
                                  Held (K).Index);
+            elsif G.Orientation /= Unknown
+              and then Same (G.Orientation, Held (K).Sense)
+                       /= Held (K).Link.Nominal
+            then
+               Request_Reaction (0, Cause_Wrong_Direction, Held (K).Index);
             end if;
          end if;
       end loop;
@@ -1661,7 +1673,7 @@ is
          --  the SOLR read again: its window is no longer supervised
          null;
       else
-         Read_Held (Id, G.Reference);
+         Read_Held (Id, G);
          declare
             E : constant EVC_Linking.Link_Index_T := Links.Expected;
             L : constant EVC_Linking.Link_T := Links.Links (E);
@@ -2975,6 +2987,9 @@ is
       Links.Solr := K;
       Links.Expected := K + 1;
       Skip_Passed_Windows;
+      --  3.8.5.1.5: a shortened MA released with it deletes only what
+      --  was stored before (Delete_Linking_Beyond)
+      Linking_New := True;
    end Take_Released_Linking;
 
    procedure Take_Released_Infill_Linking (R     : in out ETCS_Bits.Reader;

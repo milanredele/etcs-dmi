@@ -186,6 +186,7 @@ begin
    Scenario_Released_Linking_During_Wait;
    Scenario_Read_In_Kept_Window;
    Scenario_Two_Windows_Kept;
+   Scenario_Released_Linking_Cut;
    Scenario_Relocation;
    Scenario_Repositioning;
    Scenario_MA_Repositioning;
