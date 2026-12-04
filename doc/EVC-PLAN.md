@@ -45382,16 +45382,19 @@ _09, 5080300_03 passed).
 
 ### The infill linking of a loop; a window's reaction inside its own group's passage (e7/loop-linking) (2026-12-04)
 
-**B6625.** The packet 5 after a valid 136 of a loop message (3.7.3.1 n),
-3.4.5.2.3 b)) is taken by `EVC_Stored_Information.Take_Loop_Linking`
-from `Take_Loop_Message`: the last such 5, its group named and located by
-`Loop_Infill_Origin` (the stored linking holds it, not read or missed),
-spliced by `EVC_Position.Take_Released_Infill_Linking` as an infill
-balise group's; on the linking's Infill sub-row of 4.8.3 and 4.8.4,
-kept in the loop message's set of the transition buffer where 4.8.3 [1]
-stores it. `Scenario_Loop_Linking` (the same linking from an infill
-group and from the loop; a 136 naming a group not held; level 2 with
-level 1 announced) failed 4 checks before. Corpus: 9 sequences have such
-a 5 (4080420_02, 4080424_02, 4080425_03); none moved: 4080420_02 stops at
-53 (s076); without that step it passes 63 and stops at 66 (Q_LINKREACTION
-No Reaction, the service brake expected: s076).
+**B6625.** The last packet 5 after a valid 136 of a loop message (3.7.3.1 n)):
+`EVC_Stored_Information.Take_Loop_Linking` from `Take_Loop_Message`, the group
+located by `Loop_Infill_Origin`, spliced by `EVC_Position.Take_Released_Infill_Linking`
+(the infill group's rule), kept in the loop's set where 4.8.3 [1] stores it.
+`Scenario_Loop_Linking` failed 4 checks before. 9 sequences carry such a 5;
+none moved: 4080420_02 stops at 53 (s076); without it, 63 passes, 66 fails (No
+Reaction given, service brake expected: s076). **B8492 (decided).**
+`EVC_Position.Passage_May_Be` holds a window only while its own group's open
+passage has read the reference (N_PIG 0 or its duplicate); else the time of
+3.16.2.3.1.1 runs. `Scenario_Two_Windows_Kept`, train standing at 735.7 m: the
+reference missed, or crossed in reverse: the reaction at the standstill (master
+750.1 m and 738.1 m). B8653 (closed as built, the coordinator): the reference then
+read, the furthest group: consistency no longer checked (3.4.4.2.1.1 c)), 3.4.4.5.1
+takes it as the LRBG; on master the reading came out by another path (the late
+reading: reaction at 738.1 m, message rejected). For the driver: the reaction at
+the standstill, then the group taken as the LRBG. No sequence moved; EFS unchanged.

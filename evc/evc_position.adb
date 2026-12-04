@@ -902,12 +902,19 @@ is
    --  decision: 3.16.2.3.1 b) and 3.16.2.3.1.1 leave open whether the
    --  reaction of a window waits for a group being passed; it waits only
    --  while the open passage may be the group of link L: no telegram of
-   --  it read yet (its identity not known), its identity L's, or L of
-   --  unknown identity (repositioning: any group may be it)
+   --  it read yet (its identity not known), or its identity L's, or L of
+   --  unknown identity (repositioning: any group may be it), and its
+   --  location reference read in it (N_PIG 0, or the balise duplicating
+   --  it, Geometry: the group found if inside the window). With the
+   --  reference not read the time of 3.16.2.3.1.1 runs as with no
+   --  passage: the min safe antenna beyond the last possible location
+   --  plus 1.3 m, the reference can no longer be detected inside the
+   --  window (a group crossed in reverse or its reference missed)
    function Passage_May_Be (L : EVC_Linking.Link_T) return Boolean
    is (Passage.Open
-       and then (Passage.Count = 0 or else not L.Known_Id
-                 or else Passage.Id = L.Id));
+       and then (Passage.Count = 0
+                 or else ((not L.Known_Id or else Passage.Id = L.Id)
+                          and then Geometry (Passage).Has_Reference)));
 
    --  decision (see Held): the reaction of the held window K, due as with
    --  no new linking, once the min safe antenna has passed its last
