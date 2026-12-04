@@ -391,6 +391,11 @@ is
      with Global => State;
    function SoM_Opening return Boolean
      with Global => State;
+   --  Of SoM_Opening: begun by the driver's RBC data at 5.4.3.2 S3, not
+   --  by D7, so awaiting the RBC whatever the registration until D31
+   --  (MSG_ONBOARD waiting 2)
+   function SoM_Driver_Opening return Boolean
+     with Global => State;
    --  3.5.3.4 h), 3.5.3.4.2: the session the driver's RBC data opened
    --  outside the start of mission is awaited, also while the one it
    --  replaces is terminating (MSG_ONBOARD waiting 2)

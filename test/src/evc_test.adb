@@ -534,6 +534,7 @@ begin
    Scenario_Network_Level_1;
    Scenario_Network_A43_One_Radio;
    Scenario_Network_S3_Opening;
+   Scenario_Network_S3_Registration_Lost;
    EVC_Test_Handover.Scenario_Handover_Radio;
    EVC_Test_Handover.Scenario_Handover_Balise;
    EVC_Test_Handover.Scenario_Handover_Text;

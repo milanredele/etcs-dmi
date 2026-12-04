@@ -7,6 +7,7 @@ with EVC_Test_Authority;
 with Interfaces;          use Interfaces;
 with EVC_Config;
 with EVC_Modes;
+with EVC_Mission;
 with EVC_Core;
 with EVC_DMI_Port;
 with EVC_Radio;
@@ -900,5 +901,84 @@ package body EVC_Test_Network is
       Auto_Register := True;
       EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
    end Scenario_Network_S3_Opening;
+
+   procedure Scenario_Network_S3_Registration_Lost is
+      --  a request to set up the safe radio connection in the last cycle
+      function Set_Up_Asked return Boolean is
+        (for some O in 1 .. Radio_Outputs =>
+           Radio_Output (O).Request
+           and then Radio_Output (O).Kind
+                    = EVC_Ports.RTM_Request_T'Pos
+                        (EVC_Ports.Request_Set_Up) + 1);
+      Asked : Natural := 0;
+   begin
+      --  one GSM-R system, its mobile registered at S3: the RBC data
+      --  validated (E5) go to A31, the set-up requested
+      Auto_Register := False;
+      SoM_To_S3;
+      Give_Radio_Event (1, Registered);
+      Stand;
+      Send (RBC_Entry);
+      Check (EVC_Sessions.SoM_Opening and then Waiting = 2
+             and then R.Info (1).State = R.Connecting,
+             "S3 registration lost: registered, S3 E5 -> A31, the set-up "
+             & "of the safe radio connection requested (3.5.3.7 a)), "
+             & "waiting 2");
+      --  the mobile's registration lost before the connection is set up
+      Give_Radio_Event (1, Registration_Failed);
+      Stand;
+      Check (EVC_Sessions.SoM_Opening and then Waiting = 2
+             and then not EVC_Sessions.Network_Ready,
+             "S3 registration lost: A31 begun from S3 goes on (S4 is "
+             & "reached from D7 only, 5.4.3.2 D7), waiting 2; got"
+             & Waiting'Image);
+      for I in 1 .. 2 loop
+         Give_Radio_Event (1, Set_Up_Failed);
+         Stand;
+         if Set_Up_Asked then
+            Asked := Asked + 1;
+         end if;
+      end loop;
+      Check (Asked = 2 and then EVC_Sessions.SoM_Opening
+             and then Waiting = 2,
+             "S3 registration lost: the request of the start of mission "
+             & "repeated immediately after each failure EURORADIO indicates "
+             & "(3.5.3.7 a)), not held back (3.5.6.7: an order received "
+             & "from trackside); repeated" & Asked'Image);
+      Give_Radio_Event (1, Set_Up_Failed);
+      Stand;
+      Check (not EVC_Sessions.SoM_Opening and then not Set_Up_Asked
+             and then R.Info (1).State = R.Idle and then Waiting = 0
+             and then EVC_Mission.SoM_Engaged
+             and then EVC_Sessions."=" (EVC_Sessions.Indication,
+                                        EVC_Sessions.Connection_Lost),
+             "S3 registration lost: the third attempt failed (A.3.1, "
+             & "3 times): D31 -> A32, the driver informed (3.5.7.5, "
+             & "Table 2 [1]), S10 in the start of mission, waiting 0");
+
+      --  A31 by D7 (the contact known) while registered, the registration
+      --  lost: S4's handling, as before (waiting 1, the request held)
+      EVC_Config.Set_Radio_For_Test
+        ((Sessions => 1, Engine_Id => 76_000, Default_MN => 16#262FFF#,
+          others => <>));
+      EVC_Test_Modes.Start_E4;
+      Give_Radio_Event (1, Registered);
+      Stand;
+      To_A31_By_D7;
+      Check (EVC_Sessions.SoM_Opening and then Waiting = 2
+             and then R.Info (1).State = R.Connecting,
+             "D7 registration lost: registered, D7 -> A31, waiting 2");
+      Give_Radio_Event (1, Registration_Failed);
+      Stand;
+      Give_Radio_Event (1, Set_Up_Failed);
+      Stand;
+      Check (EVC_Sessions.SoM_Opening and then Waiting = 1
+             and then not Set_Up_Asked,
+             "D7 registration lost: the opening by D7 awaits the "
+             & "registration (5.4.3.2 S4), waiting 1, the request held; got"
+             & Waiting'Image);
+      Auto_Register := True;
+      EVC_Config.Set_Radio_For_Test (EVC_Config.Default_Radio);
+   end Scenario_Network_S3_Registration_Lost;
 
 end EVC_Test_Network;
