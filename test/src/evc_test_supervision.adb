@@ -2184,6 +2184,82 @@ package body EVC_Test_Supervision is
              & "from TSM, A.3.10.5)");
    end Scenario_SB_Feedback_RSM;
 
+   --  3.13.2.2.9.1.2: a set of Kdry_rst and Kwet_rst for the model of
+   --  A_brake_emergency (V) of each combination of special brakes; the
+   --  gamma train of Gamma_Train with the regenerative brake, the same
+   --  models for every combination, the factors of combination 1 (the
+   --  regenerative brake in use) higher than those of combination 0: at
+   --  M_NVEBCL 9 and M_NVAVADH 0.5, step 1 (1.05 m/s²), A_safe of
+   --  combination 0 = 1.05 * 0.94 * (0.82 + 0.5 * 0.18) = 0.89817 m/s²,
+   --  of combination 1 = 1.05 * 0.98 * (0.90 + 0.5 * 0.10) = 0.97755
+   --  m/s² (3.13.6.2.1.4); the EBD 1 km before the SvL with the
+   --  regenerative brake in use is above that of the set of combination
+   --  0, and with the brake inhibited by a track condition (3.13.5.1)
+   --  over the whole curve it is that of combination 0
+   procedure Scenario_SDM_Special_Brake_Factors is
+      use EVC_Fixed;
+      S   : SIn.Snapshot_T := Case_Snapshot (Gamma_Train, Flat);
+      Far : constant EVC_Distances.Dist_T := -EVC_Distances.Max_Cm + 1;
+      SvL : constant EVC_Curves.Curve_T :=
+        (EVC_Curves.EBD, 500_000, 0, 0, False);
+      M   : EVC_Braking.Model_T;
+
+      function Speed_1000 return Speed_T is
+         P : EVC_Profile.Profile_T;
+      begin
+         EVC_Braking.Build (S, (SIn.Regenerative => True, others => False),
+                            False, M);
+         EVC_Profile.Build (S, M, Far, P);
+         return EVC_Curves.Speed_At (M, P, SvL, 400_000);
+      end Speed_1000;
+
+      One_Set, Regen, Inhibited, Partly : Speed_T;
+      Safe_0, Safe_1                    : EVC_Braking.Value_T;
+   begin
+      S.Train_Data.Has_Regenerative := True;
+      S.Extra.Config.Special_Brakes (SIn.Regenerative) :=
+        SIn.Emergency_And_Service;
+      S.Extra.Train.By_Combination := True;
+      for C in SIn.Brake_Combination_T loop
+         S.Extra.Train.A_Emergency_Combination (C) :=
+           S.Train_Data.A_Brake_Emergency;
+         S.Extra.Train.A_Service_Combination (C) :=
+           S.Train_Data.A_Brake_Service;
+      end loop;
+      One_Set := Speed_1000;
+      S.Extra.Train.Rst_By_Combination := True;
+      S.Extra.Train.Rst_Combination :=
+        (others => (Kdry => S.Extra.Train.Kdry_Rst,
+                    Kwet => S.Extra.Train.Kwet_Rst));
+      S.Extra.Train.Rst_Combination (1).Kdry (9) :=
+        (980, 960, 940, others => 1_000);
+      S.Extra.Train.Rst_Combination (1).Kwet :=
+        (900, 880, 870, others => 1_000);
+      Regen := Speed_1000;
+      Safe_0 := M.Emergency_Safe (0).Steps (1).Value;
+      Safe_1 := M.Emergency_Safe (1).Steps (1).Value;
+      Check (Safe_0 = 89_817 and then Safe_1 = 97_755,
+             "special brake factors: A_safe of step 1, combination 0"
+             & Img (Natural (Safe_0)) & ", combination 1 (regenerative)"
+             & Img (Natural (Safe_1)) & " (1e-5 m/s², 89817 and 97755)");
+      S.Inhibitions := (Count => 1,
+                        Areas => (1 => (SIn.Regenerative_Inhibited, 300_000,
+                                        600_000),
+                                  others => (SIn.Regenerative_Inhibited,
+                                             0, 0)));
+      Inhibited := Speed_1000;
+      S.Inhibitions.Areas (1) := (SIn.Regenerative_Inhibited, 450_000,
+                                  470_000);
+      Partly := Speed_1000;
+      Check (Regen > One_Set and then Inhibited = One_Set
+             and then Partly > One_Set and then Partly < Regen,
+             "special brake factors: EBD 1 km before the SvL with one set"
+             & Img (Natural (One_Set)) & " cm/s, with a set by combination"
+             & " and the regenerative brake in use" & Img (Natural (Regen))
+             & ", inhibited over the curve" & Img (Natural (Inhibited))
+             & ", inhibited from 50 m before the SvL" & Img (Natural (Partly)));
+   end Scenario_SDM_Special_Brake_Factors;
+
 
    ---------------------------------------------------------------------
    --  The mission of the mock (dmi_test Scenario_Mission) with the

@@ -35,12 +35,19 @@ bytes) between the traction cut-off time and the CRC; 330 to 1540
 bytes. Format version 6 (format = 6, as format 5 with a [loop_antenna]
 section): the image of version 5 with the Euroloop antenna of 3.4.5.1.6
 (two u32 in cm, from cab A and from cab B, at most 100 000) between the
-sets and the CRC; 338 to 1548 bytes. The version is the one the text
-form names: zones need format 3 to 6, and an image of version 1 or 2
-has none (UTC is the local time); the traction cut-off time needs
-format 4 to 6 (the on-board takes 1 s from an image of an earlier
-version); the sets need format 5 or 6; the loop antenna format 6 (the
-on-board takes the balise antenna's from an earlier version). The tool
+sets and the CRC; 338 to 1548 bytes. Format version 7 (format = 7, as
+format 6): the image of version 6 whose gamma train, when its models are
+by combination of special brakes ([gamma.by_combination], with the keys
+kdry_rst and kwet_rst in format 7), ends with a set of Kdry_rst and
+Kwet_rst for each of the 8 combinations (3.13.2.2.9.1.2, 176 bytes a
+set); 338 to 2956 bytes. The version is the one the text form names:
+zones need format 3 to 7, and an image of version 1 or 2 has none (UTC
+is the local time); the traction cut-off time needs format 4 to 7 (the
+on-board takes 1 s from an image of an earlier version); the sets need
+format 5 to 7; the loop antenna format 6 or 7 (the on-board takes the
+balise antenna's from an earlier version); the correction factors by
+combination format 7 (an earlier version gives one set for every
+combination). The tool
 validates like the on-board does: every field in its range, the curves
 of their counts with the speeds rising, the fields ending at the CRC,
 and Table 3 of SUBSET-026 3.13.2.2.6.1 (magnetic shoe brake: no
@@ -101,7 +108,15 @@ MAX_LENGTH_5 = MAX_LENGTH_4 + SETS_IMAGE_LENGTH   # Max_Image_V5_Length
 VERSION_6 = 6
 LOOP_IMAGE_LENGTH = 8
 MIN_LENGTH_6 = MIN_LENGTH_5 + LOOP_IMAGE_LENGTH
-MAX_LENGTH_6 = MAX_LENGTH_5 + LOOP_IMAGE_LENGTH   # Max_Image_Length
+MAX_LENGTH_6 = MAX_LENGTH_5 + LOOP_IMAGE_LENGTH   # Max_Image_V6_Length
+# format version 7 (EVC_Config.Encode_V7): the image of version 6 whose
+# gamma train by combination ends with a set of correction factors for
+# each combination (Kdry_rst by M_NVEBCL, then Kwet_rst: 88 u16)
+VERSION_7 = 7
+RST_SET_IMAGE_LENGTH = 2 * 11 * 8
+RST_IMAGE_LENGTH = 8 * RST_SET_IMAGE_LENGTH
+MIN_LENGTH_7 = MIN_LENGTH_6
+MAX_LENGTH_7 = MAX_LENGTH_6 + RST_IMAGE_LENGTH   # Max_Image_Length
 LOOP_KEYS = ['to_cab_a_cm', 'to_cab_b_cm']
 NO_CONFIGURATION = 255
 NAME_MAX = 16                       # EVC_Config.Train_Type_Name_Max
@@ -116,10 +131,12 @@ SET_KEYS = (['configuration', 'driver_key', 'name']
             + [k for k, _, _ in SET_RANGES])
 # the versions with a [train] section, with zones, with the traction
 # cut-off time
-TRAIN_VERSIONS = (VERSION_2, VERSION_3, VERSION_4, VERSION_5, VERSION_6)
-ZONE_VERSIONS = (VERSION_3, VERSION_4, VERSION_5, VERSION_6)
-TRACTION_VERSIONS = (VERSION_4, VERSION_5, VERSION_6)
-SET_VERSIONS = (VERSION_5, VERSION_6)
+TRAIN_VERSIONS = (VERSION_2, VERSION_3, VERSION_4, VERSION_5, VERSION_6,
+                  VERSION_7)
+ZONE_VERSIONS = (VERSION_3, VERSION_4, VERSION_5, VERSION_6, VERSION_7)
+TRACTION_VERSIONS = (VERSION_4, VERSION_5, VERSION_6, VERSION_7)
+SET_VERSIONS = (VERSION_5, VERSION_6, VERSION_7)
+LOOP_VERSIONS = (VERSION_6, VERSION_7)
 MODELS = ['lambda', 'gamma']        # byte 32 (Fixed_Train_T.Model)
 MAX_STEPS = 8                       # EVC_Supervision_Input.Max_Curve_Steps
 MAX_SPEED_CMS = 30_000              # Speed_Cms_T
@@ -231,7 +248,7 @@ to_cab_b_cm = {to_cab_b_cm}
 
 TRAIN_TEMPLATE = '''
 [train]
-# format 2 to 6. 3.13.2.2.3: the braking model, "lambda" (the conversion
+# format 2 to 7. 3.13.2.2.3: the braking model, "lambda" (the conversion
 # model of the brake percentage the driver enters) or "gamma" (the
 # models of the [gamma] section, installation data, 3.18.3.2 c))
 braking_model = "{braking_model}"
@@ -265,23 +282,23 @@ airtight = {airtight}
 loading_gauge = {loading_gauge}
 '''
 
-TRACTION_TEMPLATE = '''# format 4 to 6, 3.13.2.2.2.1: the traction cut-off time (installation
+TRACTION_TEMPLATE = '''# format 4 to 7, 3.13.2.2.2.1: the traction cut-off time (installation
 # data, 3.18.3.2 c)), ms, 0 .. 10000
 traction_cut_off_ms = {traction_cut_off_ms}
 '''
 
 LOOP_TEMPLATE = '''
 [loop_antenna]
-# format 6, 3.4.5.1.6: the Euroloop antenna, a configuration item of its
-# own: from the cab A end and from the cab B end of the engine, cm, 0 ..
-# 100000 (an image of format 1 to 5 takes the balise antenna's)
+# format 6 and 7, 3.4.5.1.6: the Euroloop antenna, a configuration item
+# of its own: from the cab A end and from the cab B end of the engine,
+# cm, 0 .. 100000 (an image of format 1 to 5 takes the balise antenna's)
 to_cab_a_cm = {to_cab_a_cm}
 to_cab_b_cm = {to_cab_b_cm}
 '''
 
 ZONE_TEMPLATE = '''
 [[zone]]
-# format 3 to 6, 3.18.5.1: the local time where the NID_C of the LRBG is
+# format 3 to 7, 3.18.5.1: the local time where the NID_C of the LRBG is
 # in first .. last (0 .. 1023; the first zone holding it applies): UTC +
 # offset_min (-720 .. 840), + 60 min in the summer time of the rule
 # "eu" (the last Sunday of March 01:00 UTC to the last Sunday of October
@@ -347,6 +364,15 @@ t_emergency_ms = {t_emergency_ms}
 t_service_ms = {t_service_ms}
 '''
 
+RST_TEMPLATE = '''# format 7, 3.13.2.2.9.1.2: a set of correction factors for the model
+# of A_brake_emergency of each combination 0 .. 7: Kdry_rst for M_NVEBCL
+# 0 to 9, 8 factors each, and Kwet_rst, thousandths 0 .. 2000 (an
+# earlier format: the kdry_rst and kwet_rst of [gamma] for every
+# combination)
+kdry_rst = {kdry_rst}
+kwet_rst = {kwet_rst}
+'''
+
 GAMMA_TIMES = ['t_brake_react_emergency_ms', 't_brake_build_up_emergency_ms',
                't_brake_react_service_ms', 't_brake_build_up_service_ms']
 # (key, the least number of steps) of the curves of the gamma train
@@ -358,6 +384,7 @@ GAMMA_KEYS = (GAMMA_TIMES + [k for k, _ in GAMMA_CURVES]
 NORMAL_SERVICE_KEYS = ['a_sb01_mms2', 'a_sb12_mms2', 'g', 'p']
 BY_COMBINATION_KEYS = ['emergency', 'service', 't_emergency_ms',
                        't_service_ms']
+RST_KEYS = ['kdry_rst', 'kwet_rst']
 
 
 class Invalid(Exception):
@@ -428,7 +455,7 @@ def check_zones(zones):
                           + ', '.join(SUMMER_RULES))
 
 
-def check_gamma(g):
+def check_gamma(g, fmt):
     optional = {'normal_service', 'by_combination'}
     if (not isinstance(g, dict) or set(g) - optional != set(GAMMA_KEYS)):
         raise Invalid('[gamma]: expected the keys ' + ', '.join(GAMMA_KEYS)
@@ -438,14 +465,7 @@ def check_gamma(g):
         check_int(f'gamma.{k}', g[k], MAX_TIME_MS)
     for k, low in GAMMA_CURVES:
         check_curve(f'gamma.{k}', g[k], low)
-    check_list('gamma.kdry_rst', g['kdry_rst'], 10)
-    for ebcl, row in enumerate(g['kdry_rst']):
-        check_list(f'gamma.kdry_rst[{ebcl}]', row, MAX_STEPS)
-        for k, v in enumerate(row):
-            check_int(f'gamma.kdry_rst[{ebcl}][{k}]', v, MAX_FACTOR_MILLI)
-    check_list('gamma.kwet_rst', g['kwet_rst'], MAX_STEPS)
-    for k, v in enumerate(g['kwet_rst']):
-        check_int(f'gamma.kwet_rst[{k}]', v, MAX_FACTOR_MILLI)
+    check_factors('gamma', g['kdry_rst'], g['kwet_rst'])
     check_curve('gamma.kn_plus', g['kn_plus'], 0)
     check_curve('gamma.kn_minus', g['kn_minus'], 0)
     check_int('gamma.m_rotating_nom', g['m_rotating_nom'], 100)
@@ -462,7 +482,14 @@ def check_gamma(g):
                 check_curve(f'gamma.normal_service.{key}[{i}]', c, 0)
     if 'by_combination' in g:
         c = g['by_combination']
-        check_keys('gamma.by_combination', c, BY_COMBINATION_KEYS)
+        check_keys('gamma.by_combination', c, BY_COMBINATION_KEYS
+                   + (RST_KEYS if fmt == VERSION_7 else []))
+        if fmt == VERSION_7:
+            check_list('gamma.by_combination.kdry_rst', c['kdry_rst'], 8)
+            check_list('gamma.by_combination.kwet_rst', c['kwet_rst'], 8)
+            for i in range(8):
+                check_factors(f'gamma.by_combination[{i}]',
+                              c['kdry_rst'][i], c['kwet_rst'][i])
         for key in ('emergency', 'service'):
             check_list(f'gamma.by_combination.{key}', c[key], 8)
             for i, curve in enumerate(c[key]):
@@ -474,6 +501,19 @@ def check_gamma(g):
                 for v in pair:
                     check_int(f'gamma.by_combination.{key}[{i}]', v,
                               MAX_TIME_MS)
+
+
+def check_factors(what, kdry, kwet):
+    """A set of correction factors: Kdry_rst for M_NVEBCL 0 to 9, 8
+    factors each, and 8 of Kwet_rst"""
+    check_list(f'{what}.kdry_rst', kdry, 10)
+    for ebcl, row in enumerate(kdry):
+        check_list(f'{what}.kdry_rst[{ebcl}]', row, MAX_STEPS)
+        for k, v in enumerate(row):
+            check_int(f'{what}.kdry_rst[{ebcl}][{k}]', v, MAX_FACTOR_MILLI)
+    check_list(f'{what}.kwet_rst', kwet, MAX_STEPS)
+    for k, v in enumerate(kwet):
+        check_int(f'{what}.kwet_rst[{k}]', v, MAX_FACTOR_MILLI)
 
 
 def gamma_model(config):
@@ -517,8 +557,8 @@ def check(config):
     fmt = config.get('format')
     if fmt not in (VERSION,) + TRAIN_VERSIONS:
         raise Invalid(f'format {fmt!r}: {VERSION}, {VERSION_2}, '
-                      f'{VERSION_3}, {VERSION_4}, {VERSION_5} or '
-                      f'{VERSION_6}')
+                      f'{VERSION_3}, {VERSION_4}, {VERSION_5}, '
+                      f'{VERSION_6} or {VERSION_7}')
     expected = ['format'] + list(SECTIONS)
     if fmt in TRAIN_VERSIONS:
         expected += ['train'] + (['gamma'] if gamma_model(config) else [])
@@ -526,7 +566,7 @@ def check(config):
         expected += ['zone']
     if fmt in SET_VERSIONS and 'train_set' in config:
         expected += ['train_set']
-    if fmt == VERSION_6:
+    if fmt in LOOP_VERSIONS:
         expected += ['loop_antenna']
     if set(config) != set(expected):
         raise Invalid('sections: expected ' + ', '.join(expected) +
@@ -555,12 +595,12 @@ def check(config):
     if fmt in TRAIN_VERSIONS:
         check_train(config['train'], fmt)
         if gamma_model(config):
-            check_gamma(config['gamma'])
+            check_gamma(config['gamma'], fmt)
     if fmt in ZONE_VERSIONS:
         check_zones(config.get('zone', []))
     if fmt in SET_VERSIONS:
         check_sets(config.get('train_set', []))
-    if fmt == VERSION_6:
+    if fmt in LOOP_VERSIONS:
         values = config['loop_antenna']
         check_keys('loop_antenna', values, LOOP_KEYS)
         for key in LOOP_KEYS:
@@ -574,13 +614,19 @@ def curve_bytes(c):
     return bytes([len(c)]) + b''.join(struct.pack('<HH', s, d) for s, d in c)
 
 
+def factor_bytes(kdry, kwet):
+    return (struct.pack('<80H', *(v for row in kdry for v in row))
+            + struct.pack('<8H', *kwet))
+
+
 def gamma_bytes(g):
-    """The gamma train from byte 34 on, in the order of Encode_V2"""
+    """The gamma train from byte 34 on, in the order of Encode_V2 (and
+    of Encode_V7: a set of factors for each combination after the brake
+    times by combination)"""
     out = struct.pack('<4H', *(g[k] for k in GAMMA_TIMES))
     for k, _ in GAMMA_CURVES:
         out += curve_bytes(g[k])
-    out += struct.pack('<80H', *(v for row in g['kdry_rst'] for v in row))
-    out += struct.pack('<8H', *g['kwet_rst'])
+    out += factor_bytes(g['kdry_rst'], g['kwet_rst'])
     out += curve_bytes(g['kn_plus']) + curve_bytes(g['kn_minus'])
     out += bytes([g['m_rotating_nom']])
     n = g.get('normal_service')
@@ -597,6 +643,9 @@ def gamma_bytes(g):
                                   for x in c['emergency'] + c['service'])
         for key in ('t_emergency_ms', 't_service_ms'):
             out += struct.pack('<32H', *(v for pair in c[key] for v in pair))
+        if 'kdry_rst' in c:
+            out += b''.join(factor_bytes(c['kdry_rst'][i], c['kwet_rst'][i])
+                            for i in range(8))
     return out
 
 
@@ -637,7 +686,9 @@ def length_ok(version, length):
             if version == VERSION_4
             else MIN_LENGTH_5 <= length <= MAX_LENGTH_5
             if version == VERSION_5
-            else MIN_LENGTH_6 <= length <= MAX_LENGTH_6)
+            else MIN_LENGTH_6 <= length <= MAX_LENGTH_6
+            if version == VERSION_6
+            else MIN_LENGTH_7 <= length <= MAX_LENGTH_7)
 
 
 def encode(config):
@@ -666,7 +717,7 @@ def encode(config):
             body += struct.pack('<H', t['traction_cut_off_ms'])
         if fmt in SET_VERSIONS:
             body += set_bytes(config.get('train_set', []))
-        if fmt == VERSION_6:
+        if fmt in LOOP_VERSIONS:
             body += struct.pack('<II', *(config['loop_antenna'][k]
                                          for k in LOOP_KEYS))
         length = len(body) + 4
@@ -708,7 +759,7 @@ class Reader:
         return c
 
 
-def decode_gamma(image, last):
+def decode_gamma(image, last, version):
     """The gamma train of an image whose CRC is at last
     (EVC_Config.Get_Gamma)"""
     r = Reader(image, 34, last)
@@ -736,6 +787,17 @@ def decode_gamma(image, last):
         for key in ('t_emergency_ms', 't_service_ms'):
             c[key] = [[r.get(2, MAX_TIME_MS, f'by_combination.{key}[{i}]')
                        for _ in range(2)] for i in range(16)]
+        if version == VERSION_7:
+            c['kdry_rst'], c['kwet_rst'] = [], []
+            for i in range(8):
+                c['kdry_rst'].append(
+                    [[r.get(2, MAX_FACTOR_MILLI,
+                            f'by_combination.kdry_rst[{i}][{e}][{k}]')
+                      for k in range(MAX_STEPS)] for e in range(10)])
+                c['kwet_rst'].append(
+                    [r.get(2, MAX_FACTOR_MILLI,
+                           f'by_combination.kwet_rst[{i}][{k}]')
+                     for k in range(MAX_STEPS)])
         g['by_combination'] = c
     if r.pos != last:
         raise Invalid(f'bad length: the fields end at {r.pos}, the CRC at '
@@ -832,7 +894,8 @@ def decode(image):
     # the zones end where the CRC is (version 3) or the traction cut-off
     # time is (version 4); the sets end where the CRC is (version 5) or
     # the loop antenna is (version 6)
-    loop_at = length - 4 - (LOOP_IMAGE_LENGTH if version == VERSION_6 else 0)
+    loop_at = length - 4 - (LOOP_IMAGE_LENGTH if version in LOOP_VERSIONS
+                            else 0)
     sets_at = loop_at - (SETS_IMAGE_LENGTH if version in SET_VERSIONS else 0)
     zones_end = sets_at - (TRACTION_IMAGE_LENGTH
                            if version in TRACTION_VERSIONS else 0)
@@ -848,7 +911,7 @@ def decode(image):
                            'special_brakes': [x for i, x in enumerate(BRAKES)
                                               if has & (1 << i)]}
         if model == 1:
-            config['gamma'] = decode_gamma(image, last)
+            config['gamma'] = decode_gamma(image, last, version)
         elif last != MIN_LENGTH_2 - 4:
             raise Invalid(f'bad length {length} for a lambda train')
     if version in TRACTION_VERSIONS:
@@ -865,7 +928,7 @@ def decode(image):
         sets = decode_sets(image, sets_at)
         if sets:
             config['train_set'] = sets
-    if version == VERSION_6:
+    if version in LOOP_VERSIONS:
         loop = struct.unpack_from('<II', image, loop_at)
         if any(x > 100_000 for x in loop):
             raise Invalid('a field out of its range: the loop antenna')
@@ -913,16 +976,20 @@ def text(config):
                     **{k: (toml_list(v) if isinstance(v, list) else v)
                        for k, v in g['normal_service'].items()})
             if 'by_combination' in g:
+                c = g['by_combination']
                 out += BY_COMBINATION_TEMPLATE.format(
-                    **{k: toml_list(v)
-                       for k, v in g['by_combination'].items()})
+                    **{k: toml_list(v) for k, v in c.items()
+                       if k in BY_COMBINATION_KEYS})
+                if 'kdry_rst' in c:
+                    out += RST_TEMPLATE.format(
+                        **{k: toml_list(c[k]) for k in RST_KEYS})
     for z in config.get('zone', []):
         out += ZONE_TEMPLATE.format(**z)
     for t in config.get('train_set', []):
         out += SET_TEMPLATE.format(
             **{k: (('true' if v else 'false') if type(v) is bool else v)
                for k, v in t.items()})
-    if config['format'] == VERSION_6:
+    if config['format'] in LOOP_VERSIONS:
         out += LOOP_TEMPLATE.format(**config['loop_antenna'])
     return out
 

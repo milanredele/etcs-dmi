@@ -45401,3 +45401,25 @@ E at 750 m; the steps' columns say 700 m and 1000 m.
 message 45 whose item has D_MAXSFE_TO_START -32768 (`Start_Gone`), and
 `S076_Run.Cab_Or_Condition` judges -32768 against it; nothing moved. Its
 reach-point half is dropped: D of 4080445_03 is at 450 m, not 700 m.
+
+### The correction factors per combination of special brakes (e7/brake-factors) (2026-12-04)
+
+**B4666** (3.13.2.2.9.1.2 done; 3.13.2.2.3.1.7: a model of A_brake_emergency (V)
+for each of the 8 combinations of regenerative, eddy current and magnetic
+shoe brake, the Ep brake not counting for it, Table 4; so 8 sets at most). A
+set (Kdry_rst by M_NVEBCL, Kwet_rst) is 176 bytes with a factor in 16 bits
+(`Factor_Steps_T` with `Component_Size => 16`); `Train_Data_Extra_T` carries
+`Rst_By_Combination` and `Rst_Combination`, `EVC_Braking.Rst_Factor` reads the
+set of the model's combination in place, so the model chosen where a track
+condition inhibits a brake (`Emergency_Combination`, 3.13.5.1) has its own
+set. The image of format version 7: a gamma train by combination ends with
+the 8 sets after the brake times by combination (1408 bytes); a train whose
+models are not by combination, or an image of version 2 to 6, has one set
+for every combination (read as before; the bench writes version 6).
+`test/tools/evc_config.py` reads and writes it (`test/config/brake_factors_v7`).
+Scenarios `Scenario_Config_Brake_Factors`, `Scenario_SDM_Special_Brake_Factors`
+(both failed before the change). Target: stack unchanged (27624 B, margin
+5144 B), bss +5112 B (three copies of the train data: `EVC_Config`, the
+snapshot of `EVC_Stored_Information` and of `EVC_Core`). No sequence moved.
+B8633: the fuzzer's finding of a shifted random stream (harness).
+

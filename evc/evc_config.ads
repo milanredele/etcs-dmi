@@ -72,7 +72,7 @@
 --               16#CBF4_3926#)
 --  The bytes after the length are ignored: a block of flash larger than
 --  the image can be handed over whole. A later format gets a new
---  version; versions 1 to 6 are accepted, the version decides the
+--  version; versions 1 to 7 are accepted, the version decides the
 --  length.
 --
 --  The byte image, format version 2 (Encode_V2): the bytes 0 to 31 of
@@ -170,6 +170,21 @@
 --     4   the loop antenna to cab B u32, cm   0 .. 100_000
 --  An image of version 6 gives Loop_Own; an image of version 1 to 5 has
 --  no loop antenna of its own (the balise antenna's is taken).
+--
+--  The byte image, format version 7 (Encode_V7): the image of version 6
+--  (a lambda train: the same bytes but the version) whose gamma train,
+--  when "by combination of special brakes in use" is 1, ends after the
+--  brake times by combination with the rolling stock correction factors
+--  of each model of A_brake_emergency (V) (3.13.2.2.9.1.2),
+--  Rst_Image_Length (1408) bytes:
+--   8 x 176 for the combinations 0 .. 7 as the models above:
+--     160   Kdry_rst (V, EBCL), as the one set: M_NVEBCL 0 to 9, 8 u16
+--           each, thousandths 0 .. 2_000
+--      16   Kwet_rst (V): 8 u16, thousandths 0 .. 2_000
+--  The set of a combination applies to the model of that combination
+--  (EVC_Braking); the one set after A_brake_normal_service is read and
+--  not used then. An image of version 2 to 6, or of version 7 whose
+--  models are not by combination, gives one set for every model.
 --
 --  The state: the configuration in use (Current, the Default until an
 --  image is loaded), whether an image was loaded, the images refused,
@@ -498,8 +513,8 @@ is
 
    --  The byte image
 
-   --  the highest format version accepted (1 to 6 are)
-   Format_Version : constant := 6;
+   --  the highest format version accepted (1 to 7 are)
+   Format_Version : constant := 7;
    --  version 1: its length and the bytes its CRC covers
    Image_Length   : constant := 36;
    CRC_Offset     : constant := 32;
@@ -536,7 +551,16 @@ is
    --  cab A and from cab B (two u32, cm)
    Loop_Image_Length   : constant := 8;
    Min_Image_V6_Length : constant := Min_Image_V5_Length + Loop_Image_Length;
-   Max_Image_Length    : constant := Max_Image_V5_Length + Loop_Image_Length;
+   Max_Image_V6_Length : constant := Max_Image_V5_Length + Loop_Image_Length;
+   --  version 7: the image of version 6 whose gamma train, when its
+   --  models are by combination of special brakes, ends with a set of
+   --  correction factors for each of the 8 combinations (Kdry_rst by
+   --  M_NVEBCL, then Kwet_rst, 88 u16)
+   Rst_Set_Image_Length : constant := 2 * (10 + 1) * Max_Curve_Steps;
+   Rst_Image_Length     : constant :=
+     Rst_Set_Image_Length * (Brake_Combination_T'Last + 1);
+   Min_Image_V7_Length  : constant := Min_Image_V6_Length;
+   Max_Image_Length     : constant := Max_Image_V6_Length + Rst_Image_Length;
    subtype Max_Image_T is Byte_Array (1 .. Max_Image_Length);
 
    --  the braking models of a gamma train (3.13.2.2.3, 3.13.2.2.9,
@@ -648,7 +672,20 @@ is
                         T      : Train_Set_Table_T;
                         Image  : out Max_Image_T;
                         Length : out Natural)
-     with Post => Length in Min_Image_V6_Length .. Max_Image_Length;
+     with Post => Length in Min_Image_V6_Length .. Max_Image_V6_Length;
+
+   --  The image of format version 7 of C, G and T as Encode_V6, with the
+   --  correction factors of G by combination of special brakes when G's
+   --  models are by combination (G.Extra.By_Combination: the sets of
+   --  G.Extra.Rst_Combination, or the one set Kdry_Rst, Kwet_Rst for
+   --  every combination when G.Extra.Rst_By_Combination is False)
+   --  @req 3.13.2.2.9.1.2
+   procedure Encode_V7 (C      : Config_T;
+                        G      : Gamma_T;
+                        T      : Train_Set_Table_T;
+                        Image  : out Max_Image_T;
+                        Length : out Natural)
+     with Post => Length in Min_Image_V7_Length .. Max_Image_Length;
 
    --  The calendar of the zones
 

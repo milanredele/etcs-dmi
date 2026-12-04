@@ -150,12 +150,14 @@ is
       C.Count := (if S = Accepted then N else 0);
    end Get_Curve;
 
-   --  Kdry_rst by M_NVEBCL, then Kwet_rst, 8 factors each, into X
+   --  A set of correction factors: Kdry_rst by M_NVEBCL, then Kwet_rst,
+   --  8 factors each, into Kdry and Kwet
    --  @req 3.13.2.2.9.1.1, 3.13.2.2.9.1.3, 3.13.2.2.9.1.5
    procedure Get_Factors (Bytes : Byte_Array;
                           Pos   : in out Natural;
                           Last  : Natural;
-                          X     : in out Train_Data_Extra_T;
+                          Kdry  : in out Kdry_T;
+                          Kwet  : out Factor_Steps_T;
                           S     : in out Field_Status_T)
      with Global => null,
           Pre  => Last <= Bytes'Length and then Pos <= Last,
@@ -169,13 +171,13 @@ is
          for K in 1 .. Max_Curve_Steps loop
             pragma Loop_Invariant (Pos in Start .. Last);
             Get (Bytes, Pos, Last, 2, Factor_Milli_T'Last, V, S);
-            X.Kdry_Rst (EBCL) (K) := V;
+            Kdry (EBCL) (K) := V;
          end loop;
       end loop;
       for K in 1 .. Max_Curve_Steps loop
          pragma Loop_Invariant (Pos in Start .. Last);
          Get (Bytes, Pos, Last, 2, Factor_Milli_T'Last, V, S);
-         X.Kwet_Rst (K) := V;
+         Kwet (K) := V;
       end loop;
    end Get_Factors;
 
@@ -212,11 +214,13 @@ is
    end Get_Normal_Service;
 
    --  The models and brake times by combination of the special brakes in
-   --  use, if given, into X
-   --  @req 3.13.2.2.3.1.7, 3.13.2.2.3.2.8
+   --  use, if given, into X; with Sets (an image of version 7), a set of
+   --  correction factors for each of their models after them
+   --  @req 3.13.2.2.3.1.7, 3.13.2.2.3.2.8, 3.13.2.2.9.1.2
    procedure Get_Combinations (Bytes : Byte_Array;
                                Pos   : in out Natural;
                                Last  : Natural;
+                               Sets  : Boolean;
                                X     : in out Train_Data_Extra_T;
                                S     : in out Field_Status_T)
      with Global => null,
@@ -252,15 +256,25 @@ is
          Get (Bytes, Pos, Last, 2, 60_000, B, S);
          X.T_Service_Combination (C) := (React => R, Build_Up => B);
       end loop;
+      if Sets then
+         for C in Brake_Combination_T loop
+            pragma Loop_Invariant (Pos in Start .. Last);
+            Get_Factors (Bytes, Pos, Last, X.Rst_Combination (C).Kdry,
+                         X.Rst_Combination (C).Kwet, S);
+         end loop;
+         X.Rst_By_Combination := True;
+      end if;
    end Get_Combinations;
 
    --  The gamma train of an image of format version 2 whose CRC is at
-   --  Last into G, and the status of its fields
+   --  Last into G, and the status of its fields; Sets: an image of
+   --  version 7 (the sets of correction factors by combination)
    --  @req 3.13.2.2.3.2.2, 3.13.2.2.3.2.5, 3.13.2.2.9.2.1
    --  @req 3.13.2.2.10.1, 3.18.3.2 c), 3.18.3.2 c) 4th bullet
    --  @req 3.18.3.2 c) 5th bullet
    procedure Get_Gamma (Bytes : Byte_Array;
                         Last  : Natural;
+                        Sets  : Boolean;
                         G     : out Gamma_T;
                         S     : out Field_Status_T)
      with Global => null,
@@ -282,28 +296,29 @@ is
       Get_Curve (Bytes, Pos, Last, 1, G.A_Brake_Emergency, S);
       Get_Curve (Bytes, Pos, Last, 1, G.A_Brake_Service, S);
       Get_Curve (Bytes, Pos, Last, 0, G.A_Brake_Normal, S);
-      Get_Factors (Bytes, Pos, Last, G.Extra, S);
+      Get_Factors (Bytes, Pos, Last, G.Extra.Kdry_Rst, G.Extra.Kwet_Rst, S);
       Get_Curve (Bytes, Pos, Last, 0, G.Extra.Kn_Plus, S);
       Get_Curve (Bytes, Pos, Last, 0, G.Extra.Kn_Minus, S);
       Get (Bytes, Pos, Last, 1, 100, V, S);
       G.Extra.M_Rotating_Nom := V;
       Get_Normal_Service (Bytes, Pos, Last, G.Extra, S);
-      Get_Combinations (Bytes, Pos, Last, G.Extra, S);
+      Get_Combinations (Bytes, Pos, Last, Sets, G.Extra, S);
       if S = Accepted and then Pos /= Last then
          S := Bad_Length;
       end if;
    end Get_Gamma;
 
    --  The status of the gamma train of an image of format version 2
-   --  whose CRC is at Last
-   function Gamma_Status (Bytes : Byte_Array; Last : Natural)
+   --  whose CRC is at Last (Sets as Get_Gamma)
+   function Gamma_Status (Bytes : Byte_Array; Last : Natural;
+                          Sets  : Boolean)
      return Field_Status_T
      with Pre => Last <= Bytes'Length and then Last >= 34
    is
       G : Gamma_T;
       S : Field_Status_T;
    begin
-      Get_Gamma (Bytes, Last, G, S);
+      Get_Gamma (Bytes, Last, Sets, G, S);
       --  (Get_Gamma refuses an emergency model without a step already)
       return (if S = Accepted and then G.A_Brake_Emergency.Count = 0
               then Bad_Field else S);
@@ -317,10 +332,12 @@ is
    type Bounds_T is array (1 .. Format_Version) of Natural;
    Min_Length : constant Bounds_T :=
      (Image_Length, Min_Image_V2_Length, Min_Image_V3_Length,
-      Min_Image_V4_Length, Min_Image_V5_Length, Min_Image_V6_Length);
+      Min_Image_V4_Length, Min_Image_V5_Length, Min_Image_V6_Length,
+      Min_Image_V7_Length);
    Max_Length : constant Bounds_T :=
      (Image_Length, Max_Image_V2_Length, Max_Image_V3_Length,
-      Max_Image_V4_Length, Max_Image_V5_Length, Max_Image_Length);
+      Max_Image_V4_Length, Max_Image_V5_Length, Max_Image_V6_Length,
+      Max_Image_Length);
    function Length_OK (Version, L : Natural) return Boolean is
      (Version in Bounds_T'Range
       and then L in Min_Length (Version) .. Max_Length (Version))
@@ -460,8 +477,10 @@ is
 
    --  The train of an image of format version 2 of length L into T: the
    --  model, the special brakes, the gamma train (its status) or the CRC
+   --  (Sets as Get_Gamma)
    procedure Get_Train (Bytes : Byte_Array;
                         L     : Natural;
+                        Sets  : Boolean;
                         T     : in out Fixed_Train_T;
                         S     : out Field_Status_T)
      with Global => null,
@@ -479,27 +498,27 @@ is
       T.Has_Eddy_Current := (Brakes and 2) /= 0;
       T.Has_Magnetic_Shoe := (Brakes and 4) /= 0;
       T.Has_Electro_Pneumatic := (Brakes and 8) /= 0;
-      S := (if T.Model = Gamma then Gamma_Status (Bytes, L - 4)
+      S := (if T.Model = Gamma then Gamma_Status (Bytes, L - 4, Sets)
             elsif L /= Min_Image_V2_Length then Bad_Length
             else Accepted);
    end Get_Train;
 
    --  The bytes of an image of format version Version between its
    --  train (the gamma train included) and the CRC: the zones of
-   --  versions 3 to 6, the traction cut-off time of versions 4 to 6, the
-   --  Train Data sets of versions 5 and 6 and the loop antenna of
-   --  version 6
+   --  versions 3 to 7, the traction cut-off time of versions 4 to 7, the
+   --  Train Data sets of versions 5 to 7 and the loop antenna of
+   --  versions 6 and 7
    function Tail_Length (Version : Natural) return Natural is
      ((if Version >= 3 then Zone_Image_Length else 0)
       + (if Version >= 4 then Traction_Image_Length else 0)
       + (if Version >= 5 then Sets_Image_Length else 0)
-      + (if Version = 6 then Loop_Image_Length else 0));
+      + (if Version >= 6 then Loop_Image_Length else 0));
 
-   --  The train of an image of format version 2 to 6 of length L, the
-   --  zones of versions 3 to 6 after the train, the traction cut-off
-   --  time of versions 4 to 6 after the zones, and the Train Data sets
-   --  of versions 5 and 6 after it (checked here, taken by Load), before
-   --  the CRC or the loop antenna of version 6 (Get_Loop)
+   --  The train of an image of format version 2 to 7 of length L, the
+   --  zones of versions 3 to 7 after the train, the traction cut-off
+   --  time of versions 4 to 7 after the zones, and the Train Data sets
+   --  of versions 5 to 7 after it (checked here, taken by Load), before
+   --  the CRC or the loop antenna of versions 6 and 7 (Get_Loop)
    --  @req 3.18.3.2 c) 1st bullet
    procedure Get_Tail (Bytes   : Byte_Array;
                        Version : Natural;
@@ -508,7 +527,7 @@ is
                        Z       : out Zone_Table_T;
                        S       : out Field_Status_T)
      with Global => null,
-          Pre  => Version in 2 .. 6 and then L <= Bytes'Length
+          Pre  => Version in 2 .. 7 and then L <= Bytes'Length
                   and then Length_OK (Version, L),
           Post => (if S = Accepted
                    then (for all I in 1 .. Z.Count =>
@@ -517,16 +536,16 @@ is
       --  the bytes between the traction cut-off time and the CRC
       Sets  : constant Natural :=
         (if Version >= 5 then Sets_Image_Length else 0)
-        + (if Version = 6 then Loop_Image_Length else 0);
+        + (if Version >= 6 then Loop_Image_Length else 0);
       V     : Unsigned_16;
       Table : Train_Set_Table_T;
    begin
       Z := No_Zones;
       if Version = 2 then
-         Get_Train (Bytes, L, T, S);
+         Get_Train (Bytes, L, False, T, S);
          return;
       end if;
-      Get_Train (Bytes, L - Tail_Length (Version), T, S);
+      Get_Train (Bytes, L - Tail_Length (Version), Version = 7, T, S);
       if S = Accepted then
          Get_Zones (Bytes, L - 4 - Tail_Length (Version), Z, S);
       end if;
@@ -665,7 +684,8 @@ is
       S := Accepted;
    end Get_Fixed;
 
-   --  The Euroloop antenna of an image of format version 6 of length L
+   --  The Euroloop antenna of an image of format version 6 or 7 of
+   --  length L
    --  (from cab A at L - 12, from cab B at L - 8) into C with Loop_Own;
    --  Bad_Field, C unchanged, when one is out of Antenna_Offset_T
    --  @req 3.4.5.1.6
@@ -674,7 +694,8 @@ is
                        C     : in out Config_T;
                        S     : out Field_Status_T)
      with Global => null,
-          Pre  => Length_OK (6, L) and then L <= Bytes'Length
+          Pre  => (Length_OK (6, L) or else Length_OK (7, L))
+                  and then L <= Bytes'Length
    is
       A : constant Unsigned_32 := Get_U32 (Bytes, Bytes'First + (L - 12));
       B : constant Unsigned_32 := Get_U32 (Bytes, Bytes'First + (L - 8));
@@ -706,7 +727,7 @@ is
       if R.Status = Accepted and then Version >= 2 then
          Get_Tail (Bytes, Version, L, C.Train, C.Zones, R.Status);
       end if;
-      if R.Status = Accepted and then Version = 6 then
+      if R.Status = Accepted and then Version >= 6 then
          Get_Loop (Bytes, L, C, R.Status);
       end if;
       if R.Status /= Accepted then
@@ -1093,6 +1114,74 @@ is
       end loop;
    end Encode_V6;
 
+   --  The factor V of 2 bytes at P, P + 1
+   procedure Put_Factor (Image : in out Max_Image_T;
+                         P     : Positive;
+                         V     : Factor_Milli_T)
+     with Global => null,
+          Pre  => P < Max_Image_Length
+   is
+   begin
+      Image (P) := Byte_Of (Unsigned_64 (V), 0);
+      Image (P + 1) := Byte_Of (Unsigned_64 (V), 1);
+   end Put_Factor;
+
+   procedure Encode_V7 (C      : Config_T;
+                        G      : Gamma_T;
+                        T      : Train_Set_Table_T;
+                        Image  : out Max_Image_T;
+                        Length : out Natural)
+   is
+      X   : Train_Data_Extra_T renames G.Extra;
+      --  the end of the gamma train, where the zones of version 3 begin
+      E   : Natural;
+      P   : Positive;
+      CRC : Unsigned_32;
+   begin
+      Encode_V6 (C, G, T, Image, Length);
+      Image (5) := 7;
+      if C.Train.Model = Gamma and then X.By_Combination then
+         --  the sets between the brake times by combination and the zones
+         E := Length - 4 - Tail_Length (6);
+         Image (E + 1 + Rst_Image_Length .. Length - 4 + Rst_Image_Length) :=
+           Image (E + 1 .. Length - 4);
+         for Comb in Brake_Combination_T loop
+            pragma Loop_Invariant (E = Length - 4 - Tail_Length (6));
+            for EBCL in 0 .. 9 loop
+               pragma Loop_Invariant (E = Length - 4 - Tail_Length (6));
+               for K in 1 .. Max_Curve_Steps loop
+                  pragma Loop_Invariant (E = Length - 4 - Tail_Length (6));
+                  P := E + 1 + Rst_Set_Image_Length * Comb
+                       + 2 * (Max_Curve_Steps * EBCL + K - 1);
+                  Put_Factor
+                    (Image, P,
+                     (if X.Rst_By_Combination
+                      then X.Rst_Combination (Comb).Kdry (EBCL) (K)
+                      else X.Kdry_Rst (EBCL) (K)));
+               end loop;
+            end loop;
+            for K in 1 .. Max_Curve_Steps loop
+               pragma Loop_Invariant (E = Length - 4 - Tail_Length (6));
+               P := E + 1 + Rst_Set_Image_Length * Comb
+                    + 2 * (Max_Curve_Steps * 10 + K - 1);
+               Put_Factor
+                 (Image, P,
+                  (if X.Rst_By_Combination
+                   then X.Rst_Combination (Comb).Kwet (K)
+                   else X.Kwet_Rst (K)));
+            end loop;
+         end loop;
+         Length := Length + Rst_Image_Length;
+         Image (7) := Byte_Of (Unsigned_64 (Length), 0);
+         Image (8) := Byte_Of (Unsigned_64 (Length), 1);
+      end if;
+      CRC := CRC_32 (Image (1 .. Length - 4));
+      for N in 0 .. 3 loop
+         pragma Loop_Invariant (True);
+         Image (Length - 3 + N) := Byte_Of (Unsigned_64 (CRC), N);
+      end loop;
+   end Encode_V7;
+
    --  The years of the clock: the seconds since 2000 of an Unsigned_32
    --  end in 2136
    subtype Year_T is Natural range 2000 .. 2137;
@@ -1188,12 +1277,12 @@ is
       end if;
       L := Natural (Get_U16 (Bytes, Bytes'First + 6));
       V := Natural (Get_U16 (Bytes, Bytes'First + 4));
-      --  what versions 3 to 6 carry between the train and the CRC
-      if V in 3 .. 6 and then Length_OK (V, L) then
+      --  what versions 3 to 7 carry between the train and the CRC
+      if V in 3 .. 7 and then Length_OK (V, L) then
          L := L - Tail_Length (V);
       end if;
       if L in Min_Image_V2_Length .. Bytes'Length then
-         Get_Gamma (Bytes, L - 4, Gam, S);
+         Get_Gamma (Bytes, L - 4, V = 7, Gam, S);
          if S /= Accepted then
             Gam := No_Gamma;
          end if;
@@ -1207,16 +1296,17 @@ is
    is
       L : Natural;
       S : Field_Status_T;
-      --  the loop antenna of version 6 between the sets and the CRC
+      --  the loop antenna of versions 6 and 7 between the sets and the
+      --  CRC
       After : Natural := 0;
    begin
       Sets_In := No_Train_Sets;
       if Bytes'Length < Min_Image_V5_Length
-        or else Get_U16 (Bytes, Bytes'First + 4) not in 5 .. 6
+        or else Get_U16 (Bytes, Bytes'First + 4) not in 5 .. 7
       then
          return;
       end if;
-      if Get_U16 (Bytes, Bytes'First + 4) = 6 then
+      if Get_U16 (Bytes, Bytes'First + 4) >= 6 then
          After := Loop_Image_Length;
       end if;
       L := Natural (Get_U16 (Bytes, Bytes'First + 6));
