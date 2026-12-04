@@ -45010,3 +45010,36 @@ proof slot kept the round to 40 minutes.
 B8373, B8332, B8352; B8353 and B8312 as build items; then the
 refactorings, the proof review's B7548 to B7551, B7207 with B7007,
 round 90 of E7.
+
+### Round fsm-7: two decisions and the lines left of the review (2026-12-04)
+
+The user's decisions of 2026-12-04, each as recommended. **B8292**: a
+conditional order kept in SH, PS or SM and an announcement taken in the
+cycle the kept order is evaluated: as built, the kept order is carried
+out and the announcement stays for its border; a scenario pins it.
+**B8374**: the reaction of a linking window is not delayed by the passage
+of a group of another identity. The coordinator read the corpus for it
+before the round with an experimental form (the supervision skipped only
+for a passage with no telegram read, of the window's own group, or for a
+window of unknown identity): the runner's 3190 sequences keep their
+outcomes (1538 / 927 / 725, no step moved), the EFS frames too; of
+`obj/evc_test` only the two checks of `Scenario_Two_Windows_Kept` that
+pinned the wait change.
+
+The user's wish: the review of the implicit state machines ends with
+this round, the plan's own track (round 90 of E7) follows it. The round
+therefore takes every line of the review that claims a behaviour: the
+two decisions, the review's two disagreements (B8372, B8373), B8332,
+B8352, B8353 and B8312. Not taken, and left in the backlog as they are:
+the two refactorings without a change of behaviour (B7590, B7591), the
+frame marker of `DMI_Link` (B7589, a change of the wire format, due with
+the serial transport of the TMS570 port), the second part of B7576 (the
+feedback one cycle late when TSM is entered, on the restrictive side; a
+change of the order of `EVC_SDM.Step` with its proof) and the second
+sentence of B7578 (the trip exit held in three copies, no defect shown).
+
+Packages: fsm/window-passage (B8374, B8372), fsm/riu-lost (B8332,
+B8352), fsm/dmi-resume (B8353), fsm/level-kept (B8292), then on the
+merged window-passage fsm/linking-message (B8373, B8312); the blind
+review after them. What the review finds goes to the backlog, not to a
+further round of this track.
