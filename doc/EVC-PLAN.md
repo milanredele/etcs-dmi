@@ -45444,21 +45444,21 @@ the standstill, then the group taken as the LRBG. No sequence moved; EFS unchang
 
 ### The order of reception within a cycle; the MRSP of the cycle of a version order (e7/reception-order) (2026-12-04)
 
-B8472 (the user's decision of B8494): the order of reception is kept where
-the inputs enter: `EVC_Core.Handle_Input` numbers each BTM telegram and RTM
-message latched (`Latched_Order`, `Latched_BTM_Order`, `Latched_RTM_Order`
-at the end of the state, the coordinator's; `EVC_Core.Inputs.Note_Order`).
-Decision (at `EVC_Position.Take_Telegram`): a group's message is received
-when its passage closes and is judged (3.16.2.4): at the telegram that
-completes it or of another group (3.16.2.2.2 b), c)), or after every input
-of the cycle when it closes by distance (a)). `EVC_Position` ranks the
-linking it takes (`Linking_Rank`, a group's from `Taken_T.Rank`, a radio
-message's from `Set_Radio_Ranks`), `EVC_Stored_Information.Cut_Rank` the
-deletion, and `Delete_Linking_Beyond` deletes the linking of what was
-received before the shortened MA, whatever the medium; No_Rank (the
-timers, an item of a transition release, a loop message: B8673) keeps it
-whole. `Scenario_Released_Linking_Cut`: group 12's packet 5 then an RIU's
-shortened infill MA in one cycle, the link beyond deleted (failed before);
-the message first, kept. B8532: the `decision:` at the release (reading A;
-by the ranks the cycle's own group would come after every buffered set,
-reading B). No sequence moved.
+B8472 (the user's decision of B8494): `EVC_Core.Handle_Input` numbers each
+telegram and radio message latched (three arrays at the end of the state;
+`EVC_Core.Inputs.Note_Order`). Decision at `EVC_Position.Take_Telegram`: a
+group's message is received when its passage closes and is judged
+(3.16.2.4): at the telegram completing it or of another group (3.16.2.2.2
+b), c)), or after every input when it closes by distance (a)).
+`Delete_Linking_Beyond` compares the linking's rank (`Linking_Rank`) with
+`EVC_Stored_Information.Cut_Rank`: what was received before the shortened
+MA loses its linking beyond, whatever the medium; No_Rank (the timers, a
+release's item, a loop message: B8673) keeps it whole.
+`Scenario_Released_Linking_Cut`: group 12's packet 5 then an RIU's
+shortened infill MA in one cycle, the link beyond deleted (failed before).
+B8532: the `decision:` at the release (reading A; by the ranks the cycle's
+group would come after every buffered set, reading B). B5003 held
+(`Stored_Context` is read before the groups): `Evaluate` builds with
+`Version_Context (Context, X_0)`; `Scenario_Version_TSR` (Late): the TSR
+in the cycle of the order 39782-50218 cm before, 40000-50000 after
+(6.6.2.1.3). No sequence moved.

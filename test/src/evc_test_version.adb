@@ -579,15 +579,18 @@ package body EVC_Test_Version is
    --  The start and end (cm along the line) of the MRSP's segment of
    --  40 km/h after a TSR of 100 m at 300 m from the first group of two,
    --  the train in FS past the second (a relocation by 3.6.4.2.5 c), the
-   --  first group ordering 2.0 when Order
-   procedure TSR_Run (Order : Boolean; S, F : out Integer_64) is
+   --  first group ordering 2.0 when Order; when Late, the second group
+   --  orders it and the MRSP is read in the cycle the order is executed
+   procedure TSR_Run (Order : Boolean; S, F : out Integer_64;
+                      Late : Boolean := False) is
       P : ETCS_Track_Packets.P65.Packet_T;
    begin
       S := -1;
       F := -1;
       Start_X;
-      Add_Version_Group (10, 100, 16#30#, Order, 16#20#);
-      Add_Version_Group (20, 200, (if Order then 16#20# else 16#30#));
+      Add_Version_Group (10, 100, 16#30#, Order and then not Late, 16#20#);
+      Add_Version_Group (20, 200, (if Order and then not Late then 16#20#
+                                   else 16#30#), Late, 16#20#);
       Carry (1, 0, SSP ((1 => (0, 160, False))));
       P.Q_DIR := 1;
       P.Q_SCALE := 1;
@@ -597,7 +600,14 @@ package body EVC_Test_Version is
       P.Q_FRONT := 1;
       P.V_TSR := 8;
       Carry (1, 0, P);
-      Run_X (25_000);
+      if Late then
+         Run_X (19_000);
+         while SV.Operated /= 2 and then Train_Cm < 25_000 loop
+            Step_X (100);
+         end loop;
+      else
+         Run_X (25_000);
+      end if;
       declare
          Snap : constant EVC_Supervision_Input.Snapshot_T :=
            EVC_Stored_Information.Current;
@@ -626,8 +636,17 @@ package body EVC_Test_Version is
              and then S2 = 40_000 and then F2 = 50_000,
              "version TSR: X = 2 ordered by a group, from its estimated "
              & "start to its estimated end in FS (6.6.4.1.2, 6.6.2.1.3)");
-      EVC_Core.Initialise;
-   end Scenario_Version_TSR;
+    --  3.17.2.5: the TSR stored before the group whose order takes
+    --  2.0, the MRSP of the cycle the order is executed in: the rule of
+    --  the version operated (6.6.2.1.3), not of the one before
+    TSR_Run (True, S2, F2, Late => True);
+    Check (SV.Operated = 2 and then S2 = 40_000 and then F2 = 50_000,
+           "version TSR: X = 2 ordered by the group after the TSR's, in "
+           & "the cycle of the order from its estimated start to its "
+           & "estimated end (3.17.2.5, 6.6.2.1.3), got"
+           & SV.Operated'Image & S2'Image & F2'Image);
+    EVC_Core.Initialise;
+ end Scenario_Version_TSR;
 
    --  The ASP taken from a group's packet 51 (the first group orders 2.0
    --  when Order) by a train of category C2 (4): a first element of
