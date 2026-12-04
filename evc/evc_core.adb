@@ -87,7 +87,8 @@ package body EVC_Core
                                    Stored_Sent, Values_Sent, DMI_Restarted,
                                    Config_Last, Config_Seen,
                                    Latched_LTM, Latched_LTM_Count,
-                                   LTM_Key_Sent))
+                                   LTM_Key_Sent, Latched_Order,
+                                   Latched_BTM_Order, Latched_RTM_Order))
 is
 
    use type EVC_Bytes.Byte_Array;
@@ -435,6 +436,7 @@ is
       Latched_RTM := (others => (Session => 1, Failed => False, Length => 0,
                                  Data => (others => 0)));
       Latched_RTM_Count := 0;
+      Clear_Order;
       Latched_Events := (others => (Session => 1, Event => Connection_Set_Up,
                                     RBC => EVC_Radio.No_RBC));
       Latched_Event_Count := 0;
@@ -640,6 +642,7 @@ is
                Latched_BTM_Alarm := BTM_Alarm_On (Payload);
             elsif Latched_BTM_Count < BTM_Latch_Size then
                Latched_BTM_Count := Latched_BTM_Count + 1;
+               Note_Order (Latched_BTM_Order (Latched_BTM_Count));
                Latched_BTM (Latched_BTM_Count).Length := Payload'Length;
                Latched_BTM (Latched_BTM_Count).Data (1 .. Payload'Length) :=
                  Payload;

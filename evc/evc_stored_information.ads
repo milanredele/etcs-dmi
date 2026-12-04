@@ -174,10 +174,10 @@ is
      with Global => State;
    function Cut_X return Dist_T
      with Global => State;
-   --  The radio message of the cycle whose information asked it (its
-   --  index in EVC_Radio_Info), 0 for another source (a balise group,
-   --  the timers of the MA)
-   function Cut_Message return Natural
+   --  3.8.5.1.5: the rank in its cycle of the group's message or radio
+   --  message whose information asked it (EVC_Position.Rank_T), No_Rank
+   --  for another source (the timers of the MA)
+   function Cut_Rank return EVC_Position.Rank_T
      with Global => State;
 
    function Event_Count return Natural

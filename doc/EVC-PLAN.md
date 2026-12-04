@@ -45481,3 +45481,24 @@ of reception of B8472 once the inputs carry it. Corpus: no sequence has
 a message 2 followed by a driver's entry or a packet 13 (a count over
 sv30, sv22, sv21); nothing moved; 3150800_03 steps 98 to 113 (a loop's
 distance, then D_NVSTFF 32767): the loop's stays, s076 unchanged.
+
+### The order of reception within a cycle; the MRSP of the cycle of a version order (e7/reception-order) (2026-12-04)
+
+B8472 (the user's decision of B8494): `EVC_Core.Handle_Input` numbers each
+telegram and radio message latched (three arrays at the end of the state;
+`EVC_Core.Inputs.Note_Order`). Decision at `EVC_Position.Take_Telegram`: a
+group's message is received when its passage closes and is judged
+(3.16.2.4): at the telegram completing it or of another group (3.16.2.2.2
+b), c)), or after every input when it closes by distance (a)).
+`Delete_Linking_Beyond` compares the linking's rank (`Linking_Rank`) with
+`EVC_Stored_Information.Cut_Rank`: what was received before the shortened
+MA loses its linking beyond, whatever the medium; No_Rank (the timers, a
+release's item, a loop message: B8673) keeps it whole.
+`Scenario_Released_Linking_Cut`: group 12's packet 5 then an RIU's
+shortened infill MA in one cycle, the link beyond deleted (failed before).
+B8532: the `decision:` at the release (reading A; by the ranks the cycle's
+group would come after every buffered set, reading B). B5003 held
+(`Stored_Context` is read before the groups): `Evaluate` builds with
+`Version_Context (Context, X_0)`; `Scenario_Version_TSR` (Late): the TSR
+in the cycle of the order 39782-50218 cm before, 40000-50000 after
+(6.6.2.1.3). No sequence moved.

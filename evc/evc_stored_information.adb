@@ -95,13 +95,14 @@ is
    --  A.3.4.1.3 [1], [10]: the last deletion beyond a location asked by
    --  Apply, not yet applied to the stores of the other units; RIU: not
    --  yet to the orders of packets 133 (Reach_RIU_Order); Message: the
-   --  radio message of the cycle that asked it (its index in
-   --  EVC_Radio_Info, Take_Radio_Cut), 0 for another source
+   --  rank of the group's message or radio message of the cycle that
+   --  asked it (Take_Group_Cut, Take_Radio_Cut), No_Rank for another
+   --  source
    type Cut_T is record
       Due     : Boolean := False;
       X       : Dist_T := 0;
       RIU     : Boolean := False;
-      Message : Natural := 0;
+      Rank    : EVC_Position.Rank_T := EVC_Position.No_Rank;
    end record;
    Cut             : Cut_T;
    Indicated       : EVC_DMI_Port.Track_Cond_List_T;
@@ -189,7 +190,7 @@ is
      with Refined_Global => Cut;
    function Cut_X return Dist_T is (Cut.X)
      with Refined_Global => Cut;
-   function Cut_Message return Natural is (Cut.Message)
+   function Cut_Rank return EVC_Position.Rank_T is (Cut.Rank)
      with Refined_Global => Cut;
 
    procedure Cut_Taken
@@ -199,16 +200,26 @@ is
       Cut.Due := False;
    end Cut_Taken;
 
+   --  The group G of the cycle by Take_Group; a deletion it asks is the
+   --  group's message's (3.8.5.1.5, its rank), else the one asked before
+   --  is asked again
+   procedure Take_Group_Message (G      : Positive;
+                                 T      : in out Origin_Table_T;
+                                 Train  : Train_Frame_T;
+                                 Ctx    : Mode_Context_T;
+                                 Now_Ms : Unsigned_64)
+     with Pre => G <= EVC_Position.Taken_Count;
+
    --  After the radio message I was taken with the deletion Was asked
    --  before it set aside: a deletion asked by I is I's (3.8.5.1.5, the
    --  linking of an earlier message deleted with the stored one), else
    --  Was is asked again
-   procedure Take_Radio_Cut (I : Natural; Was : Cut_T)
-     with Global => (In_Out => Cut)
+   procedure Take_Radio_Cut (I : EVC_Radio_Info.Index_T; Was : Cut_T)
+     with Global => (Input => EVC_Position.State, In_Out => Cut)
    is
    begin
       if Cut.Due then
-         Cut.Message := I;
+         Cut.Rank := EVC_Position.Radio_Rank (I);
       else
          Cut := Was;
       end if;
@@ -519,7 +530,8 @@ is
          EVC_Text_Messages.Delete_Beyond (O.Delete_X);
          --  the linking, the SH list, the reversing area and the RBC
          --  transition order are the other units' (Cut_X)
-         Cut := (Due => True, X => O.Delete_X, RIU => True, Message => 0);
+         Cut := (Due => True, X => O.Delete_X, RIU => True,
+                 Rank => EVC_Position.No_Rank);
          --  [1], [10]: the national values not yet applicable, due at a
          --  location beyond the same location
          if EVC_National_Values.Pending then
@@ -2185,6 +2197,30 @@ is
         (Group_X, Ordered, Order, Mismatch);
    end Take_Version;
 
+   --  The context Ctx of the cycle, unless the operated X is no longer
+   --  X_Before; then (3.17.2.5: an order executed at once) with the rules
+   --  of the TSRs and the ASP of the X now operated (6.6.2.1.3,
+   --  6.6.2.1.4: by the X alone, whatever the RBC) and whether X = 1 is
+   --  operated (6.6.3.2.3 [1a], [1b])
+   function Version_Context (Ctx      : Mode_Context_T;
+                             X_Before : EVC_System_Version.Major_T)
+     return Mode_Context_T
+     with Global => EVC_System_Version.State,
+          Post   => EVC_Modes."=" (Version_Context'Result.Mode, Ctx.Mode)
+   is
+      R : EVC_System_Version.Rules_T;
+      C : Mode_Context_T := Ctx;
+   begin
+      if EVC_System_Version.Operated /= X_Before then
+         R := EVC_System_Version.Rules_Of
+                (EVC_System_Version.Operated, False, 0);
+         C.TSR_Estimated := R.TSR_Estimated;
+         C.ASP_Lower_Categories := R.ASP_Lower_Categories;
+         C.X1_Operated := EVC_System_Version.Operated = 1;
+      end if;
+      return C;
+   end Version_Context;
+
    --  Take_Version for the group Tk, and Ctx_G the context of the group's
    --  other packets: Ctx, the context of the cycle, unless the group
    --  changed the operated X; then (3.17.2.5: the order executed at once)
@@ -2201,17 +2237,9 @@ is
    is
       X_Before : constant EVC_System_Version.Major_T :=
         EVC_System_Version.Operated;
-      R        : EVC_System_Version.Rules_T;
    begin
       Take_Version (Tk, Mismatch);
-      Ctx_G := Ctx;
-      if EVC_System_Version.Operated /= X_Before then
-         R := EVC_System_Version.Rules_Of
-                (EVC_System_Version.Operated, False, 0);
-         Ctx_G.TSR_Estimated := R.TSR_Estimated;
-         Ctx_G.ASP_Lower_Categories := R.ASP_Lower_Categories;
-         Ctx_G.X1_Operated := EVC_System_Version.Operated = 1;
-      end if;
+      Ctx_G := Version_Context (Ctx, X_Before);
    end Take_Version_Context;
 
    --  The Virtual Balise Cover orders of the balise group message Tk
@@ -2560,6 +2588,36 @@ is
       Complete_EOLM (Tk);
       Keep_Unit_Packets (Tk, M, Ctx_G, Has_41, Set_Open, Named);
    end Take_Group;
+
+   procedure Take_Group_Message (G      : Positive;
+                                 T      : in out Origin_Table_T;
+                                 Train  : Train_Frame_T;
+                                 Ctx    : Mode_Context_T;
+                                 Now_Ms : Unsigned_64)
+   is
+      Was : constant Cut_T := Cut;
+   begin
+      Cut.Due := False;
+      Take_Group (G, T, Train, Ctx, Now_Ms);
+      if Cut.Due then
+         Cut.Rank := EVC_Position.Taken (G).Rank;
+      else
+         Cut := Was;
+      end if;
+   end Take_Group_Message;
+
+   --  The groups of the position's last Update, in their order
+   procedure Take_Groups (T      : in out Origin_Table_T;
+                          Train  : Train_Frame_T;
+                          Ctx    : Mode_Context_T;
+                          Now_Ms : Unsigned_64)
+   is
+   begin
+      for G in 1 .. EVC_Position.Taken_Count loop
+         pragma Loop_Invariant (True);
+         Take_Group_Message (G, T, Train, Ctx, Now_Ms);
+      end loop;
+   end Take_Groups;
 
    --  4.8.5.6 b): the set S of the balise transition
    --  buffer judged like a new group message in the level now, its
@@ -4892,6 +4950,9 @@ is
       Train : constant Train_Frame_T := Train_Frame;
       O     : EVC_Movement_Authority.Outcome_T;
       Marks : Origin_Marks_T := (others => False);
+      --  the X operated before the groups of the cycle
+      X_0   : constant EVC_System_Version.Major_T :=
+        EVC_System_Version.Operated;
    begin
       Event_N := 0;
       TAF_L2_New := False;
@@ -4922,9 +4983,7 @@ is
       then
          Balise_Buffer.Delete_All;
       end if;
-      for G in 1 .. EVC_Position.Taken_Count loop
-         Take_Group (G, T, Train, Context, Now_Ms);
-      end loop;
+      Take_Groups (T, Train, Context, Now_Ms);
       --  then the radio messages of the cycle
       Radio_MA := False;
       Radio_SH := False;
@@ -4991,9 +5050,9 @@ is
          end if;
       end loop;
 
-      --  6., 7.
+      --  6., 7. (3.17.2.5: by the X operated since an order of the cycle)
       Build (T, Train, Mode_Speed, Now_Ms, Special_Active, Additional,
-             Context, Virtual_Last, Work);
+             Version_Context (Context, X_0), Virtual_Last, Work);
       --  3.13.11.8: T_MAR of the MA request parameters
       Snap.Extra.T_MAR := Time_Ms_T (EVC_Radio_Info.T_MAR_Ms);
       Snap.Extra.MAR_Known := EVC_Radio_Info.MAR_Known;
