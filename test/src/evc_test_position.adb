@@ -2054,7 +2054,9 @@ package body EVC_Test_Position is
    --  1700 m from group 10 is given with the linking of group 12, group
    --  14 is linked at New_D metres, and an MA shortened to Cut_To metres
    --  comes in the cycle the train reaches Cut_At; Requests counts the
-   --  cycles that requested a linking reaction
+   --  cycles that requested a linking reaction. Kept_12_Taken tells
+   --  whether a message of group 12 was taken (EVC_Position.Taken)
+   Kept_12_Taken : Boolean := False;
    procedure Read_In_Kept_Window
      (Ref_Cm      : Integer_64;
       Orientation : ETCS_Variables.Q_LINKORIENTATION_T;
@@ -2084,6 +2086,7 @@ package body EVC_Test_Position is
       Reacted_At := 0;
       Kind := 2;
       Requests := 0;
+      Kept_12_Taken := False;
       while Train_Cm < 80_000 loop
          if Replace_At /= 0 and then Train_Cm + 100 = Replace_At then
             Give_Radio_Message (1, M24_With_5 (10, 14, New_D, Reaction => 1));
@@ -2093,6 +2096,11 @@ package body EVC_Test_Position is
               (1, EVC_Test_Authority.Radio_MA (10, (Cut_To - 100, 100)));
          end if;
          Step_X (100);
+         for I in 1 .. Pos.Taken_Count loop
+            if Natural (Pos.Taken (I).Group.Id.NID_BG) = 12 then
+               Kept_12_Taken := True;
+            end if;
+         end loop;
          if Pos.Linking_Reaction_Requested then
             Requests := Requests + 1;
          end if;
@@ -2195,6 +2203,43 @@ package body EVC_Test_Position is
              "read in the kept window: group 12 in its linking's "
              & "orientation, the new linking cut, the LRBG as with no "
              & "linking stored (3.6.4.2.2 b)), got" & B'Image);
+      Check (Kept_12_Taken,
+             "read in the kept window: group 12 in its linking's "
+             & "orientation, the new linking cut, its message taken");
+      --  3.4.4.4.7 "reject the message from this group and trip the
+      --  train": the new linking cut, group 12 against its kept link's
+      --  orientation
+      Read_In_Kept_Window (X - 350, 0, X - 200, R, KR, B, N,
+                           New_D => 750, Cut_At => X - 100, Cut_To => 720);
+      Check (R = Y and then KR = 0 and then B = 10,
+             "read in the kept window: group 12 against its kept link's "
+             & "orientation, the new linking cut, the trip and the LRBG "
+             & "unchanged (3.4.4.4.7), got" & R'Image & KR'Image & ", LRBG"
+             & B'Image & " for" & Y'Image);
+      Check (not Kept_12_Taken,
+             "read in the kept window: group 12 against its kept link's "
+             & "orientation, the new linking cut, its message rejected "
+             & "(3.4.4.4.7)");
+      --  3.4.4.4.3.2: the location reference of group 12 detected beyond
+      --  its kept window (50 cm in rear of the cycle of the reaction with
+      --  no group): the reaction and the message rejected where they come
+      --  with no new linking
+      Read_In_Kept_Window (X - 50, 1, 0, Y, KR, B, N);
+      Check (Y > X and then KR = 1 and then B = 10
+             and then not Kept_12_Taken,
+             "read in the kept window: group 12 beyond its window with no "
+             & "new linking, the reaction, its message rejected "
+             & "(3.4.4.4.3.2), got" & Y'Image & KR'Image & ", LRBG" & B'Image
+             & " " & Kept_12_Taken'Image & " for" & X'Image);
+      Read_In_Kept_Window (X - 50, 1, X - 200, R, KR, B, N,
+                           New_D => 750, Cut_At => X - 100, Cut_To => 720);
+      Check (R = Y and then KR = 1 and then B = 10
+             and then not Kept_12_Taken,
+             "read in the kept window: group 12 beyond its kept window, the "
+             & "new linking cut, the reaction where it comes with no new "
+             & "linking, its message rejected (3.4.4.4.3.2), got" & R'Image
+             & KR'Image & ", LRBG" & B'Image & " " & Kept_12_Taken'Image
+             & " for" & Y'Image);
       EVC_Core.Initialise;
    end Scenario_Read_In_Kept_Window;
 
@@ -2208,16 +2253,36 @@ package body EVC_Test_Position is
    --  that requested a linking reaction (0 if none), Count those cycles,
    --  Trip the first that requested the trip. When Ref_Cm is not 0,
    --  group 13 of two balises is on the track, its location reference
-   --  at Ref_Cm, and its linking carries Orientation
+   --  at Ref_Cm, and its linking carries Orientation. First_Id is the
+   --  identity of the first linking (16383 "unknown"), On_Track that of
+   --  the group placed at Ref_Cm; when Stand_At is not 0, the train stands
+   --  5 s in the first cycle it reaches Stand_At or beyond
    procedure Two_Kept (B_At, C_At    : Integer_64;
                        First, Second : out Integer_64;
                        Count         : out Natural;
                        Trip          : out Integer_64;
                        Ref_Cm        : Integer_64 := 0;
-                       Orientation   : ETCS_Variables.Q_LINKORIENTATION_T := 1)
+                       Orientation   : ETCS_Variables.Q_LINKORIENTATION_T := 1;
+                       First_Id      : Natural := 12;
+                       On_Track      : Natural := 13;
+                       Stand_At      : Integer_64 := 0)
    is
-      B_Given, C_Given : Boolean := False;
-      G : Group_Def := Group (13, 0);
+      B_Given, C_Given, Stood : Boolean := False;
+      G : Group_Def := Group (On_Track, 0);
+      procedure Note is
+      begin
+         if Pos.Linking_Reaction_Requested then
+            if Trip = 0 and then Pos.Reaction = 0 then
+               Trip := Train_Cm;
+            end if;
+            Count := Count + 1;
+            if First = 0 then
+               First := Train_Cm;
+            elsif Second = 0 then
+               Second := Train_Cm;
+            end if;
+         end if;
+      end Note;
    begin
       EVC_Test_Authority.Start_L2_Announced;
       if Ref_Cm /= 0 then
@@ -2226,7 +2291,7 @@ package body EVC_Test_Position is
       end if;
       Trip := 0;
       Run_X (45_000);
-      Give_Radio_Message (1, M24_With_5 (10, 12, 600, Reaction => 1));
+      Give_Radio_Message (1, M24_With_5 (10, First_Id, 600, Reaction => 1));
       Stand_X (200);
       Run_X (70_000);
       First := 0;
@@ -2245,16 +2310,14 @@ package body EVC_Test_Position is
             Give_Radio_Message (1, M24_With_5 (10, 14, 700, Reaction => 1));
          end if;
          Step_X (30);
-         if Pos.Linking_Reaction_Requested then
-            if Trip = 0 and then Pos.Reaction = 0 then
-               Trip := Train_Cm;
-            end if;
-            Count := Count + 1;
-            if First = 0 then
-               First := Train_Cm;
-            elsif Second = 0 then
-               Second := Train_Cm;
-            end if;
+         Note;
+         if Stand_At /= 0 and then not Stood and then Train_Cm >= Stand_At
+         then
+            Stood := True;
+            for I in 1 .. 50 loop
+               Stand_X (100);
+               Note;
+            end loop;
          end if;
       end loop;
    end Two_Kept;
@@ -2311,25 +2374,58 @@ package body EVC_Test_Position is
              & "the second kept window, no trip, not the LRBG (3.4.4.4.2), "
              & "got" & T'Image & F2'Image & S2'Image & N2'Image
              & Pos.LRBG.Id.NID_BG'Image);
-      --  3.16.2.3.1.1: the window of the expected group is judged once
-      --  the passage of a group read at its end has closed (its location
-      --  reference not known before); with no new linking, group 13 on the
-      --  track unlinked, its last balise read in the cycle of group 12's
-      --  reaction with no group: the reaction a cycle later
+      --  3.16.2.3.1 b), 3.16.2.3.1.1: the reaction of a window is not
+      --  delayed by the passage of a group of another identity; with no
+      --  new linking, group 13 on the track unlinked, its last balise read
+      --  in the cycle of group 12's reaction with no group: the reaction
+      --  in that cycle, group 13's passage open
       Two_Kept (0, 0, F2, S2, N2, T, X - 320, 1);
       F0 := F2;
-      Check (F0 > X and then N2 = 1,
-             "two kept windows: group 12 expected, a group read at the end "
-             & "of its window, the reaction once that passage has closed "
-             & "(3.16.2.3.1.1), got" & F0'Image & N2'Image & " for"
-             & X'Image);
+      Check (F0 = X and then N2 = 1,
+             "two kept windows: group 12 expected, group 13 read at the end "
+             & "of its window, the reaction when the wait ends, the passage "
+             & "of another group open (3.16.2.3.1.1), got" & F0'Image
+             & N2'Image & " for" & X'Image);
       --  group 12 kept at the linking of group 13, kept in turn at that
-      --  of group 14: the same cycle as with no new linking
+      --  of group 14: the same cycle as with no group on the track
       Two_Kept (X - 130, X - 30, F2, S2, N2, T, X - 320, 1);
-      Check (F2 = F0,
+      Check (F2 = F,
              "two kept windows: group 12 kept, group 13 read at the end of "
-             & "its window, the reaction where it comes with no new linking "
-             & "(3.16.2.3.1.1), got" & F2'Image & " for" & F0'Image);
+             & "its window, the reaction when the wait ends, group 13's "
+             & "passage open (3.16.2.3.1.1), got" & F2'Image & " for"
+             & F'Image);
+      --  the passage of the window's own group: its location reference
+      --  not known before the passage closes, the reaction waits
+      Two_Kept (0, 0, F2, S2, N2, T, X - 320, 1, On_Track => 12);
+      Check (F2 = 0 and then N2 = 0,
+             "two kept windows: group 12 expected and read at the end of its "
+             & "window, no reaction of a missed group while its passage is "
+             & "open, the group found (3.16.2.3.1 b)), got" & F2'Image & N2'Image & " for"
+             & X'Image);
+      --  the train standing 5 s beyond the window's end, 30 cm in rear of
+      --  the reaction's cycle: with no group the reaction at the standstill
+      --  (3.16.2.3.1.1, a time); inside the passage of group 12 it waits as
+      --  long as the train stands (a case the decision leaves as built)
+      Two_Kept (0, 0, F2, S2, N2, T, Stand_At => X - 30);
+      Check (F2 < X and then F2 >= X - 30 and then N2 = 1,
+             "two kept windows: group 12 not detected, the train standing "
+             & "beyond its window's end, the reaction at the standstill "
+             & "(3.16.2.3.1.1), got" & F2'Image & N2'Image & " for"
+             & X'Image);
+      Two_Kept (0, 0, F2, S2, N2, T, X - 320, 1, On_Track => 12,
+                Stand_At => X - 30);
+      Check (N2 = 0,
+             "two kept windows: group 12 expected, the train standing inside "
+             & "its passage, no reaction of a missed group (3.16.2.3.1 b)), "
+             & "got" & F2'Image & N2'Image & " for" & X'Image);
+      --  a window of unknown identity (repositioning): any group may be
+      --  its own, the reaction waits for the passage of group 13
+      Two_Kept (0, 0, F2, S2, N2, T, X - 320, 1, First_Id => 16383);
+      Check (F2 = X + 30 and then N2 = 1,
+             "two kept windows: a window of unknown identity, group 13 read "
+             & "at its end, the reaction once that passage has closed "
+             & "(3.16.2.3.1 b)), got" & F2'Image & N2'Image & " for"
+             & X'Image);
       EVC_Core.Initialise;
    end Scenario_Two_Windows_Kept;
 

@@ -895,6 +895,16 @@ is
       end if;
    end Compact_Held;
 
+   --  decision: 3.16.2.3.1 b) and 3.16.2.3.1.1 leave open whether the
+   --  reaction of a window waits for a group being passed; it waits only
+   --  while the open passage may be the group of link L: no telegram of
+   --  it read yet (its identity not known), its identity L's, or L of
+   --  unknown identity (repositioning: any group may be it)
+   function Passage_May_Be (L : EVC_Linking.Link_T) return Boolean
+   is (Passage.Open
+       and then (Passage.Count = 0 or else not L.Known_Id
+                 or else Passage.Id = L.Id));
+
    --  decision (see Held): the reaction of the held window K, due as with
    --  no new linking, once the min safe antenna has passed its last
    --  possible location plus the margin for the time of 3.16.2.3.1.1
@@ -902,6 +912,7 @@ is
    is
    begin
       if not Held (K).Active
+        or else Passage_May_Be (Held (K).Link)
         or else Held_Min (K, EVC_Odometry.Position, EVC_Odometry.Low,
                           EVC_Odometry.High)
                 <= Sum (Held (K).Last, Missed_Margin_Cm)
@@ -942,8 +953,11 @@ is
    procedure Supervise_Windows (Now_Ms : Unsigned_64)
    is
    begin
-      --  3.16.2.7.2.1 a)
-      if Repos_Watch.Active and then Repos_Window_Passed then
+      --  3.16.2.7.2.1 a): any group being passed may be the repositioning
+      --  group
+      if Repos_Watch.Active and then not Passage.Open
+        and then Repos_Window_Passed
+      then
          Repos_Watch.Active := False;
       end if;
       if Check_Linking then
@@ -956,6 +970,7 @@ is
             E : constant EVC_Linking.Link_Index_T := Links.Expected;
             L : constant EVC_Linking.Link_T := Links.Links (E);
          begin
+            exit when Passage_May_Be (L);
             if not Window_Passed (E, Margin => True) then
                Crossed_Link := 0;
                exit;
@@ -1581,12 +1596,16 @@ is
    --  one, 3.4.4.4.7 speaks of the expected group): inside it, the group
    --  read against the orientation its kept link gave is checked by
    --  3.4.4.4.7 as with no new linking, the trip; the group is otherwise
-   --  judged against the new linking as any group
+   --  judged against the new linking as any group. Rejected: a reaction
+   --  requested for the group, its message rejected (3.4.4.4.7,
+   --  3.4.4.4.3.2)
    --  @req 3.4.4.4.7
-   procedure Read_Held (Id : Identity_T; G : Geometry_T) is
+   procedure Read_Held (Id : Identity_T; G : Geometry_T;
+                        Rejected : out Boolean) is
       R   : constant Reading_T := G.Reference;
       Max : Dist_T;
    begin
+      Rejected := False;
       for K in Held_Index_T loop
          pragma Loop_Invariant (True);
          if Held (K).Active and then Held (K).Link.Known_Id
@@ -1600,14 +1619,17 @@ is
             if Max < Held (K).First then
                Request_Reaction (Held (K).Link.Reaction, Cause_Early,
                                  Held (K).Index);
+               Rejected := True;
             elsif Held_Min (K, R.X, R.Low, R.High) > Held (K).Last then
                Request_Reaction (Held (K).Link.Reaction, Cause_Not_Detected,
                                  Held (K).Index);
+               Rejected := True;
             elsif G.Orientation /= Unknown
               and then Same (G.Orientation, Held (K).Sense)
                        /= Held (K).Link.Nominal
             then
                Request_Reaction (0, Cause_Wrong_Direction, Held (K).Index);
+               Rejected := True;
             end if;
          end if;
       end loop;
@@ -1634,14 +1656,20 @@ is
                                 Reaction_Value, Unexpected_Flag,
                                 Repos_Watch, Held))
    is
+      Rejected, Unused : Boolean;
    begin
       Watch_Cross_Talk (Id, G, T);
       if not Check_Linking or else not EVC_Linking.Checked (Links) then
          --  3.4.4.5.1, 3.6.4.2.2 b), 3.6.2.2.2 a) second bullet; a window
          --  kept at a new linking is read as with no new linking, also
-         --  when the new linking is no longer checked (cut, or passed)
+         --  when the new linking is no longer checked (cut, or passed):
+         --  the group of a reaction requested there is rejected
+         --  (3.4.4.4.7, 3.4.4.4.3.2), as Against rejects it
          if Check_Linking then
-            Read_Held (Id, G);
+            Read_Held (Id, G, Rejected);
+            if Rejected then
+               return;
+            end if;
          end if;
          Taken := True;
          Compliant := Passage.Linked;
@@ -1678,7 +1706,9 @@ is
          --  the SOLR read again: its window is no longer supervised
          null;
       else
-         Read_Held (Id, G);
+         --  the group then judged against the new linking as any group:
+         --  not announced there, it is rejected (3.4.4.4.2)
+         Read_Held (Id, G, Unused);
          declare
             E : constant EVC_Linking.Link_Index_T := Links.Expected;
             L : constant EVC_Linking.Link_T := Links.Links (E);
@@ -2426,10 +2456,9 @@ is
          Evaluate_Detected;
       end if;
 
-      --  5. the window of the expected group
-      if not Passage.Open then
-         Supervise_Windows (Now_Ms);
-      end if;
+      --  5. the windows of the expected groups, each held back while the
+      --  open passage may be its own group
+      Supervise_Windows (Now_Ms);
 
       --  6.
       Update_Geo;

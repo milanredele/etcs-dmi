@@ -45082,3 +45082,25 @@ window (no end): the coordinator's reading, S3 offers the RBC contact
 does not take the RBC data then (waiting 0, S3's options). Three S4
 scenarios now reach A31 by D7. Left: B8412, the registration lost after
 E5 (3.5.3.7 a) attempts not held back by 3.5.6.7, then A32).
+
+### A window's reaction under another group's passage; the kept window's group rejected with its trip (fsm/window-passage) (2026-12-04)
+
+**B8374 (decided).** `EVC_Position.End_Cycle` supervised the windows only
+with no passage open. Now `Supervise_Windows` runs every cycle and
+`Passage_May_Be` holds a window back only while the open passage may be
+its group: no telegram read yet, the link's identity, or a link of
+unknown identity. The expected window, each later one and each kept
+window are judged for themselves. `Scenario_Two_Windows_Kept`: the
+expected and the kept reaction come at 736.0 m with group 13's passage
+open (master 736.3 m). Kept waits: group 12's own passage, a
+repositioning link, and the train standing inside the own group's
+passage (as built, not covered by the decision). No sequence moved.
+
+**B8372.** Reproduced: with the new linking cut, `Decide_Linking`'s
+first branch took the kept window's group after `Read_Held` requested
+its trip (3.4.4.4.7) or its late reaction (3.4.4.4.3.2): the LRBG and
+the message (three checks of `Scenario_Read_In_Kept_Window`). Now
+`Read_Held` tells its caller (`Rejected`) and that branch returns with
+the group not taken, as `Against` does. The last branch reads the group
+against the new linking afterwards; a kept group announced again there
+is B8392 (not run). Read before its window: not reachable.
