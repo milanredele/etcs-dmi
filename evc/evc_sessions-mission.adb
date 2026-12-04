@@ -49,7 +49,13 @@ is
    --  start of mission, or D2 not reached), Decided (D2 passed: S2, S3,
    --  S10 ...), Opening (A31, until D31), Report_Due (D32: the SoM
    --  position report of the next Produce), Reported (S10 after A33 /
-   --  A34, the RBC's answer may come)
+   --  A34, the RBC's answer may come).
+   --  decision: after A34 (an invalid or unknown position reported) the
+   --  process is at S10 at once. The flowchart of 5.4.3.2 draws S10
+   --  after the RBC's answer (A35; A23 with D34 or A24; A38 with A40)
+   --  and names no end when none comes; the SUBSET-076 test cases
+   --  3040200_04, 3060300_02, 4080445_01 and 9990400_43 go on to the
+   --  Train Data and 'Start' with no such answer
    type Step_T is (Idle, Decided, Opening, Report_Due, Reported);
    Step         : Step_T := Idle;
    SoM_RBC      : R.RBC_Id_T := R.No_RBC;

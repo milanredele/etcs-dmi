@@ -1248,9 +1248,11 @@ is
 
    --  decision (see Held): the window P passed of a linking replaced is
    --  kept beside one already kept (3.16.2.3.1 b), 3.16.2.3.1.1: each
-   --  reaction due as with no new linking). Decision: with two kept, the
-   --  reaction of the one kept earlier, the first due, is requested now
-   --  to keep P (restrictive information not dropped)
+   --  reaction due as with no new linking).
+   --  decision: with two kept, the reaction of the one kept earlier, the
+   --  first due, is requested now to keep P (restrictive information not
+   --  dropped; the text bounds the windows kept nowhere, the pair is a
+   --  bound of ours)
    procedure Hold (P : Held_Window_T) is
    begin
       if not P.Active then

@@ -44577,3 +44577,26 @@ need a bound says to ask first.
 **Next.** The user's decisions; B8173 with B7832 (the RIU's pending
 session, a scenario first); B8132; then the refactorings, the proof
 review's B7548 to B7551, B7207 with B7007, round 90 of E7.
+
+### Round fsm-5: three decisions built, three closed as built, two claims given a scenario (2026-12-04)
+
+**Decided by the user (2026-12-04), all as recommended.** B8073: as
+built, S10 at once after A34 (SUBSET-076 reads it so: four test cases
+go on to the Train Data and 'Start' with no answer of the RBC); the
+comment of `EVC_Sessions.Mission`'s steps says the decision, the line
+closed. B8133: as built, with two windows kept a third requests the
+earliest reaction at once (`EVC_Position.Hold`), closed. B7992: as
+built, the waits of S11, after A34 and S21 keep no end of their own,
+closed. To build: B7953 as R3 (the check of 3.4.4.4.7 stays due for the
+group of a kept window read inside it, the trip; the group otherwise
+rejected as built); B8092 (the request to acknowledge a level
+transition withdrawn when another level is taken by the trackside's
+order too); B8172 (a selection of the level in force keeps a stored
+level transition order and its request, a scenario first).
+
+**The round.** Three packages, each proving one unit: fsm/level-order
+(B8092, then B8172; `EVC_Levels`), fsm/linking-trip (B7953, then B8132;
+`EVC_Position`), fsm/riu-pending (B8173 with B7832; `EVC_Sessions`);
+then the blind review. Left for a later round: B7873, the second part
+of B7576, the refactorings B7590 and B7591, the proof review's B7548
+to B7551, B7207 with B7007, round 90 of E7.
