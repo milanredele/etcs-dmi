@@ -441,4 +441,11 @@ package EVC_Test_Sessions is
    --  the next one free (neither waiting session replacing the other)
    procedure Scenario_Session_RIU_Lost;
 
+   --  3.9.3.10 a), 3.9.3.6 a): an order of a packet 133 to establish a
+   --  session with an RIU, placed for a location ahead, then a packet
+   --  143 naming the same RIU before that location: the session is set
+   --  up by the 143, the 133 is kept, the entry 153 of its area goes
+   --  only once its location is passed, the session found ongoing there
+   procedure Scenario_Session_RIU_143_Before_133;
+
 end EVC_Test_Sessions;

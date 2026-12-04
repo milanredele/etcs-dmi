@@ -588,11 +588,17 @@ is
       Handover.Take_Order (RBC, Radio, Ref, D);
    end Take_Transition;
 
-   --  The place of a new order of the kind Establish for RIU: the one
-   --  not yet executed of that kind for that RIU, else the first free,
-   --  else the last
+   --  The place of a new order of the kind Establish for RIU: for a
+   --  packet 133 the one not yet executed of that kind for that RIU,
+   --  else the first free, else the last; for a packet 143 (By_RIU) the
+   --  first free, else the last. Decision: a packet 143 replaces no
+   --  order of a packet 133 not yet reached, whose location still marks
+   --  the entry of its infill area (3.9.3.10 a), 3.9.3.8 a)): at that
+   --  location the session the 143 set up is found ongoing
+   --  @req 3.9.3.10 a)
    function RIU_Order_Slot (RIU       : R.RBC_Id_T;
-                            Establish : Boolean) return RIU_Order_Index_T
+                            Establish : Boolean;
+                            By_RIU    : Boolean) return RIU_Order_Index_T
      with Global => RIU_Orders
    is
       Slot : RIU_Order_Index_T := Max_RIU_Orders;
@@ -605,7 +611,8 @@ is
       end loop;
       for I in RIU_Order_Index_T loop
          pragma Loop_Invariant (True);
-         if RIU_Orders (I).Placed and then not RIU_Orders (I).Reached
+         if not By_RIU
+           and then RIU_Orders (I).Placed and then not RIU_Orders (I).Reached
            and then RIU_Orders (I).Establish = Establish
            and then RIU_Orders (I).RIU = RIU
          then
@@ -616,23 +623,25 @@ is
    end RIU_Order_Slot;
 
    --  3.9.3.10, 3.9.3.8: the order in place K overwritten by a new order
-   --  of the kind Establish for RIU. Unless the new order replaces it
-   --  (an order to establish for the same RIU, not reached), an order to
-   --  establish goes with its infill area, which would otherwise count
-   --  as entered and be reported to its RIU (3.9.3.10 a)); held at its
-   --  location, the area is entered and goes as at the end of its
-   --  session. Decision: with every place in use the last place is
-   --  overwritten, as RIU_Order_Slot says
+   --  of the kind Establish for RIU (By_RIU: of a packet 143). Unless
+   --  the new order replaces it (a packet 133 to establish for the same
+   --  RIU, not reached), an order to establish goes with its infill
+   --  area, which would otherwise count as entered and be reported to
+   --  its RIU (3.9.3.10 a)); held at its location, the area is entered
+   --  and goes as at the end of its session. Decision: with every place
+   --  in use the last place is overwritten, as RIU_Order_Slot says
    --  @req 3.9.3.10 a)
    procedure Overwrite_RIU_Order (K         : RIU_Order_Index_T;
                                   RIU       : R.RBC_Id_T;
-                                  Establish : Boolean)
+                                  Establish : Boolean;
+                                  By_RIU    : Boolean)
      with Global => (Input => RIU_Orders, In_Out => Reports.State)
    is
       O : constant RIU_Order_T := RIU_Orders (K);
    begin
       if O.Placed and then O.Establish
-        and then not (Establish and then O.RIU = RIU and then not O.Reached)
+        and then not (not By_RIU and then Establish and then O.RIU = RIU
+                      and then not O.Reached)
       then
          Reports.Drop_Infill_Area (O.RIU, Ending => O.Reached);
       end if;
@@ -644,9 +653,10 @@ is
                              Sense     : EVC_Distances.Sense_T;
                              Establish : Boolean := True)
    is
-      K : constant RIU_Order_Index_T := RIU_Order_Slot (RIU, Establish);
+      K : constant RIU_Order_Index_T :=
+        RIU_Order_Slot (RIU, Establish, By_RIU => False);
    begin
-      Overwrite_RIU_Order (K, RIU, Establish);
+      Overwrite_RIU_Order (K, RIU, Establish, By_RIU => False);
       RIU_Orders (K) :=
         (Placed    => True,
          Reached   => False,
@@ -1092,8 +1102,8 @@ is
    --  location, so kept as reached, judged by 4.8 and executed by the
    --  next Evaluate (Apply_RIU_Orders). 3.6.3.1.3: only an order valid
    --  for the train orientation relative to the LRBG of the message.
-   --  Decision: as for a packet 133, a later order of the same kind for
-   --  the same RIU replaces one not yet executed
+   --  Decision: it takes a free place, else the last; it replaces no
+   --  order of a packet 133 not yet reached (RIU_Order_Slot)
    procedure Take_RIU_Session_Order (Sender : R.RBC_Id_T)
      with Global => (In_Out => (RIU_Orders, Reports.State),
                      Input  => (EVC_Received.Store, EVC_Position.State))
@@ -1119,9 +1129,9 @@ is
                     (NID_C   => P.NID_C,
                      NID_RBC => ETCS_Variables.NID_RBC_T (P.NID_RIU));
                   K   : constant RIU_Order_Index_T :=
-                    RIU_Order_Slot (RIU, P.Q_RIU = 1);
+                    RIU_Order_Slot (RIU, P.Q_RIU = 1, By_RIU => True);
                begin
-                  Overwrite_RIU_Order (K, RIU, P.Q_RIU = 1);
+                  Overwrite_RIU_Order (K, RIU, P.Q_RIU = 1, By_RIU => True);
                   RIU_Orders (K) :=
                     (Placed    => True,
                      Reached   => True,

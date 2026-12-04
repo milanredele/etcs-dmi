@@ -45273,3 +45273,16 @@ e7/sr-distance, e7/loop-rest, e7/sessions-90, e7/runner-90, e7/pt-level
 first; e7/brake-factors, e7/loop-linking (with B8492) and
 e7/reception-order (B8472, B8532, B5003) as proving slots free; the
 blind review after them.
+
+### A packet 143 beside a placed order of a packet 133; the RBC data at S3 with one radio system elected (e7/sessions-90) (2026-12-04)
+
+**B6663** (reproduced: `Scenario_Session_RIU_143_Before_133`, a 133 for
+RIU 1602 at 900 m, then a 143 naming 1602 at 450 m: master sent the
+entry 153 as soon as the 143's session was up, 3.9.3.10 a) says once
+the location is passed). `EVC_Sessions.RIU_Order_Slot` now gives a
+packet 143 a free place, else the last, never the place of a 133 not
+reached; `Overwrite_RIU_Order` drops the area of a 133 that a 143
+overwrites at the last place (the number of places as built). At
+900 m the session is found ongoing and the entry goes then. The
+corpus: 9 sequences carry a 143, each naming another RIU than its 133;
+no sequence moved.
