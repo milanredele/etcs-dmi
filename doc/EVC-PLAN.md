@@ -46415,3 +46415,13 @@ rotating mass, confidence interval and guidance pair as the default
 terms of the probe and the runner), then c/kn-export alone (B9053: the
 sheet of Kn+ and Kn- from the sibling's extractor to the runner's
 Gamma train) and the blind review.
+
+### The brake command state record at the power-up (c/brake-record) (2026-12-06)
+
+**The letter.** SUBSET-027 4.3.1.1 (page 64): message 3 "when the state of the emergency brake command changes"; the start up list (footnote 2: at the power-up, once the connection with the recording device is established) names 15 and 47, not 3. SUBSET-026 4.4.4.1.2: in No Power the on-board "shall permanently command the emergency brake"; no clause of 4.4.4 or SUBSET-034 commands the service brake or the traction cut-off there, so only message 3 changes from No Power. In SB the emergency brake is commanded only by the standstill supervision (4.4.7.1.5.1). The JRU port has no connection state: the first cycle's outputs are the connection.
+
+**Built.** `EVC_Core.TIU_Sent` is `TIU_EBC` before the first cycle (its default and `Start`, so `Initialise` and `Power_Up`): the first cycle without the emergency brake records message 3 with state 0 and the brake command event 20, once, at every power-up; a failure before the first cycle records no message 3. The heading of `EVC_Core.Records.Put_Brake_States` now gives the text's reading in place of "never at the start". `S076_Bench.Power_On` takes the same state as the commands before the first event 20 (with the coordinator's leave). Red on master: `EVC_Test_JRU.Scenario_JRU_Power_Up_Brake` (3 checks); `EVC_Test_Core`'s power-up count 15 to 17 records.
+
+**The corpus (sv30).** For: only 4120100_05 expects message 3 with state 0 after a power-up before any brake command (step 130). Against: no sequence expects silence there. 5220200_06 step 59 expects no message 3 with state 1 after its power-up, which state 0 does not contradict. 181 power-ups expect a brake command first, and 1012 expect nothing of message 3. Those are silent, not a contradiction. The text is followed.
+
+**Moved.** 4120100_05 SV21, SV22, SV30: failed at 130, now passed (the triage line of S8a01e477 removed); 1558 / 903 / 729, 0 regressions, 0 untriaged. Goldens: 13 of `evc_test` (`golden_review.py`: o1, 12 goldens: message 3 and event 20 added in cycle 0, as intended; o2, `valid_inputs`: the same, and its two driver action records 11 come one cycle later, bytes unchanged, a side effect, read as the 2048 bytes of `EVC_Outbox` full in cycle 0, not traced to the byte); `bench_onboard.sha256` unchanged (DMI frames only). Proof `-u evc_core -u evc_core-records`: 670 checks, none unproved, margin 22796 of 100000 steps, 1 wide check of 6, 527 s, no wait; the full run is the coordinator's.

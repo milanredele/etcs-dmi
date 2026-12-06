@@ -1001,12 +1001,16 @@ private
 
    --  What was sent last: the brake and TTI of MSG_STATUS, the TIU
    --  output, the monitoring / status / MRDT and the overruns recorded
-   --  on the JRU
+   --  on the JRU; before the first cycle the TIU commands are those of No
+   --  Power, the emergency brake (4.4.4.1.2), so that the first cycle
+   --  that does not command it is a change of its state (SUBSET-027
+   --  4.3.1.1)
    Status_Brake_Sent    : EVC_Bytes.Byte := Brake_None
      with Part_Of => State;
    Status_TTI_Sent      : Unsigned_16 := TTI_None
      with Part_Of => State;
-   TIU_Sent             : EVC_Bytes.Byte := 0
+   --  @req 4.4.4.1.2
+   TIU_Sent             : EVC_Bytes.Byte := TIU_EBC
      with Part_Of => State;
    TIU_Reasons_Sent     : TIU_Reasons_T := 0
      with Part_Of => State;

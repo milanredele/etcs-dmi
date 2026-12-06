@@ -1230,7 +1230,8 @@ package body S076_Bench is
       Last_BG_Id := No_Value;
       TC_Phase := (others => -1);
       Start_Gone := (others => False);
-      Last_Commands := 0;
+      --  4.4.4.1.2: the emergency brake commanded in No Power
+      Last_Commands := Natural (EVC_Ports.TIU_EBC);
       Last_Mon := 0;
       Last_Sup := 0;
       Clear_Radio;
