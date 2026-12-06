@@ -1532,7 +1532,9 @@ is
    --  transition when Released from the transition buffer, ; a
    --  toggle off order is R, not R [1], outside level 1 in 4.8.3: one
    --  released is rejected, decision: the buffer keeps packet 180
-   --  whole, its qualifier read here); 4.8.4: the toggle
+   --  whole, its qualifier read here); 4.8.3 [5]: the toggle on order of
+   --  an RBC rejected when Stopped, an emergency stop accepted and not
+   --  revoked at its reception (the toggle off order: A); 4.8.4: the toggle
    --  off order in LS only, the toggle on order in the modes of its row
    --  (outside LS with its exceptions [9] [10]: LS_Area_Furthest
    --  over the mode profiles of the same message M, taken before it);
@@ -1545,7 +1547,8 @@ is
                              Start_Ms : Unsigned_64;
                              Released : Boolean;
                              A        : EVC_Acceptance.Context_T;
-                             Now_Ms   : Unsigned_64)
+                             Now_Ms   : Unsigned_64;
+                             Stopped  : Boolean := False)
      with Global => (Input  => EVC_Movement_Authority.State,
                      In_Out => (EVC_LS_Display.State, Events, Event_N)),
           Pre => K in K180 | K181
@@ -1565,6 +1568,7 @@ is
         or else (X.Q_LSSMA = ETCS_Variables.Q_LSSMA_Toggle_Off
                  and then (Released
                            or else EVC_Modes."/=" (A.Mode, EVC_Modes.M_LS)))
+        or else (X.Q_LSSMA = ETCS_Variables.Q_LSSMA_Toggle_On and then Stopped)
         or else (X.Q_LSSMA = ETCS_Variables.Q_LSSMA_Toggle_On
                  and then EVC_Modes."/=" (A.Mode, EVC_Modes.M_LS)
                  and then not LS_Area_Furthest
@@ -1629,7 +1633,8 @@ is
                        With_239    : Boolean := False;
                        X1          : Boolean := False;
                        With_206    : Boolean := False;
-                       With_207    : Boolean := False)
+                       With_207    : Boolean := False;
+                       Stopped     : Boolean := False)
      with Global => (In_Out => (EVC_Track_Description.State,
                                 EVC_Movement_Authority.State,
                                 EVC_Track_Conditions.State,
@@ -1668,7 +1673,7 @@ is
             Take_Transition_Packet (R);
          when K180 | K181 =>
             Take_LS_Packet (K, R, M, T, Train, M.Start_Ms, False, A,
-                            Now_Ms);
+                            Now_Ms, Stopped);
          when K90 =>
             --  a balise group's packet (7.4.2.21: not in a radio message)
             if From_Balise then
@@ -3095,10 +3100,12 @@ is
                      Record_Event (Info_Group, Change_Filtered, NID_Of (K));
                   elsif K /= K12 then
                      EVC_Radio_Info.Open_Packet (I, P, R);
-                     --  not from a balise, not inhibited
+                     --  not from a balise, not inhibited; 4.8.3 [5]: the
+                     --  emergency stops of 3.10.2.4 (MA_Allowed)
                      Dispatch (K, R, M, T, Train, A, MA_Accepted, Ctx,
                                Now_Ms, False, False, E.Layout, Network,
-                               Old.P239, Sl.X1_Sender, Old.P206, Old.P207);
+                               Old.P239, Sl.X1_Sender, Old.P206, Old.P207,
+                               Stopped => not Sl.MA_Allowed);
                   end if;
                end if;
             end;

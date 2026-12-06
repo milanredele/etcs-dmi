@@ -193,4 +193,10 @@ package EVC_Test_Authority is
    --  the RBC is executed: D085 of 5.11.2.2, mode UN
    procedure Scenario_PT_Level_0;
 
+   --  4.8.3, the row "LSSMA display toggle on order", From RBC, level 2
+   --  (A [3] [5]): rejected while an emergency stop is accepted and not
+   --  revoked ([5]), taken without a stop and after the revocation; the
+   --  toggle off order (A, no [5]) taken under the stop
+   procedure Scenario_LSSMA_Under_Stop;
+
 end EVC_Test_Authority;
