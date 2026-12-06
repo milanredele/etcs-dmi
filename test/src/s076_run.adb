@@ -7662,6 +7662,246 @@ package body S076_Run is
       return False;
    end Backward_Follows;
 
+   --  The condition on the mode or the level a step's comment opens with
+   --  ("Info: only if in OS/SR", "Info: optional step, only if the
+   --  applicable mode is OS/ SR", "Only if in OS/SR", "Info: Optional
+   --  step. Applies only if the applicable mode is OS and if ...", "only
+   --  if not in SL mode", "Info: only if in L0"), false by the step's
+   --  own columns before and after (3040500_03 step 44, the speed and
+   --  distance toggle in FS, inactive there by DMI 8.2.2.4.4); a wording
+   --  not read to its end, a list of modes and levels mixed, or one
+   --  column on each side decides nothing (False). A condition put
+   --  after other text ("Only if not in LS mode: M_SDMTYPE ..." inside
+   --  a step) is an alternative of the step's content, not of the step.
+   function Column_Condition_False (St : Step_T) return Boolean is
+      C      : constant String := Up (Image (St.Comment));
+      P      : Natural := C'First;
+      Tokens : array (1 .. 8) of String (1 .. 4) := (others => "    ");
+      Count  : Natural := 0;
+      Negative, Has_In, Modes, Levels : Boolean := False;
+
+      function Looking_At (S : String) return Boolean is
+        (P <= C'Last - S'Length + 1
+         and then C (P .. P + S'Length - 1) = S);
+      function Alnum (Q : Positive) return Boolean is
+        (Q <= C'Last and then C (Q) in 'A' .. 'Z' | '0' .. '9' | '_');
+      procedure Spaces is
+      begin
+         while P <= C'Last and then C (P) = ' ' loop
+            P := P + 1;
+         end loop;
+      end Spaces;
+      function Is_Mode (S : String) return Boolean is
+        (S = "FS" or else S = "OS" or else S = "SR" or else S = "SH"
+         or else S = "SB" or else S = "SL" or else S = "UN"
+         or else S = "TR" or else S = "PT" or else S = "NL"
+         or else S = "RV" or else S = "LS" or else S = "SN"
+         or else S = "SF" or else S = "IS" or else S = "NP"
+         or else S = "PS" or else S = "AD" or else S = "SM");
+      --  one mode or level at P, P past it
+      function Token return Boolean is
+         T     : String (1 .. 4) := "    ";
+         Q     : Natural := P;
+         Level : Boolean := True;
+      begin
+         if P > C'Last or else Count = Tokens'Last then
+            return False;
+         elsif Looking_At ("LEVEL ") and then P + 6 <= C'Last
+           and then C (P + 6) in '0' .. '3' and then not Alnum (P + 7)
+         then
+            T := "L" & C (P + 6) & "  ";
+            Q := P + 7;
+         elsif Looking_At ("LEVEL NTC") and then not Alnum (P + 9) then
+            T := "LNTC";
+            Q := P + 9;
+         elsif Looking_At ("LNTC") and then not Alnum (P + 4) then
+            T := "LNTC";
+            Q := P + 4;
+         elsif Looking_At ("NTC") and then not Alnum (P + 3) then
+            T := "LNTC";
+            Q := P + 3;
+         elsif P + 1 <= C'Last and then C (P) = 'L'
+           and then C (P + 1) in '0' .. '3' and then not Alnum (P + 2)
+         then
+            T := C (P .. P + 1) & "  ";
+            Q := P + 2;
+         elsif Levels and then C (P) in '0' .. '3' and then not Alnum (P + 1)
+         then
+            T := "L" & C (P) & "  ";
+            Q := P + 1;
+         elsif P + 1 <= C'Last and then Is_Mode (C (P .. P + 1))
+           and then not Alnum (P + 2)
+         then
+            T := C (P .. P + 1) & "  ";
+            Q := P + 2;
+            Level := False;
+         else
+            return False;
+         end if;
+         Levels := Levels or else Level;
+         Modes := Modes or else not Level;
+         Count := Count + 1;
+         Tokens (Count) := T;
+         P := Q;
+         return True;
+      end Token;
+      --  a separator of the list and the token after it, else P unmoved
+      function Separator return Boolean is
+         Q : constant Natural := P;
+      begin
+         Spaces;
+         if P <= C'Last and then C (P) in '/' | ',' then
+            P := P + 1;
+         elsif Looking_At ("OR ") then
+            P := P + 3;
+         elsif Looking_At ("AND ") and then not Looking_At ("AND IF") then
+            P := P + 4;
+         else
+            P := Q;
+            return False;
+         end if;
+         Spaces;
+         if Token then
+            return True;
+         end if;
+         P := Q;
+         return False;
+      end Separator;
+      function Holds (Col : String) return Boolean is
+        (Col'Length in 1 .. 4
+         and then (for some K in 1 .. Count =>
+                     Tokens (K) = Col & (Col'Length + 1 .. 4 => ' '))
+         /= Negative);
+   begin
+      Spaces;
+      if Looking_At ("INFO") then
+         P := P + 4;
+         Spaces;
+         if P <= C'Last and then C (P) = ':' then
+            P := P + 1;
+         end if;
+         Spaces;
+      end if;
+      if Looking_At ("OPTIONAL STEP") then
+         P := P + 13;
+         Spaces;
+         if P <= C'Last and then C (P) in '.' | ',' | ':' | '-' then
+            P := P + 1;
+         end if;
+         Spaces;
+      end if;
+      if Looking_At ("APPLIES ") then
+         P := P + 8;
+      end if;
+      if not Looking_At ("ONLY IF ") then
+         return False;
+      end if;
+      P := P + 8;
+      if Looking_At ("NOT ") then
+         Negative := True;
+         P := P + 4;
+      end if;
+      if Looking_At ("IN ") then
+         Has_In := True;
+         P := P + 3;
+      elsif Looking_At ("THE APPLICABLE MODE IS ") then
+         Has_In := True;
+         P := P + 23;
+      end if;
+      if not Token then
+         return False;
+      end if;
+      while Separator loop
+         null;
+      end loop;
+      Spaces;
+      if Modes and then Looking_At ("MODES") then
+         P := P + 5;
+      elsif Modes and then Looking_At ("MODE") then
+         P := P + 4;
+      end if;
+      Spaces;
+      if Modes = Levels
+        or else (Modes and then not Has_In and then not Negative)
+        or else not (P > C'Last or else C (P) in '.' | ';' | ','
+                     or else Looking_At ("AND IF"))
+      then
+         return False;
+      elsif Modes then
+         return not Holds (Trim (St.Mode_Before))
+           and then not Holds (Trim (St.Mode_After));
+      else
+         return not Holds (Trim (St.Lvl_Before))
+           and then not Holds (Trim (St.Lvl_After));
+      end if;
+   end Column_Condition_False;
+
+   --  "Only if not yet displayed" (3080500_01 step 126) or "Only if the
+   --  speed and distance monitoring information is not already
+   --  displayed" on the driver's request to display it, First the
+   --  request: false when a step before it in the same mode, no mode
+   --  change between, made the request (3080500_01 step 121 in OS);
+   --  entering a mode of the toggle hides the information (DMI
+   --  8.2.2.4.5), so the mode's own stretch decides
+   function Already_Displayed (First : Positive) return Boolean is
+      Request : constant String :=
+        "speed-and-distance-monitoring-information-to-be-displayed";
+      C    : constant String := Image (Seq.Steps (First).Comment);
+      Mode : constant Column_T := Seq.Steps (First).Mode_Before;
+   begin
+      if not (Has (C, "only if not yet displayed")
+              or else Has (C, "speed and distance monitoring information "
+                           & "is not already displayed"))
+        or else Seq.Steps (First).IO /= Input
+        or else not Has (Image (Seq.Steps (First).Line), Request)
+      then
+         return False;
+      end if;
+      for K in reverse 1 .. First - 1 loop
+         exit when Seq.Steps (K).Mode_Before /= Mode
+           or else Seq.Steps (K).Mode_After /= Mode;
+         if Seq.Steps (K).IO = Input
+           and then Has (Image (Seq.Steps (K).Line), Request)
+         then
+            return True;
+         end if;
+      end loop;
+      return False;
+   end Already_Displayed;
+
+   --  A step its own comment's condition says does not happen in this
+   --  sequence (Column_Condition_False, Already_Displayed): the driver's
+   --  input is not made, an expectation not judged when it fails; not
+   --  when a step of the run of steps with that same comment changes the
+   --  mode or the level, the sequence's columns then saying the run
+   --  happens (5080300_03 steps 46 to 48, the Override presses "only if
+   --  in UN/SN mode" taking FS to SR)
+   function Condition_Unmet (I : Positive) return Boolean is
+      C           : constant String := Image (Seq.Steps (I).Comment);
+      First, Last : Positive := I;
+   begin
+      if C'Length = 0 then
+         return False;
+      end if;
+      while First > 1 and then Image (Seq.Steps (First - 1).Comment) = C loop
+         First := First - 1;
+      end loop;
+      while Last < Seq.Step_Count
+        and then Image (Seq.Steps (Last + 1).Comment) = C
+      loop
+         Last := Last + 1;
+      end loop;
+      for K in First .. Last loop
+         if Seq.Steps (K).Mode_Before /= Seq.Steps (K).Mode_After
+           or else Seq.Steps (K).Lvl_Before /= Seq.Steps (K).Lvl_After
+         then
+            return False;
+         end if;
+      end loop;
+      return Column_Condition_False (Seq.Steps (I))
+        or else Already_Displayed (First);
+   end Condition_Unmet;
+
    function Initial_Mode_Excludes (I : Positive) return Boolean is
       C     : constant String := Up (Image (Seq.Steps (I).Comment));
       Tag   : constant String := "ONLY IF INITIAL MODE ";
@@ -8303,39 +8543,86 @@ package body S076_Run is
       return S;
    end Case_Stem;
 
-   --  The speed at which the EBI column of the set C is D m in rear of
-   --  its target (the first inequality of 3.13.9.4.8.2 on the tool's
-   --  own EBD and build up time, the column being the EBD moved by its
-   --  D_bec), linear between the rows, the largest such speed; the
-   --  target speed when D is nearer the target than the column's first
-   --  value (no speed above it fulfils both inequalities: the second,
-   --  d_EBD (V) <= d_EBD (V_target), holds on the column at every speed
-   --  of it); No_Value beyond its last row
-   function EBI_Speed (C : Curve_Set_T; D : Long_Float) return Long_Float
-   is
-      V     : Long_Float := No_Value;
-      First : Boolean := True;
+   --  The build up time 3.13.9.4.8.2 takes for the target of the set C,
+   --  s: T_traction + T_berem with the traction cut-off as if it was not
+   --  implemented and T_be for T_be_reduced (3.13.9.3.2.3 b), .6), the
+   --  larger of T_be (3.13.6.2.2.3) and Train (main)!D4 when read. A
+   --  gamma train: T_brake_emergency, Brake parameters (gamma)!K52; a
+   --  train of the conversion model: Kt_int times T_brake_emergency_cmt
+   --  of A.3.8 (a target above 0 km/h: kto 1.20 in P) by the brake
+   --  position and the length of Train (main). Not the set's EBI column,
+   --  which takes T_be_reduced (3.13.6.2.2.4: 06b 10.9 s at 23 km/h to
+   --  14.2 s at 45 against 15.66). No_Value when a term is not given (a
+   --  train in G: no sequence)
+   function Release_Build_Up (C : Curve_Set_T) return Long_Float is
+      L: constant Long_Float := Long_Float (Seq.WB_Length);
+      H     : constant Long_Float := Long_Float'Max (400.0, L) / 100.0;
+      Basic : Long_Float := No_Value;
+      T_Be  : Long_Float := No_Value;
+      Cut   : constant Long_Float := Seq.Gamma.T_Traction_Cut_Off;
    begin
-      for I in 1 .. C.Row_Count - 1 loop
-         declare
-            Lo : constant Long_Float := C.Rows (I).D (EBI);
-            Hi : constant Long_Float := C.Rows (I + 1).D (EBI);
-         begin
-            if Lo /= No_Value and then Hi /= No_Value then
-               if First and then D < Lo then
+      if C.Cells.Gamma = First and then not C.Gamma_Other then
+         T_Be := Seq.Gamma.Cells (1, Time_Column, Gamma_T_Emergency_Row);
+      elsif C.Cells.Gamma = Second and then C.Cells.Kt_Int /= No_Value
+        and then Seq.WB_Length > 0 and then C.Target_Kmh /= No_Value
+        and then C.Target_Kmh > 0.0
+      then
+         if Seq.WB_Brake_Position = 1
+           or else (Seq.WB_Brake_Position = 2 and then L <= 900.0)
+         then
+            Basic := 2.30 + 0.17 * H * H;
+         elsif Seq.WB_Brake_Position = 2 and then L <= 1500.0 then
+            Basic := -0.40 + 1.60 * H + 0.03 * H * H;
+         end if;
+         if Basic /= No_Value then
+            T_Be := C.Cells.Kt_Int * 1.20 * Basic;
+         end if;
+      end if;
+      if T_Be = No_Value or else Cut = No_Value then
+         return T_Be;
+      end if;
+      return Long_Float'Max (T_Be, Cut);
+   end Release_Build_Up;
+
+   --  The release speed of 3.13.9.4.8.2 for the target of the set C,
+   --  the trip location D m in rear of that target, on the set's EBD
+   --  column (m in rear of the target by speed, down to its foot at the
+   --  target speed) with the build up time T and V_delta0rsob 0 (each
+   --  workbook of the family selects Q_NVINHSMICPERM yes, a button
+   --  S076_Sequences does not read, B9335): the largest V whose EBD
+   --  point is D_bec = V * T beyond the trip location, d_EBD (V) +
+   --  D_bec = D, linear between the rows; the second inequality holds
+   --  for every V above the target speed (d_EBD grows with V); the
+   --  target speed when even at it the point is beyond (no speed above
+   --  it fulfils both inequalities); No_Value beyond the last row
+   function Box_2_Speed (C : Curve_Set_T; D, T : Long_Float)
+                         return Long_Float
+   is
+      Prev_V, Prev_F : Long_Float := No_Value;
+   begin
+      if C.Target_Kmh = No_Value or else T = No_Value then
+         return No_Value;
+      end if;
+      for I in 1 .. C.Row_Count loop
+         if C.Rows (I).D (EBD) /= No_Value
+           and then C.Rows (I).Speed_Kmh >= C.Target_Kmh
+         then
+            declare
+               V : constant Long_Float := C.Rows (I).Speed_Kmh;
+               F : constant Long_Float := C.Rows (I).D (EBD) + V / 3.6 * T - D;
+            begin
+               if Prev_F = No_Value and then F > 0.0 then
                   return C.Target_Kmh;
+               elsif Prev_F /= No_Value and then F >= 0.0 then
+                  return Prev_V + (V - Prev_V) * (0.0 - Prev_F) / (F - Prev_F);
                end if;
-               First := False;
-               if Lo <= D and then D <= Hi and then Hi > Lo then
-                  V := C.Rows (I).Speed_Kmh
-                    + (C.Rows (I + 1).Speed_Kmh - C.Rows (I).Speed_Kmh)
-                      * (D - Lo) / (Hi - Lo);
-               end if;
-            end if;
-         end;
+               Prev_V := V;
+               Prev_F := F;
+            end;
+         end if;
       end loop;
-      return V;
-   end EBI_Speed;
+      return No_Value;
+   end Box_2_Speed;
 
    --  The release speed calculated on board as the workbooks give it
    --  (3.13.9.4.8: the most restrictive, at the trip location, of the
@@ -8350,8 +8637,9 @@ package body S076_Run is
    --  0 km/h (Track!B2) whose target (Track!B3, from the same origin as
    --  the EOA set's) lies past that trip location and not past the SvL
    --  (that set's EBD at 0 km/h). Box_2: the most restrictive of their
-   --  EBI columns at the trip location (EBI_Speed); No_Value when a set
-   --  does not give it (or the EOA set gives no trip location or SvL
+   --  release speeds by 3.13.9.4.8.2 at the trip location on their EBD
+   --  columns with T_be (Box_2_Speed, Release_Build_Up); No_Value when a
+   --  set does not give it (or the EOA set gives no trip location or SvL
    --  while a target set is there)
    function Release_Bound (Between : out Boolean; Box_2 : out Long_Float)
                            return Long_Float
@@ -8403,7 +8691,7 @@ package body S076_Run is
                      Lost := True;
                   elsif Gap > -Trip and then Gap <= -SvL then
                      Between := True;
-                     V := EBI_Speed (T, Gap + Trip);
+                     V := Box_2_Speed (T, Gap + Trip, Release_Build_Up (T));
                      if V = No_Value then
                         Lost := True;
                      elsif Box_2 = No_Value or else V < Box_2 then
@@ -10042,6 +10330,9 @@ package body S076_Run is
                      J := (if Backward_Follows (I)
                            then Fail ("optional input not made: a backward "
                                       & "movement follows")
+                           elsif Condition_Unmet (I)
+                           then Fail ("conditional input not made: its "
+                                      & "comment's condition is false here")
                            else Apply_Input (St));
                      if W (2) = "BTM" then
                         Group_Input_Ms := B.Now_Ms;
@@ -10058,7 +10349,8 @@ package body S076_Run is
                      if J.Verdict = Failed
                        and then (Starts (Image (St.Comment), "Optional step")
                                  or else Has (Image (St.Comment),
-                                              "Optional step"))
+                                              "Optional step")
+                                 or else Condition_Unmet (I))
                      then
                         --  an optional input the driver cannot make here:
                         --  the sequence's other alternative
@@ -10189,7 +10481,8 @@ package body S076_Run is
                                               "only if USE_FT")
                                  or else Backward_Follows (I)
                                  or else Only_In_L2_Elsewhere (St)
-                                 or else Text_Condition_Unmet (St))
+                                 or else Text_Condition_Unmet (St)
+                                 or else Condition_Unmet (I))
                      then
                         Record_Result (I, NJ (R_Optional, Image (J.Sig)));
                      elsif J.Reason in R_Gamma | R_Old_Tool | R_Placement
