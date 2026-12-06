@@ -234,7 +234,7 @@ td.left { font-family: var(--mono); font-weight: 500; }
     const tiles = [
       ['Clauses left, all phases', totalLeft, '', 'todo + partial of 2398 on-board clauses'],
       ['Clauses left for level 2', l2Left, '', 'phases E1 to E5; what E5 has to clear'],
-      ['Sequences passed', lastSeq.s076.passed, ' <small>of ' + lastSeq.s076.total + '</small>', (lastSeq.s076.failed) + ' failed, ' + lastSeq.s076.blocked + ' blocked'],
+      ['Sequences passed', lastSeq.s076.passed, ' <small>of ' + lastSeq.s076.total + (lastSeq.s076.corrected ? ', ' + lastSeq.s076.corrected + ' with a correction' : '') + '</small>', (lastSeq.s076.failed) + ' failed, ' + lastSeq.s076.blocked + ' blocked'],
       ['Pace, last 7 days', (dLeft >= 0 ? '−' : '+') + Math.abs(dLeft), ' <small>clauses</small>', 'E1 to E5 clear ' + eta + ' at this pace'],
       ['Rounds merged', rounds.length, '', seqGain >= 0 ? '+' + seqGain + ' sequences passed in 7 days' : seqGain + ' sequences passed in 7 days'],
       ['Backlog open', last.backlog ? last.backlog.open : 0, last.backlog ? ' <small>of ' + (last.backlog.open + last.backlog.done + last.backlog.dropped) + '</small>' : '', 'items that are no clause and no signature']

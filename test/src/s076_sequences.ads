@@ -512,4 +512,50 @@ package S076_Sequences is
    --  initial speed
    procedure Put_Curves (S : Sequence_T);
 
+   --  The corrections of mechanical habits of SUBSET-076 (B9275, the
+   --  user's decision of 2026-12-06): a value a sequence carries in a
+   --  code the clause does not give, replaced where the file itself
+   --  shows the intended one; the sequences in the sibling stay as
+   --  extracted. M1 and M7 correct a telegram as the on-board receives
+   --  it (its bits, at its reading by Read), M4 and M5 an expectation
+   --  as the runner judges it (S076_Run). A sequence that passes with
+   --  one is counted apart from a plain pass (S076_Main).
+   type Correction_T is (M1, M4, M5, M7);
+   type Correction_Set_T is array (Correction_T) of Boolean;
+   No_Correction : constant Correction_Set_T := (others => False);
+
+   --  The table of the corrections: what is replaced by what, and the
+   --  clause that gives the replacement
+   function Correction_Text (C : Correction_T) return String is
+     (case C is
+         when M1 => "M_LEVELTEXTDISPLAY 5 of a telegram of version 3.x"
+                    & " (spare) read as 4, no level sub-condition: the"
+                    & " value 5 is no level in the table of 2.x"
+                    & " (SUBSET-026 7.5.1.66, 6.5.1.5.27.4)",
+         when M4 => "DMI_SYMB_STATUS Bit27 (MO12, Non-leading) expected"
+                    & " in record 21 after the Full Supervision symbol"
+                    & " judged as Bit26 (MO11) (SUBSET-027 4.2.4.21, DMI"
+                    & " 13.3.1.1)",
+         when M5 => "M_MODE 21 (spare) expected on a step whose own mode"
+                    & " column is LS judged as 12, Limited Supervision"
+                    & " (SUBSET-026 7.5.1.72)",
+         when M7 => "M_VERSION 110 0000 of a telegram of an SV30"
+                    & " sequence that names no version read as 011 0000,"
+                    & " version 3.0 (SUBSET-026 7.5.1.79)");
+
+   --  The corrections applied in the sequence replayed (Note_Correction),
+   --  reset by Read; Trace_Corrections prints each application
+   Applied : Correction_Set_T := No_Correction;
+   --  the step of each correction's last application
+   Applied_At : array (Correction_T) of Natural := (others => 0);
+   Trace_Corrections : Boolean := False;
+   procedure Note_Correction (C : Correction_T; Step : Natural);
+
+   --  The ids of S joined by "+" ("M1+M4"), "" when none
+   function Image (S : Correction_Set_T) return String;
+
+   --  The corrections made in telegram I of Loaded at its reading: given
+   --  to Note_Correction when the runner gives the telegram
+   function Telegram_Corrections (I : Positive) return Correction_Set_T;
+
 end S076_Sequences;

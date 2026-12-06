@@ -4153,6 +4153,10 @@ package body S076_Run is
                                 (1 .. Seq.Telegrams (I).Tag_Len) = W (K))
                   and then NTC_First (Seq.Telegrams (I))));
 
+   --  The corrections of S076_Sequences made in telegram I of the
+   --  sequence (B9275), noted as applied when the runner gives it
+   procedure Note_Telegram_Corrections (I : Positive; Step : Natural);
+
    --  The telegrams of a balise group input: placed on the track and
    --  passed by the antenna, but those the step names undecodable
    function BTM_Input (St : Step_T) return Judgement_T is
@@ -4268,6 +4272,7 @@ package body S076_Run is
                            Far := At_Cm;
                         end if;
                         Found := Found + 1;
+                        Note_Telegram_Corrections (I, St.Number);
                      end;
                   end if;
                end;
@@ -7405,11 +7410,15 @@ package body S076_Run is
       return (if L.Verdict = Passed then L else J);
    end JRU_Expect;
 
+   --  A JRU expectation judged with the corrections M4 and M5 of
+   --  S076_Sequences (B9275) where they apply, else as written
+   function Corrected_JRU_Expect (St : Step_T) return Judgement_T;
+
    function Expect (St : Step_T) return Judgement_T is
       Iface : constant String := W (2);
    begin
       if Iface = "JRU" then
-         return JRU_Expect (St);
+         return Corrected_JRU_Expect (St);
       elsif Iface = "DMI" then
          return DMI_Expect (St);
       elsif Iface = "TIU" then
@@ -10335,5 +10344,84 @@ package body S076_Run is
          Outcome_Step := Seq.Steps (First_Fail).Number;
       end if;
    end Run_Loaded;
+
+   procedure Note_Telegram_Corrections (I : Positive; Step : Natural) is
+   begin
+      for C in Correction_T loop
+         if Telegram_Corrections (I) (C) then
+            Note_Correction (C, Step);
+         end if;
+      end loop;
+   end Note_Telegram_Corrections;
+
+   --  The mode symbol the last step before St expects displayed ("" when
+   --  none): M4's context, the symbol the record 21 of St follows
+   function Last_Mode_Symbol (St : Step_T) return String is
+      P    : constant String := "expect DMI mode-symbol displayed ";
+      Last : Natural := 0;
+   begin
+      for K in 1 .. Seq.Step_Count loop
+         exit when Seq.Steps (K).Number = St.Number;
+         declare
+            L : constant String := Image (Seq.Steps (K).Line);
+         begin
+            if L'Length > P'Length
+              and then L (L'First .. L'First + P'Length - 1) = P
+            then
+               Last := K;
+            end if;
+         end;
+      end loop;
+      if Last = 0 then
+         return "";
+      end if;
+      declare
+         L : constant String := Image (Seq.Steps (Last).Line);
+      begin
+         return Ada.Strings.Fixed.Trim (L (L'First + P'Length .. L'Last),
+                                        Ada.Strings.Both);
+      end;
+   end Last_Mode_Symbol;
+
+   function Corrected_JRU_Expect (St : Step_T) return Judgement_T is
+      L : constant String := Image (St.Line);
+      --  a record expected, not its absence
+      Expected : constant Boolean := W (3) = "record";
+      Bit27 : constant String := "DMI_SYMB_STATUS=<Bit27=1>";
+      Mode21 : constant String := "M_MODE=21";
+
+      function Replaced (From, To : String) return String is
+         K : constant Natural := Ada.Strings.Fixed.Index (L, From);
+      begin
+         return L (L'First .. K - 1) & To & L (K + From'Length .. L'Last);
+      end Replaced;
+
+      function Judged (C : Correction_T; Line : String) return Judgement_T
+      is
+         S : Step_T := St;
+      begin
+         S.Line := To_Text (Line);
+         Load_Line (S.Line);
+         Note_Correction (C, St.Number);
+         return JRU_Expect (S);
+      end Judged;
+   begin
+      --  M4: Bit27 is MO12, Non-leading (SUBSET-027 4.2.4.21, DMI
+      --  13.3.1.1), expected after the step that shows the Full
+      --  Supervision symbol, MO11, whose bit is 26
+      if Expected and then W (4) = "21"
+        and then Ada.Strings.Fixed.Index (L, Bit27) > 0
+        and then Last_Mode_Symbol (St) = "Full-Supervision"
+      then
+         return Judged (M4, Replaced (Bit27, "DMI_SYMB_STATUS=<Bit26=1>"));
+      --  M5: 21 is spare in 7.5.1.72; the step's own mode column names
+      --  Limited Supervision, 12
+      elsif Expected and then Ada.Strings.Fixed.Index (L, Mode21) > 0
+        and then Trim (St.Mode_After) = "LS"
+      then
+         return Judged (M5, Replaced (Mode21, "M_MODE=12"));
+      end if;
+      return JRU_Expect (St);
+   end Corrected_JRU_Expect;
 
 end S076_Run;
