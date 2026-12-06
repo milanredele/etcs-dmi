@@ -8250,8 +8250,11 @@ package body S076_Run is
 
    --  The workbook of the EOA whose SBI curve gives the start of release
    --  speed monitoring for the release speed V_Kmh when no set has its
-   --  StartRSM for it (a release speed calculated on board, or another
-   --  release speed than the tool's): the tool's StartRSM is that set's
+   --  StartRSM for it (a release speed calculated on board with a target
+   --  between the trip location and the SvL, whose value no workbook
+   --  gives; Release_Judgement takes it only where our release speed
+   --  agrees with the workbook's number, Release_Bound): the tool's
+   --  StartRSM is that set's
    --  SBI column (the most restrictive of the SBI1 of the EOA and the
    --  SBI2 of the SvL, 3.13.9.4.6) at the release speed, so the column
    --  read at our release speed is the same location. The SBI2 of a
@@ -8277,6 +8280,39 @@ package body S076_Run is
       end loop;
       return 0;
    end Release_Row_Set;
+
+   --  The release speed calculated on board that a workbook gives as a
+   --  number (km/h): the Release-speed limit of an EOA set with its
+   --  StartRSM, the EBI of the SvL at the trip location (3.13.9.4.8, box
+   --  1); No_Value when no set gives one (a step's V_RELEASE is
+   --  symbolic, a comment's value is no cell). Between: a set of an MRSP
+   --  or LOA target with a target speed above zero, a target between
+   --  the trip location and the SvL (box 2) whose release speed no
+   --  workbook gives: ours, the most restrictive of the boxes, is then
+   --  at most that number; without one it is that number
+   function Release_Bound (Between : out Boolean) return Long_Float is
+      N : Long_Float := No_Value;
+   begin
+      Between := False;
+      for S in 1 .. Seq.Curve_Count loop
+         if Seq.Curves (S).Cells.Target = S076_Sequences.Second
+           and then Seq.Curves (S).Target_Kmh /= No_Value
+           and then Seq.Curves (S).Target_Kmh > 0.0
+         then
+            Between := True;
+         elsif N = No_Value
+           and then Seq.Curves (S).Limits (S076_Sequences.Start_RSM)
+                    /= No_Value
+           and then Seq.Curves (S).Limits (S076_Sequences.Release_Speed)
+                    /= No_Value
+           and then Seq.Curves (S).Limits (S076_Sequences.Release_Speed)
+                    > 0.0
+         then
+            N := Seq.Curves (S).Limits (S076_Sequences.Release_Speed);
+         end if;
+      end loop;
+      return N;
+   end Release_Bound;
 
    function Release_Judgement (St : Step_T; J : Judgement_T;
                                Verbose : Boolean) return Judgement_T
@@ -8317,9 +8353,19 @@ package body S076_Run is
          then Integer_64 (Wb * 100.0)
               - (Integer_64 (B.State.Plan_MA) * 100 - Ahead)
          else Dir * (From + Dir * Ahead - St.Dist_Cm));
+      --  with the SBI read at our release speed (Row), our release speed
+      --  against the workbook's number within what the display resolves
+      --  (1 km/h, the granularity of 3.13.9.4.8.2): equal to it, or at
+      --  most it with a target between the trip location and the SvL
+      Between : Boolean;
+      Bound   : constant Long_Float := Release_Bound (Between);
+      Agrees  : constant Boolean :=
+        Row = 0 or else Bound = No_Value
+        or else (if Between then V_Ours <= Bound + 1.0
+                 else abs (V_Ours - Bound) <= 1.0);
       Ours   : constant Boolean :=
         R.Monitoring /= EVC_SDM.RSM and then Integer_64 (R.Shown_At.RSM_Start) /= 0
-        and then Ahead > 0;
+        and then Ahead > 0 and then Agrees;
       Driven : Integer_64 := 0;
       Again  : Judgement_T;
    begin
@@ -8349,7 +8395,9 @@ package body S076_Run is
             else "of no single workbook choice");
          Now    : constant EVC_SDM.Result_T := EVC_Core.Supervision;
          Why    : constant String :=
-           (if R.Monitoring /= EVC_SDM.RSM and then not Ours
+           (if not Agrees
+            then ", our release speed not the workbook's"
+            elsif R.Monitoring /= EVC_SDM.RSM and then not Ours
             then ", no release speed supervised"
             elsif Ours and then Past > Release_Past
             then ", our start of release speed monitoring past the location"
@@ -8361,7 +8409,15 @@ package body S076_Run is
             Put_Line ("      release speed: the workbook's " & Origin
                       & "; ours " & Img (Integer (Long_Float (R.V_Release)
                                                   * 0.036))
-                      & " km/h, monitoring "
+                      & " km/h ("
+                      & (if Bound = No_Value
+                         then "no workbook number, V_RELEASE symbolic"
+                         else "the workbook's " & Img (Integer (Bound))
+                              & " km/h"
+                              & (if Between
+                                 then " of the SvL alone, a target between"
+                                 else ""))
+                      & "), monitoring "
                       & EVC_SDM.Monitoring_T'Image (R.Monitoring) & " at "
                       & Img (Integer (From / 100)) & " m; our start"
                       & Integer_64'Image (Ahead / 100) & " m ahead ("
