@@ -7653,6 +7653,246 @@ package body S076_Run is
       return False;
    end Backward_Follows;
 
+   --  The condition on the mode or the level a step's comment opens with
+   --  ("Info: only if in OS/SR", "Info: optional step, only if the
+   --  applicable mode is OS/ SR", "Only if in OS/SR", "Info: Optional
+   --  step. Applies only if the applicable mode is OS and if ...", "only
+   --  if not in SL mode", "Info: only if in L0"), false by the step's
+   --  own columns before and after (3040500_03 step 44, the speed and
+   --  distance toggle in FS, inactive there by DMI 8.2.2.4.4); a wording
+   --  not read to its end, a list of modes and levels mixed, or one
+   --  column on each side decides nothing (False). A condition put
+   --  after other text ("Only if not in LS mode: M_SDMTYPE ..." inside
+   --  a step) is an alternative of the step's content, not of the step.
+   function Column_Condition_False (St : Step_T) return Boolean is
+      C      : constant String := Up (Image (St.Comment));
+      P      : Natural := C'First;
+      Tokens : array (1 .. 8) of String (1 .. 4) := (others => "    ");
+      Count  : Natural := 0;
+      Negative, Has_In, Modes, Levels : Boolean := False;
+
+      function Looking_At (S : String) return Boolean is
+        (P <= C'Last - S'Length + 1
+         and then C (P .. P + S'Length - 1) = S);
+      function Alnum (Q : Positive) return Boolean is
+        (Q <= C'Last and then C (Q) in 'A' .. 'Z' | '0' .. '9' | '_');
+      procedure Spaces is
+      begin
+         while P <= C'Last and then C (P) = ' ' loop
+            P := P + 1;
+         end loop;
+      end Spaces;
+      function Is_Mode (S : String) return Boolean is
+        (S = "FS" or else S = "OS" or else S = "SR" or else S = "SH"
+         or else S = "SB" or else S = "SL" or else S = "UN"
+         or else S = "TR" or else S = "PT" or else S = "NL"
+         or else S = "RV" or else S = "LS" or else S = "SN"
+         or else S = "SF" or else S = "IS" or else S = "NP"
+         or else S = "PS" or else S = "AD" or else S = "SM");
+      --  one mode or level at P, P past it
+      function Token return Boolean is
+         T     : String (1 .. 4) := "    ";
+         Q     : Natural := P;
+         Level : Boolean := True;
+      begin
+         if P > C'Last or else Count = Tokens'Last then
+            return False;
+         elsif Looking_At ("LEVEL ") and then P + 6 <= C'Last
+           and then C (P + 6) in '0' .. '3' and then not Alnum (P + 7)
+         then
+            T := "L" & C (P + 6) & "  ";
+            Q := P + 7;
+         elsif Looking_At ("LEVEL NTC") and then not Alnum (P + 9) then
+            T := "LNTC";
+            Q := P + 9;
+         elsif Looking_At ("LNTC") and then not Alnum (P + 4) then
+            T := "LNTC";
+            Q := P + 4;
+         elsif Looking_At ("NTC") and then not Alnum (P + 3) then
+            T := "LNTC";
+            Q := P + 3;
+         elsif P + 1 <= C'Last and then C (P) = 'L'
+           and then C (P + 1) in '0' .. '3' and then not Alnum (P + 2)
+         then
+            T := C (P .. P + 1) & "  ";
+            Q := P + 2;
+         elsif Levels and then C (P) in '0' .. '3' and then not Alnum (P + 1)
+         then
+            T := "L" & C (P) & "  ";
+            Q := P + 1;
+         elsif P + 1 <= C'Last and then Is_Mode (C (P .. P + 1))
+           and then not Alnum (P + 2)
+         then
+            T := C (P .. P + 1) & "  ";
+            Q := P + 2;
+            Level := False;
+         else
+            return False;
+         end if;
+         Levels := Levels or else Level;
+         Modes := Modes or else not Level;
+         Count := Count + 1;
+         Tokens (Count) := T;
+         P := Q;
+         return True;
+      end Token;
+      --  a separator of the list and the token after it, else P unmoved
+      function Separator return Boolean is
+         Q : constant Natural := P;
+      begin
+         Spaces;
+         if P <= C'Last and then C (P) in '/' | ',' then
+            P := P + 1;
+         elsif Looking_At ("OR ") then
+            P := P + 3;
+         elsif Looking_At ("AND ") and then not Looking_At ("AND IF") then
+            P := P + 4;
+         else
+            P := Q;
+            return False;
+         end if;
+         Spaces;
+         if Token then
+            return True;
+         end if;
+         P := Q;
+         return False;
+      end Separator;
+      function Holds (Col : String) return Boolean is
+        (Col'Length in 1 .. 4
+         and then (for some K in 1 .. Count =>
+                     Tokens (K) = Col & (Col'Length + 1 .. 4 => ' '))
+         /= Negative);
+   begin
+      Spaces;
+      if Looking_At ("INFO") then
+         P := P + 4;
+         Spaces;
+         if P <= C'Last and then C (P) = ':' then
+            P := P + 1;
+         end if;
+         Spaces;
+      end if;
+      if Looking_At ("OPTIONAL STEP") then
+         P := P + 13;
+         Spaces;
+         if P <= C'Last and then C (P) in '.' | ',' | ':' | '-' then
+            P := P + 1;
+         end if;
+         Spaces;
+      end if;
+      if Looking_At ("APPLIES ") then
+         P := P + 8;
+      end if;
+      if not Looking_At ("ONLY IF ") then
+         return False;
+      end if;
+      P := P + 8;
+      if Looking_At ("NOT ") then
+         Negative := True;
+         P := P + 4;
+      end if;
+      if Looking_At ("IN ") then
+         Has_In := True;
+         P := P + 3;
+      elsif Looking_At ("THE APPLICABLE MODE IS ") then
+         Has_In := True;
+         P := P + 23;
+      end if;
+      if not Token then
+         return False;
+      end if;
+      while Separator loop
+         null;
+      end loop;
+      Spaces;
+      if Modes and then Looking_At ("MODES") then
+         P := P + 5;
+      elsif Modes and then Looking_At ("MODE") then
+         P := P + 4;
+      end if;
+      Spaces;
+      if Modes = Levels
+        or else (Modes and then not Has_In and then not Negative)
+        or else not (P > C'Last or else C (P) in '.' | ';' | ','
+                     or else Looking_At ("AND IF"))
+      then
+         return False;
+      elsif Modes then
+         return not Holds (Trim (St.Mode_Before))
+           and then not Holds (Trim (St.Mode_After));
+      else
+         return not Holds (Trim (St.Lvl_Before))
+           and then not Holds (Trim (St.Lvl_After));
+      end if;
+   end Column_Condition_False;
+
+   --  "Only if not yet displayed" (3080500_01 step 126) or "Only if the
+   --  speed and distance monitoring information is not already
+   --  displayed" on the driver's request to display it, First the
+   --  request: false when a step before it in the same mode, no mode
+   --  change between, made the request (3080500_01 step 121 in OS);
+   --  entering a mode of the toggle hides the information (DMI
+   --  8.2.2.4.5), so the mode's own stretch decides
+   function Already_Displayed (First : Positive) return Boolean is
+      Request : constant String :=
+        "speed-and-distance-monitoring-information-to-be-displayed";
+      C    : constant String := Image (Seq.Steps (First).Comment);
+      Mode : constant Column_T := Seq.Steps (First).Mode_Before;
+   begin
+      if not (Has (C, "only if not yet displayed")
+              or else Has (C, "speed and distance monitoring information "
+                           & "is not already displayed"))
+        or else Seq.Steps (First).IO /= Input
+        or else not Has (Image (Seq.Steps (First).Line), Request)
+      then
+         return False;
+      end if;
+      for K in reverse 1 .. First - 1 loop
+         exit when Seq.Steps (K).Mode_Before /= Mode
+           or else Seq.Steps (K).Mode_After /= Mode;
+         if Seq.Steps (K).IO = Input
+           and then Has (Image (Seq.Steps (K).Line), Request)
+         then
+            return True;
+         end if;
+      end loop;
+      return False;
+   end Already_Displayed;
+
+   --  A step its own comment's condition says does not happen in this
+   --  sequence (Column_Condition_False, Already_Displayed): the driver's
+   --  input is not made, an expectation not judged when it fails; not
+   --  when a step of the run of steps with that same comment changes the
+   --  mode or the level, the sequence's columns then saying the run
+   --  happens (5080300_03 steps 46 to 48, the Override presses "only if
+   --  in UN/SN mode" taking FS to SR)
+   function Condition_Unmet (I : Positive) return Boolean is
+      C           : constant String := Image (Seq.Steps (I).Comment);
+      First, Last : Positive := I;
+   begin
+      if C'Length = 0 then
+         return False;
+      end if;
+      while First > 1 and then Image (Seq.Steps (First - 1).Comment) = C loop
+         First := First - 1;
+      end loop;
+      while Last < Seq.Step_Count
+        and then Image (Seq.Steps (Last + 1).Comment) = C
+      loop
+         Last := Last + 1;
+      end loop;
+      for K in First .. Last loop
+         if Seq.Steps (K).Mode_Before /= Seq.Steps (K).Mode_After
+           or else Seq.Steps (K).Lvl_Before /= Seq.Steps (K).Lvl_After
+         then
+            return False;
+         end if;
+      end loop;
+      return Column_Condition_False (Seq.Steps (I))
+        or else Already_Displayed (First);
+   end Condition_Unmet;
+
    function Initial_Mode_Excludes (I : Positive) return Boolean is
       C     : constant String := Up (Image (Seq.Steps (I).Comment));
       Tag   : constant String := "ONLY IF INITIAL MODE ";
@@ -10033,6 +10273,9 @@ package body S076_Run is
                      J := (if Backward_Follows (I)
                            then Fail ("optional input not made: a backward "
                                       & "movement follows")
+                           elsif Condition_Unmet (I)
+                           then Fail ("conditional input not made: its "
+                                      & "comment's condition is false here")
                            else Apply_Input (St));
                      if W (2) = "BTM" then
                         Group_Input_Ms := B.Now_Ms;
@@ -10049,7 +10292,8 @@ package body S076_Run is
                      if J.Verdict = Failed
                        and then (Starts (Image (St.Comment), "Optional step")
                                  or else Has (Image (St.Comment),
-                                              "Optional step"))
+                                              "Optional step")
+                                 or else Condition_Unmet (I))
                      then
                         --  an optional input the driver cannot make here:
                         --  the sequence's other alternative
@@ -10180,7 +10424,8 @@ package body S076_Run is
                                               "only if USE_FT")
                                  or else Backward_Follows (I)
                                  or else Only_In_L2_Elsewhere (St)
-                                 or else Text_Condition_Unmet (St))
+                                 or else Text_Condition_Unmet (St)
+                                 or else Condition_Unmet (I))
                      then
                         Record_Result (I, NJ (R_Optional, Image (J.Sig)));
                      elsif J.Reason in R_Gamma | R_Old_Tool | R_Placement
