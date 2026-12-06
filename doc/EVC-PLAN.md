@@ -46892,7 +46892,7 @@ recomputed 05 and 06).
 
 **The sequences.** 1552 / 909 / 729 before, **1588 (29 with a
 correction) / 888 / 714** after; 0 regressions, 0 untriaged; failed by
-triage s076 656, model 209, curves 14, E8 6, NTC 3, onboard 0.
+triage s076 648, model 216, curves 15, E8 6, NTC 3, onboard 0.
 
 **Beside the round: ERA's corrigendum (B9373).** The web search the
 user asked for found Opinion OPI 2026-14 of 2026-10-12 with change
