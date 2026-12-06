@@ -46592,3 +46592,18 @@ the regenerated corpus), the proof 18362 checks, none unproved, margin
 47726 of 100000 steps, 4 wide checks of at most 6, the stack 27424 of
 32768 bytes, the cross build, the wasm build and both smokes. Proof
 slot: six runs, the longest wait 220 s.
+
+### Round 94 opened (2026-12-06)
+
+The user's decisions on round 93's questions: Kn+ and Kn- for every
+train is built (B9193); the runner's correction for the confidence
+interval stays where the workbook states one (B9174 dropped); after
+this round the board (E8). The packages (briefs/corpus/round-94.md):
+c/kn-lambda (B9193: a train of the conversion model takes the
+configured Kn+ and Kn-, with its proof), c/release-bound (B9213: the
+release speed of a target between the trip location and the SvL is
+judged against its workbook set or not judged), and, asked for by the
+user beside the round, c/s076-patterns: the 669 sequences whose first
+failure is filed as a defect of SUBSET-076 (205 lines of the runner's
+report) grouped by pattern, one sequence per pattern re-read at ERA's
+own file. Then the blind review.
