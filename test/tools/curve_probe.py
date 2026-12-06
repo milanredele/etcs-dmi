@@ -32,9 +32,9 @@ every row, the others by family (their workbook), ours nearer the target
 first, and the refusals counted by reason. A Gamma set takes the
 sequence's sheet "Brake parameters (gamma)" as the SUBSET-076 runner
 reads and installs it (evc_curve_probe gamma=, S076_Bench.Build_Gamma:
-one reading of the sheet's layout), M_NVAVADH of the packet 3 and the
-nominal rotating mass (Train (main)!D19 when RotatingMassEnter, which
-Build_Gamma leaves out); it has no B175 margin. Refused with the reason:
+one reading of the sheet's layout, the nominal rotating mass
+Train (main)!D19 when RotatingMassEnter included) and M_NVAVADH of the
+packet 3; it has no B175 margin. Refused with the reason:
 a set whose gamma sheet is not the sequence's (the runner's Gamma_Other),
 a brake inhibition area (Track!Brake_inhibition), a train that
 accelerates (Train (main)!D22: the probe runs at a constant speed), the
@@ -187,10 +187,6 @@ def setup(path, set_no=1, nv=1, vura="f41"):
         args = ["gamma=%s:%d" % (os.path.abspath(path), set_no)]
         if initial > 200:
             args.append("vmax=%d" % initial)
-        if c("Train (main)!RotatingMassEnter") == "1":
-            # 3.13.4.3.2 b): the nominal rotating mass Train (main)!D19,
-            # which S076_Bench.Build_Gamma leaves out
-            args.append("mrot=%d" % round(float(c("Train (main)!D19", "0") or 0)))
     else:
         args = ["lambda=" + c("Brake parameters (lambda)!F2", "100"), "pos=" + pos]
     args = args[:1] + ["length=" + c("Train (main)!D18", "400")] + args[1:]

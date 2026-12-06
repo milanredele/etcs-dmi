@@ -256,6 +256,11 @@ package S076_Sequences is
       T_Traction_Cut_Off : Long_Float := No_Value;
       Service_Brake      : Boolean := True;
       Traction_Cut_Off   : Boolean := True;
+      --  the nominal rotating mass in % (Train (main)!D19, the row
+      --  labelled so in column C) and whether the tool takes it (the
+      --  option button RotatingMassEnter; else RotatingMassUnknown)
+      M_Rotating_Nom     : Long_Float := No_Value;
+      Rotating_Known     : Boolean := False;
    end record;
 
    --  Where the gamma sheet of a sequence comes from. The old tool's
