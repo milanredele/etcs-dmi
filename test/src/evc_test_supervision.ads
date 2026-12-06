@@ -36,5 +36,6 @@ package EVC_Test_Supervision is
       procedure Scenario_SB_Feedback_MRDT;
       procedure Scenario_SB_Feedback_RSM;
       procedure Scenario_SDM_Special_Brake_Factors;
+      procedure Scenario_SDM_Reduced_Window;
 
 end EVC_Test_Supervision;

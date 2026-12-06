@@ -2285,4 +2285,142 @@ package body EVC_Test_Supervision is
    --  traction cut-off time of 1 s; data entry is phase E4) go straight
    --  to the store.
 
+
+   --  A.3.12.2.2 to .5: the window of the reduced build up times starts
+   --  at the estimated front end. The train of 3130810_02 (lambda 109 %,
+   --  750 m, freight in P, traction cut-off 0.5 s; Kv_int 0.96, Kr_int
+   --  1.0 then 0.9 from 250 m, Kt_int 1.0, A_NVMAXREDADH 0.7, the service
+   --  brake in target speed monitoring permitted), a reduced adhesion
+   --  area 1400 to 1600 m, -50 per mille from 2000 to 2150 m, an LOA of
+   --  30 km/h at 2500 m, run at a constant 45 km/h from 900 m before it
+   --  (confidence interval 0). By hand (A.3.8, A.3.9: T_be 14.235 s,
+   --  T_be_react 2.99 s, T_bs 28.53 s, T_bs_react 2.07 s; A_SB 0.8935,
+   --  A_EB 0.70, the compensated gradient 0.481 m/s2; V_bec 47.32 km/h):
+   --  before 2000 m the window holds level ground, A_expected_max 0.8935
+   --  and A_safe_max 0.70, T_bs_reduced 17.93 s, T_be_reduced 12.81 s;
+   --  past it the compensated -50 per mille alone, 0.4125 and 0.219,
+   --  13.40 s and 11.78 s (the floor (T_be_react + t2be_enough) / 2 of
+   --  A.3.12.8.1): the SBI moves 4.53 s x 12.5 m/s + 1.03 s x 13.14 m/s
+   --  = 70.2 m towards the target when the estimated front end passes
+   --  2000 m. Checked: the Intervention with the service brake before
+   --  2000 m, the service brake command and the Intervention status
+   --  revoked in the first cycle past it (Table 10, r3: the max safe
+   --  front end before d_P again), the permitted and SBI speeds shown
+   --  never increasing (A.3.13.2, 3.13.10.4.8.1) and held until the
+   --  second Intervention, the status then through Overspeed, Warning
+   --  and Intervention in order, the second Intervention 70.2 m nearer
+   --  the target within 2 m
+   procedure Scenario_SDM_Reduced_Window is
+      use EVC_Fixed;
+      S      : SIn.Snapshot_T := Base_Snapshot;
+      Target : constant Integer_64 := 250_000;
+      V      : constant SIn.Speed_Cms_T := Cms (45.0);
+      At_Cm  : Integer_64 := Target - 90_000;
+      First_Int, Fall, Second_Int : Integer_64 := -1;
+      Fall_Status   : Natural := 9;
+      SB_At_Fall    : Boolean := True;
+      Perm, SBI     : Natural := Natural'Last;
+      Perm_Fall, SBI_Fall : Natural := 0;
+      Rising, Moved : Boolean := False;
+      Last_Status   : Natural := 0;
+      In_Order      : Boolean := True;
+   begin
+      S.Train_Data.Brake_Percentage := 109;
+      S.Train_Data.Length := 75_000;
+      S.Train_Data.Brake_Position := SIn.Freight_P;
+      S.Train_Data.T_Traction_Cut_Off := 500;
+      S.Train_Data.Max_Speed := Cms (200.0);
+      S.National.Kv_Int_Fresh.Count := 1;
+      S.National.Kv_Int_Fresh.Steps (1) := (0, 960);
+      S.National.Kr_Int.Count := 2;
+      S.National.Kr_Int.Steps (1) := (0, 1_000);
+      S.National.Kr_Int.Steps (2) := (25_000, 900);
+      S.National.Kt_Int := 1_000;
+      S.National.A_NVMAXREDADH1 := 700;
+      S.National.A_NVMAXREDADH2 := 700;
+      S.National.A_NVMAXREDADH3 := 700;
+      S.National.M_NVEBCL := 9;
+      S.National.Q_NVINHSMICPERM := False;
+      S.National.Q_NVGUIPERM := False;
+      S.National.Q_NVSBTSMPERM := True;
+      S.Gradients.Count := 3;
+      S.Gradients.Segments (1) := (Start => 0, Gradient => 0);
+      S.Gradients.Segments (2) := (Start => 200_000, Gradient => -50);
+      S.Gradients.Segments (3) := (Start => 215_000, Gradient => 0);
+      S.Adhesion.Count := 1;
+      S.Adhesion.Areas (1) := (Start => 140_000, Finish => 160_000);
+      S.MRSP.Count := 1;
+      S.MRSP.Segments (1) := (Start => 0, Speed => Cms (80.0));
+      S.MA := (Present       => True,
+               EOA           => EVC_Distances.Cm_T (Target),
+               SvL           => EVC_Distances.Cm_T (Target),
+               LOA_Speed     => Cms (30.0),
+               Release_Speed => (Kind => SIn.None, Speed => 0));
+      Place (S, At_Cm, V, 0);
+      S.Train.Speed_Max :=
+        V + Natural (EVC_Limits.F41 (EVC_Fixed.Speed_T (V)));
+      Sup_Start (S);
+      while At_Cm < Target - 20_000 and then not Cmd.EB loop
+         At_Cm := At_Cm + Integer_64 (V) / 10;
+         Place (Sup, At_Cm, V, 0);
+         Sup.Train.Speed_Max := S.Train.Speed_Max;
+         Sup_Cycle;
+         declare
+            F : constant Speed_Fields := Speed_Frame;
+         begin
+            if First_Int >= 0 then
+               Rising := Rising or else F.V_Perm > Perm or else F.V_SBI > SBI;
+            end if;
+            Perm := F.V_Perm;
+            SBI := F.V_SBI;
+            if First_Int < 0 and then F.Status = 4 and then Cmd.SB then
+               First_Int := At_Cm;
+            elsif First_Int >= 0 and then Fall < 0 and then F.Status < 4
+            then
+               Fall := At_Cm;
+               Fall_Status := F.Status;
+               SB_At_Fall := Cmd.SB;
+               Perm_Fall := F.V_Perm;
+               SBI_Fall := F.V_SBI;
+               Last_Status := F.Status;
+            elsif Fall >= 0 and then Second_Int < 0 then
+               Moved := Moved or else F.V_Perm /= Perm_Fall
+                 or else F.V_SBI /= SBI_Fall;
+               In_Order := In_Order and then F.Status >= Last_Status
+                 and then F.Status <= Last_Status + 1;
+               Last_Status := F.Status;
+               if F.Status = 4 and then Cmd.SB then
+                  Second_Int := At_Cm;
+               end if;
+            end if;
+         end;
+      end loop;
+      Check (First_Int >= 0 and then First_Int < 200_000
+             and then Fall >= 200_000
+             and then Fall < 200_000 + Integer_64 (V) / 10
+             and then Fall_Status = 1 and then not SB_At_Fall,
+             "reduced build up window: Intervention with the service brake"
+             & " at" & Img (Integer ((Target - First_Int) / 100))
+             & " m before the LOA (estimated front end before 2000 m),"
+             & " the service brake and the Intervention revoked at"
+             & Img (Integer ((Target - Fall) / 100)) & " m (status"
+             & Img (Fall_Status) & ", the first cycle past 2000 m, Table 10"
+             & " r3)");
+      Check (not Rising and then not Moved and then Second_Int >= 0
+             and then In_Order,
+             "reduced build up window: V_Perm and V_SBI shown never rising,"
+             & " held at" & Img (Perm_Fall) & " /" & Img (SBI_Fall)
+             & " km/h from the fall to the second Intervention (A.3.13.2,"
+             & " 3.13.10.4.8.1), the status through Overspeed, Warning and"
+             & " Intervention in order");
+      Check (Second_Int >= 0
+             and then abs ((Second_Int - First_Int) - 7_017) <= 200,
+             "reduced build up window: the second Intervention at"
+             & Img (Integer ((Target - Second_Int) / 100))
+             & " m before the LOA, the SBI moved"
+             & Img (Integer (Second_Int - First_Int)) & " cm towards it"
+             & " (by hand 7017 cm: T_bs_reduced 17.93 then 13.40 s,"
+             & " T_be_reduced 12.81 then 11.78 s, A.3.12.2.3, .5, A.3.12.8.1)");
+   end Scenario_SDM_Reduced_Window;
+
 end EVC_Test_Supervision;
