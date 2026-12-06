@@ -8534,39 +8534,86 @@ package body S076_Run is
       return S;
    end Case_Stem;
 
-   --  The speed at which the EBI column of the set C is D m in rear of
-   --  its target (the first inequality of 3.13.9.4.8.2 on the tool's
-   --  own EBD and build up time, the column being the EBD moved by its
-   --  D_bec), linear between the rows, the largest such speed; the
-   --  target speed when D is nearer the target than the column's first
-   --  value (no speed above it fulfils both inequalities: the second,
-   --  d_EBD (V) <= d_EBD (V_target), holds on the column at every speed
-   --  of it); No_Value beyond its last row
-   function EBI_Speed (C : Curve_Set_T; D : Long_Float) return Long_Float
-   is
-      V     : Long_Float := No_Value;
-      First : Boolean := True;
+   --  The build up time 3.13.9.4.8.2 takes for the target of the set C,
+   --  s: T_traction + T_berem with the traction cut-off as if it was not
+   --  implemented and T_be for T_be_reduced (3.13.9.3.2.3 b), .6), the
+   --  larger of T_be (3.13.6.2.2.3) and Train (main)!D4 when read. A
+   --  gamma train: T_brake_emergency, Brake parameters (gamma)!K52; a
+   --  train of the conversion model: Kt_int times T_brake_emergency_cmt
+   --  of A.3.8 (a target above 0 km/h: kto 1.20 in P) by the brake
+   --  position and the length of Train (main). Not the set's EBI column,
+   --  which takes T_be_reduced (3.13.6.2.2.4: 06b 10.9 s at 23 km/h to
+   --  14.2 s at 45 against 15.66). No_Value when a term is not given (a
+   --  train in G: no sequence)
+   function Release_Build_Up (C : Curve_Set_T) return Long_Float is
+      L: constant Long_Float := Long_Float (Seq.WB_Length);
+      H     : constant Long_Float := Long_Float'Max (400.0, L) / 100.0;
+      Basic : Long_Float := No_Value;
+      T_Be  : Long_Float := No_Value;
+      Cut   : constant Long_Float := Seq.Gamma.T_Traction_Cut_Off;
    begin
-      for I in 1 .. C.Row_Count - 1 loop
-         declare
-            Lo : constant Long_Float := C.Rows (I).D (EBI);
-            Hi : constant Long_Float := C.Rows (I + 1).D (EBI);
-         begin
-            if Lo /= No_Value and then Hi /= No_Value then
-               if First and then D < Lo then
+      if C.Cells.Gamma = First and then not C.Gamma_Other then
+         T_Be := Seq.Gamma.Cells (1, Time_Column, Gamma_T_Emergency_Row);
+      elsif C.Cells.Gamma = Second and then C.Cells.Kt_Int /= No_Value
+        and then Seq.WB_Length > 0 and then C.Target_Kmh /= No_Value
+        and then C.Target_Kmh > 0.0
+      then
+         if Seq.WB_Brake_Position = 1
+           or else (Seq.WB_Brake_Position = 2 and then L <= 900.0)
+         then
+            Basic := 2.30 + 0.17 * H * H;
+         elsif Seq.WB_Brake_Position = 2 and then L <= 1500.0 then
+            Basic := -0.40 + 1.60 * H + 0.03 * H * H;
+         end if;
+         if Basic /= No_Value then
+            T_Be := C.Cells.Kt_Int * 1.20 * Basic;
+         end if;
+      end if;
+      if T_Be = No_Value or else Cut = No_Value then
+         return T_Be;
+      end if;
+      return Long_Float'Max (T_Be, Cut);
+   end Release_Build_Up;
+
+   --  The release speed of 3.13.9.4.8.2 for the target of the set C,
+   --  the trip location D m in rear of that target, on the set's EBD
+   --  column (m in rear of the target by speed, down to its foot at the
+   --  target speed) with the build up time T and V_delta0rsob 0 (each
+   --  workbook of the family selects Q_NVINHSMICPERM yes, a button
+   --  S076_Sequences does not read, B9335): the largest V whose EBD
+   --  point is D_bec = V * T beyond the trip location, d_EBD (V) +
+   --  D_bec = D, linear between the rows; the second inequality holds
+   --  for every V above the target speed (d_EBD grows with V); the
+   --  target speed when even at it the point is beyond (no speed above
+   --  it fulfils both inequalities); No_Value beyond the last row
+   function Box_2_Speed (C : Curve_Set_T; D, T : Long_Float)
+                         return Long_Float
+   is
+      Prev_V, Prev_F : Long_Float := No_Value;
+   begin
+      if C.Target_Kmh = No_Value or else T = No_Value then
+         return No_Value;
+      end if;
+      for I in 1 .. C.Row_Count loop
+         if C.Rows (I).D (EBD) /= No_Value
+           and then C.Rows (I).Speed_Kmh >= C.Target_Kmh
+         then
+            declare
+               V : constant Long_Float := C.Rows (I).Speed_Kmh;
+               F : constant Long_Float := C.Rows (I).D (EBD) + V / 3.6 * T - D;
+            begin
+               if Prev_F = No_Value and then F > 0.0 then
                   return C.Target_Kmh;
+               elsif Prev_F /= No_Value and then F >= 0.0 then
+                  return Prev_V + (V - Prev_V) * (0.0 - Prev_F) / (F - Prev_F);
                end if;
-               First := False;
-               if Lo <= D and then D <= Hi and then Hi > Lo then
-                  V := C.Rows (I).Speed_Kmh
-                    + (C.Rows (I + 1).Speed_Kmh - C.Rows (I).Speed_Kmh)
-                      * (D - Lo) / (Hi - Lo);
-               end if;
-            end if;
-         end;
+               Prev_V := V;
+               Prev_F := F;
+            end;
+         end if;
       end loop;
-      return V;
-   end EBI_Speed;
+      return No_Value;
+   end Box_2_Speed;
 
    --  The release speed calculated on board as the workbooks give it
    --  (3.13.9.4.8: the most restrictive, at the trip location, of the
@@ -8581,8 +8628,9 @@ package body S076_Run is
    --  0 km/h (Track!B2) whose target (Track!B3, from the same origin as
    --  the EOA set's) lies past that trip location and not past the SvL
    --  (that set's EBD at 0 km/h). Box_2: the most restrictive of their
-   --  EBI columns at the trip location (EBI_Speed); No_Value when a set
-   --  does not give it (or the EOA set gives no trip location or SvL
+   --  release speeds by 3.13.9.4.8.2 at the trip location on their EBD
+   --  columns with T_be (Box_2_Speed, Release_Build_Up); No_Value when a
+   --  set does not give it (or the EOA set gives no trip location or SvL
    --  while a target set is there)
    function Release_Bound (Between : out Boolean; Box_2 : out Long_Float)
                            return Long_Float
@@ -8634,7 +8682,7 @@ package body S076_Run is
                      Lost := True;
                   elsif Gap > -Trip and then Gap <= -SvL then
                      Between := True;
-                     V := EBI_Speed (T, Gap + Trip);
+                     V := Box_2_Speed (T, Gap + Trip, Release_Build_Up (T));
                      if V = No_Value then
                         Lost := True;
                      elsif Box_2 = No_Value or else V < Box_2 then
