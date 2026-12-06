@@ -46772,3 +46772,21 @@ raised 0; EFS 518 checks, 0 failures), the proof 18362 checks, none
 unproved, margin 47726 of 100000 steps, 4 wide checks of at most 6,
 the stack 27424 of 32768 bytes, the cross build, the wasm build and
 both smokes.
+
+### Round 95 opened (2026-12-06)
+
+The user's decisions on round 94's questions: the guidance curve of a
+train of the conversion model (B9193) is built as a package of its own
+at the start of E8; of the mechanical habits of SUBSET-076 (B9275) the
+runner corrects the five whose intended value is unambiguous from the
+file itself (M1 the level text code by the telegram's version, M2 the
+missing packet 12 from the SV30 twin, M4 Bit26 for the FS symbol, M5
+M_MODE 12, M7 M_VERSION 011 0000), a sequence that passes with a
+correction counted apart from a plain pass, ERA's sequences in the
+sibling left as extracted; the Override habit and the habits with no
+single right value are not corrected. The packages
+(briefs/corpus/round-95.md): c/habits (the five corrections and their
+accounting), c/runner-judging (B9294: the conditional steps whose own
+condition is false; B9293: the tool's release speed read with T_be),
+then the blind review. Beside the round, asked for by the user: a
+search of the public web for mentions of defects of SUBSET-076.
