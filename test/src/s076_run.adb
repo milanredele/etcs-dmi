@@ -9127,6 +9127,71 @@ package body S076_Run is
       return True;
    end Sets_Agree;
 
+   --  The tool's confidence interval (m) at its limit Wb metres before
+   --  its target (the estimated front end there, in the workbook's
+   --  frame), from the cells of set C (Sheet_T.CI_*): 0 when they give
+   --  none, -1 when the interval runs from a second relocation balise
+   --  (Track!F3) or the target is not given
+   function Workbook_Interval (C : Curve_Set_T; Wb : Long_Float)
+     return Long_Float
+   is
+      W : Sheet_T renames C.Cells;
+      function Cell (X : Long_Float) return Long_Float is
+        (if X = No_Value then 0.0 else X);
+      Front : constant Long_Float :=
+        Long_Float'Max (0.0, Cell (W.CI_Front_Max_M) - Cell (W.CI_Front_Nom_M));
+      Fixed : constant Long_Float := Cell (W.CI_A_M) + Cell (W.CI_Locacc_M) + Front;
+   begin
+      if Fixed = 0.0 and then Cell (W.CI_Pct) = 0.0 then
+         return 0.0;
+      elsif (Cell (W.CI_Reloc2_M) /= 0.0
+             and then W.CI_Reloc2_M /= W.CI_Reloc_M)
+        or else C.Grades.Target_M = No_Value
+      then
+         return -1.0;
+      end if;
+      return Fixed + Cell (W.CI_Pct) / 100.0
+        * Long_Float'Max (0.0, C.Grades.Target_M - Wb - Cell (W.CI_Reloc_M));
+   end Workbook_Interval;
+
+   --  Whether the workbook's limit Col at V km/h of set C is one Table 9
+   --  refers to the max safe front end: the EBI, and the others of an
+   --  EBD based target (an LOA, or the SvL where its SBI2 governs the
+   --  row); the EOA's (SBD) are the estimated front end's (3.13.9.3.3.1)
+   function Max_Safe_Limit (C : Curve_Set_T; Col : Curve_Column_T;
+                            V : Long_Float) return Boolean
+   is
+      S1 : constant Long_Float := Curve_Distance (C, SBI1, V);
+      S2 : constant Long_Float := Curve_Distance (C, SBI2, V);
+   begin
+      return Col = EBI
+        or else (Col in Indication | Permitted | Warning | SBI
+                 and then ((C.Target_Kmh /= No_Value and then C.Target_Kmh > 0.0)
+                           or else S1 = No_Value
+                           or else (S2 /= No_Value and then S2 >= S1)));
+   end Max_Safe_Limit;
+
+   --  The workbook's distance of limit Col at V km/h as the reference of
+   --  the change Ch (Curve_Judgement): where the cells give the tool's
+   --  confidence interval its limits are the estimated front end's; for
+   --  a limit of the max safe front end the reference is corrected by
+   --  the difference of the tool's interval and ours at the change (Ours
+   --  of a named max safe front end is already that end's)
+   function Reference_Distance (C : Curve_Set_T; Col : Curve_Column_T;
+                                V : Long_Float; Ch : B.Change_T)
+     return Long_Float
+   is
+      Wb : constant Long_Float := Curve_Distance (C, Col, V);
+      CI : constant Long_Float :=
+        (if Wb = No_Value then 0.0 else Workbook_Interval (C, Wb));
+   begin
+      if CI <= 0.0 or else not Max_Safe_Limit (C, Col, V) then
+         return Wb;
+      end if;
+      return Wb - CI
+        + (if Ref.End_Max then 0.0 else Long_Float (Ch.Over) / 100.0);
+   end Reference_Distance;
+
    --  The judgement of a failed curve expectation at a reference
    --  (B172, B173): not at the sequence's location but where our status
    --  changed (Change_Of): the named end's distance to our target there
@@ -9164,7 +9229,7 @@ package body S076_Run is
       D_Est : constant Long_Float :=
         Long_Float (if Ch.EOA_Kind then Ch.D_EOA else Ch.D_Loc) / 100.0;
       Ours  : constant Long_Float := Our_Distance (Ch);
-      Wb    : constant Long_Float := Curve_Distance (C, Ref.Column, V);
+      Wb    : constant Long_Float := Reference_Distance (C, Ref.Column, V, Ch);
       Diff  : constant Long_Float := Ours - Wb;
       Mg    : constant Long_Float :=
         Tool_Margin (C, V, Long_Float'Rounding
@@ -9185,7 +9250,7 @@ package body S076_Run is
         N > 0 and then Ch.Kind in B.To_Indication .. B.To_Intervention
         and then Over /= Col;
       Wb_Over : constant Long_Float :=
-        (if Passed then Curve_Distance (C, Over, V) else No_Value);
+        (if Passed then Reference_Distance (C, Over, V, Ch) else No_Value);
       Agree : constant Boolean :=
         not Ref.Unnamed
         or else Sets_Agree (V, (if Passed then Over else Ref.Column));
@@ -9292,6 +9357,23 @@ package body S076_Run is
             Put_Factors (C);
          end if;
          return NJ (No_Reference (C), Reference_Note (C) & Image (Res.Sig));
+      elsif Ref.Column in Indication | Permitted
+        and then C.Cells.Gui /= Unknown
+        and then (C.Cells.Gui = First)
+                 /= EVC_National_Values.Current.Values.Q_NVGUIPERM
+      then
+         --  B9015: the tool's guidance curve (the pair National values!
+         --  Q_NVGUIPERM_yes / _no) against the packet 3 in force: the
+         --  Permitted (3.13.9.3.5.4) and the Indication differ by it
+         return NJ (R_Factors, "the workbook "
+                    & (if C.Cells.Gui = First then "with" else "without")
+                    & " the guidance curve, the national values "
+                    & (if C.Cells.Gui = First then "without" else "with")
+                    & ": " & Image (Res.Sig));
+      elsif Wb /= No_Value and then Workbook_Interval (C, Wb) < 0.0 then
+         --  the tool's interval not given by the cells the runner reads
+         return NJ (R_Factors, "the workbook's confidence interval from a"
+                    & " second relocation balise: " & Image (Res.Sig));
       elsif Gamma_Set (C) and then Res.Verdict = Failed then
          --  Judged against the gamma train installed, not a lambda
          --  reference (the triage's family ~[gamma train])

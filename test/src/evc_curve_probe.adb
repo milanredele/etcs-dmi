@@ -400,15 +400,30 @@ procedure EVC_Curve_Probe is
       return Integer_64 (Long_Float'Max (0.0, Msfe - Est));
    end CI_At;
 
-   function Level_At (D_M : Integer; V_Kmh : Integer) return Natural is
+   --  The confidence interval (cm) of odo= with the estimated front end
+   --  D_E metres before the target: a + p (est - b)
+   function CI_Est (D_E : Integer) return Integer_64 is
+      Est : constant Long_Float := Long_Float (Target_Cm - Integer_64 (D_E) * 100);
+      B   : constant Long_Float := Long_Float (Odo_From_M + Shift_M) * 100.0;
+   begin
+      return Integer_64 (Long_Float'Max
+        (0.0, Odo_A_Cm + Odo_Pct / 100.0 * (Est - B)));
+   end CI_Est;
+
+   --  The level with the max safe front end D metres before the target,
+   --  or with Est the estimated front end (odo=)
+   function Level_At (D : Integer; V_Kmh : Integer; Est : Boolean := False)
+     return Natural
+   is
       S  : SIn.Snapshot_T := Base;
       V  : constant SIn.Speed_Cms_T := Cms (Long_Float (V_Kmh));
       Vu : constant Integer :=
         (if Vura < 0 then Integer (EVC_Limits.F41 (EVC_Fixed.Speed_T (V)))
          else Vura);
-      CI : constant Integer_64 := CI_At (D_M);
+      CI : constant Integer_64 := (if Est then CI_Est (D) else CI_At (D));
    begin
-      Place (S, Target_Cm - Integer_64 (D_M) * 100 - CI, V, CI);
+      Place (S, Target_Cm - Integer_64 (D) * 100 - (if Est then 0 else CI),
+             V, CI);
       S.Train.Speed_Max := Natural'Min (V + Vu, SIn.Speed_Cms_T'Last);
       Sup_Start (S);
       for K in 1 .. 3 loop
@@ -419,20 +434,22 @@ procedure EVC_Curve_Probe is
 
    --  The largest D (m before the target) with the level reached: the
    --  level rises as D falls
-   function Limit_Of (Level : Natural; V_Kmh : Integer) return Integer is
+   function Limit_Of (Level : Natural; V_Kmh : Integer; Est : Boolean := False)
+     return Integer
+   is
       Lo : Integer := 0;
       Hi : Integer := Max_D_M;
    begin
-      if Level_At (Hi, V_Kmh) >= Level then
+      if Level_At (Hi, V_Kmh, Est) >= Level then
          return -1;
-      elsif Level_At (Lo, V_Kmh) < Level then
+      elsif Level_At (Lo, V_Kmh, Est) < Level then
          return -2;
       end if;
       while Hi - Lo > 1 loop
          declare
             Mid : constant Integer := (Lo + Hi) / 2;
          begin
-            if Level_At (Mid, V_Kmh) >= Level then
+            if Level_At (Mid, V_Kmh, Est) >= Level then
                Lo := Mid;
             else
                Hi := Mid;
@@ -461,7 +478,11 @@ procedure EVC_Curve_Probe is
       end loop;
       Add ("|");
       for K in L'Range loop
-         Add (Img (if L (K) < 0 then L (K)
+         --  with odo= bisected on the estimated front end itself, to the
+         --  metre as the max safe front end's (the interval added to that
+         --  metre would err by up to one more)
+         Add (Img (if Odo_Pct >= 0.0 then Limit_Of (K, V_Kmh, Est => True)
+                   elsif L (K) < 0 then L (K)
                    else L (K) + Integer (CI_At (L (K)) / 100)));
       end loop;
       Add ("|");

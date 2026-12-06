@@ -217,6 +217,15 @@ package S076_Sequences is
       Release    : Choice_T := Unknown;       -- First fixed, Second OB
       --  B225: the fixed release speed of Track!E2, km/h
       Release_Kmh : Long_Float := No_Value;
+      --  the tool's confidence interval: Train (main)!D9 m + D10 % of
+      --  the distance from the relocation balise Track!F2 (a second one
+      --  F3), its location accuracy G2, the consist in front of the
+      --  engine beyond its nominal length F17 - D16 (m)
+      CI_A_M, CI_Pct, CI_Reloc_M, CI_Reloc2_M, CI_Locacc_M,
+      CI_Front_Nom_M, CI_Front_Max_M : Long_Float := No_Value;
+      --  whether the tool computed a guidance curve: the radio pair
+      --  National values!Q_NVGUIPERM_yes (First) / _no (Second)
+      Gui        : Choice_T := Unknown;
    end record;
 
    --  The workbook's sheet "Brake parameters (gamma)", its cells
