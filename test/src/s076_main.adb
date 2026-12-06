@@ -314,13 +314,19 @@ package body S076_Main is
    type Count_T is record
       Sequences, Passed_S, Failed_S, Blocked_S : Natural := 0;
       Passed, Failed, After_First, Not_Judged, Not_Run : Natural := 0;
+      --  of Passed_S, those with a correction of S076_Sequences (B9275)
+      Corrected_S : Natural := 0;
    end record;
 
    procedure Add (C : in out Count_T) is
    begin
       C.Sequences := C.Sequences + 1;
       case Outcome is
-         when Seq_Passed  => C.Passed_S := C.Passed_S + 1;
+         when Seq_Passed  =>
+            C.Passed_S := C.Passed_S + 1;
+            if Applied /= No_Correction then
+               C.Corrected_S := C.Corrected_S + 1;
+            end if;
          when Seq_Failed  => C.Failed_S := C.Failed_S + 1;
          when Seq_Blocked => C.Blocked_S := C.Blocked_S + 1;
       end case;
@@ -339,7 +345,10 @@ package body S076_Main is
    end Add;
 
    function Line_Of (C : Count_T) return String is
-     (Img (C.Sequences) & " sequences: " & Img (C.Passed_S) & " passed, "
+     (Img (C.Sequences) & " sequences: " & Img (C.Passed_S) & " passed"
+      & (if C.Corrected_S > 0
+         then " (" & Img (C.Corrected_S) & " with a correction)" else "")
+      & ", "
       & Img (C.Failed_S) & " failed, " & Img (C.Blocked_S) & " blocked; steps: "
       & Img (C.Passed) & " passed, " & Img (C.Failed) & " failed ("
       & Img (C.After_First) & " after the first failure), "
@@ -614,8 +623,12 @@ package body S076_Main is
            & " -> " & Outcome_Word (Outcome) & " " & Img (Outcome_Step)
            & " " & Why;
       begin
+         --  a pass with other corrections than the baseline's (its
+         --  fourth field) is a change to understand and re-record too
          if Fn < Fo or else (Fn = Fo and then O.Outcome = Seq_Blocked
                              and then Outcome = Seq_Failed)
+           or else (O.Outcome = Seq_Passed and then Outcome = Seq_Passed
+                    and then Image (O.Why) /= Why)
          then
             Regressions := Regressions + 1;
             Put_Line ("REGRESSION " & Note);
@@ -659,7 +672,8 @@ package body S076_Main is
       Put_Line (F, "# obj/evc_s076_run: the outcome of every SUBSET-076 "
                 & "sequence of the last recorded run (UPDATE=1).");
       Put_Line (F, "# name,outcome,step,reason (blocked) or signature id "
-                & "(failed, see obj/evc_s076_run.txt)");
+                & "(failed, see obj/evc_s076_run.txt) or the corrections "
+                & "a passed one applied (M1+M4, else -)");
       for I in 1 .. New_N loop
          Put_Line (F, Image (New_Rows (I).Name) & ","
                    & Outcome_Word (New_Rows (I).Outcome) & ","
@@ -729,6 +743,85 @@ package body S076_Main is
          end;
       end loop;
    end Note_SDM_Flags;
+
+   --  The sequences of the corpus and the fixture in which a correction
+   --  of S076_Sequences applied (B9275), with their outcome: the report's
+   --  section of the corrections
+   type Corrected_Row_T is record
+      Name    : Text_T;
+      Set     : Correction_Set_T := No_Correction;
+      Outcome : Outcome_T := Seq_Passed;
+      Step    : Natural := 0;
+      Why     : Text_T;
+      --  failed or blocked at the step of one of its corrections
+      Same_Step : Boolean := False;
+   end record;
+   Max_Corrected : constant := 400;
+   Corrected_Rows : array (1 .. Max_Corrected) of Corrected_Row_T;
+   Corrected_N : Natural := 0;
+
+   procedure Note_Corrected (Name, Why : String) is
+      Same : Boolean := False;
+   begin
+      if Applied = No_Correction or else Corrected_N = Max_Corrected then
+         return;
+      end if;
+      for C in Correction_T loop
+         if Applied (C) and then Outcome /= Seq_Passed
+           and then Applied_At (C) = Outcome_Step
+         then
+            Same := True;
+         end if;
+      end loop;
+      Corrected_N := Corrected_N + 1;
+      Corrected_Rows (Corrected_N) :=
+        (Name => To_Text (Name), Set => Applied, Outcome => Outcome, Step => Outcome_Step, Why => To_Text (Why),
+         Same_Step => Same);
+   end Note_Corrected;
+
+   procedure Put_Corrections (F : File_Type) is
+   begin
+      Put_Line (F, "");
+      Put_Line (F, "## Corrections of mechanical habits of SUBSET-076 "
+                & "(B9275): a sequence passed with one is counted apart");
+      for C in Correction_T loop
+         declare
+            Applied_N, Passed_N : Natural := 0;
+         begin
+            for I in 1 .. Corrected_N loop
+               if Corrected_Rows (I).Set (C) then
+                  Applied_N := Applied_N + 1;
+                  if Corrected_Rows (I).Outcome = Seq_Passed then
+                     Passed_N := Passed_N + 1;
+                  end if;
+               end if;
+            end loop;
+            Put_Line (F, Correction_T'Image (C) & ": "
+                      & Correction_Text (C));
+            Put_Line (F, "    applied in " & Img (Applied_N)
+                      & " sequences, passed with it " & Img (Passed_N));
+            for I in 1 .. Corrected_N loop
+               declare
+                  R : Corrected_Row_T renames Corrected_Rows (I);
+               begin
+                  if R.Set (C) then
+                     Put_Line
+                       (F, "      " & Image (R.Name) & ": "
+                        & Outcome_Word (R.Outcome)
+                        & (if R.Outcome = Seq_Passed then ""
+                           else " at step " & Img (R.Step) & " "
+                                & Image (R.Why))
+                        & " (" & Image (R.Set) & ")"
+                        & (if R.Same_Step
+                           then ", at the step of a correction: not a"
+                                & " correction"
+                           else ""));
+                  end if;
+               end;
+            end loop;
+         end;
+      end loop;
+   end Put_Corrections;
 
    procedure Run_One (Path : String; Is_Fixture : Boolean) is
       Ok : Boolean;
@@ -807,7 +900,9 @@ package body S076_Main is
          end if;
          case Outcome is
             when Seq_Passed =>
-               Why := To_Text ("-");
+               --  the corrections it passed with, "-" none
+               Why := To_Text (if Applied = No_Correction then "-"
+                               else Image (Applied));
             when Seq_Blocked =>
                Why := To_Text (Reason_Code (Block_Reason));
                if not Is_Fixture then
@@ -832,6 +927,7 @@ package body S076_Main is
                   end if;
                end;
          end case;
+         Note_Corrected (Name, Image (Why));
          Compare (Name, Image (Why));
       end;
    end Run_One;
@@ -1057,6 +1153,8 @@ package body S076_Main is
          Put_Line (F, "      " & Image (SDM_Flags (I)));
       end loop;
       Put_Line (F, "");
+      Put_Corrections (F);
+      Put_Line (F, "");
       Put_Line (F, "## Per feature");
       for I in 1 .. Feature_N loop
          Put_Line (F, Features (I).Name & "  " & Line_Of (Features (I).C));
@@ -1139,9 +1237,12 @@ begin
          if Verbose then
             Put_Curves (Loaded);
          end if;
+         Trace_Corrections := Verbose;
          Run_Loaded (Verbose);
          Put_Line (Image (Loaded.Name) & ": "
                    & Outcome_Word (Outcome)
+                   & (if Applied = No_Correction then ""
+                      else " with the corrections " & Image (Applied))
                    & (if Outcome = Seq_Passed then ""
                       else " at step" & Natural'Image (Outcome_Step))
                    & (case Outcome is

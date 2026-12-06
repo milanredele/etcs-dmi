@@ -72,6 +72,7 @@ def matrix_counts(text):
 
 def baseline_counts(text):
     counts = {'passed': 0, 'failed': 0, 'blocked': 0}
+    corrected = 0
     for line in text.splitlines():
         if not line or line.startswith('#'):
             continue
@@ -80,7 +81,12 @@ def baseline_counts(text):
         # chart counts the SUBSET-076 corpus alone, as the summary line does.
         if len(parts) >= 2 and parts[1] in counts and parts[0].startswith('Subset-076'):
             counts[parts[1]] += 1
+            # a pass with a correction of a habit of SUBSET-076 (B9275)
+            # names the corrections in the fourth field, a plain one "-"
+            if parts[1] == 'passed' and len(parts) >= 4 and parts[3] not in ('', '-'):
+                corrected += 1
     counts['total'] = sum(counts.values())
+    counts['corrected'] = corrected
     return counts
 
 

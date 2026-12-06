@@ -2,6 +2,7 @@
 --  A SUBSET-076 test sequence in memory, body.
 
 pragma Ada_2012;
+with Ada.Characters.Handling;
 with Ada.Environment_Variables;
 with Ada.Strings.Fixed;
 with Ada.Text_IO;
@@ -730,6 +731,21 @@ package body S076_Sequences is
       S.Chart_Scale := K;
    end On_Mrsp_Chart;
 
+   --  The corrections made in the telegrams of Loaded (B9275), set by
+   --  Correct_Var while Read loads it (Correcting): per telegram, and
+   --  the telegram and the bit of the next var row of a telegram block
+   Tel_Corrections : array (1 .. Max_Telegrams) of Correction_Set_T :=
+     (others => No_Correction);
+   Correcting : Boolean := False;
+   Tel_Index  : Natural := 0;
+   Tel_Bit    : Natural := 0;
+
+   --  A var row of a telegram block: its value corrected in the
+   --  telegram's bits where a correction of Correction_T applies (M1,
+   --  M7); Width the row's width word
+   procedure Correct_Var (S : in out Sequence_T; Name, Width : String;
+                          V : Unsigned_64; OK : Boolean);
+
    procedure On_Line (L : Line_T; Line_No : Positive) is
       S : Sequence_T renames Cur.all;
       K : constant String := Word (L, 1);
@@ -958,6 +974,9 @@ package body S076_Sequences is
                S.Timers (S.Timer_Count) :=
                  (Name => Column (Name), Name_Text => To_Text (Name),
                   Value => V, Step => Block_Step);
+            end if;
+            if Block = 1 then
+               Correct_Var (S, Name, Word (L, 3), V, OK);
             end if;
          end;
       elsif K = "dmi" and then L.Count >= 3 then
@@ -1353,7 +1372,14 @@ package body S076_Sequences is
 
    procedure Read (Path : String; Ok : out Boolean) is
    begin
+      Applied := No_Correction;
+      Applied_At := (others => 0);
+      Tel_Corrections := (others => No_Correction);
+      Tel_Index := 0;
+      Tel_Bit := 0;
+      Correcting := True;
       Load (Loaded'Access, Path, Ok);
+      Correcting := False;
       if Ok then
          Complete_Gamma (Path);
       end if;
@@ -1544,5 +1570,135 @@ package body S076_Sequences is
          end;
       end loop;
    end Put_Curves;
+
+   --  The value of the Len bits of D from bit From (0 the first bit,
+   --  the most significant of D's first byte), and its writing
+   function Get_Bits (D : Byte_Array; From, Len : Natural)
+     return Unsigned_64
+   is
+      R : Unsigned_64 := 0;
+   begin
+      for K in From .. From + Len - 1 loop
+         R := R * 2 + Unsigned_64
+           (Shift_Right (D (D'First + K / 8), 7 - K mod 8) and 1);
+      end loop;
+      return R;
+   end Get_Bits;
+
+   procedure Set_Bits (D : in out Byte_Array; From, Len : Natural;
+                       V : Unsigned_64)
+   is
+   begin
+      for K in 0 .. Len - 1 loop
+         declare
+            Bit  : constant Natural := From + K;
+            I    : constant Positive := D'First + Bit / 8;
+            Mask : constant Unsigned_8 := Shift_Left (1, 7 - Bit mod 8);
+         begin
+            if (Shift_Right (V, Len - 1 - K) and 1) = 1 then
+               D (I) := D (I) or Mask;
+            else
+               D (I) := D (I) and not Mask;
+            end if;
+         end;
+      end loop;
+   end Set_Bits;
+
+   --  Whether a step's text or comment of S names a version (M7: a
+   --  sequence that tests the reaction to a version names it)
+   function Names_Version (S : Sequence_T) return Boolean is
+      function Has (T : String) return Boolean is
+        (Ada.Strings.Fixed.Index
+           (Ada.Characters.Handling.To_Lower (T), "version") > 0);
+   begin
+      for I in 1 .. S.Step_Count loop
+         if Has (Image (S.Steps (I).Text))
+           or else Has (Image (S.Steps (I).Comment))
+         then
+            return True;
+         end if;
+      end loop;
+      return False;
+   end Names_Version;
+
+   procedure Correct_Var (S : in out Sequence_T; Name, Width : String;
+                          V : Unsigned_64; OK : Boolean)
+   is
+      W_OK : Boolean;
+      N    : constant Natural := To_Nat (Width, W_OK);
+   begin
+      if not Correcting or else S.Telegram_Count = 0 then
+         return;
+      end if;
+      if S.Telegram_Count /= Tel_Index then
+         Tel_Index := S.Telegram_Count;
+         Tel_Bit := 0;
+      end if;
+      declare
+         T      : Telegram_T renames S.Telegrams (Tel_Index);
+         At_Bit : constant Natural := Tel_Bit;
+      begin
+         Tel_Bit := Tel_Bit + N;
+         --  the row's bits in the telegram must be its value
+         if not OK or else not W_OK or else N = 0 or else N > 16
+           or else not T.Has_Bits or else At_Bit + N > T.Bits
+           or else Get_Bits (T.Data, At_Bit, N) /= V
+         then
+            return;
+         end if;
+         --  M7: X = 6 is a valid version of 7.5.1.79 (reserved for
+         --  future use), sent on purpose by the sequences of version
+         --  management, which name the version in a step: corrected
+         --  only in an SV30 sequence that names none, 3.0 being the
+         --  version of every other telegram of an SV30 form
+         if Name = "M_VERSION" and then V = 2#110_0000#
+           and then S.SV = 30 and then not Names_Version (S)
+         then
+            Set_Bits (T.Data, At_Bit, N, 2#011_0000#);
+            T.M_Version := 2#011_0000#;
+            Tel_Corrections (Tel_Index) (M7) := True;
+         --  M1: 5 is spare in 7.5.1.66 and "no level" only in the table
+         --  of 2.x (6.5.1.5.27.4), whose code for it 3.0 gives as 4
+         elsif Name = "M_LEVELTEXTDISPLAY" and then V = 5
+           and then T.M_Version / 16 = 3
+         then
+            Set_Bits (T.Data, At_Bit, N, 4);
+            T.Old_Level_Text := False;
+            Tel_Corrections (Tel_Index) (M1) := True;
+         end if;
+      end;
+   end Correct_Var;
+
+   procedure Note_Correction (C : Correction_T; Step : Natural) is
+   begin
+      Applied (C) := True;
+      Applied_At (C) := Step;
+      if Trace_Corrections then
+         Ada.Text_IO.Put_Line
+           ("    correction " & Correction_T'Image (C) & " at step"
+            & Natural'Image (Step) & ": " & Correction_Text (C));
+      end if;
+   end Note_Correction;
+
+   function Image (S : Correction_Set_T) return String is
+      R : String (1 .. 4 * Correction_Set_T'Length);
+      N : Natural := 0;
+   begin
+      for C in Correction_T loop
+         if S (C) then
+            declare
+               Id : constant String :=
+                 (if N > 0 then "+" else "") & Correction_T'Image (C);
+            begin
+               R (N + 1 .. N + Id'Length) := Id;
+               N := N + Id'Length;
+            end;
+         end if;
+      end loop;
+      return R (1 .. N);
+   end Image;
+
+   function Telegram_Corrections (I : Positive) return Correction_Set_T is
+     (if I <= Max_Telegrams then Tel_Corrections (I) else No_Correction);
 
 end S076_Sequences;
