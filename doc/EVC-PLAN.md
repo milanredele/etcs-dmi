@@ -46706,3 +46706,69 @@ Readings first (3.13.2.2.1, 3.13.2.2.3.1, 3.13.2.2.9 on its pages, 3.13.2.2.10, 
 **3g. The weak lines: disagree (small).** I checked every line's flags against its note by script and read six by eye. "No step" is missing for S81316df3 (3 sequences, names SUBSET-027 4.2.4.11 only) and Sc70786e6@3131040_67+3131040_68 (6, names 3.16.2.4.6.1 only, while its sibling Sd5b81cfd carries the flag). "No clause" is given to S122decbf, which cites A.3.2. By its own criterion the count is 46 lines and 197 sequences. The material is also of c72df1a5. Three of its ids are no longer in the triage (S797ff1cb@3131050_05, S388a7b2a@3131050_19, _21: now Sb64bbd0a, Sbbe1089a), and S4c43704c's six sequences are absent. Master's report counts 675 s076, not 669. B9296.
 
 **Counts.** Ten verdicts (item 2 as 2a and 2b, item 3 by letter): 6 agree (1, 2a, 3a, 3b, 3c, 3e), 4 disagree (2b, 3d, 3f, 3g), 0 undecided. My calls: the on-board is cleared on all three items (no onboard line). The runner's release bound needs the release formula's T_be in box 2 (not the EBI column) and the foot below the column's first row (B9293). Conditional steps whose condition is false in the sequence's mode should not be judged (B9294). The user's table of patterns needs M8 at 21 (B9295) and the weak count and the base updated to master (B9296) before the user decides on it.
+
+### Integration of round 94 (2026-12-06)
+
+Six agents (three packages side by side, the follow-up c/release-high,
+the blind review after every package was merged), 37.2 USD; master
+783409a3 with the review. Nothing changed in `evc/`.
+
+**The guidance curve of a train of the conversion model (B9193, not
+built).** The premise the user decided on fell: a lambda train does
+not compute its guidance curve with Kn 0, it computes none (the
+configuration image holds the normal service models and Kn for a
+gamma train only; the probe gives the same limits with the guidance
+curve permitted or not). 3.13.8.5.2 asks a guidance curve for every
+target and 3.13.6.4.2 a) names the conversion model; the gap is where
+such a train's normal service sets come from (3.13.6.4.2 b) against
+3.18.3.2 c)); not safety relevant by 3.13.6.4.1. The review agrees.
+Building it is a new version of the image, `EVC_Config` and
+`EVC_Stored_Information` proved again, about thirteen matrix notes:
+the user's decision. Only 3130237_11 carries the case, blocked at that
+step for another reason. B9233 beside it (no nominal rotating mass
+for a lambda train, restrictive).
+
+**The release speed.** `S076_Run.Release_Bound` (c/release-bound,
+B9213) judges a release step against the tool's value for the target
+between, read from that target's workbook set; the pass at "the
+SvL-alone number plus 1 km/h" is gone. 3131050_06 and _20 moved from
+passed to failed, filed s076 (ours the text's by two hand computations
+and the review). The same package filed ours in 3131050_05, _19, _21
+as too high (B9253, the permissive side) from a hand value of 16 km/h;
+c/release-high printed the on-board's terms: the trains are gamma
+trains with T_brake_emergency 2.5 s, the hand value had taken the
+conversion model; the text gives 22.6 and 19.9 km/h, ours. B9253
+closed, the three lines s076. The review recomputed 05 and agrees; it
+disagrees with the runner's reading of the tool's value (B9293: the
+EBI column holds T_be_reduced where 3.13.9.4.8.2 takes T_be, and the
+branch under the column's first row; the notes of _06 and _20 name
+the build up time as a workbook term, and not _20's Track!B3 against
+the packet 27).
+
+**The sequences filed as defects of SUBSET-076, by pattern
+(c/s076-patterns, for the user).** Seventeen patterns over the 205
+lines and 669 sequences of master c72df1a5, ten re-reads at ERA's
+files (eight notes hold as written, two in the category only: B9273,
+B9274), twelve mechanical habits (B9275, the user's decision). The
+review's corrections: the Override habit is 21 sequences, not 24
+(5080400_11 is refused by 5.8.2.1 b)), so 121 behind a mechanical
+cause; the weak lines are 46 with 197 sequences by the authors' own
+criterion; and one line is no defect of SUBSET-076: the twelve
+sequences of S9a992a66 fail on steps whose own comment makes them
+conditional ("only if in OS/SR"), which the runner should not judge
+(B9294).
+
+**The sequences.** 1558 / 903 / 729 before, **1552 / 909 / 729**
+after: the six passes of 3131050_06 and _20 withdrawn on purpose; 0
+other change, 0 untriaged; failed by triage s076 675, model 211,
+curves 14, E8 6, NTC 3, onboard 0.
+
+**The review** (ten verdicts): six agreed, four disagreed (B9293,
+B9294, B9295, B9296), none on the on-board.
+
+**Verification.** The whole chain on 013aac7b: the whole check
+(`evc_test` 18055 checks, `dmi_test` 2351, 0 failures; the fuzzers
+raised 0; EFS 518 checks, 0 failures), the proof 18362 checks, none
+unproved, margin 47726 of 100000 steps, 4 wide checks of at most 6,
+the stack 27424 of 32768 bytes, the cross build, the wasm build and
+both smokes.
