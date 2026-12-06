@@ -46850,3 +46850,73 @@ Readings first (4.8.3 on its pages 67 to 69 with its notes [1], [2], [3], [5], 4
 **4. The tool's release speed with the text's build up time: agree.** T = T_traction + T_berem with the cut-off as if not implemented and T_be for T_be_reduced is max(T_be, T_traction_cut_off) (3.13.9.3.2.3 b), .6, 3.13.6.2.2.3). V_delta0rsob 0 is the text's because the sequences' packet 3 carries Q_NVINHSMICPERM 1. Level 2 gives alpha 0. Recomputed: 06 (lambda, T_be 15.66 s): BG2d gives EOA 1200, SSP 15 km/h from 1400 and Q_LOCACC 12, so d_trip - d_EOA = 24 + 10 + 120 = 154 m, D = 46 m, and d_EBD(15) + 15/3.6 x 15.66 = 50.05 m > 46 m. No speed above 15 fulfils both inequalities: 15 km/h, ours. The workbook's 70 m comes from Track!F3 600 and G3 0, and both are needed (F3 alone gives about 24 km/h, G3 alone about 18). 05 (gamma, K52 2.5 s): EOA 500, target at 600, Q_LOCACC 12: 84 m, D = 16 m, 22.6 km/h; ours is 23, within the 1 km/h. The workbook's location accuracy 0 gives about 60 m, hence 27.6 to 28.9 km/h. Ours is the text's in both, and the terms (Track!G3/G2 against Q_LOCACC, Track!F3) are named rightly. 19, 20 and 21 were not recomputed.
 
 **Counts and calls.** Seven verdicts (item 2's corrections counted one by one): 6 agree, 1 disagree, 0 undecided. Backlog B9353 (item 1). Calls: the held RBC order released at the level 2 transition should pass [5] (and [3]); B9317 stands as the authors wrote it; M4's condition could also read the step's mode column, at no cost on the corpus.
+
+### Integration of round 95 (2026-12-06)
+
+Four agents (two runner packages side by side, the follow-up
+c/lssma-ces, the blind review after every package was merged), 41.4
+USD; master 1496fa81 with the review, 94850f0f the head of the code.
+
+**The on-board, one change, proved.** The LSSMA display toggle on
+order of the RBC is rejected while an emergency stop is accepted and
+not revoked (4.8.3, note [5]; c/lssma-ces, B9313, found behind a step
+c/habits' corrections reached): the note was applied to the movement
+authority, to the request to shorten it and to the packet 15 of an MA
+with SM authorisation, and missing for this fourth row;
+`EVC_Stored_Information.Take_LS_Packet` takes the stop's state, the
+off order, the balises' and the RIU's orders unchanged. The review
+disagrees as too narrow (B9353): an on order held for an announced
+level 2 and released at the transition (`EVC_Core.Stored.Release_LS_Held`)
+is still taken under a stop, where 4.8.5.6 b) judges released
+information by the same rules. B9317 beside it (the SM authorisation
+itself taken under a stop; the review reads the same).
+
+**The runner.** Four habits of ERA's sequences are corrected where the
+intended value is shown by the file (c/habits, B9275): the level text
+code 5 in a telegram of version 3.x (M1), Bit27 for the Full
+Supervision symbol (M4), M_MODE 21 on a step in LS (M5), M_VERSION 110
+0000 in an SV30 sequence that names no version (M7, 3 sequences and
+not 6: the value is valid and four version tests send it on purpose);
+each by the field, the value and the context, none by a list of
+names; a pass with a correction is written with its ids in the
+baseline and counted apart ("N passed (K with a correction)"; the
+burndown shows it). The fifth (M2, the packet 12 of message 37) was
+not built: ERA's corrigendum corrects it. The review agrees with the
+four and re-read two passes of each. A step whose comment opens with
+ERA's own condition on the mode or the level is not given or not
+judged where the step's own columns make it false (c/runner-judging,
+B9294: seven sequences pass, five move on; the review agrees); the
+tool's release speed for a target between is solved on the set's EBD
+with T_be (B9293: no outcome changed; the review agrees and
+recomputed 05 and 06).
+
+**The sequences.** 1552 / 909 / 729 before, **1588 (29 with a
+correction) / 888 / 714** after; 0 regressions, 0 untriaged; failed by
+triage s076 656, model 209, curves 14, E8 6, NTC 3, onboard 0.
+
+**Beside the round: ERA's corrigendum (B9373).** The web search the
+user asked for found Opinion OPI 2026-14 of 2026-10-12 with change
+request CR1515 of the accredited laboratories: v4.0.0 with CR1515 is
+the applicable test specification; 23 issues, 541 sequences in a
+version v401, corrected speed profile images (the v4.0.0 images carry
+speed errors of up to 10 per cent; our extractor rebuilds the chart
+speeds from them). Its issues confirm findings of ours (the packet 12,
+the missing balise steps of five test cases, the distances inside
+groups of more than two balises, a wrong train type); most of what we
+file as defects of SUBSET-076 is not in its list (of about 680 failed
+sequences filed s076, 118 have a corrected version). The annex is in
+the sibling's work/cr1515, nothing imported: the user's decision.
+
+**Lines left by the round.** On-board: B9353, B9317, B9314 (a
+Permitted limit 17 m nearer the target than the workbook in
+3130810_01, held for the corrected speed images), B9193 and B9233 (the
+start of E8), B8937. Decisions: B9373 (the import of CR1515), B9315
+(the level text code 4 in telegrams of version 2.2). Runner: B9316,
+B9333 to B9336 and the older ones. 81 lines open.
+
+**Verification.** The whole chain on 94850f0f: the whole check
+(`evc_test` 18081 checks, `dmi_test` 2351, 0 failures; the fuzzers
+raised 0; EFS 518 checks, 0 failures), the proof 18362 checks, none
+unproved, margin 47726 of 100000 steps, 4 wide checks of at most 6,
+the stack 27440 of 32768 bytes, the cross build, the wasm build and
+both smokes.
