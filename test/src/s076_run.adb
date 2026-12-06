@@ -8281,26 +8281,79 @@ package body S076_Run is
       return 0;
    end Release_Row_Set;
 
-   --  The release speed calculated on board that a workbook gives as a
-   --  number (km/h): the Release-speed limit of an EOA set with its
-   --  StartRSM, the EBI of the SvL at the trip location (3.13.9.4.8, box
-   --  1); No_Value when no set gives one (a step's V_RELEASE is
-   --  symbolic, a comment's value is no cell). Between: a set of an MRSP
-   --  or LOA target with a target speed above zero, a target between
-   --  the trip location and the SvL (box 2) whose release speed no
-   --  workbook gives: ours, the most restrictive of the boxes, is then
-   --  at most that number; without one it is that number
-   function Release_Bound (Between : out Boolean) return Long_Float is
-      N : Long_Float := No_Value;
+   --  The test case of a workbook: its file name up to the letter of the
+   --  set ("..._3131050_06b_v400_SV30.xlsm" and "..._06c_..." are of one
+   --  case; a file of several cases holds the sets of each)
+   function Case_Stem (S : String) return String is
+   begin
+      for I in S'First + 1 .. S'Last - 1 loop
+         if S (I .. I + 1) = "_v" then
+            return S (S'First .. I - 2);
+         end if;
+      end loop;
+      return S;
+   end Case_Stem;
+
+   --  The speed at which the EBI column of the set C is D m in rear of
+   --  its target (the first inequality of 3.13.9.4.8.2 on the tool's
+   --  own EBD and build up time, the column being the EBD moved by its
+   --  D_bec), linear between the rows, the largest such speed; the
+   --  target speed when D is nearer the target than the column's first
+   --  value (no speed above it fulfils both inequalities: the second,
+   --  d_EBD (V) <= d_EBD (V_target), holds on the column at every speed
+   --  of it); No_Value beyond its last row
+   function EBI_Speed (C : Curve_Set_T; D : Long_Float) return Long_Float
+   is
+      V     : Long_Float := No_Value;
+      First : Boolean := True;
+   begin
+      for I in 1 .. C.Row_Count - 1 loop
+         declare
+            Lo : constant Long_Float := C.Rows (I).D (EBI);
+            Hi : constant Long_Float := C.Rows (I + 1).D (EBI);
+         begin
+            if Lo /= No_Value and then Hi /= No_Value then
+               if First and then D < Lo then
+                  return C.Target_Kmh;
+               end if;
+               First := False;
+               if Lo <= D and then D <= Hi and then Hi > Lo then
+                  V := C.Rows (I).Speed_Kmh
+                    + (C.Rows (I + 1).Speed_Kmh - C.Rows (I).Speed_Kmh)
+                      * (D - Lo) / (Hi - Lo);
+               end if;
+            end if;
+         end;
+      end loop;
+      return V;
+   end EBI_Speed;
+
+   --  The release speed calculated on board as the workbooks give it
+   --  (3.13.9.4.8: the most restrictive, at the trip location, of the
+   --  EBI of the SvL, box 1, and of the EBI of each target between the
+   --  trip location and the SvL, box 2). Box 1 is a number of the
+   --  workbook, the Release-speed limit of an EOA set with its StartRSM
+   --  (returned, km/h; No_Value when no set gives one: a step's
+   --  V_RELEASE is symbolic, a comment's value is no cell). The tool's
+   --  trip location is where that set's column "EBI for release speed"
+   --  has that speed (its d_tripEOA, with alpha D41 in level 1). Between:
+   --  a set of the same test case with an MRSP or LOA target above
+   --  0 km/h (Track!B2) whose target (Track!B3, from the same origin as
+   --  the EOA set's) lies past that trip location and not past the SvL
+   --  (that set's EBD at 0 km/h). Box_2: the most restrictive of their
+   --  EBI columns at the trip location (EBI_Speed); No_Value when a set
+   --  does not give it (or the EOA set gives no trip location or SvL
+   --  while a target set is there)
+   function Release_Bound (Between : out Boolean; Box_2 : out Long_Float)
+                           return Long_Float
+   is
+      E    : Natural := 0;
+      Lost : Boolean := False;
    begin
       Between := False;
+      Box_2 := No_Value;
       for S in 1 .. Seq.Curve_Count loop
-         if Seq.Curves (S).Cells.Target = S076_Sequences.Second
-           and then Seq.Curves (S).Target_Kmh /= No_Value
-           and then Seq.Curves (S).Target_Kmh > 0.0
-         then
-            Between := True;
-         elsif N = No_Value
+         if E = 0
            and then Seq.Curves (S).Limits (S076_Sequences.Start_RSM)
                     /= No_Value
            and then Seq.Curves (S).Limits (S076_Sequences.Release_Speed)
@@ -8308,10 +8361,54 @@ package body S076_Run is
            and then Seq.Curves (S).Limits (S076_Sequences.Release_Speed)
                     > 0.0
          then
-            N := Seq.Curves (S).Limits (S076_Sequences.Release_Speed);
+            E := S;
          end if;
       end loop;
-      return N;
+      if E = 0 then
+         return No_Value;
+      end if;
+      declare
+         C    : Curve_Set_T renames Seq.Curves (E);
+         N    : constant Long_Float :=
+           C.Limits (S076_Sequences.Release_Speed);
+         --  m from the EOA, negative past it
+         Trip : constant Long_Float := Curve_Distance (C, EBI_Release, N);
+         SvL  : constant Long_Float := Curve_Distance (C, EBD, 0.0);
+      begin
+         for S in 1 .. Seq.Curve_Count loop
+            declare
+               T   : Curve_Set_T renames Seq.Curves (S);
+               --  m from the EOA to the target of T
+               Gap : constant Long_Float :=
+                 T.Grades.Target_M - C.Grades.Target_M;
+               V   : Long_Float;
+            begin
+               if T.Cells.Target = S076_Sequences.Second
+                 and then T.Target_Kmh /= No_Value
+                 and then T.Target_Kmh > 0.0
+                 and then Case_Stem (Image (T.Workbook))
+                          = Case_Stem (Image (C.Workbook))
+               then
+                  if Trip = No_Value or else SvL = No_Value then
+                     Between := True;
+                     Lost := True;
+                  elsif Gap > -Trip and then Gap <= -SvL then
+                     Between := True;
+                     V := EBI_Speed (T, Gap + Trip);
+                     if V = No_Value then
+                        Lost := True;
+                     elsif Box_2 = No_Value or else V < Box_2 then
+                        Box_2 := V;
+                     end if;
+                  end if;
+               end if;
+            end;
+         end loop;
+         if Lost then
+            Box_2 := No_Value;
+         end if;
+         return N;
+      end;
    end Release_Bound;
 
    function Release_Judgement (St : Step_T; J : Judgement_T;
@@ -8353,22 +8450,40 @@ package body S076_Run is
          then Integer_64 (Wb * 100.0)
               - (Integer_64 (B.State.Plan_MA) * 100 - Ahead)
          else Dir * (From + Dir * Ahead - St.Dist_Cm));
-      --  with the SBI read at our release speed (Row), our release speed
-      --  against the workbook's number within what the display resolves
-      --  (1 km/h, the granularity of 3.13.9.4.8.2): equal to it, or at
-      --  most it with a target between the trip location and the SvL
+      --  our release speed against the tool's within 1 km/h (the
+      --  granularity of 3.13.9.4.8.2): with a target between the trip
+      --  location and the SvL the most restrictive of its box 2 and of
+      --  the SvL's number, at every release step; without one the SvL's
+      --  number where the SBI is read at our release speed (Row); not
+      --  judged when the sets give no box 2 (Unread)
       Between : Boolean;
-      Bound   : constant Long_Float := Release_Bound (Between);
+      Box_2   : Long_Float;
+      Bound   : constant Long_Float := Release_Bound (Between, Box_2);
+      Unread  : constant Boolean :=
+        Bound /= No_Value and then Between and then Box_2 = No_Value;
+      Tool    : constant Long_Float :=
+        (if Bound = No_Value or else Unread then No_Value
+         elsif Between then Long_Float'Min (Bound, Box_2)
+         else Bound);
       Agrees  : constant Boolean :=
-        Row = 0 or else Bound = No_Value
-        or else (if Between then V_Ours <= Bound + 1.0
-                 else abs (V_Ours - Bound) <= 1.0);
+        Tool = No_Value
+        or else (if Between then abs (V_Ours - Tool) <= 1.0
+                 else Row = 0 or else abs (V_Ours - Tool) <= 1.0);
       Ours   : constant Boolean :=
         R.Monitoring /= EVC_SDM.RSM and then Integer_64 (R.Shown_At.RSM_Start) /= 0
         and then Ahead > 0 and then Agrees;
       Driven : Integer_64 := 0;
       Again  : Judgement_T;
+      --  a speed of the trace to the tenth of a km/h
+      function Tenths (X : Long_Float) return String is
+        (Img (Integer (X * 10.0) / 10) & "."
+         & Img (abs (Integer (X * 10.0)) mod 10));
    begin
+      if Unread then
+         return NJ (R_Runner, "release speed calculated on board: the"
+                    & " workbooks give no EBI of the target between at the"
+                    & " tool's trip location");
+      end if;
       if Unnamed_Set = 0 then
          for S in 1 .. Seq.Curve_Count loop
             if Seq.Curves (S).Cells.Release /= Choice then
@@ -8412,11 +8527,12 @@ package body S076_Run is
                       & " km/h ("
                       & (if Bound = No_Value
                          then "no workbook number, V_RELEASE symbolic"
+                         elsif Between
+                         then "the tool's " & Tenths (Tool)
+                              & " km/h: the SvL's " & Tenths (Bound)
+                              & ", the target between's " & Tenths (Box_2)
                          else "the workbook's " & Img (Integer (Bound))
-                              & " km/h"
-                              & (if Between
-                                 then " of the SvL alone, a target between"
-                                 else ""))
+                              & " km/h")
                       & "), monitoring "
                       & EVC_SDM.Monitoring_T'Image (R.Monitoring) & " at "
                       & Img (Integer (From / 100)) & " m; our start"

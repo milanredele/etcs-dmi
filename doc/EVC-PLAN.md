@@ -46642,3 +46642,18 @@ Re-read at ERA's PDF, one sequence of each of the ten largest: 4080455_06 SV30 7
 profiles of 3000 m, 3.7.2.3): B9274, B9273. No verdict fell to the on-board or the runner.
 Beside it: 268 blocked by "S076-defect" (81 / 77 / 110); their sub-reasons fall into SELF (98), INCONS (82), LINK (33), WORKBOOK (3)
 of the 257 the report lists. No code, triage line or baseline changed.
+
+### The release speed of a target between the trip location and the SvL in the runner (c/release-bound) (2026-12-06)
+
+**The judging** (B9213 closed): `S076_Run.Release_Bound` gives the tool's release speed calculated on board, the most restrictive (3.13.9.4.8) of box 1, the Release-speed limit of the EOA set with its StartRSM, and box 2, the EBI column of each target set of the same case (Track!B2 above 0) between the tool's trip location and the SvL, read at that trip location: where the EOA set's column "EBI for release speed" has its release speed (06c: 70.15 m past the EOA at 41.5 km/h, 10 m + 10 % of Track!F3 600), the target's distance from the two sets' Track!B3. `Release_Judgement` passes a release step when ours equals it within 1 km/h, else fails (", our release speed not the workbook's"); not judged (R_Runner) when a target set gives no EBI there (no sequence today, the step is then not judged without a block). The pass at "at most box 1 plus 1 km/h" is gone. Premise that fell: 06b gives the comment's 23 km/h only 70 m in rear of its target (the comment's trip, 130 m past the EOA with the LRBG at 1200 m); at 06c's own trip (129.85 m in rear) it gives 31.0 km/h.
+
+| case | step | ours | tool's (box 1 / box 2) | the text's (by hand) | verdict |
+|---|---|---|---|---|---|
+| 3131050_05 | 78 | 23 | 27.6 (39.9 / 27.6) | 16 | fail, onboard (B9253), Sb64bbd0a |
+| 3131050_06 | 81 | 15 | 31.0 (41.5 / 31.0) | 15 (c/release-speed) | fail, s076 (Track!F3, G3, the EBI column's build up time), S4c43704c |
+| 3131050_19 | 55 | 20 | 27.6 (39.9 / 27.6) | 15 | fail, onboard (B9253), Sbbe1089a |
+| 3131050_20 | 58 | 24 | 39.4 (39.4 / 41.5) | 24 (c/release-speed) | fail, s076 (Track!G3, the build up time), S4c43704c |
+| 3131050_21 | 82 | 23 | 28.8 (42.7 / 28.8) | 16 | fail, onboard (B9253), Sbbe1089a |
+| 3131050_23 | 56 | 20 | 27.6 (39.9 / 27.6) | 15 | fail after its first failure (step 50), unchanged |
+
+**Moved** (3 SV each, baseline re-recorded in this package): 3131050_06 passed to failed at 81, 3131050_20 passed to failed at 58 (S4c43704c); 3131050_05 failed at 78, _19 at 55, _21 at 82 keep their step with a new signature (from S797ff1cb, S388a7b2a). Full runner 1552 / 909 / 729 (master 1558 / 903 / 729), 0 untriaged. B9253 (onboard, open): ours above the text's in 05, 19, 21, 23 (passenger train 200 m, T_be 6.63 s; the 15 km/h target 16 m past the trip location), the cause in `EVC_SDM` not traced.
