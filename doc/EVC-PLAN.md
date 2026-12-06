@@ -46415,3 +46415,26 @@ rotating mass, confidence interval and guidance pair as the default
 terms of the probe and the runner), then c/kn-export alone (B9053: the
 sheet of Kn+ and Kn- from the sibling's extractor to the runner's
 Gamma train) and the blind review.
+
+### The movement authority after a revoked conditional emergency stop (c/ma-after-ces) (2026-12-06)
+
+4080425_01 (SV21, SV22, SV30) step 136, S0b6591e2, B8956, traced at SV30 (the
+other two carry the same bits). **The brief's premises:** that the message 33
+of step 107 is not taken holds; that it reaches `EVC_Radio_Authority` falls,
+and with it candidates (b) to (d): it is refused by the codec, candidate (a).
+The text at steps 84 to 136: the conditional stop of step 84 (BG3, D_REF 0,
+D_EMERGENCYSTOP 10000) lies beyond the SvL, accepted with the EOA/SvL kept
+(3.10.2.2 b)); the MA of step 92 is rejected (3.10.2.4); the revocation of
+step 96 is acknowledged; the MA with shifted location reference of step 107
+(BG3 at 396 m + D_REF 600 + L_ENDSECTION 4500, 3.6.3.2.5, 8.7.13) replaces
+the stored one: EOA 5496 m; the second stop of step 122 (BG4 + 500 + 10000)
+keeps it, the message 33 of step 130 is rejected (3.10.2.4), the revocation of
+step 134 is acknowledged at step 136. **Verdict: the sequence's data
+(s076).** Both messages 33 are 449 bits for L_MESSAGE 34 (272 bits): the
+header and the packets 15, 21, 27 twice, also in ERA's PDF (pages 52, 53);
+8.4.4.2.1 and 3.16.3.1.1 c) make them inconsistent, `ETCS_Message` refuses
+them (Bad_Length), so the EOA 2396 m of step 78 stays and the train the
+runner drives to 2600 m trips. Probe (a copy with both cut to 271 bits): EOA
+5496 m at step 107, step 130 refused, step 136 passes (the copy then stops at
+step 170, the level 2 symbol, not reached by the corpus). No code changed, no
+proof; no sequence moves (failed 136 in the three versions, now triaged s076).
