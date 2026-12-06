@@ -44,7 +44,9 @@
 --    mrot=15 (M_rotating_nom, %; after gamma=, which sets the sheet's
 --      train with none)
 --    knp=2.0 knm=2.0 (Kn+, Kn- of the normal service brake, m/s2, one
---      step for every speed; after gamma=, which sets none)
+--      step for every speed, or the steps "25:2,55:2,100:0" by upper
+--      speed in km/h, the last one open ended; after gamma=, which sets
+--      the sheet's Gradient correction factors where the file has them)
 --    avadh=0.5 (M_NVAVADH) and, after gamma=, a term changed by hand:
 --      kdry=0.8 kwet=0.8 (every step), tbe=2.5 tbs=2.5 (s, the
 --      equivalent build up times), aeb=0.9 (A_brake_emergency scaled)
@@ -131,6 +133,29 @@ procedure EVC_Curve_Probe is
       end loop;
       return R;
    end Kv_Of;
+
+   --  Kn+ or Kn- (3.13.2.2.9.2): "Kn" one open ended step, or the
+   --  steps "upper km/h:Kn,..." (m/s2), the last one open ended
+   function Kn_Of (S : String) return SIn.Decel_Curve_T is
+      R    : SIn.Decel_Curve_T := SIn.No_Decel_Curve;
+      From : Positive := S'First;
+      A, B : Long_Float;
+   begin
+      if Ada.Strings.Fixed.Index (S, ":") = 0 then
+         R.Count := 1;
+         R.Steps (1) := (SIn.Speed_Cms_T'Last, Natural (Long_Float'Value (S) * 1_000.0));
+         return R;
+      end if;
+      while From <= S'Last and then R.Count < SIn.Max_Curve_Steps loop
+         Next_Pair (S, From, A, B);
+         R.Count := R.Count + 1;
+         R.Steps (R.Count) := (Cms (A), Natural (B * 1_000.0));
+      end loop;
+      if R.Count > 0 then
+         R.Steps (R.Count).Speed := SIn.Speed_Cms_T'Last;
+      end if;
+      return R;
+   end Kn_Of;
 
    function Kr_Of (S : String) return SIn.Kr_Set_T is
       R    : SIn.Kr_Set_T;
@@ -310,13 +335,10 @@ procedure EVC_Curve_Probe is
          --  M_rotating_nom, percent (3.13.4.3.2 b)
          Base.Extra.Train.M_Rotating_Nom := Natural'Min (100, Integer'Value (Value));
       elsif Key = "knp" or else Key = "knm" then
-         --  Kn+ or Kn- (3.13.2.2.9.2), one open ended step, m/s2
+         --  Kn+ or Kn- (3.13.2.2.9.2), m/s2: one open ended step, or the
+         --  steps "upper km/h:Kn,...", the last one open ended
          declare
-            Kn : constant SIn.Decel_Curve_T :=
-              (Count => 1,
-               Steps => (1 => (Speed => SIn.Speed_Cms_T'Last,
-                               Decel => Milli (Value)),
-                         others => (0, 0)));
+            Kn : constant SIn.Decel_Curve_T := Kn_Of (Value);
          begin
             if Key = "knp" then
                Base.Extra.Train.Kn_Plus := Kn;

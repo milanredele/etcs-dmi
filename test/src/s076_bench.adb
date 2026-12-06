@@ -994,9 +994,11 @@ package body S076_Bench is
    --  The nominal rotating mass is the workbook's Train (main)!D19 when
    --  its option RotatingMassEnter is taken (3.13.4.3.2 b), both ways),
    --  else unknown (A.3.1's bounds, a)): the sequences' train data entry
-   --  names no value, the workbook's train is the train. Decisions on
-   --  what the sheet has no cells for: Kn+ and Kn- none (the kernel's
-   --  default), no normal service
+   --  names no value, the workbook's train is the train. Kn+ and Kn-
+   --  (3.13.2.2.9.2) are the workbook's sheet Gradient correction
+   --  factors, for the same reason; none (the kernel's default) when
+   --  the sequence's file has not that sheet. Decisions on what the
+   --  sheet has no cells for: no normal service
    --  sets (A_SB01, A_SB12); Kdry_rst and Kwet_rst of combination 1 (the
    --  image has one set), the sheet's Kdry_rst, for its own confidence
    --  level, for every M_NVEBCL. Less_T41: combination 1's
@@ -1083,6 +1085,38 @@ package body S076_Bench is
          return F;
       end Factors;
 
+      --  Kn+ or Kn- of the sheet Gradient correction factors: a step a
+      --  pair of rows (its factor in the first, its upper speed in the
+      --  second), the last step open ended (3.13.2.2.9.2.6), none when
+      --  the sequence's file has not the sheet
+      function Kn_Curve (T : SQ.Sheet_Table_T) return SIn.Decel_Curve_T is
+         C    : SIn.Decel_Curve_T := SIn.No_Decel_Curve;
+         Last : Long_Float := -1.0;
+      begin
+         for J in 1 .. T'Length / 2 loop
+            declare
+               K : constant Long_Float := T (2 * J - 1).K;
+               V : constant Long_Float := T (2 * J).X;
+            begin
+               exit when K = SQ.No_Value or else V = SQ.No_Value
+                 or else K < 0.0 or else C.Count = SIn.Max_Curve_Steps;
+               if V > Last then
+                  C.Count := C.Count + 1;
+                  C.Steps (C.Count) :=
+                    (Speed => Natural'Min
+                       (SIn.Speed_Cms_T'Last,
+                        Natural (V * 100_000.0 / 3_600.0)),
+                     Decel => Milli (K, 10_000));
+                  Last := V;
+               end if;
+            end;
+         end loop;
+         if C.Count > 0 then
+            C.Steps (C.Count).Speed := SIn.Speed_Cms_T'Last;
+         end if;
+         return C;
+      end Kn_Curve;
+
       function Ms (Comb : Comb_T; Row : Positive; What : String)
         return SIn.Time_Ms_T is
         (Milli (Cell (Comb, SQ.Time_Column, Row, What), 60_000));
@@ -1146,6 +1180,8 @@ package body S076_Bench is
          G.Extra.M_Rotating_Nom :=
            Natural (Long_Float'Min (100.0, S.M_Rotating_Nom));
       end if;
+      G.Extra.Kn_Plus := Kn_Curve (S.Kn_Plus);
+      G.Extra.Kn_Minus := Kn_Curve (S.Kn_Minus);
    end Build_Gamma;
 
    --  At the power-up, in No Power: the image of the gamma train

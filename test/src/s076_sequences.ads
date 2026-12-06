@@ -270,6 +270,12 @@ package S076_Sequences is
       --  option button RotatingMassEnter; else RotatingMassUnknown)
       M_Rotating_Nom     : Long_Float := No_Value;
       Rotating_Known     : Boolean := False;
+      --  the correction factors for gradient on the normal service
+      --  deceleration, Kn+ and Kn- in m/s2 (3.13.2.2.9.2), of the sheet
+      --  Gradient correction factors: (speed km/h, Kn) by row, two rows
+      --  a step as in the tables of Sheet_T, Kn+ from A4:B13, Kn- from
+      --  C4:D13 (the labels in row 3); No_Value where the file has none
+      Kn_Plus, Kn_Minus  : Sheet_Table_T;
    end record;
 
    --  Where the gamma sheet of a sequence comes from. The old tool's

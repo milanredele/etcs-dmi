@@ -495,6 +495,33 @@ package body S076_Sequences is
       end case;
    end On_Gamma_Cell;
 
+   --  A cell of the sheet Gradient correction factors ("factors!B4"):
+   --  the speed A4:A13 and Kn+ B4:B13, the speed C4:C13 and Kn- D4:D13
+   --  into the workbook's gamma train (Gamma_Sheet_T.Kn_Plus, Kn_Minus)
+   procedure On_Gradient_Cell (Ref, Value : String) is
+      P   : constant Natural := Ada.Strings.Fixed.Index (Ref, "!");
+      OK1 : Boolean := False;
+      Row : Natural := 0;
+      V   : constant Long_Float := Curve_Value (Value);
+   begin
+      if P = 0 or else P + 2 > Ref'Last
+        or else Ref (Ref'First .. P) /= "factors!"
+      then
+         return;
+      end if;
+      Row := To_Nat (Ref (P + 2 .. Ref'Last), OK1);
+      if not OK1 or else V = No_Value or else Row not in 4 .. 13 then
+         return;
+      end if;
+      case Ref (P + 1) is
+         when 'A' => WB_Gamma.Kn_Plus (Row - 3).X := V;
+         when 'B' => WB_Gamma.Kn_Plus (Row - 3).K := V;
+         when 'C' => WB_Gamma.Kn_Minus (Row - 3).X := V;
+         when 'D' => WB_Gamma.Kn_Minus (Row - 3).K := V;
+         when others => null;
+      end case;
+   end On_Gradient_Cell;
+
    procedure On_Factor_Cell (Ref, Value : String) is
       P   : constant Natural := Ada.Strings.Fixed.Index (Ref, "!");
       OK1 : Boolean := False;
@@ -1011,6 +1038,10 @@ package body S076_Sequences is
         and then Word (L, 3) = "correction"
       then
          On_Factor_Cell (Word (L, 4), Word (L, 5));
+      elsif K = "cell" and then L.Count = 5 and then Word (L, 2) = "Gradient"
+        and then Word (L, 3) = "correction"
+      then
+         On_Gradient_Cell (Word (L, 4), Word (L, 5));
       elsif K = "cell" and then L.Count = 3 and then Word (L, 3) in "0" | "1"
         and then On_Control (Word (L, 2), Word (L, 3) = "1")
       then

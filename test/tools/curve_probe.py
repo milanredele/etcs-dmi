@@ -33,7 +33,9 @@ first, and the refusals counted by reason. A Gamma set takes the
 sequence's sheet "Brake parameters (gamma)" as the SUBSET-076 runner
 reads and installs it (evc_curve_probe gamma=, S076_Bench.Build_Gamma:
 one reading of the sheet's layout, the nominal rotating mass
-Train (main)!D19 when RotatingMassEnter included) and M_NVAVADH of the
+Train (main)!D19 when RotatingMassEnter, Kn+ and Kn- of the sheet
+Gradient correction factors included; a Lambda set takes those by knp=
+and knm=, none where the file has not the sheet) and M_NVAVADH of the
 packet 3; it has no B175 margin. Refused with the reason:
 a set whose gamma sheet is not the sequence's (the runner's Gamma_Other),
 a brake inhibition area (Track!Brake_inhibition), a train that
@@ -119,6 +121,25 @@ def read(path):
     return cells, grad, sets, packets
 
 
+def kn_args(c):
+    """knp= and knm= of evc_curve_probe from the sheet Gradient correction
+    factors (3.13.2.2.9.2: speed A4:A13 and Kn+ B4:B13, speed C4:C13 and
+    Kn- D4:D13, two rows a step: the factor in the first, the upper speed
+    in the second); none where the file has not the sheet."""
+    args = []
+    for key, vcol, kcol in (("knp", "A", "B"), ("knm", "C", "D")):
+        steps = []
+        for row in range(4, 14, 2):
+            k = c("Gradient correction factors!%s%d" % (kcol, row))
+            v = c("Gradient correction factors!%s%d" % (vcol, row + 1))
+            if k is None or v is None:
+                break
+            steps.append("%s:%s" % (v, k))
+        if steps:
+            args.append("%s=%s" % (key, ",".join(steps)))
+    return args
+
+
 def national(fields):
     """The probe's keys from packet 3 (resolutions of 7.5.1)."""
     f = dict(fields)
@@ -192,6 +213,9 @@ def setup(path, set_no=1, nv=1, vura="f41"):
             args.append("vmax=%d" % initial)
     else:
         args = ["lambda=" + c("Brake parameters (lambda)!F2", "100"), "pos=" + pos]
+        # Kn+ and Kn- of the sheet Gradient correction factors (the
+        # gamma train takes them with gamma=)
+        args += kn_args(c)
     args = args[:1] + ["length=" + c("Train (main)!D18", "400")] + args[1:]
     args += ["tco=" + c("Train (main)!D4", "0"),
              "target=" + c("Track!B3", "2000"), "ci=0"]
