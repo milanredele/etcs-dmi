@@ -991,9 +991,12 @@ package body S076_Bench is
    --  service brake without the magnetic shoe brake (which counts for
    --  the emergency brake only, EVC_Config.Default), and with or without
    --  the Ep brake for the times; combination 1 for every other set.
-   --  Decisions on what the sheet has no cells for: Kn+ and Kn- none
-   --  (the kernel's default), M_rotating_nom 0 (A.3.1 applies: the
-   --  workbooks' Train (main)!RotatingMassUnknown), no normal service
+   --  The nominal rotating mass is the workbook's Train (main)!D19 when
+   --  its option RotatingMassEnter is taken (3.13.4.3.2 b), both ways),
+   --  else unknown (A.3.1's bounds, a)): the sequences' train data entry
+   --  names no value, the workbook's train is the train. Decisions on
+   --  what the sheet has no cells for: Kn+ and Kn- none (the kernel's
+   --  default), no normal service
    --  sets (A_SB01, A_SB12); Kdry_rst and Kwet_rst of combination 1 (the
    --  image has one set), the sheet's Kdry_rst, for its own confidence
    --  level, for every M_NVEBCL. Less_T41: combination 1's
@@ -1137,6 +1140,12 @@ package body S076_Bench is
       G.Extra.T_Emergency_Combination (Second + 8) := Times_E (2);
       G.Extra.T_Service_Combination (Second_Service) := Times_S (2);
       G.Extra.T_Service_Combination (Second_Service + 8) := Times_S (2);
+      if S.Rotating_Known and then S.M_Rotating_Nom /= SQ.No_Value
+        and then S.M_Rotating_Nom >= 0.5
+      then
+         G.Extra.M_Rotating_Nom :=
+           Natural (Long_Float'Min (100.0, S.M_Rotating_Nom));
+      end if;
    end Build_Gamma;
 
    --  At the power-up, in No Power: the image of the gamma train

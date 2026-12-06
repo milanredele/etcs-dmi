@@ -217,7 +217,7 @@ package body S076_Sequences is
    --  the bit of the next "var" row of a message block
    Var_Bit    : Natural := 0;
    --  the rows of the labels of the workbook's train
-   Length_Row, Brake_Row, Traction_Row : Text_T;
+   Length_Row, Brake_Row, Traction_Row, Rotating_Row : Text_T;
    --  the workbook of the lines read, its open "curves" block (0 none)
    --  and the column of each word of its "curve" lines (-1 not taken)
    Workbook_Name : Text_T;
@@ -568,6 +568,12 @@ package body S076_Sequences is
          WB_Gamma.Service_Brake := Set;
       elsif Name = "Train (main)!Traction_cut_off_interface_yes" then
          WB_Gamma.Traction_Cut_Off := Set;
+      elsif Name = "Train (main)!RotatingMassEnter" then
+         WB_Gamma.Rotating_Known := Set;
+      elsif Name = "National values!Q_NVGUIPERM_yes" then
+         C.Gui := (if Set then First else C.Gui);
+      elsif Name = "National values!Q_NVGUIPERM_no" then
+         C.Gui := (if Set then Second else C.Gui);
       elsif Name = "Track!EoA_SvL" then
          C.Target := (if Set then First else C.Target);
       elsif Name = "Track!LoA_MRSP" then
@@ -1014,6 +1020,11 @@ package body S076_Sequences is
         and then On_Control ("Train " & Word (L, 3), Word (L, 4) = "1")
       then
          null;
+      elsif K = "cell" and then L.Count = 4 and then Word (L, 2) = "National"
+        and then Word (L, 4) in "0" | "1"
+        and then On_Control ("National " & Word (L, 3), Word (L, 4) = "1")
+      then
+         null;
       elsif K = "curves" or else K = "curves-from" or else K = "limit"
         or else K = "curve-columns" or else K = "curve"
       then
@@ -1040,8 +1051,20 @@ package body S076_Sequences is
               and then Text = "Traction model: T_traction_cut_off (seconds)"
             then
                Traction_Row := To_Text (Row);
+            elsif Col = 'C' and then Text = "Nominal rotating mass (%)" then
+               Rotating_Row := To_Text (Row);
             elsif Col = 'D' and then Row = Image (Traction_Row) then
                WB_Gamma.T_Traction_Cut_Off := Curve_Value (Word (L, 4));
+            elsif Col = 'D' and then Row = Image (Rotating_Row) then
+               WB_Gamma.M_Rotating_Nom := Curve_Value (Word (L, 4));
+            elsif Col = 'D' and then Row = "9" then
+               WB_Cells.CI_A_M := Curve_Value (Word (L, 4));
+            elsif Col = 'D' and then Row = "10" then
+               WB_Cells.CI_Pct := Curve_Value (Word (L, 4));
+            elsif Col = 'D' and then Row = "16" then
+               WB_Cells.CI_Front_Nom_M := Curve_Value (Word (L, 4));
+            elsif Col = 'F' and then Row = "17" then
+               WB_Cells.CI_Front_Max_M := Curve_Value (Word (L, 4));
             elsif Col = 'D' and then Row = Image (Length_Row) then
                S.WB_Length := To_Nat (Word (L, 4), OK1);
             elsif Col = 'D' and then Row = Image (Brake_Row) then
@@ -1064,6 +1087,12 @@ package body S076_Sequences is
                WB_Target := Curve_Value (Word (L, 3));
             elsif L.Count = 3 and then Word (L, 2) = "Track!E2" then
                WB_Cells.Release_Kmh := Curve_Value (Word (L, 3));
+            elsif L.Count = 3 and then Word (L, 2) = "Track!F2" then
+               WB_Cells.CI_Reloc_M := Curve_Value (Word (L, 3));
+            elsif L.Count = 3 and then Word (L, 2) = "Track!F3" then
+               WB_Cells.CI_Reloc2_M := Curve_Value (Word (L, 3));
+            elsif L.Count = 3 and then Word (L, 2) = "Track!G2" then
+               WB_Cells.CI_Locacc_M := Curve_Value (Word (L, 3));
             elsif L.Count = 3 and then Word (L, 2) = "Track!B3"
               and then Curve_Value (Word (L, 3)) /= No_Value
             then
@@ -1229,6 +1258,7 @@ package body S076_Sequences is
       Curve_Set := 0;
       Length_Row := (others => <>);
       Traction_Row := (others => <>);
+      Rotating_Row := (others => <>);
       Brake_Row := (others => <>);
       Cur := Into;
       Block := 0;

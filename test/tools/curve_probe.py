@@ -32,18 +32,21 @@ every row, the others by family (their workbook), ours nearer the target
 first, and the refusals counted by reason. A Gamma set takes the
 sequence's sheet "Brake parameters (gamma)" as the SUBSET-076 runner
 reads and installs it (evc_curve_probe gamma=, S076_Bench.Build_Gamma:
-one reading of the sheet's layout), M_NVAVADH of the packet 3 and the
-nominal rotating mass (Train (main)!D19 when RotatingMassEnter, which
-Build_Gamma leaves out); it has no B175 margin. Refused with the reason:
+one reading of the sheet's layout, the nominal rotating mass
+Train (main)!D19 when RotatingMassEnter included) and M_NVAVADH of the
+packet 3; it has no B175 margin. Refused with the reason:
 a set whose gamma sheet is not the sequence's (the runner's Gamma_Other),
 a brake inhibition area (Track!Brake_inhibition), a train that
 accelerates (Train (main)!D22: the probe runs at a constant speed), the
 tool's LoA/MRSP target at 0 km/h (B192). `--only gamma|lambda` keeps the
-sets of one train. `--odo` gives the train the workbook's confidence
-interval (Train (main)!D9 m + D10 % of the distance from the relocation
-balise Track!F2, its location accuracy G2, the consist in front of the
-engine F17 - D16) and compares the estimated front end's limits, as the
-tool's are. The rows under the release speed of an EOA are not compared
+sets of one train. Where the cells give a confidence interval
+(Train (main)!D9 m + D10 % of the distance from the relocation balise
+Track!F2, its location accuracy G2, the consist in front of the engine
+F17 - D16), the probe gives the train that interval and compares the
+estimated front end's limits, as the tool's are (B8914; refused when
+the workbook has several relocation balises, Track!F3); `--no-odo`
+compares the max safe front end's without an interval, as before
+(`--odo` is accepted and changes nothing). The rows under the release speed of an EOA are not compared
 (our status there is the release speed monitoring's).
 """
 import os
@@ -60,7 +63,7 @@ COLUMNS = {"I": "Indication", "P": "Permitted", "W": "Warning", "SBI": "SBI-", "
 
 WITH = []
 ONLY = []   # --only gamma|lambda: the breadth over the sets of one train
-ODO = []    # --odo: the workbook's confidence interval (Train (main)!D9, D10, Track!G2)
+NO_ODO = []    # --no-odo: without the workbook's confidence interval (Train (main)!D9, D10, Track!G2)
 
 
 class Refused(Exception):
@@ -187,10 +190,6 @@ def setup(path, set_no=1, nv=1, vura="f41"):
         args = ["gamma=%s:%d" % (os.path.abspath(path), set_no)]
         if initial > 200:
             args.append("vmax=%d" % initial)
-        if c("Train (main)!RotatingMassEnter") == "1":
-            # 3.13.4.3.2 b): the nominal rotating mass Train (main)!D19,
-            # which S076_Bench.Build_Gamma leaves out
-            args.append("mrot=%d" % round(float(c("Train (main)!D19", "0") or 0)))
     else:
         args = ["lambda=" + c("Brake parameters (lambda)!F2", "100"), "pos=" + pos]
     args = args[:1] + ["length=" + c("Train (main)!D18", "400")] + args[1:]
@@ -201,13 +200,13 @@ def setup(path, set_no=1, nv=1, vura="f41"):
     # nominal length (D16) is the tool's too
     front = float(c("Train (main)!F17", "0") or 0) - float(c("Train (main)!D16", "0") or 0)
     odo[2] += max(0.0, front)
-    if ODO and any(odo):
-        # --odo: the tool's confidence interval (Train (main)!D9 m + D10 %
+    if not NO_ODO and any(odo):
+        # the tool's confidence interval (Train (main)!D9 m + D10 %
         # of the distance run since the relocation balise Track!F2, plus
         # its location accuracy G2 and the front consist's F17 - D16); its
         # limits are then those of the estimated front end
         if c("Track!F3") not in (None, "", "0") and c("Track!F3") != c("Track!F2"):
-            raise Refused("--odo: several relocation balises (Track!F3)")
+            raise Refused("the confidence interval from several relocation balises (Track!F3)")
         args.append("odo=%g:%g:%s" % (odo[0] + odo[2], odo[1], c("Track!F2", "0") or "0"))
     release = "0"
     if target_speed > 0:
@@ -227,6 +226,19 @@ def setup(path, set_no=1, nv=1, vura="f41"):
             # 3.13.6.2.1.4: the weighting of the wet rail factor
             avadh = dict(packets[min(nv, len(packets)) - 1]).get("M_NVAVADH", 0)
             args.append("avadh=%.2f" % (avadh * 0.05))
+    # B9015: whether the tool computed a guidance curve is the radio pair
+    # National values!Q_NVGUIPERM_yes / _no (1 for the one chosen), not
+    # G2; where the packet 3 differs, the workbook is no reference for
+    # the Permitted and the Indication (3.13.9.3.5.4): flagged, not compared
+    pair = ("1" if c("National values!Q_NVGUIPERM_yes") == "1" else
+            "0" if c("National values!Q_NVGUIPERM_no") == "1" else None)
+    flag = None
+    if pair is not None:
+        packet = "1" if "gui=1" in args else "0"
+        if packets and packet != pair:
+            flag = "workbook %s GUI, packet with%s" % (
+                "without" if pair == "0" else "with", "" if packet == "1" else "out")
+        args = [a for a in args if not a.startswith("gui=")] + ["gui=" + pair]
     inhibit = "inhsmic=1" in args
     args.append("vura=" + ("0" if inhibit else vura))
     args += WITH   # --with: the probe's keys given by hand win
@@ -245,7 +257,7 @@ def setup(path, set_no=1, nv=1, vura="f41"):
                     and v <= initial and rows[v][idx.get("P", 0)] is not None)
     # the B175 margin is the lambda train's alone: none for a gamma train
     lambda_eb = None if gamma else c("Brake parameters (lambda)!F3", "100")
-    return args, rows, idx, speeds, lambda_eb, cs["sheet"]
+    return args, rows, idx, speeds, lambda_eb, cs["sheet"], flag
 
 
 def run_probe(args, speeds):
@@ -283,7 +295,9 @@ def compare(path, set_no=1, nv=1, vura="f41"):
             if best is None or score < best[0]:
                 best = (score, res)
         return best[1]
-    args, rows, idx, speeds, lambda_eb, sheet = setup(path, set_no, nv, vura)
+    args, rows, idx, speeds, lambda_eb, sheet, flag = setup(path, set_no, nv, vura)
+    if flag:
+        sheet += " [flagged: %s; I and P not compared]" % flag
     ours = run_probe(args, speeds)
     eb = ours if lambda_eb is None else run_probe(
         [a for a in args if not a.startswith("lambda=")] + ["lambda=" + lambda_eb], speeds)
@@ -294,7 +308,7 @@ def compare(path, set_no=1, nv=1, vura="f41"):
         for k, lim in enumerate(LIMITS):
             wb = rows[v][idx[lim]] if lim in idx else None
             o, o_eb = ours[v][k], eb[v][k]
-            if wb is None or wb >= origin or o < 0 or o_eb < 0:
+            if wb is None or wb >= origin or o < 0 or o_eb < 0 or (flag and lim in ("I", "P")):
                 continue
             table.append((v, lim, wb, o, o - wb, o - o_eb))
     return args, sheet, table
@@ -321,7 +335,9 @@ def breadth(paths, nv, vura, raw, lines_file):
                               != (ONLY[0] == "gamma")):
             continue
         try:
-            _, _, table = compare(p, set_no, nv, vura)
+            _, sheet, table = compare(p, set_no, nv, vura)
+            if "[flagged: " in sheet:
+                print("# %s: %s" % (name, sheet[sheet.index("[flagged: ") + 1:-1]))
         except Refused as e:
             print("# %s: refused, %s" % (name, e), file=sys.stderr)
             refused[str(e)] = refused.get(str(e), 0) + 1
@@ -342,6 +358,10 @@ def breadth(paths, nv, vura, raw, lines_file):
         else:
             print("# %s: no row compared" % name, file=sys.stderr)
             refused["no row compared"] = refused.get("no row compared", 0) + 1
+    print("# %s" % ("the max safe front end's limits, no confidence interval (--no-odo)"
+                    if NO_ODO else "the estimated front end's limits with the workbook's"
+                    " confidence interval where its cells give one, else the max safe"
+                    " front end's"))
     print("| limit | rows | median | nearest | furthest |")
     print("|---|---|---|---|---|")
     for lim in LIMITS:
@@ -394,7 +414,7 @@ def main():
             raw = True
         elif a == "--breadth":
             mode = "breadth"
-        elif a == "--odo":
+        elif a in ("--odo", "--no-odo"):
             pass
         else:
             pos.append(a)
@@ -402,8 +422,8 @@ def main():
     WITH.extend(opts["--with"].split())
     if opts["--only"]:
         ONLY.append(opts["--only"])
-    if "--odo" in argv:
-        ODO.append(True)
+    if "--no-odo" in argv:
+        NO_ODO.append(True)
     if not pos:
         print(__doc__)
         return 2
