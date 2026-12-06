@@ -46607,3 +46607,32 @@ user beside the round, c/s076-patterns: the 669 sequences whose first
 failure is filed as a defect of SUBSET-076 (205 lines of the runner's
 report) grouped by pattern, one sequence per pattern re-read at ERA's
 own file. Then the blind review.
+
+### The sequences filed as defects of SUBSET-076, by pattern (c/s076-patterns) (2026-12-06)
+
+The 205 lines of the triage "s076" (669 sequences on c72df1a5, 209 SV21 / 214 SV22 / 246 SV30), each in one of seventeen patterns (table and summary: briefs/corpus/s076-patterns/patterns.csv and .md; no SUBSET-076 text here), lines / sequences:
+- LINK, a group read against its own linking (window, identity, orientation): 24 / 78.
+- MISSING, a row, input or message the case needs absent (ERA's PDF or the extraction): 20 / 75.
+- SELF, step text, comment or columns against the sequence's own bits: 18 / 64.
+- CODE, an expected record or message value in another code than the clause: 17 / 56.
+- JOIN, a joined case starting from a state the cases before do not leave: 18 / 54.
+- RULE, a mode, supervision or position behaviour the clauses do not give: 17 / 50.
+- INCONS, a telegram or message refused by its own content (length, M_MCOUNT, spare value, MA beyond its profiles): 11 / 48.
+- VERSION, a version form with another version's data or values: 17 / 40 (SV21 14, SV22 21, SV30 5).
+- UNREACH, own national or track values excluding the reaction: 8 / 38. LOCATION, a step where its own data cannot put it: 13 / 38.
+- RADIO 11 / 27, DMI 9 / 26 (expectations the radio clauses or the DMI tables do not give), WORKBOOK 7 / 21, DIR 5 / 16, PLACEHOLDER 4 / 15, REF 4 / 14, IMPL 2 / 9.
+
+Mechanical (one habit repeated), 25 lines, 124 sequences a normalisation would take past their first failure, none built (B9275, the user's decision):
+M_LEVELTEXTDISPLAY 4 and 5 swapped between the 2.x and 3.0 tables 8 (and 18 blocked), the SV2x message 37 without its packet 12 4 (and 4),
+Q_DESK in a 2.x 150 8, Bit27 for the FS symbol 15, M_MODE 21 for 12 8, M_MCOUNT 254 12, M_VERSION 110 0000 6, Override at speed with
+V_NVALLOWOVTRP 0 24, Q_DIR 01 on an unlinked single group 12, case 3120100 1's air tightness 15, SV30 forms with SV22 version values 3,
+implementation choices 9. The other 545 sequences need each its own reading. 14 of the 17 patterns hit all three versions of most
+of their test cases; VERSION (4 of its 23 test cases in all three), RADIO (6 of 14) and DMI (5 of 14) mostly one form.
+
+Weak by their own text: 44 lines, 188 sequences (7 lines / 36 say the trace stopped short, 8 / 64 name no step, 29 / 88 no clause).
+Re-read at ERA's PDF, one sequence of each of the ten largest: 4080455_06 SV30 78, 4080454_02 SV30 119, 5190200_05 SV30 86,
+3131050_11 SV22 71, 3131040_40 SV30 60, 4120100_08 SV22 59, 5080400_10 SV30 65, 4080435_01 SV22 74 hold; 9990400_46 SV30 40 and
+9990500_21 SV30 64 hold in category, their notes' causes do not (a row absent from ERA's own step list; an MA of 4000 m with
+profiles of 3000 m, 3.7.2.3): B9274, B9273. No verdict fell to the on-board or the runner.
+Beside it: 268 blocked by "S076-defect" (81 / 77 / 110); their sub-reasons fall into SELF (98), INCONS (82), LINK (33), WORKBOOK (3)
+of the 257 the report lists. No code, triage line or baseline changed.
