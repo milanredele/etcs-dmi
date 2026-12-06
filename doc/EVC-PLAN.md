@@ -46657,3 +46657,26 @@ of the 257 the report lists. No code, triage line or baseline changed.
 | 3131050_23 | 56 | 20 | 27.6 (39.9 / 27.6) | 15 | fail after its first failure (step 50), unchanged |
 
 **Moved** (3 SV each, baseline re-recorded in this package): 3131050_06 passed to failed at 81, 3131050_20 passed to failed at 58 (S4c43704c); 3131050_05 failed at 78, _19 at 55, _21 at 82 keep their step with a new signature (from S797ff1cb, S388a7b2a). Full runner 1552 / 909 / 729 (master 1558 / 903 / 729), 0 untriaged. B9253 (onboard, open): ours above the text's in 05, 19, 21, 23 (passenger train 200 m, T_be 6.63 s; the 15 km/h target 16 m past the trip location), the cause in `EVC_SDM` not traced.
+
+### A release speed calculated on board above the text's (c/release-high) (2026-12-06)
+
+**Verdict (b): the hand value is wrong**, nothing built, no proof run. The premise that fell: "a 200 m passenger train in P of the conversion model, T_be 6.63 s". The workbooks of 3131050_05, _19, _21 (and 23a, in 05's file) give a gamma train: Train (main)!Gamma 1, Lambda 0, and Brake parameters (gamma)!K52 T_brake_emergency 2.5 s. D23 "Passenger in P" is only the label of the brake position. So 3.13.6.2.2.3 (train data) gives T_be = 2.5 s, with no Kt_int and no A.3.8.
+
+**The text** (3.13.9.4.8.2, pages 156 to 158; level 2, alpha 0; V_delta0rsob 0 by Q_NVINHSMICPERM 1; T_traction + T_berem = max (T_be, T_traction) = 2.5 s):
+- d_tripEOA = 700 + max (2 x 12 + 10 + 10 % of 500, 24) = 784 m, with Q_LOCACC 12 of BG2d and the LRBG at 200 m.
+- The 15 km/h target at 800 m (packet 27) lies between the trip location and the SvL (900 m).
+- D_bec is 11.1, 11.8, 13.9 and 16.0 m at 16, 17, 20 and 23 km/h.
+- V_EBD (784 + D_bec) is 22.7 km/h at 22 km/h and 22.5 km/h at 23 km/h, so the target's value is 22.6 km/h. The second inequality holds: 800.0 <= d_EBD(15) = 816.95 m.
+- The SvL alone gives 38.4 km/h, so the release speed is 22.6 km/h.
+- Level 1 (3131050_19): d_tripEOA 787 m (with L_antenna-front 3 m) plus D41 5.5 m (T41 1 s) and D_bec 13.8 m at 19.9 km/h, giving 19.9 km/h.
+
+**Ours, term by term**, printed at the release cycle of 05 and 19 SV30 by a temporary build that is not committed:
+- C.Trip 784.00 / 787.00 m.
+- The 15 km/h target is taken by `Between`.
+- The build up time is 2.5 s (`Times_Of`, the target case).
+- `Release_Of` gives 627 / 554 cm/s (22.6 / 19.9 km/h); the EOA's gives 1068 cm/s.
+- 21 gives the numbers of 05.
+
+No term differs from the text. 06 and 20 came out right with the same code because they run lambda trains, where the conversion model applies.
+
+**Records.** B9253 is closed (done). Triage Sb64bbd0a@3131050_05, Sbbe1089a@3131050_21 and @3131050_19 move from onboard to s076: the tool's box 2 (27.6 / 28.8 km/h) is its EBI column at its own trip location, 65.24 / 60.44 m past the EOA (Track!G2 0 against Q_LOCACC 12), against our 84 m. Its 19b and 19c sets are 05b and 05c row for row, without D41. B9254 (runner, new): the bench's antenna sits 3 m from cab A where Train (main)!D20 gives 5 m; at 19 that is about 0.6 km/h, within the text's 1 km/h. No code changed, no sequence moved, and the baseline is unchanged.
