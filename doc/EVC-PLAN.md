@@ -46380,3 +46380,38 @@ unproved, margin 47726 of 100000 steps, 4 wide checks of at most 6,
 the stack 27424 of 32768 bytes, the cross build, the wasm build and
 both smokes. Blind review: eight items, six agreed, one disagreed, one
 undecided.
+
+### Round 93 opened (2026-12-06)
+
+**The decision on the open point of round 92 (B9014): the letter of
+A.3.12.2 is kept (the user, 2026-12-06).** The coordinator recomputed
+the build up times of 3130810_02 at 45 km/h from the formulas of A.3.7
+to A.3.9 and A.3.12.5 to .8 on their pages, apart from the code:
+T_bs_reduced 17.93 s with the flat ground in the window from the
+estimated front end against 13.40 s with the compensated -50 per mille
+alone, T_be_reduced 12.81 against 11.78 s: 56.6 m + 13.5 m = 70.1 m,
+the run's 502 to 432 m. The status falls by r3 of Table 10; the
+permitted speed shown at 41 km/h with the train at 45 km/h in
+Indication is the pawl of A.3.13, no second reading of d_P; the 4 km/h
+between the permitted and the SBI speed is T_driver on the curve, no
+tolerance. No state of a brake command enters the reduced times
+(3.13.9.3.3.3; only the service brake feedback of A.3.10 follows the
+brake pipe). A latch of ours (the reduced times not falling while a
+command is active) was offered and declined: the text has no such
+criterion. Noted for whoever writes to the specification's
+maintainers: A.3.12 takes the ramp distance from the brake force alone
+and converts it with a deceleration that holds the gradient, so the
+reduction is the largest on a downhill.
+
+**The packages** (briefs/corpus/round-93.md): c/brake-record (B8954:
+the brake state record at the power-up), c/ma-after-ces (B8956: the
+movement authority after a revoked conditional emergency stop),
+c/inhibition-end (B9033: the end of a special brake inhibition area,
+the two readings settled by a scenario), c/release-speed (B8975 and
+B9013: the release speed calculated on board against 3.13.9.4.8.2 and
+the runner's judging of it; the scenario that fixes the letter of
+B9014), c/gamma-terms (B8913, B8914, B9015 with B9054: the workbook's
+rotating mass, confidence interval and guidance pair as the default
+terms of the probe and the runner), then c/kn-export alone (B9053: the
+sheet of Kn+ and Kn- from the sibling's extractor to the runner's
+Gamma train) and the blind review.
