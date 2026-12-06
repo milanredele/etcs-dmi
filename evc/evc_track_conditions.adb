@@ -1012,7 +1012,8 @@ is
       for I in 1 .. Cond_S.Count loop
          exit when Areas.Count = Max_Inhibition_Areas;
          declare
-            E : constant Stored_T := Cond_S.List (I);
+            E    : constant Stored_T := Cond_S.List (I);
+            Last : constant Dist_T := Frame (T, E.Finish, Min_Item);
          begin
             if E.Value in 3 | 6 | 7 | 8 | 9 | 10 then
                Areas.Count := Areas.Count + 1;
@@ -1025,8 +1026,8 @@ is
                                when 3 | 9  => Powerless_Section,
                                when others => Regenerative_Inhibited),
                   Start  => Frame (T, E.Start, Max_Item),
-                  Finish => Advance (Frame (T, E.Finish, Min_Item), Ahead,
-                                     Length));
+                  Finish => (if E.Value in 3 | 9 then Last
+                             else Advance (Last, Ahead, Length)));
             end if;
          end;
       end loop;

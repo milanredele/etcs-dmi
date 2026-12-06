@@ -96,12 +96,13 @@ is
      with Pre => Up <= 100 and then Down <= 100,
           Post => Gradient_Acceleration'Result in -300_000 .. 300_000;
 
-   --  Rear: the min safe rear end of the train, ahead coordinates
+   --  Front: the min safe front end of the train, ahead coordinates; an
+   --  inhibition area is in use while its Finish is not behind it
    --  @req 3.13.4.1.1, 3.13.4.1.1 a), 3.13.4.1.1 b), 3.13.4.1.3 b), 3.13.4.2.1
    --  @req 3.13.5.1, 3.13.5.3, 3.13.5.4, 3.13.5.5
    procedure Build (S     : Snapshot_T;
                     Model : Model_T;
-                    Rear  : Dist_T;
+                    Front : Dist_T;
                     P     : out Profile_T);
 
    --  The segment that holds X: the last one that starts at or before

@@ -26,7 +26,7 @@ is
 
    procedure Build (S     : Snapshot_T;
                     Model : Model_T;
-                    Rear  : Dist_T;
+                    Front : Dist_T;
                     P     : out Profile_T)
    is
       L : constant Num := Min (Num (S.Train_Data.Length), 1_000_000);
@@ -115,7 +115,7 @@ is
               Span (S, S.Inhibitions.Areas (K).Start,
                     S.Inhibitions.Areas (K).Finish);
          begin
-            if A.Last >= Num (Rear) then
+            if A.Last >= Num (Front) then
                Add (A.First);
             end if;
          end;
@@ -186,7 +186,8 @@ is
                     Span (S, S.Inhibitions.Areas (K).Start,
                           S.Inhibitions.Areas (K).Finish);
                begin
-                  if A.Last >= Num (Rear) and then A.First < Hi then
+                  --  3.13.5.1: while in use, from the start on
+                  if A.Last >= Num (Front) and then A.First < Hi then
                      Point.Inhibited (S.Inhibitions.Areas (K).Kind) := True;
                      --  3.13.2.3.4.1, 3.12.1.3.3: no regenerative brake
                      --  in a powerless section when it needs the catenary

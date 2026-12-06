@@ -1067,13 +1067,16 @@ package body EVC_Test_Profiles is
              and then SI.Current.Inhibitions.Areas (1).Kind
                         = SIn.Powerless_Section
              and then SI.Current.Inhibitions.Areas (1).Start = 110_000
-             and then SI.Current.Inhibitions.Areas (1).Finish = 150_000
+             and then SI.Current.Inhibitions.Areas (1).Finish = 130_000
              and then SI.Current.Inhibitions.Areas (2).Kind
                         = SIn.Regenerative_Inhibited
-             and then SI.Current.Inhibitions.Areas (2).Start = 240_000,
-             "track conditions: the powerless section and the area without "
-             & "regenerative brake, to their end plus the train length "
-             & "(3.13.2.3.4)");
+             and then SI.Current.Inhibitions.Areas (2).Start = 240_000
+             and then SI.Current.Inhibitions.Areas (2).Finish = 270_000,
+             "track conditions: the powerless section to its end "
+             & "(3.12.1.2.1.3), the area without regenerative brake to its "
+             & "end plus the train length (3.12.1.2.1, 3.13.2.3.4), got"
+             & SI.Current.Inhibitions.Areas (1).Finish'Image
+             & SI.Current.Inhibitions.Areas (2).Finish'Image);
       Check (Natural (Plan_Payload (13)) = 1
              and then Natural (Plan_Payload (18)) = 4
              and then Natural (Plan_Payload (19)) = 2
@@ -3808,6 +3811,99 @@ package body EVC_Test_Profiles is
              & " got" & EBD (P, 70_000)'Image & EBD (Plain, 70_000)'Image
              & EBD (P, 30_000)'Image & EBD (Plain, 30_000)'Image);
    end Scenario_Adhesion_End;
+
+   --  3.12.1.2.1: a profile type track condition ends with the min safe
+   --  rear end, 3.12.1.2.1.3 a powerless section with the min safe front
+   --  end; 3.13.5.1: while in use, no special brake from the area's start
+   --  to the foot of the curve. A packet 68 with an area from 1000 m to
+   --  1100 m (M_TRACKCOND 6, 7, 8 and 10; 3 and 9), stored, read by
+   --  EVC_Track_Conditions.Inhibitions and built into the profile with
+   --  the min safe front end EVC_SDM gives: with the end the text names
+   --  1 m before the area's end the brake is inhibited at 1050 m and at
+   --  3000 m, not at 500 m; 1 m past it the profile is the one without
+   --  the area
+   procedure Scenario_Inhibition_End is
+      use EVC_Fixed;
+      use type EVC_Profile.Profile_T;
+      Origins : constant EVC_Profiles.Origin_Table_T := (others => <>);
+      Msg     : constant EVC_Profiles.Message_T :=
+        (Origin => 1, Msg => 1, others => <>);
+      Finish  : constant EVC_Distances.Dist_T := 110_000;
+      None    : constant Natural := 16;
+
+      --  the profile of an area of type Code (None: no area) with the min
+      --  safe front end at Front
+      procedure Build (Code  : Natural;
+                       Front : EVC_Distances.Dist_T;
+                       Q     : out EVC_Profile.Profile_T)
+      is
+         S : SIn.Snapshot_T := Case_Snapshot (Lambda_250, Flat);
+         C : T68.Packet_T;
+         M : EVC_Braking.Model_T;
+      begin
+         EVC_Track_Conditions.Clear;
+         if Code < None then
+            C.Q_DIR := 1;
+            C.Q_SCALE := 1;
+            C.Has_D_TRACKCOND := True;
+            C.D_TRACKCOND := 1000;
+            C.L_TRACKCOND := 100;
+            C.M_TRACKCOND := ETCS_Variables.M_TRACKCOND_T (Code);
+            EVC_Track_Conditions.Take_Conditions (C, Msg, Origins);
+         end if;
+         EVC_Track_Conditions.Inhibitions
+           (Origins, EVC_Distances.Plus, S.Train_Data.Length, S.Inhibitions);
+         EVC_Braking.Build (S, (others => False), False, M);
+         EVC_Profile.Build (S, M, Front, Q);
+      end Build;
+
+      function Inhibited (Q : EVC_Profile.Profile_T; X : Num;
+                          K : SIn.Brake_Inhibition_T) return Boolean
+      is (Q.Points (EVC_Profile.Segment_Of (Q, X)).Inhibited (K));
+
+      L : constant EVC_Distances.Dist_T :=
+        EVC_Distances.Dist_T (Case_Snapshot (Lambda_250, Flat)
+                                .Train_Data.Length);
+
+      procedure Kind (Code : Natural; K : SIn.Brake_Inhibition_T;
+                      Rear_End : Boolean)
+      is
+         --  the min safe front end when the end the text names is there
+         At_End : constant EVC_Distances.Dist_T :=
+           (if Rear_End then Finish + L else Finish);
+         In_Use, Passed, Plain : EVC_Profile.Profile_T;
+      begin
+         Build (Code, At_End - 100, In_Use);
+         Build (Code, At_End + 100, Passed);
+         Build (None, At_End + 100, Plain);
+         Check (Inhibited (In_Use, 105_000, K)
+                and then Inhibited (In_Use, 300_000, K)
+                and then not Inhibited (In_Use, 50_000, K),
+                "inhibition end: M_TRACKCOND" & Code'Image & ", the "
+                & (if Rear_End then "rear" else "front")
+                & " end 1 m before the area's end: " & K'Image
+                & " from the start at 1050 m and 3000 m, not at 500 m "
+                & "(3.13.5.1), got"
+                & Inhibited (In_Use, 105_000, K)'Image
+                & Inhibited (In_Use, 300_000, K)'Image
+                & Inhibited (In_Use, 50_000, K)'Image);
+         Check (Passed = Plain,
+                "inhibition end: M_TRACKCOND" & Code'Image & ", the "
+                & (if Rear_End then "min safe rear end (3.12.1.2.1)"
+                   else "min safe front end (3.12.1.2.1.3)")
+                & " 1 m past the area's end: the profile without the area,"
+                & " got" & Passed.Count'Image & Plain.Count'Image
+                & Inhibited (Passed, 300_000, K)'Image);
+      end Kind;
+   begin
+      Kind (6, SIn.Regenerative_Inhibited, True);
+      Kind (7, SIn.Eddy_Current_Service_Inhibited, True);
+      Kind (8, SIn.Magnetic_Shoe_Inhibited, True);
+      Kind (10, SIn.Eddy_Current_Emergency_Inhibited, True);
+      Kind (3, SIn.Powerless_Section, False);
+      Kind (9, SIn.Powerless_Section, False);
+      EVC_Track_Conditions.Clear;
+   end Scenario_Inhibition_End;
 
 
 end EVC_Test_Profiles;

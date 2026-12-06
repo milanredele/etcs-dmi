@@ -98,5 +98,9 @@ package EVC_Test_Profiles is
    --  3.13.5.3: the reduced adhesion of a trackside area ends at its end
    --  plus the train length
    procedure Scenario_Adhesion_End;
+   --  3.12.1.2.1, 3.12.1.2.1.3, 3.13.5.1: a special brake inhibition area
+   --  is ignored once the min safe rear end has passed its end, a
+   --  powerless section once the min safe front end has
+   procedure Scenario_Inhibition_End;
 
 end EVC_Test_Profiles;
