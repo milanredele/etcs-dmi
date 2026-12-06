@@ -46415,3 +46415,13 @@ rotating mass, confidence interval and guidance pair as the default
 terms of the probe and the runner), then c/kn-export alone (B9053: the
 sheet of Kn+ and Kn- from the sibling's extractor to the runner's
 Gamma train) and the blind review.
+
+### The end of a special brake inhibition area (c/inhibition-end) (2026-12-06)
+
+The text (pages 107 and 133; 3.6.4.2.4's table, page 50: the end is a "min" location item): an inhibition of the regenerative, eddy current (service or emergency) or magnetic shoe brake (M_TRACKCOND 6, 7, 10, 8) is in use until the min safe rear end passes its end (3.12.1.2.1); a powerless section (3, 9; the regenerative brake with it when it needs the catenary, 3.12.1.3.3) until the min safe front end passes its end (3.12.1.2.1.3); while in use, 3.13.5.1 takes no special brake from the area's start to the foot of the curve: the start test `A.First < Hi` is that letter (agreed, unchanged).
+
+What master held: `EVC_Track_Conditions.Inhibitions` gave every `Finish` as the end plus the length (evc_track_conditions.adb:1028), `EVC_Profile.Build` kept an area while `A.Last >= Rear` (lines 118, 189), `Rear` = the min safe front end minus the length (the call in evc_sdm.adb:2762): in use until the min safe front end passed the end plus twice the length. c/adhesion-end's reading holds; the review of round 92 (item 1) took `A.Last` for the area's end.
+
+The scenario, `EVC_Test_Profiles.Scenario_Inhibition_End` (a packet 68, area 1000 to 1100 m, stored and read through `Inhibitions` into `Build`, the 400 m Lambda train): red on master in 6 of its 12 checks, each kind still in the profile with the end the text names 1 m past the area's end. Built: `Inhibitions` gives `Finish` as the end plus the length for 6, 7, 8, 10 and the end itself for 3 and 9 (where the min safe front end is when the area ends), `Build` takes the min safe front end (`Front`), the call passes `C.X_Min`. `Scenario_Track_Conditions` held the old reading for its powerless section (Finish 1500 m, now 1300 m; the regenerative area's 2700 m added).
+
+Before and after: evc_test 18036 to 18048 checks, 0 failures, no golden changed; the runner 1555 / 906 / 729 both, no sequence moved (38 sv30 sequences send M_TRACKCOND 3 or 6 to 10, 10 with curves blocks: 3130234_01 to _08, 3130810_01, 4080454_02, at their baseline); the probe's breadth over the 254 sv30 curve sequences identical (14908 lines: it refuses a workbook with Track!Brake_inhibition 1); evc_efs_test 0 failures, evc_fuzz raised 0. Proof: the three units 804 checks, margin 13307 steps, ran 101 s; the full run 18362 checks, no unproved check, margin 47726 of 100000 steps (etcs_bits.adb:69), 4 checks of 16 VCs or more (of 6), waited 0 s, ran 41 s.

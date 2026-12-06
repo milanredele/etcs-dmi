@@ -389,8 +389,11 @@ is
      with Global => State;
 
    --  3.13.2.3.4: the areas of lost braking along Ahead, frame
-   --  positions, the end moved by the train Length
-   --  @req 3.13.2.3.4.1
+   --  positions; the Finish of an area is where the min safe front end
+   --  is when the area ends: its end moved by the train Length for an
+   --  inhibition (3.12.1.2.1, the min safe rear end), its end itself for
+   --  a powerless section (3.12.1.2.1.3)
+   --  @req 3.13.2.3.4.1, 3.12.1.2.1, 3.12.1.2.1.3
    procedure Inhibitions (T      : Origin_Table_T;
                           Ahead  : Sense_T;
                           Length : Length_T;

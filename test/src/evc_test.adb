@@ -239,6 +239,7 @@ begin
    Scenario_Infill_MA_Unlinked;
    Scenario_Infill_V_Main;
    Scenario_Adhesion_End;
+   Scenario_Inhibition_End;
    Check (Encodes_OK, "E3: every telegram of the track encoded");
    Scenario_SDM_Precision;
    Scenario_SDM_Gamma;

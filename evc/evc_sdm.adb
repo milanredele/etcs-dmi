@@ -2759,10 +2759,7 @@ is
       --  The braking model and the track (3.13.2 to 3.13.6)
       EVC_Braking.Build (S, Inputs.Special_Active, Inputs.Additional,
                          Work.Model);
-      EVC_Profile.Build
-        (S, Work.Model,
-         Clamp (C.X_Min - Min (Num (S.Train_Data.Length), Max_Cm)),
-         Work.Profile);
+      EVC_Profile.Build (S, Work.Model, C.X_Min, Work.Profile);
 
       Ceiling_Speed (S, C.X_Min, C.X_Max, Work.Elements, Work.MRSP, C.V_MRSP);
       if not ((S.Supervise and then Work.Elements > 0)
