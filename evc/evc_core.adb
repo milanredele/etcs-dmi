@@ -465,7 +465,8 @@ is
       Monitored := (others => <>);
       Entered_Turned := False;
       Speed_State := (others => <>);
-      TIU_Sent := 0;
+      --  4.4.4.1.2: the emergency brake of No Power
+      TIU_Sent := TIU_EBC;
       TIU_Reasons_Sent := 0;
       TIU_RS_Sent := 0;
       Supervision_Reported := No_Supervision;

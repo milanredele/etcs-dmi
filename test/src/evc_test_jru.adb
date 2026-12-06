@@ -1461,4 +1461,75 @@ package body EVC_Test_JRU is
       EVC_Core.Initialise;
    end Scenario_JRU_Held_Many;
 
+   --  SUBSET-027 4.3.1.1: message 3 when the state of the emergency brake
+   --  command changes; SUBSET-026 4.4.4.1.2: in No Power the on-board
+   --  permanently commands the emergency brake. After a trip and a power
+   --  cycle the first cycle in SB, without the emergency brake, records
+   --  M_BRAKE_COMMAND_STATE 0 once and no more while the state stays; a
+   --  power-up that goes on commanding it (a failure before its first
+   --  cycle) records no change of message 3
+   procedure Scenario_JRU_Power_Up_Brake is
+      --  the messages 3 of the last take, the state of the last of them
+      Count : Natural := 0;
+      State : Unsigned_64 := 2;
+      procedure Add_EB_Records is
+      begin
+         for I in 1 .. Rec_Count loop
+            if Recs (I).Port = JRU and then JRU_NID (I) = NID_EB_State then
+               Count := Count + 1;
+               State := Get_Bits (Out_Buf (Recs (I).First .. Recs (I).Last),
+                                  Body_Bit (Out_Buf (Recs (I).First
+                                                     .. Recs (I).Last)), 1);
+            end if;
+         end loop;
+      end Add_EB_Records;
+      --  N cycles at standstill, their messages 3 added
+      procedure Cycles (N : Positive) is
+      begin
+         for K in 1 .. N loop
+            Reset_Capture;
+            Cycle_X;
+            Add_EB_Records;
+         end loop;
+      end Cycles;
+   begin
+      EVC_Test_Modes.Mission (4);
+      Add_Group (Group (1, 50));
+      Carry (Track_N, 0, SSP ((1 => (0, 100, True))));
+      Carry (Track_N, 0, Grad ((1 => (0, 0))));
+      Carry (Track_N, 1, MA_Of ((1 => 400)));
+      Speed_Cms := 1_000;
+      while Train_Cm < 80_000 and then EVC_Core.Mode /= M_TR loop
+         Step_X (1_000);
+      end loop;
+      Speed_Cms := 0;
+      Stand_X (2_000);
+      Check (EVC_Core.Mode = M_TR,
+             "4.4.4.1.2: the trip past the EOA before the power-off, the "
+             & "mode " & EVC_Core.Mode'Image);
+      EVC_Core.Power_Up;
+      Cycles (1);
+      Check (EVC_Core.Mode = M_SB and then Count = 1 and then State = 0,
+             "4.4.4.1.2, SUBSET-027 4.3.1.1: the first cycle of the "
+             & "power-up into SB records M_BRAKE_COMMAND_STATE 0 (No Power "
+             & "commanded the emergency brake), records" & Count'Image
+             & ", the mode " & EVC_Core.Mode'Image);
+      Cycles (50);
+      Check (Count = 1,
+             "SUBSET-027 4.3.1.1: no second message 3 while the emergency "
+             & "brake stays not commanded, records" & Count'Image);
+      Count := 0;
+      Reset_Capture;
+      EVC_Core.Power_Up;
+      EVC_Core.Enter_Failure;
+      Take;
+      Add_EB_Records;
+      Cycles (10);
+      Check (EVC_Core.Failed and then Count = 0,
+             "4.4.4.1.2, SUBSET-027 4.3.1.1: a failure before the first "
+             & "cycle keeps the emergency brake commanded since No Power: no "
+             & "message 3, records" & Count'Image);
+      EVC_Core.Initialise;
+   end Scenario_JRU_Power_Up_Brake;
+
 end EVC_Test_JRU;

@@ -156,7 +156,9 @@ package body EVC_Test_Core is
       --  SUBSET-027 4.2.4.21: and the DMI symbol status at the first cycle
       --  3.4.5.1.3: and no key told to the loop reader (LTM)
       --  4.4.5.1.2: and the TIU command record, the zero command
-      Check (Rec_Count = 15, "power-up: fifteen records, got"
+      --  4.4.4.1.2, SUBSET-027 4.3.1.1: and the emergency brake of No Power
+      --  released, its message 3 and the brake command event
+      Check (Rec_Count = 17, "power-up: seventeen records, got"
              & Img (Rec_Count));
       --  MSG_TRAIN_TYPES: two types, "Locomotive" (20 m, 100 %, 80 km/h,
       --  gauge G1) and "Passenger" (200 m, 135 %, 160 km/h, NC_TRAIN 4)

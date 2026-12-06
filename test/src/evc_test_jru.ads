@@ -29,5 +29,6 @@ package EVC_Test_JRU is
    procedure Scenario_JRU_Held_Header;
    procedure Scenario_JRU_Failure_Room;
    procedure Scenario_JRU_Held_Many;
+   procedure Scenario_JRU_Power_Up_Brake;
 
 end EVC_Test_JRU;

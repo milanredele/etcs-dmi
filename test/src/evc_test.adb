@@ -320,6 +320,7 @@ begin
    Scenario_JRU_Held_Header;
    Scenario_JRU_Failure_Room;
    Scenario_JRU_Held_Many;
+   Scenario_JRU_Power_Up_Brake;
    Scenario_Message_Consistency;
    Scenario_Message_Duplicates;
    Scenario_Consistency_Record;
