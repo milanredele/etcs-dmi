@@ -46510,3 +46510,85 @@ Readings first (3.12.1.2.1 with its exceptions, Table 2a of 3.6.4.2.4 on its pag
 **7. Kn+ and Kn- of the workbooks: agree on the three.** The sequences carry no Kn, the workbook's sheet is the installation the sequence assumes (as 6 a). With the sheet, 3130234_10 set 2 within -1.3 to +0.9 m and 3130237_10 within -1.4 to +0.6 m (its -1.4 m rows at 50 km/h are the same with Kn 0); with `knp=0 knm=0` 3130234_10 set 2 is +133 to +1322 m and 3130237_10 at 35 km/h +18.7 m. The text gives Kn to every train: 3.13.2.2.9 names them on-board correction factors without a train type (unlike Kdry_rst and Kwet_rst, 3.13.2.2.9.1.1), 3.13.6.4.2 e) takes them for the normal service deceleration of any train, so a conversion-model train has Kn+ and Kn-. A missing Kn puts our guidance curve nearer the target uphill (3.13.6.4.3: no -Kn+ x grad/1000, a larger deceleration) and further downhill (no +Kn- x |grad|/1000), as the zero runs show; `EVC_Stored_Information.Build_Train` installs them only through `EVC_Config.Gamma_Extra`, the authors' B9193.
 
 **Counts and calls.** Seven items: six agreed (1, 2, 3, 5, 6, 7), one disagreed in part (4: the runner's release speed bound, B9213), none undecided. The changes of the on-board (1, 2) are the text's and neither too wide nor too narrow; the two verdicts clearing the on-board (3, 4) hold, by ERA's own PDF and by the numbers of the file.
+
+### Integration of round 93 (2026-12-06)
+
+Seven agents (five packages side by side, c/kn-export alone after
+them because it regenerates the sibling's sequences, the blind review
+after every package was merged), 59.7 USD; master 079de468 with the
+review, dda86895 the head of the code.
+
+**The on-board, two changes, both proved.** The end of a special
+brake inhibition area (c/inhibition-end, B9033): the scenario was red
+on master, so the reading of c/adhesion-end held and the one of round
+92's review fell (it had read `A.Last` as the area's end): a special
+brake's area (M_TRACKCOND 6, 7, 8, 10) is in use until the min safe
+rear end has passed its end, a powerless section (3, 9) until the min
+safe front end has (3.12.1.2.1, 3.12.1.2.1.3); before, both stayed
+until the front end was two train lengths past. The emergency brake
+command state record (c/brake-record, B8954): `TIU_Sent` holds the
+command of No Power before the first cycle (4.4.4.1.2), so the first
+cycle that does not command the emergency brake records message 3
+with state 0, at every power-up; the service brake and the traction
+cut-off unchanged (no clause commands them in No Power); thirteen
+goldens reviewed and re-recorded, in one of them two records of the
+driver's actions one cycle later (the review: a full outbox delays a
+record by a cycle, none is lost or reordered).
+
+**The on-board cleared, twice.** 4080425_01 (c/ma-after-ces, B8956):
+both messages 33 carry their packets twice, 449 bits against an
+L_MESSAGE of 34 bytes, in ERA's PDF too; the codec refuses them by
+8.4.4.2.1 and 3.16.3.1.1 c): the sequence's. 3131050_06 (c/release-speed,
+B8975): the release speed calculated on board, 15 km/h, is the value of
+3.13.9.4.8.2 (no speed above the target's satisfies the second
+inequality: the trip location at 1554 m, the restriction at 1600 m);
+the tool's 23 km/h rests on a build up time shorter than T_be and a
+location accuracy of 0 against the packet's 12 m. The two packages'
+hand values of T_be differ (15.66 s with Kt_int 1.1 against the
+review's 14.235 s): the verdict is the same with either.
+
+**B9014 closed.** `EVC_Test_Supervision.Scenario_SDM_Reduced_Window`
+fixes the letter of A.3.12.2 decided at the round's opening (the
+service brake at 502 m, revoked at 500 m, the shown speeds held, the
+second Intervention at 432 m); the review recomputed the four times
+and agrees that "from the estimated front end" is the text's own
+wording. Its remark that a probe run of its own dropped the
+Intervention at 482 m is not reproduced with the sequence's keys on
+master (500 m, as the scenario).
+
+**The comparison with ERA's tool.** The probe and the runner's Gamma
+train take the workbook's own terms by default: the nominal rotating
+mass (B8913), the confidence interval (B8914; the probe now bisects on
+the estimated front end), the guidance pair (B9015; B9054 dropped) and
+Kn+ / Kn- (B9053: the sibling's extractor exports the sheet "Gradient
+correction factors", commit 23ada22 there, 49303 lines added to 772
+files, none changed or removed). Gamma: 133 of 157 probed blocks
+within 2 m (129 before the round), one nearer the target (3130237_02a,
+the sequence's); Lambda unchanged, 99 of 129.
+
+**The sequences.** 1555 / 906 / 729 before, **1558 / 903 / 729**
+after: 4120100_05 passes in its three versions; 0 regressions, 0
+untriaged; failed by triage s076 669, model 211, curves 14, E8 6,
+NTC 3, onboard 0.
+
+**The review** (seven items): six agreed; one disagreed in part:
+`S076_Run.Release_Bound` passes any release speed of ours up to the
+SvL-only number plus 1 km/h when a target lies between, so a value
+too low would pass (B9213).
+
+**Lines left by the round.** On-board: B9193 (Kn+ and Kn- are given to
+a Gamma train only; 3.13.2.2.9.2 and 3.13.6.4.2 e) give them to every
+train; no workbook of the corpus depends on it; a missing Kn puts the
+guidance curve nearer the target uphill), B8937. Runner and tooling:
+B9213, B9173 (five Gamma blocks further than 2 m at the EBI with the
+interval, restrictive, not traced), B9174 (the user's decision: the
+correction where the workbook gives no interval), B8934, B8935, B8936,
+B9073. 67 lines open (74 before).
+
+**Verification.** The whole chain on dda86895: the whole check
+(`evc_test` 18055 checks, `dmi_test` 2351, 0 failures; the fuzzers
+raised 0; EFS 518 checks, 0 failures; `evc_s076_check` 0 failures on
+the regenerated corpus), the proof 18362 checks, none unproved, margin
+47726 of 100000 steps, 4 wide checks of at most 6, the stack 27424 of
+32768 bytes, the cross build, the wasm build and both smokes. Proof
+slot: six runs, the longest wait 220 s.
