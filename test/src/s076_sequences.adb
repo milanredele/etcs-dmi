@@ -1342,9 +1342,23 @@ package body S076_Sequences is
          All_Twin := All_Twin and Loaded.Curves (K).From_Twin;
          No_Twin := No_Twin and not Loaded.Curves (K).From_Twin;
       end loop;
-      Load (Twin_Loaded'Access,
-            Path (Path'First .. D) & "sv30/"
-            & Path (D + 6 .. Path'Last - 9) & "_SV30.scn", Ok);
+      declare
+         Twin : String :=
+           Path (Path'First .. D) & "sv30/"
+           & Path (D + 6 .. Path'Last - 9) & "_SV30.scn";
+         V    : constant Natural :=
+           Ada.Strings.Fixed.Index (Twin, "_v40", Ada.Strings.Backward);
+      begin
+         Load (Twin_Loaded'Access, Twin, Ok);
+         --  the twin of a corrected sequence (v401) may have stayed at
+         --  v400, and the reverse
+         if not Ok and then V > 0 and then V + 4 <= Twin'Last
+           and then Twin (V + 4) in '0' | '1'
+         then
+            Twin (V + 4) := (if Twin (V + 4) = '0' then '1' else '0');
+            Load (Twin_Loaded'Access, Twin, Ok);
+         end if;
+      end;
       Cur := Loaded'Access;
       if not Ok or else not (All_Twin or No_Twin) then
          return;
