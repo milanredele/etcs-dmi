@@ -504,6 +504,7 @@ begin
    EVC_Test_Manoeuvre.Scenario_Consist_To_Stand_By;
    EVC_Test_Manoeuvre.Scenario_SM_Request;
    EVC_Test_Manoeuvre.Scenario_SM_Authorisation;
+   EVC_Test_Manoeuvre.Scenario_SM_Under_Stop;
    EVC_Test_Manoeuvre.Scenario_SM_Default_Data;
    EVC_Test_Manoeuvre.Scenario_SM_Entering;
    EVC_Test_Manoeuvre.Scenario_SM_Consist_Info;
@@ -678,6 +679,7 @@ begin
    Scenario_Text_Braking_Shortened;
    Scenario_PT_Level_0;
    Scenario_LSSMA_Under_Stop;
+   Scenario_LSSMA_Held_Under_Stop;
    --  e5/levels: the level transitions to and from level 2
    Scenario_L2_Buffer_Same_Cycle;
    Scenario_L2_Order_With_L1_MA;

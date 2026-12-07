@@ -242,12 +242,16 @@ is
    --  Hold_Order) released at the transition (4.8.5.5) and judged in the
    --  mode of the cycle: taken in LS (its timer from the transition,
    --  4.4.19.1.4.2 c), rejected in the other modes (4.8.4.2 [9] [10]:
-   --  message 24 carries no mode profile); deleted when level 2 is no
+   --  message 24 carries no mode profile) and, by the rules of new
+   --  information (4.8.5.6 b), rejected while an emergency stop is
+   --  accepted and not revoked (4.8.3 [5]: one accepted in level 2 and
+   --  kept through the level transitions); deleted when level 2 is no
    --  longer announced or no session is established (4.8.5.4 a, c)
    --  @req 4.4.19.1.4.2 c), 4.8.3.1.1 Table-footnote [2]
+   --  @req 4.8.3.1.1 Table-footnote [5]
    procedure Release_LS_Held
      with Global => (Input  => (Clock_Ms, Current_Mode, EVC_Levels.State,
-                                EVC_Radio.State),
+                                EVC_Radio.State, EVC_Radio_Authority.State),
                      In_Out => EVC_LS_Display.State);
 
 end EVC_Core.Stored;

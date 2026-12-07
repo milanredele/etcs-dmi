@@ -4282,6 +4282,64 @@ package body EVC_Test_Authority is
       EVC_Core.Initialise;
    end Scenario_PT_Level_0;
 
+   --  Message 24 referring to the group NID_BG with packet 180, the
+   --  toggle on order after Delay_S or the toggle off order
+   function Toggle (On      : Boolean;
+                    Delay_S : Natural := 1;
+                    NID_BG  : Natural := 10) return Byte_Array
+   is
+      W  : Writer_T;
+      V  : ETCS_Message.Value_Array := (others => 0);
+      OK : Boolean;
+   begin
+      V (3) := Unsigned_64 (Stamp);
+      V (5) := 123;
+      V (6) := Unsigned_64 (NID_BG);
+      Start_Message (W, MCat.Track_M24, V);
+      if On then
+         ETCS_Track_Packets.P180.Encode
+           ((Q_DIR => 2, Q_LSSMA => ETCS_Variables.Q_LSSMA_Toggle_On,
+             Has_T_LSSMA => True,
+             T_LSSMA => ETCS_Variables.T_LSSMA_T (Delay_S),
+             others => <>), W, OK);
+      else
+         ETCS_Track_Packets.P180.Encode
+           ((Q_DIR => 2, Q_LSSMA => ETCS_Variables.Q_LSSMA_Toggle_Off,
+             others => <>), W, OK);
+      end if;
+      Check (OK, "LSSMA under a stop: packet 180 encoded");
+      return Message_Bytes (W);
+   end Toggle;
+
+   --  Message 3 referring to the group 10 with the MA M, an SSP, a
+   --  gradient and a mode profile LS from the group over 1000 m
+   function LS_MA (M : T12.Packet_T) return Byte_Array is
+      W  : Writer_T;
+      V  : ETCS_Message.Value_Array := (others => 0);
+      OK : Boolean;
+      P  : ETCS_Track_Packets.P80.Packet_T;
+   begin
+      V (3) := Unsigned_64 (Stamp);
+      V (5) := 123;
+      V (6) := 10;
+      Start_Message (W, MCat.Track_M3, V);
+      T15.Encode (To_P15 (M), W, OK);
+      T21.Encode (Grad ((1 => (0, 0))), W, OK);
+      T27.Encode (SSP ((1 => (0, 100, False))), W, OK);
+      P.Q_DIR := 1;
+      P.Q_SCALE := 1;
+      P.D_MAMODE := 0;
+      P.M_MAMODE := ETCS_Variables.M_MAMODE_Limited_Supervision;
+      P.V_MAMODE := 8;
+      P.L_MAMODE := 1000;
+      P.L_ACKMAMODE := 100;
+      P.Q_MAMODE := 0;
+      P.N_ITER := 0;
+      ETCS_Track_Packets.P80.Encode (P, W, OK);
+      Check (OK, "LSSMA under a stop: the MA encoded");
+      return Message_Bytes (W);
+   end LS_MA;
+
    --  4.8.3, the row "LSSMA display toggle on order", From RBC, level 2:
    --  A [3] [5], note [5] "rejected if emergency stop(s) have been
    --  accepted and are not yet revoked or deleted onboard"; the row of
@@ -4291,68 +4349,13 @@ package body EVC_Test_Authority is
    --  Q_EMERGENCYSTOP 1); a toggle off order taken; a toggle on order
    --  rejected; the stop revoked (message 18), a toggle on order taken
    procedure Scenario_LSSMA_Under_Stop is
-      --  message 24 referring to the group 10 with packet 180, the
-      --  toggle on order after Delay_S or the toggle off order
-      function Toggle (On : Boolean; Delay_S : Natural := 1)
-        return Byte_Array
-      is
-         W  : Writer_T;
-         V  : ETCS_Message.Value_Array := (others => 0);
-         OK : Boolean;
-      begin
-         V (3) := Unsigned_64 (Stamp);
-         V (5) := 123;
-         V (6) := 10;
-         Start_Message (W, MCat.Track_M24, V);
-         if On then
-            ETCS_Track_Packets.P180.Encode
-              ((Q_DIR => 2, Q_LSSMA => ETCS_Variables.Q_LSSMA_Toggle_On,
-                Has_T_LSSMA => True,
-                T_LSSMA => ETCS_Variables.T_LSSMA_T (Delay_S),
-                others => <>), W, OK);
-         else
-            ETCS_Track_Packets.P180.Encode
-              ((Q_DIR => 2, Q_LSSMA => ETCS_Variables.Q_LSSMA_Toggle_Off,
-                others => <>), W, OK);
-         end if;
-         Check (OK, "LSSMA under a stop: packet 180 encoded");
-         return Message_Bytes (W);
-      end Toggle;
       M      : constant T12.Packet_T := MA_Of ((300, 400), 600);
-      --  message 3 referring to the group 10 with the MA M, an SSP, a
-      --  gradient and a mode profile LS from the group over 1000 m
-      function LS_MA return Byte_Array is
-         W  : Writer_T;
-         V  : ETCS_Message.Value_Array := (others => 0);
-         OK : Boolean;
-         P  : ETCS_Track_Packets.P80.Packet_T;
-      begin
-         V (3) := Unsigned_64 (Stamp);
-         V (5) := 123;
-         V (6) := 10;
-         Start_Message (W, MCat.Track_M3, V);
-         T15.Encode (To_P15 (M), W, OK);
-         T21.Encode (Grad ((1 => (0, 0))), W, OK);
-         T27.Encode (SSP ((1 => (0, 100, False))), W, OK);
-         P.Q_DIR := 1;
-         P.Q_SCALE := 1;
-         P.D_MAMODE := 0;
-         P.M_MAMODE := ETCS_Variables.M_MAMODE_Limited_Supervision;
-         P.V_MAMODE := 8;
-         P.L_MAMODE := 1000;
-         P.L_ACKMAMODE := 100;
-         P.Q_MAMODE := 0;
-         P.N_ITER := 0;
-         ETCS_Track_Packets.P80.Encode (P, W, OK);
-         Check (OK, "LSSMA under a stop: the MA encoded");
-         return Message_Bytes (W);
-      end LS_MA;
       NID, Q : Integer;
    begin
       EVC_LS_Display.Clear;
       Start_L2;
       Run_X (11_000);
-      Give_Radio_Message (1, LS_MA);
+      Give_Radio_Message (1, LS_MA (M));
       Run_X (20_000);
       Stand_X (1_000);
       EVC_Core.Set_Mode_For_Test (M_LS, L2);
@@ -4394,5 +4397,69 @@ package body EVC_Test_Authority is
       EVC_LS_Display.Clear;
       EVC_Core.Initialise;
    end Scenario_LSSMA_Under_Stop;
+
+   --  4.8.3, the row "LSSMA display toggle on order", From RBC: R [2] in
+   --  level 1, A [3] [5] in level 2; 4.8.5.6 b): the order released at
+   --  the transition judged by the rules of new information, so by [5].
+   --  A conditional stop beyond the SvL accepted in level 2 LS (3.10.2.2
+   --  b) and kept through the transition to level 1 (no mode entered:
+   --  the stops are deleted only by the entries of the modes, 4.10.1.3,
+   --  EVC_Radio_Authority.Mode_Changed); the group 20 at 250 m announces
+   --  level 2 at 400 m, the RBC's toggle on order (T_LSSMA 1 s) is held;
+   --  at the transition in LS it is rejected: the LSSMA stays off. The
+   --  same with the stop revoked (message 18) before: shown
+   procedure Scenario_LSSMA_Held_Under_Stop is
+      procedure Run (With_Stop : Boolean; Held, Shown : out Boolean) is
+      begin
+         EVC_LS_Display.Clear;
+         Start_L2;
+         Run_X (11_000);
+         Give_Radio_Message (1, LS_MA (MA_Of ((300, 400), 600)));
+         Run_X (20_000);
+         Stand_X (1_000);
+         EVC_Core.Set_Mode_For_Test (M_LS, L2);
+         Stand_X (100);
+         Give_Radio_Message (1, Emergency_Message (MCat.Track_M15, 5, 800));
+         Stand_X (200);
+         if not With_Stop then
+            Give_Radio_Message (1, Emergency_Message (MCat.Track_M18, 5));
+            Stand_X (200);
+         end if;
+         Check (RA.Emergency_Stops = (if With_Stop then 1 else 0),
+                "LSSMA held under a stop: the conditional stop accepted "
+                & "(3.10.2.2 b), revoked when asked; stops"
+                & Natural'Image (RA.Emergency_Stops));
+         EVC_Core.Set_Mode_For_Test (M_LS, L1);
+         Add_Group (Group (20, 250));
+         Carry (Track_N, 0, Order_L2 (150));
+         Run_X (30_000);
+         Give_Radio_Message (1, Toggle (True, 1, 20));
+         Stand_X (200);
+         Held := EVC_LS_Display.Order_Held
+                 and then EVC_Levels.Level = L1
+                 and then RA.Emergency_Stops = (if With_Stop then 1 else 0);
+         Run_X (45_000);
+         Stand_X (2_000);
+         Shown := EVC_LS_Display.Toggled_On;
+         Check (EVC_Levels.Level = L2 and then EVC_Core.Mode = M_LS,
+                "LSSMA held under a stop: level 2 in LS reached; level "
+                & Level_T'Image (EVC_Levels.Level) & ", mode "
+                & Mode_T'Image (EVC_Core.Mode));
+      end Run;
+      Held, Shown : Boolean;
+   begin
+      Run (With_Stop => False, Held => Held, Shown => Shown);
+      Check (Held and then Shown,
+             "LSSMA held: without a stop the RBC's toggle on order held "
+             & "in level 1 (4.8.3 [2]) and taken at the transition in LS "
+             & "(4.8.5.5)");
+      Run (With_Stop => True, Held => Held, Shown => Shown);
+      Check (Held and then not Shown,
+             "LSSMA held under a stop: the order held, rejected at its "
+             & "release while the stop accepted in level 2 is not revoked "
+             & "(4.8.3 [5], 4.8.5.6 b)); shown " & Boolean'Image (Shown));
+      EVC_LS_Display.Clear;
+      EVC_Core.Initialise;
+   end Scenario_LSSMA_Held_Under_Stop;
 
 end EVC_Test_Authority;

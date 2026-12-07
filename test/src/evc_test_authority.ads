@@ -198,5 +198,9 @@ package EVC_Test_Authority is
    --  revoked ([5]), taken without a stop and after the revocation; the
    --  toggle off order (A, no [5]) taken under the stop
    procedure Scenario_LSSMA_Under_Stop;
+   --  4.8.3 [2], [5], 4.8.5.6 b): the RBC's toggle on order held for an
+   --  announced level 2 rejected at its release while an emergency stop
+   --  is accepted and not revoked; taken without the stop
+   procedure Scenario_LSSMA_Held_Under_Stop;
 
 end EVC_Test_Authority;
