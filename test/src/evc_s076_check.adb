@@ -183,7 +183,9 @@ procedure EVC_S076_Check is
 
    --  Known differences between the sequences and SUBSET-026 4.0.0: a
    --  field width the bit check would report, by sequence and step, with
-   --  the reason. A row here is counted as rejected, not failed.
+   --  the reason. A row here is counted as rejected, not failed. The
+   --  four are sequences ERA's corrigendum CR1515 replaced (v401), the
+   --  packet 0 the same there.
    function Pad (S : String; To : Positive := 60) return String is
      (Ada.Strings.Fixed.Head (S, To));
 
@@ -193,13 +195,13 @@ procedure EVC_S076_Check is
       Reason   : String (1 .. 60);
    end record;
    Known : constant array (Positive range <>) of Known_R :=
-     ((Sequence => Pad ("Subset-076-6-3_5180200_01_v400_SV30", 36), Step => 60,
+     ((Sequence => Pad ("Subset-076-6-3_5180200_01_v401_SV30", 36), Step => 60,
        Reason   => Pad ("packet 0 with a 4 bit M_MODE and L_PACKET 114 under 3.0")),
-      (Sequence => Pad ("Subset-076-6-3_9990200_06_v400_SV30", 36), Step => 57,
+      (Sequence => Pad ("Subset-076-6-3_9990200_06_v401_SV30", 36), Step => 57,
        Reason   => Pad ("packet 0 with a 4 bit M_MODE and L_PACKET 114 under 3.0")),
-      (Sequence => Pad ("Subset-076-6-3_4080433_01_v400_SV30", 36), Step => 287,
+      (Sequence => Pad ("Subset-076-6-3_4080433_01_v401_SV30", 36), Step => 287,
        Reason   => Pad ("packet 0 with a 4 bit M_MODE and L_PACKET 114 under 3.0")),
-      (Sequence => Pad ("Subset-076-6-3_5180200_03_v400_SV30", 36), Step => 60,
+      (Sequence => Pad ("Subset-076-6-3_5180200_03_v401_SV30", 36), Step => 60,
        Reason   => Pad ("packet 0 with a 4 bit M_MODE and L_PACKET 114 under 3.0")));
 
    --  The reason of the known difference at Step of the current file,

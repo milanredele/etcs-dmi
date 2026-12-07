@@ -194,7 +194,8 @@ package body S076_Main is
    end Names_Valid;
 
    --  Whether the sequence Seq (its file name,
-   --  Subset-076-6-3_<nnnnnnn_nn>_v400_<SVnn>) is one of Names
+   --  Subset-076-6-3_<nnnnnnn_nn>_v<version>_<SVnn>, v400 or v401) is
+   --  one of Names
    function Names_Hold (Names, Seq : String) return Boolean is
       From : Natural := Names'First;
    begin
@@ -1200,6 +1201,8 @@ package body S076_Main is
             P2 : constant String := Image (C) & Arg & ".scn";
             P3 : constant String := Image (C) & "Subset-076-6-3_" & Arg
                                     & "_v400_SV30.scn";
+            P4 : constant String := Image (C) & "Subset-076-6-3_" & Arg
+                                    & "_v401_SV30.scn";
          begin
             if Exists (P1) then
                return P1;
@@ -1207,6 +1210,8 @@ package body S076_Main is
                return P2;
             elsif Exists (P3) then
                return P3;
+            elsif Exists (P4) then
+               return P4;
             end if;
          end;
       end loop;
