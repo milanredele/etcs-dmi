@@ -46920,3 +46920,12 @@ raised 0; EFS 518 checks, 0 failures), the proof 18362 checks, none
 unproved, margin 47726 of 100000 steps, 4 wide checks of at most 6,
 the stack 27440 of 32768 bytes, the cross build, the wasm build and
 both smokes.
+
+### Round 96 opened (2026-12-07)
+
+A short round by the user's word of 2026-12-07 (the machine runs on battery): "Import the corrigendum. Do the two on-board lines." Two packages side by side from this commit, a blind review after their merge.
+
+- **c/cr1515-import** (B9373, ids B9394 to B9413): ERA's corrigendum CR1515 to SUBSET-076 v4.0.0 (Opinion OPI 2026-14) imported into the sibling: the 541 sequences of version v401 in place of their v4.0.0 ones (22 of them new), the corrected speed profile images for the sequences that stay at v4.0.0; then the runner's names, baseline and triage on the new corpus. The coordinator's decisions: the sibling's corpus becomes the applicable one (the old one stays at its commit 23ada22 and reproducible by the tool without the corrigendum); a v401 sequence enters the baseline as a new sequence; a failure that is not traced gets no category.
+- **c/stop-info** (B9353, B9317, ids B9374 to B9393): the note [5] of 4.8.3 (information rejected while an emergency stop is accepted and not revoked) on two paths round 95 left: the RBC's LSSMA toggle on order held for an announced level and released at the transition, and the SM authorisation. The round's one package in `evc/`, with the proof; it runs against a snapshot of the sibling's 23ada22.
+
+Master before: runner 1588 passed (29 with a correction) / 888 failed / 714 blocked on the sibling's 23ada22; `evc_test` 18081 checks; proof 18362 checks, none unproved.
