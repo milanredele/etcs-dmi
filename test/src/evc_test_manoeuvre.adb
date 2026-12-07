@@ -40,6 +40,7 @@ with EVC_Supervision_Input;
 with EVC_System_Version;
 with ETCS_Track_Packets.P2;
 with EVC_Train_Data;
+with EVC_Test_Authority;
 with EVC_Test_Levels;
 with EVC_Test_Support;    use EVC_Test_Support;
 with Interfaces;          use Interfaces;
@@ -660,6 +661,72 @@ package body EVC_Test_Manoeuvre is
              "SM in SM, same direction: the level transition order kept "
              & "(3.7.3.4 a))");
    end Scenario_SM_Authorisation;
+
+   --  4.8.3, the row "Movement authority (SM Authorisation)", From RBC,
+   --  level 2: A [4] [5] [17], note [5] "rejected if emergency stop(s)
+   --  have been accepted and are not yet revoked or deleted onboard";
+   --  3.10.2.4. Level 2 FS with an MA to 600 m, a conditional stop 2000
+   --  m beyond the group 10 accepted (beyond the SvL, 3.10.2.2 b), the
+   --  driver asks for SM, message 4 answers: rejected, the mode stays FS
+   --  (4.6.3 [81] not met), the MA unchanged; after the revocation
+   --  (message 18) message 4 is taken, SM entered
+   procedure Scenario_SM_Under_Stop is
+      --  message 15 (a stop D_M metres beyond the group 10) or 18
+      function Stop_Message (Kind : MCat.Known_Message_T; D_M : Natural)
+        return Byte_Array
+      is
+         V : ETCS_Message.Value_Array := (others => 0);
+      begin
+         V (3) := Now_Stamp;
+         V (5) := 123;
+         V (6) := 10;
+         V (7) := 5;
+         if Kind = MCat.Track_M15 then
+            V (8) := 1;
+            V (10) := 2;
+            V (11) := Unsigned_64 (D_M);
+         end if;
+         return Message_Of (Kind, V);
+      end Stop_Message;
+      T   : Unsigned_64;
+      EOA : Integer_64;
+   begin
+      Start_L2_SM;
+      Give_Radio_Message (1, EVC_Test_Authority.Radio_MA (10, (300, 200)));
+      Stand_X (300);
+      Give_Radio_Message (1, Stop_Message (MCat.Track_M15, 2000));
+      Stand_X (300);
+      EOA := Integer_64 (EVC_Stored_Information.Current.MA.EOA);
+      Check (EVC_Radio_Authority.Emergency_Stops = 1
+             and then EVC_Core.Mode = M_FS and then EOA > 0,
+             "SM under a stop: an MA, a conditional stop beyond the SvL "
+             & "accepted in FS (3.10.2.2 b); stops"
+             & Natural'Image (EVC_Radio_Authority.Emergency_Stops)
+             & ", mode " & Mode_T'Image (EVC_Core.Mode));
+      Select_SM;
+      T := Wait_For (MCat.Train_M131, 1_000);
+      Give_Radio_Message (1, SM_Authorisation (T));
+      Stand_X (300);
+      Check (EVC_Core.Mode = M_FS
+             and then Integer_64 (EVC_Stored_Information.Current.MA.EOA)
+                      = EOA,
+             "SM under a stop: message 4 rejected while the stop is "
+             & "accepted and not revoked, FS kept, the MA unchanged (4.8.3 "
+             & "[5], 3.10.2.4, 4.6.3 [81]); mode "
+             & Mode_T'Image (EVC_Core.Mode));
+      Give_Radio_Message (1, Stop_Message (MCat.Track_M18, 0));
+      Stand_X (300);
+      if not EVC_Sessions.SM_Waiting then
+         Select_SM;
+         T := Wait_For (MCat.Train_M131, 1_000);
+      end if;
+      Give_Radio_Message (1, SM_Authorisation (T));
+      Stand_X (300);
+      Check (EVC_Radio_Authority.Emergency_Stops = 0
+             and then EVC_Core.Mode = M_SM,
+             "SM under a stop: after the revocation message 4 taken, SM "
+             & "entered (4.6.3 [81]); mode " & Mode_T'Image (EVC_Core.Mode));
+   end Scenario_SM_Under_Stop;
 
    --  3.18.3.9, 3.18.3.2.4, 3.18.3.2.5.1, 4.4.21.1.8, 4.4.21.3.1: SM
    --  without valid Train Data, the safe consist length 100 m in front

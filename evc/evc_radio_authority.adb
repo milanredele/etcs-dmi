@@ -1028,8 +1028,10 @@ is
    --  request for Supervised Manoeuvre (matched by EVC_Sessions, 4.8.4
    --  [14]): its MA, gradient and SSP to the stores as those of message 33
    --  (referred to the LRBG shifted by D_REF), V_SM kept, [81] for the
-   --  next cycle
+   --  next cycle; none while an emergency stop is accepted and not
+   --  revoked (4.8.3, the row of the SM authorisation, [5])
    --  @req 5.21.2.2 D080, 5.21.2.2 A050, 3.6.3.1.3.2
+   --  @req 4.8.3.1.1 Table-footnote [5]
    procedure Take_SM_Authorisation (Now_Ms    : EVC_Radio.Time_Ms_T;
                                     Accepting : Boolean)
      with Global => (Input  => (EVC_Received.Store, EVC_Position.State,
@@ -1049,7 +1051,9 @@ is
         and then EVC_Position.Radio_Valid_For (LRBG_Of_Last, 1 - Q);
       Take_Stored_Information (True, Now_Ms, Accepting => Accepting,
                                Reversed => SM_Auth.Opposite);
-      SM_Auth.Taken := True;
+      --  4.8.3 [5], 3.10.2.4: rejected while an emergency stop is
+      --  accepted and not revoked (its packet 15 by the slot's MA_Allowed)
+      SM_Auth.Taken := not Any_Stop;
       SM_Auth.V_SM :=
         Natural (EVC_Received.Last_Value (V_SM) mod 128);
    end Take_SM_Authorisation;

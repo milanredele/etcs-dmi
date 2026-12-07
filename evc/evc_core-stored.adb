@@ -668,8 +668,10 @@ is
          return;
       end if;
       if EVC_Levels.Switched_To (L2) then
-         EVC_LS_Display.Release_Held (Take   => Current_Mode = M_LS,
-                                      Now_Ms => Unsigned_64 (Clock_Ms));
+         EVC_LS_Display.Release_Held
+           (Take   => Current_Mode = M_LS
+                      and then EVC_Radio_Authority.Emergency_Stops = 0,
+            Now_Ms => Unsigned_64 (Clock_Ms));
       elsif not (EVC_Levels.Announced
                  and then EVC_Levels.Announced_Level = L2)
         or else not (for some S in EVC_Radio.Session_T =>

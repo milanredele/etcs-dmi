@@ -30,6 +30,9 @@ package EVC_Test_Manoeuvre is
    --  5.21.2.2 E115, D080, A050, 4.6.3 [81], 4.8.3 / 4.8.4: message 4
    --  answering the request authorises SM
    procedure Scenario_SM_Authorisation;
+   --  4.8.3 [5], 3.10.2.4: message 4 rejected while an emergency stop is
+   --  accepted and not revoked, taken after the revocation
+   procedure Scenario_SM_Under_Stop;
 
    --  3.18.3.9, 3.18.3.2.4: the default Train Data in SM
    procedure Scenario_SM_Default_Data;
