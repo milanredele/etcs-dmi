@@ -202,5 +202,9 @@ package EVC_Test_Authority is
    --  announced level 2 rejected at its release while an emergency stop
    --  is accepted and not revoked; taken without the stop
    procedure Scenario_LSSMA_Held_Under_Stop;
+   --  4.8.3, From RBC No: an RIU's toggle on order in level 1 taken under
+   --  an emergency stop kept from level 2 (A without [5]); the RBC's in
+   --  level 2 under the same stop rejected ([5])
+   procedure Scenario_LSSMA_RIU_Under_Stop;
 
 end EVC_Test_Authority;

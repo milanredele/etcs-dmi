@@ -3011,6 +3011,7 @@ is
 
    --  @req 3.8.5.1, 3.10.2.4, 4.8.2.1 c)
    --  @req 4.8.3.1.1 Table-footnote [3], 4.8.3.1.1 Table-footnote [17]
+   --  @req 4.8.3.1.1 Table-footnote [5]
    procedure Take_Radio (I      : EVC_Radio_Info.Index_T;
                          T      : Origin_Table_T;
                          Train  : Train_Frame_T;
@@ -3101,11 +3102,14 @@ is
                   elsif K /= K12 then
                      EVC_Radio_Info.Open_Packet (I, P, R);
                      --  not from a balise, not inhibited; 4.8.3 [5]: the
-                     --  emergency stops of 3.10.2.4 (MA_Allowed)
+                     --  emergency stops of 3.10.2.4 (MA_Allowed), on the
+                     --  rows From RBC only (an RIU's is From RBC No,
+                     --  4.8.3.1.1, without [5])
                      Dispatch (K, R, M, T, Train, A, MA_Accepted, Ctx,
                                Now_Ms, False, False, E.Layout, Network,
                                Old.P239, Sl.X1_Sender, Old.P206, Old.P207,
-                               Stopped => not Sl.MA_Allowed);
+                               Stopped => not Sl.MA_Allowed
+                                          and then not Sl.From_RIU);
                   end if;
                end if;
             end;
