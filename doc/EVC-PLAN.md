@@ -46990,3 +46990,15 @@ A short round on the user's word (the machine on battery): six agents, two of th
 **Verification on b94ee2e2 (the full chain):** `evc_test` 18133 checks, `dmi_test` 2351, 0 failures; the fuzzers raised 0; EFS 518 checks, 0 failures; `evc_s076_check` 0 failures on the new corpus; the proof 18362 checks, none unproved, margin 47726 of 100000 steps, 4 wide of 6; the stack 27440 of 32768 B; cross, wasm and both smokes green.
 
 **Process.** The second pair of agents (the trace, the review) was first launched while the session's working directory stood in the sibling after a `cd` of the coordinator's: their worktrees were the sibling's; the reviewer stopped by itself, the other was stopped, the stray worktree and branch removed, both relaunched (1.4 USD, ten minutes). The directory is checked before a launch from now on. The briefs gave `obj/evc_s076_run <case>_SV30` as the way to run one sequence: the runner takes the case alone (its SV30 file) or a path.
+
+### Round 97 opened (2026-12-08)
+
+The user on 2026-12-08: "all as recommended, run the next round". The decisions: B9400, what ERA's corrected sequence expects is built (a selection of level 2 in level 2 without a session opens the session, 3.5.3.4 d)); B9396, the corrected 5-2 document is left unread; B9315, the level text code 4 of 2.2 telegrams is left uncorrected. Five packages side by side from this commit, a blind review after their merge.
+
+- **c/nearer-16** (B9444, ids B9445 to B9464): the trace of 3131040_16, the one line on the side where ours would act later than ERA's tool; nothing in `evc/`.
+- **c/override-runaway** (B9416, ids B9465 to B9484): the trace of 4120100_10, Override after a runaway's emergency brake; nothing in `evc/`.
+- **c/sm-request** (B9414, B9374, ids B9485 to B9504): the driver's SM request kept waiting when the authorisation is rejected by note [5] of 4.8.3; the RIU's LSSMA order in level 1 not under that note. Proves.
+- **c/level-reselect** (B9400, ids B9505 to B9524): the user's decision built, with its edges read from the text. Proves.
+- **c/chart-speeds** (B9415, B9394, ids B9525 to B9544): the runner's check of a forbidden record compares what the step names; then the driven speed after the corrected images measured over the corpus, the families traced, and a proposal: no rule built, a bound is the user's.
+
+Master before: runner 1555 passed (26 with a correction) / 935 failed / 722 blocked on the sibling's 2343a117; `evc_test` 18133 checks; proof 18362 checks, none unproved.
