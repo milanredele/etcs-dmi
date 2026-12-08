@@ -681,6 +681,7 @@ begin
    Scenario_PT_Level_0;
    Scenario_LSSMA_Under_Stop;
    Scenario_LSSMA_Held_Under_Stop;
+   Scenario_LSSMA_RIU_Under_Stop;
    --  e5/levels: the level transitions to and from level 2
    Scenario_L2_Buffer_Same_Cycle;
    Scenario_L2_Order_With_L1_MA;

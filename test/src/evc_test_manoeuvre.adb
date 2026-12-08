@@ -669,7 +669,14 @@ package body EVC_Test_Manoeuvre is
    --  m beyond the group 10 accepted (beyond the SvL, 3.10.2.2 b), the
    --  driver asks for SM, message 4 answers: rejected, the mode stays FS
    --  (4.6.3 [81] not met), the MA unchanged; after the revocation
-   --  (message 18) message 4 is taken, SM entered
+   --  (message 18) message 4 is taken, SM entered. What the driver sees
+   --  of the rejected message 4: the letter is silent on whether an
+   --  authorisation that 4.8.3 rejects is "received" (5.21.2.2 S050 E115)
+   --  or leaves the request awaiting its answer (5.21.4.1); SUBSET-076
+   --  4080300_18 (steps 88, 102, 103 for [4], 108, 120, 121 for [5])
+   --  expects the Main window and a new selection of the driver, which
+   --  sends message 131. Pinned here: the wait ends, no refusal shown,
+   --  the selection taken again
    procedure Scenario_SM_Under_Stop is
       --  message 15 (a stop D_M metres beyond the group 10) or 18
       function Stop_Message (Kind : MCat.Known_Message_T; D_M : Natural)
@@ -688,8 +695,9 @@ package body EVC_Test_Manoeuvre is
          end if;
          return Message_Of (Kind, V);
       end Stop_Message;
-      T   : Unsigned_64;
-      EOA : Integer_64;
+      T     : Unsigned_64;
+      EOA   : Integer_64;
+      Shown : Natural;
    begin
       Start_L2_SM;
       Give_Radio_Message (1, EVC_Test_Authority.Radio_MA (10, (300, 200)));
@@ -705,6 +713,7 @@ package body EVC_Test_Manoeuvre is
              & ", mode " & Mode_T'Image (EVC_Core.Mode));
       Select_SM;
       T := Wait_For (MCat.Train_M131, 1_000);
+      Shown := SS_Seen (Natural (EVC_DMI_Port.SS_SM_Refused));
       Give_Radio_Message (1, SM_Authorisation (T));
       Stand_X (300);
       Check (EVC_Core.Mode = M_FS
@@ -714,12 +723,22 @@ package body EVC_Test_Manoeuvre is
              & "accepted and not revoked, FS kept, the MA unchanged (4.8.3 "
              & "[5], 3.10.2.4, 4.6.3 [81]); mode "
              & Mode_T'Image (EVC_Core.Mode));
+      Check (not EVC_Sessions.SM_Waiting and then Onboard_Field (7) /= 5
+             and then SS_Seen (Natural (EVC_DMI_Port.SS_SM_Refused))
+                      = Shown,
+             "SM under a stop: the rejected message 4 ends the wait, the "
+             & "hour glass gone (MSG_ONBOARD waiting, field 7), no 'SM "
+             & "refused' (4080300_18 steps 120, 121); DMI waiting"
+             & Natural'Image (Onboard_Field (7)));
       Give_Radio_Message (1, Stop_Message (MCat.Track_M18, 0));
       Stand_X (300);
-      if not EVC_Sessions.SM_Waiting then
-         Select_SM;
-         T := Wait_For (MCat.Train_M131, 1_000);
-      end if;
+      Select_SM;
+      T := Wait_For (MCat.Train_M131, 1_000);
+      Check (T /= 0 and then EVC_Sessions.SM_Waiting
+             and then Onboard_Field (7) = 5,
+             "SM under a stop: after the revocation the driver's new "
+             & "selection taken, message 131 sent, the hour glass shown "
+             & "(5.21.2.2 E015, A045, S050)");
       Give_Radio_Message (1, SM_Authorisation (T));
       Stand_X (300);
       Check (EVC_Radio_Authority.Emergency_Stops = 0

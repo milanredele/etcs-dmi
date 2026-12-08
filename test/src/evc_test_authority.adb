@@ -4462,4 +4462,52 @@ package body EVC_Test_Authority is
       EVC_Core.Initialise;
    end Scenario_LSSMA_Held_Under_Stop;
 
+   --  4.8.3, the row "LSSMA display toggle on order": From RBC No (a
+   --  balise group, loop or RIU, 4.8.3.1.1) A in level 1 without [5];
+   --  From RBC A [3] [5] in level 2. A conditional stop beyond the SvL
+   --  accepted in level 2 LS (3.10.2.2 b): the RBC's toggle on order
+   --  rejected (the control); the stop kept through the transition to
+   --  level 1 (no mode entered, 4.10.1.3), an RIU's message 24 with the
+   --  toggle on order (T_LSSMA 1 s) on a session of its own: taken, the
+   --  LSSMA shown under the stop
+   procedure Scenario_LSSMA_RIU_Under_Stop is
+   begin
+      EVC_LS_Display.Clear;
+      Start_L2;
+      Run_X (11_000);
+      Give_Radio_Message (1, LS_MA (MA_Of ((300, 400), 600)));
+      Run_X (20_000);
+      Stand_X (1_000);
+      EVC_Core.Set_Mode_For_Test (M_LS, L2);
+      Stand_X (100);
+      Give_Radio_Message (1, Emergency_Message (MCat.Track_M15, 5, 800));
+      Stand_X (200);
+      Give_Radio_Message (1, Toggle (True));
+      Stand_X (2_000);
+      Check (RA.Emergency_Stops = 1 and then EVC_Core.Mode = M_LS
+             and then not EVC_LS_Display.Toggled_On,
+             "LSSMA of an RIU under a stop: the RBC's toggle on order in "
+             & "level 2 rejected while the stop is accepted (4.8.3 [5]); "
+             & "stops" & Natural'Image (RA.Emergency_Stops));
+      EVC_Core.Set_Mode_For_Test (M_LS, L1);
+      EVC_Radio.Set_Peer (2, (NID_C => 123, NID_RBC => 77), 0,
+                          ETCS_Catalogue.RIU);
+      EVC_Radio.Set_State (2, EVC_Radio.Established);
+      EVC_Radio.Set_Version (2, 48);
+      Stand_X (100);
+      Give_Radio_Message (2, Toggle (True));
+      Stand_X (2_000);
+      Check (RA.Emergency_Stops = 1 and then EVC_Levels.Level = L1
+             and then EVC_Core.Mode = M_LS
+             and then EVC_LS_Display.Toggled_On,
+             "LSSMA of an RIU under a stop: the RIU's toggle on order in "
+             & "level 1 taken under the stop kept from level 2 (4.8.3, From "
+             & "RBC No: A without [5]); stops"
+             & Natural'Image (RA.Emergency_Stops) & ", level "
+             & Level_T'Image (EVC_Levels.Level) & ", shown "
+             & Boolean'Image (EVC_LS_Display.Toggled_On));
+      EVC_LS_Display.Clear;
+      EVC_Core.Initialise;
+   end Scenario_LSSMA_RIU_Under_Stop;
+
 end EVC_Test_Authority;
