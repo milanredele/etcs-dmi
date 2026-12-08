@@ -497,6 +497,7 @@ begin
    Scenario_Balise_Error_While_Lost;
    Scenario_Session_Terminate_Lost;
    Scenario_Session_Entry_Terminating;
+   Scenario_Session_Level_2_Reselected;
    Scenario_Text_Ack_Report;
    Scenario_Train_Integrity;
    --  phase E6: Supervised Manoeuvre, the safe consist length

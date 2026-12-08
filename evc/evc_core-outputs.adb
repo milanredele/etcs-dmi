@@ -683,6 +683,10 @@ is
                       --  data, also while the one it replaces terminates
                       --  (3.5.3.4.2; DMI 11.2.1.6, the Main window)
                       elsif EVC_Sessions.Entry_Opening then Waiting_RBC
+                      --  DMI Table 50 D5 -> S8: the session of the
+                      --  driver's level 2 (3.5.3.4 d)
+                      elsif EVC_Level_Sessions.Driver_Opening
+                      then Waiting_RBC
                       elsif EVC_Mission.Waiting_For_RBC then Waiting_Start
                       else 0),
          Answer   => EVC_Bytes.Byte

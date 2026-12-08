@@ -9,11 +9,13 @@ package body EVC_Level_Sessions
   with SPARK_Mode => On,
        Refined_State => (State => (Was_L2, Phase, Start_Odo, Since,
                                    Repeats, N_Ordered, N_Requested,
-                                   N_Terminated, Awaited))
+                                   N_Terminated, Awaited, Opening,
+                                   Opening_RBC))
 is
    package R renames EVC_Radio;
    use type R.Session_Ref_T;
    use type R.Session_State_T;
+   use type R.RBC_Id_T;
 
    Was_L2       : Boolean := False;
    Phase        : Exit_Phase_T := None;
@@ -24,9 +26,13 @@ is
    N_Requested  : Natural := 0;
    N_Terminated : Natural := 0;
    Awaited      : Await_T := Nothing;
+   Opening      : Boolean := False;
+   Opening_RBC  : R.RBC_Id_T := R.No_RBC;
 
    function Exit_Phase return Exit_Phase_T is (Phase)
      with Refined_Global => Phase;
+   function Driver_Opening return Boolean is (Opening)
+     with Refined_Global => Opening;
    function Radio_Data_Awaited return Await_T is (Awaited)
      with Refined_Global => Awaited;
    function Sessions_Ordered return Natural is (N_Ordered)
@@ -46,11 +52,14 @@ is
    procedure Clear
      with Refined_Global => (Output => (Was_L2, Phase, Start_Odo, Since,
                                         Repeats, N_Ordered, N_Requested,
-                                        N_Terminated, Awaited))
+                                        N_Terminated, Awaited, Opening,
+                                        Opening_RBC))
    is
    begin
       Was_L2 := False;
       Awaited := Nothing;
+      Opening := False;
+      Opening_RBC := R.No_RBC;
       Phase := None;
       Start_Odo := 0;
       Since := 0;
@@ -143,7 +152,8 @@ is
    --  @req 5.10.3.15.2 a) 2nd bullet, 5.10.3.15.2 a) 3rd bullet
    --  @req 3.5.3.4 d)
    procedure Driver_To_L2 (Mode : Mode_T)
-     with Global => (In_Out => (EVC_Sessions.State, N_Ordered),
+     with Global => (In_Out => (EVC_Sessions.State, N_Ordered, Opening,
+                                Opening_RBC),
                      Output => Awaited,
                      Input  => R.State),
           Post => EVC_Sessions.Has_Released = EVC_Sessions.Has_Released'Old
@@ -162,8 +172,69 @@ is
          EVC_Sessions.Take_Order (Establish => True, RBC => C.RBC,
                                   Radio => C.Radio);
          Bump (N_Ordered);
+         --  DMI Table 50 D5 -> S8: the answer of the RBC awaited, unless
+         --  the session with it is established (3.5.3.4.1)
+         Opening :=
+           (for all S in R.Session_T =>
+              not (R.Established (S) and then R.Info (S).RBC = C.RBC));
+         Opening_RBC := C.RBC;
       end if;
    end Driver_To_L2;
+
+   --  DMI Table 50 S8: the wait for the session of Driver_To_L2 ends
+   --  when it is established (3.5.3.7 d); decision, as for the driver's
+   --  RBC data (EVC_Sessions.Entry_Opening): also when no session with
+   --  that RBC is left (the order refused, the set-up given up), when
+   --  level 2 is left and in SB, SL, PS, SF, IS and NP
+   procedure Evaluate_Opening (Mode : Mode_T; In_L2 : Boolean)
+     with Global => (In_Out => Opening,
+                     Input  => (Opening_RBC, R.State))
+   is
+      Any : Boolean := False;
+   begin
+      if not Opening then
+         return;
+      end if;
+      for S in R.Session_T loop
+         pragma Loop_Invariant (True);
+         if R.Usable (S) and then R.Info (S).RBC = Opening_RBC then
+            if R.Established (S) then
+               Opening := False;
+               return;
+            end if;
+            Any := Any or else R.Info (S).State /= R.Idle;
+         end if;
+      end loop;
+      Opening := Any and then In_L2
+        and then Mode not in M_SB | M_SL | M_PS | M_SF | M_IS | M_NP;
+   end Evaluate_Opening;
+
+   --  The driver selected the level in force (EVC_Levels: an event
+   --  Event_Switched of cause 0 without a switch, SUBSET-027 4.2.4.11)
+   --  @req 3.5.3.4 d)
+   function Reselected return Boolean
+     with Global => EVC_Levels.State
+   is
+      Found : Boolean := False;
+   begin
+      if not EVC_Levels.Switched then
+         for I in 1 .. EVC_Levels.Event_Count loop
+            pragma Loop_Invariant (True);
+            if EVC_Levels.Event (I).Kind = EVC_Levels.Event_Switched
+              and then EVC_Levels.Event (I).B4 = 0
+            then
+               Found := True;
+            end if;
+         end loop;
+      end if;
+      return Found;
+   end Reselected;
+
+   --  No session at all: none established, being established or
+   --  terminating
+   function No_Session return Boolean is
+     (for all S in R.Session_T => R.Info (S).State = R.Idle)
+     with Global => R.State;
 
    --  5.10.3.15.2 b): while the Radio data are awaited, the driver's
    --  RBC data (DMI Table 50 S5-1, the same window as 5.4.3.2 S3) give
@@ -216,7 +287,8 @@ is
    procedure Evaluate (Mode : Mode_T; Now_Ms : Unsigned_64)
      with Refined_Global => (In_Out => (Was_L2, Phase, Start_Odo, Since,
                                         Repeats, N_Ordered, N_Requested,
-                                        N_Terminated, Awaited,
+                                        N_Terminated, Awaited, Opening,
+                                        Opening_RBC,
                                         EVC_Sessions.State, R.State),
                              Input  => (EVC_Levels.State,
                                         EVC_Driver_Requests.State,
@@ -227,9 +299,18 @@ is
       In_L2 : constant Boolean :=
         EVC_Levels.Valid and then EVC_Levels.Level = L2;
    begin
+      Evaluate_Opening (Mode, In_L2);
       if In_L2 then
          Phase := None;
          if not Was_L2 and then EVC_Levels.Switched and then By_Driver then
+            Driver_To_L2 (Mode);
+         --  decision of 2026-12-08 (the user; 3.5.3.4 d) reads "changed
+         --  the level to 2", silent on the level in force selected): a
+         --  selection of level 2 in level 2 is taken as 3.5.3.4 d) where
+         --  no session is open or being opened, as the corrected
+         --  SUBSET-076 sequence 3180400_04 expects; for nothing else
+         --  (EVC_Levels: no switch, no report of a level change)
+         elsif Was_L2 and then Reselected and then No_Session then
             Driver_To_L2 (Mode);
          end if;
       elsif Was_L2 and then EVC_Levels.Switched then

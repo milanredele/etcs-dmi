@@ -13,7 +13,10 @@
 --    - by the driver (5.10.3.15.2, 3.5.3.4 d): the session established
 --      immediately when a valid RBC contact is stored (a); decision: in
 --      SB the start of mission does it (EVC_Sessions.Mission, 5.4.3.2
---      D7), elsewhere this unit. b): without a
+--      D7), elsewhere this unit, awaited until established (DMI Table
+--      50 D5 -> S8, Driver_Opening); decision of 2026-12-08 (the user):
+--      the driver's selection of level 2 in level 2 without a session
+--      is taken as 3.5.3.4 d) too, for nothing else. b): without a
 --      valid contact or the registration (3.5.6.7) the selection is
 --      remembered (Radio_Data_Awaited) until the driver's RBC data
 --      (MSG_DRIVER_DATA kind 5, read by EVC_Sessions.Mission as at
@@ -77,6 +80,12 @@ is
    function Radio_Data_Awaited return Await_T
      with Global => State;
 
+   --  DMI Table 50 D5 -> S8: the session the driver's level 2 opened
+   --  (5.10.3.15.2 a), 3.5.3.4 d)) is awaited, from the order until it
+   --  is established (MSG_ONBOARD waiting 2, the hour glass ST05)
+   function Driver_Opening return Boolean
+     with Global => State;
+
    --  For the tests: the sessions ordered (driver's level 2), the
    --  position reports requested and the sessions terminated by the
    --  exit procedure, since Clear (saturating)
@@ -90,7 +99,8 @@ is
    --  Power-up: no exit procedure, the level as unknown
    procedure Clear
      with Global => (Output => State),
-          Post => Exit_Phase = None and then Radio_Data_Awaited = Nothing;
+          Post => Exit_Phase = None and then Radio_Data_Awaited = Nothing
+                  and then not Driver_Opening;
 
    --  The cycle, after the levels (EVC_Core.Evaluate_Modes_And_Levels)
    --  and before the session half (EVC_Sessions.Evaluate applies the
