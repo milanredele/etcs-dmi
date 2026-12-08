@@ -47002,3 +47002,13 @@ The user on 2026-12-08: "all as recommended, run the next round". The decisions:
 - **c/chart-speeds** (B9415, B9394, ids B9525 to B9544): the runner's check of a forbidden record compares what the step names; then the driven speed after the corrected images measured over the corpus, the families traced, and a proposal: no rule built, a bound is the user's.
 
 Master before: runner 1555 passed (26 with a correction) / 935 failed / 722 blocked on the sibling's 2343a117; `evc_test` 18133 checks; proof 18362 checks, none unproved.
+
+### 4120100_10: Override after a runaway's emergency brake (c/override-runaway) (2026-12-08)
+
+**Verdict: the runner (its driven speed from the corrected chart), not the on-board, not the DMI.** B9416 closed, B9465 (kind runner, for c/chart-speeds), triage `S31584e9f@4120100_10,model`. Traced at SV30, SV21 and SV22 alike; nothing built, no sequence moved.
+
+**The text.** 3.14.3.2: the UDMP commands the brake beyond D_NVROLL; 3.14.1.5: it is released at standstill after the driver's acknowledgement, which the DMI asks only once at standstill (DMI 8.2.2.3.4); 5.8.2.1 allows Override at a speed up to V_NVALLOWOVTRP (60 km/h here) in FS whatever the brake, 5.8.3.1 a) SR at once; DMI 11.2.2.4: the Override window's button is enabled only while no driver's acknowledgement is required. So at steps 115 and 116 Override is taken while the train still rolls back under the EB, not once it stands with the acknowledgement asked.
+
+**The trace.** On master the train stands at 380, 360 and 340 m (v 0, odometer at standstill): the second reverse chart of the corrected image (263.7:0.1 400.0:50.2 380.0:50.2 280.0:0.1; ERA's SVG itself draws the leg from 263.7 m, the reversal being at 500 m) is not in the order of location, `S076_Run.Follow_Leg` never takes it and the first reverse leg's chart gives 0.1 km/h beyond its end: the runner travels at its 10 km/h floor and stops at every arrival. A probe at the touch of Override EoA (340 m): button enabled, Override selectable on board, no acknowledgement before the touch; after it the brake release acknowledgement pending, the Override window still open, no request reached `EVC_Driver_Requests`, FS kept. On 23ada22 (the old chart lines, 500.0:0.5 400.0:-9.5 380.0:-9.5 280.0:0.5, in a copy run by its path): 376 m at 9 km/h (step 105), 358 m at 7 (step 115), 339 m at 5 (step 116), no acknowledgement asked, the request taken in the second cycle, SR, steps 117 to 119 passed.
+
+**Left.** B9465: a reverse leg drawn out of location order taken from its reversal; the corrected 50.2 km/h plateau (9.5 before) to be read against ERA's PDF before it is driven.
