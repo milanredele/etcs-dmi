@@ -210,7 +210,8 @@ is
                                 EVC_Mission.State, EVC_Train_Data.State,
                                 EVC_Radio_Authority.State,
                                 EVC_Radio.State, EVC_Sessions.State,
-                                EVC_Odometry.State, EVC_VBC.State),
+                                EVC_Level_Sessions.State,
+                                 EVC_Odometry.State, EVC_VBC.State),
                      In_Out => EVC_Outbox.Queue);
 
    --  SUBSET-026 3.18.4.3.6.2: the list of GSM-R
@@ -486,7 +487,8 @@ is
                                 EVC_Track_Conditions.State,
                                 EVC_Track_Description.State,
                                 EVC_Loop.State, EVC_Received.Store,
-                                Snapshot, EVC_Sessions.Contact),
+                                Snapshot, EVC_Sessions.Contact,
+                                 EVC_Level_Sessions.State),
                      In_Out => (SB_Given,
                                 Reported_Mode, Geo_Sent, EVC_Outbox.Queue,
                                 EVC_Outbox.Command,

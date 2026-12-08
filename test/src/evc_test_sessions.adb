@@ -4051,6 +4051,91 @@ package body EVC_Test_Sessions is
              & "awaited, got waiting" & Natural'Image (Onboard_Byte (12)));
    end Scenario_Session_Entry_Terminating;
 
+   --  3.5.3.4 d): decision of 2026-12-08 (the user): a selection of level
+   --  2 in level 2 without a session is taken as 3.5.3.4 d), as the
+   --  corrected SUBSET-076 sequence 3180400_04 expects. In level 2 FS at
+   --  standstill the RBC orders the termination of the session (message
+   --  24, packet 42 Q_RBC 0); the driver then selects level 2: the session
+   --  with the stored RBC is requested and the on-board awaits it,
+   --  MSG_ONBOARD waiting 2 (DMI Table 50 D5 -> S8, the hour glass ST05)
+   --  until it is established. Controls: the same selection with the
+   --  session established opens nothing (3.5.3.4.1); a selection of level
+   --  1 in level 1 opens nothing.
+   procedure Scenario_Session_Level_2_Reselected is
+      use type EVC_Modes.Level_T;
+      function None_Active return Boolean is
+        (for all S in R.Session_T => R.Info (S).State = R.Idle);
+      function Opening_300 return Boolean is
+        (for some S in R.Session_T =>
+           R.Being_Established (S) and then R.Info (S).RBC.NID_RBC = 300);
+      procedure Select_Level (Code : Byte) is
+      begin
+         Send (Frame (EVC_DMI_Port.MSG_DRIVER_ACTION, (11, Code, 0)));
+         Stand;
+      end Select_Level;
+   begin
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L2);
+      Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
+      Run_X (15_000);
+      Establish (1);
+      Stand;
+      Check (R.Info (1).State = R.Established and then R.Contact.Valid
+             and then R.Contact.RBC.NID_RBC = 300,
+             "level 2 reselected: the session with RBC 300 established, "
+             & "its contact stored (3.18.4.3.1)");
+      Give_Radio_Message (1, Terminate_Order (10));
+      Stand;
+      Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T (1)));
+      Stand;
+      Stand;
+      Check (None_Active and then EVC_Levels.Level = EVC_Modes.L2
+             and then R.Contact.Valid,
+             "level 2 reselected: the RBC's termination order carried out "
+             & "(3.5.5.2), level 2 kept, the contact still valid "
+             & "(3.18.4.3.1)");
+      Select_Level (5);
+      Check (EVC_Levels.Level = EVC_Modes.L2 and then Opening_300
+             and then Onboard_Byte (12) = 2,
+             "level 2 reselected: the driver selects level 2 in level 2 "
+             & "without a session: the session with the stored RBC "
+             & "requested (3.5.3.4 d), decision of 2026-12-08), MSG_ONBOARD "
+             & "waiting 2 (DMI Table 50 S8), got waiting"
+             & Natural'Image (Onboard_Byte (12)));
+      for S in R.Session_T loop
+         if R.Being_Established (S) then
+            Establish (Natural (S));
+         end if;
+      end loop;
+      Stand;
+      Check (Onboard_Byte (12) = 0
+             and then (for some S in R.Session_T => R.Established (S)),
+             "level 2 reselected: the session established, nothing "
+             & "awaited, got waiting" & Natural'Image (Onboard_Byte (12)));
+
+      Select_Level (5);
+      Stand;
+      Check (Onboard_Byte (12) = 0
+             and then not (for some S in R.Session_T =>
+                             R.Being_Established (S)),
+             "level 2 reselected: the same selection with the session "
+             & "established opens nothing (3.5.3.4.1), got waiting"
+             & Natural'Image (Onboard_Byte (12)));
+
+      Start_X;
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_SR, EVC_Modes.L1);
+      R.Set_Contact
+        ((Known => True, Valid => True,
+          RBC   => (NID_C => 123, NID_RBC => 300), Radio => 0));
+      Stand;
+      Select_Level (4);
+      Stand;
+      Check (EVC_Levels.Level = EVC_Modes.L1 and then None_Active
+             and then Onboard_Byte (12) = 0,
+             "level 2 reselected: a selection of level 1 in level 1 opens "
+             & "nothing");
+   end Scenario_Session_Level_2_Reselected;
+
    procedure Scenario_SoM_VBC_Steps is
       --  MSG_DRIVER_DATA kind 8 (Set VBC) or 9 (Remove VBC) with Code
       function VBC_Entry (Kind : Byte; Code : Unsigned_32) return Byte_Array

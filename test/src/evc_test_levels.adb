@@ -303,6 +303,9 @@ package body EVC_Test_Levels is
              "levels: the driver changes the level to 2 with a valid RBC "
              & "contact: the session established at once (5.10.3.15.2 a, "
              & "3.5.3.4 d)");
+      Check (LS.Driver_Opening,
+             "levels: the session of the driver's level 2 awaited, the "
+             & "hour glass (DMI Table 50 D5 -> S8)");
 
       Start_X;
       EVC_Core.Set_Mode_For_Test (M_SR, L2);
