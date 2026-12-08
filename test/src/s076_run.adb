@@ -7063,6 +7063,8 @@ package body S076_Run is
                   --  the alternatives of each field ("0/2"), none: any
                   Mons, Sups : Values_T := (others => -1);
                   Mon_N, Sup_N : Natural := 0;
+                  --  the first field the line names besides these four
+                  Other : Natural := 0;
                   Hit : Boolean := False;
                begin
                   for K in 5 .. Line.Count loop
@@ -7097,9 +7099,21 @@ package body S076_Run is
                           and then not Same (Name, "M_LEVEL")
                         then
                            Note_Gap ("20." & Name);
+                           if Other = 0 then
+                              Other := K;
+                           end if;
                         end if;
                      end;
                   end loop;
+                  --  a forbidden record is the record with all the fields
+                  --  the step names; the view of a record carries its
+                  --  monitoring and status, not its target or speeds, so
+                  --  one that names those is not judged on a part
+                  if not Positive and then Other > 0 then
+                     return NJ (R_JRU_Not_Modelled,
+                                "20 " & W (Other)
+                                & " absent, the record's field not viewed");
+                  end if;
                   if Mon_N > 0 and then SDM_Type_Contradicted (St) then
                      Mon_N := 0;
                   end if;
