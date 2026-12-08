@@ -47002,3 +47002,13 @@ The user on 2026-12-08: "all as recommended, run the next round". The decisions:
 - **c/chart-speeds** (B9415, B9394, ids B9525 to B9544): the runner's check of a forbidden record compares what the step names; then the driven speed after the corrected images measured over the corpus, the families traced, and a proposal: no rule built, a bound is the user's.
 
 Master before: runner 1555 passed (26 with a correction) / 935 failed / 722 blocked on the sibling's 2343a117; `evc_test` 18133 checks; proof 18362 checks, none unproved.
+
+### 3131040_16: the Permitted limit judged at a change after a revocation (c/nearer-16) (2026-12-08)
+
+**Verdict: the sequence (s076), not the on-board.** Traced at SV30 with DEBUG, SV21 and SV22 the same to the metre, and the three again from copies with the two chart lines of 23ada22 (all three pass there). What the text gives: step 53 at 1945 m is t12 of Table 9 (V_est above V_MRSP 80 + dV_sbi 5.5 km/h), the SB; under it the train slows; step 58 at 2093 m, 754 m before the EoA, is r3 of Table 11 (V_est at most V_MRSP and the estimated front end not past d_P(V_est): at most 69 km/h there by the workbook's Permitted column), Indication, the SB released (step 61); no step accelerates the train again.
+
+**The runner** drives the speed profile image, 86.3 km/h at 2090 to 2095 m (87.9 on the old image against its MRSP line at 81.6): above V_MRSP where step 58 expects r3. Re-accelerated after every release, the train is braked again: SV30 r3 at 2046 m at 73 km/h, t4 (Overspeed) at 2048 m, Warning at 2071 m, the SB at 2096 m at 76 km/h and still at 2146 m (67 km/h, permitted 63); on the old image the SB came at 2039 m and was released by 2113 m, inside step 61's window.
+
+**The change judged is a crossing.** The Overspeed at 2048 m is t4, one cycle after r3, not a status the revocation entered. Our Permitted limit at its speed (73.6 km/h, from the workbook's 821 m between its rows 73 and 74, 812.12 and 826.70 m) is 801 m by `evc_curve_probe` (792 m at 73, 807 m at 74 km/h, vura 0), the workbook's 820.9 m less the margin of B175 (19 m): about 1 m nearer, inside the band; the change, at 799 m, is one cycle (100 ms, 2.04 m) past it. The premise "a revocation, not a first crossing" fell; the 1.4 m of curve_probe stands.
+
+**Records.** Triage `Sf2deb4d3@3131040_16,s076` (the pattern line stays); B9444 done; B9445 (runner, for a decision: the travel of one cycle is not in the band of 2 m). Nothing in `evc/` or `test/src/`; no sequence moves.
