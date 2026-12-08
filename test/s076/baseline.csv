@@ -1496,9 +1496,9 @@ Subset-076-6-3_3180400_02_v400_SV30,failed,49,S77bbddb4
 Subset-076-6-3_3180400_03_v401_SV21,failed,49,S77bbddb4
 Subset-076-6-3_3180400_03_v401_SV22,failed,49,S77bbddb4
 Subset-076-6-3_3180400_03_v401_SV30,failed,49,S77bbddb4
-Subset-076-6-3_3180400_04_v401_SV21,failed,84,S7e2edbdf
-Subset-076-6-3_3180400_04_v401_SV22,failed,84,S7e2edbdf
-Subset-076-6-3_3180400_04_v401_SV30,failed,84,S7e2edbdf
+Subset-076-6-3_3180400_04_v401_SV21,blocked,119,E5-radio
+Subset-076-6-3_3180400_04_v401_SV22,blocked,119,E5-radio
+Subset-076-6-3_3180400_04_v401_SV30,blocked,119,E5-radio
 Subset-076-6-3_3180400_05_v400_SV21,passed,0,-
 Subset-076-6-3_3180400_05_v400_SV22,passed,0,-
 Subset-076-6-3_3180400_05_v400_SV30,passed,0,-
