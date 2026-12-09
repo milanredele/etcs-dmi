@@ -151,6 +151,12 @@ package body S076_Bench is
    Changes_Kept : Natural := 0;
    Prev_Status  : EVC_SDM.Status_T := EVC_SDM.NoS;
    Prev_SB, Prev_EB, Prev_TCO : Boolean := False;
+   --  the quantities of the cycle before (Change_T.Before_*), Prev_Seen
+   --  once a cycle was noted since Reset
+   Prev_Seen  : Boolean := False;
+   Prev_Track : Integer_64 := 0;
+   Prev_V_Est : Natural := 0;
+   Prev_Over  : Integer_64 := 0;
    LRBG_Known : Boolean := False;
    --  the identity (u24 of the JRU events 2 and 10) of the LRBG and of
    --  the last balise group whose telegram was accepted, No_Value before
@@ -889,6 +895,7 @@ package body S076_Bench is
       Prev_SB := False;
       Prev_EB := False;
       Prev_TCO := False;
+      Prev_Seen := False;
       Clear_Radio;
       New_Window;
    end Reset;
@@ -909,7 +916,10 @@ package body S076_Bench is
          EOA_Kind => R.Shown_At.Target_EOA /= R.Shown_At.Target_X,
          D_Loc    => Integer_64 (R.Shown_At.Target_X - R.Shown_At.X_Est),
          D_EOA    => Integer_64 (R.Shown_At.Target_EOA - R.Shown_At.X_Est),
-         Over     => Doubt_Over);
+         Over     => Doubt_Over,
+         Before_Track_Cm => X_Cm,
+         Before_V_Est    => Natural (R.V_Est),
+         Before_Over     => Doubt_Over);
    end Current;
 
    --  The changes of this cycle's supervision into the ring (B172)
@@ -921,6 +931,11 @@ package body S076_Bench is
          C : Change_T := Current;
       begin
          C.Kind := K;
+         if Prev_Seen then
+            C.Before_Track_Cm := Prev_Track;
+            C.Before_V_Est := Prev_V_Est;
+            C.Before_Over := Prev_Over;
+         end if;
          Change_Head := Change_Head mod Max_Changes + 1;
          Changes_Kept := Natural'Min (Changes_Kept + 1, Max_Changes);
          Changes (Change_Head) := C;
@@ -942,6 +957,10 @@ package body S076_Bench is
       Prev_SB := R.SB;
       Prev_EB := R.EB;
       Prev_TCO := R.TCO;
+      Prev_Seen := True;
+      Prev_Track := X_Cm;
+      Prev_V_Est := Natural (R.V_Est);
+      Prev_Over := Doubt_Over;
    end Note_Changes;
 
    function Change_Count return Natural is (Changes_Kept);

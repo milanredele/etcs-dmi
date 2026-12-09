@@ -47098,3 +47098,11 @@ The user on 2026-12-09: "all as recommended, run the next round, make it short".
 - **c/nsa-symbol** (B9526; ids B9625 to B9644): the trace of 5180400_01, nothing built.
 
 Master before: runner 1564 passed (26 with a correction) / 925 failed / 723 blocked; `evc_test` 18170 checks; proof 18377 checks, none unproved.
+
+### The curve judging over the cycle of the change (c/curve-interval) (2026-12-09)
+
+**Built (B9445, the user's decision): the runner, nothing in `evc/`.** `S076_Bench.Change_T` keeps with each change the antenna, V_est and Doubt_Over of the cycle before it (`Note_Changes`); `S076_Run.Curve_Judgement` judges ours nearer only when that cycle was already beyond the workbook's limit, at its own speed, by more than the band (2 m) and the margin of B175 at that speed; the named end's distance there is the change's plus the cycle's travel. Ours further out, the sets, the passed-over and the fallback unchanged; no tolerance number added. The `curves:` trace gets a second line with the cycle before, in tenths.
+
+**Moved: 3 sequences, 0 regressions, 0 untriaged** (1564 passed (26) / 922 failed / 726 blocked; 1564 (26) / 925 / 723 before): 3131040_16 SV21, SV22, SV30, failed at step 61 (Sf2deb4d3) to blocked at step 61 (placement). The same in the three: the change (t4, Overspeed) at 2048 m, 73.6 km/h, 22.6 m nearer than the workbook, margin 19.1 m (1.5 m outside the band); the cycle before at 2046 m, 73.5 km/h, 19.0 m nearer than 819.6 m, margin 19.1 m (inside); the cycle's travel 2.0 m, more than the old excess of 1.5 m: not too wide. No other step of the corpus changes its outcome (the not-judged steps +3, the steps after the first failure unchanged).
+
+**Left.** The block does not cure 3131040_16: the image drives the train at 86 km/h where step 58 needs at most about 69, the SB still held at 2146 m (the triage line `Sf2deb4d3@3131040_16` keeps the cause, should the step fail again with c/runner-chart's calibration).
