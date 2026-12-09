@@ -640,8 +640,16 @@ package body S076_Sequences is
    function Off_Grid (D, K : Long_Float) return Long_Float is
      (abs (D * K - 5.0 * Long_Float'Rounding (D * K / 5.0)));
 
-   --  B160: the "mrsp" chart line: the zero and the plateaus, then the
-   --  scale of Calibrated
+   --  B160, B9525: the "mrsp" chart line: the zero, the form and the
+   --  plateaus, then the scale of Calibrated. The form: the old drawings
+   --  are staircases (each segment horizontal or vertical) closed by a
+   --  vertical segment at their end, a plateau being drawn with both its
+   --  ends; ERA's corrected images (CR1515) are drawn in corners, one
+   --  point where each step of the profile begins, so two consecutive
+   --  points differ in both location and speed, or the last segment is
+   --  horizontal. A plateau is a value drawn more than 3 km/h above the
+   --  zero: of an old drawing, by both its ends; of a corrected image,
+   --  every corner
    procedure On_Mrsp_Chart (S : in out Sequence_T; L : Line_T) is
       Max_Plateaus : constant := 16;
       P : array (1 .. Max_Plateaus) of Long_Float := (others => 0.0);
@@ -650,6 +658,18 @@ package body S076_Sequences is
       Lo, Hi : array (1 .. 8) of Long_Float := (others => 0.0);
       NI, Chosen : Natural := 0;
       K : Long_Float;
+      Corrected, Last_Vertical : Boolean := False;
+
+      procedure Add (V : Long_Float) is
+      begin
+         if V - Zero > 3.0 and then N < Max_Plateaus
+           and then (for all J in 1 .. N =>
+                       abs (P (J) - (V - Zero)) > 0.001)
+         then
+            N := N + 1;
+            P (N) := V - Zero;
+         end if;
+      end Add;
    begin
       for I in 3 .. L.Count loop
          Scn_Reader.Valid := True;
@@ -662,13 +682,36 @@ package body S076_Sequences is
                Count := Count + 1;
                if Count = 1 then
                   Zero := V;
-               elsif X > Prev_X and then abs (V - Prev_V) < 0.001
-                 and then V - Zero > 3.0 and then N < Max_Plateaus
-                 and then (for all J in 1 .. N =>
-                             abs (P (J) - (V - Zero)) > 0.001)
+               else
+                  Last_Vertical := abs (X - Prev_X) < 0.001;
+                  if not Last_Vertical and then abs (V - Prev_V) >= 0.001
+                  then
+                     Corrected := True;
+                  end if;
+               end if;
+               Prev_X := X;
+               Prev_V := V;
+            end if;
+         end;
+      end loop;
+      Corrected := Corrected or else (Count >= 2 and then not Last_Vertical);
+      S.Chart_Corner := Corrected;
+      Count := 0;
+      for I in 3 .. L.Count loop
+         Scn_Reader.Valid := True;
+         declare
+            W : constant String := Word (L, I);
+            X : constant Real := To_Real (Field (W, 1, ":"));
+            V : constant Real := To_Real (Field (W, 2, ":"));
+         begin
+            if Scn_Reader.Valid then
+               Count := Count + 1;
+               if Count > 1
+                 and then (Corrected
+                           or else (X > Prev_X
+                                    and then abs (V - Prev_V) < 0.001))
                then
-                  N := N + 1;
-                  P (N) := V - Zero;
+                  Add (V);
                end if;
                Prev_X := X;
                Prev_V := V;
@@ -678,6 +721,14 @@ package body S076_Sequences is
       --  S076_RAW_CHART=1: the charts as drawn (for comparison)
       if Count = 0 or else Ada.Environment_Variables.Exists ("S076_RAW_CHART")
       then
+         return;
+      end if;
+      --  the zero (the line's first point, standstill) is always
+      --  subtracted, the scale 1 where nothing fits; a corrected image
+      --  is driven as drawn less its zero; no scale is fitted to it
+      S.Chart_Zero := Zero;
+      S.Chart_Scale := 1.0;
+      if Corrected then
          return;
       end if;
       for I in 0 .. 400 loop
@@ -727,7 +778,6 @@ package body S076_Sequences is
       else
          return;
       end if;
-      S.Chart_Zero := Zero;
       S.Chart_Scale := K;
    end On_Mrsp_Chart;
 
@@ -1282,6 +1332,7 @@ package body S076_Sequences is
       Loaded.Rev_Charts := 0;
       Loaded.Chart_Zero := 0.0;
       Loaded.Chart_Scale := 1.0;
+      Loaded.Chart_Corner := False;
       Loaded.Truncated := False;
       Loaded.Workbook := False;
       Loaded.WB_Length := 0;
@@ -1714,5 +1765,23 @@ package body S076_Sequences is
 
    function Telegram_Corrections (I : Positive) return Correction_Set_T is
      (if I <= Max_Telegrams then Tel_Corrections (I) else No_Correction);
+
+   function Chart_Speed_Started (S : Sequence_T; Forward : Boolean;
+                                 K : Positive; X_M, Start_M : Long_Float)
+                                 return Long_Float
+   is
+      N : Natural;
+      P : Points_T := Chart_Points (S, Forward, K, N);
+   begin
+      if S.Chart_Corner and then N > 1 and then Start_M >= 0.0 then
+         --  a reverse leg is held from its far end (read in reverse)
+         if Forward then
+            P (1).X_M := Long_Float'Min (Start_M, P (2).X_M);
+         else
+            P (N).X_M := Long_Float'Max (Start_M, P (N - 1).X_M);
+         end if;
+      end if;
+      return Interpolate (P, N, X_M);
+   end Chart_Speed_Started;
 
 end S076_Sequences;

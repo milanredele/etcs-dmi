@@ -451,6 +451,9 @@ package body S076_Run is
    Fwd_Chart, Rev_Chart : Positive := 1;
    Rev_Begun : Boolean := False;
    Chart_Dir : Integer := 1;
+   --  B9465: where the current leg of each direction began, m, when it
+   --  was taken at a change of direction of a corrected image, else -1
+   Fwd_Start, Rev_Start : Long_Float := -1.0;
 
    procedure Follow_Leg is
       X : constant Long_Float := Long_Float (B.Position) / 100.0;
@@ -460,17 +463,25 @@ package body S076_Run is
          and then X <= Chart_To (Seq, Forward, K) + 10.0);
    begin
       if B.Direction /= Chart_Dir then
+         --  B9465: of a corrected image the next leg of the new direction
+         --  is taken at the change whatever its first point, which is
+         --  taken where the train changed direction (Chart_Speed_Started)
          Chart_Dir := B.Direction;
          if Chart_Dir > 0 then
-            if Fwd_Chart < Seq.Fwd_Charts and then Within (True, Fwd_Chart + 1)
+            if Fwd_Chart < Seq.Fwd_Charts
+              and then (Seq.Chart_Corner or else Within (True, Fwd_Chart + 1))
             then
                Fwd_Chart := Fwd_Chart + 1;
+               Fwd_Start := (if Seq.Chart_Corner then X else -1.0);
             end if;
          else
             if Rev_Begun and then Rev_Chart < Seq.Rev_Charts
-              and then Within (False, Rev_Chart + 1)
+              and then (Seq.Chart_Corner or else Within (False, Rev_Chart + 1))
             then
                Rev_Chart := Rev_Chart + 1;
+               Rev_Start := (if Seq.Chart_Corner then X else -1.0);
+            elsif not Rev_Begun then
+               Rev_Start := (if Seq.Chart_Corner then X else -1.0);
             end if;
             Rev_Begun := True;
          end if;
@@ -479,6 +490,7 @@ package body S076_Run is
         and then Within (True, Fwd_Chart + 1)
       then
          Fwd_Chart := Fwd_Chart + 1;
+         Fwd_Start := -1.0;
       end if;
    end Follow_Leg;
 
@@ -486,13 +498,16 @@ package body S076_Run is
       X : constant Long_Float := Long_Float (B.Position) / 100.0;
    begin
       Follow_Leg;
+      --  B9465: a corrected image draws a reverse leg above its zero,
+      --  the old drawings below it (read without its sign)
       return
         (if B.Direction < 0 and then Seq.Rev_Count > 0
          then Calibrated
-           (Seq, Chart_Speed_Of (Seq, False, Rev_Chart, X)
-                 + 2.0 * Seq.Chart_Zero)
+           (Seq, Chart_Speed_Started (Seq, False, Rev_Chart, X, Rev_Start)
+                 + (if Seq.Chart_Corner then 0.0 else 2.0 * Seq.Chart_Zero))
          elsif Seq.Chart_Count = 0 then -1.0
-         else Calibrated (Seq, Chart_Speed_Of (Seq, True, Fwd_Chart, X)));
+         else Calibrated
+           (Seq, Chart_Speed_Started (Seq, True, Fwd_Chart, X, Fwd_Start)));
    end Chart_Kmh;
 
    --  the calibration's own error, km/h: a plateau of the "mrsp" chart
@@ -10093,6 +10108,8 @@ package body S076_Run is
       Rev_Chart := 1;
       Rev_Begun := False;
       Chart_Dir := 1;
+      Fwd_Start := -1.0;
+      Rev_Start := -1.0;
       Train_Configuration := 1;
       SCL_Given := False;
       SCL_Inputs := 0;

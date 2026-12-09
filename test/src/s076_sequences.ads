@@ -404,6 +404,11 @@ package S076_Sequences is
       --  for standstill and the scale; 0 and 1 when not calibrated
       Chart_Zero  : Long_Float := 0.0;
       Chart_Scale : Long_Float := 1.0;
+      --  B9525, B9465: its "mrsp" line is drawn in corners, ERA's
+      --  corrected image (see On_Mrsp_Chart): the first point of each
+      --  speed profile leg is drawn at the metres of its start taken as
+      --  pixels, and a reverse leg above the zero
+      Chart_Corner : Boolean := False;
       Truncated : Boolean := False;
       --  a "workbook" line: the braking curves are those of the ERA
       --  braking curve workbook's train (not the Train Data entered)
@@ -490,12 +495,15 @@ package S076_Sequences is
    --  interval of the scales that fit, the least squares fit of the
    --  plateaus to their multiples of 5. Where more than one interval
    --  fits (too few plateaus: 39.6 and 80.9 fit 40 and 80, or 45 and
-   --  90) the one holding the scale of the chart's family (the drawings
-   --  of the corpus fall into families by their zero, each with one
-   --  scale: zero -1.9, 415 sequences of SV30, 0.954 to 0.963; -1.8,
-   --  221, 0.962 to 0.973; 0.3, 174, 1.065 to 1.091; and five smaller
-   --  ones), else the one nearest 1; where none fits, the family's
-   --  scale, else the chart is taken as drawn
+   --  90) the one holding the scale of the chart's family (the old
+   --  drawings fall into families by their zero, each with one scale:
+   --  zero -1.9, 415 sequences of SV30, 0.954 to 0.963; -1.8, 221, 0.962
+   --  to 0.973; 0.3, 174, 1.065 to 1.091; and five smaller ones), else
+   --  the one nearest 1; where none fits, the family's scale, else the
+   --  scale 1. The zero is always subtracted. ERA's corrected images
+   --  (drawn in corners, see On_Mrsp_Chart) are the reference: a
+   --  corrected image is driven as drawn less its zero (its first
+   --  point, standstill); no scale is fitted to it
    function Calibrated (S : Sequence_T; V_Kmh : Long_Float)
      return Long_Float
    is (Long_Float'Max (0.0, (V_Kmh - S.Chart_Zero) * S.Chart_Scale));
@@ -557,5 +565,14 @@ package S076_Sequences is
    --  The corrections made in telegram I of Loaded at its reading: given
    --  to Note_Correction when the runner gives the telegram
    function Telegram_Corrections (I : Positive) return Correction_Set_T;
+
+   --  B9465: the speed drawn at X_M on the K-th chart of a direction of
+   --  a corrected image (Chart_Corner) whose leg began at Start_M, the
+   --  location where the train changed direction: the leg's first point
+   --  (a standstill, drawn at the metres of its start taken as pixels)
+   --  is taken there; as Chart_Speed_Of otherwise
+   function Chart_Speed_Started (S : Sequence_T; Forward : Boolean;
+                                 K : Positive; X_M, Start_M : Long_Float)
+                                 return Long_Float;
 
 end S076_Sequences;
