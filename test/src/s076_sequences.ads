@@ -501,10 +501,9 @@ package S076_Sequences is
    --  to 0.973; 0.3, 174, 1.065 to 1.091; and five smaller ones), else
    --  the one nearest 1; where none fits, the family's scale, else the
    --  scale 1. The zero is always subtracted. ERA's corrected images
-   --  (drawn in corners, see On_Mrsp_Chart) have no family: among the
-   --  scales that fit their plateaus to the round ceilings, the one
-   --  nearest to 1 is taken, which is 1 itself whenever 1 lies in the
-   --  interval that fits; where none fits, the scale is 1
+   --  (drawn in corners, see On_Mrsp_Chart) are the reference: a
+   --  corrected image is driven as drawn less its zero (its first
+   --  point, standstill); no scale is fitted to it
    function Calibrated (S : Sequence_T; V_Kmh : Long_Float)
      return Long_Float
    is (Long_Float'Max (0.0, (V_Kmh - S.Chart_Zero) * S.Chart_Scale));

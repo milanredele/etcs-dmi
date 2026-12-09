@@ -723,9 +723,14 @@ package body S076_Sequences is
       then
          return;
       end if;
-      --  the zero is always subtracted, the scale 1 where nothing fits
+      --  the zero (the line's first point, standstill) is always
+      --  subtracted, the scale 1 where nothing fits; a corrected image
+      --  is driven as drawn less its zero; no scale is fitted to it
       S.Chart_Zero := Zero;
       S.Chart_Scale := 1.0;
+      if Corrected then
+         return;
+      end if;
       for I in 0 .. 400 loop
          K := 0.90 + Long_Float (I) * 0.0005;
          if N > 0 and then (for all J in 1 .. N => Off_Grid (P (J), K) <= 0.5)
@@ -740,8 +745,7 @@ package body S076_Sequences is
          end if;
       end loop;
       for I in 1 .. NI loop
-         if (not Corrected
-             and then Family_Scale (Zero) in Lo (I) - 0.0005 .. Hi (I) + 0.0005)
+         if Family_Scale (Zero) in Lo (I) - 0.0005 .. Hi (I) + 0.0005
            or else NI = 1
          then
             Chosen := I;
@@ -750,11 +754,8 @@ package body S076_Sequences is
       if Chosen = 0 and then NI > 0 then
          Chosen := 1;
          for I in 2 .. NI loop
-            if (if Corrected
-                then Long_Float'Max (Lo (I) - 1.0, 1.0 - Hi (I))
-                     < Long_Float'Max (Lo (Chosen) - 1.0, 1.0 - Hi (Chosen))
-                else abs (1.0 - (Lo (I) + Hi (I)) / 2.0)
-                     < abs (1.0 - (Lo (Chosen) + Hi (Chosen)) / 2.0))
+            if abs (1.0 - (Lo (I) + Hi (I)) / 2.0)
+              < abs (1.0 - (Lo (Chosen) + Hi (Chosen)) / 2.0)
             then
                Chosen := I;
             end if;
@@ -770,11 +771,9 @@ package body S076_Sequences is
                Den := Den + P (J) * P (J);
             end loop;
             K := Long_Float'Min (Hi (Chosen),
-                                 Long_Float'Max (Lo (Chosen),
-                                                 (if Corrected then 1.0
-                                                  else Num / Den)));
+                                 Long_Float'Max (Lo (Chosen), Num / Den));
          end;
-      elsif not Corrected and then Family_Scale (Zero) > 0.0 then
+      elsif Family_Scale (Zero) > 0.0 then
          K := Family_Scale (Zero);
       else
          return;
