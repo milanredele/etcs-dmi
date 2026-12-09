@@ -831,9 +831,9 @@ Subset-076-6-3_3131040_14_v400_SV30,failed,59,S5c408600
 Subset-076-6-3_3131040_15_v400_SV21,passed,0,-
 Subset-076-6-3_3131040_15_v400_SV22,passed,0,-
 Subset-076-6-3_3131040_15_v400_SV30,passed,0,-
-Subset-076-6-3_3131040_16_v400_SV21,failed,61,Sf2deb4d3
-Subset-076-6-3_3131040_16_v400_SV22,failed,61,Sf2deb4d3
-Subset-076-6-3_3131040_16_v400_SV30,failed,61,Sf2deb4d3
+Subset-076-6-3_3131040_16_v400_SV21,blocked,61,placement
+Subset-076-6-3_3131040_16_v400_SV22,blocked,61,placement
+Subset-076-6-3_3131040_16_v400_SV30,blocked,61,placement
 Subset-076-6-3_3131040_17_v400_SV21,passed,0,-
 Subset-076-6-3_3131040_17_v400_SV22,passed,0,-
 Subset-076-6-3_3131040_17_v400_SV30,passed,0,-
