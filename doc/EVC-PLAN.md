@@ -47098,3 +47098,11 @@ The user on 2026-12-09: "all as recommended, run the next round, make it short".
 - **c/nsa-symbol** (B9526; ids B9625 to B9644): the trace of 5180400_01, nothing built.
 
 Master before: runner 1564 passed (26 with a correction) / 925 failed / 723 blocked; `evc_test` 18170 checks; proof 18377 checks, none unproved.
+
+### 5180400_01: the Non stopping area symbol at 90 km/h (c/nsa-symbol) (2026-12-09)
+
+A trace, nothing built (B9526 done, B9625 open, triage `Sd32fe0c9@5180400_01,model`). The area: packet 68 of message 24 (step 68), LRBG BG1 at 100 m, D_TRACKCOND 650, L_TRACKCOND 360, L_TRAIN 40: D 750, E 1110, G 1150 m. By 5.18.4.2 b), c) and 5.18.4.4 the driver sees the announcement from SBID to the max safe front end at D, then the "Non stopping area" symbol only while the min safe front end is in rear of SBIG, the SBI at the estimated speed of the SBD whose foot is G (3.12.1.2.1 does not apply: 5.18.4 names its own ends). ERA's steps 76, 78 and 83 put that SBI 373 to 375 m before its foot at 90.5 km/h: a window of 26 m (750 to 776) with no confidence interval.
+
+Ours (`S076_RAW_CHART=1`; the chart's 90.5 swept by copies under `obj/`): the symbol shows at 750 m and is gone by 776 m with the chart at 86 to 89.5 km/h, never at 90.0 or 90.5; the old chart of 23ada22 (the train at 84) shows it. The one difference is SBIG, a location computed from the speed: for the runner's train (lambda 109, the default without a workbook; a confidence interval of about 18.5 m at 750 m) the window needs an SBI distance under about 437 m (the min safe front end at about 713 m when the max safe front end reaches D), and at 90 km/h ours is more (at 84 km/h 393 to 437 m by the same bounds: ours brakes the runner's train later than ERA's tool its own), so 5.18.4.2 c) holds from D on and nothing is due. `EVC_SDM.Procedure_Targets` and `EVC_Track_Conditions.Evaluate` follow the text for the train given.
+
+Premises that fell: "settles it with curve_probe.py against the workbook's SBI": 5180400_01 has no workbook and ERA's PDF no brake data (the probe refuses: no curves block). The second area (D 1400, G 1840) passes at 90 km/h. No sequence moved; the whole runner on master unchanged (1564 (26) / 925 / 723, 0 untriaged). Open for the coordinator (B9625): a train chosen to meet ERA's steps is a bound of ours.
