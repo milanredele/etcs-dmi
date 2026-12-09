@@ -47087,3 +47087,14 @@ Six agents (five packages side by side, the blind review after their merge), 41.
 **Verification on ac523040 (the full chain):** `evc_test` 18170 checks, `dmi_test` 2351, 0 failures; the fuzzers raised 0; EFS 518 checks, 0 failures; `evc_s076_check` 0 failures; the proof 18377 checks, none unproved, margin 47726 of 100000 steps, 4 wide of 6; the stack 27440 of 32768 B; cross, wasm and both smokes green.
 
 **Process.** A fix the user had approved on a review's reading was stopped when ERA's own sequence spoke against that reading: a review's "the text keeps the on-board waiting" was a reading of a silent letter. The merge helper stopped once on test/s076/triage.csv (two packages appending lines): both sides kept by hand.
+
+### Round 98 opened (2026-12-09)
+
+The user on 2026-12-09: "all as recommended, run the next round, make it short". The decisions: B9525, the runner's calibration is built for the corrected images (their corner form read, the zero always subtracted, no old scale); B9546 with B9414, a rejected SM authorisation ends the driver's request, as ERA's 4080300_18 expects, one rule for the notes [4], [5] and [17]; B9445, the curve judging compares the interval between the cycle before the change and the change, no tolerance number added. Four packages side by side from this commit, a short blind review after their merge.
+
+- **c/runner-chart** (B9525, B9465, B9547; ids B9565 to B9584): the calibration; the reverse legs drawn from before their reversal; the nine passes of 3131030_17 to _19 re-read.
+- **c/curve-interval** (B9445; ids B9585 to B9604): the judging over the cycle of the change.
+- **c/session-edges** (B9545, B9546, B9414; ids B9605 to B9624): a selection of level 2 made while the old session terminates; the rejected SM authorisation, [17] aligned. The round's one package in `evc/`, proved.
+- **c/nsa-symbol** (B9526; ids B9625 to B9644): the trace of 5180400_01, nothing built.
+
+Master before: runner 1564 passed (26 with a correction) / 925 failed / 723 blocked; `evc_test` 18170 checks; proof 18377 checks, none unproved.
