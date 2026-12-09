@@ -9686,6 +9686,19 @@ package body S076_Run is
    --  (the ERA tool without A.3.12, B170), nor one of a workbook that is
    --  no reference for the sequence (B200, No_Reference)
    --
+   --  The on-board evaluates the supervision once per cycle, so its
+   --  change comes at the first cycle past the limit (B9445): the
+   --  workbook's limit is judged against the interval between the cycle
+   --  before the change and the cycle of the change. Ours is nearer only
+   --  when the cycle before was already beyond the workbook's limit at
+   --  that cycle's speed by more than the band and the margin of that
+   --  speed (the on-board not yet past the limit there, and past it at
+   --  the change, is what the cyclic evaluation gives); ours further
+   --  out is judged at the change as before. The named end's distance
+   --  at the cycle before is the one at the change plus the travel of
+   --  that cycle (the same target); the workbook's reference there takes
+   --  the change's Doubt_Over for its interval correction
+   --
    --  The distances count to the EOA of an EOA target (the workbook's
    --  origin, its SvL columns included), else to the target location.
    --  Frames: the change's distances are the on-board's own (target and
@@ -9717,6 +9730,29 @@ package body S076_Run is
       Mg    : constant Long_Float :=
         Tool_Margin (C, V, Long_Float'Rounding
                              (Long_Float (Ch.V_Target) * 0.036));
+      --  the cycle before the change (B9445)
+      V_Bf  : constant Long_Float := Long_Float (Ch.Before_V_Est) * 0.036;
+      Ours_Bf : constant Long_Float :=
+        Ours + Long_Float (Ch.Track_Cm - Ch.Before_Track_Cm) / 100.0
+        + (if Ref.End_Max then Long_Float (Ch.Over - Ch.Before_Over) / 100.0
+           else 0.0);
+      Wb_At_Bf : constant Long_Float :=
+        Reference_Distance (C, Ref.Column, V_Bf, Ch);
+      Wb_Bf : constant Long_Float :=
+        (if Wb_At_Bf = No_Value then Wb else Wb_At_Bf);
+      Mg_Bf : constant Long_Float :=
+        Tool_Margin (C, V_Bf, Long_Float'Rounding
+                                (Long_Float (Ch.V_Target) * 0.036));
+      --  the workbook's limit inside the cycle of our change: not yet
+      --  passed beyond the band at the cycle before
+      In_Cycle : constant Boolean :=
+        N > 0 and then Wb_Bf /= No_Value
+        and then Ours_Bf - Wb_Bf >= -(Curve_In + Mg_Bf);
+      --  a distance or speed of the trace to the tenth, signed
+      function Tenths (X : Long_Float) return String is
+        ((if X < 0.0 then "-" else "")
+         & Img (Integer (abs X * 10.0) / 10) & "."
+         & Img (Integer (abs X * 10.0) mod 10));
       --  the named end's distance to our target at the step's location
       Seq_D : constant Long_Float :=
         Long_Float (Ch.Track_Cm + B.Front_Offset - Ref.End_Cm) / 100.0
@@ -9755,6 +9791,17 @@ package body S076_Run is
                            & "; the sequence's location "
                            & Img (Integer (Seq_D)) & " m, "
                            & Metres (Seq_D - Wb) & ")"));
+         if N > 0 and then Wb_Bf /= No_Value then
+            Put_Line ("        the cycle before at "
+                      & Img (Integer (Ch.Before_Track_Cm / 100)) & " m, "
+                      & Tenths (V_Bf) & " km/h: ours " & Tenths (Ours_Bf)
+                      & " m, workbook " & Tenths (Wb_Bf) & " m ("
+                      & Tenths (Ours_Bf - Wb_Bf) & " m, margin "
+                      & Tenths (Mg_Bf) & " m); at the change "
+                      & Tenths (V) & " km/h: " & Tenths (Diff)
+                      & " m, margin " & Tenths (Mg) & " m; travel "
+                      & Tenths (Ours_Bf - Ours) & " m");
+         end if;
       elsif Verbose then
          Put_Line ("      curves: set" & Natural'Image (Ref.Set) & " "
                    & Image (C.Sheet) & ", " & Limit
@@ -9813,6 +9860,11 @@ package body S076_Run is
                     & Curve_Column_T'Image (Over) & ", which agrees with"
                     & " the workbook within"
                     & Img (Integer (abs (Ours - Wb_Over))) & " m");
+      elsif Diff < -(Curve_In + Mg) and then In_Cycle then
+         --  B9445: the limit passed within the cycle of our change
+         Res := NJ (R_Placement, "curve " & Limit & ": passed within the"
+                    & " cycle of our change, the cycle before "
+                    & Metres (Ours_Bf - Wb_Bf) & " of the workbook");
       elsif Diff < -(Curve_In + Mg) then
          Res := Fail ("curve " & Limit & ": ours nearer by "
                       & Band (-Diff));

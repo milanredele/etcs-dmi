@@ -393,6 +393,13 @@ package S076_Bench is
       D_Loc     : Integer_64 := 0;  -- Target_X - X_Est, cm
       D_EOA     : Integer_64 := 0;  -- Target_EOA - X_Est, cm
       Over      : Integer_64 := 0;  -- Doubt_Over, cm
+      --  the cycle before the change, the last one in which the status
+      --  or command had not changed (the change's own where no cycle
+      --  came before it since Reset, and in Current): the antenna, its
+      --  V_est and its Doubt_Over
+      Before_Track_Cm : Integer_64 := 0;
+      Before_V_Est    : Natural := 0;
+      Before_Over     : Integer_64 := 0;
    end record;
    Max_Changes : constant := 32;
    function Change_Count return Natural;  -- at most Max_Changes
