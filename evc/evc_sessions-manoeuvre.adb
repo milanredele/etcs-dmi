@@ -230,7 +230,11 @@ is
         and then Kind in Track_M4 | Track_M5
         and then EVC_Received.Last_Field (7) = Unsigned_64 (Req.Stamp)
         --  4.8.3 [17]: an SM authorisation while a message 133 is not
-        --  acknowledged is rejected, the request still awaiting its answer
+        --  acknowledged is rejected. Decision of 2026-12-09 (the user):
+        --  ERA's sequences are the rule where 5.21.2.2 is silent on a
+        --  rejected authorisation; [4] and [5] end the request
+        --  (SUBSET-076 4080300_18), [17] keeps it awaiting its answer
+        --  (4080300_21: the RBC answers again after message 7)
         and then not (Kind = Track_M4 and then Consist_Awaited);
       Refused := Matched and then Kind = Track_M5;
       if Refused then

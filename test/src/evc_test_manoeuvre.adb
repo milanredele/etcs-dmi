@@ -747,6 +747,61 @@ package body EVC_Test_Manoeuvre is
              & "entered (4.6.3 [81]); mode " & Mode_T'Image (EVC_Core.Mode));
    end Scenario_SM_Under_Stop;
 
+   --  4.8.3, the row "Movement authority (SM Authorisation)", From RBC,
+   --  level 2: A [4] [5] [17], note [17] "rejected if a Safe consist
+   --  length information for SM message has been sent to the RBC and the
+   --  corresponding acknowledgment has not been received yet in the
+   --  ongoing mission". Decision of 2026-12-09 (the user): ERA's sequences
+   --  are the rule where 5.21.2.2 is silent; [4] and [5] end the request
+   --  (4080300_18, Scenario_SM_Under_Stop), [17] keeps it: the witness is
+   --  SUBSET-076 4080300_21 (message 4 rejected at step 103, message 7 at
+   --  step 108, message 4 taken at step 110 with no new selection, SM01
+   --  at step 114). Level 2 FS, a message 133 sent and not acknowledged,
+   --  the driver asks for SM, message 4 answers: rejected, FS kept, the
+   --  request still waiting (hour glass), no refusal shown; after the
+   --  acknowledgement (message 7) message 4 answering the same request
+   --  gives SM
+   procedure Scenario_SM_Consist_Keeps_Request is
+      T, T133 : Unsigned_64;
+      Shown   : Natural;
+   begin
+      Start_L2_SM;
+      EVC_Core.Handle_Input (TIU, SCL_Frame (1, 50, 49, 52, 400, 398, 402));
+      T133 := Wait_For (MCat.Train_M133, 300);
+      EVC_Core.Set_Mode_For_Test (Legacy_Mode, L2);
+      Stand_X (300);
+      Select_SM;
+      T := Wait_For (MCat.Train_M131, 1_000);
+      Check (T133 /= 0 and then T /= 0
+             and then EVC_Sessions.SM_Consist_Awaited
+             and then EVC_Sessions.SM_Waiting,
+             "SM consist request: message 133 sent and not acknowledged, "
+             & "the driver's request sent (message 131)");
+      Shown := SS_Seen (Natural (EVC_DMI_Port.SS_SM_Refused));
+      Give_Radio_Message (1, SM_Authorisation (T));
+      Stand_X (300);
+      Check (EVC_Core.Mode /= M_SM and then EVC_Sessions.SM_Waiting
+             and then Onboard_Field (7) = 5
+             and then SS_Seen (Natural (EVC_DMI_Port.SS_SM_Refused))
+                      = Shown,
+             "SM consist request: message 4 rejected by 4.8.3 [17] keeps the "
+             & "request waiting (4080300_21 steps 103 to 110), no SM, the "
+             & "hour glass kept, no 'SM refused'; mode "
+             & Mode_T'Image (EVC_Core.Mode)
+             & ", DMI waiting" & Natural'Image (Onboard_Field (7)));
+      Give_Radio_Message (1, Consist_Ack (T133));
+      Stand_X (300);
+      Give_Radio_Message (1, SM_Authorisation (T));
+      Stand_X (300);
+      Check (not EVC_Sessions.SM_Consist_Awaited
+             and then not EVC_Sessions.SM_Waiting
+             and then EVC_Core.Mode = M_SM,
+             "SM consist request: after the acknowledgement (message 7) "
+             & "message 4 answering the same request taken, SM entered "
+             & "(4.6.3 [81], 4080300_21 steps 108 to 114); mode "
+             & Mode_T'Image (EVC_Core.Mode));
+   end Scenario_SM_Consist_Keeps_Request;
+
    --  3.18.3.9, 3.18.3.2.4, 3.18.3.2.5.1, 4.4.21.1.8, 4.4.21.3.1: SM
    --  without valid Train Data, the safe consist length 100 m in front
    --  of the engine and 400 m in rear: from the authorisation the

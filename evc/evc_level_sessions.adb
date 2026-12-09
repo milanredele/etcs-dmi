@@ -2,6 +2,7 @@
 --  the sessions of the level transitions to and
 --  from level 2 (5.10.3); see the spec.
 
+with ETCS_Catalogue;
 with ETCS_Variables;
 with EVC_Distances; use EVC_Distances;
 
@@ -10,12 +11,13 @@ package body EVC_Level_Sessions
        Refined_State => (State => (Was_L2, Phase, Start_Odo, Since,
                                    Repeats, N_Ordered, N_Requested,
                                    N_Terminated, Awaited, Opening,
-                                   Opening_RBC))
+                                   Opening_RBC, Behind))
 is
    package R renames EVC_Radio;
    use type R.Session_Ref_T;
    use type R.Session_State_T;
    use type R.RBC_Id_T;
+   use type R.Peer_T;
 
    Was_L2       : Boolean := False;
    Phase        : Exit_Phase_T := None;
@@ -28,6 +30,10 @@ is
    Awaited      : Await_T := Nothing;
    Opening      : Boolean := False;
    Opening_RBC  : R.RBC_Id_T := R.No_RBC;
+   --  the session with Opening_RBC was terminating at the last cycle:
+   --  the new one is set up in the cycle it ends (3.5.3.4.2,
+   --  EVC_Sessions.Apply_Pending, after this unit's evaluation)
+   Behind       : Boolean := False;
 
    function Exit_Phase return Exit_Phase_T is (Phase)
      with Refined_Global => Phase;
@@ -53,10 +59,11 @@ is
      with Refined_Global => (Output => (Was_L2, Phase, Start_Odo, Since,
                                         Repeats, N_Ordered, N_Requested,
                                         N_Terminated, Awaited, Opening,
-                                        Opening_RBC))
+                                        Opening_RBC, Behind))
    is
    begin
       Was_L2 := False;
+      Behind := False;
       Awaited := Nothing;
       Opening := False;
       Opening_RBC := R.No_RBC;
@@ -185,13 +192,17 @@ is
    --  when it is established (3.5.3.7 d); decision, as for the driver's
    --  RBC data (EVC_Sessions.Entry_Opening): also when no session with
    --  that RBC is left (the order refused, the set-up given up), when
-   --  level 2 is left and in SB, SL, PS, SF, IS and NP
+   --  level 2 is left and in SB, SL, PS, SF, IS and NP; a session with
+   --  it that was terminating counts one cycle more (Behind: the new one
+   --  of 3.5.3.4.2 is set up after this evaluation)
    procedure Evaluate_Opening (Mode : Mode_T; In_L2 : Boolean)
-     with Global => (In_Out => Opening,
+     with Global => (In_Out => (Opening, Behind),
                      Input  => (Opening_RBC, R.State))
    is
-      Any : Boolean := False;
+      Any  : Boolean := Behind;
+      Term : Boolean := False;
    begin
+      Behind := False;
       if not Opening then
          return;
       end if;
@@ -203,10 +214,12 @@ is
                return;
             end if;
             Any := Any or else R.Info (S).State /= R.Idle;
+            Term := Term or else R.Info (S).State = R.Terminating;
          end if;
       end loop;
       Opening := Any and then In_L2
         and then Mode not in M_SB | M_SL | M_PS | M_SF | M_IS | M_NP;
+      Behind := Opening and then Term;
    end Evaluate_Opening;
 
    --  The driver selected the level in force (EVC_Levels: an event
@@ -230,10 +243,18 @@ is
       return Found;
    end Reselected;
 
-   --  No session at all: none established, being established or
-   --  terminating
+   --  No session at all (none established, being established or
+   --  terminating), but for one with the stored RBC terminating: the new
+   --  session is set up as soon as it is terminated (3.5.3.4.2 for d),
+   --  EVC_Sessions.Establish)
+   --  @req 3.5.3.4.2
    function No_Session return Boolean is
-     (for all S in R.Session_T => R.Info (S).State = R.Idle)
+     (for all S in R.Session_T =>
+        R.Info (S).State = R.Idle
+        or else (R.Info (S).State = R.Terminating
+                 and then R.Info (S).Peer = ETCS_Catalogue.RBC
+                 and then R.Contact.Known
+                 and then R.Info (S).RBC = R.Contact.RBC))
      with Global => R.State;
 
    --  5.10.3.15.2 b): while the Radio data are awaited, the driver's
@@ -288,7 +309,7 @@ is
      with Refined_Global => (In_Out => (Was_L2, Phase, Start_Odo, Since,
                                         Repeats, N_Ordered, N_Requested,
                                         N_Terminated, Awaited, Opening,
-                                        Opening_RBC,
+                                        Opening_RBC, Behind,
                                         EVC_Sessions.State, R.State),
                              Input  => (EVC_Levels.State,
                                         EVC_Driver_Requests.State,
@@ -308,8 +329,10 @@ is
          --  the level to 2", silent on the level in force selected): a
          --  selection of level 2 in level 2 is taken as 3.5.3.4 d) where
          --  no session is open or being opened, as the corrected
-         --  SUBSET-076 sequence 3180400_04 expects; for nothing else
-         --  (EVC_Levels: no switch, no report of a level change)
+         --  SUBSET-076 sequence 3180400_04 expects, and while the one
+         --  with the stored RBC terminates (3.5.3.4.2: the new one after
+         --  it); for nothing else (EVC_Levels: no switch, no report of a
+         --  level change)
          elsif Was_L2 and then Reselected and then No_Session then
             Driver_To_L2 (Mode);
          end if;

@@ -4136,6 +4136,71 @@ package body EVC_Test_Sessions is
              & "nothing");
    end Scenario_Session_Level_2_Reselected;
 
+   --  3.5.3.4 d), 3.5.3.4.2: the driver's selection of level 2 in level 2
+   --  (taken as d) by the decision of 2026-12-08) made while the session
+   --  with the stored RBC terminates (156 sent, 39 awaited): the new
+   --  session with this RBC is established as soon as the old one is
+   --  terminated, by its acknowledgement (3.5.5.2 c) or after the last
+   --  repetition of 156 (3.5.5.3.2); meanwhile MSG_ONBOARD waiting 2 (DMI
+   --  Table 50 D5 -> S8, the hour glass ST05)
+   procedure Scenario_Session_Level_2_Reselected_Terminating is
+      function Terminating return Boolean is
+        (for some S in R.Session_T => R.Info (S).State = R.Terminating);
+      function Opening_300 return Boolean is
+        (for some S in R.Session_T =>
+           R.Being_Established (S) and then R.Info (S).RBC.NID_RBC = 300);
+      function States return String is
+        (", sessions " & R.Session_State_T'Image (R.Info (1).State) & " "
+         & R.Session_State_T'Image (R.Info (2).State));
+      procedure Run (By_Ack : Boolean; Name : String) is
+      begin
+         Start_X;
+         EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L2);
+         Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
+         Run_X (15_000);
+         Establish (1);
+         Stand;
+         Give_Radio_Message (1, Terminate_Order (10));
+         Stand;
+         Check (Terminating and then R.Contact.Valid,
+                Name & ": the RBC's termination order carried out, 156 "
+                & "sent, 39 awaited (3.5.5.2 a)");
+         Send (Frame (EVC_DMI_Port.MSG_DRIVER_ACTION, (11, 5, 0)));
+         Stand;
+         Check (Onboard_Byte (12) = 2 and then not Opening_300,
+                Name & ": the selection of level 2 while the session "
+                & "terminates: waiting 2 (DMI Table 50 S8), nothing opened "
+                & "before the end of the old session (3.5.3.4.2), got "
+                & "waiting" & Natural'Image (Onboard_Byte (12)));
+         if By_Ack then
+            Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T (1)));
+            Stand;
+         else
+            Stand_X (65_000);
+         end if;
+         Stand;
+         Check (not Terminating and then Opening_300
+                and then Onboard_Byte (12) = 2,
+                Name & ": the old session terminated (3.5.5.2 c), "
+                & "3.5.5.3.2): the session with the stored RBC 300 "
+                & "requested (3.5.3.4.2), still waiting 2, got waiting"
+                & Natural'Image (Onboard_Byte (12)) & States);
+         for S in R.Session_T loop
+            if R.Being_Established (S) then
+               Establish (Natural (S));
+            end if;
+         end loop;
+         Stand;
+         Check (Onboard_Byte (12) = 0
+                and then (for some S in R.Session_T => R.Established (S)),
+                Name & ": the new session established, nothing awaited, "
+                & "got waiting" & Natural'Image (Onboard_Byte (12)));
+      end Run;
+   begin
+      Run (True, "level 2 reselected while terminating (39)");
+      Run (False, "level 2 reselected while terminating (no 39)");
+   end Scenario_Session_Level_2_Reselected_Terminating;
+
    procedure Scenario_SoM_VBC_Steps is
       --  MSG_DRIVER_DATA kind 8 (Set VBC) or 9 (Remove VBC) with Code
       function VBC_Entry (Kind : Byte; Code : Unsigned_32) return Byte_Array

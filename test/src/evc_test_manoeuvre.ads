@@ -33,6 +33,10 @@ package EVC_Test_Manoeuvre is
    --  4.8.3 [5], 3.10.2.4: message 4 rejected while an emergency stop is
    --  accepted and not revoked, taken after the revocation
    procedure Scenario_SM_Under_Stop;
+   --  4.8.3 [17]: message 4 rejected while a message 133 is not
+   --  acknowledged keeps the request; its answer taken after the
+   --  acknowledgement (SUBSET-076 4080300_21)
+   procedure Scenario_SM_Consist_Keeps_Request;
 
    --  3.18.3.9, 3.18.3.2.4: the default Train Data in SM
    procedure Scenario_SM_Default_Data;

@@ -166,6 +166,10 @@ package EVC_Test_Sessions is
    --  2 in level 2 after the RBC's termination of the session
    procedure Scenario_Session_Level_2_Reselected;
 
+   --  3.5.3.4 d), 3.5.3.4.2: the same selection while the session with
+   --  the stored RBC terminates
+   procedure Scenario_Session_Level_2_Reselected_Terminating;
+
    --  5.4.5.3 i), 5.4.3.2 S1: a Set / Remove VBC taken at S1, S10 and
    --  S20 only, refused at S2, during the Train Data entry (S12), at S13
    --  and after 'Start'; DMI Table 36 #5, #6: MSG_ONBOARD national bit 5
