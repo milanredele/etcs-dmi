@@ -74,8 +74,10 @@ is
    --  stamp of the request (Matched); Refused: message 5, the driver to
    --  be told (A220); one not matched is not taken, nor its packet 45;
    --  message 4 is not matched while a message 133 is not acknowledged
-   --  (4.8.3 [17])
+   --  (4.8.3 [17]: the request kept, as SUBSET-076 4080300_21 expects),
+   --  where [4] and [5] end it (4080300_18)
    --  @req 4.8.4.2 Table-footnote [13], 4.8.4.2 Table-footnote [14]
+   --  @req 4.8.3.1.1 Table-footnote [17]
    procedure Take_Answer (S       : EVC_Radio.Session_T;
                           Kind    : Message_Kind_T;
                           Matched : out Boolean;
