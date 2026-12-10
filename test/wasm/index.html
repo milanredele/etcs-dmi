@@ -298,6 +298,7 @@
         <label title="one way delay added to every unit on the wire">Latency ms <input type="number" id="latency" value="0" min="0" max="5000"></label>
         <label title="random extra delay, uniformly 0..jitter">Jitter ms <input type="number" id="jitter" value="0" min="0" max="5000"></label>
         <label title="probability that a frame is lost entirely">Loss % <input type="number" id="loss" value="0" min="0" max="100"></label>
+        <label title="probability that a frame has one bit flipped on its way: the link's CRC-32 must drop it (DMI_Link_Frame)">Corrupt % <input type="number" id="corrupt" value="0" min="0" max="100"></label>
         <label title="probability that a frame is delivered twice">Duplicate % <input type="number" id="dup" value="0" min="0" max="100"></label>
         <label title="probability that a unit is held back behind later ones">Reorder % <input type="number" id="reorder" value="0" min="0" max="100"></label>
         <label title="0: whole frames travel as one unit; otherwise frames are split into units of this many bytes (fragmentation)">MTU bytes <input type="number" id="mtu" value="0" min="0" max="65536"></label>
@@ -600,6 +601,7 @@
       const MSG_DRIVER_ACTION = 0x40;
       const MSG_DRIVER_DATA = 0x41;
       const MSG_STATUS_ENDED = 0x42;
+      const MSG_DMI_HELLO = 0x43;
       const MSG_POINTER = 0x50;
       const MSG_DESK_INPUT = 0x52;
       const MSG_SOUND = 0x61;
@@ -648,6 +650,29 @@
         }
       }
 
+      // the link between the boxes (common/dmi_link_frame.ads): a module
+      // puts protocol frames into link frames of its own end, and takes
+      // the bytes of the wire through its receiving end
+      function wrap(ex, prefix, frame) {
+        new Uint8Array(ex.memory.buffer, ex[prefix + '_rx_buffer'](), frame.length).set(frame);
+        const n = ex[prefix + '_link_wrap'](frame.length);
+        return new Uint8Array(ex.memory.buffer, ex[prefix + '_link_tx_buffer'](), n).slice();
+      }
+      function linkReceive(ex, prefix, bytes) {
+        const cap = ex[prefix + '_rx_capacity']();
+        const base = ex[prefix + '_rx_buffer']();
+        for (let off = 0; off < bytes.length; off += cap) {
+          const n = Math.min(cap, bytes.length - off);
+          new Uint8Array(ex.memory.buffer, base, n).set(bytes.subarray(off, off + n));
+          ex[prefix + '_link_receive'](n);
+        }
+      }
+      // what a receiving end counted (DMI_Link_Frame.Counters_T)
+      function linkCounts(ex, prefix) {
+        const c = (k) => ex[prefix + '_link_count'](k);
+        return `taken ${c(0)} corrupted ${c(1)} stale ${c(5)} lost ${c(6)}`;
+      }
+
       // collect the module's pending outbound bytes
       function transmit(ex, prefix) {
         const n = ex[prefix + '_transmit']();
@@ -682,14 +707,23 @@
       // reordering on the units actually travelling.
       // ------------------------------------------------------------------
       class Wire {
-        constructor(deliver) {
+        // encode: a protocol frame into the bytes of its link frame
+        constructor(encode, deliver) {
+          this.encode = encode;
           this.deliver = deliver;
           this.queue = [];
-          this.stats = { sent: 0, delivered: 0, dropped: 0, dup: 0 };
+          this.stats = { sent: 0, delivered: 0, dropped: 0, dup: 0, corrupt: 0 };
         }
-        send(frame, now) {
+        send(protocolFrame, now) {
           const p = wireParams;
+          const frame = this.encode(protocolFrame);
+          if (!frame || frame.length === 0) return;
           this.stats.sent++;
+          if (Math.random() * 100 < p.corrupt) {
+            const at = Math.floor(Math.random() * frame.length);
+            frame[at] ^= 1 << Math.floor(Math.random() * 8);
+            this.stats.corrupt++;
+          }
           if (p.cut || Math.random() * 100 < p.loss) { this.stats.dropped++; return; }
           const copies = Math.random() * 100 < p.dup ? 2 : 1;
           if (copies === 2) this.stats.dup++;
@@ -722,17 +756,18 @@
         clear() { this.queue.length = 0; }
       }
 
-      const wireParams = { latency: 0, jitter: 0, loss: 0, dup: 0, reorder: 0, mtu: 0, cut: false };
+      const wireParams = { latency: 0, jitter: 0, loss: 0, corrupt: 0, dup: 0, reorder: 0, mtu: 0, cut: false };
       function readWireParams() {
         wireParams.latency = val('latency') || 0;
         wireParams.jitter = val('jitter') || 0;
         wireParams.loss = val('loss') || 0;
+        wireParams.corrupt = val('corrupt') || 0;
         wireParams.dup = val('dup') || 0;
         wireParams.reorder = val('reorder') || 0;
         wireParams.mtu = val('mtu') || 0;
         wireParams.cut = checked('cut');
       }
-      for (const id of ['latency', 'jitter', 'loss', 'dup', 'reorder', 'mtu', 'cut']) {
+      for (const id of ['latency', 'jitter', 'loss', 'corrupt', 'dup', 'reorder', 'mtu', 'cut']) {
         $(id).addEventListener('input', readWireParams);
       }
 
@@ -1425,10 +1460,16 @@
         }
 
         // the two directions of the wire
-        const toDmi = new Wire((bytes) => guarded(() => receive(dmi, 'dmi', bytes)));
-        const toEvc = new Wire((bytes) => onboardMode()
-          ? onboardGuarded(() => receive(onboard, 'onboard', bytes))
-          : receive(evc, 'evc', bytes));
+        // each end of the wire is a link end: the on-board's (or the
+        // simulator's, which the manual controls also use) and the DMI's
+        const toDmi = new Wire(
+          (f) => onboardMode() ? onboardGuarded(() => wrap(onboard, 'onboard', f)) : wrap(evc, 'evc', f),
+          (bytes) => guarded(() => linkReceive(dmi, 'dmi', bytes)));
+        const toEvc = new Wire(
+          (f) => { let out; guarded(() => { out = wrap(dmi, 'dmi', f); }); return out; },
+          (bytes) => onboardMode()
+            ? onboardGuarded(() => linkReceive(onboard, 'onboard', bytes))
+            : linkReceive(evc, 'evc', bytes));
 
         let running = true;
         let now = 0;           // simulated time in ms
@@ -1533,6 +1574,9 @@
             // a system status message the DMI ended by itself: the
             // on-board's juridical view of the messages displayed follows
             else if (type === MSG_STATUS_ENDED) toEvc.send(f, now);
+            // the DMI (re)started or lost frames of the on-board: the
+            // on-board sends again what it sends once
+            else if (type === MSG_DMI_HELLO) toEvc.send(f, now);
             else if (type === MSG_DRIVER_ACTION || type === MSG_DRIVER_DATA) {
               if (type === MSG_DRIVER_ACTION) {
                 // an acknowledgement (action 2) also carries the text
@@ -1688,8 +1732,10 @@
           const s = toDmi.stats, r = toEvc.stats;
           const lost = dmi.dmi_link_lost() === 1;
           $('stats').innerHTML =
-            `EVC→DMI sent ${s.sent} delivered ${s.delivered} dropped ${s.dropped} dup ${s.dup} | ` +
-            `DMI→EVC sent ${r.sent} delivered ${r.delivered} dropped ${r.dropped} | ` +
+            `EVC→DMI sent ${s.sent} delivered ${s.delivered} dropped ${s.dropped} dup ${s.dup} corrupted ${s.corrupt} | ` +
+            `DMI→EVC sent ${r.sent} delivered ${r.delivered} dropped ${r.dropped} corrupted ${r.corrupt} | ` +
+            `link at the DMI: ${linkCounts(dmi, 'dmi')}, at the EVC: ` +
+            (onboardMode() ? (onboardGuarded(() => linkCounts(onboard, 'onboard')) ?? '?') : linkCounts(evc, 'evc')) + ' | ' +
             `t=${(now / 1000).toFixed(1)} s | ` +
             (dmiFailed
               ? `<span class="lost">DMI FAILED at ${dmiFailed}; "Reset mission" restarts it</span>`

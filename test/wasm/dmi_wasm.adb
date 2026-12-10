@@ -4,6 +4,9 @@
 with Ada.Streams; use Ada.Streams;
 with DMI_Core;
 with DMI_Link;
+with DMI_Link_End;
+with DMI_Link_Frame;
+with DMI_Protocol;
 with DMI_Windows;
 with Display.Screen;
 with General_Parameters;
@@ -11,6 +14,24 @@ with General_Parameters;
 package body DMI_Wasm is
 
    package Link is new DMI_Link (DMI_Core.Handle_Message);
+
+   --  The link to the on-board: the protocol frames it takes to the
+   --  reassembler, whole
+   procedure To_Receiver (Frame : Stream_Element_Array) is
+   begin
+      Link.Feed (Frame);
+   end To_Receiver;
+
+   --  Frames of the on-board lost: the DMI's hello, so that the on-board
+   --  sends again what it sends once
+   procedure Missed (Lost : Positive) is
+      pragma Unreferenced (Lost);
+   begin
+      DMI_Core.Queue_Message (DMI_Protocol.MSG_DMI_HELLO, (1 .. 0 => 0));
+   end Missed;
+
+   package Link_End is new DMI_Link_End
+     (DMI => 1, Capacity => 16_384, Handle => To_Receiver, Missed => Missed);
 
    Rx : Stream_Element_Array (1 .. 16384);
    Tx : Stream_Element_Array (1 .. DMI_Core.Outbox_Size);
@@ -24,6 +45,8 @@ package body DMI_Wasm is
    begin
       DMI_Core.Initialise;
       Link.Reset;
+      Link_End.Reset_Receiver;
+      Link_End.Restart_Sender;
       Was_Lost := False;
    end Initialise;
 
@@ -42,6 +65,7 @@ package body DMI_Wasm is
       DMI_Core.Tick (Natural (Dt_Ms));
       if DMI_Core.EVC_Link_Lost and then not Was_Lost then
          Link.Reset;
+         Link_End.Reset_Receiver;
       end if;
       Was_Lost := DMI_Core.EVC_Link_Lost;
    end Tick;
@@ -82,5 +106,39 @@ package body DMI_Wasm is
      (if DMI_Windows.Is_Open
       then Integer_32 (DMI_Windows.Window_ID_T'Pos (DMI_Windows.Top))
       else -1);
+
+
+   Link_Tx : Stream_Element_Array (1 .. 49_152);
+
+   procedure Link_Receive (Length : Unsigned_32) is
+   begin
+      if Length in 1 .. Rx'Length then
+         Link_End.Receive (Rx (1 .. Stream_Element_Offset (Length)));
+      end if;
+   end Link_Receive;
+
+   function Link_Wrap (Length : Unsigned_32) return Unsigned_32 is
+      Last : Stream_Element_Offset;
+   begin
+      if Length not in 1 .. Rx'Length then
+         return 0;
+      end if;
+      Link_End.Send_Frames (Rx (1 .. Stream_Element_Offset (Length)),
+                            Link_Tx, Last);
+      return Unsigned_32 (Last - Link_Tx'First + 1);
+   end Link_Wrap;
+
+   function Link_Tx_Buffer return System.Address is (Link_Tx'Address);
+
+   function Link_Count (Kind : Unsigned_32) return Unsigned_32 is
+      C : constant DMI_Link_Frame.Counters_T := Link_End.Counters;
+   begin
+      return Unsigned_32
+        (case Kind is
+            when 0 => C.Accepted, when 1 => C.Corrupted,
+            when 2 => C.Malformed, when 3 => C.Oversized,
+            when 4 => C.Foreign, when 5 => C.Stale, when 6 => C.Lost,
+            when 7 => C.Gaps, when 8 => C.Restarts, when others => 0);
+   end Link_Count;
 
 end DMI_Wasm;

@@ -69,4 +69,21 @@ package DMI_Wasm is
    function Window_Top return Integer_32
      with Export, Convention => C, Link_Name => "dmi_window_top";
 
+
+   -- The link to the on-board (DMI_Link_Frame), the page's wire: Link_Receive
+   -- takes Length bytes of the wire at Rx_Buffer (link frames, in any
+   -- pieces); Link_Wrap puts the whole protocol frames of Length bytes at
+   -- Rx_Buffer as link frames at Link_Tx_Buffer and returns their byte
+   -- count; Link_Count the receiving end's counter Kind: 0 taken,
+   -- 1 corrupted, 2 malformed, 3 oversized, 4 foreign, 5 stale, 6 lost,
+   -- 7 gaps, 8 restarts
+   procedure Link_Receive (Length : Unsigned_32)
+     with Export, Convention => C, Link_Name => "dmi_link_receive";
+   function Link_Wrap (Length : Unsigned_32) return Unsigned_32
+     with Export, Convention => C, Link_Name => "dmi_link_wrap";
+   function Link_Tx_Buffer return System.Address
+     with Export, Convention => C, Link_Name => "dmi_link_tx_buffer";
+   function Link_Count (Kind : Unsigned_32) return Unsigned_32
+     with Export, Convention => C, Link_Name => "dmi_link_count";
+
 end DMI_Wasm;

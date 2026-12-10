@@ -63,6 +63,17 @@ is
                  and then Frame'First >= 1
                  and then Frame'Last < Stream_Element_Offset'Last / 2;
 
+   --  Every whole protocol frame of Frames, in order, as one link frame
+   --  each at Output (Output'First .. Last); a frame that does not fit
+   --  ends the sending, and what is not a whole frame is not sent
+   procedure Send_Frames (Frames : Stream_Element_Array;
+                          Output : in out Stream_Element_Array;
+                          Last   : out Stream_Element_Offset)
+   with Pre => Output'First >= 1
+                 and then Output'Last < Stream_Element_Offset'Last / 2
+                 and then Frames'First >= 1
+                 and then Frames'Last < Stream_Element_Offset'Last / 2;
+
    function Counters return Counters_T;
 
 end DMI_Link_End;

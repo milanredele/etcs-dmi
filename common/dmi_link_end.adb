@@ -67,6 +67,37 @@ is
       Encode (Sender, Frame, Output, Last);
    end Send;
 
+   procedure Send_Frames (Frames : Stream_Element_Array;
+                          Output : in out Stream_Element_Array;
+                          Last   : out Stream_Element_Offset)
+   is
+      At_F : Stream_Element_Offset := Frames'First;
+      Size : Stream_Element_Offset;
+      Sent : Stream_Element_Offset;
+   begin
+      Last := Output'First - 1;
+      while At_F <= Frames'Last
+        and then Frames'Last - At_F >= Protocol_Header_Length - 1
+      loop
+         pragma Loop_Invariant
+           (At_F >= Frames'First
+            and then (Last = Output'First - 1 or else Last in Output'Range));
+         --  the length of the protocol frame, little endian
+         Size := Stream_Element_Offset (Frames (At_F + 1))
+           + 256 * Stream_Element_Offset (Frames (At_F + 2))
+           + 65_536 * Stream_Element_Offset (Frames (At_F + 3))
+           + 16_777_216 * Stream_Element_Offset (Frames (At_F + 4));
+         exit when Size > Frames'Last - At_F - Protocol_Header_Length + 1
+           or else Last >= Output'Last;
+         Size := Size + Protocol_Header_Length;
+         Encode (Sender, Frames (At_F .. At_F + Size - 1),
+                 Output (Last + 1 .. Output'Last), Sent);
+         exit when Sent = Last;
+         Last := Sent;
+         At_F := At_F + Size;
+      end loop;
+   end Send_Frames;
+
    function Counters return Counters_T is (DMI_Link_Frame.Counters (Decoder));
 
 begin
