@@ -48119,3 +48119,46 @@ the replayed corpus (T8, B9916); the pure half of UDP over Ethernet
 startup, the self-tests, the drivers.
 
 Next free backlog id: B9975.
+
+### Round 102 opened (2026-12-10)
+
+The user on 2026-12-10: "all as recommended, run the next round". The
+decisions: a gamma train's Kn is bounded as the text gives, an image
+outside it refused (B9956, B9855); with two DMIs the active cab's DMI
+alone gets the picture and gives the actions (B9876); the DMI
+supervises the age of the speed itself, in every mode (B9935, B9960);
+the 1000 ms of the DMI's silence are kept (B9936, closed); the
+on-board's time goes into the link's frame and the DMI judges it
+(B9937); at most one request for the whole picture a second (B9879);
+`common/` into the proof (B9875); no order of A_SB01 and A_SB12 built
+(B9856, dropped); a pending selection of level 2 is cancelled at the
+End of Mission (B9645); a selection of level 2 during a session with
+another RBC stays dropped (B9605, dropped: a reading of ours).
+
+Six packages without the board and a blind review:
+
+- **c/decided** (B9956 with B9855, B9645, B9955; ids B9975 to B9994):
+  the on-board's lines the decisions settle. Proves.
+- **e8/link-fresh** (B9957, B9958, B9879, B9937, B9935 with B9960,
+  B9875; ids B9995 to B10014): a start of the link no stale copy can
+  imitate, the on-board's time in the frame, the DMI judging the age
+  of the speed, the link's units in the proof.
+- **e8/executive** (T3 with B9959; ids B10015 to B10034): the board's
+  cycle around `EVC_Core` on a simulated timer, the tunnel's board
+  side under it, the tunnel test's blind spots.
+- **e8/retained** (L5 with B5786, B9815; ids B10035 to B10054): what
+  is kept without power as an image with a version, a counter and a
+  check, two copies. Proves.
+- **e8/cycle-time** (T8's host half with B9916; ids B10055 to B10074):
+  the time of a cycle on the host over the corpus, the instructions
+  and the stack of `Tick` under QEMU over replayed sequences.
+- **e8/udp** (B9878's pure half; ids B10075 to B10094): Ethernet II,
+  ARP, IPv4 and UDP with their checksums, on the host.
+
+The join of the executive, the tunnel and the link's frame (B9896,
+B9898 with B9876) follows when the link's frame is final.
+
+Master before: runner 1591 passed (29 with a correction) / 889 failed /
+732 blocked; `evc_test` 18518 checks, `dmi_test` 2392; proof 18492
+checks, none unproved; stack 27448 of 32768 B. A backlog id may have
+five digits from this round on (`test/tools/backlog.py`).
