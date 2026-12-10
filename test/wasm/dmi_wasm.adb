@@ -6,6 +6,7 @@ with DMI_Core;
 with DMI_Link;
 with DMI_Link_End;
 with DMI_Link_Frame;
+with DMI_Protocol;
 with DMI_Windows;
 with Display.Screen;
 with General_Parameters;
@@ -18,9 +19,13 @@ package body DMI_Wasm is
    --  reassembler, whole
    procedure To_Receiver (Frame   : Stream_Element_Array;
                           Sent_Ms : Unsigned_32) is
-      pragma Unreferenced (Sent_Ms);
    begin
-      Link.Feed (Frame);
+      if Frame'Length >= DMI_Protocol.Header_Length then
+         DMI_Core.Handle_Timed_Message
+           (DMI_Protocol.Msg_Type_T (Frame (Frame'First)),
+            Frame (Frame'First + DMI_Protocol.Header_Length .. Frame'Last),
+            Sent_Ms);
+      end if;
    end To_Receiver;
 
    --  Frames of the on-board lost: the DMI's hello, so that the on-board
@@ -31,10 +36,12 @@ package body DMI_Wasm is
       DMI_Core.Request_Picture;
    end Missed;
 
-   --  The on-board started again: the DMI's hello as well
+   --  The on-board started again: the clocks aligned again, the whole
+   --  picture asked for
    procedure Restarted is
    begin
-      Missed (1);
+      DMI_Core.Link_Restarted;
+      DMI_Core.Request_Picture;
    end Restarted;
 
    package Link_End is new DMI_Link_End

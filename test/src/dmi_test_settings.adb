@@ -1038,7 +1038,11 @@ package body DMI_Test_Settings is
              and then General_Parameters.Loudspeaker_Volume = 0,
              "the link loss keeps the stored values");
       Expect_Settings (0, 0, 0, 0, "the loss itself sends nothing");
-      Send_Mode_Level (Mode => 1, Level => 4);
+      -- the loss ends with a speed state (DMI_Core.EVC_Link_Lost)
+      Send_Speed_State (V_Cur => 0, V_Perm => 0, V_Target => 0,
+                        V_Release => 0, V_Sbi => 0, V_Wsl => 0,
+                        D_Target => 0, Monitoring => 0, Dial_Range => 1,
+                        Vrelease_Exists => False);
       Check (not DMI_Core.EVC_Link_Lost, "hw: the EVC is back");
       Expect_Settings (1, 2, 0, 0, "the EVC link restarts: told again");
       Send_Mode_Level (Mode => 1, Level => 4);

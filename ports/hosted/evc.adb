@@ -33,6 +33,7 @@ with Ada.Streams;   use Ada.Streams;
 with Ada.Streams.Stream_IO;
 with Ada.Text_IO;
 with DMI_Link_End;
+with DMI_Link_Frame;
 with DMI_Protocol;  use DMI_Protocol;
 with EVC_Bytes;
 with EVC_Config;
@@ -77,6 +78,24 @@ procedure Evc is
    package Link_End is new DMI_Link_End
      (DMI => 1, Capacity => 4096, Handle => From_DMI,
       Missed => Ignore_Gap, Restarted => Ignore_Restart);
+
+   Steps_Done : Natural := 0;
+
+   --  What the link end counted, every ten seconds while it changes
+   Last_Report : DMI_Link_Frame.Counters_T;
+   procedure Report_Link is
+      use type DMI_Link_Frame.Counters_T;
+      C : constant DMI_Link_Frame.Counters_T := Link_End.Counters;
+   begin
+      if C /= Last_Report then
+         Ada.Text_IO.Put_Line
+           ("evc_onboard link: taken" & C.Accepted'Image & ", corrupted"
+            & C.Corrupted'Image & ", malformed" & C.Malformed'Image
+            & ", stale" & C.Stale'Image & ", lost" & C.Lost'Image
+            & " in" & C.Gaps'Image & " gaps, restarts" & C.Restarts'Image);
+         Last_Report := C;
+      end if;
+   end Report_Link;
 
    procedure Receive_Available is
       Request : Request_Type (N_Bytes_To_Read);
@@ -248,6 +267,10 @@ begin
          Layout_Countdown := Layout_Countdown - 1;
       end if;
 
+      Steps_Done := Steps_Done + 1;
+      if Steps_Done mod (10_000 / Period) = 0 then
+         Report_Link;
+      end if;
       Next_Step := Next_Step + Milliseconds (Period);
       delay until Next_Step;
    end loop;

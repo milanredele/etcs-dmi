@@ -21,6 +21,7 @@ with DMI_Test_Language;
 with DMI_Test_Messages;
 with DMI_Test_Planning;
 with DMI_Test_Robustness;
+with DMI_Test_Freshness;
 with DMI_Test_Link;
 with DMI_Test_Settings;
 with DMI_Test_Supervision;
@@ -76,6 +77,8 @@ begin
    DMI_Test_Link.Scenario_Link_Epoch;
    DMI_Test_Link.Scenario_Link_Restart_Seen;
    DMI_Test_Link.Scenario_Link_Lossy_Requests;
+   DMI_Test_Freshness.Scenario_Speed_Silence;
+   DMI_Test_Freshness.Scenario_Speed_Age;
    DMI_Test_Supervision.Scenario_Supervision_Sounds;
    DMI_Test_Supervision.Scenario_TC_Areas_Kept;
    DMI_Test_Supervision.Scenario_Level_NTC_In_C8;

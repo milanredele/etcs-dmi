@@ -6,12 +6,16 @@
 --     length  : 4 bytes, little endian (payload length in bytes)
 --     payload : <length> bytes
 --  Between the on-board and a DMI each frame travels as one frame of
---  their link (DMI_Link_Frame): the DMI it is for or from, a sequence
---  number, the frame unchanged and a CRC-32 over all of it, COBS-encoded
---  and delimited, so that a corrupted, repeated, reordered or lost frame
---  is found and a stream is found again at the next frame; the cores
---  produce and take the protocol frames alone. The test hub forwards the
---  plain frames to the browser UI, one per WebSocket message.
+--  their link (DMI_Link_Frame): the DMI it is for or from, the sender's
+--  epoch (its start) and sequence number, the sender's time, the frame
+--  unchanged and a CRC-32 over all of it, COBS-encoded and delimited, so
+--  that a corrupted, repeated, reordered or lost frame, a frame from
+--  before the sender's restart and the restart itself are found and a
+--  stream is found again at the next frame; the cores produce and take
+--  the protocol frames alone, the DMI with the on-board's time of each
+--  (DMI_Core.Handle_Timed_Message: the age of the speed shown). The test
+--  hub forwards the plain frames to the browser UI, one per WebSocket
+--  message.
 --
 --  Message directions:
 --     EVC -> DMI : SPEED_STATE, MODE_LEVEL, ONBOARD, ATO, SYSTEM_STATUS,
@@ -840,7 +844,10 @@ package DMI_Protocol is
 
    MSG_DMI_HELLO : constant Msg_Type_T := 16#43#;
    --  The DMI (re)started: sent once by DMI_Core.Initialise, before any
-   --  other frame of the DMI, so that the on-board sends again, in its
+   --  other frame of the DMI; and when the DMI asks for the whole picture
+   --  again (DMI_Core.Request_Picture: frames of the on-board lost, its
+   --  restart, the end of a loss; at most one a second), so that the
+   --  on-board sends again, in its
    --  next cycle, what it sends only once or at a change and the DMI
    --  shows until it changes: MSG_TRAIN_TYPES, MSG_SYSTEM_VERSION,
    --  MSG_STORED_VALUES, MSG_RBC_CONTACT (when a contact is stored),
