@@ -930,6 +930,44 @@ package body EVC_Test_Manoeuvre is
              & "taken; mode " & Mode_T'Image (EVC_Core.Mode));
    end Scenario_SM_Stamp_Rule;
 
+   --  4.8.3, the row "Movement authority (SM Authorisation)", note [4]
+   --  "rejected if the SSP and gradient already available on-board or
+   --  given together with the MA do not cover the full length of the
+   --  MA"; 4.6.3 [81] "An MA, which is included in a Supervised
+   --  Manoeuvre authorisation ..., is received". Level 2 FS with an MA,
+   --  the driver asks for SM, message 4 with its gradient ending at
+   --  200 m of an MA of 800 m: FS kept, the MA the old one, the wait
+   --  ended (4.8.4 [14]); message 4 again with the same stamp and the
+   --  gradient covering it: SM
+   procedure Scenario_SM_Rejected_MA is
+      T   : Unsigned_64;
+      EOA : Integer_64;
+   begin
+      Start_L2_SM;
+      Give_Radio_Message (1, EVC_Test_Authority.Radio_MA (10, (300, 200)));
+      Stand_X (300);
+      EOA := Integer_64 (EVC_Stored_Information.Current.MA.EOA);
+      Select_SM;
+      T := Wait_For (MCat.Train_M131, 1_000);
+      Give_Radio_Message
+        (1, SM_Authorisation (T, Length_M => 800, Grad_End_M => 200));
+      Stand_X (300);
+      Check (T /= 0 and then EOA > 0 and then EVC_Core.Mode = M_FS
+             and then EVC_Movement_Authority.MA_Present
+             and then Integer_64 (EVC_Stored_Information.Current.MA.EOA)
+                      = EOA
+             and then not EVC_Sessions.SM_Waiting,
+             "SM rejected MA: message 4 whose MA 4.8.3 [4] rejects, FS "
+             & "kept, the MA the old one, the wait ended (4.6.3 [81]); mode "
+             & Mode_T'Image (EVC_Core.Mode));
+      Give_Radio_Message (1, SM_Authorisation (T, Length_M => 800));
+      Stand_X (300);
+      Check (EVC_Core.Mode = M_SM,
+             "SM rejected MA: message 4 with the same stamp, the gradient "
+             & "covering its MA: SM (4.6.3 [81]); mode "
+             & Mode_T'Image (EVC_Core.Mode));
+   end Scenario_SM_Rejected_MA;
+
    --  3.18.3.9, 3.18.3.2.4, 3.18.3.2.5.1, 4.4.21.1.8, 4.4.21.3.1: SM
    --  without valid Train Data, the safe consist length 100 m in front
    --  of the engine and 400 m in rear: from the authorisation the

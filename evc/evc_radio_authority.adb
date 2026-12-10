@@ -1028,8 +1028,9 @@ is
    --  request for Supervised Manoeuvre (matched by EVC_Sessions, 4.8.4
    --  [14]): its MA, gradient and SSP to the stores as those of message 33
    --  (referred to the LRBG shifted by D_REF), V_SM kept, [81] for the
-   --  next cycle; none while an emergency stop is accepted and not
-   --  revoked (4.8.3, the row of the SM authorisation, [5])
+   --  next cycle once its MA is stored (Evaluate, 4.8.3 [4]); none while
+   --  an emergency stop is accepted and not revoked (4.8.3, the row of
+   --  the SM authorisation, [5])
    --  @req 5.21.2.2 D080, 5.21.2.2 A050, 3.6.3.1.3.2
    --  @req 4.8.3.1.1 Table-footnote [5]
    procedure Take_SM_Authorisation (Now_Ms    : EVC_Radio.Time_Ms_T;
@@ -1788,8 +1789,12 @@ is
                      and then EVC_Levels.Valid
                      and then EVC_Levels.Level = L2
                      and then Linked_Group_At_EOA;
-      --  [81]: the SM authorisation of the last messages, for one cycle
-      Held (C_81) := SM_Auth.Taken;
+      --  [81]: the SM authorisation of the last messages, for one cycle,
+      --  only with its MA stored: 4.8.3 [4] rejects the row "Movement
+      --  authority (SM Authorisation)" as a whole (decision: the verdict
+      --  of the cycle's radio MAs, which another MA accepted in the same
+      --  cycle would stand for)
+      Held (C_81) := SM_Auth.Taken and then MA_Received;
       SM_Auth.Taken := False;
       Evaluate_SH (Ctx, Facts,
                    EVC_Levels.Valid and then EVC_Levels.Level = L2);
