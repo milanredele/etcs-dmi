@@ -140,7 +140,7 @@ is
       From    : out Partner_Index;
       Payload : in out Octets;
       Length  : out Payload_Length_T)
-     with Pre => Frame'Last <= Max_Index
+     with Pre => Frame'Last <= Max_Index and then Payload'Last <= Max_Index
                  and then Payload'Length >= Max_Payload;
 
    --  A payload to a partner: Length > 0 with its frame, or 0 (held for

@@ -165,7 +165,8 @@ is
       From    : in out Partner_Index;
       Payload : in out Octets;
       Length  : in out Payload_Length_T)
-   with Pre => Data'Last <= Max_Index and then Payload'Length >= Max_Payload
+   with Pre => Data'Last <= Max_Index and then Payload'Last <= Max_Index
+               and then Payload'Length >= Max_Payload
    is
       C : Config_T renames Box.Config;
       IP : Net_IPv4.Header_T;

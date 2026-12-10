@@ -49,10 +49,12 @@ is
 
    function Get_32 (Data : Octets; At_Index : Positive) return Unsigned_32
      with Pre => At_Index >= Data'First and then Data'Last <= Max_Index
+                 and then At_Index <= Max_Index
                  and then At_Index + 3 <= Data'Last;
 
    function Get_MAC (Data : Octets; At_Index : Positive) return MAC_T
      with Pre => At_Index >= Data'First and then Data'Last <= Max_Index
+                 and then At_Index <= Max_Index
                  and then At_Index + 5 <= Data'Last;
 
    procedure Put_16
@@ -62,10 +64,12 @@ is
    procedure Put_32
      (Data : in out Octets; At_Index : Positive; Value : Unsigned_32)
      with Pre => At_Index >= Data'First and then Data'Last <= Max_Index
+                 and then At_Index <= Max_Index
                  and then At_Index + 3 <= Data'Last;
 
    procedure Put_MAC (Data : in out Octets; At_Index : Positive; MAC : MAC_T)
      with Pre => At_Index >= Data'First and then Data'Last <= Max_Index
+                 and then At_Index <= Max_Index
                  and then At_Index + 5 <= Data'Last;
 
    --  The sum of RFC 1071: the 16-bit words of Data in one's complement

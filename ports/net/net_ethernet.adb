@@ -20,15 +20,14 @@ is
 
    procedure Parse (Frame : Octets; Header : out Header_T; Valid : out Boolean)
    is
-      F : constant Positive := Frame'First;
    begin
       Header := (others => <>);
       Valid := Frame'Length >= Min_Frame and then Frame'Length <= Max_Frame;
       if Valid then
          Header :=
-           (Destination => Get_MAC (Frame, F),
-            Source      => Get_MAC (Frame, F + 6),
-            Kind        => Get_16 (Frame, F + 12));
+           (Destination => Get_MAC (Frame, Frame'First),
+            Source      => Get_MAC (Frame, Frame'First + 6),
+            Kind        => Get_16 (Frame, Frame'First + 12));
       end if;
    end Parse;
 

@@ -50,7 +50,8 @@ is
 
    --  The header of Frame; Valid is False for a length outside 60 .. 1514
    procedure Parse (Frame : Octets; Header : out Header_T; Valid : out Boolean)
-     with Pre => Frame'Last <= Max_Index;
+     with Pre  => Frame'Last <= Max_Index,
+          Post => Valid = (Frame'Length in Min_Frame .. Max_Frame);
 
    --  Writes the header into Frame, pads a payload of Payload_Length
    --  bytes already in place with 0 up to the minimum, and gives the

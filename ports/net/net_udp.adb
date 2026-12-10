@@ -40,7 +40,7 @@ is
       Header      : out Header_T;
       Verdict     : out Verdict_T)
    is
-      F : constant Positive := Data'First;
+      F : constant Integer := Data'First;
       Length : Natural;
    begin
       Header := (others => <>);

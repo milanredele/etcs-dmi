@@ -48162,3 +48162,26 @@ Master before: runner 1591 passed (29 with a correction) / 889 failed /
 732 blocked; `evc_test` 18518 checks, `dmi_test` 2392; proof 18492
 checks, none unproved; stack 27448 of 32768 B. A backlog id may have
 five digits from this round on (`test/tools/backlog.py`).
+
+### UDP over Ethernet without a board: Ethernet II, ARP, IPv4, UDP as pure units, back to back on the host (e8/udp) (2026-12-10)
+
+Built (B9878's pure half): `ports/net`, SPARK, the on-board's switches and restrictions. `Net_Wire` (big-endian
+fields byte by byte, the RFC 1071 sum), `Net_Ethernet` (60 .. 1514 B; the FCS the controller's), `Net_ARP`
+(RFC 826; a group or zero sender refused), `Net_IPv4` (options skipped by IHL, fragments dropped, TTL not judged:
+RFC 1122 3.2.1.7; sent DF, TTL 64), `Net_UDP` (length the IP payload's; checksum 0 refused: every partner computes
+it), `Net_Box` (Start, Receive, Send, Take_Frame; 26 counters; no ICMP). A payload is 0 .. 1472 B: a DMI frame
+(512 B at most) makes a link frame of 523 B at most, two to a datagram; a cycle's outputs beyond one datagram go in
+several of whole link frames (the join, B9878). The partners' MACs static or resolved per partner (one datagram
+held each, asked again after 60 s, requests 1 s apart): the user's, static recommended (B10075); the addresses into
+the configuration (B10076). Compared: RFC 1071's example, the IPv4 header of checksum B861, CRC-32 CBF43926;
+datagrams of 0, 1, 17, 18, 19, 100, 1471, 1472 B byte for byte with python3's struct and its own RFC 1071 sum, the
+FCS model with zlib.crc32 (`test/tools/net_frames.py`); never the kernel's bytes (a raw socket or BPF needs root):
+the first interoperation is a board or a tap device. `obj/net_test` (103 checks): three boxes on a hub, every
+length both ways clean, then 2 % lost, 2 % repeated, 5 % damaged: no wrong payload, a damaged frame taken only
+through its source MAC or padding; fuzz 600000 frames, raised 0, random taken 0; two to four bytes changed passed
+the 16-bit sums with a wrong payload 82 times in 200000 (the FCS's and the link CRC's job). Under QEMU
+(`ports/net/qemu/run.sh`) the loop's 2948 frames have the host's digest. TMS570: text 11080 B, data 12, bss 0; a
+box's state about 4.7 kB, the caller's. Proved ad hoc: 335 checks, none unproved, 482 steps at most (B10077).
+No sequence moved, no golden. PC: a UDP socket, no root (`ports/hosted/evc.adb`, `dmi.adb`, `test/tools/server.js`;
+ports/net unused there). Board, below `Net_Ethernet`, from memory: the EMAC with CPPI descriptors (8 kB of CPPI
+RAM), receive buffers about 8 x 1536 B, MDIO for the DP83630's link state (B9878).

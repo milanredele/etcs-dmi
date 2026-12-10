@@ -76,6 +76,7 @@ is
       Destination_Port : Unsigned_16;
       Payload_Length   : Natural)
      with Pre => At_Index >= Data'First and then Data'Last <= Max_Index
+                 and then At_Index <= Max_Index
                  and then Payload_Length <= Max_Payload
                  and then At_Index + Header_Length + Payload_Length - 1
                           <= Data'Last;

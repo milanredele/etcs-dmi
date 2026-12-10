@@ -25,29 +25,31 @@ is
 
    procedure Parse (Data : Octets; Packet : out Packet_T; Valid : out Boolean)
    is
-      F : constant Positive := Data'First;
-      Code : Unsigned_16;
    begin
       Packet := (others => <>);
       Valid := False;
-      if Data'Length < Packet_Length
-        or else Get_16 (Data, F) /= Hardware_Ethernet
-        or else Get_16 (Data, F + 2) /= Protocol_IPv4
-        or else Data (F + 4) /= 6
-        or else Data (F + 5) /= 4
-      then
+      if Data'Length < Packet_Length then
          return;
       end if;
-      Code := Get_16 (Data, F + 6);
-      if Code /= 1 and then Code /= 2 then
-         return;
-      end if;
-      Packet :=
-        (Operation  => (if Code = 1 then Request else Reply),
-         Sender_MAC => Get_MAC (Data, F + 8),
-         Sender_IP  => Get_32 (Data, F + 14),
-         Target_MAC => Get_MAC (Data, F + 18),
-         Target_IP  => Get_32 (Data, F + 24));
+      declare
+         F : constant Positive := Data'First;
+         Code : constant Unsigned_16 := Get_16 (Data, F + 6);
+      begin
+         if Get_16 (Data, F) /= Hardware_Ethernet
+           or else Get_16 (Data, F + 2) /= Protocol_IPv4
+           or else Data (F + 4) /= 6
+           or else Data (F + 5) /= 4
+           or else (Code /= 1 and then Code /= 2)
+         then
+            return;
+         end if;
+         Packet :=
+           (Operation  => (if Code = 1 then Request else Reply),
+            Sender_MAC => Get_MAC (Data, F + 8),
+            Sender_IP  => Get_32 (Data, F + 14),
+            Target_MAC => Get_MAC (Data, F + 18),
+            Target_IP  => Get_32 (Data, F + 24));
+      end;
       Valid := not Is_Group (Packet.Sender_MAC)
                and then Packet.Sender_MAC /= Zero_MAC;
    end Parse;

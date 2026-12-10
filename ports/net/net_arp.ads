@@ -45,6 +45,7 @@ is
    --  Writes Packet at Data (At_Index .. At_Index + 27)
    procedure Put (Data : in out Octets; At_Index : Positive; Packet : Packet_T)
      with Pre => At_Index >= Data'First and then Data'Last <= Max_Index
+                 and then At_Index <= Max_Index
                  and then At_Index + Packet_Length - 1 <= Data'Last;
 
 end Net_ARP;

@@ -26,7 +26,7 @@ is
    procedure Parse
      (Data : Octets; Header : out Header_T; Verdict : out Verdict_T)
    is
-      F : constant Positive := Data'First;
+      F : constant Integer := Data'First;
       Head : Natural;
       Total : Natural;
    begin

@@ -80,6 +80,7 @@ is
       Payload_Length : Natural;
       Identification : Unsigned_16)
      with Pre => At_Index >= Data'First and then Data'Last <= Max_Index
+                 and then At_Index <= Max_Index
                  and then At_Index + Header_Length - 1 <= Data'Last
                  and then Payload_Length <= Max_Payload;
 
