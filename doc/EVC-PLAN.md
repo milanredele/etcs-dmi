@@ -48033,3 +48033,89 @@ Each item's reading was written before its code was read (the clauses, the purpo
 - **Item 4, the DMI's silence in LS: disagree in part (B9960).** In LS the on-board supervises only in the background (4.4.19.3.1) and the driver observes the line-side information (4.4.19.3.2). The LS column of 4.7.2 shows the train speed and not the permitted speed, so the shown speed is what the driver keeps the line-side limits by (claim 1 holds). The 1000 ms is ours: `EVC_Link_Timeout_Ms`, with no time in the DMI text (claim 2 holds). Any message resets the count (`Note_EVC_Message`), but the on-board puts `MSG_SPEED_STATE` in every cycle without a condition (`EVC_Core.Outputs.Send_Supervision`). "Other messages without the speed" therefore needs a full outbox (dropped after the cycle's status messages) or a loss selective to those frames: claim 3 holds in its mechanism and is overstated in its cause. No age and no watchdog of the DMI (claim 4 holds). It is not LS alone: SR, OS, UN, SH and RV have the same reliance. The on-board's own speed estimate is outside the question.
 
 Counts: 7 verdicts (items 1 and 3 per part, 1 (c) counted as its Kn); 2 agree (1 (b), 3 (b)), 5 disagree in part (1 (a), 1 (c), 2, 3 (a), 4), 0 undecided; 6 backlog lines (B9955 to B9960). My calls: no defect of the on-board left standing in item 1 (its verdict is the letter's, 4120100_17 stays the sequence's); the link's start frame is the defence that does not hold (B9957, a decision of the protocol before the board); the gamma Kn is a bound of the letter with a permissive side (B9956).
+
+### Integration of round 101 (2026-12-10)
+
+Merged in this order: e8/dmi-ls (53657818), e8/qemu (4701df5f),
+e8/tunnel (2bce12e4), e8/link (59e1350e), c/sm-verdict (0b40d8a9), the
+baseline (e024ace3), e8/review-101 (eb0decab). Six agents, 66.2 USD
+(c/sm-verdict alone 24.4: eight units and their proofs).
+
+**The chain on e024ace3** (all steps exit 0): the runner 1591 passed
+(29 with a correction) / 889 failed / 732 blocked, 0 regressions, 0
+untriaged (one sequence moved: 4120100_17 SV30 failed at 84, now at
+86; failed by triage: s076 648, model 220, curves 12, E8 6, NTC 3,
+onboard 0); `dmi_test` 2392 checks (2351 before), `evc_test` 18518
+(18350 before), 0 failures; the fuzzers raised 0, each with a phase
+for the link; `evc_efs_test` 518 checks, `evc_s076_check` 0 failures;
+`evc_tunnel_test` 21 checks, 0 failed; the proof 18492 checks (18432
+before), none unproved, margin 47726 of 100000 steps; the cross build,
+the stack 27448 of 32768 B (27440 before); the on-board compiled for
+the target under QEMU equal to the golden; the wasm build and both
+smokes 0 failures. The coordinator's chain runs `ports/tms570/qemu.sh`
+beside the cross build from now on (B9915).
+
+**The on-board.** A Supervised Manoeuvre authorisation is acted on
+only once the MA of that message is accepted (B9745, B9725, B9835
+closed; B9836 as decided): the opposite direction by a verdict before
+the turn that uses the stores' own coverage rule from the turned front
+end, the same direction after the stored information's verdict;
+twenty-three checks red before, inside a mission. Under an emergency
+stop the old code had also taken the opposite packets and tripped the
+train. Kn of a brake percentage train bounded as 3.13.2.2.9.2.1 and
+.2 give in the image's format 8 (B9837 closed).
+
+**The phase.** Built on the host: the frame of the link between the
+boxes (its DMI, a sequence number, a CRC-32, found again at the next
+delimiter; both ends, the hosts, the hub, the page's wire with
+corruption; B7589 closed); the tunnel (every port over one pipe, the
+environment's proxy, the golden in lock-step in two processes, level 1
+and level 2); the target's code under QEMU's Cortex-R5F equal to the
+host's golden over 600 cycles, the objects those of the board's build
+(the stack's high-water mark 28552 B with the bench's frames, about
+27100 B for the on-board against the static 27440). The analysis:
+outside FS the speed the DMI shows is the driver's barrier for limits
+the on-board does not know; the DMI's failure picture after 1000 ms
+of whole-link silence is a number of ours.
+
+**The review** (seven verdicts: two agree, five disagree in part, none
+undecided; no defect of the on-board left standing): 4120100_17 is
+the sequence's data (its opposite message 4 covers nothing of the
+about 307 m between the turned front end and its reference group);
+B9955 (the scenario does not test a profile beginning beyond the
+turned front end); B9956 (the bound of Kn holds for a gamma train too
+by the letter; a too large Kn- is permissive downhill); **B9957 (a
+delayed copy of a start frame reopens the receiver's window: an
+action twice, an old picture as current) and B9958 (a lost start
+frame: frames dropped as stale with no sign)**: the link's one defence
+that does not hold; B9959 (the tunnel test: RTM and ATO in no digest,
+the configuration mirror, a missing image not failed); B9960 (the
+analysis: the cause narrower, the reliance in SR, OS, UN, SH, RV too).
+
+**For the user.** B9956 with B9855 (bound a gamma train's Kn as the
+text gives, refusing an image outside it: recommended, no image in
+use is outside); B9856 (A_SB01 above A_SB12: the text states no
+order: leave); B9876 (two DMIs: the active cab's DMI gets the picture
+and gives the actions, the other's frames are dropped; the DMI text
+is silent: recommended); B9879 (at most one request for the whole
+picture a second after gaps: a bound of ours); B9936 (the 1000 ms of
+the DMI's silence against the 1.5 s of SUBSET-041 for an indication:
+keep 1000 ms); B9935 with B9960 (the DMI supervises the freshness of
+the speed itself, in every mode: recommended); B9937 (a constant
+delay of the link: the on-board's time in the frame, judged by the
+DMI: recommended over a bound left to the network); B9938 (a watchdog
+of the DMI's box: hardware, later); B9875 (`common/` into the proof:
+recommended); B9645 (a pending selection of level 2 at the End of
+Mission: cancel it: recommended); B9605 (a selection of level 2
+during a session with another RBC: keep it dropped: recommended, a
+reading of ours).
+
+**Next, without the board:** the link's start frame (B9957, B9958)
+with the speed's freshness at the DMI; the executive joined to the
+tunnel and the link (T3, B9896, B9898); what is kept without power as
+an image (L5); the time of a cycle on the host and under QEMU over
+the replayed corpus (T8, B9916); the pure half of UDP over Ethernet
+(B9878); `common/` in the proof (B9875). With the board, later: the
+startup, the self-tests, the drivers.
+
+Next free backlog id: B9975.
