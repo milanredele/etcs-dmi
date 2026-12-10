@@ -3224,6 +3224,41 @@ package body S076_Run is
       return -1;
    end Mode_Profile_Limit;
 
+   --  The TSR an expression names by its index, V_TSR_<n>, km/h: the
+   --  n+1-th V_TSR (packet 65) of the last telegram before the step that
+   --  gives one, in the telegram's order; -1 when it names none or that
+   --  telegram has fewer
+   function TSR_Limit (E : String) return Integer is
+      At_N : constant Natural := Ada.Strings.Fixed.Index (E, "V_TSR_");
+      N    : Natural;
+      K    : Natural := 0;
+      V    : Integer := -1;
+      Last : Natural := 0;
+   begin
+      if At_N = 0 or else At_N + 6 > E'Last
+        or else E (At_N + 6) not in '0' .. '9'
+      then
+         return -1;
+      end if;
+      N := Character'Pos (E (At_N + 6)) - Character'Pos ('0');
+      for I in 1 .. Seq.Timer_Count loop
+         if Same (Image (Seq.Timers (I).Name_Text), "V_TSR")
+           and then Seq.Timers (I).Step < Seq.Steps (Cur).Number
+         then
+            if Seq.Timers (I).Step /= Last then
+               Last := Seq.Timers (I).Step;
+               K := 0;
+               V := -1;
+            end if;
+            if K = N and then Seq.Timers (I).Value < 127 then
+               V := Natural (Seq.Timers (I).Value) * 5;
+            end if;
+            K := K + 1;
+         end if;
+      end loop;
+      return V;
+   end TSR_Limit;
+
    --  A speed limit an expression names: a national value, else V_MAMODE
    function Named_Limit (E : String) return Integer is
      (if National_Limit (E) >= 0 then National_Limit (E)
@@ -3714,6 +3749,11 @@ package body S076_Run is
                             & " and SBI" & S.V_SBI'Image & " km/h");
             elsif Has (E, "warning") then
                Kmh := S.V_Wsl - 1;
+            elsif not Below and then TSR_Limit (E) >= 0 then
+               --  a TSR of the sequence's packets 65 named by its index
+               --  (V_TSR_1 ahead of the one the train runs under): above
+               --  it as above the permitted speed
+               Kmh := TSR_Limit (E) + 1;
             elsif Named_Limit (E) >= 0 then
                --  a national speed value (A.3.2, or the sequence's packet
                --  3), or the mode profile's (V_MAMODE): above or below it
@@ -9674,7 +9714,9 @@ package body S076_Run is
    --  confidence interval its limits are the estimated front end's; for
    --  a limit of the max safe front end the reference is corrected by
    --  the difference of the tool's interval and ours at the change (Ours
-   --  of a named max safe front end is already that end's)
+   --  of a named max safe front end is already that end's); a tool
+   --  without an interval (cells of zero) has its max safe front end on
+   --  its estimated one, so ours is still added
    function Reference_Distance (C : Curve_Set_T; Col : Curve_Column_T;
                                 V : Long_Float; Ch : B.Change_T)
      return Long_Float
@@ -9683,7 +9725,9 @@ package body S076_Run is
       CI : constant Long_Float :=
         (if Wb = No_Value then 0.0 else Workbook_Interval (C, Wb));
    begin
-      if CI <= 0.0 or else not Max_Safe_Limit (C, Col, V) then
+      if Wb = No_Value or else CI < 0.0
+        or else not Max_Safe_Limit (C, Col, V)
+      then
          return Wb;
       end if;
       return Wb - CI
@@ -9813,8 +9857,10 @@ package body S076_Run is
                       & " m, workbook " & Tenths (Wb_Bf) & " m ("
                       & Tenths (Ours_Bf - Wb_Bf) & " m, margin "
                       & Tenths (Mg_Bf) & " m); at the change "
-                      & Tenths (V) & " km/h: " & Tenths (Diff)
-                      & " m, margin " & Tenths (Mg) & " m; travel "
+                      & Tenths (V) & " km/h: "
+                      & (if Wb = No_Value then "- (no workbook value)"
+                         else Tenths (Diff) & " m")
+                      & ", margin " & Tenths (Mg) & " m; travel "
                       & Tenths (Ours_Bf - Ours) & " m");
          end if;
       elsif Verbose then
