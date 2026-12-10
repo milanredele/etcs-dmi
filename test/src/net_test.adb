@@ -29,6 +29,9 @@
 --  Bounds    the largest payload and frame, the table full, the cases
 --            each counter is for, the clock wrapping
 --
+--  Loop      two boxes back to back by Net_Loop, the digest of their
+--            frames, which ports/net/qemu/run.sh compares with the target's
+--
 --  "net_test --dump" prints the frames built here, one a line, for
 --  test/tools/net_frames.py, which checks them with an implementation of
 --  its own (python3's struct and zlib, independent of these units).
@@ -42,6 +45,7 @@ with Net_ARP;
 with Net_IPv4;
 with Net_UDP;
 with Net_Box; use Net_Box;
+with Net_Loop;
 
 procedure Net_Test is
 
@@ -859,11 +863,18 @@ procedure Net_Test is
       Check (Length = 0, "nothing more owed");
    end Bounds;
 
+   Loop_Result : Net_Loop.Result_T;
+
 begin
    Vectors;
    if Dump then
       return;
    end if;
+   --  Two boxes back to back, as under QEMU (ports/net/qemu/run.sh)
+   Net_Loop.Run (Loop_Result);
+   Check (Loop_Result.Crossed = Net_Loop.Expected
+          and then Loop_Result.Wrong = 0, "the loop: every length both ways");
+   Put_Line ("net_test: loop " & Net_Loop.Image (Loop_Result));
    Back_To_Back ("dynamic, clean", (Static => False, others => <>));
    Back_To_Back ("static, clean", (Static => True, others => <>));
    Back_To_Back ("dynamic, lost, repeated, damaged datagrams, no FCS",
