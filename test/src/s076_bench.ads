@@ -26,6 +26,7 @@
 --  text / system status events of the window as lists.
 
 pragma Ada_2012;
+with Ada.Environment_Variables;
 with Interfaces; use Interfaces;
 with EVC_Bytes;
 with EVC_Config;
@@ -571,5 +572,27 @@ package S076_Bench is
    function Last_Sent_Ms (Session : Positive) return Unsigned_64;
    function T_Train_Of (Session : Positive; Nid : Natural) return Integer_64;
    function Last_Request (Session : Positive) return Natural;
+
+   --  The time of the on-board's cycles, when the environment variable
+   --  S076_TIME is set (and not "0"): every EVC_Core.Tick timed by the
+   --  thread's processor time (the wall clock's beside it), the
+   --  Handle_Input calls of its cycle apart. Time_Sequence names the sequence that runs next (it ends
+   --  the previous one), Time_Step the step being run; Write_Times
+   --  writes obj/evc_s076_time.txt: the histogram of the Tick's time,
+   --  the twenty worst cycles of the run (sequence, step, cycle: the
+   --  Ticks since the bench's Reset) and a line per sequence. With
+   --  S076_RECORD=<file> the bench also records every call it makes of
+   --  EVC_Core and the outputs it takes (ports/tms570/qemu_replay.sh):
+   --  for one sequence, each Reset starts the file anew.
+   Timing : constant Boolean;
+   procedure Time_Sequence (Name : String);
+   procedure Time_Step (Step : Natural);
+   procedure Write_Times;
+
+private
+
+   Timing : constant Boolean :=
+     Ada.Environment_Variables.Exists ("S076_TIME")
+     and then Ada.Environment_Variables.Value ("S076_TIME") /= "0";
 
 end S076_Bench;

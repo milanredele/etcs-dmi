@@ -35,6 +35,7 @@ with Ada.Environment_Variables;
 with Ada.Strings.Fixed;
 with Ada.Text_IO;      use Ada.Text_IO;
 with Interfaces;       use Interfaces;
+with S076_Bench;
 with S076_Run;         use S076_Run;
 with S076_Sequences;   use S076_Sequences;
 with S076_Tables;
@@ -832,6 +833,7 @@ package body S076_Main is
          Put_Line ("evc_s076_run: " & Path & " unreadable, skipped");
          return;
       end if;
+      S076_Bench.Time_Sequence (Image (Loaded.Name));
       Run_Loaded (Verbose => False);
       declare
          Name : constant String := Image (Loaded.Name);
@@ -1243,7 +1245,9 @@ begin
             Put_Curves (Loaded);
          end if;
          Trace_Corrections := Verbose;
+         S076_Bench.Time_Sequence (Image (Loaded.Name));
          Run_Loaded (Verbose);
+         S076_Bench.Write_Times;
          Put_Line (Image (Loaded.Name) & ": "
                    & Outcome_Word (Outcome)
                    & (if Applied = No_Correction then ""
@@ -1302,6 +1306,7 @@ begin
    end loop;
 
    Write_Report (Clock - Start, Corpus);
+   S076_Bench.Write_Times;
    if Update then
       Write_Baseline;
    end if;
