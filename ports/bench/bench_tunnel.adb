@@ -1,0 +1,103 @@
+--  ETCS on-board on the bench
+--  The records of the tunnel: implementation.
+
+package body Bench_Tunnel is
+
+   function Inc (N : Natural) return Natural is
+     (if N < Natural'Last then N + 1 else N);
+
+   function Encode (S : Status_Record_T) return Status_Bytes_T is
+      Data : Status_Bytes_T := (others => 0);
+   begin
+      Data (1) := Boolean'Pos (S.Failed);
+      Data (2) := S.Config_Status;
+      Data (3) := Boolean'Pos (S.Loaded);
+      Data (5) := Byte (S.Rejections and 16#FF#);
+      Data (6) := Byte (Shift_Right (S.Rejections, 8));
+      Data (7) := Byte (S.Dropped and 16#FF#);
+      Data (8) := Byte (Shift_Right (S.Dropped, 8));
+      for N in 0 .. 7 loop
+         Data (9 + N) := Byte_Of (S.Time_Ms, N);
+      end loop;
+      return Data;
+   end Encode;
+
+   function Decode (Data : Status_Bytes_T) return Status_Record_T is
+      Time : Unsigned_64 := 0;
+   begin
+      for N in reverse 0 .. 7 loop
+         Time := Shift_Left (Time, 8) or Unsigned_64 (Data (9 + N));
+      end loop;
+      return (Failed        => Data (1) /= 0,
+              Config_Status => Data (2),
+              Loaded        => Data (3) /= 0,
+              Rejections    => Get_U16 (Data, 5),
+              Dropped       => Get_U16 (Data, 7),
+              Time_Ms       => Time);
+   end Decode;
+
+   function Header (Kind : Kind_T; Length : Natural) return Header_T is
+     ((Kind, Byte (Length mod 256), Byte (Length / 256)));
+
+   function Valid (From : Direction_T; Kind : Kind_T; Length : Natural)
+                   return Boolean is
+   begin
+      if Length > Max_Payload then
+         return False;
+      elsif Kind <= Last_Port then
+         return True;
+      end if;
+      case From is
+         when From_PC =>
+            case Kind is
+               when Initialise | Enter_Failure | Sync =>
+                  return Length = 0;
+               when Set_UTC | Tick =>
+                  return Length = 4;
+               when Configure =>
+                  return Length >= 1;
+               when others =>
+                  return False;
+            end case;
+         when From_Board =>
+            return Kind = Status and then Length = Status_Length;
+      end case;
+   end Valid;
+
+   procedure Push (P        : in out Parser_T;
+                   From     : Direction_T;
+                   B        : Byte;
+                   Complete : out Boolean)
+   is
+      Ended : Boolean := False;
+   begin
+      Complete := False;
+      if P.Got < Header_Length then
+         P.Got := P.Got + 1;
+         P.Head (P.Got) := B;
+         if P.Got = Header_Length then
+            P.Kind := P.Head (1);
+            P.Length := Natural (P.Head (2)) + 256 * Natural (P.Head (3));
+            P.Filled := 0;
+            Ended := P.Length = 0;
+         end if;
+      else
+         --  the payload; beyond Max_Payload it is passed over
+         if P.Filled < Max_Payload then
+            P.Data (P.Filled + 1) := B;
+         end if;
+         P.Filled := P.Filled + 1;
+         Ended := P.Filled >= P.Length;
+      end if;
+      if Ended then
+         P.Got := 0;
+         if Valid (From, P.Kind, P.Length) then
+            P.Records := Inc (P.Records);
+            Complete := True;
+         else
+            P.Dropped := Inc (P.Dropped);
+         end if;
+      end if;
+   end Push;
+
+end Bench_Tunnel;

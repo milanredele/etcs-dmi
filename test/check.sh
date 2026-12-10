@@ -73,6 +73,9 @@ silent_build "$hostobj" -s -j0 -p -q -P etcsdmi.gpr
 # the on-board alone, with its own switches: the style checks and the
 # restrictions of evc/restrictions.adc
 silent_build obj/evc -s -j0 -p -q -P etcs_evc.gpr
+# the PC's side of the bench's tunnel: the environment of sim/ on the
+# proxy of EVC_Core (the board's side, obj/evc_tunnel_board, is above)
+silent_build obj/bench_pc -s -j0 -p -q -P ports/bench/bench_pc.gpr
 
 # The checks are independent programs on one core each: they run side by
 # side, every one into its own file, and are reported in this order when
@@ -127,6 +130,8 @@ start comments 1 python3 test/tools/comment_check.py --check
 start evc_efs_test 1 ./obj/evc_efs_test
 start evc_s076_check 1 ./obj/evc_s076_check
 start evc_s076_run 1 ./obj/evc_s076_run
+# the bench's tunnel: the golden in lock-step through a pipe
+start evc_tunnel_test 1 ./obj/evc_tunnel_test
 wait
 
 # Every result in the order above; a failing check shows its last lines

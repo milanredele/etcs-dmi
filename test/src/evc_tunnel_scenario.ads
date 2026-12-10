@@ -1,0 +1,33 @@
+--  ETCS on-board on the bench, host test
+--  The scenario of the bench's golden (EVC_Test_Bench.Scenario_Bench_
+--  Onboard: the start of mission in level 1 on the DMI's frames, the
+--  automatic driver, a cycle of 100 ms) driven on Sim_Onboard_Env alone,
+--  so that it runs the same against the on-board in the process
+--  (evc_tunnel_board --direct) and against the proxy of EVC_Core
+--  (evc_tunnel_test). Each cycle gives the digest of what the
+--  environment saw of the on-board in it: the DMI frames, the juridical
+--  records, the train interface's commands, the bench's state.
+
+package Evc_Tunnel_Scenario is
+
+   --  The cycles of the golden bench_onboard, then the mission to its
+   --  stop in front of the EOA
+   Golden_Cycles : constant := 600;
+   Max_Cycles    : constant := 6_600;
+
+   subtype Digest_T is String (1 .. 64);
+
+   procedure Start;
+
+   --  Cycle K (from 1) and its digest
+   procedure Cycle (K : Positive; Observed : out Digest_T);
+
+   --  The train stopped under the release speed monitoring, after the
+   --  golden's cycles
+   function Stopped return Boolean;
+
+   --  The digest of the DMI frames of the golden's cycles (that of
+   --  test/golden/evc/bench_onboard.sha256 when the on-board is right)
+   function DMI_Digest return Digest_T;
+
+end Evc_Tunnel_Scenario;
