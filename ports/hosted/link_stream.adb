@@ -17,7 +17,19 @@
 with DMI_Link_Frame;
 with DMI_Protocol;
 
+with Ada.Calendar.Formatting;
+
 package body Link_Stream is
+
+   function Epoch_Now return Interfaces.Unsigned_32 is
+      Since : constant Duration :=
+        Ada.Calendar."-" (Ada.Calendar.Clock,
+                          Ada.Calendar.Formatting.Time_Of
+                            (2020, 1, 1, 0.0, Time_Zone => 0));
+   begin
+      return Interfaces.Unsigned_32
+        (Long_Long_Integer (Since * 10) mod 2**32);
+   end Epoch_Now;
 
    overriding procedure Read (Stream : in out Collector;
                               Item   : out Stream_Element_Array;

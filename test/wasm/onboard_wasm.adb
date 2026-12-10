@@ -35,7 +35,9 @@ package body Onboard_Wasm is
 
    --  The link to the DMI: the protocol frames it takes to the
    --  environment's reassembler, whole
-   procedure To_Receiver (Frame : Stream_Element_Array) is
+   procedure To_Receiver (Frame   : Stream_Element_Array;
+                          Sent_Ms : Unsigned_32) is
+      pragma Unreferenced (Sent_Ms);
    begin
       Env.Receive (Frame);
    end To_Receiver;
@@ -43,14 +45,23 @@ package body Onboard_Wasm is
    --  A driver's action lost is lost: the driver presses again
    procedure Missed (Lost : Positive) is null;
 
+   --  The DMI started again: it asks for the picture itself
+   procedure Restarted is null;
+
    package Link_End is new DMI_Link_End
-     (DMI => 1, Capacity => 4096, Handle => To_Receiver, Missed => Missed);
+     (DMI => 1, Capacity => 4096, Handle => To_Receiver, Missed => Missed,
+      Restarted => Restarted);
+
+   --  The epoch of the link end: its starts in this module (the page
+   --  loads both ends afresh)
+   Starts : Unsigned_32 := 0;
 
    procedure Reset is
    begin
       Env.Reset;
       Link_End.Reset_Receiver;
-      Link_End.Restart_Sender;
+      Starts := Starts + 1;
+      Link_End.Start_Sender (Starts);
       Layout_Countdown := 0;
       TC_Buf := (others => 0);
       TC_Len := 0;
@@ -165,6 +176,9 @@ package body Onboard_Wasm is
    procedure Step (Dt_Ms : Unsigned_32) is
    begin
       Env.Step (Natural (Unsigned_32'Min (Dt_Ms, 60_000)));
+      --  the on-board's time in its frames to the DMI
+      Link_End.Set_Time
+        (Unsigned_32 (Long_Long_Integer (EVC_Core.Time_Ms) mod 2**32));
    end Step;
 
    function Tx_Buffer return System.Address is (Tx'Address);

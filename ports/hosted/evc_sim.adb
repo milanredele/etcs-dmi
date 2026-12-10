@@ -82,7 +82,9 @@ procedure EVC_Sim is
    Chunk : Stream_Element_Array (1 .. 4096);
 
    --  A frame of the link taken: to the reassembler, whole
-   procedure To_Reassembler (Frame : Stream_Element_Array) is
+   procedure To_Reassembler (Frame   : Stream_Element_Array;
+                             Sent_Ms : Interfaces.Unsigned_32) is
+      pragma Unreferenced (Sent_Ms);
    begin
       Link.Feed (Frame);
    end To_Reassembler;
@@ -90,10 +92,16 @@ procedure EVC_Sim is
    --  A driver's action lost on the link is lost: pressed again
    procedure Ignore_Gap (Lost : Positive) is null;
 
+   --  The DMI started again: the DMI asks for the picture itself
+   procedure Ignore_Restart is null;
+
    --  The link to the DMI of cab A
    package Link_End is new DMI_Link_End
      (DMI => 1, Capacity => 4096, Handle => To_Reassembler,
-      Missed => Ignore_Gap);
+      Missed => Ignore_Gap, Restarted => Ignore_Restart);
+
+   --  The simulator's time for its frames, advanced with its steps
+   Now_Ms : Unsigned_32 := 0;
 
    --  One protocol frame as one link frame
    procedure Emit (The_Type : Msg_Type_T;
@@ -120,6 +128,7 @@ procedure EVC_Sim is
    end Receive_Available;
 
 begin
+   Link_End.Start_Sender (Link_Stream.Epoch_Now);
    Create_Socket (Client);
    Address.Addr := Inet_Addr ("127.0.0.1");
    Address.Port := 1338;
@@ -128,6 +137,8 @@ begin
 
    loop
       Receive_Available;
+      Now_Ms := Now_Ms + 100;
+      Link_End.Set_Time (Now_Ms);
 
       if Auto_Drive then
          EVC_Driver.Auto_Drive;

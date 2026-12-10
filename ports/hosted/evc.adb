@@ -62,11 +62,21 @@ procedure Evc is
    --  again; nothing is asked of the DMI
    procedure Ignore_Gap (Lost : Positive) is null;
 
-   --  The link to the DMI of cab A: its frames to the environment's
-   --  reassembler, whole
+   --  The DMI started again: the DMI asks for the picture itself
+   procedure Ignore_Restart is null;
+
+   --  A frame of the DMI taken: to the environment's reassembler, whole
+   procedure From_DMI (Frame   : Stream_Element_Array;
+                       Sent_Ms : Interfaces.Unsigned_32) is
+      pragma Unreferenced (Sent_Ms);
+   begin
+      Sim_Onboard_Env.Receive (Frame);
+   end From_DMI;
+
+   --  The link to the DMI of cab A
    package Link_End is new DMI_Link_End
-     (DMI => 1, Capacity => 4096, Handle => Sim_Onboard_Env.Receive,
-      Missed => Ignore_Gap);
+     (DMI => 1, Capacity => 4096, Handle => From_DMI,
+      Missed => Ignore_Gap, Restarted => Ignore_Restart);
 
    procedure Receive_Available is
       Request : Request_Type (N_Bytes_To_Read);
@@ -186,6 +196,7 @@ begin
       return;
    end if;
    Sim_Onboard_Env.Reset;
+   Link_End.Start_Sender (Link_Stream.Epoch_Now);
    --  the host's clock from the first cycle on (3.18.5.1), in place of
    --  the bench's fixed reference that Reset gives
    Give_UTC;
@@ -220,6 +231,9 @@ begin
          UTC_Countdown := UTC_Countdown - 1;
       end if;
       Sim_Onboard_Env.Take_DMI (Frames, Last);
+      Link_End.Set_Time
+        (Interfaces.Unsigned_32
+           (Long_Long_Integer (EVC_Core.Time_Ms) mod 2**32));
       if Last >= Frames'First then
          Link_Stream.Send_Frames (Frames (Frames'First .. Last), Channel,
                                   Link_End.Send'Unrestricted_Access);

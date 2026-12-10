@@ -18,23 +18,30 @@
 --  it: the receiver and the sender of DMI_Link_Frame for the DMI named
 --  DMI, between the host's transport and the user of the protocol
 --  frames. Receive and Receive_Datagram take what the transport got and
---  hand every protocol frame taken to Handle, after Missed when frames
---  were lost just before it; Send puts one protocol frame as one link
---  frame into the host's output. The DMI's hosts answer Missed with the
---  DMI's hello, so that the on-board sends again what it sends once
---  (DMI_Protocol.MSG_DMI_HELLO); the on-board's hosts ignore it (a
---  driver's action lost is pressed again). A time-out is the user's.
+--  hand every protocol frame taken to Handle with the sender's time in
+--  it, after Restarted when it is the first of the sender's new start
+--  (its epoch) or else after Missed when frames were lost just before
+--  it; Send puts one protocol frame as one link frame into the host's
+--  output, with the epoch given at Start_Sender and the time given at
+--  Set_Time. The DMI's hosts answer Missed and Restarted with the DMI's
+--  hello (DMI_Protocol.MSG_DMI_HELLO), so that the on-board sends again
+--  what it sends once; the
+--  on-board's hosts ignore them (a driver's action lost is pressed
+--  again). A time-out is the user's.
 
 with Ada.Streams;    use Ada.Streams;
 with DMI_Link_Frame; use DMI_Link_Frame;
+with Interfaces;     use Interfaces;
 
 generic
    --  The DMI of this link (DMI_Link_Frame.DMI_Id_T)
    DMI : DMI_Id_T;
    --  The largest protocol frame received
    Capacity : Stream_Element_Count;
-   with procedure Handle (Frame : Stream_Element_Array);
+   with procedure Handle (Frame   : Stream_Element_Array;
+                          Sent_Ms : Unsigned_32);
    with procedure Missed (Lost : Positive);
+   with procedure Restarted;
 package DMI_Link_End
   with SPARK_Mode
 is
@@ -45,12 +52,16 @@ is
    --  One datagram: whole frames; a frame cut by its end is dropped
    procedure Receive_Datagram (Data : Stream_Element_Array);
 
-   --  The receiver forgets the frame being received and the sequence
-   --  (a new connection; the other end silent beyond its time-out)
+   --  The receiver forgets the frame being received and the sequence,
+   --  not the sender's epoch (the other end silent beyond its time-out)
    procedure Reset_Receiver;
 
-   --  The sender starts again at sequence 0 (a new connection)
-   procedure Restart_Sender;
+   --  The sender starts in Epoch at sequence 0: once, at the host's
+   --  start, before the first Send (DMI_Link_Frame: the epoch's source)
+   procedure Start_Sender (Epoch : Unsigned_32);
+
+   --  The host's time in milliseconds, written into the next frames sent
+   procedure Set_Time (Ms : Unsigned_32);
 
    --  Frame as one link frame at Output (Output'First .. Last); nothing
    --  (Last = Output'First - 1) when Output is shorter than

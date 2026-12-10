@@ -114,8 +114,12 @@ is
    is
       Head : constant Stream_Element_Array (1 .. Head_Length) :=
         (Stream_Element (S.DMI),
+         Byte_Of (S.Epoch, 0), Byte_Of (S.Epoch, 1),
+         Byte_Of (S.Epoch, 2), Byte_Of (S.Epoch, 3),
          Stream_Element (S.Next and 16#FF#),
-         Stream_Element (Shift_Right (S.Next, 8)));
+         Stream_Element (Shift_Right (S.Next, 8)),
+         Byte_Of (S.Time, 0), Byte_Of (S.Time, 1),
+         Byte_Of (S.Time, 2), Byte_Of (S.Time, 3));
    begin
       Last := Output'First - 1;
       if Frame'Length > Max_Frame_Length
@@ -128,8 +132,17 @@ is
                (DMI_Link_CRC.Update
                   (DMI_Link_CRC.Update (DMI_Link_CRC.Initial, Head), Frame)),
              Output, Last);
-      S.Next := Next_Sequence (S.Next);
+      S.Next := S.Next + 1;
    end Encode;
+
+   --------------
+   -- Set_Time --
+   --------------
+
+   procedure Set_Time (S : in out Sender_T; Ms : Time_T) is
+   begin
+      S.Time := Ms;
+   end Set_Time;
 
    -------------
    -- Set_DMI --
@@ -161,6 +174,7 @@ is
       D.Last_Seq := 0;
       D.Ready_Last := 0;
       D.Lost := 0;
+      D.Restart := False;
    end Reset;
 
    ---------------------
@@ -186,23 +200,70 @@ is
       end if;
    end Append;
 
-   --  The newer sequences from Last: the steps of Next_Sequence from Last
-   --  to Seq (0 when Seq is not reached within half the circle)
+   --  The newer sequences from Last: the steps from Last to Seq (0 when
+   --  Seq is not reached within half the circle)
    function Steps (Last, Seq : Sequence_T) return Natural is
-      Diff : constant Sequence_T := Seq - Last;
-      --  passing 65535 skips the 0
-      Step : constant Natural :=
-        (if Seq < Last then Natural (Diff) - 1 else Natural (Diff));
+     (if Seq - Last <= 32_767 then Natural (Seq - Last) else 0);
+
+   --  The little endian u32 of the frame being received at First
+   function U32_At (D : Decoder_T; First : Stream_Element_Offset)
+     return Unsigned_32
+   is (Unsigned_32 (D.Raw (First))
+       or Shift_Left (Unsigned_32 (D.Raw (First + 1)), 8)
+       or Shift_Left (Unsigned_32 (D.Raw (First + 2)), 16)
+       or Shift_Left (Unsigned_32 (D.Raw (First + 3)), 24))
+   with Pre => First >= 1 and then First <= D.Count - 3
+                 and then D.Count <= D.Raw'Last;
+
+   --  The sequence rule for a frame that passed the checks: taken
+   --  (Ready, D's epoch, sequence, Lost, Restart and the counters set)
+   --  or Stale
+   procedure Judge (D     : in out Decoder_T;
+                    Epoch : Epoch_T;
+                    Seq   : Sequence_T;
+                    Ready : out Boolean)
+   is
+      Step : Natural;
    begin
-      return (if Seq = 0 or else Step > 32_767 then 0 else Step);
-   end Steps;
+      Ready := False;
+      D.Restart := False;
+      if not D.Known or else Newer_Epoch (Epoch, D.Epoch) then
+         --  the first frame of the link, or the sender restarted: its
+         --  frames 0 .. Seq - 1 of the epoch are missing
+         D.Restart := D.Known;
+         D.Lost := (if D.Known then Steps (0, Seq) else 0);
+         if D.Known then
+            Count (D.Counts.Restarts);
+         end if;
+      elsif Epoch /= D.Epoch then
+         Count (D.Counts.Stale);
+         return;
+      elsif not D.Synced then
+         D.Lost := 0;
+      else
+         Step := Steps (D.Last_Seq, Seq);
+         if Step = 0 then
+            Count (D.Counts.Stale);
+            return;
+         end if;
+         D.Lost := Step - 1;
+      end if;
+      if D.Lost > 0 then
+         Count (D.Counts.Gaps);
+         Add (D.Counts.Lost, D.Lost);
+      end if;
+      D.Known := True;
+      D.Epoch := Epoch;
+      D.Synced := True;
+      D.Last_Seq := Seq;
+      Ready := True;
+   end Judge;
 
    --  The frame ended by a delimiter: taken (Ready) or dropped and counted
    procedure Complete (D : in out Decoder_T; Ready : out Boolean) is
       Received : Unsigned_32;
       Length   : Unsigned_32;
       Seq      : Sequence_T;
-      Step     : Natural;
    begin
       Ready := False;
       if D.Overflow then
@@ -215,20 +276,14 @@ is
          Count (D.Counts.Corrupted);
          return;
       end if;
-      Received := Unsigned_32 (D.Raw (D.Count - 3))
-        or Shift_Left (Unsigned_32 (D.Raw (D.Count - 2)), 8)
-        or Shift_Left (Unsigned_32 (D.Raw (D.Count - 1)), 16)
-        or Shift_Left (Unsigned_32 (D.Raw (D.Count)), 24);
+      Received := U32_At (D, D.Count - 3);
       if DMI_Link_CRC.CRC_32 (D.Raw (1 .. D.Count - Check_Length))
         /= Received
       then
          Count (D.Counts.Corrupted);
          return;
       end if;
-      Length := Unsigned_32 (D.Raw (Head_Length + 2))
-        or Shift_Left (Unsigned_32 (D.Raw (Head_Length + 3)), 8)
-        or Shift_Left (Unsigned_32 (D.Raw (Head_Length + 4)), 16)
-        or Shift_Left (Unsigned_32 (D.Raw (Head_Length + 5)), 24);
+      Length := U32_At (D, Head_Length + 2);
       if Length /= Unsigned_32 (D.Count - Min_Raw_Length) then
          Count (D.Counts.Malformed);
          return;
@@ -237,33 +292,13 @@ is
          Count (D.Counts.Foreign);
          return;
       end if;
-      Seq := Sequence_T (D.Raw (2)) or Shift_Left (Sequence_T (D.Raw (3)), 8);
-      if not D.Synced then
-         D.Lost := 0;
-      elsif Seq = 0 then
-         if D.Last_Seq = 0 then
-            Count (D.Counts.Stale);
-            return;
-         end if;
-         Count (D.Counts.Restarts);
-         D.Lost := 0;
-      else
-         Step := Steps (D.Last_Seq, Seq);
-         if Step = 0 then
-            Count (D.Counts.Stale);
-            return;
-         end if;
-         D.Lost := Step - 1;
-         if D.Lost > 0 then
-            Count (D.Counts.Gaps);
-            Add (D.Counts.Lost, D.Lost);
-         end if;
+      Seq := Sequence_T (D.Raw (6)) or Shift_Left (Sequence_T (D.Raw (7)), 8);
+      Judge (D, U32_At (D, 2), Seq, Ready);
+      if Ready then
+         D.Sent := U32_At (D, 8);
+         D.Ready_Last := D.Count - Check_Length;
+         Count (D.Counts.Accepted);
       end if;
-      D.Synced := True;
-      D.Last_Seq := Seq;
-      D.Ready_Last := D.Count - Check_Length;
-      Count (D.Counts.Accepted);
-      Ready := True;
    end Complete;
 
    ----------
@@ -309,6 +344,10 @@ is
 
    function Lost_Before (D : Decoder_T) return Natural is (D.Lost);
 
+   function Restart_Before (D : Decoder_T) return Boolean is (D.Restart);
+
+   function Sent_Ms (D : Decoder_T) return Time_T is (D.Sent);
+
    function Counters (D : Decoder_T) return Counters_T is (D.Counts);
 
    ----------
@@ -321,7 +360,9 @@ is
       for I in Data'Range loop
          Push (D, Data (I), Ready);
          if Ready and then D.Ready_Last <= D.Raw'Last then
-            Handle (D.Raw (Head_Length + 1 .. D.Ready_Last), D.Lost);
+            Handle (D.Raw (Head_Length + 1 .. D.Ready_Last),
+                    (Lost => D.Lost, Restart => D.Restart,
+                     Sent_Ms => D.Sent));
          end if;
       end loop;
    end Feed;

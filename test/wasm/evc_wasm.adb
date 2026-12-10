@@ -64,7 +64,9 @@ package body EVC_Wasm is
 
    --  The link to the DMI: the protocol frames it takes to the
    --  reassembler, whole
-   procedure To_Receiver (Frame : Stream_Element_Array) is
+   procedure To_Receiver (Frame   : Stream_Element_Array;
+                          Sent_Ms : Unsigned_32) is
+      pragma Unreferenced (Sent_Ms);
    begin
       Link.Feed (Frame);
    end To_Receiver;
@@ -72,15 +74,25 @@ package body EVC_Wasm is
    --  A driver's action lost is lost: the driver presses again
    procedure Missed (Lost : Positive) is null;
 
+   --  The DMI started again: it asks for the picture itself
+   procedure Restarted is null;
+
    package Link_End is new DMI_Link_End
-     (DMI => 1, Capacity => 4096, Handle => To_Receiver, Missed => Missed);
+     (DMI => 1, Capacity => 4096, Handle => To_Receiver, Missed => Missed,
+      Restarted => Restarted);
+
+   --  The epoch of the link end: its starts in this module; the mock's
+   --  time, advanced by Step
+   Starts : Unsigned_32 := 0;
+   Now_Ms : Unsigned_32 := 0;
 
    procedure Reset is
    begin
       EVC_Mock.Reset;
       Link.Reset;
       Link_End.Reset_Receiver;
-      Link_End.Restart_Sender;
+      Starts := Starts + 1;
+      Link_End.Start_Sender (Starts);
       Tx_Filled := 0;
       Auto := True;
    end Reset;
@@ -109,6 +121,8 @@ package body EVC_Wasm is
          EVC_Driver.Auto_Drive;
       end if;
       EVC_Mock.Step (Float (Dt_Ms) / 1000.0, Emit'Access);
+      Now_Ms := Now_Ms + Dt_Ms;
+      Link_End.Set_Time (Now_Ms);
    end Step;
 
    function Tx_Buffer return System.Address is (Tx'Address);

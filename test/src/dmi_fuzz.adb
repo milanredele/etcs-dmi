@@ -473,7 +473,8 @@ procedure DMI_Fuzz is
    end Contain_And_Restart;
 
    --  The link phase: the DMI's end of the link, its frames to DMI_Core
-   procedure To_DMI (Frame : Stream_Element_Array) is
+   procedure To_DMI (Frame : Stream_Element_Array; Sent_Ms : Unsigned_32) is
+      pragma Unreferenced (Sent_Ms);
    begin
       if Frame'Length >= Header_Length then
          DMI_Core.Handle_Message
@@ -490,8 +491,16 @@ procedure DMI_Fuzz is
       DMI_Core.Queue_Message (MSG_DMI_HELLO, (1 .. 0 => 0));
    end Missed;
 
+   Restarts_Told : Natural := 0;
+   procedure Restarted is
+   begin
+      Restarts_Told := Restarts_Told + 1;
+      DMI_Core.Queue_Message (MSG_DMI_HELLO, (1 .. 0 => 0));
+   end Restarted;
+
    package Link_End is new DMI_Link_End
-     (DMI => 1, Capacity => 1024, Handle => To_DMI, Missed => Missed);
+     (DMI => 1, Capacity => 1024, Handle => To_DMI, Missed => Missed,
+      Restarted => Restarted);
 
    Steps    : Natural := 60_000;
    The_Type : Msg_Type_T := 0;
@@ -612,8 +621,9 @@ begin
    -- 5. the link: link frames of in-domain messages from a sender of the
    --    DMI of cab A (now and then of cab B), damaged on their way
    declare
-      Sender : DMI_Link_Frame.Sender_T := DMI_Link_Frame.Start (1);
-      Other  : DMI_Link_Frame.Sender_T := DMI_Link_Frame.Start (2);
+      Epoch  : Unsigned_32 := 1;
+      Sender : DMI_Link_Frame.Sender_T := DMI_Link_Frame.Start (1, Epoch);
+      Other  : DMI_Link_Frame.Sender_T := DMI_Link_Frame.Start (2, Epoch);
       Frame  : Stream_Element_Array (1 .. 1024);
       Wire   : Stream_Element_Array (1 .. 2048);
       W_Last : Stream_Element_Offset;
@@ -633,7 +643,10 @@ begin
             DMI_Link_Frame.Encode
               (Other, Frame (1 .. Header_Length + Last), Wire, W_Last);
          elsif Chance (1) then
-            Sender := DMI_Link_Frame.Start (1);
+            --  a restart, now and then with an epoch not newer
+            Epoch := Epoch + Unsigned_32 (Pick (0, 3)) - 1;
+            Sender := DMI_Link_Frame.Start (1, Epoch);
+            DMI_Link_Frame.Set_Time (Sender, Unsigned_32 (Pick (0, 1_000_000)));
             DMI_Link_Frame.Encode
               (Sender, Frame (1 .. Header_Length + Last), Wire, W_Last);
          else

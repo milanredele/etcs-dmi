@@ -28,6 +28,7 @@ with Link_Stream;
 
 with GNAT.Sockets;  use GNAT.Sockets;
 with Ada.Streams;   use Ada.Streams;
+with Interfaces;    use type Interfaces.Unsigned_32;
 with Ada.Real_Time; use Ada.Real_Time;
 
 procedure Dmi is
@@ -43,7 +44,9 @@ procedure Dmi is
    Chunk : Stream_Element_Array (1 .. 4096);
 
    --  A frame of the link taken: to the reassembler, whole
-   procedure To_Reassembler (Frame : Stream_Element_Array) is
+   procedure To_Reassembler (Frame   : Stream_Element_Array;
+                             Sent_Ms : Interfaces.Unsigned_32) is
+      pragma Unreferenced (Sent_Ms);
    begin
       Link.Feed (Frame);
    end To_Reassembler;
@@ -56,9 +59,18 @@ procedure Dmi is
       DMI_Core.Queue_Message (DMI_Protocol.MSG_DMI_HELLO, (1 .. 0 => 0));
    end Ask_Again;
 
+   --  The on-board started again: the DMI's hello as well
+   procedure Ask_All is
+   begin
+      Ask_Again (1);
+   end Ask_All;
+
    package Link_End is new DMI_Link_End
      (DMI => 1, Capacity => 65_536, Handle => To_Reassembler,
-      Missed => Ask_Again);
+      Missed => Ask_Again, Restarted => Ask_All);
+
+   --  The DMI's time for its frames, advanced with its ticks
+   Now_Ms : Interfaces.Unsigned_32 := 0;
 
    --  The screen and the outbox, sent as link frames after each cycle
    Outgoing : aliased Link_Stream.Collector (400_000);
@@ -83,6 +95,7 @@ procedure Dmi is
 
 begin
    DMI_Core.Initialise;
+   Link_End.Start_Sender (Link_Stream.Epoch_Now);
 
    Create_Socket (Client);
    Address.Addr := Inet_Addr ("127.0.0.1");
@@ -98,6 +111,8 @@ begin
 
          -- 2. Advance time dependent state (flashing, buttons)
          DMI_Core.Tick (50);
+         Now_Ms := Now_Ms + 50;
+         Link_End.Set_Time (Now_Ms);
          if DMI_Core.EVC_Link_Lost and then not Was_Lost then
             Link.Reset;
             Link_End.Reset_Receiver;

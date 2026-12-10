@@ -19,7 +19,12 @@
 --  transport. Before its stuffing a link frame is
 --
 --     dmi      u8   the DMI it is for or from: the cab's end
---     sequence u16  little endian, the sender's count of its frames
+--     epoch    u32  little endian, the sender's start: a value its host
+--                   gives at every start, larger than at the one before
+--     sequence u16  little endian, the sender's count of its frames in
+--                   the epoch, from 0
+--     time     u32  little endian, the sender's time in milliseconds
+--                   when the frame was made (wrapping)
 --     frame         the protocol frame unchanged: type u8, length u32
 --                   little endian, payload
 --     check    u32  little endian, DMI_Link_CRC.CRC_32 of all before it
@@ -28,23 +33,30 @@
 --  byte 0, the delimiter: a receiver of a byte stream finds the next
 --  frame after the next 0 whatever came before it (a cut, a corrupted
 --  length, bytes lost), without a reset; a datagram carries one or more
---  whole frames. A frame of up to 247 bytes costs 9 bytes more than its
---  protocol frame (3 + 4 of fields, 1 of COBS, 1 delimiter), one byte
+--  whole frames. A frame of up to 239 bytes costs 17 bytes more than its
+--  protocol frame (11 + 4 of fields, 1 of COBS, 1 delimiter), one byte
 --  more for every further 254.
 --
 --  The receiver drops a frame whose check fails or that was cut
 --  (Corrupted), whose protocol frame's length is not its size
 --  (Malformed), larger than its buffer (Oversized), for another DMI
---  (Foreign), whose sequence is not newer than the last one taken
---  (Stale: a repetition or a frame overtaken); it takes a newer one and
---  counts the frames missing before it (Lost), which its user is told
---  with the frame. The sender numbers its frames 0 at its start, then
---  1 .. 65535 and 1 again: 0 is never reused, so a receiver takes a 0 as
---  the sender's restart. A sequence is newer than the last within half
---  of the circle (32767 frames); a receiver that missed more stays
---  behind until its user resets it (the DMI does at the on-board's
---  silence, the restart of a sender does it at the other end). Pure:
---  no I/O, no time, no allocation; never raises on any byte sequence.
+--  (Foreign), of an epoch older than the newest one taken or of that
+--  epoch with a sequence not newer than the last one taken (Stale: a
+--  repetition, a frame overtaken, a copy from before the sender's
+--  restart); it takes a frame of a newer epoch as the sender's restart
+--  (told to its user with the frame, the frames of the epoch before it
+--  counted Lost) and a newer sequence of the same epoch, counting the
+--  frames missing before it (Lost, told with the frame). Epochs and
+--  sequences are compared on their circle: newer within half of it
+--  (2**31 starts, 32767 frames); a receiver that missed more frames of
+--  one epoch stays behind until its user resets it (the DMI does at the
+--  on-board's silence): the next frame of the epoch is then taken
+--  whatever its sequence. The epoch's source is the host's: on a board a
+--  count of starts kept without power, on a PC the wall clock in tenths
+--  of a second (a start in the same tenth, or a clock set back, gives an
+--  epoch that is not newer: the receiver drops that sender as stale
+--  until its own restart). Pure: no I/O, no clock, no allocation; never
+--  raises on any byte sequence.
 
 with Ada.Streams; use Ada.Streams;
 with Interfaces;  use Interfaces;
@@ -53,8 +65,8 @@ package DMI_Link_Frame
   with SPARK_Mode
 is
 
-   --  dmi and sequence, before the protocol frame
-   Head_Length : constant := 3;
+   --  dmi, epoch, sequence and time, before the protocol frame
+   Head_Length : constant := 11;
    --  the CRC-32 after it
    Check_Length : constant := 4;
    --  type and length of the protocol frame (DMI_Protocol.Header_Length)
@@ -77,9 +89,15 @@ is
 
    subtype Sequence_T is Unsigned_16;
 
-   --  The sequence after S: 0 is only the first after a start
-   function Next_Sequence (S : Sequence_T) return Sequence_T is
-     (if S = Sequence_T'Last then 1 else S + 1);
+   --  The sender's start (the host's value, see the header)
+   subtype Epoch_T is Unsigned_32;
+
+   --  The sender's time in milliseconds, wrapping
+   subtype Time_T is Unsigned_32;
+
+   --  A is newer than B on the circle of epochs (within half of it)
+   function Newer_Epoch (A, B : Epoch_T) return Boolean is
+     (A - B in 1 .. 2**31 - 1);
 
    --  The bytes on the wire of a frame carrying a protocol frame of
    --  Frame_Length bytes, at most (the delimiter included)
@@ -94,13 +112,20 @@ is
    ---------------------------------------------------------------------
 
    type Sender_T is record
-      DMI  : DMI_Id_T := 1;
-      Next : Sequence_T := 0;
+      DMI   : DMI_Id_T := 1;
+      Epoch : Epoch_T := 0;
+      Next  : Sequence_T := 0;
+      Time  : Time_T := 0;
    end record;
 
-   --  A sender for DMI that starts (its next sequence 0)
-   function Start (DMI : DMI_Id_T) return Sender_T is
-     (DMI => DMI, Next => 0);
+   --  A sender for DMI that starts in Epoch (its next sequence 0)
+   function Start (DMI : DMI_Id_T; Epoch : Epoch_T) return Sender_T is
+     (DMI => DMI, Epoch => Epoch, Next => 0, Time => 0);
+
+   --  The sender's time written into its next frames
+   procedure Set_Time (S : in out Sender_T; Ms : Time_T)
+   with Post => S.Time = Ms and then S.Epoch = S.Epoch'Old
+                  and then S.Next = S.Next'Old and then S.DMI = S.DMI'Old;
 
    --  Frame as one link frame at Output (Output'First .. Last), the
    --  sequence advanced; nothing written (Last = Output'First - 1) and
@@ -127,10 +152,10 @@ is
       Malformed : Natural := 0;  -- the protocol frame's length wrong
       Oversized : Natural := 0;  -- larger than the receiver's buffer
       Foreign   : Natural := 0;  -- for or from another DMI
-      Stale     : Natural := 0;  -- a sequence not newer
+      Stale     : Natural := 0;  -- an older epoch, a sequence not newer
       Lost      : Natural := 0;  -- frames missing in the sequence
       Gaps      : Natural := 0;  -- frames taken after missing ones
-      Restarts  : Natural := 0;  -- the sender's start seen again
+      Restarts  : Natural := 0;  -- frames of a newer epoch taken
    end record;
 
    --  The receiving end for one DMI; Capacity is the largest link frame
@@ -147,9 +172,10 @@ is
    --  The DMI whose frames D takes (1 until set)
    procedure Set_DMI (D : in out Decoder_T; DMI : DMI_Id_T);
 
-   --  Forget the frame being received and the last sequence: the next
-   --  whole frame is taken whatever its sequence (a new connection, the
-   --  other end silent too long)
+   --  Forget the frame being received and the last sequence, not the
+   --  epoch: the next whole frame of that epoch or a newer one is taken
+   --  whatever its sequence (a new connection, the other end silent too
+   --  long)
    procedure Reset (D : in out Decoder_T);
 
    --  The end of a datagram: a frame begun in it is dropped (Corrupted),
@@ -168,12 +194,26 @@ is
    --  The frames missing just before it (0: none, or the first frame)
    function Lost_Before (D : Decoder_T) return Natural;
 
+   --  It is the first taken of a newer epoch: the sender restarted
+   function Restart_Before (D : Decoder_T) return Boolean;
+
+   --  The sender's time in it
+   function Sent_Ms (D : Decoder_T) return Time_T;
+
    function Counters (D : Decoder_T) return Counters_T;
 
-   --  Every byte of Data pushed, Handle called with each frame taken and
-   --  the frames missing just before it
+   --  What Feed tells with each frame taken: the frames missing just
+   --  before it, the sender's restart, the sender's time in it
+   type Arrival_T is record
+      Lost    : Natural := 0;
+      Restart : Boolean := False;
+      Sent_Ms : Time_T := 0;
+   end record;
+
+   --  Every byte of Data pushed, Handle called with each frame taken
    generic
-      with procedure Handle (Frame : Stream_Element_Array; Lost : Natural);
+      with procedure Handle (Frame   : Stream_Element_Array;
+                             Arrival : Arrival_T);
    procedure Feed (D : in out Decoder_T; Data : Stream_Element_Array);
 
 private
@@ -189,12 +229,17 @@ private
       Zero_Due  : Boolean := False;
       In_Frame  : Boolean := False;
       Overflow  : Boolean := False;
-      --  the last sequence taken
+      --  the newest epoch taken (Known), the last sequence taken in it
+      --  (Synced)
+      Known     : Boolean := False;
+      Epoch     : Epoch_T := 0;
       Synced    : Boolean := False;
       Last_Seq  : Sequence_T := 0;
       --  the frame of the last Push that was Ready
       Ready_Last : Stream_Element_Count := 0;
       Lost      : Natural := 0;
+      Restart   : Boolean := False;
+      Sent      : Time_T := 0;
       Counts    : Counters_T;
    end record;
 

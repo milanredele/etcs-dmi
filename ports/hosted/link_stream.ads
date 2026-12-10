@@ -20,8 +20,13 @@
 --  stream as one link frame by the host's DMI_Link_End.Send.
 
 with Ada.Streams; use Ada.Streams;
+with Interfaces;
 
 package Link_Stream is
+
+   --  The epoch of a sender that starts now (DMI_Link_Frame): the wall
+   --  clock in tenths of a second since 2020-01-01, on its circle
+   function Epoch_Now return Interfaces.Unsigned_32;
 
    type Encoder_T is not null access procedure
      (Frame  : Stream_Element_Array;

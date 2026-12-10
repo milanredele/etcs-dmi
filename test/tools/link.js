@@ -1,9 +1,33 @@
 // The frame of the link between the on-board and a DMI, for the tools
 // written in JavaScript (the hub): the same layout and rules as
 // common/dmi_link_frame.ads, which is the reference. Before stuffing a
-// link frame is dmi u8, sequence u16 LE, the protocol frame unchanged,
-// CRC-32 (IEEE 802.3) u32 LE over all before it; on the wire it is
-// COBS-encoded and ended by a 0.
+// link frame is dmi u8, epoch u32 LE (the sender's start), sequence u16
+// LE (from 0 in the epoch), time u32 LE (the sender's milliseconds), the
+// protocol frame unchanged, CRC-32 (IEEE 802.3) u32 LE over all before
+// it; on the wire it is COBS-encoded and ended by a 0.
+
+const HEAD = 11;
+
+// the epoch of a sender that starts now: tenths of a second since
+// 2020-01-01 on the circle of u32 (as Link_Stream.Epoch_Now)
+function epochNow() {
+	return Math.floor((Date.now() - Date.UTC(2020, 0, 1)) / 100) >>> 0;
+}
+
+// a is newer than b on the circle of epochs
+function newerEpoch(a, b) {
+	const d = (a - b) >>> 0;
+	return d >= 1 && d <= 0x7FFFFFFF;
+}
+
+function put32(raw, at, v) {
+	raw[at] = v & 0xFF; raw[at + 1] = (v >>> 8) & 0xFF;
+	raw[at + 2] = (v >>> 16) & 0xFF; raw[at + 3] = v >>> 24;
+}
+
+function get32(bytes, at) {
+	return (bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16) | (bytes[at + 3] << 24)) >>> 0;
+}
 
 const TABLE = new Uint32Array(256);
 for (let n = 0; n < 256; n++) {
@@ -34,52 +58,54 @@ function cobsEncode(raw) {
 	return out.subarray(0, at);
 }
 
-// a sender for a DMI: encode(frame) gives the bytes of one link frame
-function sender(dmi) {
+// a sender for a DMI in an epoch (epochNow() when not given):
+// encode(frame) gives the bytes of one link frame; time is written into it
+function sender(dmi, epoch) {
 	const s = {
-		dmi, next: 0,
+		dmi, epoch: epoch === undefined ? epochNow() : epoch >>> 0, next: 0, time: 0,
 		encode(frame) {
-			const raw = new Uint8Array(frame.length + 7);
-			raw[0] = s.dmi; raw[1] = s.next & 0xFF; raw[2] = s.next >> 8;
-			raw.set(frame, 3);
-			const c = crc32(raw.subarray(0, frame.length + 3));
-			raw[frame.length + 3] = c & 0xFF; raw[frame.length + 4] = (c >>> 8) & 0xFF;
-			raw[frame.length + 5] = (c >>> 16) & 0xFF; raw[frame.length + 6] = c >>> 24;
-			s.next = s.next === 0xFFFF ? 1 : s.next + 1;
+			const raw = new Uint8Array(frame.length + HEAD + 4);
+			raw[0] = s.dmi; put32(raw, 1, s.epoch);
+			raw[5] = s.next & 0xFF; raw[6] = s.next >> 8;
+			put32(raw, 7, s.time >>> 0);
+			raw.set(frame, HEAD);
+			put32(raw, frame.length + HEAD, crc32(raw.subarray(0, frame.length + HEAD)));
+			s.next = (s.next + 1) & 0xFFFF;
 			return cobsEncode(raw);
 		},
 	};
 	return s;
 }
 
-// a receiver of a byte stream: onFrame(frame, dmi, lost) for every frame
-// taken; dmi null takes the frames of any DMI
+// a receiver of a byte stream: onFrame(frame, dmi, lost, restart, sentMs)
+// for every frame taken; dmi null takes the frames of any DMI
 function receiver(dmi, onFrame) {
-	const counts = { accepted: 0, corrupted: 0, malformed: 0, foreign: 0, stale: 0, lost: 0 };
+	const counts = { accepted: 0, corrupted: 0, malformed: 0, foreign: 0, stale: 0, lost: 0, restarts: 0 };
 	let remaining = 0, zeroDue = false, inFrame = false, raw = [];
-	let synced = false, last = 0;
+	let known = false, epoch = 0, synced = false, last = 0;
 	function complete() {
-		if (remaining !== 0 || raw.length < 12) { counts.corrupted++; return; }
+		if (remaining !== 0 || raw.length < HEAD + 9) { counts.corrupted++; return; }
 		const bytes = Uint8Array.from(raw);
 		const n = bytes.length;
-		const told = (bytes[n - 4] | (bytes[n - 3] << 8) | (bytes[n - 2] << 16) | (bytes[n - 1] << 24)) >>> 0;
-		if (crc32(bytes.subarray(0, n - 4)) !== told) { counts.corrupted++; return; }
-		const length = (bytes[4] | (bytes[5] << 8) | (bytes[6] << 16) | (bytes[7] << 24)) >>> 0;
-		if (length !== n - 12) { counts.malformed++; return; }
+		if (crc32(bytes.subarray(0, n - 4)) !== get32(bytes, n - 4)) { counts.corrupted++; return; }
+		if (get32(bytes, HEAD + 1) !== n - HEAD - 9) { counts.malformed++; return; }
 		if (dmi !== null && bytes[0] !== dmi) { counts.foreign++; return; }
-		const seq = bytes[1] | (bytes[2] << 8);
-		let lost = 0;
-		if (synced && seq === 0 && last === 0) { counts.stale++; return; }
-		if (synced && seq !== 0) {
-			let step = (seq - last) & 0xFFFF;
-			if (seq < last) step -= 1;
+		const e = get32(bytes, 1), seq = bytes[5] | (bytes[6] << 8);
+		let lost = 0, restart = false;
+		if (!known || newerEpoch(e, epoch)) {
+			restart = known;
+			if (known) { counts.restarts++; lost = seq <= 32767 ? seq : 0; }
+		} else if (e !== epoch) {
+			counts.stale++; return;
+		} else if (synced) {
+			const step = (seq - last) & 0xFFFF;
 			if (step === 0 || step > 32767) { counts.stale++; return; }
 			lost = step - 1;
-			counts.lost += lost;
 		}
-		synced = true; last = seq;
+		counts.lost += lost;
+		known = true; epoch = e; synced = true; last = seq;
 		counts.accepted++;
-		onFrame(Buffer.from(bytes.subarray(3, n - 4)), bytes[0], lost);
+		onFrame(Buffer.from(bytes.subarray(HEAD, n - 4)), bytes[0], lost, restart, get32(bytes, 7));
 	}
 	return {
 		counts,
@@ -99,8 +125,9 @@ function receiver(dmi, onFrame) {
 				}
 			}
 		},
+		// the frame being received and the sequence forgotten, not the epoch
 		reset() { raw = []; remaining = 0; zeroDue = false; inFrame = false; synced = false; last = 0; },
 	};
 }
 
-module.exports = { crc32, cobsEncode, sender, receiver };
+module.exports = { crc32, cobsEncode, sender, receiver, epochNow, newerEpoch };
