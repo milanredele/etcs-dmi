@@ -11,6 +11,7 @@
 --                                the on-board in this process, a line
 --                                per cycle (its digest), then the
 --                                digest of the golden's DMI frames
+--    evc_tunnel_board --direct-l2   the same in level 2, with the RBC
 --
 --  Host only (GNAT.OS_Lib, Ada.Text_IO): the board's own executive takes
 --  Bench_Board on the target.
@@ -63,10 +64,10 @@ procedure Evc_Tunnel_Board is
    Buffer : EVC_Bytes.Byte_Array (1 .. 4_096);
    Got    : Integer;
 
-   procedure Direct is
+   procedure Direct (Radio : Boolean) is
       D : Evc_Tunnel_Scenario.Digest_T;
    begin
-      Evc_Tunnel_Scenario.Start;
+      Evc_Tunnel_Scenario.Start (Radio);
       for K in 1 .. Evc_Tunnel_Scenario.Max_Cycles loop
          Evc_Tunnel_Scenario.Cycle (K, D);
          Ada.Text_IO.Put_Line (D);
@@ -76,8 +77,8 @@ procedure Evc_Tunnel_Board is
    end Direct;
 
 begin
-   if Mode = "--direct" then
-      Direct;
+   if Mode = "--direct" or else Mode = "--direct-l2" then
+      Direct (Radio => Mode = "--direct-l2");
       return;
    end if;
    loop

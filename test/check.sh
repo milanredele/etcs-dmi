@@ -76,6 +76,8 @@ silent_build obj/evc -s -j0 -p -q -P etcs_evc.gpr
 # the PC's side of the bench's tunnel: the environment of sim/ on the
 # proxy of EVC_Core (the board's side, obj/evc_tunnel_board, is above)
 silent_build obj/bench_pc -s -j0 -p -q -P ports/bench/bench_pc.gpr
+# and its board's side with the on-board's switches and restrictions
+silent_build obj/bench_board -s -j0 -p -q -P ports/bench/bench_board.gpr
 
 # The checks are independent programs on one core each: they run side by
 # side, every one into its own file, and are reported in this order when

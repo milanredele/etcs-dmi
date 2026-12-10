@@ -40,6 +40,7 @@ procedure Evc_Tunnel_Test is
    use type EVC_Bytes.Byte;
    use type EVC_Config.Config_T;
    use type Interfaces.Unsigned_16;
+   use type Interfaces.Unsigned_32;
    use type Interfaces.Unsigned_64;
 
    Board : constant String :=
@@ -71,16 +72,18 @@ procedure Evc_Tunnel_Test is
    Direct_DMI  : Scn.Digest_T := (others => ' ');
    Golden      : Scn.Digest_T := (others => ' ');
 
-   procedure Run_Direct is
+   procedure Run_Direct (Radio : Boolean) is
       Status : aliased Integer;
       Args   : GNAT.OS_Lib.Argument_List_Access :=
-        new GNAT.OS_Lib.Argument_List'(1 => new String'("--direct"));
+        new GNAT.OS_Lib.Argument_List'
+          (1 => new String'(if Radio then "--direct-l2" else "--direct"));
       Output : constant String :=
         GNAT.Expect.Get_Command_Output (Board, Args.all, "", Status'Access);
       Pos    : Natural := Output'First;
       Line_End : Natural;
    begin
       GNAT.OS_Lib.Free (Args);
+      Direct_N := 0;
       while Pos <= Output'Last loop
          Line_End := Pos;
          while Line_End <= Output'Last and then Output (Line_End) /= ASCII.LF
@@ -128,9 +131,10 @@ procedure Evc_Tunnel_Test is
                 & ", max " & Img (Max));
    end Mean_Max;
 
-   procedure Run_Tunnel (Pieces : Boolean) is
+   procedure Run_Tunnel (Pieces : Boolean; Radio : Boolean := False) is
       Name : constant String :=
-        (if Pieces then "tunnel in pieces" else "tunnel");
+        (if Radio then "tunnel in level 2"
+         elsif Pieces then "tunnel in pieces" else "tunnel");
       D        : Scn.Digest_T;
       Cycles   : Natural := 0;
       First_Bad : Natural := 0;
@@ -139,7 +143,7 @@ procedure Evc_Tunnel_Test is
                            Pieces);
       Check (Bench_PC_Link.Running, Name & ": " & Board & " started");
       EVC_Core.Reset_Counts;
-      Scn.Start;
+      Scn.Start (Radio);
       for K in 1 .. Scn.Max_Cycles loop
          Scn.Cycle (K, D);
          Cycles := K;
@@ -152,9 +156,15 @@ procedure Evc_Tunnel_Test is
       declare
          C : constant EVC_Core.Counts_T := EVC_Core.Counts;
       begin
-         Check (Scn.DMI_Digest = Golden,
-                Name & ": the DMI frames' digest " & Scn.DMI_Digest
-                & " is the golden " & Golden);
+         if Radio then
+            Check (Scn.RTM_Taken > 0,
+                   Name & ": the RBC took the on-board's messages ("
+                   & Img (Scn.RTM_Taken) & ")");
+         else
+            Check (Scn.DMI_Digest = Golden,
+                   Name & ": the DMI frames' digest " & Scn.DMI_Digest
+                   & " is the golden " & Golden);
+         end if;
          Check (First_Bad = 0 and then Cycles = Direct_N,
                 Name & ": every cycle as the direct run (first differing"
                 & First_Bad'Image & ";" & Cycles'Image & " cycles against"
@@ -166,9 +176,12 @@ procedure Evc_Tunnel_Test is
                 & C.Turns'Image & ", dropped" & C.Dropped'Image & " and"
                 & C.Board_Dropped'Image & ")");
          Put_Line ("  " & Name & ":" & Cycles'Image & " cycles,"
-                   & C.Turns'Image & " turns, DMI digest "
-                   & (if Scn.DMI_Digest = Golden then "= golden"
-                      else "/= golden"));
+                   & C.Turns'Image & " turns"
+                   & (if Radio then "," & Scn.RTM_Taken'Image
+                      & " messages to the RBC"
+                      elsif Scn.DMI_Digest = Golden
+                      then ", DMI digest = golden"
+                      else ", DMI digest /= golden"));
          if not Pieces then
             Mean_Max ("records PC to board", C.Records_Out,
                       C.Max_Records_Out, C.Turns);
@@ -229,13 +242,45 @@ procedure Evc_Tunnel_Test is
       Bench_PC_Link.Stop;
    end Run_Board;
 
+   --  The reader on any bytes: no exception, every record taken or
+   --  dropped
+   procedure Run_Reader is
+      use Bench_Tunnel;
+      P        : Parser_T;
+      Seed     : Interfaces.Unsigned_32 := 16#2545_F491#;
+      Complete : Boolean;
+      B        : EVC_Bytes.Byte;
+   begin
+      for From in Direction_T loop
+         P := (others => <>);
+         for N in 1 .. 2_000_000 loop
+            Seed := Seed xor Interfaces.Shift_Left (Seed, 13);
+            Seed := Seed xor Interfaces.Shift_Right (Seed, 17);
+            Seed := Seed xor Interfaces.Shift_Left (Seed, 5);
+            --  short lengths often: the high byte of a header mostly 0
+            B := EVC_Bytes.Byte (Seed and 16#FF#);
+            if P.Got = 2 and then Seed mod 4 /= 0 then
+               B := 0;
+            end if;
+            Push (P, From, B, Complete);
+         end loop;
+         Check (P.Records > 0 and then P.Dropped > 0,
+                "reader " & From'Image & ": on random bytes"
+                & P.Records'Image & " records taken,"
+                & P.Dropped'Image & " dropped, no exception");
+      end loop;
+   end Run_Reader;
+
 begin
    Read_Golden;
-   Run_Direct;
+   Run_Reader;
+   Run_Direct (Radio => False);
    Check (Direct_DMI = Golden,
           "direct: the DMI frames' digest is the golden");
    Run_Tunnel (Pieces => False);
    Run_Tunnel (Pieces => True);
+   Run_Direct (Radio => True);
+   Run_Tunnel (Pieces => False, Radio => True);
    Run_Board;
    Put_Line ("evc_tunnel_test:" & Checks'Image & " checks,"
              & Failures'Image & " failed");

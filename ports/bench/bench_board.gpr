@@ -1,0 +1,28 @@
+--  The board's side of the bench's tunnel for the target: the records
+--  (Bench_Tunnel), the board's side (board/bench_board) and a program
+--  that links them with the on-board (board/bench_board_main), compiled
+--  with the on-board's switches and restrictions. The cross build:
+--
+--    ETCS_PROJECT=ports/bench/bench_board.gpr ports/tms570/build.sh \
+--       -XLOADER=FLASH
+--
+--  (objects and program under obj/bench_board/tms570, their sizes
+--  printed; the program's code does not fit the 512 kB of RAM the
+--  default loader LORAM links into). test/check.sh builds it on the host
+--  for the switches; etcsdmi.gpr builds the same units for the tests.
+with "../../etcs_evc.gpr";
+
+project Bench_Board is
+
+   for Source_Dirs use (".", "board");
+   for Object_Dir use "../../obj/bench_board";
+   for Main use ("bench_board_main.adb");
+
+   package Builder renames Etcs_Evc.Builder;
+
+   package Compiler is
+      for Switches ("ada") use Etcs_Evc.Compiler'Switches ("ada");
+      for Local_Configuration_Pragmas use "../../evc/restrictions.adc";
+   end Compiler;
+
+end Bench_Board;

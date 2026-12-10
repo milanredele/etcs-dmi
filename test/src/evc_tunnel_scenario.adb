@@ -5,6 +5,7 @@ with Ada.Streams;  use Ada.Streams;
 with GNAT.SHA256;
 with Sim_JRU;
 with Sim_Onboard_Env;
+with Sim_RBC;
 with Sim_Vehicle;
 with Interfaces;   use Interfaces;
 
@@ -18,10 +19,13 @@ package body Evc_Tunnel_Scenario is
    JRU_Seen   : Natural := 0;
    RSM_Seen   : Boolean := False;
    Is_Stopped : Boolean := False;
+   In_Level_2 : Boolean := False;
 
-   procedure Start is
+   procedure Start (Radio : Boolean := False) is
    begin
       Env.Reset;
+      Env.Set_Radio (Radio);
+      In_Level_2 := Radio;
       Env.Set_Desk (0, Auto => True);
       Golden := GNAT.SHA256.Initial_Context;
       Final := (others => '0');
@@ -95,7 +99,7 @@ package body Evc_Tunnel_Scenario is
       if Env.Ack_Requested then
          Env.Receive (Env.Brake_Release_Ack);
       end if;
-      if K <= Env.SoM_Steps then
+      if not In_Level_2 and then K <= Env.SoM_Steps then
          Env.Receive (Env.SoM_Frame (K));
       end if;
       Is_Stopped := K > Golden_Cycles and then RSM_Seen
@@ -105,5 +109,7 @@ package body Evc_Tunnel_Scenario is
    function Stopped return Boolean is (Is_Stopped);
 
    function DMI_Digest return Digest_T is (Final);
+
+   function RTM_Taken return Natural is (Sim_RBC.Taken);
 
 end Evc_Tunnel_Scenario;

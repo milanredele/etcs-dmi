@@ -17,7 +17,10 @@ package Evc_Tunnel_Scenario is
 
    subtype Digest_T is String (1 .. 64);
 
-   procedure Start;
+   --  Radio: the start of mission in level 2 the environment scripts
+   --  itself (Sim_Onboard_Env.Set_Radio), the RBC on the RTM port; not
+   --  the golden's
+   procedure Start (Radio : Boolean := False);
 
    --  Cycle K (from 1) and its digest
    procedure Cycle (K : Positive; Observed : out Digest_T);
@@ -29,5 +32,8 @@ package Evc_Tunnel_Scenario is
    --  The digest of the DMI frames of the golden's cycles (that of
    --  test/golden/evc/bench_onboard.sha256 when the on-board is right)
    function DMI_Digest return Digest_T;
+
+   --  The messages of the on-board the RBC took (Sim_RBC.Taken)
+   function RTM_Taken return Natural;
 
 end Evc_Tunnel_Scenario;
