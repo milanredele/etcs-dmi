@@ -3,6 +3,8 @@
 
 with Ada.Streams;  use Ada.Streams;
 with DMI_Link;
+with DMI_Link_End;
+with DMI_Link_Frame;
 with DMI_Protocol; use DMI_Protocol;
 with EVC_Mock;
 with EVC_Driver;
@@ -60,10 +62,25 @@ package body EVC_Wasm is
 
    package Link is new DMI_Link (Handle, Capacity => 4096);
 
+   --  The link to the DMI: the protocol frames it takes to the
+   --  reassembler, whole
+   procedure To_Receiver (Frame : Stream_Element_Array) is
+   begin
+      Link.Feed (Frame);
+   end To_Receiver;
+
+   --  A driver's action lost is lost: the driver presses again
+   procedure Missed (Lost : Positive) is null;
+
+   package Link_End is new DMI_Link_End
+     (DMI => 1, Capacity => 4096, Handle => To_Receiver, Missed => Missed);
+
    procedure Reset is
    begin
       EVC_Mock.Reset;
       Link.Reset;
+      Link_End.Reset_Receiver;
+      Link_End.Restart_Sender;
       Tx_Filled := 0;
       Auto := True;
    end Reset;
@@ -102,5 +119,39 @@ package body EVC_Wasm is
       Tx_Filled := 0;
       return Unsigned_32 (Count);
    end Transmit;
+
+
+   Link_Tx : Stream_Element_Array (1 .. 49_152);
+
+   procedure Link_Receive (Length : Unsigned_32) is
+   begin
+      if Length in 1 .. Rx'Length then
+         Link_End.Receive (Rx (1 .. Stream_Element_Offset (Length)));
+      end if;
+   end Link_Receive;
+
+   function Link_Wrap (Length : Unsigned_32) return Unsigned_32 is
+      Last : Stream_Element_Offset;
+   begin
+      if Length not in 1 .. Rx'Length then
+         return 0;
+      end if;
+      Link_End.Send_Frames (Rx (1 .. Stream_Element_Offset (Length)),
+                            Link_Tx, Last);
+      return Unsigned_32 (Last - Link_Tx'First + 1);
+   end Link_Wrap;
+
+   function Link_Tx_Buffer return System.Address is (Link_Tx'Address);
+
+   function Link_Count (Kind : Unsigned_32) return Unsigned_32 is
+      C : constant DMI_Link_Frame.Counters_T := Link_End.Counters;
+   begin
+      return Unsigned_32
+        (case Kind is
+            when 0 => C.Accepted, when 1 => C.Corrupted,
+            when 2 => C.Malformed, when 3 => C.Oversized,
+            when 4 => C.Foreign, when 5 => C.Stale, when 6 => C.Lost,
+            when 7 => C.Gaps, when 8 => C.Restarts, when others => 0);
+   end Link_Count;
 
 end EVC_Wasm;

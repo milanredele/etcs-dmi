@@ -15,11 +15,16 @@
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 --  Main entry point for the live DMI: connects to the test hub over TCP,
---  consumes protocol v2 messages and streams the rendered screen back.
+--  consumes protocol v2 messages and streams the rendered screen back,
+--  each protocol frame as one frame of the link (DMI_Link_Frame) both
+--  ways: the DMI of cab A.
 
 with DMI_Core;
 with DMI_Link;
+with DMI_Link_End;
+with DMI_Protocol;
 with Display.Screen;
+with Link_Stream;
 
 with GNAT.Sockets;  use GNAT.Sockets;
 with Ada.Streams;   use Ada.Streams;
@@ -37,6 +42,27 @@ procedure Dmi is
    package Link is new DMI_Link (DMI_Core.Handle_Message);
    Chunk : Stream_Element_Array (1 .. 4096);
 
+   --  A frame of the link taken: to the reassembler, whole
+   procedure To_Reassembler (Frame : Stream_Element_Array) is
+   begin
+      Link.Feed (Frame);
+   end To_Reassembler;
+
+   --  Frames of the on-board lost: the DMI's hello, so that the
+   --  on-board sends again what it sends once
+   procedure Ask_Again (Lost : Positive) is
+      pragma Unreferenced (Lost);
+   begin
+      DMI_Core.Queue_Message (DMI_Protocol.MSG_DMI_HELLO, (1 .. 0 => 0));
+   end Ask_Again;
+
+   package Link_End is new DMI_Link_End
+     (DMI => 1, Capacity => 65_536, Handle => To_Reassembler,
+      Missed => Ask_Again);
+
+   --  The screen and the outbox, sent as link frames after each cycle
+   Outgoing : aliased Link_Stream.Collector (400_000);
+
    -- The link was lost at the last tick: the reassembler is reset once
    -- when DMI_Core declares the loss, so that what was left of a frame
    -- cut by the silence does not misframe the bytes that follow
@@ -51,7 +77,7 @@ procedure Dmi is
          exit when Request.Size = 0;
          Receive_Socket (Client, Chunk, Last);
          exit when Last < Chunk'First; -- connection closed
-         Link.Feed (Chunk (Chunk'First .. Last));
+         Link_End.Receive (Chunk (Chunk'First .. Last));
       end loop;
    end Receive_Available;
 
@@ -74,6 +100,7 @@ begin
          DMI_Core.Tick (50);
          if DMI_Core.EVC_Link_Lost and then not Was_Lost then
             Link.Reset;
+            Link_End.Reset_Receiver;
          end if;
          Was_Lost := DMI_Core.EVC_Link_Lost;
 
@@ -90,10 +117,11 @@ begin
       end;
 
       -- transmit the screen
-      Display.Screen.Write (Channel);
+      Display.Screen.Write (Outgoing'Access);
 
       -- 4. Send pending outbound messages (driver actions, sounds)
-      DMI_Core.Flush_Outbox (Channel);
+      DMI_Core.Flush_Outbox (Outgoing'Access);
+      Link_Stream.Flush (Outgoing, Channel, Link_End.Send'Unrestricted_Access);
 
       -- 5. Precise frame timing
       Next_Frame := Next_Frame + Frame_Interval;

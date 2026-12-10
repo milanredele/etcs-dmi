@@ -13,6 +13,8 @@ with Ada.Streams;   use Ada.Streams;
 with Ada.Real_Time; use Ada.Real_Time;
 
 with DMI_Link;
+with DMI_Link_End;
+with Link_Stream;
 with DMI_Protocol; use DMI_Protocol;
 with Interfaces;   use Interfaces;
 
@@ -27,14 +29,7 @@ procedure EVC_Sim is
    Auto_Drive : Boolean := True;
 
    procedure Emit (The_Type : Msg_Type_T;
-                   Payload  : Stream_Element_Array) is
-      Header : Stream_Element_Array (1 .. Header_Length);
-      Offset : Stream_Element_Offset := Header'First;
-   begin
-      Put_Header (Header, Offset, The_Type, Payload'Length);
-      Ada.Streams.Write (Channel.all, Header);
-      Ada.Streams.Write (Channel.all, Payload);
-   end Emit;
+                   Payload  : Stream_Element_Array);
 
    procedure Handle (The_Type : Msg_Type_T;
                      Payload  : Stream_Element_Array) is
@@ -82,10 +77,34 @@ procedure EVC_Sim is
       end case;
    end Handle;
 
-   -- Incoming frame reassembly; a hub may echo 300 kB screen frames,
-   -- the link skips anything larger than its buffer
+   -- Incoming frame reassembly, behind the link
    package Link is new DMI_Link (Handle);
    Chunk : Stream_Element_Array (1 .. 4096);
+
+   --  A frame of the link taken: to the reassembler, whole
+   procedure To_Reassembler (Frame : Stream_Element_Array) is
+   begin
+      Link.Feed (Frame);
+   end To_Reassembler;
+
+   --  A driver's action lost on the link is lost: pressed again
+   procedure Ignore_Gap (Lost : Positive) is null;
+
+   --  The link to the DMI of cab A
+   package Link_End is new DMI_Link_End
+     (DMI => 1, Capacity => 4096, Handle => To_Reassembler,
+      Missed => Ignore_Gap);
+
+   --  One protocol frame as one link frame
+   procedure Emit (The_Type : Msg_Type_T;
+                   Payload  : Stream_Element_Array) is
+      Header : Stream_Element_Array (1 .. Header_Length);
+      Offset : Stream_Element_Offset := Header'First;
+   begin
+      Put_Header (Header, Offset, The_Type, Payload'Length);
+      Link_Stream.Send_Frames
+        (Header & Payload, Channel, Link_End.Send'Unrestricted_Access);
+   end Emit;
 
    procedure Receive_Available is
       Request : Request_Type (N_Bytes_To_Read);
@@ -96,7 +115,7 @@ procedure EVC_Sim is
          exit when Request.Size = 0;
          Receive_Socket (Client, Chunk, Last);
          exit when Last < Chunk'First; -- connection closed
-         Link.Feed (Chunk (Chunk'First .. Last));
+         Link_End.Receive (Chunk (Chunk'First .. Last));
       end loop;
    end Receive_Available;
 

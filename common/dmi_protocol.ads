@@ -5,7 +5,13 @@
 --     type    : 1 byte
 --     length  : 4 bytes, little endian (payload length in bytes)
 --     payload : <length> bytes
---  Transport integrity is provided by TCP; there is no per-frame CRC.
+--  Between the on-board and a DMI each frame travels as one frame of
+--  their link (DMI_Link_Frame): the DMI it is for or from, a sequence
+--  number, the frame unchanged and a CRC-32 over all of it, COBS-encoded
+--  and delimited, so that a corrupted, repeated, reordered or lost frame
+--  is found and a stream is found again at the next frame; the cores
+--  produce and take the protocol frames alone. The test hub forwards the
+--  plain frames to the browser UI, one per WebSocket message.
 --
 --  Message directions:
 --     EVC -> DMI : SPEED_STATE, MODE_LEVEL, ONBOARD, ATO, SYSTEM_STATUS,

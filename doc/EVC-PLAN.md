@@ -47989,3 +47989,25 @@ Premise fell: one process cannot hold both `EVC_Core`s: two processes on a pipe;
 the other ports compared by what the environment keeps (B9895). Left: the link's
 frame (B9896), a missing image (B9897), the DMI split in `Bench_Board` and
 Power_Up (B9898), the executive (T3) and the PC's main (L4) over a real line.
+
+### The link between the boxes: one frame with its DMI, a sequence number and a CRC, found again on a stream (e8/link) (2026-12-10)
+
+Built (B7589 closed): `DMI_Link_Frame`, `DMI_Link_CRC`, `DMI_Link_End`
+(common/, SPARK). A link frame: dmi u8 (1 cab A, 2 cab B), sequence u16
+(0 at the sender's start, then 1 .. 65535, 1), the protocol frame
+unchanged, CRC-32 u32; COBS-encoded, ended by a 0 (a 0 never inside: the
+next frame begins after the next 0, no search). Cost: 9 B up to a frame
+of 247 B, 1 B per further 254; one encoding for a stream and a datagram.
+Tests (`DMI_Test_Link`, 41 checks): each of 280 bit flips dropped and
+counted, the next frame taken with one lost told; repeated and overtaken
+frames stale; a gap told, answered by the DMI's hosts with its hello;
+the wrap; the restart; another cab's frame; a cut, garbage, B7589's
+lying length found again without a reset; datagrams. Fuzz link phases
+raised 0. Proved ad hoc (common/ is outside prove.sh: B9875), 169 checks;
+built for the TMS570. Used by `ports/hosted`, the hub (`link.js`; the
+browser keeps plain frames) and the wasm glue; the page's wire carries
+link frames, "Corrupt %" added. End to end: the hub took 378 + 184 link
+frames, 0 corrupted. No golden moved, the runner unchanged. Two DMIs
+(B9876): the byte settles who takes a frame; the on-board needs a link
+end per DMI and the picture for the active cab's only (4.4.7.1.4). UDP
+over Ethernet (B9878): ARP, IPv4, UDP pure on the host; EMAC with the board.

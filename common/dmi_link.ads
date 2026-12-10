@@ -14,12 +14,11 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
---  Reassembly of protocol v2 frames from an arbitrary byte stream. The
---  transport (TCP socket, WebAssembly host, Ethernet driver on the
---  target) hands over whatever it received, in whatever chunks; every
---  complete frame is passed to Handle. Frames larger than the buffer are
---  discarded whole so that a big message (e.g. a screen frame echoed by a
---  hub) cannot wedge the link.
+--  Reassembly of protocol v2 frames from a byte stream: every complete
+--  frame is passed to Handle. Frames larger than the buffer are
+--  discarded whole. Behind the link (DMI_Link_Frame, DMI_Link_End) it
+--  receives whole frames whose length is checked, one at a time; fed a
+--  raw stream, a corrupted length misframes it until Reset.
 
 with Ada.Streams; use Ada.Streams;
 with DMI_Protocol; use DMI_Protocol;
