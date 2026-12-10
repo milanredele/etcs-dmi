@@ -428,6 +428,12 @@ is
    function Stop_Outcome (I : EVC_Radio_Info.Index_T) return Stop_Outcome_T
      with Global => State;
 
+   --  4.8.3 [4], 4.6.3 [81]: the MA of the radio message of the cycle
+   --  in the slot I of EVC_Radio_Info accepted in the last Evaluate (the
+   --  verdict on the MA of that message, not of the cycle's others)
+   function MA_Of (I : EVC_Radio_Info.Index_T) return Boolean
+     with Global => State;
+
    --  @req 3.8.2.3.2 a)
    function Radio_MA_Accepted return Boolean
      with Global => State;

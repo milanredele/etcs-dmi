@@ -48,6 +48,17 @@ package EVC_Test_Manoeuvre is
    --  gradient covering it is taken
    procedure Scenario_SM_Rejected_MA;
 
+   --  4.8.3 [4], 5.21.2.2 A075, 3.7.3.4 b): an SM authorisation opposite
+   --  to the train orientation whose MA is rejected changes nothing of
+   --  the position, the orientation and the stored information. Not
+   --  called from evc_test: red on the on-board of today from FS (the MA
+   --  and the track description deleted, then TR), B9745
+   procedure Scenario_SM_Opposite_Rejected;
+
+   --  4.6.3 [81]: the verdict on the MA of the message 4 itself, not on
+   --  another message's MA of the same cycle
+   procedure Scenario_SM_Verdict_Per_Message;
+
    --  3.18.3.9, 3.18.3.2.4: the default Train Data in SM
    procedure Scenario_SM_Default_Data;
 

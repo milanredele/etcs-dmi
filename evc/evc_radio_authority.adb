@@ -211,11 +211,13 @@ is
    --  [81] in the next Evaluate; V_SM (7.5.1.170.1, the speed limit of the
    --  mode, kept for its supervision: SM_Speed); Opposite: the direction
    --  of its MA (Q_DIR of packet 15) is opposite to the train orientation
-   --  (A075)
+   --  (A075); Slot: its place in EVC_Radio_Info (0: refused, the table
+   --  full), for the verdict on its own MA (4.6.3 [81])
    type SM_Auth_T is record
       Taken    : Boolean := False;
       V_SM     : Natural range 0 .. 127 := 0;
       Opposite : Boolean := False;
+      Slot     : EVC_Radio_Info.Count_T := 0;
    end record;
    SM_Auth : SM_Auth_T := (others => <>);
    --  the DMI system status message of the cycle (0: none)
@@ -1043,6 +1045,7 @@ is
                     = Natural (EVC_Received.Last_Value (V_SM) mod 128)
    is
       Q : constant Q_DIR_T := MA_Q_DIR;
+      N : constant EVC_Radio_Info.Count_T := EVC_Radio_Info.Count;
    begin
       --  A075: the direction of the MA (packet 15, the first Q_DIR of
       --  the message) is for the train only when turned
@@ -1052,6 +1055,8 @@ is
         and then EVC_Position.Radio_Valid_For (LRBG_Of_Last, 1 - Q);
       Take_Stored_Information (True, Now_Ms, Accepting => Accepting,
                                Reversed => SM_Auth.Opposite);
+      SM_Auth.Slot :=
+        (if EVC_Radio_Info.Count > N then EVC_Radio_Info.Count else 0);
       --  4.8.3 [5], 3.10.2.4: rejected while an emergency stop is
       --  accepted and not revoked (its packet 15 by the slot's MA_Allowed)
       SM_Auth.Taken := not Any_Stop;
@@ -1794,7 +1799,10 @@ is
       --  authority (SM Authorisation)" as a whole (decision: the verdict
       --  of the cycle's radio MAs, which another MA accepted in the same
       --  cycle would stand for)
-      Held (C_81) := SM_Auth.Taken and then MA_Received;
+      --  4.6.3 [81]: the MA of that message 4 accepted, not another one
+      --  of the cycle (4.8.3 [4])
+      Held (C_81) := SM_Auth.Taken and then SM_Auth.Slot > 0
+        and then EVC_Stored_Information.MA_Of (SM_Auth.Slot);
       SM_Auth.Taken := False;
       Evaluate_SH (Ctx, Facts,
                    EVC_Levels.Valid and then EVC_Levels.Level = L2);

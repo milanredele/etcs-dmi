@@ -510,6 +510,7 @@ begin
    EVC_Test_Manoeuvre.Scenario_SM_Consist_Keeps_Request;
    EVC_Test_Manoeuvre.Scenario_SM_Stamp_Rule;
    EVC_Test_Manoeuvre.Scenario_SM_Rejected_MA;
+   EVC_Test_Manoeuvre.Scenario_SM_Verdict_Per_Message;
    EVC_Test_Manoeuvre.Scenario_SM_Default_Data;
    EVC_Test_Manoeuvre.Scenario_SM_Entering;
    EVC_Test_Manoeuvre.Scenario_SM_Consist_Info;
