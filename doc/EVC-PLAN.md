@@ -47327,3 +47327,186 @@ Four packages and a blind review of the two that change `evc/`.
 Master before: runner 1591 passed (29 with a correction) / 889 failed /
 732 blocked; `evc_test` 18307 checks; proof 18378 checks, none
 unproved; stack 27440 of 32768 B.
+
+### What crosses the board's edge: the ports, the DMI link, the store, the clock, the image (e8/links) (2026-12-10)
+
+An inventory, no code. "Read" gives a file and line, "measured" a
+program, "from memory" is unchecked (TRM SPNU563, data sheet SPNS195,
+the LaunchPad's user's guide). The trials, not committed:
+`obj/links/trial/trial.adb` runs `Sim_Onboard_Env` with a copy of its
+body counting every `Handle_Input` and output record (`trial 3000
+l1|l2`: 3000 cycles of 100 ms, the default mission auto-driven in
+level 1 or 2); `kept.adb` prints sizes.
+
+**1. The ports and their other end.** Read: evc_ports.ads 1-148,
+176-217, 856-934; an output record is port u8, length u16, payload
+(`EVC_Core.Take_Outputs`, evc_core.ads:574).
+
+| Port | Dir | Size (B) | Comes | Measured mean / max a cycle |
+|---|---|---|---|---|
+| BTM | in | 110 (6, 1 alarm) | a balise | 0.2 / 110 |
+| RTM | both | 3..1025 | a message | out 0.1 / 47 (l2) |
+| Odometer | in | 22 | every cycle | 22 / 44 |
+| TIU | both | in 2 (14); out 3, 99, 2 | change; cycle | out 6.3 / 18 |
+| DMI | both | 5 + payload, max 512 | event, state | out 93.6 / 184; in 0 / 28 |
+| ATO | — | 0, rejected | — | — |
+| JRU | out | max 1100 | an event | 14.3 / 665 |
+| LTM | both | in 106, out 1 | a message | out 0 / 1 |
+
+A cycle with 3 B a record (measured): in at most 138 B (10 records),
+out at most 853 B (24, the start of mission); mean about 25 B in, 130
+B out. Bounds counted: out `EVC_Outbox.Take_Room` 2582 B; in by the
+latches (evc_core.ads:845, 846, 1122) about 5.5 kB plus DMI frames.
+
+Today (read): `ports/hosted/evc.adb` runs `EVC_Core` inside
+`Sim_Onboard_Env` in one process; only DMI frames, `MSG_SIM_STATE`
+and `MSG_TRACK_LAYOUT` cross TCP 1338 to the hub (server.js: 1337 DMI,
+WS 8080 browser), `MSG_DESK` comes back; the page's `onboard.wasm`
+holds the same pair. The environment uses ten entries of `EVC_Core`
+(grep of sim/: Handle_Input, Tick, Take_Outputs, Initialise,
+Configure, Set_UTC, Failed, Enter_Failure, Configuration, Time_Ms).
+No host calls `Power_Up` (grep: the tests only).
+
+What plays the track, the train, the radio and the desk:
+
+- **A. The environment on the PC, every port over one link
+  (recommended).** Board: the executive, a multiplexer (input records
+  in the format of `Take_Outputs`, one `Handle_Input` each; the take
+  sent back verbatim) and control records (tick and Dt, UTC, image,
+  power-up; status: failed, cycle, time). PC: `Sim_Onboard_Env` with a
+  proxy body of the ten entries (a Naming override, as the trial), a
+  main shaped like `ports/hosted/evc.adb`, the hub, `obj/dmi`,
+  `client.html`. In lock-step (the PC's frame is the tick) the board
+  must give `test/golden/evc/bench_onboard.sha256`: the target's
+  compilation checked against the host's. The user plugs the USB,
+  starts hub, DMI and the PC main, and drives in the browser.
+- **B. All on the board, the DMI stream out**: `ports/hosted/evc.adb`
+  on a serial line, `sim/` cross-built (Float, track tables; memory
+  unmeasured, e8/target's map); PC: a serial-TCP bridge (S,
+  `GNAT.Serial_Communications`). Quickest, but test code on the
+  target and no golden.
+- **C. Two links** (DMI, environment): for a DMI with a display of its
+  own; the LaunchPad has none.
+- The s076 runner stays on the host: it reads `EVC_Position`,
+  `EVC_SDM`, `EVC_Radio` (grep: 21, 20, 9 uses), not only ports.
+
+**2. The DMI link.** Read: type u8, length u32, payload
+(dmi_protocol.ads 1-17): "no per-frame CRC", no sequence, no marker;
+`DMI_Link` skips an oversized frame whole, a corrupted length
+misframes until `Reset` (B7589). DMI: 1000 ms of silence
+(general_parameters.ads:85) gives SF; the next frame sends
+`MSG_DMI_HELLO`, the on-board re-sends what it sends once
+(evc_dmi_port.ads:53, evc_core-outputs.ads:107); hosts reset the
+reassembler at the loss (B7872). On-board: no supervision of the
+DMI's silence (grep of evc/); the DMI sends `MSG_DRIVER_ACTION` only.
+
+| Fault | Detected by | DMI | On-board |
+|---|---|---|---|
+| Corruption | CRC-32 | dropped, counted | dropped |
+| Loss | sequence gap | HELLO: picture rebuilt | action lost, window stays, pressed again |
+| Repetition, reorder | sequence not newer | dropped | dropped |
+| Delay | time-out | 1 s: SF | none (question 3) |
+| Resync | delimiter | next frame | next frame |
+
+The change, both ends, every host, the hub: today's frame inside
+`seq u16, frame, CRC-32`, COBS-encoded with a 0 delimiter (resync at
+the next 0), 8 to 9 B a frame; the CRC `EVC_Config.CRC_32`
+(evc_config.ads:599) moved to `common/`; the DMI sends a frame every
+cycle. Host tests: `Scenario_Link_Reassembler`, the fuzzers, the
+page's wire (index.html 296-304, 680-728: latency, jitter, loss,
+duplication, reorder, fragmentation, cut; **no corruption**: a
+"corrupt %" to add). From memory (EN 50159): repetition, deletion,
+insertion, resequencing, corruption, delay are met by sequence, code
+and time-out; masquerade is not (no identity, no cryptography: a
+closed wire); a CRC-32 is not a safety code.
+
+**3. The medium.** Read: the runtime's `System.Text_IO`
+(light-tms570lc/gnat/s-textio.adb) drives the SCI at 16#FFF7_E400#,
+115200 8N1, polled; its README: SCI1/LIN1, "the default I/O channel
+for the tms570lc runtimes". From memory: it is the XDS110's virtual
+COM port on the USB; the probe's top rate unchecked. Counted: 115200
+baud is 1152 B a cycle each way: mean out 11 %, peak 74 %, the bound
+2.2 cycles; 921 600 baud would take the bound. The SCI driver (S-M,
+ring buffers, polled) takes the line from the text output, which
+moves to a channel of the link. Ethernet, from memory (SPNU563
+EMAC/MDIO; the LaunchPad's RJ45 and DP83630 PHY): MAC with CPPI
+descriptors and PHY management (L), then raw frames (PC: root, BPF)
+or ARP, IPv4, UDP (M more; PC: a UDP socket). **Recommended (the
+user's): SCI first; Ethernet only for a DMI box.**
+
+**4. The non-volatile store.** Read: `EVC_Retained.Kept_T`
+(evc_retained.ads:56-89), saved every cycle
+(`EVC_Core.Modes.Save_Retained`, evc_core-modes.adb:610), loaded by
+`Power_Up`; a variable that survives `Initialise`. Measured (`kept`,
+host memory): 2400 B (VBC 960, National 704, EOLM 320, Order 152,
+Table 144, Position 72, RBC 16, Network 12). `Away` changes every
+moving cycle: up to 36 000 writes an hour. Missing in evc/: an image
+(version, counter, CRC-32, two copies) and entries to take it and
+give it back before `Power_Up`. The host's: calling `Power_Up`, the
+medium, the cold movement byte (the bench sends 0, "not fitted",
+sim_odometer.ads:19: every power-up leaves the position invalid,
+4.11.1.3). Options: the PC over the link (S, no part); an SPI FRAM
+(from memory: 32 KB, 10^14 writes, about 2 ms for 2.4 KB: every cycle
+as today); the data flash (from memory: bank 7, 128 KB, 100 000
+erases, written only through TI's F021 Flash API, an external
+dependency): 660 bank erases an hour, 150 hours of life, so a write
+rule (at standstill, a "moving" mark, the position lost if the power
+goes while moving) the user's. **Recommended: the PC, then FRAM.**
+
+**5. The clock.** Read: `EVC_Core.Set_UTC` (evc_core.ads:263), the
+UTC at on-board time 0; called by `ports/hosted/evc.adb` (start and
+once a minute) and `Sim_Onboard_Env` (fixed 2026-01-01; `Set_Clock`).
+B2982: an RTC read at power-up. The zone table is built (`Zone_T`,
+`Zone_Max` 8, format 3 on). Board: the PC's time as a control record
+(L2), then an I2C RTC (from memory: DS3231 and a CR2032; an I2C on
+the BoosterPack headers, to check): I2C polled (M), BCD (S).
+
+**6. The configuration image.** Read: `EVC_Config.Load`
+(evc_config.ads:799): a refused image leaves `Current` (`Default`
+until one is accepted), `Last_Status` and a JRU report; magic "EVCF",
+version, length, CRC-32 at L - 4, bytes after it ignored
+(evc_config.ads:73). Measured: format 7 is 338 to 2956 B;
+`ports/hosted/evc.cfg` and `test/wasm/onboard.cfg` give 36 B (format
+1, `evc_config.py`). The hosted main stops on a refusal (evc.adb:154).
+Board: a `.evc_config` sector by the flashing tool (plan line 638)
+and a linker symbol of e8/target's script (left to it); format 8 is
+e8/kn-lambda's. NID_ENGINE is 0 until the image has it; the radio
+configuration is in no format (B5403).
+
+**7. What waits.** JRU: 14.3 B a cycle, 665 B (13 records) at most;
+on bench A it reaches the PC with the other records, a file writer
+there is S. B822 (3.16.2.3.1.1 a, b): on the bench the BTM is the
+PC's and lock-step adds no latency; it waits for a real BTM.
+
+(a) Work packages, in order:
+
+| # | Units | Size | After | Host check | Board |
+|---|---|---|---|---|---|
+| L1 | link frame: common/, hosts, hub, wire | M | — | dmi_test, evc_test, fuzz | no |
+| L2 | tunnel: mux, `EVC_Core` proxy, control | M | L1 | loopback: the golden | no |
+| L3 | SCI driver: ports/tms570 | S-M | e8/target | cross build | yes |
+| L4 | PC main: ports/hosted, serial | S | L2 | host as board | yes |
+| L5 | retained image: EVC_Retained, EVC_Core | M | L2 | evc_test, proof | no |
+| L6 | config sector, refusal | S | L3, Q6 | map | yes |
+| L7 | RTC: I2C | M | module | BCD test | yes |
+| L8 | FRAM: SPI, two copies | M | part, L5 | image tests | yes |
+| L9 | Ethernet, UDP (only by Q2) | L | — | — | yes |
+
+(b) To have: the LaunchPad and its USB cable (L3, L4); a DS3231
+breakout, a CR2032, jumper wires (L7); a 32 KB SPI FRAM breakout
+(L8); a 3.3 V USB-serial adapter only if the probe is too slow; an
+Ethernet cable with L9.
+
+(c) The user's questions:
+1. The bench: A, B or C; recommended A in lock-step.
+2. The medium: SCI first, Ethernet later or never; recommended SCI.
+3. The on-board when the DMI is silent: nothing (today) or a reaction
+   after a time. Two literal searches found no clause (`clause.py
+   --grep "DMI failure"`, `--dmi --grep communication`): a gap for the
+   coordinator and the user; no criterion proposed.
+4. The store: the PC, then FRAM (recommended), or data flash with
+   TI's library and a write rule.
+5. The clock: the PC's until a DS3231 is wired (recommended).
+6. No image or a damaged one on the board: run on `Default` (as
+   `EVC_Core`) or stay failed, braked (as the hosted main);
+   recommended the second: `Default`'s antenna is not the vehicle's.
