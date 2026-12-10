@@ -248,6 +248,7 @@ is
    end record;
 
    --  @req 3.8.2.1.5, 5.11.2.2 D130, 5.11.2.2 S130
+   --  @req 4.8.3.1.1 Table-footnote [4]
    procedure Evaluate (Ctx : EVC_Radio.Context_T; Facts : Facts_T)
      with Global => (In_Out => (State, EVC_Radio_Info.State),
                      Input  => (EVC_Stored_Information.State,

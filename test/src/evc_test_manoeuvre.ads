@@ -43,6 +43,11 @@ package EVC_Test_Manoeuvre is
    --  the wait; one with an older request's time stamp
    procedure Scenario_SM_Stamp_Rule;
 
+   --  4.8.3 [4], 4.6.3 [81]: an SM authorisation whose MA is rejected
+   --  (the gradient short of it) leaves the mode; the same one with the
+   --  gradient covering it is taken
+   procedure Scenario_SM_Rejected_MA;
+
    --  3.18.3.9, 3.18.3.2.4: the default Train Data in SM
    procedure Scenario_SM_Default_Data;
 
