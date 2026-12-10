@@ -47948,3 +47948,21 @@ every 500 ms: after 5 s the 80 km/h picture unchanged, link not lost.
 (protocol): a constant delay of the link is invisible to the DMI.
 B9938 (decision): the DMI box: a watchdog that blanks the panel or
 shows SF when the DMI's cycle stops (hardware, named, not designed).
+
+### The target's code under QEMU: the bench's scenario against the host's golden (e8/qemu) (2026-12-10)
+
+`ports/tms570/qemu.sh`: the on-board with `build.sh`'s switches and runtime,
+`sim/` and `common/` cross-built unchanged, linked BE-8, under QEMU's
+`cortex-r5f`: **equal** to `bench_onboard.sha256` (600 cycles, 55 552 B),
+three runs alike, 2 s a run (the first build 40 s: not in `test/check.sh`,
+B9915). Differs from the board's: the link (`--be8`, QEMU runs no BE-32;
+`qemu/qemu.ld` and `qemu_start.S` for the runtime's `crt0`, which sets up the
+chip) and the binder's `-t` (`sim/` breaks the partition-wide
+`evc/restrictions.adc`); the 170 objects of `evc/` equal `build.sh`'s but for
+their debug information. Fell: "`--be8` runs" held without data (QEMU's reset
+leaves CPSR.E clear: the start sets it). Numbers (B9916): main stack 28 552 B
+in the cycles (the on-board ~27 100 B, `stack.sh` 27 440 B), 18 428 B at
+power-up; instructions per `Step` (`-icount`, `PMCCNTR`) worst 1 437 621, mean
+467 866, not the board's time. Not shown: the BE-32 link, the startup, the
+peripherals (T1-T4 on the board); the time (T8); the ECC and the lockstep
+(T5).

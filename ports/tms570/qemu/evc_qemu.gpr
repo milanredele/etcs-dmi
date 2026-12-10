@@ -1,0 +1,41 @@
+--  The on-board in the bench's environment for QEMU's Cortex-R5F on the
+--  machine "none" (ports/tms570/qemu.sh builds and runs it). The units
+--  of evc/ come from etcs_evc.gpr with its own switches and pragmas; the
+--  target's switches are those of ports/tms570/build.sh, given by
+--  qemu.sh on the command line with --subdirs=qemu, so that neither the
+--  board's objects nor the host's are touched. Only the link differs
+--  from the board's: BE-8 (QEMU's cores do not run BE-32), this
+--  directory's start and memory map in place of the runtime's crt0 and
+--  loader scripts (-XLOADER=USER).
+
+with "../../../etcs_evc.gpr";
+
+project Evc_Qemu is
+
+   for Languages use ("Ada", "Asm_Cpp");
+   for Source_Dirs use ("../../../sim", "../../../common", ".");
+   for Object_Dir use "../../../obj/qemu";
+   for Exec_Dir use "../../../obj/qemu";
+   for Main use ("qemu_bench.adb");
+
+   package Compiler is
+      for Switches ("Ada") use ("-gnatwa", "-gnatw.X", "-g");
+   end Compiler;
+
+   --  evc/restrictions.adc binds the on-board's units, not the
+   --  environment's (floating point, an access to a subprogram): the
+   --  binder's partition-wide check of the restrictions is made a
+   --  warning (-t), the objects of evc/ stay those of the board's build
+   package Binder is
+      for Switches ("Ada") use ("-t");
+   end Binder;
+
+   package Linker is
+      for Switches ("Ada") use
+        ("-T", Evc_Qemu'Project_Dir & "qemu.ld",
+         "-Wl,--be8", "-Wl,-Map=qemu_bench.map",
+         --  one RAM holds code and data on this machine (qemu.ld)
+         "-Wl,--no-warn-rwx-segments");
+   end Linker;
+
+end Evc_Qemu;

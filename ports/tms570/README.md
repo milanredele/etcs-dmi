@@ -127,6 +127,51 @@ and the SPARK proof of absence of run-time errors are what make this safe.
 `etcs_evc.gpr` can silence the warning with `-gnatw.X` once the proof
 covers the kernel.
 
+## The target's code under QEMU
+
+```sh
+ports/tms570/qemu.sh
+```
+
+builds the on-board as `build.sh` does (the same switches, the same
+runtime, `etcs_evc.gpr`'s own switches and pragmas, `--subdirs=qemu`)
+together with the bench's environment of `sim/` and `common/` and the
+main `qemu/qemu_bench.adb`, runs it under `qemu-system-arm -M none -cpu
+cortex-r5f` with a time limit, and compares the DMI frames of the bench's
+scenario (the first 600 cycles of `EVC_Test_Bench.Scenario_Bench_Onboard`)
+with the host's golden `test/golden/evc/bench_onboard.sha256`: one line,
+equal or the first difference (the cycle, the port, the frame), and the
+exit status. It skips, succeeding, without `qemu-system-arm` or the
+cross toolchain. Its first build is a cross build (about 40 s); then a
+run takes about two seconds.
+
+What differs from the board's build, and why:
+
+- the link is BE-8 (`-Wl,--be8`): QEMU's v7 cores do not run BE-32 code.
+  The objects are the board's: the compiler's `-mbe32` (or `-mbe8`)
+  only selects the link's format (objects compiled either way are
+  identical but for the command line in their debug information), and
+  the 170 objects of `evc/` match those of `build.sh` byte for byte once
+  the debug information is stripped;
+- the start (`qemu/qemu_start.S`) and the memory map (`qemu/qemu.ld`,
+  `-XLOADER=USER`) are this directory's: the runtime's `crt0` sets up the
+  chip's registers, absent on the machine `none`. The start sets
+  `CPSR.E` (`setend be`): QEMU's reset leaves the data little endian even
+  with `cfgend=on`. It fills the main stack (64 KiB) with a pattern for
+  its high-water mark;
+- the binder tolerates (`-t`) the partition-wide check of
+  `evc/restrictions.adc`, which the environment's units (floating point,
+  an access to a subprogram) do not keep;
+- output by semihosting (a file on the PC's side), the last chance
+  handler included, in place of the chip's serial line.
+
+Measured on the scenario: equal to the golden; the main stack's
+high-water mark (with the environment's frames), the instructions per
+cycle (`-icount shift=0`, the core's cycle counter `PMCCNTR`, which QEMU
+gives though its `ID_DFR0` says no performance monitor): see the line
+the program prints. Not shown: the board's BE-32 link, the startup, the
+peripherals, the time of the board, the RAM's ECC, the lockstep.
+
 ## Target facts the code relies on
 
 **Memory map** (TMS570LC4357, runtime `ld/tms570.ld`):
