@@ -47889,3 +47889,26 @@ executive joined to the tunnel.
 Master before: runner 1591 passed (29 with a correction) / 889 failed /
 732 blocked; `evc_test` 18350 checks; proof 18432 checks, none
 unproved; stack 27440 of 32768 B.
+
+### Every port over one pipe: the tunnel's records, the board's side, the environment's proxy, the golden in lock-step (e8/tunnel) (2026-12-10)
+
+Built: `ports/bench/` `Bench_Tunnel` (records); `board/` `Bench_Board` (generic on
+`Send`), `Bench_Target` for the cross build (`bench_board.gpr`); `pc/` the proxy
+`EVC_Core` (`bench_pc.gpr`, a Naming override, `sim/` unchanged), `Bench_PC_Link`;
+`obj/evc_tunnel_board`, `obj/evc_tunnel_test`, both in `test/check.sh`. Records:
+kind u8, length u16, payload <= 4096 B. PC: 0..7 an input, 16#10# Initialise,
+16#11# Configure (image), 16#12# Set_UTC u32, 16#13# Enter_Failure, 16#14# Tick
+(Dt u32) and 16#15# Sync end its turn. Board: 0..7 `Take_Outputs` verbatim, then
+16#20# Status (16 B: failed, image status, loaded, rejections, dropped, time u64)
+ends its turn. Other kinds or lengths dropped and counted. The board calls
+`EVC_Core` in the records' order; the proxy answers `Failed`, `Time_Ms` from the
+status, `Configuration` by loading the image the board accepted: a turn a cycle.
+A damaged image: failed until one is accepted. Results: the DMI digest through
+the pipe is the golden, whole and in pieces of 1-23 B; each cycle equals the
+direct run to the stop (4318 cycles; level 2: 4293, 18 RBC messages). Per cycle:
+PC to board 2.0 records, 32.7 B mean, 12 / 145 max; back 6.5, 148.4 B, 24 / 826.
+Cross build: 2444 B code, 10813 B data (B9899); with the on-board 994532 text.
+Premise fell: one process cannot hold both `EVC_Core`s: two processes on a pipe;
+the other ports compared by what the environment keeps (B9895). Left: the link's
+frame (B9896), a missing image (B9897), the DMI split in `Bench_Board` and
+Power_Up (B9898), the executive (T3) and the PC's main (L4) over a real line.
