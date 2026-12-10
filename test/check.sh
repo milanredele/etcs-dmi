@@ -78,6 +78,8 @@ silent_build obj/evc -s -j0 -p -q -P etcs_evc.gpr
 silent_build obj/bench_pc -s -j0 -p -q -P ports/bench/bench_pc.gpr
 # and its board's side with the on-board's switches and restrictions
 silent_build obj/bench_board -s -j0 -p -q -P ports/bench/bench_board.gpr
+# the link's units and instances of its proof, with the on-board's style
+silent_build obj/link -c -s -j0 -p -q -P etcs_link.gpr
 
 # The checks are independent programs on one core each: they run side by
 # side, every one into its own file, and are reported in this order when

@@ -14,6 +14,11 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+--  A generic is proved per instance (common/link_proof, etcs_link.gpr)
+pragma Warnings
+  (GNATprove, Off, "generic compilation unit is not analyzed",
+   Reason => "proved in the instances of DMI_Link_Proof");
+
 package body DMI_Link_End
   with SPARK_Mode
 is

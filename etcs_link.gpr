@@ -1,0 +1,42 @@
+--  ETCS DMI
+--  The link between the on-board and a DMI for the proof: the units of
+--  common/ the link is made of (DMI_Link_CRC, DMI_Link_Frame,
+--  DMI_Link_End) and the instances of DMI_Link_End the hosts use
+--  (common/link_proof). evc/prove.sh proves it beside etcs_evc.gpr, with
+--  the same provers and limits; the host build takes the units from
+--  etcsdmi.gpr.
+
+project Etcs_Link is
+
+   for Source_Dirs use ("common", "common/link_proof");
+   for Source_Files use
+     ("dmi_link_crc.ads", "dmi_link_crc.adb",
+      "dmi_link_frame.ads", "dmi_link_frame.adb",
+      "dmi_link_end.ads", "dmi_link_end.adb",
+      "dmi_link_proof.ads", "dmi_link_proof.adb");
+   for Object_Dir use "obj/link";
+
+   package Builder is
+      for Switches ("ada") use ("-g", "-s", "-j0");
+   end Builder;
+
+   package Compiler is
+      for Switches ("ada") use
+        ("-gnatVa", "-gnatwa", "-g", "-gnatw.X", "-gnaty3", "-gnatya",
+         "-gnatyA", "-gnatyB", "-gnatyb", "-gnatyc", "-gnatye", "-gnatyf",
+         "-gnatyh", "-gnatyi", "-gnatyI", "-gnatyk", "-gnatyl", "-gnatym",
+         "-gnatyn", "-gnatyO", "-gnatyp", "-gnatyr", "-gnatyS", "-gnatyt",
+         "-gnatyu", "-gnatyx", "-gnatW8");
+   end Compiler;
+
+   package Prove is
+      for Proof_Switches ("Ada") use
+        ("--mode=all", "--level=2", "--prover=cvc5,z3",
+         "--steps=100000", "--timeout=60", "--checks-as-errors=on",
+         "--warnings=continue",
+         "--memcached-server=file:"
+         & external ("ETCS_PROOF_CACHE",
+                     external ("HOME") & "/.local/share/etcs-dmi/proof-cache"));
+   end Prove;
+
+end Etcs_Link;

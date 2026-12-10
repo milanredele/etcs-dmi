@@ -153,28 +153,42 @@ unit_file() {
       *.adb | *.ads) echo "$1"; return ;;
    esac
    stem=$(echo "$1" | tr 'A-Z.' 'a-z-')
-   if [ -n "$(find evc -name "$stem.adb" | head -1)" ]; then
+   if [ -n "$(find evc common -name "$stem.adb" | head -1)" ]; then
       echo "$stem.adb"
-   elif [ -n "$(find evc -name "$stem.ads" | head -1)" ]; then
+   elif [ -n "$(find evc common -name "$stem.ads" | head -1)" ]; then
       echo "$stem.ads"
    else
       echo "$1"
    fi
 }
+# The link between the boxes (common/dmi_link*, etcs_link.gpr) is proved
+# beside the on-board, with the same switches; a -u of a unit of the
+# link proves the link's project alone, a -u of the on-board's or a
+# --limit-subp the on-board's alone.
 after_u=
+u_evc=
+u_link=
 for arg do
    shift
    case $arg in
       -u) after_u=1 ;;
       -*) after_u= ;;
-      *) if [ -n "$after_u" ]; then arg=$(unit_file "$arg"); fi ;;
+      *) if [ -n "$after_u" ]; then
+            arg=$(unit_file "$arg")
+            case $arg in
+               dmi_link*) u_link=1 ;;
+               *) u_evc=1 ;;
+            esac
+         fi ;;
    esac
    set -- "$@" "$arg"
 done
 
-mkdir -p obj/evc
+mkdir -p obj/evc obj/link
 log=obj/evc/prove.log
+gpr=etcs_evc.gpr
 summary=obj/evc/gnatprove/gnatprove.out
+link_summary=obj/link/gnatprove/gnatprove.out
 status=0
 
 # gnatprove keeps only the last of several --limit-subp switches: each one
@@ -200,7 +214,7 @@ fi
 # column is read too: a run fails on an unproved check even when
 # gnatprove prints no message line for it and exits 0.
 prove_once() {
-   "$gnatprove" -P etcs_evc.gpr -j0 --report=statistics "$@" >> "$log" 2>&1 \
+   "$gnatprove" -P "$gpr" -j0 --report=statistics "$@" >> "$log" 2>&1 \
       || status=$?
    if [ -f "$summary" ]; then
       unproved=$(awk '/^Total/ { print $NF; exit }' "$summary")
@@ -212,9 +226,26 @@ prove_once() {
 }
 
 : > "$log"
-rm -f "$log.sum"
+rm -f "$log.sum" "$log.link"
 if [ -z "$limits" ]; then
-   prove_once "$@"
+   if [ -z "$u_link" ] || [ -n "$u_evc" ]; then
+      if [ -n "$u_link" ]; then
+         echo "prove.sh: -u of the on-board and of the link: the on-board's units only" >> "$log"
+      fi
+      prove_once "$@"
+   else
+      rm -f "$summary"
+   fi
+   if [ -z "$u_evc" ]; then
+      echo "prove.sh: the link (etcs_link.gpr)" >> "$log"
+      gpr=etcs_link.gpr
+      evc_summary=$summary
+      summary=$link_summary
+      prove_once "$@"
+      summary=$evc_summary
+      gpr=etcs_evc.gpr
+      [ -f "$link_summary" ] && cp "$link_summary" "$log.link"
+   fi
 else
    for subp in $limits; do
       echo "prove.sh: --limit-subp=$subp" >> "$log"
@@ -231,6 +262,17 @@ if [ -n "$limits" ] && [ -f "$log.sum" ]; then
    rm -f "$log.sum"
 elif [ -f "$summary" ]; then
    sed -n '/^Summary of SPARK analysis/,/^Total/p' "$summary"
+fi
+if [ -f "$log.link" ]; then
+   echo "The link (etcs_link.gpr):"
+   sed -n '/^Summary of SPARK analysis/,/^Total/p' "$log.link"
+   rm -f "$log.link"
+   evc_total=
+   if [ -f "$summary" ] && [ -z "$u_link" ]; then
+      evc_total=$(awk '/^Total/ { print $2; exit }' "$summary")
+   fi
+   link_total=$(awk '/^Total/ { print $2; exit }' "$link_summary")
+   echo "prove.sh: checks: the on-board ${evc_total:-not run}, the link ${link_total:-none}"
 fi
 
 max_steps=${ETCS_PROOF_MAX_STEPS:-60000}

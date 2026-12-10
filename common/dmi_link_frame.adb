@@ -222,6 +222,7 @@ is
                     Epoch : Epoch_T;
                     Seq   : Sequence_T;
                     Ready : out Boolean)
+   with Post => D.Count = D.Count'Old
    is
       Step : Natural;
    begin
