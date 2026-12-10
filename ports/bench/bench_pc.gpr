@@ -1,0 +1,37 @@
+--  The PC's side of the bench's tunnel on the host: the environment of
+--  sim/ on the proxy of EVC_Core (pc/bench_proxy.ads, in place of
+--  evc/evc_core.ads by the Naming below: the environment's sources are
+--  unchanged), the pipe to the board's side (pc/bench_pc_link) and the
+--  test program obj/evc_tunnel_test. The board's side, obj/evc_tunnel_
+--  board, is built by etcsdmi.gpr with the on-board itself.
+project Bench_PC is
+
+   Root := "../../";
+
+   for Source_Dirs use
+     (Root & "common", Root & "evc", Root & "evc/language", Root & "sim",
+      ".", "pc", Root & "test/src");
+   for Object_Dir use Root & "obj/bench_pc";
+   for Exec_Dir use Root & "obj";
+   for Main use ("evc_tunnel_test.adb");
+   for Excluded_Source_Files use ("evc_core.ads", "evc_core.adb");
+
+   package Naming is
+      for Spec ("EVC_Core") use "bench_proxy.ads";
+      for Body ("EVC_Core") use "bench_proxy.adb";
+   end Naming;
+
+   package Builder is
+      for Switches ("ada") use ("-g", "-s", "-j0");
+   end Builder;
+
+   --  the host project's switches
+   package Compiler is
+      for Switches ("ada") use ("-gnatVa", "-gnatwa", "-g", "-O2");
+   end Compiler;
+
+   package Linker is
+      for Switches ("ada") use ("-g");
+   end Linker;
+
+end Bench_PC;
