@@ -1419,6 +1419,42 @@ package body EVC_Test_Config is
                 "config lambda: a flag of the normal service sets of 2 "
                 & "refused");
       end;
+      --  3.13.2.2.9.2.1, 3.13.2.2.9.2.2: Kn+ and Kn- in the range from 0
+      --  to 10 m/s2, up to five steps
+      declare
+         K  : CFG.Gamma_T := Lambda_Sample;
+         KI : CFG.Max_Image_T;
+         LK : Natural;
+         function Kn_Status return CFG.Status_T is
+         begin
+            CFG.Encode_V8 (C, K, Sample_Sets, KI, LK);
+            return Status_Of (KI (1 .. LK));
+         end Kn_Status;
+      begin
+         K.Extra.Kn_Plus :=
+           (Count => 5,
+            Steps => (1 => (0, 10_000), 2 => (1_000, 0), 3 => (2_000, 500),
+                      4 => (3_000, 9_999), 5 => (4_000, 10_000),
+                      others => (0, 0)));
+         Check (Kn_Status = CFG.Accepted,
+                "config lambda: Kn+ of five steps up to 10 m/s2 accepted, got "
+                & CFG.Status_T'Image (Kn_Status));
+         K.Extra.Kn_Plus.Count := 6;
+         K.Extra.Kn_Plus.Steps (6) := (5_000, 1_000);
+         Check (Kn_Status = CFG.Bad_Field,
+                "config lambda: Kn+ of six steps refused (3.13.2.2.9.2.2), "
+                & "got " & CFG.Status_T'Image (Kn_Status));
+         K := Lambda_Sample;
+         K.Extra.Kn_Minus.Steps (1).Decel := 10_001;
+         Check (Kn_Status = CFG.Bad_Field,
+                "config lambda: Kn- above 10 m/s2 refused (3.13.2.2.9.2.1), "
+                & "got " & CFG.Status_T'Image (Kn_Status));
+         K := Lambda_Sample;
+         K.Extra.Kn_Plus.Steps (K.Extra.Kn_Plus.Count).Decel := 10_001;
+         Check (Kn_Status = CFG.Bad_Field,
+                "config lambda: Kn+ above 10 m/s2 in its last step refused "
+                & "(3.13.2.2.9.2.1), got " & CFG.Status_T'Image (Kn_Status));
+      end;
       --  the lambda image of version 7 relabelled 8: the three bytes
       --  missing
       CFG.Encode_V7 (C, G, Sample_Sets, Img, L7);

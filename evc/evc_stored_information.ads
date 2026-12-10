@@ -434,6 +434,31 @@ is
    function MA_Of (I : EVC_Radio_Info.Index_T) return Boolean
      with Global => State;
 
+   --  5.21.2.2 A050 before A075, 3.7.2.3.2, 4.8.3 [4], [5]: the MA of
+   --  the radio message in the slot I, a Supervised Manoeuvre
+   --  authorisation in the direction opposite to the train orientation,
+   --  is accepted from the estimated front end Front of the new
+   --  orientation by the SSP and gradient of that message alone (the
+   --  stored ones are deleted with the turn, 3.7.3.4 b)): its reference
+   --  group known, no emergency stop, the train position valid, its
+   --  packets 15, 27 and 21 for the train and not filtered (4.8.3 [3],
+   --  [17]) as Evaluate takes them, their extents (EVC_Track_Description)
+   --  covering the MA to its supervised location
+   --  @req 3.7.2.3
+   function Turned_MA_Accepted (I     : EVC_Radio_Info.Index_T;
+                                Front : Dist_T) return Boolean
+     with Global => (EVC_Radio_Info.State, EVC_Origins.State,
+                     EVC_Position.State, EVC_Odometry.State,
+                     EVC_Train_Data.State, EVC_Levels.State),
+          Pre    => I in 1 .. EVC_Radio_Info.Count;
+
+   --  3.6.3.1.3; decision of the user (2026-12-10): a Supervised
+   --  Manoeuvre authorisation in the opposite direction whose MA is
+   --  rejected is rejected whole; the radio message in the slot I is not
+   --  taken by the next Evaluate (MA_Of (I) False)
+   procedure Ignore_Radio_Message (I : EVC_Radio_Info.Index_T)
+     with Global => (In_Out => State);
+
    --  @req 3.8.2.3.2 a)
    function Radio_MA_Accepted return Boolean
      with Global => State;

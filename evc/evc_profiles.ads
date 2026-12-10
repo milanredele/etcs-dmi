@@ -240,6 +240,26 @@ is
    function Covers (St : Store_T; T : Origin_Table_T; From, To : Dist_T)
      return Boolean;
 
+   --  The first and the last coordinate along S of the element E (frame
+   --  positions, "estimated" items; an open element has no last), the
+   --  ends by which Covers extends its reach
+   function First_Along (S : Sense_T; T : Origin_Table_T; E : Stored_T)
+     return Dist_T
+   is (A (S, Frame (T, E.Start, Estimated_Item)));
+   function Last_Along (S : Sense_T; T : Origin_Table_T; E : Stored_T)
+     return Dist_T
+   is (if E.Open then Max_Cm else A (S, Frame (T, E.Finish, Estimated_Item)));
+
+   --  3.7.2.3: the one element E of a store of sense S covers From .. To,
+   --  as Covers judges a store of E alone
+   function Element_Covers (S        : Sense_T;
+                            T        : Origin_Table_T;
+                            E        : Stored_T;
+                            From, To : Dist_T) return Boolean
+   is (A (S, From) >= A (S, To)
+       or else (First_Along (S, T, E) <= A (S, From)
+                and then Last_Along (S, T, E) >= A (S, To)));
+
    --  Mark the origins the elements refer to
    type Origin_Marks_T is array (EVC_Origins.Index_T) of Boolean;
 

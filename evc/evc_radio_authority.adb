@@ -556,6 +556,9 @@ is
    function SM_Opposite return Boolean is (SM_Auth.Opposite)
      with Refined_Global => SM_Auth;
 
+   function SM_Slot return EVC_Radio_Info.Count_T is (SM_Auth.Slot)
+     with Refined_Global => SM_Auth;
+
    function SM_Speed_Code return Natural is (SM_Auth.V_SM)
      with Refined_Global => SM_Auth;
 
@@ -1053,13 +1056,17 @@ is
         Q <= 1
         and then not EVC_Position.Radio_Valid_For (LRBG_Of_Last, Q)
         and then EVC_Position.Radio_Valid_For (LRBG_Of_Last, 1 - Q);
-      Take_Stored_Information (True, Now_Ms, Accepting => Accepting,
-                               Reversed => SM_Auth.Opposite);
+      --  4.8.3 [5], 3.10.2.4: rejected while an emergency stop is
+      --  accepted and not revoked (its packet 15 by the slot's MA_Allowed);
+      --  in the opposite direction rejected whole (3.6.3.1.3; decision
+      --  of the user, 2026-12-10: nothing of it taken)
+      SM_Auth.Taken := not Any_Stop;
+      if SM_Auth.Taken or else not SM_Auth.Opposite then
+         Take_Stored_Information (True, Now_Ms, Accepting => Accepting,
+                                  Reversed => SM_Auth.Opposite);
+      end if;
       SM_Auth.Slot :=
         (if EVC_Radio_Info.Count > N then EVC_Radio_Info.Count else 0);
-      --  4.8.3 [5], 3.10.2.4: rejected while an emergency stop is
-      --  accepted and not revoked (its packet 15 by the slot's MA_Allowed)
-      SM_Auth.Taken := not Any_Stop;
       SM_Auth.V_SM :=
         Natural (EVC_Received.Last_Value (V_SM) mod 128);
    end Take_SM_Authorisation;
@@ -1795,12 +1802,9 @@ is
                      and then EVC_Levels.Level = L2
                      and then Linked_Group_At_EOA;
       --  [81]: the SM authorisation of the last messages, for one cycle,
-      --  only with its MA stored: 4.8.3 [4] rejects the row "Movement
-      --  authority (SM Authorisation)" as a whole (decision: the verdict
-      --  of the cycle's radio MAs, which another MA accepted in the same
-      --  cycle would stand for)
-      --  4.6.3 [81]: the MA of that message 4 accepted, not another one
-      --  of the cycle (4.8.3 [4])
+      --  only with the MA of that message 4 accepted, not another one of
+      --  the cycle: 4.8.3 [4] rejects the row "Movement authority (SM
+      --  Authorisation)" as a whole
       Held (C_81) := SM_Auth.Taken and then SM_Auth.Slot > 0
         and then EVC_Stored_Information.MA_Of (SM_Auth.Slot);
       SM_Auth.Taken := False;

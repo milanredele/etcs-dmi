@@ -172,6 +172,55 @@ is
       end if;
    end Train_Speed;
 
+   function SSP_Extent (P : ETCS_Track_Packets.P27.Packet_T) return Extent_T
+   is
+      Scale : constant Natural := Natural (P.Q_SCALE);
+      R     : Extent_T;
+   begin
+      if Scale > 2 or else P.V_STATIC = 127 then
+         return R;
+      end if;
+      R.Present := True;
+      R.First := D (Natural (P.D_STATIC), Scale);
+      R.Last := R.First;
+      R.Open := True;
+      for K in 1 .. Natural (P.N_ITER_2) loop
+         pragma Loop_Invariant (R.Present and then R.Open);
+         R.Last := Sum (R.Last, D (Natural (P.D_STATIC_List (K).D_STATIC),
+                                   Scale));
+         if P.D_STATIC_List (K).V_STATIC = 127 then
+            R.Open := False;
+            exit;
+         end if;
+      end loop;
+      return R;
+   end SSP_Extent;
+
+   function Gradient_Extent (P : ETCS_Track_Packets.P21.Packet_T)
+     return Extent_T
+   is
+      Scale : constant Natural := Natural (P.Q_SCALE);
+      R     : Extent_T;
+   begin
+      if Scale > 2 or else P.G_A = 255 then
+         return R;
+      end if;
+      R.Present := True;
+      R.First := D (Natural (P.D_GRADIENT), Scale);
+      R.Last := R.First;
+      R.Open := True;
+      for K in 1 .. Natural (P.N_ITER) loop
+         pragma Loop_Invariant (R.Present and then R.Open);
+         R.Last := Sum (R.Last,
+                        D (Natural (P.D_GRADIENT_List (K).D_GRADIENT), Scale));
+         if P.D_GRADIENT_List (K).G_A = 255 then
+            R.Open := False;
+            exit;
+         end if;
+      end loop;
+      return R;
+   end Gradient_Extent;
+
    procedure Take_SSP (P : ETCS_Track_Packets.P27.Packet_T;
                        M : Message_T;
                        T : Origin_Table_T;
@@ -183,7 +232,7 @@ is
       Speed   : Speed_Cms_T;
       Delay_L : Boolean;
       Diffs   : Diff_Array;
-      Ended   : Boolean := False;
+      Ext     : constant Extent_T := SSP_Extent (P);
 
       procedure Load (N : N_ITER_T; L : ETCS_Track_Packets.P27.Q_DIFF_Array)
       is
@@ -218,7 +267,7 @@ is
       --  3.7.3.1 a)
       Cut_Beyond (SSP_S, T, Frame (T, At_Offset (M, Start), Estimated_Item),
                   At_Offset (M, Start), M.Msg);
-      if P.V_STATIC = 127 then
+      if not Ext.Present then
          return;
       end if;
       Diffs := (others => (others => <>));
@@ -237,7 +286,6 @@ is
                          Msg          => M.Msg,
                          others       => <>));
          if P.D_STATIC_List (K).V_STATIC = 127 then
-            Ended := True;
             exit;
          end if;
          Start := Next;
@@ -247,7 +295,7 @@ is
                                Natural (P.D_STATIC_List (K).N_ITER), Diffs, C);
          Delay_L := P.D_STATIC_List (K).Q_FRONT = 0;
       end loop;
-      if not Ended then
+      if Ext.Open then
          Append (SSP_S, (Start        => At_Offset (M, Start),
                          Finish       => At_Offset (M, Start),
                          Open         => True,
@@ -267,7 +315,7 @@ is
       Start : Dist_T;
       Next  : Dist_T;
       Value : Gradient_T;
-      Ended : Boolean := False;
+      Ext   : constant Extent_T := Gradient_Extent (P);
 
       function Signed (Q_GDIR : Q_GDIR_T; G : G_A_T) return Gradient_T is
         (if Q_GDIR = 1 then Gradient_T (Natural'Min (Natural (G), 255))
@@ -281,7 +329,7 @@ is
       --  3.7.3.1 b)
       Cut_Beyond (Grad_S, T, Frame (T, At_Offset (M, Start), Estimated_Item),
                   At_Offset (M, Start), M.Msg);
-      if P.G_A = 255 then
+      if not Ext.Present then
          return;
       end if;
       Value := Signed (P.Q_GDIR, P.G_A);
@@ -297,14 +345,13 @@ is
                           Msg          => M.Msg,
                           others       => <>));
          if P.D_GRADIENT_List (K).G_A = 255 then
-            Ended := True;
             exit;
          end if;
          Start := Next;
          Value := Signed (P.D_GRADIENT_List (K).Q_GDIR,
                           P.D_GRADIENT_List (K).G_A);
       end loop;
-      if not Ended then
+      if Ext.Open then
          Append (Grad_S, (Start        => At_Offset (M, Start),
                           Finish       => At_Offset (M, Start),
                           Open         => True,

@@ -2669,6 +2669,12 @@ is
       end if;
    end Consist_End;
 
+   function Turned_Front_X (C : EVC_Train_Data.Consist_T) return Dist_T is
+     (Advance (EVC_Odometry.Position, EVC_Distances.Opposite (Orient),
+               Consist_End (EVC_Distances.Opposite (Orient), C).Reach))
+     with Refined_Global => (Orient, Cab_In, Antenna_Offset,
+                             EVC_Odometry.State);
+
    procedure Shift_For_Manoeuvre (Opposite : Boolean;
                                   C        : EVC_Train_Data.Consist_T)
    is

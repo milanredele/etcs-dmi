@@ -62,7 +62,7 @@ package body EVC_Stored_Information
                                    Consist_Braking, Consist_Was,
                                    Consist_Loss, Proposal,
                                    Proposal_Origin, Proposal_Cover, Stop_Q,
-                                   MA_Q,
+                                   MA_Q, Ignored,
                                    Group_Country, TAF_L2_New, TAF_L2_Loc,
                                    EOLM_New, EOLM_Got, Former_Length,
                                    Former_Behind,
@@ -148,6 +148,9 @@ is
    --  4.6.3 [81]: the MA of each radio message of the cycle accepted
    type MA_Q_T is array (EVC_Radio_Info.Index_T) of Boolean;
    MA_Q            : MA_Q_T := (others => False);
+   --  the radio message of the cycle not taken (Ignore_Radio_Message), 0
+   --  none
+   Ignored         : EVC_Radio_Info.Count_T := 0;
    --  the track description was deleted by a timer of the MA
    --  or by the contact supervision (A.3.4.1.2 i) in the last Evaluate
    --  (A.3.4.1.2 c, d, e, n; 3.8.2.5.1)
@@ -380,6 +383,7 @@ is
       Proposal_Cover := True;
       Stop_Q := (others => 4);
       MA_Q := (others => False);
+      Ignored := 0;
       Ext := (Count => 0, List => (others => (others => <>)));
       Tun := (others => <>);
       Balise_Buffer.Clear;
@@ -3224,6 +3228,127 @@ is
       Take_Radio_Cut (I, Was);
    end Take_Radio_Message;
 
+   --  The radio messages of the cycle, each by Take_Radio_Message but the
+   --  one Ignore_Radio_Message named, whose MA is not accepted
+   procedure Take_Radio_Messages (T      : in out Origin_Table_T;
+                                  Train  : Train_Frame_T;
+                                  Ctx    : Mode_Context_T;
+                                  Now_Ms : Unsigned_64)
+   is
+   begin
+      Radio_MA := False;
+      Radio_SH := False;
+      Radio_SH_N := 0;
+      Proposal := (others => <>);
+      Proposal_Origin := 0;
+      Proposal_Cover := True;
+      Stop_Q := (others => 4);
+      for I in 1 .. EVC_Radio_Info.Count loop
+         pragma Loop_Invariant (True);
+         if I = Ignored then
+            MA_Q (I) := False;
+         else
+            Take_Radio_Message (I, T, Train, Ctx, Now_Ms);
+         end if;
+      end loop;
+      Ignored := 0;
+   end Take_Radio_Messages;
+
+   function Turned_MA_Accepted (I     : EVC_Radio_Info.Index_T;
+                                Front : Dist_T) return Boolean
+   is
+      Sl     : constant EVC_Radio_Info.Slot_T := EVC_Radio_Info.Slot (I);
+      T      : constant Origin_Table_T := Origin_Table;
+      M      : constant Message_T :=
+        (Origin => Sl.Origin, Sense => Sl.S, Msg => 0,
+         Start_Ms => Sl.Start_Ms);
+      A      : constant EVC_Acceptance.Context_T :=
+        Acceptance ((others => <>), True, False);
+      Order  : constant Boolean :=
+        (for some P in 1 .. EVC_Radio_Info.Packet_Count (I) =>
+           EVC_Radio_Info.Packet_Entry (I, P).Kind
+             in ETCS_Catalogue.Track_P41 | ETCS_Catalogue.Track_P46);
+      R      : Reader_T;
+      OK     : Boolean;
+      Has_MA : Boolean := False;
+      SvL    : Dist_T := 0;
+      SSP_E  : EVC_Track_Description.Extent_T;
+      Grad_E : EVC_Track_Description.Extent_T;
+   begin
+      if Sl.Origin = 0 or else not Sl.MA_Allowed or else Sl.Level_2_Part
+        or else Sl.Action /= EVC_Radio_Info.Packets
+        or else not Train_Frame.Valid
+      then
+         return False;
+      end if;
+      for P in 1 .. EVC_Radio_Info.Packet_Count (I) loop
+         pragma Loop_Invariant (True);
+         declare
+            E : constant ETCS_Packet_Index.Entry_T :=
+              EVC_Radio_Info.Packet_Entry (I, P);
+         begin
+            if EVC_Position.Valid_For (E.Q_DIR, Sl.G, Sl.T)
+              and then E.Kind in ETCS_Catalogue.Track_P15
+                               | ETCS_Catalogue.Track_P21
+                               | ETCS_Catalogue.Track_P27
+              and then not Radio_Not_Taken (E.Kind, A, Order, Sl)
+            then
+               EVC_Radio_Info.Open_Packet (I, P, R);
+               case E.Kind is
+                  when ETCS_Catalogue.Track_P15 =>
+                     declare
+                        X : ETCS_Track_Packets.P15.Packet_T;
+                     begin
+                        ETCS_Track_Packets.P15.Decode (R, X, OK);
+                        if OK then
+                           declare
+                              MA : constant EVC_Movement_Authority.MA_T :=
+                                EVC_Movement_Authority.From_Packet
+                                  (To_P12 (X), M);
+                           begin
+                              Has_MA := MA.Present and then MA.Sense = Sl.S;
+                              SvL := Frame
+                                (T, EVC_Movement_Authority.SvL_Location (MA),
+                                 Estimated_Item);
+                           end;
+                        end if;
+                     end;
+                  when ETCS_Catalogue.Track_P27 =>
+                     declare
+                        X : ETCS_Track_Packets.P27.Packet_T;
+                     begin
+                        EVC_Air_Gap.Decode_27
+                          (R, E.Layout,
+                           EVC_Train_Data.Categories.Cant_Deficiency, X, OK);
+                        if OK then
+                           SSP_E := EVC_Track_Description.SSP_Extent (X);
+                        end if;
+                     end;
+                  when others =>
+                     declare
+                        X : ETCS_Track_Packets.P21.Packet_T;
+                     begin
+                        ETCS_Track_Packets.P21.Decode (R, X, OK);
+                        if OK then
+                           Grad_E :=
+                             EVC_Track_Description.Gradient_Extent (X);
+                        end if;
+                     end;
+               end case;
+            end if;
+         end;
+      end loop;
+      return Has_MA
+        and then EVC_Track_Description.Extent_Covers (SSP_E, M, T, Front, SvL)
+        and then EVC_Track_Description.Extent_Covers
+                   (Grad_E, M, T, Front, SvL);
+   end Turned_MA_Accepted;
+
+   procedure Ignore_Radio_Message (I : EVC_Radio_Info.Index_T) is
+   begin
+      Ignored := I;
+   end Ignore_Radio_Message;
+
    --  The part of a loop message a packet is in (3.4.5.2.3)
 
    --  8.4.1.3.1: packet P of the held loop message is infill information,
@@ -5046,17 +5171,7 @@ is
       end if;
       Take_Groups (T, Train, Context, Now_Ms);
       --  then the radio messages of the cycle
-      Radio_MA := False;
-      Radio_SH := False;
-      Radio_SH_N := 0;
-      Proposal := (others => <>);
-      Proposal_Origin := 0;
-      Proposal_Cover := True;
-      Stop_Q := (others => 4);
-      for I in 1 .. EVC_Radio_Info.Count loop
-         pragma Loop_Invariant (True);
-         Take_Radio_Message (I, T, Train, Context, Now_Ms);
-      end loop;
+      Take_Radio_Messages (T, Train, Context, Now_Ms);
 
       --  3. the timers of the MA
       EVC_Movement_Authority.Supervise (T, Train, Now_Ms, O);

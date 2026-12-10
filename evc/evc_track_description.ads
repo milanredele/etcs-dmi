@@ -303,6 +303,40 @@ is
                              T : Origin_Table_T)
      with Global => (In_Out => State);
 
+   --  What a packet 27 or 21 gives the store, along its message: Present
+   --  when at least one element (a scale the store takes, the first value
+   --  not the end of the profile); its elements, contiguous, from First to
+   --  Last (offsets from the reference of the message), or with no end
+   --  when Open (3.6.3.2.2 d)). Take_SSP and Take_Gradients take a packet
+   --  by its extent
+   type Extent_T is record
+      Present : Boolean := False;
+      First   : Dist_T := 0;
+      Last    : Dist_T := 0;
+      Open    : Boolean := False;
+   end record;
+
+   function SSP_Extent (P : ETCS_Track_Packets.P27.Packet_T) return Extent_T;
+   function Gradient_Extent (P : ETCS_Track_Packets.P21.Packet_T)
+     return Extent_T;
+
+   --  3.7.2.3: the elements of extent E of the message M alone cover From
+   --  .. To (frame positions, "estimated" items), as Covered judges the
+   --  store holding them alone
+   --  @req 3.7.2.3
+   function Extent_Covers (E        : Extent_T;
+                           M        : Message_T;
+                           T        : Origin_Table_T;
+                           From, To : Dist_T) return Boolean
+   is (E.Present and then M.Origin /= 0
+       and then Element_Covers
+                  (M.Sense, T,
+                   (Start  => At_Offset (M, E.First),
+                    Finish => At_Offset (M, E.Last),
+                    Open   => E.Open,
+                    others => <>),
+                   From, To));
+
    --  The ASP of packet 51 for the train's axle load category Axle; with
    --  Lower (EVC_System_Version.Rules_T.ASP_Lower_Categories) the lowest
    --  speed of the categories up to Axle

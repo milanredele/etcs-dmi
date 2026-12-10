@@ -266,6 +266,32 @@ is
       end if;
    end Get_Combinations;
 
+   --  3.13.2.2.9.2.1, 3.13.2.2.9.2.2: a correction factor for gradient on
+   --  the normal service deceleration, Kn+ or Kn-, at Pos: a curve of
+   --  Get_Curve of up to five steps in the range from 0 to 10 m/s2
+   Max_Kn_Steps : constant := 5;
+   Max_Kn_Mms2  : constant := 10_000;
+   procedure Get_Kn (Bytes : Byte_Array;
+                     Pos   : in out Natural;
+                     Last  : Natural;
+                     C     : out Decel_Curve_T;
+                     S     : in out Field_Status_T)
+     with Global => null,
+          Pre  => Last <= Bytes'Length and then Pos <= Last,
+          Post => Pos in Pos'Old .. Last
+   is
+   begin
+      Get_Curve (Bytes, Pos, Last, 0, C, S);
+      if S = Accepted
+        and then (C.Count > Max_Kn_Steps
+                  or else (for some K in 1 .. C.Count =>
+                             C.Steps (K).Decel > Max_Kn_Mms2))
+      then
+         S := Bad_Field;
+         C := No_Decel_Curve;
+      end if;
+   end Get_Kn;
+
    --  The gamma train of an image of format version 2 whose CRC is at
    --  Last into G, and the status of its fields; Sets: an image of
    --  version 7 (the sets of correction factors by combination)
@@ -326,8 +352,10 @@ is
 
    --  The train of the conversion model of an image of format version 8
    --  whose CRC is at Last: Kn+, Kn- and the normal service sets into X
-   --  (its other fields kept), and the status of its fields
+   --  (its other fields kept), and the status of its fields; Kn+ and Kn-
+   --  by Get_Kn
    --  @req 3.13.2.2.3.1.9 a), 3.13.2.2.3.1.9 b), 3.13.2.2.9.2.1
+   --  @req 3.13.2.2.9.2.2
    procedure Get_Lambda (Bytes : Byte_Array;
                          Last  : Natural;
                          X     : in out Train_Data_Extra_T;
@@ -338,8 +366,8 @@ is
       Pos : Natural := 34;
    begin
       S := Accepted;
-      Get_Curve (Bytes, Pos, Last, 0, X.Kn_Plus, S);
-      Get_Curve (Bytes, Pos, Last, 0, X.Kn_Minus, S);
+      Get_Kn (Bytes, Pos, Last, X.Kn_Plus, S);
+      Get_Kn (Bytes, Pos, Last, X.Kn_Minus, S);
       Get_Normal_Service (Bytes, Pos, Last, X, S);
       if S = Accepted and then Pos /= Last then
          S := Bad_Length;

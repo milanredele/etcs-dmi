@@ -605,7 +605,18 @@ is
                   and then (if not Opposite
                               and then Manoeuvre_Orientation'Old
                             then Doubt_Over = Doubt_Over'Old
-                                 and then Doubt_Under = Doubt_Under'Old);
+                                 and then Doubt_Under = Doubt_Under'Old)
+                  and then (if Opposite
+                            then Front_X = Turned_Front_X (C)'Old);
+
+   --  3.7.2.3.2, 4.4.21.1.7 a): the frame position of the estimated front
+   --  end in the new train orientation that a Supervised Manoeuvre
+   --  authorisation in the opposite direction gives (Shift_For_Manoeuvre
+   --  with Opposite and the consist C), for the verdict on its MA before
+   --  the turn
+   --  @req 3.7.2.3
+   function Turned_Front_X (C : EVC_Train_Data.Consist_T) return Dist_T
+     with Global => (State, EVC_Odometry.State);
 
    --  The end of the mission, or Non Leading: the orientation follows
    --  the active cab again and the front end is the engine's

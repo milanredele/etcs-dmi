@@ -119,11 +119,8 @@ is
          for I in 1 .. St.Count loop
             declare
                E  : Stored_T renames St.List (I);
-               B  : constant Dist_T :=
-                 A (S, Frame (T, E.Start, Estimated_Item));
-               F  : constant Dist_T :=
-                 (if E.Open then Max_Cm
-                  else A (S, Frame (T, E.Finish, Estimated_Item)));
+               B  : constant Dist_T := First_Along (S, T, E);
+               F  : constant Dist_T := Last_Along (S, T, E);
             begin
                if B <= Reach and then F > Reach then
                   Reach := F;
