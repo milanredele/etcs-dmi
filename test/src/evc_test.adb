@@ -501,6 +501,7 @@ begin
    Scenario_Session_Entry_Terminating;
    Scenario_Session_Level_2_Reselected;
    Scenario_Session_Level_2_Reselected_Terminating;
+   Scenario_Session_Level_2_Pending_EoM;
    Scenario_Text_Ack_Report;
    Scenario_Train_Integrity;
    --  phase E6: Supervised Manoeuvre, the safe consist length
