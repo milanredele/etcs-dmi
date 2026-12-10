@@ -11,6 +11,10 @@
 --  reported once per distinct site with the message that triggered it,
 --  and the DMI is re-initialised.
 --
+--  A last phase feeds the link's receiving end (DMI_Link_End) with link
+--  frames of such messages, bit flips, cut frames, repeated and dropped
+--  frames, random bytes, in random pieces of a stream or as datagrams.
+--
 --  Usage:  obj/dmi_fuzz [steps [seed]]      default 60000 steps, seed 1
 --  Exit status 1 when anything raised.
 
@@ -20,6 +24,8 @@ with Ada.Exceptions;
 with Ada.Streams;  use Ada.Streams;
 with Ada.Text_IO;  use Ada.Text_IO;
 with DMI_Core;
+with DMI_Link_End;
+with DMI_Link_Frame;
 with DMI_Protocol; use DMI_Protocol;
 with DMI_Texts;
 with Interfaces;   use Interfaces;
@@ -466,6 +472,27 @@ procedure DMI_Fuzz is
          DMI_Core.Initialise;
    end Contain_And_Restart;
 
+   --  The link phase: the DMI's end of the link, its frames to DMI_Core
+   procedure To_DMI (Frame : Stream_Element_Array) is
+   begin
+      if Frame'Length >= Header_Length then
+         DMI_Core.Handle_Message
+           (Msg_Type_T (Frame (Frame'First)),
+            Frame (Frame'First + Header_Length .. Frame'Last));
+      end if;
+   end To_DMI;
+
+   Gaps_Told : Natural := 0;
+   procedure Missed (Lost : Positive) is
+      pragma Unreferenced (Lost);
+   begin
+      Gaps_Told := Gaps_Told + 1;
+      DMI_Core.Queue_Message (MSG_DMI_HELLO, (1 .. 0 => 0));
+   end Missed;
+
+   package Link_End is new DMI_Link_End
+     (DMI => 1, Capacity => 1024, Handle => To_DMI, Missed => Missed);
+
    Steps    : Natural := 60_000;
    The_Type : Msg_Type_T := 0;
    Outbox   : Stream_Element_Array (1 .. DMI_Core.Outbox_Size);
@@ -581,6 +608,113 @@ begin
             Contain_And_Restart (Step);
       end;
    end loop;
+
+   -- 5. the link: link frames of in-domain messages from a sender of the
+   --    DMI of cab A (now and then of cab B), damaged on their way
+   declare
+      Sender : DMI_Link_Frame.Sender_T := DMI_Link_Frame.Start (1);
+      Other  : DMI_Link_Frame.Sender_T := DMI_Link_Frame.Start (2);
+      Frame  : Stream_Element_Array (1 .. 1024);
+      Wire   : Stream_Element_Array (1 .. 2048);
+      W_Last : Stream_Element_Offset;
+      Held   : Stream_Element_Array (1 .. 2048) := (others => 0);
+      H_Last : Stream_Element_Offset := 0;
+   begin
+      for Step in 1 .. Steps / 4 loop
+         The_Type := EVC_Types (Pick (EVC_Types'First, EVC_Types'Last));
+         Build_In_Domain (The_Type);
+         Frame (1) := Stream_Element (The_Type);
+         for K in 0 .. 3 loop
+            Frame (Stream_Element_Offset (2 + K)) := Stream_Element
+              (Shift_Right (Unsigned_32 (Last), 8 * K) and 16#FF#);
+         end loop;
+         Frame (Header_Length + 1 .. Header_Length + Last) := Buffer (1 .. Last);
+         if Chance (2) then
+            DMI_Link_Frame.Encode
+              (Other, Frame (1 .. Header_Length + Last), Wire, W_Last);
+         elsif Chance (1) then
+            Sender := DMI_Link_Frame.Start (1);
+            DMI_Link_Frame.Encode
+              (Sender, Frame (1 .. Header_Length + Last), Wire, W_Last);
+         else
+            DMI_Link_Frame.Encode
+              (Sender, Frame (1 .. Header_Length + Last), Wire, W_Last);
+         end if;
+         if Chance (10) then
+            -- bit flips
+            for F in 1 .. Pick (1, 3) loop
+               declare
+                  At_B : constant Stream_Element_Offset :=
+                    Stream_Element_Offset (Pick (1, Natural (W_Last)));
+               begin
+                  Wire (At_B) := Wire (At_B) xor Stream_Element (2 ** Pick (0, 7));
+               end;
+            end loop;
+         end if;
+         if Chance (5) then
+            W_Last := Stream_Element_Offset (Pick (0, Natural (W_Last)));
+         end if;
+         if Chance (3) then
+            -- random bytes before the frame
+            for K in 1 .. Pick (1, 64) loop
+               exit when W_Last >= Wire'Last;
+               Wire (2 .. W_Last + 1) := Wire (1 .. W_Last);
+               Wire (1) := Stream_Element (Pick (0, 255));
+               W_Last := W_Last + 1;
+            end loop;
+         end if;
+         begin
+            if Chance (5) then
+               null; -- lost
+            elsif Chance (5) and then H_Last > 0 then
+               -- an older frame delivered late, then this one
+               Link_End.Receive (Held (1 .. H_Last));
+               Link_End.Receive (Wire (1 .. W_Last));
+            elsif Chance (10) then
+               Link_End.Receive_Datagram (Wire (1 .. W_Last));
+            else
+               -- the stream in random pieces
+               declare
+                  First : Stream_Element_Offset := 1;
+                  Size  : Stream_Element_Offset;
+               begin
+                  while First <= W_Last loop
+                     Size := Stream_Element_Offset'Min
+                       (W_Last - First + 1,
+                        Stream_Element_Offset (Pick (1, 64)));
+                     Link_End.Receive (Wire (First .. First + Size - 1));
+                     First := First + Size;
+                  end loop;
+               end;
+            end if;
+            if Chance (5) then
+               Link_End.Reset_Receiver;
+            end if;
+            DMI_Core.Tick (Pick (0, 200));
+            DMI_Core.Take_Outbox (Outbox, Out_Last);
+         exception
+            when E : others =>
+               Report ("Link", E, The_Type, True, Step);
+               Contain_And_Restart (Step);
+         end;
+         if Chance (20) then
+            Held (1 .. W_Last) := Wire (1 .. W_Last);
+            H_Last := W_Last;
+         end if;
+      end loop;
+      declare
+         C : constant DMI_Link_Frame.Counters_T := Link_End.Counters;
+      begin
+         Put_Line ("link:" & Natural'Image (Steps / 4) & " frames sent,"
+                   & Natural'Image (C.Accepted) & " taken,"
+                   & Natural'Image (C.Corrupted) & " corrupted,"
+                   & Natural'Image (C.Stale) & " stale,"
+                   & Natural'Image (C.Foreign) & " foreign,"
+                   & Natural'Image (C.Lost) & " lost in"
+                   & Natural'Image (Gaps_Told) & " gaps told,"
+                   & Natural'Image (C.Restarts) & " restarts");
+      end;
+   end;
 
    New_Line;
    for I in 1 .. Site_Count loop

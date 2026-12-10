@@ -1,0 +1,68 @@
+--  ETCS DMI
+--  Copyright (C) 2026  Milan Redele
+--
+--  This program is free software: you can redistribute it and/or modify
+--  it under the terms of the GNU General Public License as published by
+--  the Free Software Foundation, either version 3 of the License, or
+--  (at your option) any later version.
+--
+--  This program is distributed in the hope that it will be useful,
+--  but WITHOUT ANY WARRANTY; without even the implied warranty of
+--  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--  GNU General Public License for more details.
+--
+--  You should have received a copy of the GNU General Public License
+--  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+--  One end of the link between the on-board and a DMI, as a host holds
+--  it: the receiver and the sender of DMI_Link_Frame for the DMI named
+--  DMI, between the host's transport and the user of the protocol
+--  frames. Receive and Receive_Datagram take what the transport got and
+--  hand every protocol frame taken to Handle, after Missed when frames
+--  were lost just before it; Send puts one protocol frame as one link
+--  frame into the host's output. The DMI's hosts answer Missed with the
+--  DMI's hello, so that the on-board sends again what it sends once
+--  (DMI_Protocol.MSG_DMI_HELLO); the on-board's hosts ignore it (a
+--  driver's action lost is pressed again). A time-out is the user's.
+
+with Ada.Streams;    use Ada.Streams;
+with DMI_Link_Frame; use DMI_Link_Frame;
+
+generic
+   --  The DMI of this link (DMI_Link_Frame.DMI_Id_T)
+   DMI : DMI_Id_T;
+   --  The largest protocol frame received
+   Capacity : Stream_Element_Count;
+   with procedure Handle (Frame : Stream_Element_Array);
+   with procedure Missed (Lost : Positive);
+package DMI_Link_End
+  with SPARK_Mode
+is
+
+   --  Bytes of a stream, in whatever pieces
+   procedure Receive (Data : Stream_Element_Array);
+
+   --  One datagram: whole frames; a frame cut by its end is dropped
+   procedure Receive_Datagram (Data : Stream_Element_Array);
+
+   --  The receiver forgets the frame being received and the sequence
+   --  (a new connection; the other end silent beyond its time-out)
+   procedure Reset_Receiver;
+
+   --  The sender starts again at sequence 0 (a new connection)
+   procedure Restart_Sender;
+
+   --  Frame as one link frame at Output (Output'First .. Last); nothing
+   --  (Last = Output'First - 1) when Output is shorter than
+   --  DMI_Link_Frame.Encoded_Max of it
+   procedure Send (Frame  : Stream_Element_Array;
+                   Output : in out Stream_Element_Array;
+                   Last   : out Stream_Element_Offset)
+   with Pre => Output'First >= 1
+                 and then Output'Last < Stream_Element_Offset'Last / 2
+                 and then Frame'First >= 1
+                 and then Frame'Last < Stream_Element_Offset'Last / 2;
+
+   function Counters return Counters_T;
+
+end DMI_Link_End;

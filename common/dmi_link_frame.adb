@@ -1,0 +1,329 @@
+--  ETCS DMI
+--  Copyright (C) 2026  Milan Redele
+--
+--  This program is free software: you can redistribute it and/or modify
+--  it under the terms of the GNU General Public License as published by
+--  the Free Software Foundation, either version 3 of the License, or
+--  (at your option) any later version.
+--
+--  This program is distributed in the hope that it will be useful,
+--  but WITHOUT ANY WARRANTY; without even the implied warranty of
+--  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--  GNU General Public License for more details.
+--
+--  You should have received a copy of the GNU General Public License
+--  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+with DMI_Link_CRC;
+
+package body DMI_Link_Frame
+  with SPARK_Mode
+is
+
+   procedure Count (N : in out Natural) is
+   begin
+      if N < Natural'Last then
+         N := N + 1;
+      end if;
+   end Count;
+
+   procedure Add (N : in out Natural; More : Natural) is
+   begin
+      N := (if Natural'Last - N < More then Natural'Last else N + More);
+   end Add;
+
+   function Byte_Of (Value : Unsigned_32; Index : Natural)
+     return Stream_Element
+   is (Stream_Element (Shift_Right (Value, 8 * Index) and 16#FF#))
+   with Pre => Index <= 3;
+
+   --  The COBS encoding of Head & Frame & the check of both, delimited,
+   --  at Output from its first byte
+   procedure Stuff (Head   : Stream_Element_Array;
+                    Frame  : Stream_Element_Array;
+                    Check  : Unsigned_32;
+                    Output : in out Stream_Element_Array;
+                    Last   : out Stream_Element_Offset)
+   with Pre => Head'First = 1 and then Head'Last = Head_Length
+                 and then Frame'Length <= Max_Frame_Length
+                 and then Frame'First >= 1
+                 and then Frame'Last < Stream_Element_Offset'Last / 2
+                 and then Output'First >= 1
+                 and then Output'Last < Stream_Element_Offset'Last / 2
+                 and then Output'Length >= Encoded_Max (Frame'Length),
+        Post => Last in Output'Range
+   is
+      Raw_Length : constant Stream_Element_Count :=
+        Head_Length + Frame'Length + Check_Length;
+
+      function Raw_Byte (I : Stream_Element_Offset) return Stream_Element is
+        (if I <= Head_Length then Head (I)
+         elsif I <= Head_Length + Frame'Length
+         then Frame (Frame'First + (I - Head_Length - 1))
+         else Byte_Of (Check, Natural (I - Head_Length - Frame'Length - 1)))
+      with Pre => I in 1 .. Raw_Length
+                    and then Head'First = 1 and then Head'Last = Head_Length;
+
+      --  Code_At the code byte of the open block, Code its value (one
+      --  more than the bytes written in it), At_Out the next byte, Blocks
+      --  the blocks closed full (254 bytes and no 0 after them)
+      Code_At : Stream_Element_Offset := Output'First;
+      Code    : Stream_Element_Offset := 1;
+      At_Out  : Stream_Element_Offset := Output'First + 1;
+      Blocks  : Stream_Element_Count := 0;
+      B       : Stream_Element;
+   begin
+      for I in 1 .. Raw_Length loop
+         pragma Loop_Invariant
+           (Code in 1 .. 254
+            and then Blocks * 254 + (Code - 1) <= I - 1
+            and then At_Out = Output'First + I + Blocks
+            and then Code_At in Output'First .. At_Out - 1);
+         B := Raw_Byte (I);
+         if B = 0 then
+            Output (Code_At) := Stream_Element (Code);
+            Code_At := At_Out;
+            Code := 1;
+            At_Out := At_Out + 1;
+         else
+            Output (At_Out) := B;
+            At_Out := At_Out + 1;
+            Code := Code + 1;
+            if Code = 255 then
+               Output (Code_At) := 255;
+               Code_At := At_Out;
+               At_Out := At_Out + 1;
+               Blocks := Blocks + 1;
+               Code := 1;
+            end if;
+         end if;
+      end loop;
+      Output (Code_At) := Stream_Element (Code);
+      Output (At_Out) := Delimiter;
+      Last := At_Out;
+   end Stuff;
+
+   ------------
+   -- Encode --
+   ------------
+
+   procedure Encode (S      : in out Sender_T;
+                     Frame  : Stream_Element_Array;
+                     Output : in out Stream_Element_Array;
+                     Last   : out Stream_Element_Offset)
+   is
+      Head : constant Stream_Element_Array (1 .. Head_Length) :=
+        (Stream_Element (S.DMI),
+         Stream_Element (S.Next and 16#FF#),
+         Stream_Element (Shift_Right (S.Next, 8)));
+   begin
+      Last := Output'First - 1;
+      if Frame'Length > Max_Frame_Length
+        or else Output'Length < Encoded_Max (Frame'Length)
+      then
+         return;
+      end if;
+      Stuff (Head, Frame,
+             DMI_Link_CRC.Final
+               (DMI_Link_CRC.Update
+                  (DMI_Link_CRC.Update (DMI_Link_CRC.Initial, Head), Frame)),
+             Output, Last);
+      S.Next := Next_Sequence (S.Next);
+   end Encode;
+
+   -------------
+   -- Set_DMI --
+   -------------
+
+   procedure Set_DMI (D : in out Decoder_T; DMI : DMI_Id_T) is
+   begin
+      D.DMI := DMI;
+   end Set_DMI;
+
+   --  Ready for the next frame's first code byte
+   procedure Begin_Frame (D : in out Decoder_T) is
+   begin
+      D.Count := 0;
+      D.Remaining := 0;
+      D.Zero_Due := False;
+      D.In_Frame := False;
+      D.Overflow := False;
+   end Begin_Frame;
+
+   -----------
+   -- Reset --
+   -----------
+
+   procedure Reset (D : in out Decoder_T) is
+   begin
+      Begin_Frame (D);
+      D.Synced := False;
+      D.Last_Seq := 0;
+      D.Ready_Last := 0;
+      D.Lost := 0;
+   end Reset;
+
+   ---------------------
+   -- End_Of_Datagram --
+   ---------------------
+
+   procedure End_Of_Datagram (D : in out Decoder_T) is
+   begin
+      if D.In_Frame then
+         Count (D.Counts.Corrupted);
+      end if;
+      Begin_Frame (D);
+   end End_Of_Datagram;
+
+   --  One unstuffed byte of the frame being received
+   procedure Append (D : in out Decoder_T; B : Stream_Element) is
+   begin
+      if D.Count < D.Raw'Last then
+         D.Count := D.Count + 1;
+         D.Raw (D.Count) := B;
+      else
+         D.Overflow := True;
+      end if;
+   end Append;
+
+   --  The newer sequences from Last: the steps of Next_Sequence from Last
+   --  to Seq (0 when Seq is not reached within half the circle)
+   function Steps (Last, Seq : Sequence_T) return Natural is
+      Diff : constant Sequence_T := Seq - Last;
+      --  passing 65535 skips the 0
+      Step : constant Natural :=
+        (if Seq < Last then Natural (Diff) - 1 else Natural (Diff));
+   begin
+      return (if Seq = 0 or else Step > 32_767 then 0 else Step);
+   end Steps;
+
+   --  The frame ended by a delimiter: taken (Ready) or dropped and counted
+   procedure Complete (D : in out Decoder_T; Ready : out Boolean) is
+      Received : Unsigned_32;
+      Length   : Unsigned_32;
+      Seq      : Sequence_T;
+      Step     : Natural;
+   begin
+      Ready := False;
+      if D.Overflow then
+         Count (D.Counts.Oversized);
+         return;
+      end if;
+      if D.Remaining /= 0 or else D.Count < Min_Raw_Length
+        or else D.Count > D.Raw'Last
+      then
+         Count (D.Counts.Corrupted);
+         return;
+      end if;
+      Received := Unsigned_32 (D.Raw (D.Count - 3))
+        or Shift_Left (Unsigned_32 (D.Raw (D.Count - 2)), 8)
+        or Shift_Left (Unsigned_32 (D.Raw (D.Count - 1)), 16)
+        or Shift_Left (Unsigned_32 (D.Raw (D.Count)), 24);
+      if DMI_Link_CRC.CRC_32 (D.Raw (1 .. D.Count - Check_Length))
+        /= Received
+      then
+         Count (D.Counts.Corrupted);
+         return;
+      end if;
+      Length := Unsigned_32 (D.Raw (Head_Length + 2))
+        or Shift_Left (Unsigned_32 (D.Raw (Head_Length + 3)), 8)
+        or Shift_Left (Unsigned_32 (D.Raw (Head_Length + 4)), 16)
+        or Shift_Left (Unsigned_32 (D.Raw (Head_Length + 5)), 24);
+      if Length /= Unsigned_32 (D.Count - Min_Raw_Length) then
+         Count (D.Counts.Malformed);
+         return;
+      end if;
+      if DMI_Id_T (D.Raw (1)) /= D.DMI then
+         Count (D.Counts.Foreign);
+         return;
+      end if;
+      Seq := Sequence_T (D.Raw (2)) or Shift_Left (Sequence_T (D.Raw (3)), 8);
+      if not D.Synced then
+         D.Lost := 0;
+      elsif Seq = 0 then
+         if D.Last_Seq = 0 then
+            Count (D.Counts.Stale);
+            return;
+         end if;
+         Count (D.Counts.Restarts);
+         D.Lost := 0;
+      else
+         Step := Steps (D.Last_Seq, Seq);
+         if Step = 0 then
+            Count (D.Counts.Stale);
+            return;
+         end if;
+         D.Lost := Step - 1;
+         if D.Lost > 0 then
+            Count (D.Counts.Gaps);
+            Add (D.Counts.Lost, D.Lost);
+         end if;
+      end if;
+      D.Synced := True;
+      D.Last_Seq := Seq;
+      D.Ready_Last := D.Count - Check_Length;
+      Count (D.Counts.Accepted);
+      Ready := True;
+   end Complete;
+
+   ----------
+   -- Push --
+   ----------
+
+   procedure Push (D     : in out Decoder_T;
+                   Byte  : Stream_Element;
+                   Ready : out Boolean)
+   is
+   begin
+      Ready := False;
+      if Byte = Delimiter then
+         if D.In_Frame then
+            Complete (D, Ready);
+         end if;
+         Begin_Frame (D);
+         return;
+      end if;
+      if D.Ready_Last > 0 and then not D.In_Frame then
+         --  the frame handed over is overwritten from here
+         D.Ready_Last := 0;
+      end if;
+      D.In_Frame := True;
+      if D.Overflow then
+         return;
+      elsif D.Remaining = 0 then
+         if D.Zero_Due then
+            Append (D, 0);
+         end if;
+         D.Remaining := Byte - 1;
+         D.Zero_Due := Byte < 255;
+      else
+         Append (D, Byte);
+         D.Remaining := D.Remaining - 1;
+      end if;
+   end Push;
+
+   function Frame (D : Decoder_T) return Stream_Element_Array is
+     (if D.Ready_Last > Head_Length and then D.Ready_Last <= D.Raw'Last
+      then D.Raw (Head_Length + 1 .. D.Ready_Last)
+      else D.Raw (1 .. 0));
+
+   function Lost_Before (D : Decoder_T) return Natural is (D.Lost);
+
+   function Counters (D : Decoder_T) return Counters_T is (D.Counts);
+
+   ----------
+   -- Feed --
+   ----------
+
+   procedure Feed (D : in out Decoder_T; Data : Stream_Element_Array) is
+      Ready : Boolean;
+   begin
+      for I in Data'Range loop
+         Push (D, Data (I), Ready);
+         if Ready and then D.Ready_Last <= D.Raw'Last then
+            Handle (D.Raw (Head_Length + 1 .. D.Ready_Last), D.Lost);
+         end if;
+      end loop;
+   end Feed;
+
+end DMI_Link_Frame;

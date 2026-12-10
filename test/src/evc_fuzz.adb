@@ -5,6 +5,10 @@
 --  exceptions (doc/EVC-PLAN.md §2; the proof of evc/prove.sh says the
 --  same, this is the check by execution).
 --
+--  A last phase feeds the DMI port through the link's receiving end
+--  (DMI_Link_End): link frames of random frames of the DMI, damaged (bits
+--  flipped, cut, random bytes, lost, late) in random pieces.
+--
 --  Three kinds of inputs are generated: the documented shape of the port
 --  with random fields, the documented length with random bytes, and a
 --  random length with random bytes; the index of a payload does not
@@ -61,6 +65,9 @@
 pragma Ada_2012;
 with Ada.Command_Line;
 with Ada.Exceptions;
+with Ada.Streams;
+with DMI_Link_End;
+with DMI_Link_Frame;
 with Ada.Text_IO;  use Ada.Text_IO;
 with ETCS_Bits;
 with ETCS_Catalogue;
@@ -2495,6 +2502,87 @@ begin
                    & " NID_MESSAGE and every event in both sessions, one"
                    & " message in 50 accepted)");
       end if;
+   end;
+
+   --  The link of the DMI port
+   declare
+      use Ada.Streams;
+      procedure To_Core (Frame : Stream_Element_Array) is
+         Bytes : Byte_Array (1 .. Natural (Frame'Length));
+      begin
+         for I in Bytes'Range loop
+            Bytes (I) := Byte (Frame (Frame'First + Stream_Element_Offset (I) - 1));
+         end loop;
+         EVC_Core.Handle_Input (DMI, Bytes);
+      end To_Core;
+      procedure Ignore_Gap (Lost : Positive) is null;
+      package Link_End is new DMI_Link_End
+        (DMI => 1, Capacity => 1024, Handle => To_Core, Missed => Ignore_Gap);
+      Sender : DMI_Link_Frame.Sender_T := DMI_Link_Frame.Start (1);
+      Frame  : Stream_Element_Array (1 .. 64);
+      Size   : Stream_Element_Offset;
+      Wire   : Stream_Element_Array (1 .. 256) := (others => 0);
+      W_Last : Stream_Element_Offset;
+      Raised_Before : constant Natural := Raised;
+   begin
+      EVC_Core.Initialise;
+      for Step in 1 .. Natural'Max (Steps / 10, 1) loop
+         Size := Stream_Element_Offset (Pick (5, 40));
+         for I in 1 .. Size loop
+            Frame (I) := Stream_Element (Pick (0, 255));
+         end loop;
+         --  a frame of the DMI's types, its length mostly true
+         Frame (1) := Stream_Element (Pick (16#40#, 16#48#));
+         Frame (2 .. 5) := (Stream_Element (if Chance (90) then Natural (Size) - 5
+                                            else Pick (0, 255)), 0, 0, 0);
+         DMI_Link_Frame.Encode (Sender, Frame (1 .. Size), Wire, W_Last);
+         if Chance (10) then
+            for F in 1 .. Pick (1, 3) loop
+               declare
+                  B : constant Stream_Element_Offset :=
+                    Stream_Element_Offset (Pick (1, Natural (W_Last)));
+               begin
+                  Wire (B) := Wire (B) xor Stream_Element (2 ** Pick (0, 7));
+               end;
+            end loop;
+         end if;
+         if Chance (5) then
+            W_Last := Stream_Element_Offset (Pick (0, Natural (W_Last)));
+         end if;
+         begin
+            if Chance (3) then
+               Link_End.Receive ((1 .. Stream_Element_Offset (Pick (1, 40))
+                                  => Stream_Element (Pick (1, 255))));
+            end if;
+            if Chance (95) then
+               declare
+                  First : Stream_Element_Offset := 1;
+                  Piece : Stream_Element_Offset;
+               begin
+                  while First <= W_Last loop
+                     Piece := Stream_Element_Offset'Min
+                       (W_Last - First + 1, Stream_Element_Offset (Pick (1, 32)));
+                     Link_End.Receive (Wire (First .. First + Piece - 1));
+                     First := First + Piece;
+                  end loop;
+               end;
+            end if;
+            if Chance (2) then
+               Sender := DMI_Link_Frame.Start (1);
+            end if;
+            EVC_Core.Tick (Pick (1, 200));
+         exception
+            when E : others =>
+               Report ("Link", E, Step);
+               Contain_And_Restart (Step);
+         end;
+      end loop;
+      Put_Line ("link: frames:" & Natural'Image (Natural'Max (Steps / 10, 1))
+                & "  taken:" & Natural'Image (Link_End.Counters.Accepted)
+                & "  corrupted:" & Natural'Image (Link_End.Counters.Corrupted)
+                & "  malformed:" & Natural'Image (Link_End.Counters.Malformed)
+                & "  lost:" & Natural'Image (Link_End.Counters.Lost)
+                & "  raised:" & Natural'Image (Raised - Raised_Before));
    end;
 
    Ada.Command_Line.Set_Exit_Status
