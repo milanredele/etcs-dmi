@@ -34,9 +34,14 @@ package EVC_Test_Manoeuvre is
    --  accepted and not revoked, taken after the revocation
    procedure Scenario_SM_Under_Stop;
    --  4.8.3 [17]: message 4 rejected while a message 133 is not
-   --  acknowledged keeps the request; its answer taken after the
-   --  acknowledgement (SUBSET-076 4080300_21)
+   --  acknowledged ends the wait; message 4 with the same request's time
+   --  stamp taken after the acknowledgement (4.8.4 [14], SUBSET-076
+   --  4080300_21)
    procedure Scenario_SM_Consist_Keeps_Request;
+   --  4.8.4 [14]: message 4 answering the last request sent, with no new
+   --  selection, after an answer rejected by 4.8.3 [4], [5] or [17] ended
+   --  the wait; one with an older request's time stamp
+   procedure Scenario_SM_Stamp_Rule;
 
    --  3.18.3.9, 3.18.3.2.4: the default Train Data in SM
    procedure Scenario_SM_Default_Data;

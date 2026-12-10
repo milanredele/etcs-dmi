@@ -225,22 +225,30 @@ is
                           Matched : out Boolean;
                           Refused : out Boolean)
    is
-   begin
-      Matched := Req.Pending and then Req.Sent and then S = Req.Session
+      --  4.8.4 [14]: the answer to the last request sent, by its time
+      --  stamp alone, the wait over or not. Decision (the user, 2026-12-09
+      --  and 2026-12-10): 5.21.2.2 S050 is silent on an authorisation
+      --  that 4.8.3 rejects; one rule for [4], [5] and [17]: the answer
+      --  ends the wait, accepted or rejected, and a later message 4 with
+      --  the same stamp is still taken. Witnesses: SUBSET-076 4080300_18
+      --  (rejected by [4] at step 88, by [5] at step 108, the driver
+      --  selects again at steps 103 and 121) and 4080300_21 (rejected by
+      --  [17] at step 103, message 4 taken at step 110 with no new
+      --  selection)
+      Answers : constant Boolean :=
+        Req.Sent and then S = Req.Session
         and then Kind in Track_M4 | Track_M5
-        and then EVC_Received.Last_Field (7) = Unsigned_64 (Req.Stamp)
-        --  4.8.3 [17]: an SM authorisation while a message 133 is not
-        --  acknowledged is rejected. Decision of 2026-12-09 (the user):
-        --  ERA's sequences are the rule where 5.21.2.2 is silent on a
-        --  rejected authorisation; [4] and [5] end the request
-        --  (SUBSET-076 4080300_18), [17] keeps it awaiting its answer
-        --  (4080300_21: the RBC answers again after message 7)
+        and then EVC_Received.Last_Field (7) = Unsigned_64 (Req.Stamp);
+   begin
+      --  4.8.3 [17]: an SM authorisation while a message 133 is not
+      --  acknowledged is rejected (not taken)
+      Matched := Answers
         and then not (Kind = Track_M4 and then Consist_Awaited);
       Refused := Matched and then Kind = Track_M5;
       if Refused then
          SCL.Period := False;
       end if;
-      if Matched then
+      if Answers then
          Req.Pending := False;
          Req.Due := False;
          Req.Answer := (if Kind = Track_M4 then 1 else 0);
