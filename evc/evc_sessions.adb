@@ -2077,11 +2077,11 @@ is
          Terminate_Session (Req.Session, Ctx.Now_Ms);
       end if;
       --  decision: 3.5.3.8 a) for the session of 3.5.3.7.4.1, as b) and
-      --  d): cancelled, with an RBC or an RIU
-      if Req.Desk_Closed and then Pending.Again then
-         Pending := (others => <>);
-      end if;
+      --  d): cancelled, with an RBC or an RIU; and (the user's, 2026-12-10)
+      --  for the session of 3.5.3.4.2 kept pending until the one with
+      --  this RBC is terminated, as at the End of Mission (Mode_Changed)
       if Req.Desk_Closed then
+         Pending := (others => <>);
          Pending_RIU := (others => <>);
       end if;
       if Req.Rejected then
@@ -2589,12 +2589,15 @@ is
          --  decision: 3.5.3.7.4.1 terminates the session and establishes
          --  a new one without a condition; the new one is taken as part of
          --  the establishment that 3.5.3.8 b) aborts, with 5.5.4.1.2 (no
-         --  session established after the End of Mission): cancelled. A
-         --  session pending for another reason keeps its rule; the one
-         --  with an RIU cancelled too (End_RIU_Sessions, 5.5.3.1.2)
-         if Pending.Again then
-            Pending := (others => <>);
-         end if;
+         --  session established after the End of Mission): cancelled; the
+         --  one with an RIU cancelled too (End_RIU_Sessions, 5.5.3.1.2).
+         --  decision (the user's, 2026-12-10): the session of 3.5.3.4.2
+         --  kept pending until the one with this RBC is terminated (the
+         --  driver's selection of level 2, 3.5.3.4 d)) is not yet being
+         --  established, the text is silent on it at the End of Mission;
+         --  it is cancelled with the establishment it belongs to, as
+         --  3.5.3.8 b) aborts one being established
+         Pending := (others => <>);
          Pending_RIU := (others => <>);
       end if;
       --  4.10 (the row "RBC Transition Order"), 3.15.1.3.8 b): deleted

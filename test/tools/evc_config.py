@@ -158,7 +158,7 @@ MODELS = ['lambda', 'gamma']        # byte 32 (Fixed_Train_T.Model)
 MAX_STEPS = 8                       # EVC_Supervision_Input.Max_Curve_Steps
 MAX_SPEED_CMS = 30_000              # Speed_Cms_T
 MAX_DECEL_MMS2 = 30_000             # Decel_Mms2_T
-# Kn+ and Kn- of a lambda train (EVC_Config.Get_Kn, 3.13.2.2.9.2.1, .2)
+# Kn+ and Kn- of any train (EVC_Config.Get_Kn, 3.13.2.2.9.2.1, .2)
 MAX_KN_STEPS = 5
 MAX_KN_MMS2 = 10_000
 MAX_FACTOR_MILLI = 2_000            # Factor_Milli_T
@@ -350,8 +350,8 @@ a_brake_normal_service = {a_brake_normal_service}
 # thousandths 0 .. 2000
 kdry_rst = {kdry_rst}
 kwet_rst = {kwet_rst}
-# 3.13.2.2.9.2: Kn+ and Kn-, curves of 0 to 8 steps [speed cm/s, mm/s²
-# per unit of gradient]
+# 3.13.2.2.9.2: Kn+ and Kn-, curves of 0 to 5 steps [speed cm/s, mm/s²
+# per unit of gradient, 0 .. 10000]
 kn_plus = {kn_plus}
 kn_minus = {kn_minus}
 # 3.13.2.2.10: the nominal rotating mass, % 0 .. 100 (0: not given, A.3.1
@@ -362,8 +362,8 @@ m_rotating_nom = {m_rotating_nom}
 LAMBDA_TEMPLATE = '''
 [lambda]
 # format 8, a lambda train's installation data (3.18.3.2 c)): 3.13.2.2.9.2
-# Kn+ and Kn-, curves of 0 to 8 steps [speed cm/s, mm/s² per unit of
-# gradient]; with [lambda.normal_service] its guidance curve (3.13.8.5.2)
+# Kn+ and Kn-, curves of 0 to 5 steps [speed cm/s, mm/s² per unit of
+# gradient, 0 .. 10000]; with [lambda.normal_service] its guidance curve (3.13.8.5.2)
 kn_plus = {kn_plus}
 kn_minus = {kn_minus}
 '''
@@ -498,8 +498,10 @@ def check_gamma(g, fmt):
     for k, low in GAMMA_CURVES:
         check_curve(f'gamma.{k}', g[k], low)
     check_factors('gamma', g['kdry_rst'], g['kwet_rst'])
-    check_curve('gamma.kn_plus', g['kn_plus'], 0)
-    check_curve('gamma.kn_minus', g['kn_minus'], 0)
+    check_curve('gamma.kn_plus', g['kn_plus'], 0, MAX_KN_STEPS,
+                MAX_KN_MMS2)
+    check_curve('gamma.kn_minus', g['kn_minus'], 0, MAX_KN_STEPS,
+                MAX_KN_MMS2)
     check_int('gamma.m_rotating_nom', g['m_rotating_nom'], 100)
     if 'normal_service' in g:
         check_normal_service('gamma', g['normal_service'])
@@ -862,8 +864,8 @@ def decode_gamma(image, last, version):
                       for k in range(MAX_STEPS)] for e in range(10)]
     g['kwet_rst'] = [r.get(2, MAX_FACTOR_MILLI, f'kwet_rst[{k}]')
                      for k in range(MAX_STEPS)]
-    g['kn_plus'] = r.curve(0, 'kn_plus')
-    g['kn_minus'] = r.curve(0, 'kn_minus')
+    g['kn_plus'] = r.curve(0, 'kn_plus', MAX_KN_STEPS, MAX_KN_MMS2)
+    g['kn_minus'] = r.curve(0, 'kn_minus', MAX_KN_STEPS, MAX_KN_MMS2)
     g['m_rotating_nom'] = r.get(1, 100, 'm_rotating_nom')
     decode_normal_service(r, g)
     if r.get(1, 1, 'by combination') == 1:

@@ -4201,6 +4201,78 @@ package body EVC_Test_Sessions is
       Run (False, "level 2 reselected while terminating (no 39)");
    end Scenario_Session_Level_2_Reselected_Terminating;
 
+   --  3.5.3.8 b), 3.5.3.4.2, 5.5.4.1.2: the selection of level 2 of
+   --  Scenario_Session_Level_2_Reselected_Terminating kept pending, then
+   --  the End of Mission (the desk closed at standstill) before the old
+   --  session is terminated: decision of 2026-12-10, the pending session
+   --  is cancelled with the establishment it belongs to; no session is
+   --  opened after the End of Mission, the hour glass gone; the control:
+   --  without the End of Mission the session is requested as before
+   procedure Scenario_Session_Level_2_Pending_EoM is
+      function Terminating return Boolean is
+        (for some S in R.Session_T => R.Info (S).State = R.Terminating);
+      function Opening_300 return Boolean is
+        (for some S in R.Session_T =>
+           R.Being_Established (S) and then R.Info (S).RBC.NID_RBC = 300);
+      procedure Run (End_It, By_Ack : Boolean; Name : String) is
+         Opened : Boolean := False;
+      begin
+         Start_X;
+         EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L2);
+         Order_Group (10, 100, Q_RBC => 1, NID_RBC => 300);
+         Run_X (15_000);
+         Establish (1);
+         Stand;
+         Give_Radio_Message (1, Terminate_Order (10));
+         Stand;
+         Send (Frame (EVC_DMI_Port.MSG_DRIVER_ACTION, (11, 5, 0)));
+         Stand;
+         Check (Terminating and then Onboard_Byte (12) = 2
+                and then not Opening_300,
+                Name & ": the selection of level 2 kept pending while the "
+                & "session terminates, waiting 2 (3.5.3.4.2)");
+         if End_It then
+            --  the TIU input Cab_A_Active (EVC_Ports) off: End of Mission
+            --  (the wait is evaluated with the mode of the cycle's start:
+            --  the hour glass goes in the cycle after the one of SB)
+            Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 0));
+            Stand;
+            Stand;
+            Check (EVC_Core.Mode = EVC_Modes.M_SB
+                   and then Onboard_Byte (12) = 0,
+                   Name & ": the desk closed, SB (End of Mission), the hour "
+                   & "glass gone, got waiting"
+                   & Natural'Image (Onboard_Byte (12)));
+         end if;
+         if By_Ack then
+            Give_Radio_Message (1, Msg (MCat.Track_M39, Now_T (1)));
+            Stand;
+         else
+            Stand_X (65_000);
+         end if;
+         for I in 1 .. 8 loop
+            Stand;
+            Opened := Opened or else Opening_300
+              or else (for some S in R.Session_T => R.Established (S));
+         end loop;
+         if End_It then
+            Check (not Opened and then not Terminating
+                   and then Onboard_Byte (12) = 0,
+                   Name & ": the old session terminated, no session opened "
+                   & "after the End of Mission (3.5.3.8 b), 5.5.4.1.2), got "
+                   & "waiting" & Natural'Image (Onboard_Byte (12)));
+         else
+            Check (Opened and then Onboard_Byte (12) = 2,
+                   Name & ": control, no End of Mission: the session with "
+                   & "the stored RBC 300 requested (3.5.3.4.2), waiting 2");
+         end if;
+      end Run;
+   begin
+      Run (True, True, "level 2 pending at the End of Mission (39)");
+      Run (True, False, "level 2 pending at the End of Mission (no 39)");
+      Run (False, True, "level 2 pending, no End of Mission");
+   end Scenario_Session_Level_2_Pending_EoM;
+
    procedure Scenario_SoM_VBC_Steps is
       --  MSG_DRIVER_DATA kind 8 (Set VBC) or 9 (Remove VBC) with Code
       function VBC_Entry (Kind : Byte; Code : Unsigned_32) return Byte_Array

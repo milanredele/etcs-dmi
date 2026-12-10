@@ -329,24 +329,26 @@ package body EVC_Test_Manoeuvre is
    --  Req: an MA of 500 m from the LRBG 10 in the direction Q_DIR, flat,
    --  100 km/h, V_SM 30 km/h (V_SM codes of 5 km/h; Length_M the MA's;
    --  Grad_End_M, when not 0, the end of the gradient profile, short of
-   --  the MA for 4.8.3 [4]; LRBG the group its header names)
+   --  the MA for 4.8.3 [4]; LRBG the group its header names; Start_M the
+   --  start of the gradient and the SSP beyond the group)
    function SM_Authorisation (Req        : Unsigned_64;
                               Q_DIR      : Natural := 1;
                               V_SM       : Natural := 6;
                               Length_M   : Natural := 500;
                               Grad_End_M : Natural := 0;
                               Later      : Natural := 0;
-                              LRBG       : Natural := 10)
+                              LRBG       : Natural := 10;
+                              Start_M    : Natural := 0)
      return Byte_Array
    is
       V  : ETCS_Message.Value_Array := (others => 0);
       W  : Writer_T;
       A  : ETCS_Track_Packets.P15.Packet_T;
       G  : ETCS_Track_Packets.P21.Packet_T :=
-        (if Grad_End_M = 0 then Grad ((1 => (0, 0)))
-         else Grad ((1 => (0, 0), 2 => (Grad_End_M, End_Mark))));
+        (if Grad_End_M = 0 then Grad ((1 => (Start_M, 0)))
+         else Grad ((1 => (Start_M, 0), 2 => (Grad_End_M, End_Mark))));
       S  : ETCS_Track_Packets.P27.Packet_T :=
-        SSP ((1 => (0, 100, False)));
+        SSP ((1 => (Start_M, 100, False)));
       OK : Boolean;
    begin
       V (3) := Now_Stamp + Unsigned_64 (Later);
@@ -1045,7 +1047,9 @@ package body EVC_Test_Manoeuvre is
                         Grad_End_M : Natural;
                         LRBG       : Natural := 10;
                         Accepted   : Boolean := False;
-                        Stop       : Boolean := False)
+                        Stop       : Boolean := False;
+                        Beyond_M   : Integer := Integer'First;
+                        Again      : Boolean := False)
       is
          T       : Unsigned_64;
          Report  : Unsigned_64;
@@ -1058,6 +1062,8 @@ package body EVC_Test_Manoeuvre is
          S0      : Sense_T;
          Valid_0 : Boolean;
          RBC_0   : Boolean;
+         Gap_M   : Integer := 0;
+         Start_M : Natural := 0;
          N       : constant String := "SM rejected in a mission, " & Name & ": ";
       begin
          Start_Mission (Mode, Stop);
@@ -1075,9 +1081,19 @@ package body EVC_Test_Manoeuvre is
          O0 := EVC_Position.Interval_Over;
          U0 := EVC_Position.Interval_Under;
          S0 := EVC_Position.Orientation;
+         --  3.7.2.3.2: the profiles begin Beyond_M beyond the turned
+         --  estimated front end (4.4.21.1.7 a)), counted from the group in
+         --  the new direction (Gap_M, the front end beyond the group)
+         if Beyond_M /= Integer'First then
+            Gap_M := Integer
+              (abs (EVC_Position.Turned_Front_X (EVC_Train_Data.Consist)
+                    - Group) / 100);
+            Start_M := Natural (Integer'Max (0, Gap_M + Beyond_M));
+         end if;
          Give_Radio_Message
            (1, SM_Authorisation (T, Q_DIR => Q_DIR, Length_M => 800,
-                                 Grad_End_M => Grad_End_M, LRBG => LRBG));
+                                 Grad_End_M => Grad_End_M, LRBG => LRBG,
+                                 Start_M => Start_M));
          Report := Wait_For (MCat.Train_M136, 600);
          Stand_X (300);
          if Accepted then
@@ -1095,7 +1111,44 @@ package body EVC_Test_Manoeuvre is
                    or else (not EVC_Levels.Announced
                             and then EVC_Position.Estimated_Front /= E0),
                    N & "the opposite direction: the orders deleted, the "
-                   & "position shifted (3.7.3.4 b), 4.4.21.1.7)");
+                   & "position shifted (3.7.3.4 b), 4.4.21.1.7); profiles"
+                   & Natural'Image (Start_M) & " m beyond the group, the "
+                   & "turned front end" & Integer'Image (Gap_M) & " m");
+            if Again then
+               --  4.4.21.1.10: at standstill in SM a new authorisation,
+               --  back in the first direction, replaces the first
+               declare
+                  EOA_1 : constant Integer_64 :=
+                    Integer_64 (EVC_Stored_Information.Current.MA.EOA);
+                  S1    : constant Sense_T := EVC_Position.Orientation;
+                  T2    : Unsigned_64;
+               begin
+                  Select_SM;
+                  T2 := Wait_For (MCat.Train_M131, 1_000);
+                  Give_Radio_Message
+                    (1, SM_Authorisation (T2, Q_DIR => 1, Length_M => 300));
+                  Report := Wait_For (MCat.Train_M136, 600);
+                  Stand_X (300);
+                  Check (T2 /= 0 and then EVC_Core.Mode = M_SM
+                         and then EVC_Position.Manoeuvre_Orientation
+                         and then EVC_Position.Orientation = S0
+                         and then EVC_Position.Orientation /= S1
+                         and then EVC_Train_Data.Manoeuvre_Set
+                         and then EVC_Movement_Authority.MA_Present
+                         and then Integer_64
+                           (EVC_Stored_Information.Current.MA.EOA) /= EOA_1
+                         and then Report /= 0,
+                         N & "a second authorisation in SM (4.4.21.1.10): "
+                         & "SM kept, the orientation turned back, the "
+                         & "manoeuvre's Train Data, its MA replacing the "
+                         & "first, a position report; request" & T2'Image
+                         & ", mode " & Mode_T'Image (EVC_Core.Mode)
+                         & ", EOA" & EOA_1'Image & Integer_64'Image
+                           (Integer_64
+                              (EVC_Stored_Information.Current.MA.EOA))
+                         & ", report" & Report'Image);
+               end;
+            end if;
             return;
          end if;
          Check (T /= 0 and then EVC_Core.Mode = Mode
@@ -1148,6 +1201,20 @@ package body EVC_Test_Manoeuvre is
       Answer ("same, unknown group, FS", M_FS, 1, 0, LRBG => 99);
       Answer ("same, accepted, FS", M_FS, 1, 0, Accepted => True);
       Answer ("opposite, accepted, FS", M_FS, 0, 0, Accepted => True);
+      --  3.7.2.3.2, the start side: the profiles beginning beyond the
+      --  turned front end leave it uncovered (rejected); beginning at or
+      --  behind it, accepted
+      Answer ("opposite, profiles 20 m beyond the turned front, FS", M_FS,
+              0, 0, Beyond_M => 20);
+      Answer ("opposite, profiles 1 m beyond the turned front, FS", M_FS,
+              0, 0, Beyond_M => 1);
+      Answer ("opposite, profiles 20 m behind the turned front, FS", M_FS,
+              0, 0, Accepted => True, Beyond_M => -20);
+      Answer ("opposite, profiles at the turned front, FS", M_FS,
+              0, 0, Accepted => True, Beyond_M => 0);
+      Answer ("opposite, accepted, SR", M_SR, 0, 0, Accepted => True);
+      Answer ("opposite, accepted, then a second one in SM, FS", M_FS,
+              0, 0, Accepted => True, Again => True);
    end Scenario_SM_Opposite_Rejected;
 
    --  4.6.3 [81] "An MA, which is included in a Supervised Manoeuvre

@@ -169,6 +169,9 @@ package EVC_Test_Sessions is
    --  3.5.3.4 d), 3.5.3.4.2: the same selection while the session with
    --  the stored RBC terminates
    procedure Scenario_Session_Level_2_Reselected_Terminating;
+   --  3.5.3.8 b), 3.5.3.4.2: that selection kept pending, then the End of
+   --  Mission: no session opened after it
+   procedure Scenario_Session_Level_2_Pending_EoM;
 
    --  5.4.5.3 i), 5.4.3.2 S1: a Set / Remove VBC taken at S1, S10 and
    --  S20 only, refused at S2, during the Train Data entry (S12), at S13

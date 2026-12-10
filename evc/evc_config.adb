@@ -294,8 +294,10 @@ is
 
    --  The gamma train of an image of format version 2 whose CRC is at
    --  Last into G, and the status of its fields; Sets: an image of
-   --  version 7 (the sets of correction factors by combination)
+   --  version 7 (the sets of correction factors by combination); Kn+
+   --  and Kn- by Get_Kn, as a lambda train's
    --  @req 3.13.2.2.3.2.2, 3.13.2.2.3.2.5, 3.13.2.2.9.2.1
+   --  @req 3.13.2.2.9.2.2
    --  @req 3.13.2.2.10.1, 3.18.3.2 c), 3.18.3.2 c) 4th bullet
    --  @req 3.18.3.2 c) 5th bullet
    procedure Get_Gamma (Bytes : Byte_Array;
@@ -323,8 +325,8 @@ is
       Get_Curve (Bytes, Pos, Last, 1, G.A_Brake_Service, S);
       Get_Curve (Bytes, Pos, Last, 0, G.A_Brake_Normal, S);
       Get_Factors (Bytes, Pos, Last, G.Extra.Kdry_Rst, G.Extra.Kwet_Rst, S);
-      Get_Curve (Bytes, Pos, Last, 0, G.Extra.Kn_Plus, S);
-      Get_Curve (Bytes, Pos, Last, 0, G.Extra.Kn_Minus, S);
+      Get_Kn (Bytes, Pos, Last, G.Extra.Kn_Plus, S);
+      Get_Kn (Bytes, Pos, Last, G.Extra.Kn_Minus, S);
       Get (Bytes, Pos, Last, 1, 100, V, S);
       G.Extra.M_Rotating_Nom := V;
       Get_Normal_Service (Bytes, Pos, Last, G.Extra, S);
