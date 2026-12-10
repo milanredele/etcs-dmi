@@ -72,7 +72,7 @@
 --               16#CBF4_3926#)
 --  The bytes after the length are ignored: a block of flash larger than
 --  the image can be handed over whole. A later format gets a new
---  version; versions 1 to 7 are accepted, the version decides the
+--  version; versions 1 to 8 are accepted, the version decides the
 --  length.
 --
 --  The byte image, format version 2 (Encode_V2): the bytes 0 to 31 of
@@ -185,6 +185,21 @@
 --  (EVC_Braking); the one set after A_brake_normal_service is read and
 --  not used then. An image of version 2 to 6, or of version 7 whose
 --  models are not by combination, gives one set for every model.
+--
+--  The byte image, format version 8 (Encode_V8): the image of version 7
+--  (a gamma train: the same bytes but the version) whose train of the
+--  conversion model carries, from 34 on, before the zones (3 bytes at
+--  least, Lambda_Min_Extra_Length), in the gamma train's encoding:
+--           c   Kn+ (V), 3.13.2.2.9.2         a curve of 0 to 8 steps,
+--           c   Kn- (V)                       mm/s² per unit of gradient
+--           1   normal service sets           0 none, 1 given:
+--           4     A_SB01, A_SB12 u16, mm/s²   0 .. 30_000 (3.13.2.2.3.1.10,
+--                                             against the full service
+--                                             model of the conversion)
+--          6c     A_brake_normal_service_0 .. _2 in G, then in P
+--  The guidance curve of such a train (3.13.8.5.2) takes them; a train
+--  of the conversion model of an image of version 2 to 7 has none of
+--  them, so no guidance curve, and Kn 0.
 --
 --  The state: the configuration in use (Current, the Default until an
 --  image is loaded), whether an image was loaded, the images refused,
@@ -513,8 +528,8 @@ is
 
    --  The byte image
 
-   --  the highest format version accepted (1 to 7 are)
-   Format_Version : constant := 7;
+   --  the highest format version accepted (1 to 8 are)
+   Format_Version : constant := 8;
    --  version 1: its length and the bytes its CRC covers
    Image_Length   : constant := 36;
    CRC_Offset     : constant := 32;
@@ -562,6 +577,12 @@ is
    Min_Image_V7_Length  : constant := Min_Image_V6_Length;
    Max_Image_Length     : constant := Max_Image_V6_Length + Rst_Image_Length;
    subtype Max_Image_T is Byte_Array (1 .. Max_Image_Length);
+   --  version 8: the image of version 7 whose train of the conversion
+   --  model carries Kn+, Kn- and the normal service sets, at least their
+   --  three count bytes; its longest train stays below a gamma train's
+   Lambda_Min_Extra_Length : constant := 3;
+   Min_Image_V8_Length     : constant :=
+     Min_Image_V7_Length + Lambda_Min_Extra_Length;
 
    --  the braking models of a gamma train (3.13.2.2.3, 3.13.2.2.9,
    --  3.13.2.2.10), installation data (3.18.3.2.1): the models of the
@@ -687,6 +708,18 @@ is
                         Length : out Natural)
      with Post => Length in Min_Image_V7_Length .. Max_Image_Length;
 
+   --  The image of format version 8 of C, G and T: a gamma train as
+   --  Encode_V7; a train of the conversion model with Kn+, Kn- and the
+   --  normal service sets of G.Extra after its special brakes (given
+   --  when one of their curves has a step)
+   --  @req 3.13.2.2.3.1.9 a), 3.13.2.2.3.1.9 b), 3.13.2.2.9.2.1
+   procedure Encode_V8 (C      : Config_T;
+                        G      : Gamma_T;
+                        T      : Train_Set_Table_T;
+                        Image  : out Max_Image_T;
+                        Length : out Natural)
+     with Post => Length in Min_Image_V7_Length .. Max_Image_Length;
+
    --  The calendar of the zones
 
    --  The EU summer time at the instant UTC, seconds since 2000-01-01
@@ -766,6 +799,18 @@ is
    --  @req 3.18.3.2 c) 4th bullet, 3.18.3.2 c) 5th bullet
    procedure Gamma_Extra (X : out Train_Data_Extra_T)
      with Global => (Input => State);
+
+   --  The installation data of a train of the conversion model of the
+   --  configuration in use into X, its other fields kept: Kn+, Kn-, the
+   --  normal service sets with A_SB01 and A_SB12 of an image of format
+   --  version 8, the defaults (no guidance curve) when the image is of
+   --  an earlier version or its train is a gamma train
+   --  @req 3.13.2.2.3.1.9 a), 3.13.2.2.3.1.9 b), 3.13.2.2.9.2.1
+   procedure Lambda_Extra (X : in out Train_Data_Extra_T)
+     with Global => (Input => State),
+          Post => X.Kdry_Rst = X.Kdry_Rst'Old
+                  and then X.M_Rotating_Nom = X.M_Rotating_Nom'Old
+                  and then X.By_Combination = X.By_Combination'Old;
 
    --  A load or a refusal waits to be recorded (EVC_Core), with its
    --  outcome

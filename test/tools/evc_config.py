@@ -40,14 +40,21 @@ format 6): the image of version 6 whose gamma train, when its models are
 by combination of special brakes ([gamma.by_combination], with the keys
 kdry_rst and kwet_rst in format 7), ends with a set of Kdry_rst and
 Kwet_rst for each of the 8 combinations (3.13.2.2.9.1.2, 176 bytes a
-set); 338 to 2956 bytes. The version is the one the text form names:
-zones need format 3 to 7, and an image of version 1 or 2 has none (UTC
-is the local time); the traction cut-off time needs format 4 to 7 (the
+set); 338 to 2956 bytes. Format version 8 (format = 8, as format 7,
+with a [lambda] section for a lambda train): the image of version 7
+whose lambda train carries Kn+, Kn- and, if given
+([lambda.normal_service]), the normal service sets with A_SB01 and
+A_SB12 after its special brakes, in the encoding of the gamma train
+(3.13.2.2.9.2, 3.13.2.2.3.1.9, .10: its guidance curve, 3.13.8.5.2);
+341 to 2956 bytes. The version is the one the text form names:
+zones need format 3 to 8, and an image of version 1 or 2 has none (UTC
+is the local time); the traction cut-off time needs format 4 to 8 (the
 on-board takes 1 s from an image of an earlier version); the sets need
-format 5 to 7; the loop antenna format 6 or 7 (the on-board takes the
+format 5 to 8; the loop antenna format 6 to 8 (the on-board takes the
 balise antenna's from an earlier version); the correction factors by
-combination format 7 (an earlier version gives one set for every
-combination). The tool
+combination format 7 or 8 (an earlier version gives one set for every
+combination); the data of a lambda train format 8 (an earlier version
+gives none: no guidance curve). The tool
 validates like the on-board does: every field in its range, the curves
 of their counts with the speeds rising, the fields ending at the CRC,
 and Table 3 of SUBSET-026 3.13.2.2.6.1 (magnetic shoe brake: no
@@ -117,6 +124,12 @@ RST_SET_IMAGE_LENGTH = 2 * 11 * 8
 RST_IMAGE_LENGTH = 8 * RST_SET_IMAGE_LENGTH
 MIN_LENGTH_7 = MIN_LENGTH_6
 MAX_LENGTH_7 = MAX_LENGTH_6 + RST_IMAGE_LENGTH   # Max_Image_Length
+# format version 8 (EVC_Config.Encode_V8): the image of version 7 whose
+# lambda train carries Kn+, Kn- and the normal service sets (at least
+# their three count bytes, Lambda_Min_Extra_Length)
+VERSION_8 = 8
+MIN_LENGTH_8 = MIN_LENGTH_7 + 3
+MAX_LENGTH_8 = MAX_LENGTH_7
 LOOP_KEYS = ['to_cab_a_cm', 'to_cab_b_cm']
 NO_CONFIGURATION = 255
 NAME_MAX = 16                       # EVC_Config.Train_Type_Name_Max
@@ -132,11 +145,15 @@ SET_KEYS = (['configuration', 'driver_key', 'name']
 # the versions with a [train] section, with zones, with the traction
 # cut-off time
 TRAIN_VERSIONS = (VERSION_2, VERSION_3, VERSION_4, VERSION_5, VERSION_6,
-                  VERSION_7)
-ZONE_VERSIONS = (VERSION_3, VERSION_4, VERSION_5, VERSION_6, VERSION_7)
-TRACTION_VERSIONS = (VERSION_4, VERSION_5, VERSION_6, VERSION_7)
-SET_VERSIONS = (VERSION_5, VERSION_6, VERSION_7)
-LOOP_VERSIONS = (VERSION_6, VERSION_7)
+                  VERSION_7, VERSION_8)
+ZONE_VERSIONS = (VERSION_3, VERSION_4, VERSION_5, VERSION_6, VERSION_7,
+                 VERSION_8)
+TRACTION_VERSIONS = (VERSION_4, VERSION_5, VERSION_6, VERSION_7,
+                     VERSION_8)
+SET_VERSIONS = (VERSION_5, VERSION_6, VERSION_7, VERSION_8)
+LOOP_VERSIONS = (VERSION_6, VERSION_7, VERSION_8)
+# the correction factors by combination, the data of a lambda train
+RST_VERSIONS = (VERSION_7, VERSION_8)
 MODELS = ['lambda', 'gamma']        # byte 32 (Fixed_Train_T.Model)
 MAX_STEPS = 8                       # EVC_Supervision_Input.Max_Curve_Steps
 MAX_SPEED_CMS = 30_000              # Speed_Cms_T
@@ -248,7 +265,7 @@ to_cab_b_cm = {to_cab_b_cm}
 
 TRAIN_TEMPLATE = '''
 [train]
-# format 2 to 7. 3.13.2.2.3: the braking model, "lambda" (the conversion
+# format 2 to 8. 3.13.2.2.3: the braking model, "lambda" (the conversion
 # model of the brake percentage the driver enters) or "gamma" (the
 # models of the [gamma] section, installation data, 3.18.3.2 c))
 braking_model = "{braking_model}"
@@ -259,7 +276,7 @@ special_brakes = {special_brakes}
 
 SET_TEMPLATE = '''
 [[train_set]]
-# format 5 and 6, SUBSET-034 2.6.4.1: a Train Data set of the installation;
+# format 5 to 8, SUBSET-034 2.6.4.1: a Train Data set of the installation;
 # configuration: the "type of train configuration" of the train interface
 # that selects it (0 .. 63), or -1 for none; driver_key: offered as a
 # train type of the driver's fixed entry (DMI 11.3.9.6 a); the name (1
@@ -282,14 +299,14 @@ airtight = {airtight}
 loading_gauge = {loading_gauge}
 '''
 
-TRACTION_TEMPLATE = '''# format 4 to 7, 3.13.2.2.2.1: the traction cut-off time (installation
+TRACTION_TEMPLATE = '''# format 4 to 8, 3.13.2.2.2.1: the traction cut-off time (installation
 # data, 3.18.3.2 c)), ms, 0 .. 10000
 traction_cut_off_ms = {traction_cut_off_ms}
 '''
 
 LOOP_TEMPLATE = '''
 [loop_antenna]
-# format 6 and 7, 3.4.5.1.6: the Euroloop antenna, a configuration item
+# format 6 to 8, 3.4.5.1.6: the Euroloop antenna, a configuration item
 # of its own: from the cab A end and from the cab B end of the engine,
 # cm, 0 .. 100000 (an image of format 1 to 5 takes the balise antenna's)
 to_cab_a_cm = {to_cab_a_cm}
@@ -298,7 +315,7 @@ to_cab_b_cm = {to_cab_b_cm}
 
 ZONE_TEMPLATE = '''
 [[zone]]
-# format 3 to 7, 3.18.5.1: the local time where the NID_C of the LRBG is
+# format 3 to 8, 3.18.5.1: the local time where the NID_C of the LRBG is
 # in first .. last (0 .. 1023; the first zone holding it applies): UTC +
 # offset_min (-720 .. 840), + 60 min in the summer time of the rule
 # "eu" (the last Sunday of March 01:00 UTC to the last Sunday of October
@@ -339,11 +356,21 @@ kn_minus = {kn_minus}
 m_rotating_nom = {m_rotating_nom}
 '''
 
+LAMBDA_TEMPLATE = '''
+[lambda]
+# format 8, a lambda train's installation data (3.18.3.2 c)): 3.13.2.2.9.2
+# Kn+ and Kn-, curves of 0 to 8 steps [speed cm/s, mm/s² per unit of
+# gradient]; with [lambda.normal_service] its guidance curve (3.13.8.5.2)
+kn_plus = {kn_plus}
+kn_minus = {kn_minus}
+'''
+
 NORMAL_SERVICE_TEMPLATE = '''
-[gamma.normal_service]
+[{model}.normal_service]
 # optional. 3.13.2.2.3.1.9, .10: the pivots A_SB01, A_SB12 (mm/s², 0 ..
-# 30000) and the models A_brake_normal_service_0 .. _2 in G, then in P,
-# curves of 0 to 8 steps each
+# 30000; against the full service model at zero speed, of the conversion
+# model for a lambda train) and the models A_brake_normal_service_0 .. _2
+# in G, then in P, curves of 0 to 8 steps each
 a_sb01_mms2 = {a_sb01_mms2}
 a_sb12_mms2 = {a_sb12_mms2}
 g = {g}
@@ -364,7 +391,7 @@ t_emergency_ms = {t_emergency_ms}
 t_service_ms = {t_service_ms}
 '''
 
-RST_TEMPLATE = '''# format 7, 3.13.2.2.9.1.2: a set of correction factors for the model
+RST_TEMPLATE = '''# format 7 and 8, 3.13.2.2.9.1.2: a set of correction factors for the model
 # of A_brake_emergency of each combination 0 .. 7: Kdry_rst for M_NVEBCL
 # 0 to 9, 8 factors each, and Kwet_rst, thousandths 0 .. 2000 (an
 # earlier format: the kdry_rst and kwet_rst of [gamma] for every
@@ -382,6 +409,7 @@ GAMMA_KEYS = (GAMMA_TIMES + [k for k, _ in GAMMA_CURVES]
               + ['kdry_rst', 'kwet_rst', 'kn_plus', 'kn_minus',
                  'm_rotating_nom'])
 NORMAL_SERVICE_KEYS = ['a_sb01_mms2', 'a_sb12_mms2', 'g', 'p']
+LAMBDA_KEYS = ['kn_plus', 'kn_minus']
 BY_COMBINATION_KEYS = ['emergency', 'service', 't_emergency_ms',
                        't_service_ms']
 RST_KEYS = ['kdry_rst', 'kwet_rst']
@@ -470,21 +498,12 @@ def check_gamma(g, fmt):
     check_curve('gamma.kn_minus', g['kn_minus'], 0)
     check_int('gamma.m_rotating_nom', g['m_rotating_nom'], 100)
     if 'normal_service' in g:
-        n = g['normal_service']
-        check_keys('gamma.normal_service', n, NORMAL_SERVICE_KEYS)
-        check_int('gamma.normal_service.a_sb01_mms2', n['a_sb01_mms2'],
-                  MAX_DECEL_MMS2)
-        check_int('gamma.normal_service.a_sb12_mms2', n['a_sb12_mms2'],
-                  MAX_DECEL_MMS2)
-        for key in ('g', 'p'):
-            check_list(f'gamma.normal_service.{key}', n[key], 3)
-            for i, c in enumerate(n[key]):
-                check_curve(f'gamma.normal_service.{key}[{i}]', c, 0)
+        check_normal_service('gamma', g['normal_service'])
     if 'by_combination' in g:
         c = g['by_combination']
         check_keys('gamma.by_combination', c, BY_COMBINATION_KEYS
-                   + (RST_KEYS if fmt == VERSION_7 else []))
-        if fmt == VERSION_7:
+                   + (RST_KEYS if fmt in RST_VERSIONS else []))
+        if fmt in RST_VERSIONS:
             check_list('gamma.by_combination.kdry_rst', c['kdry_rst'], 8)
             check_list('gamma.by_combination.kwet_rst', c['kwet_rst'], 8)
             for i in range(8):
@@ -501,6 +520,35 @@ def check_gamma(g, fmt):
                 for v in pair:
                     check_int(f'gamma.by_combination.{key}[{i}]', v,
                               MAX_TIME_MS)
+
+
+def check_normal_service(model, n):
+    """The normal service sets of the [gamma] or [lambda] section"""
+    check_keys(f'{model}.normal_service', n, NORMAL_SERVICE_KEYS)
+    for key in ('a_sb01_mms2', 'a_sb12_mms2'):
+        check_int(f'{model}.normal_service.{key}', n[key], MAX_DECEL_MMS2)
+    for key in ('g', 'p'):
+        check_list(f'{model}.normal_service.{key}', n[key], 3)
+        for i, c in enumerate(n[key]):
+            check_curve(f'{model}.normal_service.{key}[{i}]', c, 0)
+
+
+def check_lambda(lam):
+    """The data of a lambda train of format 8 (EVC_Config.Get_Lambda)"""
+    if (not isinstance(lam, dict)
+            or set(lam) - {'normal_service'} != set(LAMBDA_KEYS)):
+        raise Invalid('[lambda]: expected the keys ' + ', '.join(LAMBDA_KEYS)
+                      + ' and the table normal_service if given')
+    for k in LAMBDA_KEYS:
+        check_curve(f'lambda.{k}', lam[k], 0)
+    if 'normal_service' in lam:
+        check_normal_service('lambda', lam['normal_service'])
+
+
+def lambda_model(config):
+    return (config.get('format') == VERSION_8
+            and isinstance(config.get('train'), dict)
+            and config['train'].get('braking_model') == 'lambda')
 
 
 def check_factors(what, kdry, kwet):
@@ -558,10 +606,11 @@ def check(config):
     if fmt not in (VERSION,) + TRAIN_VERSIONS:
         raise Invalid(f'format {fmt!r}: {VERSION}, {VERSION_2}, '
                       f'{VERSION_3}, {VERSION_4}, {VERSION_5}, '
-                      f'{VERSION_6} or {VERSION_7}')
+                      f'{VERSION_6}, {VERSION_7} or {VERSION_8}')
     expected = ['format'] + list(SECTIONS)
     if fmt in TRAIN_VERSIONS:
-        expected += ['train'] + (['gamma'] if gamma_model(config) else [])
+        expected += ['train'] + (['gamma'] if gamma_model(config) else
+                                 ['lambda'] if lambda_model(config) else [])
     if fmt in ZONE_VERSIONS and 'zone' in config:
         expected += ['zone']
     if fmt in SET_VERSIONS and 'train_set' in config:
@@ -596,6 +645,8 @@ def check(config):
         check_train(config['train'], fmt)
         if gamma_model(config):
             check_gamma(config['gamma'], fmt)
+        if lambda_model(config):
+            check_lambda(config['lambda'])
     if fmt in ZONE_VERSIONS:
         check_zones(config.get('zone', []))
     if fmt in SET_VERSIONS:
@@ -619,6 +670,20 @@ def factor_bytes(kdry, kwet):
             + struct.pack('<8H', *kwet))
 
 
+def normal_service_bytes(n):
+    """The normal service sets: 0, or 1, the pivots and the six curves"""
+    if n is None:
+        return b'\x00'
+    return (b'\x01' + struct.pack('<HH', n['a_sb01_mms2'], n['a_sb12_mms2'])
+            + b''.join(curve_bytes(c) for c in n['g'] + n['p']))
+
+
+def lambda_bytes(lam):
+    """The data of a lambda train from byte 34 on (Encode_V8)"""
+    return (curve_bytes(lam['kn_plus']) + curve_bytes(lam['kn_minus'])
+            + normal_service_bytes(lam.get('normal_service')))
+
+
 def gamma_bytes(g):
     """The gamma train from byte 34 on, in the order of Encode_V2 (and
     of Encode_V7: a set of factors for each combination after the brake
@@ -629,12 +694,7 @@ def gamma_bytes(g):
     out += factor_bytes(g['kdry_rst'], g['kwet_rst'])
     out += curve_bytes(g['kn_plus']) + curve_bytes(g['kn_minus'])
     out += bytes([g['m_rotating_nom']])
-    n = g.get('normal_service')
-    if n is None:
-        out += b'\x00'
-    else:
-        out += b'\x01' + struct.pack('<HH', n['a_sb01_mms2'], n['a_sb12_mms2'])
-        out += b''.join(curve_bytes(c) for c in n['g'] + n['p'])
+    out += normal_service_bytes(g.get('normal_service'))
     c = g.get('by_combination')
     if c is None:
         out += b'\x00'
@@ -688,7 +748,9 @@ def length_ok(version, length):
             if version == VERSION_5
             else MIN_LENGTH_6 <= length <= MAX_LENGTH_6
             if version == VERSION_6
-            else MIN_LENGTH_7 <= length <= MAX_LENGTH_7)
+            else MIN_LENGTH_7 <= length <= MAX_LENGTH_7
+            if version == VERSION_7
+            else MIN_LENGTH_8 <= length <= MAX_LENGTH_8)
 
 
 def encode(config):
@@ -711,6 +773,8 @@ def encode(config):
                        sum(1 << BRAKES.index(x) for x in t['special_brakes'])])
         if gamma_model(config):
             body += gamma_bytes(config['gamma'])
+        if lambda_model(config):
+            body += lambda_bytes(config['lambda'])
         if fmt in ZONE_VERSIONS:
             body += zone_bytes(config.get('zone', []))
         if fmt in TRACTION_VERSIONS:
@@ -759,6 +823,30 @@ class Reader:
         return c
 
 
+def decode_normal_service(r, into):
+    """The normal service sets at the reader r into the section into, if
+    given (EVC_Config.Get_Normal_Service)"""
+    if r.get(1, 1, 'normal service sets') == 1:
+        into['normal_service'] = {
+            'a_sb01_mms2': r.get(2, MAX_DECEL_MMS2, 'a_sb01_mms2'),
+            'a_sb12_mms2': r.get(2, MAX_DECEL_MMS2, 'a_sb12_mms2'),
+            'g': [r.curve(0, f'normal_service.g[{i}]') for i in range(3)],
+            'p': [r.curve(0, f'normal_service.p[{i}]') for i in range(3)]}
+
+
+def decode_lambda(image, last):
+    """The data of a lambda train of an image of version 8 whose CRC is
+    at last (EVC_Config.Get_Lambda)"""
+    r = Reader(image, 34, last)
+    lam = {'kn_plus': r.curve(0, 'kn_plus'),
+           'kn_minus': r.curve(0, 'kn_minus')}
+    decode_normal_service(r, lam)
+    if r.pos != last:
+        raise Invalid(f'bad length: the fields end at {r.pos}, the CRC at '
+                      f'{last}')
+    return lam
+
+
 def decode_gamma(image, last, version):
     """The gamma train of an image whose CRC is at last
     (EVC_Config.Get_Gamma)"""
@@ -773,12 +861,7 @@ def decode_gamma(image, last, version):
     g['kn_plus'] = r.curve(0, 'kn_plus')
     g['kn_minus'] = r.curve(0, 'kn_minus')
     g['m_rotating_nom'] = r.get(1, 100, 'm_rotating_nom')
-    if r.get(1, 1, 'normal service sets') == 1:
-        g['normal_service'] = {
-            'a_sb01_mms2': r.get(2, MAX_DECEL_MMS2, 'a_sb01_mms2'),
-            'a_sb12_mms2': r.get(2, MAX_DECEL_MMS2, 'a_sb12_mms2'),
-            'g': [r.curve(0, f'normal_service.g[{i}]') for i in range(3)],
-            'p': [r.curve(0, f'normal_service.p[{i}]') for i in range(3)]}
+    decode_normal_service(r, g)
     if r.get(1, 1, 'by combination') == 1:
         c = {'emergency': [r.curve(1, f'by_combination.emergency[{i}]')
                            for i in range(8)],
@@ -787,7 +870,7 @@ def decode_gamma(image, last, version):
         for key in ('t_emergency_ms', 't_service_ms'):
             c[key] = [[r.get(2, MAX_TIME_MS, f'by_combination.{key}[{i}]')
                        for _ in range(2)] for i in range(16)]
-        if version == VERSION_7:
+        if version in RST_VERSIONS:
             c['kdry_rst'], c['kwet_rst'] = [], []
             for i in range(8):
                 c['kdry_rst'].append(
@@ -912,6 +995,8 @@ def decode(image):
                                               if has & (1 << i)]}
         if model == 1:
             config['gamma'] = decode_gamma(image, last, version)
+        elif version == VERSION_8:
+            config['lambda'] = decode_lambda(image, last)
         elif last != MIN_LENGTH_2 - 4:
             raise Invalid(f'bad length {length} for a lambda train')
     if version in TRACTION_VERSIONS:
@@ -973,6 +1058,7 @@ def text(config):
                    if k not in ('normal_service', 'by_combination')})
             if 'normal_service' in g:
                 out += NORMAL_SERVICE_TEMPLATE.format(
+                    model='gamma',
                     **{k: (toml_list(v) if isinstance(v, list) else v)
                        for k, v in g['normal_service'].items()})
             if 'by_combination' in g:
@@ -983,6 +1069,15 @@ def text(config):
                 if 'kdry_rst' in c:
                     out += RST_TEMPLATE.format(
                         **{k: toml_list(c[k]) for k in RST_KEYS})
+        if lambda_model(config):
+            lam = config['lambda']
+            out += LAMBDA_TEMPLATE.format(
+                **{k: toml_list(lam[k]) for k in LAMBDA_KEYS})
+            if 'normal_service' in lam:
+                out += NORMAL_SERVICE_TEMPLATE.format(
+                    model='lambda',
+                    **{k: (toml_list(v) if isinstance(v, list) else v)
+                       for k, v in lam['normal_service'].items()})
     for z in config.get('zone', []):
         out += ZONE_TEMPLATE.format(**z)
     for t in config.get('train_set', []):

@@ -298,6 +298,8 @@ begin
    Scenario_Config_Sets;
    Scenario_Config_Loop;
    Scenario_Config_Brake_Factors;
+   Scenario_Config_Lambda_Image;
+   Scenario_Config_Lambda_GUI;
    EVC_Test_Core.Scenario_Local_Time;
    Scenario_JRU_Format;
    Scenario_JRU_On_Board;

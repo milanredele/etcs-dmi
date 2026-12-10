@@ -24,5 +24,10 @@ package EVC_Test_Config is
       --  antenna; version 5 keeps the balise antenna's
       procedure Scenario_Config_Loop;
       procedure Scenario_Config_Brake_Factors;
+      --  3.13.2.2.3.1.9, 3.13.2.2.9.2.1: the image of format version 8
+      --  carries Kn+, Kn- and the normal service sets of a lambda train
+      procedure Scenario_Config_Lambda_Image;
+      --  3.13.8.5.2, 3.13.9.3.5.4: the guidance curve of that train
+      procedure Scenario_Config_Lambda_GUI;
 
 end EVC_Test_Config;

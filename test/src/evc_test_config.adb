@@ -254,7 +254,7 @@ package body EVC_Test_Config is
              & "the fields refused, bad length");
       Field (6, (37, 0), CFG.Bad_Length, "length 37");
       Field (6, (16#E1#, 16#04#), CFG.Bad_Length, "length 1249");
-      Field (4, (8, 0), CFG.Bad_Version, "format version 8");
+      Field (4, (9, 0), CFG.Bad_Version, "format version 9");
       All_OK := True;
       for K in 0 .. L - 1 loop
          if Status_Of (Img (1 .. K)) /= CFG.Truncated then
@@ -1338,5 +1338,266 @@ package body EVC_Test_Config is
              & "by combination has no sets, one set for the one model");
       CFG.Load (CFG.Encode (CFG.Default));
    end Scenario_Config_Brake_Factors;
+
+   --  The data of a train of the conversion model of the sample
+   --  test/config/lambda_v8.toml: Kn+ of two steps, Kn- 2 m/s², the
+   --  normal service sets with A_SB01 0.6 and A_SB12 0.8 m/s²
+   function Lambda_Sample return CFG.Gamma_T is
+      G : CFG.Gamma_T := CFG.No_Gamma;
+   begin
+      G.Extra.Kn_Plus := (Count => 2,
+                          Steps => (1 => (2_778, 1_000), 2 => (5_556, 900),
+                                    others => (0, 0)));
+      G.Extra.Kn_Minus := Curve (1, 0, 2_000);
+      G.Extra.A_SB01 := 600;
+      G.Extra.A_SB12 := 800;
+      G.Extra.Normal_Service_G :=
+        (Curve (1, 0, 500), Curve (1, 0, 550),
+         (Count => 2, Steps => (1 => (1_000, 620), 2 => (2_000, 600),
+                                others => (0, 0))));
+      G.Extra.Normal_Service_P :=
+        (Curve (1, 0, 700), Curve (1, 0, 750), Curve (1, 0, 800));
+      return G;
+   end Lambda_Sample;
+
+   --  3.13.2.2.3.1.9, 3.13.2.2.9.2.1: the image of format version 8
+   --  carries Kn+, Kn- and the normal service sets of a train of the
+   --  conversion model (53 bytes of the sample after its special
+   --  brakes), a load gives them back; a field out of its range or the
+   --  three bytes missing refuse it; a lambda image of version 7 gives
+   --  none of them; a gamma image of version 8 is the one of version 7
+   procedure Scenario_Config_Lambda_Image is
+      use type SIn.Normal_Service_Set_T;
+      C     : CFG.Config_T := CFG.Default;
+      G     : constant CFG.Gamma_T := Lambda_Sample;
+      Img   : CFG.Max_Image_T;
+      L, L7 : Natural;
+      X     : SIn.Train_Data_Extra_T;
+   begin
+      C.Train.T_Traction_Cut_Off := 2_500;
+      C.Loop_Own := True;
+      C.Loop_To_Cab_A := 2_300;
+      C.Loop_To_Cab_B := 500;
+      CFG.Encode_V7 (C, G, Sample_Sets, Img, L7);
+      CFG.Encode_V8 (C, G, Sample_Sets, Img, L);
+      Check (L = L7 + 53 and then Img (5) = 8
+             and then CFG.Decoded (Img (1 .. L)).Status = CFG.Accepted
+             and then CFG.Decoded (Img (1 .. L)).Config = C,
+             "config lambda: an image of version 8 of a lambda train,"
+             & Natural'Image (L) & " bytes, 53 beyond version 7, accepted "
+             & "with its configuration, got " & CFG.Status_T'Image
+               (Status_Of (Img (1 .. L))));
+      Check (File_Bytes ("test/config/lambda_v8.img")
+               = Byte_Array (Img (1 .. L)),
+             "config lambda: test/config/lambda_v8.img (test/tools/"
+             & "evc_config.py of test/config/lambda_v8.toml) is the "
+             & "kernel's image of version 8");
+      CFG.Load (Img (1 .. L));
+      CFG.Lambda_Extra (X);
+      Check (CFG.Last_Status = CFG.Accepted
+             and then X.Kn_Plus = G.Extra.Kn_Plus
+             and then X.Kn_Minus = G.Extra.Kn_Minus
+             and then X.A_SB01 = 600 and then X.A_SB12 = 800
+             and then X.Normal_Service_G = G.Extra.Normal_Service_G
+             and then X.Normal_Service_P = G.Extra.Normal_Service_P
+             and then CFG.Train_Set_Count = 2
+             and then CFG.Loop_To_Front (EVC_Distances.Plus) = 2_300,
+             "config lambda: loaded, Kn+, Kn- and the normal service sets "
+             & "given back (3.13.2.2.3.1.9, 3.13.2.2.9.2.1), the sets and "
+             & "the loop antenna kept");
+      declare
+         I : Byte_Array := Img (1 .. L);
+      begin
+         --  the count of Kn- (offset 43, after the 9 bytes of Kn+) 9
+         I (44) := 9;
+         Check (Status_Of (Resealed_V2 (I, L)) = CFG.Bad_Field,
+                "config lambda: Kn- of 9 steps refused");
+         I (44) := 1;
+         --  the flag of the normal service sets 2
+         I (49) := 2;
+         Check (Status_Of (Resealed_V2 (I, L)) = CFG.Bad_Field,
+                "config lambda: a flag of the normal service sets of 2 "
+                & "refused");
+      end;
+      --  the lambda image of version 7 relabelled 8: the three bytes
+      --  missing
+      CFG.Encode_V7 (C, G, Sample_Sets, Img, L7);
+      declare
+         I : Byte_Array := Img (1 .. L7);
+      begin
+         I (5) := 8;
+         Check (Status_Of (Resealed_V2 (I, L7)) = CFG.Bad_Length,
+                "config lambda: an image of version 8 without the data of "
+                & "its lambda train refused, bad length");
+      end;
+      CFG.Load (Img (1 .. L7));
+      X := (others => <>);
+      CFG.Lambda_Extra (X);
+      Check (CFG.Last_Status = CFG.Accepted and then L7 = CFG.Min_Image_V7_Length
+             and then X = (others => <>),
+             "config lambda: an image of version 7 of a lambda train reads "
+             & "as before, without Kn or normal service sets");
+      --  a gamma train: version 8 is version 7 but the version
+      declare
+         GG : constant CFG.Gamma_T := Gamma_Sample (True, True);
+         I7 : CFG.Max_Image_T;
+         Y  : SIn.Train_Data_Extra_T;
+      begin
+         C.Train.Model := SIn.Gamma;
+         CFG.Encode_V7 (C, GG, Sample_Sets, I7, L7);
+         CFG.Load (I7 (1 .. L7));
+         CFG.Gamma_Extra (Y);
+         CFG.Encode_V8 (C, GG, Sample_Sets, Img, L);
+         CFG.Load (Img (1 .. L));
+         CFG.Gamma_Extra (X);
+         Check (X = Y and then X.Rst_By_Combination
+                and then X.Kn_Minus = GG.Extra.Kn_Minus,
+                "config lambda: the gamma train of version 8 is the one "
+                & "of version 7");
+         Y := X;
+         CFG.Lambda_Extra (Y);
+         Check (L = L7 and then Img (6 .. L - 4) = I7 (6 .. L7 - 4)
+                and then CFG.Last_Status = CFG.Accepted and then Y = X,
+                "config lambda: the image of version 8 of a gamma train is "
+                & "the one of version 7 but the version, its data given "
+                & "back as before, none taken as a lambda train's");
+      end;
+      CFG.Load (CFG.Encode (CFG.Default));
+   end Scenario_Config_Lambda_Image;
+
+   --  3.13.8.5.2, 3.13.9.3.5.4, 3.13.6.4.3: the guidance curve of a train
+   --  of the conversion model (200 %, 100 km/h, -50 per mille before an
+   --  EOA) from an image of version 8 with the normal service models
+   --  0.6 m/s² and Kn- 2 m/s²: the driver's Train Data give the snapshot
+   --  the image's data (EVC_Stored_Information.Build_Train), the
+   --  Permitted limit is the GUI's where that is the nearer one, and Kn-
+   --  moves it by the deceleration Kn- x 50 / 1000 = 0.1 m/s². Controls:
+   --  the same train of an image of version 7, and with Q_NVGUIPERM 0:
+   --  no guidance curve, the limit of the SBI
+   procedure Scenario_Config_Lambda_GUI is
+      EOA_M : constant := 7_000;
+      V     : constant SIn.Speed_Cms_T := Cms (100.0);
+
+      --  The metres before the EOA where the Overspeed of the train at V
+      --  begins, from the snapshot's Extra.Train X, with or without GUI
+      function P_Of (X : SIn.Train_Data_Extra_T; GUI : Boolean)
+        return Integer
+      is
+         S : SIn.Snapshot_T := Base_Snapshot;
+
+         function Over (D : Integer) return Boolean is
+         begin
+            Place (S, Integer_64 (EOA_M - D) * 100, V, 0);
+            Sup_Start (S);
+            for K in 1 .. 3 loop
+               Sup_Cycle;
+            end loop;
+            return Speed_Frame.Status >= 2;
+         end Over;
+
+         Lo : Integer := 0;
+         Hi : Integer := 6_000;
+      begin
+         S.Train_Data.Brake_Percentage := 200;
+         S.Train_Data.Max_Speed := Cms (160.0);
+         S.Extra.Train := X;
+         S.National.Q_NVGUIPERM := GUI;
+         S.Gradients := (Count => 1, Segments => (1 => (0, -50),
+                                                 others => (0, 0)),
+                         others => <>);
+         Give_MA (S, EOA_M);
+         if Over (Hi) or else not Over (Lo) then
+            return -1;
+         end if;
+         while Hi - Lo > 1 loop
+            if Over ((Lo + Hi) / 2) then
+               Lo := (Lo + Hi) / 2;
+            else
+               Hi := (Lo + Hi) / 2;
+            end if;
+         end loop;
+         return Lo;
+      end P_Of;
+
+      --  The image of version 8 (else 7) of the lambda train with Kn- of
+      --  Kn_Minus mm/s² loaded in No Power, the driver's Train Data in
+      --  Stand By (200 m, 200 %, 160 km/h): the snapshot's Extra.Train
+      function Extra_Of (V8 : Boolean; Kn_Minus : Natural)
+        return SIn.Train_Data_Extra_T
+      is
+         C   : constant CFG.Config_T := CFG.Default;
+         G   : CFG.Gamma_T := CFG.No_Gamma;
+         Img : CFG.Max_Image_T;
+         L   : Natural;
+      begin
+         G.Extra.Kn_Minus := Curve (1, 0, Kn_Minus);
+         G.Extra.Normal_Service_G := (others => Curve (1, 0, 600));
+         G.Extra.Normal_Service_P := (others => Curve (1, 0, 600));
+         if V8 then
+            CFG.Encode_V8 (C, G, CFG.No_Train_Sets, Img, L);
+         else
+            CFG.Encode_V7 (C, G, CFG.No_Train_Sets, Img, L);
+         end if;
+         EVC_Core.Initialise;
+         EVC_Core.Configure (Img (1 .. L));
+         EVC_Test_Modes.Start_E4;
+         Input (DMI, Frame (EVC_DMI_Port.MSG_DRIVER_DATA,
+                            (0, 4, 49, 50, 51, 52)));
+         Stand_X (100);
+         Input (DMI, Frame (EVC_DMI_Port.MSG_DRIVER_DATA,
+                            Byte_Array'(1 => 2) & U16 (200) & U16 (200)
+                            & U16 (160) & Byte_Array'(1 => 2) & U16 (4)
+                            & Byte_Array'(0, 0, 1)));
+         Stand_X (200);
+         Check (CFG.Last_Status = CFG.Accepted
+                and then EVC_Train_Data.Valid
+                and then SI.Current.Train_Data.Model = SIn.Lambda
+                and then SI.Current.Train_Data.Brake_Percentage = 200
+                and then SI.Current.Extra.Train
+                  = (if V8 then G.Extra else (others => <>)),
+                "lambda GUI: the snapshot of a lambda train of an image of "
+                & "version" & (if V8 then " 8" else " 7") & " has "
+                & (if V8 then "the image's Kn- and normal service sets"
+                   else "no Kn and no normal service sets")
+                & " (3.18.3.2 c), 3.13.6.4.2 b), e))");
+         return SI.Current.Extra.Train;
+      end Extra_Of;
+
+      X2, X0, X7         : SIn.Train_Data_Extra_T;
+      P2, P0, P7, P2_Off : Integer;
+      Model              : EVC_Braking.Model_T;
+      A2, A0             : LF;
+   begin
+      X2 := Extra_Of (True, 2_000);
+      X0 := Extra_Of (True, 0);
+      X7 := Extra_Of (False, 2_000);
+      declare
+         S : SIn.Snapshot_T := Base_Snapshot;
+      begin
+         S.Extra.Train := X2;
+         EVC_Braking.Build (S, (others => False), False, Model);
+         Check (Model.Valid and then Model.Has_Normal,
+                "lambda GUI: the braking model of the lambda train of "
+                & "version 8 has its normal service model (3.13.6.4.2 b))");
+      end;
+      P2 := P_Of (X2, True);
+      P0 := P_Of (X0, True);
+      P7 := P_Of (X7, True);
+      P2_Off := P_Of (X2, False);
+      --  3.13.9.3.5.4: dP = dGUI = V² / (2 A_normal_service), the
+      --  deceleration of the GUI from its distance
+      A2 := (27.7778 ** 2) / (2.0 * LF (Integer'Max (P2, 1)));
+      A0 := (27.7778 ** 2) / (2.0 * LF (Integer'Max (P0, 1)));
+      Check (P7 > 0 and then P2_Off = P7 and then P2 > P7 and then P0 > P2
+             and then abs (A2 - A0 - 0.1) <= 0.005,
+             "lambda GUI: the Permitted limit at 100 km/h" & P2'Image
+             & " m before the EOA with Kn- 2 m/s2," & P0'Image
+             & " m with Kn- 0 (the GUI's deceleration" & Img_LF (A2 - A0)
+             & " m/s2 more, Kn- x 50 / 1000), the SBI's" & P7'Image
+             & " m from an image of version 7 and" & P2_Off'Image
+             & " m with Q_NVGUIPERM 0 (3.13.8.5.2, 3.13.9.3.5.4, "
+             & "3.13.6.4.3)");
+      CFG.Load (CFG.Encode (CFG.Default));
+   end Scenario_Config_Lambda_GUI;
 
 end EVC_Test_Config;

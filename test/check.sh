@@ -115,7 +115,8 @@ start evc_config 2 python3 test/tools/evc_config.py --compare \
    test/config/traction_v4.toml test/config/traction_v4.img \
    test/config/sets_v5.toml test/config/sets_v5.img \
    test/config/loop_v6.toml test/config/loop_v6.img \
-   test/config/brake_factors_v7.toml test/config/brake_factors_v7.img
+   test/config/brake_factors_v7.toml test/config/brake_factors_v7.img \
+   test/config/lambda_v8.toml test/config/lambda_v8.img
 start trace 1 python3 doc/SRS/tools/trace_subset026.py --check
 start efs_frames 1 python3 test/tools/efs_frames.py --check
 start golden_review 1 python3 test/tools/golden_review.py --check-tool
