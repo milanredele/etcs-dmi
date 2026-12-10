@@ -62,6 +62,7 @@ package body EVC_Stored_Information
                                    Consist_Braking, Consist_Was,
                                    Consist_Loss, Proposal,
                                    Proposal_Origin, Proposal_Cover, Stop_Q,
+                                   MA_Q,
                                    Group_Country, TAF_L2_New, TAF_L2_Loc,
                                    EOLM_New, EOLM_Got, Former_Length,
                                    Former_Behind,
@@ -144,6 +145,9 @@ is
    --  accepted with a new EOA, 1 accepted without, 3 rejected; 4 none)
    type Stop_Q_T is array (EVC_Radio_Info.Index_T) of Stop_Outcome_T;
    Stop_Q          : Stop_Q_T := (others => 4);
+   --  4.6.3 [81]: the MA of each radio message of the cycle accepted
+   type MA_Q_T is array (EVC_Radio_Info.Index_T) of Boolean;
+   MA_Q            : MA_Q_T := (others => False);
    --  the track description was deleted by a timer of the MA
    --  or by the contact supervision (A.3.4.1.2 i) in the last Evaluate
    --  (A.3.4.1.2 c, d, e, n; 3.8.2.5.1)
@@ -293,6 +297,7 @@ is
      with Refined_Global => Proposal_Cover;
    function Stop_Outcome (I : EVC_Radio_Info.Index_T) return Stop_Outcome_T
    is (Stop_Q (I));
+   function MA_Of (I : EVC_Radio_Info.Index_T) return Boolean is (MA_Q (I));
    function MA_Timer_Deletion return Boolean is (Timer_Deletion);
    function TAF_L2_Received return Boolean is (TAF_L2_New);
    function TAF_L2_Location return EVC_Balise_Groups.Identity_T is
@@ -374,6 +379,7 @@ is
       Proposal_Origin := 0;
       Proposal_Cover := True;
       Stop_Q := (others => 4);
+      MA_Q := (others => False);
       Ext := (Count => 0, List => (others => (others => <>)));
       Tun := (others => <>);
       Balise_Buffer.Clear;
@@ -3027,8 +3033,9 @@ is
                                 EVC_LS_Display.State,
                                 Events, Event_N, Cut, Msg_Count, Radio_MA,
                                 Proposal, Proposal_Origin, Proposal_Cover,
-                                Stop_Q, TAF_L2_New, TAF_L2_Loc, EOLM_New,
-                                EOLM_Got, Radio_SH, Radio_SH_N, Radio_SH_Ids),
+                                Stop_Q, MA_Q, TAF_L2_New, TAF_L2_Loc,
+                                EOLM_New, EOLM_Got, Radio_SH, Radio_SH_N,
+                                Radio_SH_Ids),
                      Input  => (EVC_Radio_Info.State, EVC_Train_Data.State,
                                 EVC_Position.State, Group_Country)),
           Pre => I <= EVC_Radio_Info.Count
@@ -3117,6 +3124,7 @@ is
       end loop;
       if MA_Accepted then
          Radio_MA := True;
+         MA_Q (I) := True;
          Take_Radio_SH_List (I);
       end if;
    end Take_Radio;
@@ -3203,6 +3211,7 @@ is
       Was : constant Cut_T := Cut;
    begin
       Cut.Due := False;
+      MA_Q (I) := False;
       if (for some P in 1 .. EVC_Radio_Info.Packet_Count (I) =>
             EVC_Radio_Info.Packet_Entry (I, P).Kind
               = ETCS_Catalogue.Track_P136)

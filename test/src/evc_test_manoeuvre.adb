@@ -334,7 +334,8 @@ package body EVC_Test_Manoeuvre is
                               Q_DIR      : Natural := 1;
                               V_SM       : Natural := 6;
                               Length_M   : Natural := 500;
-                              Grad_End_M : Natural := 0)
+                              Grad_End_M : Natural := 0;
+                              Later      : Natural := 0)
      return Byte_Array
    is
       V  : ETCS_Message.Value_Array := (others => 0);
@@ -347,7 +348,7 @@ package body EVC_Test_Manoeuvre is
         SSP ((1 => (0, 100, False)));
       OK : Boolean;
    begin
-      V (3) := Now_Stamp;
+      V (3) := Now_Stamp + Unsigned_64 (Later);
       V (5) := 123;
       V (6) := 10;
       V (7) := Req;
@@ -967,6 +968,118 @@ package body EVC_Test_Manoeuvre is
              & "covering its MA: SM (4.6.3 [81]); mode "
              & Mode_T'Image (EVC_Core.Mode));
    end Scenario_SM_Rejected_MA;
+
+   --  4.8.3, the row "Movement authority (SM Authorisation)", note [4];
+   --  4.8.1.2, Figure 3: rejected information leaves at the first
+   --  filter; 5.21.2.2: A075 (3.7.3.4 b), 4.4.21.1.7) follows E115 "an
+   --  SM authorisation is received", D080 and A050. Message 4 in the
+   --  direction opposite to the train orientation whose gradient ends at
+   --  200 m of its MA of 800 m: from FS with an MA (and from SR) the
+   --  mode, the MA, the track description, the linking, the position, the
+   --  orientation and the Train Data set are those before the message
+   procedure Scenario_SM_Opposite_Rejected is
+      procedure From (Mode : Mode_T) is
+         T      : Unsigned_64;
+         EOA    : Integer_64 := 0;
+         Steps  : Natural;
+         Linked : Boolean;
+         E0     : Dist_T;
+         O0, U0 : Length_T;
+         S0     : Sense_T;
+         Name   : constant String :=
+           "SM opposite rejected (" & Mode_T'Image (Mode) & "): ";
+      begin
+         Start_L2_SM;
+         if Mode = M_FS then
+            Give_Radio_Message
+              (1, EVC_Test_Authority.Radio_MA (10, (300, 200)));
+            Stand_X (300);
+            EOA := Integer_64 (EVC_Stored_Information.Current.MA.EOA);
+         else
+            EVC_Core.Set_Mode_For_Test (Mode, L2);
+            Stand_X (300);
+         end if;
+         Steps := EVC_Stored_Information.Current.MRSP.Count;
+         Linked := EVC_Position.Linking.Stored;
+         Select_SM;
+         T := Wait_For (MCat.Train_M131, 1_000);
+         E0 := EVC_Position.Estimated_Front;
+         O0 := EVC_Position.Interval_Over;
+         U0 := EVC_Position.Interval_Under;
+         S0 := EVC_Position.Orientation;
+         Give_Radio_Message
+           (1, SM_Authorisation (T, Q_DIR => 0, Length_M => 800,
+                                 Grad_End_M => 200));
+         Stand_X (300);
+         Check (T /= 0 and then EVC_Core.Mode = Mode
+                and then not EVC_Sessions.SM_Waiting,
+                Name & "the mode kept, the wait ended (4.6.3 [81]); mode "
+                & Mode_T'Image (EVC_Core.Mode));
+         Check (EVC_Position.Orientation = S0
+                and then not EVC_Position.Manoeuvre_Orientation
+                and then EVC_Position.Estimated_Front = E0
+                and then EVC_Position.Interval_Over >= O0
+                and then EVC_Position.Interval_Under >= U0
+                and then not EVC_Train_Data.Manoeuvre_Set,
+                Name & "the orientation, the position and the Train Data "
+                & "kept (5.21.2.2 A075 not reached):" & Dist_T'Image (E0)
+                & Dist_T'Image (EVC_Position.Estimated_Front));
+         Check (EVC_Position.Linking.Stored = Linked
+                and then EVC_Stored_Information.Current.MRSP.Count = Steps
+                and then (Mode /= M_FS or else Steps > 0)
+                and then (Mode /= M_FS
+                          or else (EVC_Movement_Authority.MA_Present
+                                   and then Integer_64
+                                     (EVC_Stored_Information.Current.MA.EOA)
+                                   = EOA)),
+                Name & "the MA, the track description and the linking kept "
+                & "(3.7.3.4 b) not applied):" & Natural'Image (Steps)
+                & Natural'Image (EVC_Stored_Information.Current.MRSP.Count));
+      end From;
+   begin
+      From (M_FS);
+      From (M_SR);
+   end Scenario_SM_Opposite_Rejected;
+
+   --  4.6.3 [81] "An MA, which is included in a Supervised Manoeuvre
+   --  authorisation ..., is received": the verdict on the MA of that
+   --  message 4. Level 2 FS, the driver asks for SM; in one cycle message
+   --  3 with an MA the track description covers and message 4 whose
+   --  gradient ends short of its MA (4.8.3 [4]): no SM
+   procedure Scenario_SM_Verdict_Per_Message is
+      T : Unsigned_64;
+   begin
+      Start_L2_SM;
+      Give_Radio_Message (1, EVC_Test_Authority.Radio_MA (10, (300, 200)));
+      Stand_X (300);
+      Select_SM;
+      T := Wait_For (MCat.Train_M131, 1_000);
+      Give_Radio_Message (1, EVC_Test_Authority.Radio_MA (10, (400, 200)));
+      Give_Radio_Message
+        (1, SM_Authorisation (T, Length_M => 800, Grad_End_M => 200,
+                              Later => 1));
+      Stand_X (300);
+      Check (T /= 0 and then EVC_Core.Mode = M_FS
+             and then EVC_Movement_Authority.MA_Present
+             and then Integer_64 (EVC_Stored_Information.Current.MA.EOA)
+                      = 70_000
+             and then not EVC_Sessions.SM_Waiting,
+             "SM verdict per message: message 3 accepted (EOA at 700 m) and "
+             & "message 4 whose MA 4.8.3 [4] rejects in one cycle: no SM "
+             & "(4.6.3 [81]); mode " & Mode_T'Image (EVC_Core.Mode)
+             & Dist_T'Image (EVC_Stored_Information.Current.MA.EOA));
+      --  the control: the two in one cycle, message 4's MA covered: SM
+      Select_SM;
+      T := Wait_For (MCat.Train_M131, 1_000);
+      Give_Radio_Message (1, EVC_Test_Authority.Radio_MA (10, (300, 200)));
+      Give_Radio_Message
+        (1, SM_Authorisation (T, Length_M => 800, Later => 1));
+      Stand_X (300);
+      Check (T /= 0 and then EVC_Core.Mode = M_SM,
+             "SM verdict per message: message 3 and message 4 whose MA is "
+             & "covered in one cycle: SM (4.6.3 [81]); mode "
+             & Mode_T'Image (EVC_Core.Mode));
+   end Scenario_SM_Verdict_Per_Message;
 
    --  3.18.3.9, 3.18.3.2.4, 3.18.3.2.5.1, 4.4.21.1.8, 4.4.21.3.1: SM
    --  without valid Train Data, the safe consist length 100 m in front
