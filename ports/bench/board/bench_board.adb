@@ -2,6 +2,7 @@
 --  The board's side of the tunnel: implementation.
 
 with Bench_Tunnel; use Bench_Tunnel;
+with Board_Executive;
 with EVC_Config;
 with EVC_Core;
 with EVC_Outbox;
@@ -9,8 +10,6 @@ with EVC_Ports;
 with Interfaces; use Interfaces;
 
 package body Bench_Board is
-
-   use type EVC_Config.Status_T;
 
    pragma Compile_Time_Error
      (EVC_Config.Max_Image_Length > Max_Payload,
@@ -24,83 +23,201 @@ package body Bench_Board is
 
    Parser : Parser_T;
 
-   --  One take of the cycle takes everything (EVC_Core.Take_Outputs)
-   Outputs : EVC_Bytes.Byte_Array (1 .. EVC_Outbox.Take_Room) :=
-     (others => 0);
+   --  The bench's storage of the configuration image: the payload of
+   --  the last Configure record (none until one came)
+   Stored      : EVC_Bytes.Byte_Array (1 .. Max_Payload);
+   Stored_Last : Natural range 0 .. Max_Payload := 0;
 
-   --  The last image offered was not accepted
-   Image_Refused : Boolean := False;
+   --  The records kept for the executive's next taking of the inputs,
+   --  whole records in their order; one that does not fit is dropped
+   Kept_Room    : constant := 8_192;
+   Kept         : EVC_Bytes.Byte_Array (1 .. Kept_Room);
+   Kept_Used    : Natural range 0 .. Kept_Room := 0;
+   Kept_Read    : Natural range 0 .. Kept_Room := 0;
+   Kept_Dropped : Natural := 0;
+
+   --  The timer in lock-step: the tick record's flag and the clock
+   --  advanced by its time
+   Tick_Pending : Boolean := False;
+   Wall         : Unsigned_32 := 0;
+   Served       : Natural := 0;
+
+   --  The check of the output records sent in this turn
+   Outputs_Sent  : Boolean := False;
+   Outputs_Check : Unsigned_32 := 0;
 
    Answered : Natural := 0;
+
+   procedure Count (N : in out Natural) is
+   begin
+      if N < Natural'Last then
+         N := N + 1;
+      end if;
+   end Count;
 
    function Records return Natural is (Parser.Records);
    function Dropped return Natural is (Parser.Dropped);
    function Turns return Natural is (Answered);
+   function Services return Natural is (Served);
 
    function Sat_16 (N : Natural) return Unsigned_16 is
      (Unsigned_16 (Natural'Min (N, Natural (Unsigned_16'Last))));
 
+   --  The executive's formals in lock-step
+
+   procedure Start_Timer (Period : Positive) is null;
+
+   function Flag_Set return Boolean is (Tick_Pending);
+
+   procedure Clear_Flag is
+   begin
+      Tick_Pending := False;
+   end Clear_Flag;
+
+   function Clock_Ms return Unsigned_32 is (Wall);
+
+   procedure Serve_Watchdog is
+   begin
+      Count (Served);
+   end Serve_Watchdog;
+
+   procedure Read_Image (Image : out EVC_Bytes.Byte_Array;
+                         Length : out Natural) is
+      N : constant Natural := Natural'Min (Stored_Last, Image'Length);
+   begin
+      Image := (others => 0);
+      Image (Image'First .. Image'First + N - 1) := Stored (1 .. N);
+      Length := Stored_Last;
+   end Read_Image;
+
+   --  The bench keeps no data over No Power (no record for them yet)
+   procedure Restore_Kept (Restored : out Boolean) is
+   begin
+      Restored := False;
+   end Restore_Kept;
+
+   --  The next kept input; Set_UTC and Enter_Failure on the way are
+   --  acted on in their place
+   procedure Next_Input (Port    : out EVC_Ports.Port_T;
+                         Payload : out EVC_Bytes.Byte_Array;
+                         Last    : out Natural;
+                         Got     : out Boolean) is
+      Kind   : Kind_T;
+      Length : Natural;
+      First  : Positive;
+   begin
+      Port := EVC_Ports.Port_T'First;
+      Payload := (others => 0);
+      Last := Payload'First - 1;
+      Got := False;
+      while not Got and then Kept_Read + Header_Length <= Kept_Used loop
+         Kind := Kept (Kept_Read + 1);
+         Length := Natural (Kept (Kept_Read + 2))
+                   + 256 * Natural (Kept (Kept_Read + 3));
+         First := Kept_Read + Header_Length + 1;
+         Kept_Read := Kept_Read + Header_Length + Length;
+         if Kind <= Last_Port then
+            if Length <= Payload'Length then
+               Port := EVC_Ports.Port_T'Val (Natural (Kind));
+               Last := Payload'First + Length - 1;
+               Payload (Payload'First .. Last) :=
+                 Kept (First .. First + Length - 1);
+               Got := True;
+            else
+               Count (Kept_Dropped);
+            end if;
+         elsif Kind = Set_UTC then
+            EVC_Core.Set_UTC (EVC_Bytes.Get_U32 (Kept, First));
+         elsif Kind = Enter_Failure then
+            EVC_Core.Enter_Failure;
+         end if;
+      end loop;
+      if Kept_Read >= Kept_Used then
+         Kept_Read := 0;
+         Kept_Used := 0;
+      end if;
+   end Next_Input;
+
+   procedure Send_Outputs (Data : EVC_Bytes.Byte_Array) is
+   begin
+      Outputs_Check := EVC_Config.CRC_32 (Data);
+      Outputs_Sent := True;
+      Send (Data);
+   end Send_Outputs;
+
+   package Exec is new Board_Executive
+     (Period_Ms      => Period_Ms,
+      Max_Overruns   => Max_Overruns,
+      Start_Timer    => Start_Timer,
+      Flag_Set       => Flag_Set,
+      Clear_Flag     => Clear_Flag,
+      Clock_Ms       => Clock_Ms,
+      Serve_Watchdog => Serve_Watchdog,
+      Read_Image     => Read_Image,
+      Restore_Kept   => Restore_Kept,
+      Next_Input     => Next_Input,
+      Send           => Send_Outputs);
+
+   function Cycles return Natural is (Exec.Cycles);
+
    procedure Send_Status is
+      None : constant EVC_Bytes.Byte_Array (1 .. 0) := (others => 0);
       S : constant Status_Record_T :=
-        (Failed        => EVC_Core.Failed,
+        (Failed        => Exec.Failed,
          Config_Status => EVC_Config.Status_T'Pos (EVC_Config.Last_Status),
          Loaded        => EVC_Config.Loaded,
+         Executive     => Exec.State_T'Pos (Exec.State),
          Rejections    => Sat_16 (EVC_Config.Rejections),
-         Dropped       => Sat_16 (Parser.Dropped),
-         Time_Ms       => Unsigned_64 (EVC_Core.Time_Ms));
+         Dropped       => Sat_16 (Natural'Min (Parser.Dropped, 65_535)
+                                  + Natural'Min (Kept_Dropped, 65_535)),
+         Time_Ms       => Unsigned_64 (EVC_Core.Time_Ms),
+         Image_Check   => Exec.Image_Check,
+         Outputs_Check => (if Outputs_Sent then Outputs_Check
+                           else EVC_Config.CRC_32 (None)));
    begin
       Send (Header (Status, Status_Length));
       Send (Encode (S));
-      if Answered < Natural'Last then
-         Answered := Answered + 1;
-      end if;
+      Outputs_Sent := False;
+      Count (Answered);
    end Send_Status;
 
-   procedure Cycle (Dt : Unsigned_32) is
-      Last : Natural;
+   --  The record kept for the executive
+   procedure Keep is
+      N : constant Natural := Header_Length + Parser.Length;
    begin
-      if Image_Refused and then not EVC_Core.Failed then
-         EVC_Core.Enter_Failure;
+      if N > Kept'Length - Kept_Used then
+         Count (Kept_Dropped);
+         return;
       end if;
-      EVC_Core.Tick (Natural (Unsigned_32'Min (Dt,
-                                               Unsigned_32 (Natural'Last))));
-      EVC_Core.Take_Outputs (Outputs, Last);
-      if Last >= Outputs'First then
-         Send (Outputs (Outputs'First .. Last));
-      end if;
-      Send_Status;
-   end Cycle;
+      Kept (Kept_Used + 1 .. Kept_Used + Header_Length) :=
+        Header (Parser.Kind, Parser.Length);
+      Kept (Kept_Used + Header_Length + 1 .. Kept_Used + N) :=
+        Parser.Data (1 .. Parser.Length);
+      Kept_Used := Kept_Used + N;
+   end Keep;
 
    --  The record Parser holds
    procedure Act is
-      Payload : EVC_Bytes.Byte_Array renames Parser.Data (1 .. Parser.Length);
+      Payload : EVC_Bytes.Byte_Array renames
+        Parser.Data (1 .. Parser.Length);
    begin
-      if Parser.Kind <= Last_Port then
-         EVC_Core.Handle_Input
-           (EVC_Ports.Port_T'Val (Natural (Parser.Kind)), Payload);
-         return;
-      end if;
       case Parser.Kind is
+         when 0 .. Last_Port | Set_UTC | Enter_Failure =>
+            Keep;
          when Initialise =>
-            EVC_Core.Initialise;
+            Exec.Take_Inputs;
+            Exec.Start;
          when Configure =>
-            --  an image offered to a running on-board is refused and
-            --  leaves it running on the image it has (EVC_Core.Configure)
-            EVC_Core.Configure (Payload);
-            if EVC_Config.Last_Status /= EVC_Config.Refused_In_Service then
-               Image_Refused :=
-                 EVC_Config.Last_Status /= EVC_Config.Accepted;
-               if Image_Refused then
-                  EVC_Core.Enter_Failure;
-               end if;
-            end if;
-         when Set_UTC =>
-            EVC_Core.Set_UTC (EVC_Bytes.Get_U32 (Payload, 1));
-         when Enter_Failure =>
-            EVC_Core.Enter_Failure;
+            Exec.Take_Inputs;
+            Stored (1 .. Parser.Length) := Payload;
+            Stored_Last := Parser.Length;
          when Tick =>
-            Cycle (EVC_Bytes.Get_U32 (Payload, 1));
+            Wall := Wall + EVC_Bytes.Get_U32 (Payload, 1);
+            Tick_Pending := True;
+            Exec.Step;
+            Send_Status;
          when Sync =>
+            Exec.Take_Inputs;
             Send_Status;
          when others =>
             --  Valid admits no other kind from the PC

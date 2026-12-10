@@ -14,7 +14,7 @@ with "../../etcs_evc.gpr";
 
 project Bench_Board is
 
-   for Source_Dirs use (".", "board");
+   for Source_Dirs use (".", "board", "../board");
    for Object_Dir use "../../obj/bench_board";
    for Main use ("bench_board_main.adb");
 

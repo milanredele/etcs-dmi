@@ -2,6 +2,9 @@
 --  The scenario of the bench's golden: implementation.
 
 with Ada.Streams;  use Ada.Streams;
+with EVC_Bytes;
+with EVC_Config;
+with EVC_Core;
 with GNAT.SHA256;
 with Sim_JRU;
 with Sim_Onboard_Env;
@@ -23,6 +26,10 @@ package body Evc_Tunnel_Scenario is
 
    procedure Start (Radio : Boolean := False) is
    begin
+      --  the golden's configuration (EVC_Config.Default, as the hosts
+      --  run without one) given as its image, as the board needs one
+      EVC_Core.Configure
+        (EVC_Bytes.Byte_Array (EVC_Config.Encode (EVC_Config.Default)));
       Env.Reset;
       Env.Set_Radio (Radio);
       In_Level_2 := Radio;
