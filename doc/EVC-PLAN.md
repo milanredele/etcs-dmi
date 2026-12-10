@@ -47256,3 +47256,74 @@ A short round: five agents (three packages side by side, one follow-up, the blin
 **Verification on 951629ad (the full chain):** `evc_test` 18307 checks, `dmi_test` 2351, 0 failures; the fuzzers raised 0; EFS 518 checks, 0 failures; `evc_s076_check` 0 failures; the proof 18378 checks, none unproved, margin 47726 of 100000 steps, 4 wide of 6; the stack 27440 of 32768 B; cross, wasm and both smokes green.
 
 **Process.** The trial's scenario for one note found a defect on the neighbouring one (B9705): a scenario written for the control case is worth its calls. The merge helper stopped twice more on test/s076/triage.csv (two packages changing neighbouring lines); the coordinator's chained command went on after it and had to be untangled: the helper's exit status is tested before anything else runs.
+
+## 22. E8 — The board: plan (2026-12-10)
+
+The user on 2026-12-10, after round 99: "run the next round", on the
+recommendation to go to E8 with the opposite-direction case of the
+Supervised Manoeuvre authorisation built beside it. The phase is the
+on-board on its target, the TMS570LC4357 of the LaunchPad
+LAUNCHXL2-570LC43 (§3, the row of E8): the executive around
+`EVC_Core`, the board's faults, the links to the DMI and to the
+environment, the clock, what is kept without power, and the
+measurements of memory and time.
+
+**What waits for it.** No matrix clause but the two partial rows of
+4.11.1.1 (the information kept over No Power: B5786, the non-volatile
+store of the target). The backlog: B1840 with B7031 and B7046 (a
+safety critical fault reported by the host in SL, NL and PS; six
+failed sequences are filed E8 for it: 4040600_01 and 3170200_05, three
+system versions each), B2982 (the calendar clock: a battery-backed
+real-time clock on the board, the source of `EVC_Core.Set_UTC`), B9193
+(the guidance curve of a train of the conversion model: the user's
+decision of 2026-12-06, built at the start of this phase because the
+phase changes the configuration image anyway), B5403 (the radio
+configuration in the image), B7589 (`DMI_Link` has no rule to find the
+frame again on a corrupted stream: a real serial or Ethernet link
+needs one). From §5: the startup with the initialisation of the ECC
+and the self-tests, a linker script with the measured stacks, the RTI
+tick, the ESM, the watchdog, the DMI link over EMAC or SCI, the
+flashing. From §2: the stack is measured (27440 of 32768 B), the
+static data of the on-board about 272 kB of the 512 kB of RAM (round
+90's note, to measure), the cycle's time on the target unknown.
+
+**What exists.** The cross build of the on-board alone
+(`ports/tms570/build.sh`: `etcs_evc.gpr` with the light runtime
+`light-tms570lc` and a big-endian libgcc, a library, no main program,
+nothing that runs), the stack measurement (`ports/tms570/stack.sh`),
+the hosted mains of `ports/hosted/` (the TCP hub setup) and the wasm
+glue, which show what a host of `EVC_Core` has to do.
+
+**How the phase starts.** As E7 did: a preparation round, two
+inventories that write the work packages of the next rounds with what
+each needs of the board and of the user (the agents build and measure
+on the host; the bring-up needs the user with the hardware), and the
+questions that are the user's (the link's medium, what plays the track
+and the train on the bench, the clock module, the store). Beside them
+the two on-board packages that need no board.
+
+### Round 100 opened (2026-12-10)
+
+Four packages and a blind review of the two that change `evc/`.
+
+- **c/sm-opposite** (B9745, B9725; ids B9755 to B9774): a Supervised
+  Manoeuvre authorisation in the opposite direction whose MA is
+  rejected leaves the stored information, the position and the
+  orientation as they were; the verdict per message 4. Proves.
+- **e8/kn-lambda** (B9193; ids B9775 to B9794): the configuration
+  image's format 8 with the normal service model and Kn of a train of
+  the conversion model, so that it has its guidance curve
+  (3.13.8.5.2). Proves; launched once c/sm-opposite is merged (both
+  prove `evc_stored_information`).
+- **e8/target** (ids B9795 to B9814), an inventory, no code: the
+  runtime and the startup as installed, the executive, the faults and
+  the watchdog, memory and time, what can be verified without the
+  board.
+- **e8/links** (ids B9815 to B9834), an inventory, no code: the ports
+  of `EVC_Core` on the board, the DMI link, the clock, the
+  non-volatile store and the configuration image, the lines that wait
+  for the phase.
+
+Master before: runner 1591 passed (29 with a correction) / 889 failed /
+732 blocked; `evc_test` 18307 checks; proof 18378 checks, none
+unproved; stack 27440 of 32768 B.
