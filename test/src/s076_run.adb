@@ -10247,6 +10247,7 @@ package body S076_Run is
             J  : Judgement_T;
          begin
             Cur := I;
+            B.Time_Step (I);
             --  B3301: the stop in rear of a non-protected LX, asked by a
             --  step's comment, ends at a step whose comment says the
             --  train overpasses (4060300_09 step 100: the temporary EOA

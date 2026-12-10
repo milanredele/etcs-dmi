@@ -2,8 +2,11 @@
 --  The test bench of the SUBSET-076 runner, body.
 
 pragma Ada_2012;
-with Ada.Environment_Variables;
+with Ada.Real_Time;   use type Ada.Real_Time.Time;
+with Interfaces.C;
 with Ada.Streams;     use Ada.Streams;
+with Ada.Streams.Stream_IO;
+with Ada.Text_IO;
 with DMI_Ack;
 with DMI_Core;
 with DMI_Protocol;
@@ -259,6 +262,359 @@ package body S076_Bench is
 
    function U16 (V : Natural) return Byte_Array is
      (EVC_Bytes.Byte (V mod 256), EVC_Bytes.Byte (V / 256 mod 256));
+
+   --  The calls of EVC_Core, all made through the Core_ procedures below:
+   --  timed while Timing, recorded while S076_RECORD names a file. The
+   --  record is the format of the tunnel's records
+   --  (ports/bench/bench_tunnel.ads: kind u8, length u16 little endian,
+   --  payload; a port 0 .. 7 for Handle_Input, 16#10# Initialise, 16#11#
+   --  Configure, 16#12# Set_UTC u32, 16#13# Enter_Failure, 16#14# Tick
+   --  u32), written here without that unit so that the runner does not
+   --  build ports/bench, and four kinds of its own for the calls the
+   --  tunnel does not carry: 16#16# Power_Up, 16#17# the outputs taken
+   --  (u32: the Ticks since Reset; in both files), 16#18# the
+   --  configuration's test data
+   --  (EVC_Config.Set_Radio_For_Test and Set_Voltages_For_Test: sessions
+   --  u8, engine u32, systems u8, network type u8, NID_MN u32, voltages
+   --  u16) and 16#19# EVC_Config.Report_Taken. The outputs go to the file
+   --  of the same name with ".out" added: at each taking its record
+   --  16#17#, then the bytes of every EVC_Core.Take_Outputs of it.
+   Record_Name : constant String :=
+     (if Ada.Environment_Variables.Exists ("S076_RECORD")
+      then Ada.Environment_Variables.Value ("S076_RECORD") else "");
+   Rec_On          : Boolean := False;
+   Rec_In, Rec_Out : Ada.Streams.Stream_IO.File_Type;
+
+   K_Power_Up    : constant := 16#16#;
+   K_Taken       : constant := 16#17#;
+   K_Test_Data   : constant := 16#18#;
+   K_Report      : constant := 16#19#;
+
+   --  the Ticks since Reset, the Handle_Input calls' time since the last
+   --  Tick and the step of the sequence being run (Time_Step)
+   Ticks      : Natural := 0;
+   Input_Time : Duration := 0.0;
+   Step_Now   : Natural := 0;
+
+   procedure Put_Raw (F : Ada.Streams.Stream_IO.File_Type; Data : Byte_Array)
+   is
+      S : Stream_Element_Array (1 .. Stream_Element_Offset (Data'Length));
+   begin
+      for I in S'Range loop
+         S (I) := Stream_Element
+           (Data (Data'First + Natural (I) - 1));
+      end loop;
+      Ada.Streams.Stream_IO.Write (F, S);
+   end Put_Raw;
+
+   procedure Put_Record
+     (F : Ada.Streams.Stream_IO.File_Type; Kind : Natural; Data : Byte_Array)
+   is
+   begin
+      Put_Raw (F, EVC_Bytes.Byte (Kind) & U16 (Data'Length));
+      Put_Raw (F, Data);
+   end Put_Record;
+
+   --  Reset: the record begins anew, the Ticks count from 0
+   procedure Rec_Start is
+      use Ada.Streams.Stream_IO;
+   begin
+      Ticks := 0;
+      Input_Time := 0.0;
+      if Record_Name /= "" then
+         if Rec_On then
+            Close (Rec_In);
+            Close (Rec_Out);
+         end if;
+         Create (Rec_In, Out_File, Record_Name);
+         Create (Rec_Out, Out_File, Record_Name & ".out");
+         Rec_On := True;
+      end if;
+   end Rec_Start;
+
+   --  The times of the run: a histogram of the Tick's time by powers of
+   --  two from 16 us (bin 0 below it, the last one open), the twenty
+   --  worst cycles, and per sequence its worst cycle and its mean. The
+   --  time is the thread's processor time (Ada.Execution_Time), which a
+   --  busy machine's preemption does not lengthen, the wall clock's
+   --  beside it for the worst cycles. S076_TIME_TRACE=<us> prints a line
+   --  for every Tick of at least that many microseconds of processor
+   --  time (with VERBOSE=1, among the steps of the trace).
+   Bins : constant := 12;
+   Hist : array (0 .. Bins - 1) of Natural := (others => 0);
+
+   --  The thread's processor time, by clock_gettime: GNAT has no
+   --  Ada.Execution_Time on macOS. CLOCK_THREAD_CPUTIME_ID is 16 on
+   --  Darwin and 3 on Linux: the second is tried when the first fails
+   type Timespec_T is record
+      Sec  : Interfaces.C.long := 0;
+      Nsec : Interfaces.C.long := 0;
+   end record with Convention => C;
+   function Clock_Gettime
+     (Id : Interfaces.C.int; T : access Timespec_T) return Interfaces.C.int
+     with Import, Convention => C, External_Name => "clock_gettime";
+   function CPU_Now return Duration is
+      use type Interfaces.C.int;
+      T : aliased Timespec_T;
+   begin
+      if Clock_Gettime (16, T'Access) /= 0
+        and then Clock_Gettime (3, T'Access) /= 0
+      then
+         return 0.0;
+      end if;
+      return Duration (T.Sec) + Duration (Long_Float (T.Nsec) / 1.0E9);
+   end CPU_Now;
+
+   Trace_Us : constant Natural :=
+     (if Ada.Environment_Variables.Exists ("S076_TIME_TRACE")
+      then Natural'Value (Ada.Environment_Variables.Value ("S076_TIME_TRACE"))
+      else Natural'Last);
+   type Cycle_Time_T is record
+      Name   : String (1 .. 48) := (others => ' ');
+      Name_N : Natural := 0;
+      Step   : Natural := 0;
+      Cycle  : Natural := 0;
+      Tick   : Duration := 0.0;
+      Wall   : Duration := 0.0;
+      Inputs : Duration := 0.0;
+   end record;
+   Worst_N : Natural := 0;
+   Worst   : array (1 .. 20) of Cycle_Time_T;
+   type Seq_Time_T is record
+      Worst        : Cycle_Time_T;
+      Cycles       : Natural := 0;
+      Total        : Duration := 0.0;
+      Inputs_Worst : Duration := 0.0;
+   end record;
+   Max_Seqs : constant := 4_096;
+   Seqs     : array (1 .. Max_Seqs) of Seq_Time_T;
+   Seq_N    : Natural := 0;
+   All_Cycles : Natural := 0;
+   All_Total  : Duration := 0.0;
+   All_Inputs : Duration := 0.0;
+
+   procedure Note_Tick (D, Wall : Duration) is
+      S   : Seq_Time_T renames Seqs (Natural'Max (Seq_N, 1));
+      C   : Cycle_Time_T := S.Worst;
+      Us  : Duration := 16.0E-6;
+      Bin : Natural := 0;
+   begin
+      if Natural (D * 1_000_000.0) >= Trace_Us then
+         Ada.Text_IO.Put_Line
+           ("    [time] step" & Natural'Image (Step_Now) & ", cycle"
+            & Natural'Image (Ticks) & ": Tick"
+            & Natural'Image (Natural (D * 1_000_000.0)) & " us processor,"
+            & Natural'Image (Natural (Wall * 1_000_000.0)) & " us wall");
+      end if;
+      C.Step := Step_Now;
+      C.Cycle := Ticks;
+      C.Tick := D;
+      C.Wall := Wall;
+      C.Inputs := Input_Time;
+      S.Cycles := S.Cycles + 1;
+      S.Total := S.Total + D;
+      S.Inputs_Worst := Duration'Max (S.Inputs_Worst, Input_Time);
+      if D > S.Worst.Tick then
+         S.Worst := C;
+      end if;
+      All_Cycles := All_Cycles + 1;
+      All_Total := All_Total + D;
+      All_Inputs := All_Inputs + Input_Time;
+      while Bin < Bins - 1 and then D >= Us loop
+         Bin := Bin + 1;
+         Us := Us * 2;
+      end loop;
+      Hist (Bin) := Hist (Bin) + 1;
+      if Worst_N < Worst'Last or else D > Worst (Worst'Last).Tick then
+         declare
+            K : Positive := Natural'Min (Worst_N + 1, Worst'Last);
+         begin
+            Worst_N := K;
+            while K > 1 and then Worst (K - 1).Tick < D loop
+               Worst (K) := Worst (K - 1);
+               K := K - 1;
+            end loop;
+            Worst (K) := C;
+         end;
+      end if;
+      Input_Time := 0.0;
+   end Note_Tick;
+
+   procedure Time_Sequence (Name : String) is
+      N : constant Natural := Natural'Min (Name'Length, 48);
+   begin
+      if Timing and then Seq_N < Max_Seqs then
+         Seq_N := Seq_N + 1;
+         Seqs (Seq_N).Worst.Name (1 .. N) :=
+           Name (Name'First .. Name'First + N - 1);
+         Seqs (Seq_N).Worst.Name_N := N;
+      end if;
+   end Time_Sequence;
+
+   procedure Time_Step (Step : Natural) is
+   begin
+      Step_Now := Step;
+   end Time_Step;
+
+   procedure Write_Times is
+      use Ada.Text_IO;
+      F : File_Type;
+      function Us (D : Duration) return String is
+        (Natural'Image (Natural (D * 1_000_000.0)));
+      function Line (C : Cycle_Time_T) return String is
+        (Us (C.Tick) & Us (C.Wall) & Us (C.Inputs) & " "
+         & C.Name (1 .. C.Name_N)
+         & Natural'Image (C.Step) & Natural'Image (C.Cycle));
+      Order : array (1 .. Seq_N) of Positive;
+      Lim   : Duration := 16.0E-6;
+   begin
+      if not Timing then
+         return;
+      end if;
+      for I in Order'Range loop
+         Order (I) := I;
+         --  insertion by the sequence's worst Tick, the worst first
+         for K in reverse 2 .. I loop
+            exit when Seqs (Order (K - 1)).Worst.Tick
+                        >= Seqs (Order (K)).Worst.Tick;
+            declare
+               T : constant Positive := Order (K);
+            begin
+               Order (K) := Order (K - 1);
+               Order (K - 1) := T;
+            end;
+         end loop;
+      end loop;
+      Create (F, Out_File, "obj/evc_s076_time.txt");
+      Put_Line (F, "EVC_Core.Tick on the host, processor time of the thread:"
+                & Natural'Image (All_Cycles)
+                & " cycles of" & Natural'Image (Seq_N) & " sequences, mean"
+                & Us (All_Total / Natural'Max (All_Cycles, 1))
+                & " us; Handle_Input per cycle mean"
+                & Us (All_Inputs / Natural'Max (All_Cycles, 1)) & " us");
+      Put_Line (F, "histogram of the Tick's processor time (us): bin, cycles");
+      for B in Hist'Range loop
+         Put_Line (F, (if B = Bins - 1 then "  >=" else "  < ")
+                   & Us (if B = Bins - 1 then Lim / 2 else Lim)
+                   & Natural'Image (Hist (B)));
+         Lim := Lim * 2;
+      end loop;
+      Put_Line (F, "worst cycles: Tick us (processor, wall), Handle_Input us,"
+                & " sequence, step, cycle");
+      for I in 1 .. Worst_N loop
+         Put_Line (F, " " & Line (Worst (I)));
+      end loop;
+      Put_Line (F, "sequences by their worst cycle: Tick us (processor, wall),"
+                & " Handle_Input us,"
+                & " sequence, step, cycle; cycles, mean Tick us, worst"
+                & " Handle_Input us");
+      for I of Order loop
+         Put_Line (F, " " & Line (Seqs (I).Worst)
+                   & Natural'Image (Seqs (I).Cycles)
+                   & Us (Seqs (I).Total / Natural'Max (Seqs (I).Cycles, 1))
+                   & Us (Seqs (I).Inputs_Worst));
+      end loop;
+      Close (F);
+   end Write_Times;
+
+   procedure Core_Input (Port : Port_T; Data : Byte_Array) is
+      T0 : Duration;
+   begin
+      if Rec_On then
+         Put_Record (Rec_In, Port_T'Pos (Port), Data);
+      end if;
+      if Timing then
+         T0 := CPU_Now;
+         EVC_Core.Handle_Input (Port, Data);
+         Input_Time := Input_Time + (CPU_Now - T0);
+      else
+         EVC_Core.Handle_Input (Port, Data);
+      end if;
+   end Core_Input;
+
+   procedure Core_Tick (Dt : Natural) is
+      T0 : Duration;
+      W0 : Ada.Real_Time.Time;
+   begin
+      if Rec_On then
+         Put_Record (Rec_In, 16#14#, U32 (Integer_64 (Dt)));
+      end if;
+      Ticks := Ticks + 1;
+      if Timing then
+         W0 := Ada.Real_Time.Clock;
+         T0 := CPU_Now;
+         EVC_Core.Tick (Dt);
+         Note_Tick
+           (CPU_Now - T0,
+            Ada.Real_Time.To_Duration (Ada.Real_Time.Clock - W0));
+      else
+         EVC_Core.Tick (Dt);
+      end if;
+   end Core_Tick;
+
+   procedure Core_Configure (Image : Byte_Array) is
+   begin
+      if Rec_On then
+         Put_Record (Rec_In, 16#11#, Image);
+      end if;
+      EVC_Core.Configure (Image);
+   end Core_Configure;
+
+   procedure Core_Initialise is
+   begin
+      if Rec_On then
+         Put_Record (Rec_In, 16#10#, (1 .. 0 => 0));
+      end if;
+      EVC_Core.Initialise;
+   end Core_Initialise;
+
+   procedure Core_Power_Up is
+   begin
+      if Rec_On then
+         Put_Record (Rec_In, K_Power_Up, (1 .. 0 => 0));
+      end if;
+      EVC_Core.Power_Up;
+   end Core_Power_Up;
+
+   procedure Core_Set_UTC (Seconds : Unsigned_32) is
+   begin
+      if Rec_On then
+         Put_Record (Rec_In, 16#12#, U32 (Integer_64 (Seconds)));
+      end if;
+      EVC_Core.Set_UTC (Seconds);
+   end Core_Set_UTC;
+
+   procedure Core_Enter_Failure is
+   begin
+      if Rec_On then
+         Put_Record (Rec_In, 16#13#, (1 .. 0 => 0));
+      end if;
+      EVC_Core.Enter_Failure;
+   end Core_Enter_Failure;
+
+   procedure Core_Test_Data (R : EVC_Config.Radio_Config_T; V : Natural) is
+   begin
+      if Rec_On then
+         Put_Record (Rec_In, K_Test_Data,
+                     Byte_Array'(1 => EVC_Bytes.Byte (R.Sessions))
+                     & U32 (Integer_64 (R.Engine_Id))
+                     & EVC_Bytes.Byte (EVC_Config.Radio_Systems_T'Pos
+                                         (R.Systems))
+                     & EVC_Bytes.Byte (EVC_Config.Network_Type_T'Pos
+                                         (R.Default_Type))
+                     & U32 (Integer_64 (R.Default_MN)) & U16 (V));
+      end if;
+      EVC_Config.Set_Radio_For_Test (R);
+      EVC_Config.Set_Voltages_For_Test (V);
+   end Core_Test_Data;
+
+   procedure Core_Report_Taken is
+   begin
+      if Rec_On then
+         Put_Record (Rec_In, K_Report, (1 .. 0 => 0));
+      end if;
+      EVC_Config.Report_Taken;
+   end Core_Report_Taken;
 
    ---------------------------------------------------------------------
    --  Outputs of the on-board
@@ -643,9 +999,16 @@ package body S076_Bench is
       Last : Natural;
       Pos  : Natural;
    begin
+      if Rec_On then
+         Put_Record (Rec_In, K_Taken, U32 (Integer_64 (Ticks)));
+         Put_Record (Rec_Out, K_Taken, U32 (Integer_64 (Ticks)));
+      end if;
       loop
          EVC_Core.Take_Outputs (Out_Buf, Last);
          exit when Last < Out_Buf'First;
+         if Rec_On then
+            Put_Raw (Rec_Out, Out_Buf (Out_Buf'First .. Last));
+         end if;
          Pos := 0;
          while Pos + 3 <= Last loop
             declare
@@ -848,6 +1211,7 @@ package body S076_Bench is
 
    procedure Reset is
    begin
+      Rec_Start;
       Is_Powered := False;
       Was_Powered := False;
       Cold_Due := False;
@@ -1232,10 +1596,10 @@ package body S076_Bench is
                    (Gamma_Sheet.T_Traction_Cut_Off * 1000.0));
          end if;
          EVC_Config.Encode_V3 (C, G, Img, Len);
-         EVC_Core.Configure (Img (1 .. Len));
+         Core_Configure (Img (1 .. Len));
       elsif Gamma_Installed then
-         EVC_Core.Configure (EVC_Config.Encode (EVC_Config.Default));
-         EVC_Config.Report_Taken;
+         Core_Configure (EVC_Config.Encode (EVC_Config.Default));
+         Core_Report_Taken;
       end if;
    end Install_Train;
 
@@ -1244,19 +1608,19 @@ package body S076_Bench is
       --  with (NID_ENGINE 76000 in nearly all of them, e5/session-3)
       procedure Set_Test_Data is
       begin
-         EVC_Config.Set_Radio_For_Test
+         Core_Test_Data
            ((Sessions => EVC_Config.Current.Radio.Sessions,
              Engine_Id => 76_000, Systems => Radio_Systems,
-             Default_Type => Network_Type, Default_MN => Default_MN, Phones => <>));
-         EVC_Config.Set_Voltages_For_Test (Voltages);
+             Default_Type => Network_Type, Default_MN => Default_MN, Phones => <>),
+            Voltages);
       end Set_Test_Data;
    begin
       Set_Test_Data;
       Cold_Due := Was_Powered;
       if Was_Powered then
-         EVC_Core.Power_Up;
+         Core_Power_Up;
       else
-         EVC_Core.Initialise;
+         Core_Initialise;
       end if;
       --  the installation's image replaces the radio and the voltages of
       --  the configuration: set again (the radio was taken at the power-up)
@@ -1265,7 +1629,7 @@ package body S076_Bench is
       --  the bench page's UTC reference, 2026-01-01 00:00:00 at the
       --  on-board time 0 (Sim_Onboard_Env): the JRU messages' DATE and
       --  TIME known (SUBSET-027 4.2.3.3, 4.2.3.4)
-      EVC_Core.Set_UTC (820_540_800);
+      Core_Set_UTC (820_540_800);
       DMI_Core.Initialise;
       Is_Powered := True;
       Was_Powered := True;
@@ -1321,7 +1685,7 @@ package body S076_Bench is
    procedure Fault is
    begin
       if Is_Powered then
-         EVC_Core.Enter_Failure;
+         Core_Enter_Failure;
       end if;
    end Fault;
 
@@ -1360,7 +1724,7 @@ package body S076_Bench is
                           Integer_64'Min (abs (X_Cm - Off_X_Cm), 65_535)))
          else 0);
    begin
-      EVC_Core.Handle_Input
+      Core_Input
         (Odometer,
          U32 (X_Cm) & U32 (Odo_Over) & U32 (Odo_Under)
          & U16 (V) & U16 (V_Min) & U16 (V_Max)
@@ -1373,7 +1737,7 @@ package body S076_Bench is
       N : constant Natural := (B.Bits + 7) / 8;
    begin
       if Is_Powered then
-         EVC_Core.Handle_Input
+         Core_Input
            (BTM, U32 (B.At_Cm) & U16 (B.Bits) & B.Data (1 .. N));
       end if;
       B.Used := False;
@@ -1478,14 +1842,14 @@ package body S076_Bench is
       if Is_Powered then
          Sample;
          for I in 1 .. Pending_Count loop
-            EVC_Core.Handle_Input
+            Core_Input
               (DMI, Pending (I).Data (1 .. Pending (I).Length));
          end loop;
          Pending_Count := 0;
          for S in Registering'Range loop
             if Registering (S) then
                Registering (S) := False;
-               EVC_Core.Handle_Input
+               Core_Input
                  (RTM, (RTM_Tag_Event, Byte (S),
                         Byte (RTM_Event_T'Pos (Registered) + 1)));
             end if;
@@ -1500,7 +1864,7 @@ package body S076_Bench is
          if FRMCS_Due then
             FRMCS_Due := False;
             FRMCS_Detected_At := Clock;
-            EVC_Core.Handle_Input
+            Core_Input
               (RTM, (RTM_Tag_Event, 1,
                      Byte (RTM_Event_T'Pos (FRMCS_Not_Registered) + 1)));
          end if;
@@ -1519,7 +1883,7 @@ package body S076_Bench is
                Traction_On := On;
             end if;
          end;
-         EVC_Core.Tick (Cycle_Ms + Jump_Ms);
+         Core_Tick (Cycle_Ms + Jump_Ms);
          Jump_Ms := 0;
          Take_Outputs;
          DMI_Core.Tick (Cycle_Ms);
@@ -1918,7 +2282,7 @@ package body S076_Bench is
    procedure TIU_Input (Signal : Natural; Value : Natural) is
    begin
       if Is_Powered then
-         EVC_Core.Handle_Input
+         Core_Input
            (TIU, (EVC_Bytes.Byte (Signal mod 256),
                   EVC_Bytes.Byte (Value mod 256)));
       end if;
@@ -1927,7 +2291,7 @@ package body S076_Bench is
    procedure BTM_Alarm (Raised : Boolean) is
    begin
       if Is_Powered then
-         EVC_Core.Handle_Input (BTM, (1 => (if Raised then 1 else 0)));
+         Core_Input (BTM, (1 => (if Raised then 1 else 0)));
       end if;
    end BTM_Alarm;
 
@@ -1942,7 +2306,7 @@ package body S076_Bench is
         and then Key = Loop_Key and then Bits in 1 .. EVC_Ports.LTM_Max_Bits
         and then Data'Length >= N;
       if Given then
-         EVC_Core.Handle_Input
+         Core_Input
            (LTM, U16 (Bits) & Data (Data'First .. Data'First + N - 1));
       end if;
    end Loop_Message;
@@ -1969,14 +2333,14 @@ package body S076_Bench is
          Frame (4 + 2 * K) := EVC_Bytes.Byte (L (K) / 256);
       end loop;
       if Is_Powered then
-         EVC_Core.Handle_Input (TIU, Frame);
+         Core_Input (TIU, Frame);
       end if;
    end TIU_Safe_Consist;
 
    procedure DMI_Frame (Frame : Byte_Array) is
    begin
       if Is_Powered then
-         EVC_Core.Handle_Input (DMI, Frame);
+         Core_Input (DMI, Frame);
       end if;
    end DMI_Frame;
 
@@ -2103,7 +2467,7 @@ package body S076_Bench is
          Set_Up_Pending (Natural (Payload (Payload'First + 1))) := False;
       end if;
       if Is_Powered then
-         EVC_Core.Handle_Input (RTM, Payload);
+         Core_Input (RTM, Payload);
       end if;
    end RTM_Input;
 

@@ -1,4 +1,3 @@
-with System;
 with System.Storage_Elements;
 
 package body Qemu_Host is
@@ -10,6 +9,8 @@ package body Qemu_Host is
    SYS_CLOSE  : constant := 16#02#;
    SYS_WRITE0 : constant := 16#04#;
    SYS_WRITE  : constant := 16#05#;
+   SYS_READ   : constant := 16#06#;
+   Mode_RB    : constant := 1;
    Mode_WB    : constant := 5;
 
    type Block_T is array (1 .. 3) of Unsigned_32;
@@ -40,6 +41,7 @@ package body Qemu_Host is
           External_Name => "__gnat_last_chance_handler", No_Return;
 
    Handle : Integer_32 := -1;
+   Input  : Integer_32 := -1;
 
    function Addr (A : System.Address) return Unsigned_32 is
      (Unsigned_32 (System.Storage_Elements.To_Integer (A)));
@@ -54,15 +56,46 @@ package body Qemu_Host is
    end Create;
 
    procedure Write (Data : Stream_Element_Array) is
+   begin
+      Write_At (Data'Address, Natural (Data'Length));
+   end Write;
+
+   procedure Write_At (Addr : System.Address; Length : Natural) is
       B : aliased Block_T;
       Ignore : Integer_32;
    begin
-      if Handle /= -1 and then Data'Length > 0 then
-         B := (Unsigned_32 (Handle), Addr (Data'Address),
-               Unsigned_32 (Data'Length));
+      if Handle /= -1 and then Length > 0 then
+         B := (Unsigned_32 (Handle), Qemu_Host.Addr (Addr),
+               Unsigned_32 (Length));
          Ignore := Semihost (SYS_WRITE, B'Address);
       end if;
-   end Write;
+   end Write_At;
+
+   procedure Open_Input (Name : String; OK : out Boolean) is
+      Z : aliased constant String := Name & ASCII.NUL;
+      B : aliased constant Block_T :=
+        (Addr (Z'Address), Mode_RB, Unsigned_32 (Name'Length));
+   begin
+      Input := Semihost (SYS_OPEN, B'Address);
+      OK := Input /= -1;
+   end Open_Input;
+
+   procedure Read_At (Addr : System.Address; Length : Natural;
+                      Got : out Natural) is
+      B : aliased Block_T;
+      Left : Integer_32;
+   begin
+      Got := 0;
+      if Input /= -1 and then Length > 0 then
+         B := (Unsigned_32 (Input), Qemu_Host.Addr (Addr),
+               Unsigned_32 (Length));
+         --  SYS_READ answers the bytes not read
+         Left := Semihost (SYS_READ, B'Address);
+         if Left in 0 .. Integer_32 (Length) then
+            Got := Length - Natural (Left);
+         end if;
+      end if;
+   end Read_At;
 
    procedure Put_Line (Text : String) is
       Z : aliased constant String := Text & ASCII.LF & ASCII.NUL;

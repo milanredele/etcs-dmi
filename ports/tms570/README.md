@@ -141,9 +141,27 @@ cortex-r5f` with a time limit, and compares the DMI frames of the bench's
 scenario (the first 600 cycles of `EVC_Test_Bench.Scenario_Bench_Onboard`)
 with the host's golden `test/golden/evc/bench_onboard.sha256`: one line,
 equal or the first difference (the cycle, the port, the frame), and the
-exit status. It skips, succeeding, without `qemu-system-arm` or the
-cross toolchain. Its first build is a cross build (about 40 s); then a
-run takes about two seconds.
+exit status (0 equal, 1 not). Without `qemu-system-arm` or the cross
+toolchain it prints `qemu: SKIPPED: ...` and exits 77, so that a chain
+tells a skip from a pass. Its first build is a cross build (about 40 s);
+then a run takes about two seconds.
+
+`ports/tms570/qemu_replay.sh <sequence> ...` replays SUBSET-076
+sequences into the same target code: the runner records every call it
+makes of `EVC_Core` and the outputs it takes (`S076_RECORD=<file>
+obj/evc_s076_run <sequence>`: the tunnel's record format of
+`ports/bench/bench_tunnel.ads`, written without its unit, and four kinds
+of its own: Power_Up, the outputs taken, the configuration's test data,
+its report taken), `qemu/qemu_replay.adb` makes the same calls under the
+emulator and writes the outputs it took, `qemu/compare_replay.py`
+compares them byte for byte. One line per sequence: equal or the first
+difference, the cycles, the instructions of `EVC_Core.Tick` alone
+(`PMCCNTR` under `-icount shift=0`: worst, its cycle, mean) and the main
+stack's high-water mark from the first cycle on; the same exit statuses
+(0 all equal, 1 not, 77 skipped). The emulator counts instructions, not
+time: no cache, no flash wait state, no pipeline is modelled.
+`qemu/setup.sh` holds the tools, the build and the run shared by both
+scripts.
 
 What differs from the board's build, and why:
 

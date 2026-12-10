@@ -48171,3 +48171,28 @@ Parameters left to the user: the period and the bound (generic, no default; the 
 The tunnel: `Bench_Board` is the lock-step instance (the tick record the flag and the clock, Configure the bench's storage, Initialise the power-up, the inputs kept for the cycle in their order). The status (24 B) names the executive's state, the image (CRC-32 without its own CRC field: with it, every image gives 0x2144DF1C) and the CRC-32 of the turn's output records; the proxy checks the latter every turn (every port) and mirrors only the image the board names. The bench's scenario gives the image of `EVC_Config.Default`: the DMI digest is the golden, every cycle equals the direct run (4318 cycles; level 2 4293), no output mismatch. Negative controls: an RTM record dropped, doubled, swapped by `evc_tunnel_board` switches fails at turn 1; a Configure lost on the pipe leaves the proxy on the board's image; an unknown image is counted. `evc_tunnel_test` 39 checks.
 Sizes (cross build, `-XLOADER=FLASH`): Bench_Board with the executive 4925 B text, 65 B data, 27071 B bss (the executive 1576, 25, 6563); the program 1004572 text, 33892 data, 322528 bss. `.data` was 8285 B: an object with an initial value, zeros included, goes there; the parser's and transmit buffers have none now (B9899 closed).
 Not compared: the RTM and ATO records against the direct run (needs a tap in sim/, B9895). Left: the free-running instance on the RTI and DWD (B10017), the kept image (B10018), the link's frame and the DMI split (B9896, B9898). B9959, B9897 closed. No sequence moved; `evc_test` 18518.
+
+### The time and the stack of a cycle before the board: the host over the corpus, QEMU over replayed sequences (e8/cycle-time) (2026-12-10)
+
+Built: `S076_TIME=1` (runner): every `EVC_Core.Tick` timed, `Handle_Input` apart, into `obj/evc_s076_time.txt` (histogram, 20 worst cycles, a line per sequence; `S076_TIME_TRACE=<us>` marks slow cycles in a `VERBOSE` trace). `S076_RECORD=<file>`: the tunnel's records (no `ports/bench` unit) plus Power_Up, taken, test data, report kinds, outputs in `<file>.out`. `qemu/qemu_replay.adb` replays them under QEMU (`PMCCNTR` around `Tick`). `qemu_replay.sh` compares. `qemu.sh` and it skip with "qemu: SKIPPED:", status 77 (B9915). Runner identical, variables set or not: 1591 (29) / 889 / 732, 0 regressions.
+**Premise fell:** the wall clock gives no worst case on a shared machine. Three runs gave means 7, 25, 14 us and worsts 56, 205, 93 ms, each in another sequence. The timer is the thread's processor time (`clock_gettime`; GNAT has no `Ada.Execution_Time` on macOS).
+
+| host, processor time, 7 209 305 cycles | run 1 | run 2 | run 3 |
+|---|---|---|---|
+| mean / worst (us) | 9 / 106 | 8 / 103 | 9 / 149 |
+| < 16 us / 16-32 / 32-64 / 64-128 / >= 128 | 92.4 % / 7.4 / 0.14 / 0.005 / 0 | 93.1 / 6.8 / 0.11 / 0.004 / 0 | 89.1 / 10.7 / 0.23 / 0.011 / 2 cycles |
+
+The worst cycles differ between runs: on the host the worst is noise above a flat ~100 us. The deterministic worst is the emulator's.
+QEMU, 40 replays (20 of the host's worst-cycle sequences, 19 by feature, 1 trial): **all equal** to the runner's outputs (`compare_replay.py`, byte for byte).
+
+| sequence | cycles | worst instr. in `Tick` | its cycle | stack B |
+|---|---|---|---|---|
+| 4120100_11 SV22 | 1 720 | 1 257 936 | 249 | 27 424 |
+| 4080500_01 SV30 | 8 681 | 1 178 776 | 2 352 | 27 424 |
+| 4120100_09 SV30 | 1 419 | 1 156 680 | 784 | 27 424 |
+| 3060400_02 SV30 (longest) | 759 014 | 1 007 526 | 953 | 27 392 |
+| the other 36 | 32 to 13 377 | 536 966 to 1 133 375 | | 27 392 or 27 424 |
+
+Means 0.30 to 0.39 M instructions; the worst is about 3.8 times the mean. Highest stack: 27 424 B (33 sequences, e.g. 4120100_11 SV22), below the static 27 448 B. Cause of cycle 249 (the worst of 8 replays): the start of mission's last cycle, the on-board entering SR (the mode's profiles, the DMI's whole picture, the JRU records). The other heavy cycles are not traced (B10055).
+**What the numbers are not.** Instructions are not time: no cache, no flash wait states and no pipeline are modelled, and 64-bit arithmetic counts as several 32-bit instructions. The factor to seconds is the board's measurement. A period at the mean overruns often: on the host 7 to 11 % of the cycles take more than twice the mean and 0.1 to 0.2 % more than four times. The emulator's counts have no histogram yet (B10056). A 100 ms period on a 300 MHz core with the worst seen: 1.26 M instructions in 0.1 s is 12.6 M instructions/s, an average of 23.8 clock cycles per instruction at most. That is arithmetic, not a claim about the board. Corpus inputs only, so it is not a bound.
+**The tool for the board:** the executive reads `PMCCNTR` around `Tick` each cycle, keeps the worst (and its cycle), and sends it with the status. The replay of these records on the board gives the same table in seconds.

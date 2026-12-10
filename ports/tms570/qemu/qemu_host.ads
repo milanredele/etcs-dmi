@@ -9,7 +9,10 @@
 --  the exit status 3.
 
 with Ada.Streams;
+with EVC_Bytes;
+with EVC_Outbox;
 with Interfaces;
+with System;
 
 package Qemu_Host is
 
@@ -18,12 +21,29 @@ package Qemu_Host is
    --  bench's and the on-board's
    Frames : Ada.Streams.Stream_Element_Array (1 .. 16_384);
 
+   --  The replay's (qemu_replay.adb) record payload and the outputs of
+   --  one EVC_Core.Take_Outputs, at library level for the same reason
+   Payload : EVC_Bytes.Byte_Array (1 .. 4_096);
+   Outputs : EVC_Bytes.Byte_Array (1 .. EVC_Outbox.Capacity + 16);
+
    --  Create a binary file for writing on the PC's side (the emulator's
    --  current directory); OK when the emulator opened it
    procedure Create (Name : String; OK : out Boolean);
 
    --  Append Data to the file of Create
    procedure Write (Data : Ada.Streams.Stream_Element_Array);
+
+   --  Append Length bytes from Addr to the file of Create
+   procedure Write_At (Addr : System.Address; Length : Natural);
+
+   --  Open a binary file for reading on the PC's side; OK when the
+   --  emulator opened it
+   procedure Open_Input (Name : String; OK : out Boolean);
+
+   --  Read up to Length bytes of the file of Open_Input to Addr; Got the
+   --  bytes read (fewer at its end)
+   procedure Read_At (Addr : System.Address; Length : Natural;
+                      Got : out Natural);
 
    --  A line on the emulator's standard output
    procedure Put_Line (Text : String);
