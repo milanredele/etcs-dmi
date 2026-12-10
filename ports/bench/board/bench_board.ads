@@ -1,17 +1,22 @@
 --  ETCS on-board on the bench
---  The board's side of the tunnel (Bench_Tunnel): the on-board's whole
---  host on the bench. It reads the records of the PC's turn as they come
---  and calls EVC_Core in their order: an input record Handle_Input, the
---  control records Initialise, Configure, Set_UTC, Enter_Failure; at the
---  Tick record Tick, then Take_Outputs, whose records it sends verbatim,
---  then the status record (Sync: the status alone).
+--  The board's side of the tunnel (Bench_Tunnel): the on-board under the
+--  board's executive (Board_Executive) in lock-step, the tunnel being
+--  its timer and its transport. It reads the records of the PC's turn
+--  as they come: an input, Set_UTC and Enter_Failure are kept for the
+--  executive's next taking of the inputs (in their order); Configure
+--  writes the bench's storage of the image; Initialise is the board's
+--  power-up (the executive's Start: the image of the storage, then
+--  EVC_Core's power-up); Tick (Dt) advances the clock by Dt and sets
+--  the timer's flag, then the executive's cycle runs (the kept records
+--  to EVC_Core, Tick, Take_Outputs sent verbatim) and the status record
+--  ends the turn; Sync takes the kept records and sends the status.
 --
---  The configuration image: an image EVC_Config does not accept (a
---  damaged one) leaves the on-board failed with the brake applied
---  (Enter_Failure at once, and again at the first Tick after an
---  Initialise), until an image is accepted; one offered to a running
---  on-board is refused and changes nothing (EVC_Core.Configure). Without
---  an image the on-board runs on EVC_Config.Default, as the hosts do.
+--  The configuration image: none in the storage at the power-up, or one
+--  EVC_Config refuses (a damaged one), leaves the on-board failed with
+--  nothing sent (the executive, X1, X4); an image written to the
+--  storage takes effect at the next power-up. The status names the image
+--  the on-board runs on (its check) and the check of the cycle's output
+--  records as Take_Outputs gave them, so that the PC verifies both.
 --
 --  No OS, no file, no socket: the bytes come in by Receive, from any
 --  reader in pieces of any size, and go out by Send, the caller's.
@@ -21,6 +26,11 @@ with EVC_Bytes;
 generic
    --  Bytes for the PC, in order (the pipe's writer)
    with procedure Send (Data : EVC_Bytes.Byte_Array);
+   --  The executive's period and bound on overruns (Board_Executive):
+   --  in lock-step the PC's tick record is the period and a cycle takes
+   --  no time on the clock, so that no overrun is ever counted
+   Period_Ms    : Positive;
+   Max_Overruns : Natural;
 package Bench_Board is
 
    --  Bytes of the PC, any piece of the stream
@@ -30,5 +40,9 @@ package Bench_Board is
    function Records return Natural;
    function Dropped return Natural;
    function Turns return Natural;
+
+   --  The executive's cycles and the watchdog's services (saturating)
+   function Cycles return Natural;
+   function Services return Natural;
 
 end Bench_Board;

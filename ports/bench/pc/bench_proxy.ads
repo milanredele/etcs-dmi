@@ -10,9 +10,15 @@
 --  The turn: the records of the calls are queued in their order; Tick
 --  sends them with its own record and waits for the board's answer, the
 --  outputs of the cycle (kept for Take_Outputs) and the status (kept for
---  Failed, Time_Ms, Configuration). Initialise sets what its
---  postcondition says (not failed, time 0) without a turn; Configure and
---  a query after Enter_Failure take a turn of their own (Sync).
+--  Failed, Time_Ms, Configuration). A query after Initialise, Configure
+--  or Enter_Failure takes a turn of its own (Sync).
+--
+--  Two checks of every turn against the status: the output records
+--  received are those the board sent (their check, every record of
+--  every port), and the configuration is the image the board runs on:
+--  the proxy loads its copy of the image of the last Configure only
+--  when the status names that image, and counts a status naming one it
+--  does not hold.
 
 with Bench_Tunnel;
 with EVC_Bytes;
@@ -49,6 +55,11 @@ package EVC_Core is
       Max_Records_In, Max_Bytes_In   : Natural := 0;
       Dropped, Board_Dropped : Natural := 0;
       Lost                   : Boolean := False;
+      --  turns whose output records differ from the board's check, the
+      --  first of them; turns naming an image the proxy does not hold
+      Outputs_Mismatch       : Natural := 0;
+      First_Mismatch         : Natural := 0;
+      Image_Mismatch         : Natural := 0;
    end record;
 
    function Counts return Counts_T;
@@ -61,5 +72,9 @@ package EVC_Core is
    --  board's reader)
    procedure Send_Raw (Kind : Bench_Tunnel.Kind_T;
                        Payload : EVC_Bytes.Byte_Array);
+
+   --  A test switch: the next record of that kind is lost on the pipe
+   --  (for the tests' negative controls)
+   procedure Lose_Next (Kind : Bench_Tunnel.Kind_T);
 
 end EVC_Core;

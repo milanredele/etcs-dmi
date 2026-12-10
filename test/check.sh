@@ -134,6 +134,8 @@ start evc_s076_check 1 ./obj/evc_s076_check
 start evc_s076_run 1 ./obj/evc_s076_run
 # the bench's tunnel: the golden in lock-step through a pipe
 start evc_tunnel_test 1 ./obj/evc_tunnel_test
+# the board's executive on a simulated timer
+start evc_executive_test 1 ./obj/evc_executive_test
 wait
 
 # Every result in the order above; a failing check shows its last lines

@@ -12,12 +12,17 @@ package body Bench_Tunnel is
       Data (1) := Boolean'Pos (S.Failed);
       Data (2) := S.Config_Status;
       Data (3) := Boolean'Pos (S.Loaded);
+      Data (4) := S.Executive;
       Data (5) := Byte (S.Rejections and 16#FF#);
       Data (6) := Byte (Shift_Right (S.Rejections, 8));
       Data (7) := Byte (S.Dropped and 16#FF#);
       Data (8) := Byte (Shift_Right (S.Dropped, 8));
       for N in 0 .. 7 loop
          Data (9 + N) := Byte_Of (S.Time_Ms, N);
+      end loop;
+      for N in 0 .. 3 loop
+         Data (17 + N) := Byte_Of (Unsigned_64 (S.Image_Check), N);
+         Data (21 + N) := Byte_Of (Unsigned_64 (S.Outputs_Check), N);
       end loop;
       return Data;
    end Encode;
@@ -31,9 +36,12 @@ package body Bench_Tunnel is
       return (Failed        => Data (1) /= 0,
               Config_Status => Data (2),
               Loaded        => Data (3) /= 0,
+              Executive     => Data (4),
               Rejections    => Get_U16 (Data, 5),
               Dropped       => Get_U16 (Data, 7),
-              Time_Ms       => Time);
+              Time_Ms       => Time,
+              Image_Check   => Get_U32 (Data, 17),
+              Outputs_Check => Get_U32 (Data, 21));
    end Decode;
 
    function Header (Kind : Kind_T; Length : Natural) return Header_T is

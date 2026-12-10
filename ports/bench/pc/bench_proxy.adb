@@ -29,10 +29,49 @@ package body EVC_Core is
    Status_Of_Board : Status_Record_T;
    Stale           : Boolean := True;
 
+   --  The image of the last Configure and its check; the check of the
+   --  image the configuration was loaded from (0: none)
+   Candidate       : Byte_Array (1 .. Max_Payload) := (others => 0);
+   Candidate_Last  : Natural := 0;
+   Candidate_Check : Interfaces.Unsigned_32 := 0;
+   Mirror_Check    : Interfaces.Unsigned_32 := 0;
+
    C : Counts_T;
+
+   --  The test switch: the next record of Lose_Kind is lost
+   Losing    : Boolean := False;
+   Lose_Kind : Kind_T := 0;
+
+   procedure Lose_Next (Kind : Kind_T) is
+   begin
+      Losing := True;
+      Lose_Kind := Kind;
+   end Lose_Next;
 
    function Inc (N : Natural; By : Natural := 1) return Natural is
      (if N <= Natural'Last - By then N + By else Natural'Last);
+
+   --  The status against the turn: the outputs' check, the image
+   procedure Verify (Turn_Number : Natural) is
+      S : Status_Record_T renames Status_Of_Board;
+   begin
+      if EVC_Config.CRC_32 (Taken (1 .. Taken_N)) /= S.Outputs_Check then
+         C.Outputs_Mismatch := Inc (C.Outputs_Mismatch);
+         if C.First_Mismatch = 0 then
+            C.First_Mismatch := Turn_Number;
+         end if;
+      end if;
+      if S.Image_Check /= 0 and then S.Image_Check /= Mirror_Check then
+         if Candidate_Last > 0 and then S.Image_Check = Candidate_Check
+         then
+            EVC_Config.Load (Candidate (1 .. Candidate_Last));
+            Mirror_Check := Candidate_Check;
+         else
+            C.Image_Mismatch := Inc (C.Image_Mismatch);
+         end if;
+      end if;
+   end Verify;
+
 
    procedure Flush is
    begin
@@ -47,6 +86,9 @@ package body EVC_Core is
    begin
       if Length > Max_Payload then
          C.Dropped := Inc (C.Dropped);
+         return;
+      elsif Losing and then Kind = Lose_Kind then
+         Losing := False;
          return;
       end if;
       if Queued + Header_Length + Length > Queue'Length then
@@ -115,6 +157,9 @@ package body EVC_Core is
       end loop;
       Stale := False;
       C.Turns := Inc (C.Turns);
+      if Done then
+         Verify (C.Turns);
+      end if;
       C.Records_Out := Inc (C.Records_Out, Turn_Records);
       C.Bytes_Out := Inc (C.Bytes_Out, Turn_Bytes);
       C.Records_In := Inc (C.Records_In, In_Records);
@@ -132,22 +177,24 @@ package body EVC_Core is
    procedure Initialise is
    begin
       Put (Bench_Tunnel.Initialise, (1 .. 0 => 0));
-      --  its postcondition: not failed, the time 0
-      Status_Of_Board.Failed := False;
-      Status_Of_Board.Time_Ms := 0;
-      Stale := False;
+      --  the board's power-up: failed or not by its image
+      Stale := True;
    end Initialise;
 
    procedure Configure (Bytes : Byte_Array) is
    begin
       Put (Bench_Tunnel.Configure, Bytes);
-      Turn (Sync, 0);
-      --  the configuration in use, mirrored: the image the board accepted
-      if Status_Of_Board.Config_Status
-           = EVC_Config.Status_T'Pos (EVC_Config.Accepted)
-      then
-         EVC_Config.Load (Bytes);
+      Candidate_Last := 0;
+      if Bytes'Length <= Candidate'Length then
+         Candidate (1 .. Bytes'Length) := Bytes;
+         Candidate_Last := Bytes'Length;
+         --  as the board's executive names an image (Board_Executive)
+         Candidate_Check :=
+           EVC_Config.CRC_32
+             (Bytes (Bytes'First
+                     .. Bytes'Last - Natural'Min (4, Bytes'Length)));
       end if;
+      Stale := True;
    end Configure;
 
    procedure Set_UTC (Seconds : Interfaces.Unsigned_32) is
@@ -204,8 +251,17 @@ package body EVC_Core is
    function Time_Ms return Time_Ms_T is
      (Time_Ms_T (Board_Status.Time_Ms));
 
+   --  The image of the last Configure not yet named by a status: the
+   --  board's status first
    function Configuration return EVC_Config.Config_T is
-     (EVC_Config.Current);
+   begin
+      if Candidate_Last > 0 and then Candidate_Check /= Mirror_Check
+        and then Stale
+      then
+         Turn (Sync, 0);
+      end if;
+      return EVC_Config.Current;
+   end Configuration;
 
    function Counts return Counts_T is (C);
 

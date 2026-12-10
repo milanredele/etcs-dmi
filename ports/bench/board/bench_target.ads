@@ -12,6 +12,9 @@ package Bench_Target is
    --  The bytes for the PC
    procedure Send (Data : EVC_Bytes.Byte_Array);
 
-   package Board is new Bench_Board (Send);
+   --  The period of the hosts (100 ms) for the bench; the board's own is
+   --  the user's, after a measurement on the board
+   package Board is new Bench_Board
+     (Send, Period_Ms => 100, Max_Overruns => 0);
 
 end Bench_Target;

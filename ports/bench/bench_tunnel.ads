@@ -52,19 +52,26 @@ is
    Status        : constant Kind_T := 16#20#;
 
    --  The board's status: what the proxy answers to Failed, Time_Ms and
-   --  Configuration without another turn. Payload, 16 bytes: failed u8,
-   --  the last image's status u8 (EVC_Config.Status_T'Pos), loaded u8, 0,
-   --  rejections u16, records dropped by the board u16, the on-board
-   --  time u64 (ms)
-   Status_Length : constant := 16;
+   --  Configuration without another turn. Payload, 24 bytes: failed u8
+   --  (the executive's or the on-board's failure), the last image's
+   --  status u8 (EVC_Config.Status_T'Pos), loaded u8, the executive's
+   --  state u8 (Board_Executive.State_T'Pos), rejections u16, records
+   --  dropped by the board u16, the on-board time u64 (ms), the check of
+   --  the image the on-board runs on u32 (Board_Executive.Image_Check,
+   --  0: none), the check of the output records sent in this turn u32
+   --  (EVC_Config.CRC_32 of their bytes as Take_Outputs gave them)
+   Status_Length : constant := 24;
 
    type Status_Record_T is record
       Failed        : Boolean := False;
       Config_Status : Byte := 0;
       Loaded        : Boolean := False;
+      Executive     : Byte := 0;
       Rejections    : Unsigned_16 := 0;
       Dropped       : Unsigned_16 := 0;
       Time_Ms       : Unsigned_64 := 0;
+      Image_Check   : Unsigned_32 := 0;
+      Outputs_Check : Unsigned_32 := 0;
    end record;
 
    subtype Status_Bytes_T is Byte_Array (1 .. Status_Length);
@@ -92,7 +99,9 @@ is
       Kind    : Kind_T := 0;
       Length  : Natural range 0 .. 65_535 := 0;
       Filled  : Natural range 0 .. 65_535 := 0;
-      Data    : Byte_Array (1 .. Max_Payload) := (others => 0);
+      --  no initial value: written before it is read, it stays out of
+      --  the target's image of initialised data (.data)
+      Data    : Byte_Array (1 .. Max_Payload);
       Records : Natural := 0;
       Dropped : Natural := 0;
    end record;

@@ -12,6 +12,10 @@
 --                                per cycle (its digest), then the
 --                                digest of the golden's DMI frames
 --    evc_tunnel_board --direct-l2   the same in level 2, with the RBC
+--    evc_tunnel_board --drop-rtm | --double-rtm | --swap-rtm
+--                                the board's side with the first RTM
+--                                record it sends lost, doubled, or after
+--                                the record behind it (negative controls)
 --
 --  Host only (GNAT.OS_Lib, Ada.Text_IO): the board's own executive takes
 --  Bench_Board on the target.
@@ -19,7 +23,9 @@
 with Ada.Command_Line;
 with Ada.Text_IO;
 with Bench_Board;
+with Bench_Tunnel;
 with EVC_Bytes;
+with EVC_Ports;
 with Evc_Tunnel_Scenario;
 with GNAT.OS_Lib;
 
@@ -59,7 +65,52 @@ procedure Evc_Tunnel_Board is
       end loop;
    end Send;
 
-   package Board is new Bench_Board (Send);
+   --  The test switches --drop-rtm, --double-rtm, --swap-rtm: the first
+   --  RTM record of the outputs the board sends is lost, sent twice, or
+   --  sent after the record behind it (the status is never touched)
+   use type EVC_Bytes.Byte;
+   use type EVC_Bytes.Byte_Array;
+   RTM     : constant EVC_Bytes.Byte := EVC_Ports.Port_T'Pos (EVC_Ports.RTM);
+   Faulted : Boolean := Mode not in "--drop-rtm" | "--double-rtm"
+                                  | "--swap-rtm";
+   Status_Next : Boolean := False;
+
+   procedure Send_Faulty (Data : EVC_Bytes.Byte_Array) is
+      Pos      : Natural := Data'First;
+      Len, Len_2 : Natural;
+      Is_Status : constant Boolean := Status_Next;
+   begin
+      Status_Next := Data'Length = Bench_Tunnel.Header_Length
+                     and then Data (Data'First) = Bench_Tunnel.Status;
+      while not Faulted and then not Is_Status and then not Status_Next
+        and then Pos + 2 <= Data'Last
+      loop
+         Len := 3 + Natural (Data (Pos + 1)) + 256 * Natural (Data (Pos + 2));
+         if Data (Pos) = RTM and then Mode = "--drop-rtm" then
+            Faulted := True;
+            Send (Data (Data'First .. Pos - 1) & Data (Pos + Len .. Data'Last));
+            return;
+         elsif Data (Pos) = RTM and then Mode = "--double-rtm" then
+            Faulted := True;
+            Send (Data (Data'First .. Pos + Len - 1) & Data (Pos .. Data'Last));
+            return;
+         elsif Data (Pos) = RTM and then Pos + Len + 2 <= Data'Last then
+            Len_2 := 3 + Natural (Data (Pos + Len + 1))
+                     + 256 * Natural (Data (Pos + Len + 2));
+            Faulted := True;
+            Send (Data (Data'First .. Pos - 1)
+                  & Data (Pos + Len .. Pos + Len + Len_2 - 1)
+                  & Data (Pos .. Pos + Len - 1)
+                  & Data (Pos + Len + Len_2 .. Data'Last));
+            return;
+         end if;
+         Pos := Pos + Len;
+      end loop;
+      Send (Data);
+   end Send_Faulty;
+
+   package Board is new Bench_Board
+     (Send_Faulty, Period_Ms => 100, Max_Overruns => 0);
 
    Buffer : EVC_Bytes.Byte_Array (1 .. 4_096);
    Got    : Integer;
