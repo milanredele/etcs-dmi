@@ -576,6 +576,18 @@ is
       end if;
    end Power_Up;
 
+   procedure Take_Retained (Image : out EVC_Retained.Image_T;
+                            Copy  : out EVC_Retained.Copy_T) is
+   begin
+      EVC_Retained.Take (Image, Copy);
+   end Take_Retained;
+
+   procedure Give_Retained (First, Second : EVC_Bytes.Byte_Array;
+                            Used          : out EVC_Retained.Copy_T) is
+   begin
+      EVC_Retained.Give (First, Second, Used);
+   end Give_Retained;
+
    procedure Configure (Bytes : EVC_Bytes.Byte_Array) is
    begin
       if Current_Mode = M_NP then

@@ -34,6 +34,11 @@ package EVC_Test_Position is
       procedure Scenario_SL_Deletes_Invalid;
       procedure Scenario_SoM_Deletes_Invalid;
       procedure Scenario_Kept_Unlinked;
+   --  4.11.1.1, 4.11.1.3: the kept data as the host's image, given back
+   --  before the power-up; none, a damaged one
+   procedure Scenario_Kept_Image;
+   --  the host's two copies: the newer cut at any byte, the counter's wrap
+   procedure Scenario_Kept_Two_Copies;
    --  3.6.3.1.3.1: a group read in SH against the orientation
    procedure Scenario_Crossing_Direction;
    --  3.6.2.2.2.3: a message of the RBC with NID_LRBG unknown accepted
