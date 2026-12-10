@@ -158,6 +158,9 @@ MODELS = ['lambda', 'gamma']        # byte 32 (Fixed_Train_T.Model)
 MAX_STEPS = 8                       # EVC_Supervision_Input.Max_Curve_Steps
 MAX_SPEED_CMS = 30_000              # Speed_Cms_T
 MAX_DECEL_MMS2 = 30_000             # Decel_Mms2_T
+# Kn+ and Kn- of a lambda train (EVC_Config.Get_Kn, 3.13.2.2.9.2.1, .2)
+MAX_KN_STEPS = 5
+MAX_KN_MMS2 = 10_000
 MAX_FACTOR_MILLI = 2_000            # Factor_Milli_T
 MAX_TIME_MS = 60_000
 
@@ -429,15 +432,16 @@ def check_list(name, v, count):
         raise Invalid(f'{name}: a list of {count}')
 
 
-def check_curve(name, c, low):
-    """A curve: low to MAX_STEPS steps [speed, deceleration], the speeds
-    strictly rising (EVC_Config.Get_Curve)"""
-    if not isinstance(c, list) or not low <= len(c) <= MAX_STEPS:
-        raise Invalid(f'{name}: a curve of {low} to {MAX_STEPS} steps')
+def check_curve(name, c, low, steps=MAX_STEPS, high=MAX_DECEL_MMS2):
+    """A curve: low to steps steps [speed, deceleration], the speeds
+    strictly rising, the decelerations up to high (EVC_Config.Get_Curve,
+    Get_Kn)"""
+    if not isinstance(c, list) or not low <= len(c) <= steps:
+        raise Invalid(f'{name}: a curve of {low} to {steps} steps')
     for k, step in enumerate(c):
         check_list(f'{name}[{k}]', step, 2)
         check_int(f'{name}[{k}] speed', step[0], MAX_SPEED_CMS)
-        check_int(f'{name}[{k}] deceleration', step[1], MAX_DECEL_MMS2)
+        check_int(f'{name}[{k}] deceleration', step[1], high)
         if k > 0 and step[0] <= c[k - 1][0]:
             raise Invalid(f'{name}[{k}]: the speeds not rising')
 
@@ -540,7 +544,7 @@ def check_lambda(lam):
         raise Invalid('[lambda]: expected the keys ' + ', '.join(LAMBDA_KEYS)
                       + ' and the table normal_service if given')
     for k in LAMBDA_KEYS:
-        check_curve(f'lambda.{k}', lam[k], 0)
+        check_curve(f'lambda.{k}', lam[k], 0, MAX_KN_STEPS, MAX_KN_MMS2)
     if 'normal_service' in lam:
         check_normal_service('lambda', lam['normal_service'])
 
@@ -808,14 +812,14 @@ class Reader:
             raise Invalid(f'a field out of its range: {what} = {v}')
         return v
 
-    def curve(self, low, what):
+    def curve(self, low, what, steps=MAX_STEPS, high=MAX_DECEL_MMS2):
         n = self.get(1, MAX_STEPS, f'{what} count')
-        if n < low:
+        if not low <= n <= steps:
             raise Invalid(f'a field out of its range: {what} count {n}')
         c = []
         for k in range(n):
             s = self.get(2, MAX_SPEED_CMS, f'{what}[{k}] speed')
-            d = self.get(2, MAX_DECEL_MMS2, f'{what}[{k}] deceleration')
+            d = self.get(2, high, f'{what}[{k}] deceleration')
             if k > 0 and s <= c[-1][0]:
                 raise Invalid(f'a field out of its range: {what}[{k}] '
                               'speeds not rising')
@@ -838,8 +842,8 @@ def decode_lambda(image, last):
     """The data of a lambda train of an image of version 8 whose CRC is
     at last (EVC_Config.Get_Lambda)"""
     r = Reader(image, 34, last)
-    lam = {'kn_plus': r.curve(0, 'kn_plus'),
-           'kn_minus': r.curve(0, 'kn_minus')}
+    lam = {'kn_plus': r.curve(0, 'kn_plus', MAX_KN_STEPS, MAX_KN_MMS2),
+           'kn_minus': r.curve(0, 'kn_minus', MAX_KN_STEPS, MAX_KN_MMS2)}
     decode_normal_service(r, lam)
     if r.pos != last:
         raise Invalid(f'bad length: the fields end at {r.pos}, the CRC at '
