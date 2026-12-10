@@ -3880,9 +3880,14 @@ is
       Snap.Extra.Config := Configuration.Supervision;
       --  a gamma train: the reaction times, the correction factors, the
       --  normal service sets, the rotating mass and the models by
-      --  combination of the installation (3.18.3.2 c), read in place
+      --  combination of the installation (3.18.3.2 c), read in place; a
+      --  train of the conversion model: Kn+, Kn- and the normal service
+      --  sets of its installation, which give its guidance curve
+      --  (3.13.6.4.2 b), e), 3.13.8.5.2)
       if Data.Model = Gamma then
          EVC_Config.Gamma_Extra (Snap.Extra.Train);
+      else
+         EVC_Config.Lambda_Extra (Snap.Extra.Train);
       end if;
       Snap.Extra.National.Redadh_Use :=
         EVC_National_Values.Current.Redadh_Use;

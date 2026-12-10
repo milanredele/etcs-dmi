@@ -47,6 +47,10 @@
 --      step for every speed, or the steps "25:2,55:2,100:0" by upper
 --      speed in km/h, the last one open ended; after gamma=, which sets
 --      the sheet's Gradient correction factors where the file has them)
+--    nsb=0.6 (the normal service models of the train, m/s2, in the form
+--      of knp: the three models of both sets, A_SB01 and A_SB12 0, so
+--      a train of the conversion model gets its guidance curve as an
+--      image of format version 8 gives it; after gamma=)
 --    avadh=0.5 (M_NVAVADH) and, after gamma=, a term changed by hand:
 --      kdry=0.8 kwet=0.8 (every step), tbe=2.5 tbs=2.5 (s, the
 --      equivalent build up times), aeb=0.9 (A_brake_emergency scaled)
@@ -345,6 +349,16 @@ procedure EVC_Curve_Probe is
             else
                Base.Extra.Train.Kn_Minus := Kn;
             end if;
+         end;
+      elsif Key = "nsb" then
+         --  3.13.2.2.3.1.9, .10: the same model in every place of the sets
+         declare
+            A : constant SIn.Decel_Curve_T := Kn_Of (Value);
+         begin
+            Base.Extra.Train.A_SB01 := 0;
+            Base.Extra.Train.A_SB12 := 0;
+            Base.Extra.Train.Normal_Service_G := (others => A);
+            Base.Extra.Train.Normal_Service_P := (others => A);
          end;
       elsif Key = "gamma" then
          Set_Gamma_Train (Value);
