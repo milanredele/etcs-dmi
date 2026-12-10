@@ -99,7 +99,9 @@ is
       Kind    : Kind_T := 0;
       Length  : Natural range 0 .. 65_535 := 0;
       Filled  : Natural range 0 .. 65_535 := 0;
-      Data    : Byte_Array (1 .. Max_Payload) := (others => 0);
+      --  no initial value: written before it is read, it stays out of
+      --  the target's image of initialised data (.data)
+      Data    : Byte_Array (1 .. Max_Payload);
       Records : Natural := 0;
       Dropped : Natural := 0;
    end record;

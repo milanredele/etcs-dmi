@@ -3,7 +3,8 @@
 
 package body Bench_Target is
 
-   Tx : EVC_Bytes.Byte_Array (1 .. 4_096) := (others => 0)
+   --  no initial value: in .bss, not in the image of initialised data
+   Tx : EVC_Bytes.Byte_Array (1 .. 4_096)
      with Volatile;
    Tx_Used : Natural range 0 .. Tx'Length - 1 := 0;
 

@@ -334,7 +334,7 @@ procedure Evc_Tunnel_Test is
       B        : EVC_Bytes.Byte;
    begin
       for From in Direction_T loop
-         P := (others => <>);
+         P := (Data => (others => 0), others => <>);
          for N in 1 .. 2_000_000 loop
             Seed := Seed xor Interfaces.Shift_Left (Seed, 13);
             Seed := Seed xor Interfaces.Shift_Right (Seed, 17);
