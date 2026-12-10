@@ -327,17 +327,22 @@ package body EVC_Test_Manoeuvre is
 
    --  Message 4 (SM authorisation) answering the request of time stamp
    --  Req: an MA of 500 m from the LRBG 10 in the direction Q_DIR, flat,
-   --  100 km/h, V_SM 30 km/h (V_SM codes of 5 km/h; Length_M the MA's)
-   function SM_Authorisation (Req      : Unsigned_64;
-                              Q_DIR    : Natural := 1;
-                              V_SM     : Natural := 6;
-                              Length_M : Natural := 500)
+   --  100 km/h, V_SM 30 km/h (V_SM codes of 5 km/h; Length_M the MA's;
+   --  Grad_End_M, when not 0, the end of the gradient profile, short of
+   --  the MA for 4.8.3 [4])
+   function SM_Authorisation (Req        : Unsigned_64;
+                              Q_DIR      : Natural := 1;
+                              V_SM       : Natural := 6;
+                              Length_M   : Natural := 500;
+                              Grad_End_M : Natural := 0)
      return Byte_Array
    is
       V  : ETCS_Message.Value_Array := (others => 0);
       W  : Writer_T;
       A  : ETCS_Track_Packets.P15.Packet_T;
-      G  : ETCS_Track_Packets.P21.Packet_T := Grad ((1 => (0, 0)));
+      G  : ETCS_Track_Packets.P21.Packet_T :=
+        (if Grad_End_M = 0 then Grad ((1 => (0, 0)))
+         else Grad ((1 => (0, 0), 2 => (Grad_End_M, End_Mark))));
       S  : ETCS_Track_Packets.P27.Packet_T :=
         SSP ((1 => (0, 100, False)));
       OK : Boolean;
@@ -676,7 +681,9 @@ package body EVC_Test_Manoeuvre is
    --  4080300_18 (steps 88, 102, 103 for [4], 108, 120, 121 for [5])
    --  expects the Main window and a new selection of the driver, which
    --  sends message 131. Pinned here: the wait ends, no refusal shown,
-   --  the selection taken again
+   --  the selection taken again (the user's one rule of 2026-12-10: a
+   --  later message 4 with the rejected answer's stamp is taken too,
+   --  4.8.4 [14], Scenario_SM_Stamp_Rule)
    procedure Scenario_SM_Under_Stop is
       --  message 15 (a stop D_M metres beyond the group 10) or 18
       function Stop_Message (Kind : MCat.Known_Message_T; D_M : Natural)
@@ -751,16 +758,18 @@ package body EVC_Test_Manoeuvre is
    --  level 2: A [4] [5] [17], note [17] "rejected if a Safe consist
    --  length information for SM message has been sent to the RBC and the
    --  corresponding acknowledgment has not been received yet in the
-   --  ongoing mission". Decision of 2026-12-09 (the user): ERA's sequences
-   --  are the rule where 5.21.2.2 is silent; [4] and [5] end the request
-   --  (4080300_18, Scenario_SM_Under_Stop), [17] keeps it: the witness is
+   --  ongoing mission". Decision of the user (2026-12-09, 2026-12-10):
+   --  ERA's sequences are the rule where 5.21.2.2 is silent; one rule for
+   --  [4], [5] and [17]: the answer to the last request sent ends the
+   --  wait, accepted or rejected, and a later message 4 with that
+   --  request's time stamp is taken (4.8.4 [14]); the witness for [17] is
    --  SUBSET-076 4080300_21 (message 4 rejected at step 103, message 7 at
    --  step 108, message 4 taken at step 110 with no new selection, SM01
-   --  at step 114). Level 2 FS, a message 133 sent and not acknowledged,
-   --  the driver asks for SM, message 4 answers: rejected, FS kept, the
-   --  request still waiting (hour glass), no refusal shown; after the
-   --  acknowledgement (message 7) message 4 answering the same request
-   --  gives SM
+   --  at step 114; no DMI step between 103 and 110). Level 2 FS, a
+   --  message 133 sent and not acknowledged, the driver asks for SM,
+   --  message 4 answers: rejected, FS kept, the wait over, no refusal
+   --  shown; after the acknowledgement (message 7) message 4 answering
+   --  the same request gives SM
    procedure Scenario_SM_Consist_Keeps_Request is
       T, T133 : Unsigned_64;
       Shown   : Natural;
@@ -780,13 +789,13 @@ package body EVC_Test_Manoeuvre is
       Shown := SS_Seen (Natural (EVC_DMI_Port.SS_SM_Refused));
       Give_Radio_Message (1, SM_Authorisation (T));
       Stand_X (300);
-      Check (EVC_Core.Mode /= M_SM and then EVC_Sessions.SM_Waiting
-             and then Onboard_Field (7) = 5
+      Check (EVC_Core.Mode /= M_SM and then not EVC_Sessions.SM_Waiting
+             and then Onboard_Field (7) /= 5
              and then SS_Seen (Natural (EVC_DMI_Port.SS_SM_Refused))
                       = Shown,
-             "SM consist request: message 4 rejected by 4.8.3 [17] keeps the "
-             & "request waiting (4080300_21 steps 103 to 110), no SM, the "
-             & "hour glass kept, no 'SM refused'; mode "
+             "SM consist request: message 4 rejected by 4.8.3 [17] ends the "
+             & "wait (4080300_21 step 103), no SM, the hour glass gone, no "
+             & "'SM refused'; mode "
              & Mode_T'Image (EVC_Core.Mode)
              & ", DMI waiting" & Natural'Image (Onboard_Field (7)));
       Give_Radio_Message (1, Consist_Ack (T133));
@@ -801,6 +810,125 @@ package body EVC_Test_Manoeuvre is
              & "(4.6.3 [81], 4080300_21 steps 108 to 114); mode "
              & Mode_T'Image (EVC_Core.Mode));
    end Scenario_SM_Consist_Keeps_Request;
+
+   --  4.8.4, the rows "SM Authorisation" and "SM refused", note [14]
+   --  "rejected if the time stamp referring to the on-board request does
+   --  not match the time stamp of the last sent request"; 4.8.3, the row
+   --  "Movement authority (SM Authorisation)", notes [4], [5], [17].
+   --  Level 2: the driver asks for SM, message 4 answers and is rejected
+   --  by [5] (a stop accepted), [4] (the gradient short of the MA) or
+   --  [17] (a message 133 not acknowledged); then, with no new
+   --  selection, the cause gone, message 4 with the same request's time
+   --  stamp: taken (the user's one rule of 2026-12-10; on the code
+   --  before it, refused for [4] and [5], and the wait kept for [17]);
+   --  last, a request refused (message 5), a new one, and message 4 with
+   --  the first one's stamp (the control: rejected by [14])
+   procedure Scenario_SM_Stamp_Rule is
+      function Stop_Message (Kind : MCat.Known_Message_T)
+        return Byte_Array
+      is
+         V : ETCS_Message.Value_Array := (others => 0);
+      begin
+         V (3) := Now_Stamp;
+         V (5) := 123;
+         V (6) := 10;
+         V (7) := 5;
+         if Kind = MCat.Track_M15 then
+            V (8) := 1;
+            V (10) := 2;
+            V (11) := 2000;
+         end if;
+         return Message_Of (Kind, V);
+      end Stop_Message;
+      T, T2, T133 : Unsigned_64;
+   begin
+      --  [5]
+      Start_L2_SM;
+      Give_Radio_Message (1, EVC_Test_Authority.Radio_MA (10, (300, 200)));
+      Stand_X (300);
+      Give_Radio_Message (1, Stop_Message (MCat.Track_M15));
+      Stand_X (300);
+      Select_SM;
+      T := Wait_For (MCat.Train_M131, 1_000);
+      Give_Radio_Message (1, SM_Authorisation (T));
+      Stand_X (300);
+      Check (T /= 0 and then EVC_Core.Mode = M_FS
+             and then not EVC_Sessions.SM_Waiting
+             and then Onboard_Field (7) /= 5,
+             "SM stamp [5]: message 4 rejected under the stop, the wait "
+             & "ended; mode " & Mode_T'Image (EVC_Core.Mode));
+      Give_Radio_Message (1, Stop_Message (MCat.Track_M18));
+      Stand_X (300);
+      Give_Radio_Message (1, SM_Authorisation (T));
+      Stand_X (300);
+      Check (EVC_Core.Mode = M_SM,
+             "SM stamp [5]: after the revocation, message 4 with the last "
+             & "sent request's stamp, no new selection: taken (4.8.4 [14]); "
+             & "mode " & Mode_T'Image (EVC_Core.Mode));
+      --  [4]
+      Start_L2_SM;
+      Select_SM;
+      T := Wait_For (MCat.Train_M131, 1_000);
+      Give_Radio_Message (1, SM_Authorisation (T, Grad_End_M => 200));
+      Stand_X (300);
+      --  the MA, not the mode: the mode becomes SM on the rejected MA
+      --  (B9705)
+      Check (T /= 0 and then not EVC_Movement_Authority.MA_Present
+             and then not EVC_Sessions.SM_Waiting,
+             "SM stamp [4]: message 4 with the gradient short of its MA, "
+             & "the MA rejected, the wait ended");
+      Give_Radio_Message (1, SM_Authorisation (T));
+      Stand_X (300);
+      Check (EVC_Movement_Authority.MA_Present,
+             "SM stamp [4]: message 4 with the last sent request's stamp, "
+             & "the gradient covering it, no new selection: its MA taken "
+             & "(4.8.4 [14])");
+      --  [17]
+      Start_L2_SM;
+      EVC_Core.Handle_Input (TIU, SCL_Frame (1, 50, 49, 52, 400, 398, 402));
+      T133 := Wait_For (MCat.Train_M133, 300);
+      EVC_Core.Set_Mode_For_Test (Legacy_Mode, L2);
+      Stand_X (300);
+      Select_SM;
+      T := Wait_For (MCat.Train_M131, 1_000);
+      Give_Radio_Message (1, SM_Authorisation (T));
+      Stand_X (300);
+      Check (T133 /= 0 and then T /= 0 and then EVC_Core.Mode /= M_SM
+             and then not EVC_Sessions.SM_Waiting
+             and then Onboard_Field (7) /= 5,
+             "SM stamp [17]: message 4 rejected while message 133 is not "
+             & "acknowledged, the wait ended; mode "
+             & Mode_T'Image (EVC_Core.Mode)
+             & ", DMI waiting" & Natural'Image (Onboard_Field (7)));
+      Give_Radio_Message (1, Consist_Ack (T133));
+      Stand_X (300);
+      Give_Radio_Message (1, SM_Authorisation (T));
+      Stand_X (300);
+      Check (EVC_Core.Mode = M_SM,
+             "SM stamp [17]: after message 7, message 4 with the last sent "
+             & "request's stamp taken (4.8.4 [14]); mode "
+             & Mode_T'Image (EVC_Core.Mode));
+      --  the control: an older request's stamp
+      Start_L2_SM;
+      Select_SM;
+      T := Wait_For (MCat.Train_M131, 1_000);
+      Give_Radio_Message (1, SM_Refused (T));
+      Stand_X (300);
+      Select_SM;
+      T2 := Wait_For (MCat.Train_M131, 1_000);
+      Give_Radio_Message (1, SM_Authorisation (T));
+      Stand_X (300);
+      Check (T2 /= 0 and then T2 /= T and then EVC_Core.Mode /= M_SM
+             and then EVC_Sessions.SM_Waiting,
+             "SM stamp control: message 4 with the stamp of a request older "
+             & "than the last sent rejected (4.8.4 [14]), the wait kept; "
+             & "mode " & Mode_T'Image (EVC_Core.Mode));
+      Give_Radio_Message (1, SM_Authorisation (T2));
+      Stand_X (300);
+      Check (EVC_Core.Mode = M_SM and then not EVC_Sessions.SM_Waiting,
+             "SM stamp control: message 4 answering the last sent request "
+             & "taken; mode " & Mode_T'Image (EVC_Core.Mode));
+   end Scenario_SM_Stamp_Rule;
 
    --  3.18.3.9, 3.18.3.2.4, 3.18.3.2.5.1, 4.4.21.1.8, 4.4.21.3.1: SM
    --  without valid Train Data, the safe consist length 100 m in front
