@@ -47172,3 +47172,13 @@ A short round: five agents (four packages side by side, the blind review after t
 **Verification on e35e721c (the full chain):** `evc_test` 18219 checks, `dmi_test` 2351, 0 failures; the fuzzers raised 0; EFS 518 checks, 0 failures; `evc_s076_check` 0 failures; the proof 18378 checks, none unproved, margin 47726 of 100000 steps, 4 wide of 6; the stack 27440 of 32768 B; cross, wasm and both smokes green.
 
 **Process.** The guard of the brief ("run the whole runner before committing a change of behaviour; a pass lost is a message first") caught the second fix in two rounds that a silent letter had made look right. The coordinator's summary of a proposal to the user left out one of its parts (the fitted scale): what the user decides is built as it was put to the user, and the part left out was removed when it showed.
+
+### Round 99 opened (2026-12-10)
+
+The user on 2026-12-10: "as recommended, run the next round": a short round before E8 on what the review of round 98 left open. B9646 (one rule for a rejected SM authorisation, from the time stamp of note [14] of 4.8.4) is tried: adopted only if both of ERA's sequences still pass and nothing else is lost, else today's behaviour is kept. Three packages side by side from this commit, a short blind review after their merge.
+
+- **c/eoa-relocation** (B9649 with B9566; ids B9665 to B9684): the trace of 4080300_16: a linked group read before its window and the end of authority; builds in `EVC_Position` only if the verdict is the on-board and the letter is plain.
+- **c/runner-traces** (B9647, B9648, B9650 with B9565; ids B9685 to B9704): the curve judging's trace line that raises under `VERBOSE`; 3130700_06 (a pass by the window?) and 3131040_75 (a Warning 13 m early in the run) traced.
+- **c/sm-stamp** (B9646; ids B9705 to B9724): the trial.
+
+Master before: runner 1591 passed (29 with a correction) / 892 failed / 729 blocked; `evc_test` 18219 checks; proof 18378 checks, none unproved.
