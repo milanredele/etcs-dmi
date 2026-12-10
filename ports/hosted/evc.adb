@@ -32,12 +32,14 @@ with Ada.Real_Time; use Ada.Real_Time;
 with Ada.Streams;   use Ada.Streams;
 with Ada.Streams.Stream_IO;
 with Ada.Text_IO;
+with DMI_Link_End;
 with DMI_Protocol;  use DMI_Protocol;
 with EVC_Bytes;
 with EVC_Config;
 with EVC_Core;
 with GNAT.Sockets;  use GNAT.Sockets;
 with Interfaces;
+with Link_Stream;
 with Sim_Onboard_Env;
 with Sim_Trackside;
 
@@ -56,6 +58,16 @@ procedure Evc is
 
    Chunk : Stream_Element_Array (1 .. 4096);
 
+   --  A driver's action lost on the link is lost: the driver presses
+   --  again; nothing is asked of the DMI
+   procedure Ignore_Gap (Lost : Positive) is null;
+
+   --  The link to the DMI of cab A: its frames to the environment's
+   --  reassembler, whole
+   package Link_End is new DMI_Link_End
+     (DMI => 1, Capacity => 4096, Handle => Sim_Onboard_Env.Receive,
+      Missed => Ignore_Gap);
+
    procedure Receive_Available is
       Request : Request_Type (N_Bytes_To_Read);
       Last    : Stream_Element_Offset;
@@ -65,7 +77,7 @@ procedure Evc is
          exit when Request.Size = 0;
          Receive_Socket (Client, Chunk, Last);
          exit when Last < Chunk'First; -- connection closed
-         Sim_Onboard_Env.Receive (Chunk (Chunk'First .. Last));
+         Link_End.Receive (Chunk (Chunk'First .. Last));
       end loop;
    end Receive_Available;
 
@@ -79,8 +91,8 @@ procedure Evc is
       Offset : Stream_Element_Offset := Header'First;
    begin
       Put_Header (Header, Offset, The_Type, Payload'Length);
-      Ada.Streams.Write (Channel.all, Header);
-      Ada.Streams.Write (Channel.all, Payload);
+      Link_Stream.Send_Frames
+        (Header & Payload, Channel, Link_End.Send'Unrestricted_Access);
    end Send_Sim;
 
    Layout_Countdown : Natural := 0;
@@ -209,7 +221,8 @@ begin
       end if;
       Sim_Onboard_Env.Take_DMI (Frames, Last);
       if Last >= Frames'First then
-         Ada.Streams.Write (Channel.all, Frames (Frames'First .. Last));
+         Link_Stream.Send_Frames (Frames (Frames'First .. Last), Channel,
+                                  Link_End.Send'Unrestricted_Access);
       end if;
       Sim_Onboard_Env.Sim_State_Payload (Sim_Payload, Sim_Last);
       Send_Sim (MSG_SIM_STATE, Sim_Payload (1 .. Sim_Last));
