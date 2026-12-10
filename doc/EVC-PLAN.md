@@ -47182,3 +47182,13 @@ The user on 2026-12-10: "as recommended, run the next round": a short round befo
 - **c/sm-stamp** (B9646; ids B9705 to B9724): the trial.
 
 Master before: runner 1591 passed (29 with a correction) / 892 failed / 729 blocked; `evc_test` 18219 checks; proof 18378 checks, none unproved.
+
+### 4080300_16: the end of authority at a linked group read before its window (c/eoa-relocation) (2026-12-10)
+
+**The sequence's data, not the on-board nor the runner (B9649, B9566 closed; S27eb0678@4080300_16 now `s076`).** Step 39's BG1d (NID_BG 1 at 50 m) links NID_BG 4 by D_LINK 50 and NID_BG 6 (the sequence's BG2) by a further 700, both with Q_LOCACC 001100 = 12 m and Q_LINKREACTION 2; ERA's own table in the PDF has the same bits, in SV21, SV22 and SV30, where the step's note gives 63 m. The MA of step 67 (NID_LRBG = NID_BG 4, at 100 m) has L_ENDSECTION 750: EOA 850 m.
+
+The letter: the window of NID_BG 6 runs from the max safe antenna passing 788 m to the min safe antenna passing 812 m (3.4.4.4.3, 3.4.4.4.3.1); a location reference detected before it is a linking reaction (3.16.2.3.1 a), here none) and its message is rejected (3.4.4.4.3.2): no new LRBG or SOLR, no relocation, the EOA stays 850 m. Inside it, the group becomes the SOLR and the EOA is relocated by the linking distance (3.6.4.2.5 a)): 50 m beyond the group, 800 m when it is read at 750 m.
+
+The trace (SV30, a probe in the runner's state line, reverted): BG2d's location reference is read at 750 m, the step's location; our doubt there is 18.6 m (12 m plus 1 % of 660 m), the max safe antenna about 772 m and the max safe front end 783 m at the end of the step: `EVC_Position.Check_Window` gives Early; LRBG and SOLR stay NID_BG 4, our EOA 850 m (the "846 m" of B9566 was the runner's x plus our distance from our estimated front end, 3.5 m ahead of that x). TR comes at 866 m true when the min safe front end reaches 850 m. A copy of the sequence with that Q_LOCACC at 63 m (window [737, 863] m): Inside, LRBG NID_BG 6 at 750 m, EOA 800 m, step 73 passes; the copy then fails at step 132 (a level crossing symbol, not traced).
+
+Nothing built; no sequence moved (the baseline unchanged); failed by triage: model 3 fewer, s076 3 more. Premises that fell: the reading at 761 m (761 m is the train at the end of the step), the EOA at 846 m, and the review's "relocated by 3.6.4.2.5 c)" (a group before its window is rejected, nothing is relocated).
