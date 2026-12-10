@@ -13,11 +13,14 @@ with ETCS_Train_Packets.P0;
 with ETCS_Train_Packets.P1;
 with ETCS_Variables;
 with EVC_Acceptance;
+with EVC_Bytes;
+with EVC_Config;
 with EVC_Core;
 with EVC_DMI_Port;
 with EVC_Levels;
 with EVC_Radio;
 with EVC_Radio_Authority;
+with EVC_Retained;
 with EVC_Test_Authority;
 with EVC_Test_Levels;
 with EVC_Distances;
@@ -1467,6 +1470,201 @@ package body EVC_Test_Position is
              & "deleted (5.4.3.3 E10; " & EVC_Modes.Mode_T'Image
              (EVC_Core.Mode) & " " & Pos.Status_T'Image (Pos.Status) & ")");
    end Scenario_Kept_Unlinked;
+
+   --  The data kept over No Power as the host's image (EVC_Retained):
+   --  the position referred to the unlinked group 10 at 100 m, the train
+   --  at 200 m, level 1, an RBC contact; the image taken, the store of
+   --  the on-board erased, the image given back before the power-up.
+   --  4.11.1.1: no cold movement, all valid again; a cold movement, all
+   --  left invalid (4.11.1.3); no image or a damaged one: nothing kept,
+   --  the level and the position unknown as at a first power-up.
+
+   Empty : constant EVC_Bytes.Byte_Array (1 .. 0) := (others => 0);
+
+   --  The mission of Scenario_Kept_Unlinked to the power cut, an RBC
+   --  contact in the store; Image its image taken by the host's entry
+   --  and checked to decode to the store (the round trip)
+   procedure Kept_Mission (Image : out EVC_Retained.Image_T;
+                           Copy  : out EVC_Retained.Copy_T;
+                           Front : Interfaces.Integer_64 := 20_000)
+   is
+      use type EVC_Retained.Kept_T;
+      K, D : EVC_Retained.Kept_T;
+      OK   : Boolean;
+   begin
+      Start_Track;
+      Add_Group (Group (10, 100));
+      Track (1).Linked := False;
+      Run_To (Front);
+      Stand;
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_SB, EVC_Modes.L1);
+      Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 0));
+      Cycle;
+      EVC_Retained.Load (K);
+      K.RBC := (Known => True, Valid => True,
+                RBC   => (NID_C => 5, NID_RBC => 7), Radio => 12_345);
+      EVC_Retained.Save (K);
+      EVC_Core.Take_Retained (Image, Copy);
+      EVC_Retained.Decode (Image, D, OK);
+      Check (OK and then D = K and then EVC_Retained.Valid (Image),
+             "image: the kept data decoded from their image equal "
+             & "(the round trip)");
+   end Kept_Mission;
+
+   --  The power-up of an on-board whose store is erased, from the
+   --  host's two copies
+   procedure Power_Up_From (A, B : EVC_Bytes.Byte_Array;
+                            Used : out EVC_Retained.Copy_T) is
+   begin
+      EVC_Retained.Erase;
+      EVC_Core.Give_Retained (A, B, Used);
+      EVC_Core.Power_Up;
+   end Power_Up_From;
+
+   procedure Scenario_Kept_Image is
+      use type EVC_Retained.Copy_T;
+      use type ETCS_Variables.NID_RBC_T;
+      Image : EVC_Retained.Image_T;
+      Copy, Used : EVC_Retained.Copy_T;
+      F : EVC_Distances.Dist_T;
+   begin
+      --  no cold movement
+      Kept_Mission (Image, Copy);
+      F := Pos.SOLR_Estimated_Front;
+      Power_Up_From (Image, Empty, Used);
+      Check (Used = EVC_Retained.First
+             and then EVC_Core.Level_Status = EVC_Modes.Invalid
+             and then EVC_Core.Level = EVC_Modes.L1
+             and then Pos.Status = Pos.Invalid
+             and then Pos.SOLR.Valid and then Pos.SOLR.Id.NID_BG = 10
+             and then Pos.SOLR_Estimated_Front = F
+             and then EVC_Radio.Contact.Known
+             and then not EVC_Radio.Contact.Valid,
+             "image: restored from the host's copy, the level, the "
+             & "position and the RBC contact invalid (4.10 column NP)");
+      Input (Odometer, Odometer_Payload (0, 0, 0, 0, 0, 0, 0, 1, 100));
+      Cycle;
+      Check (EVC_Core.Level_Status = EVC_Modes.Valid
+             and then EVC_Core.Level = EVC_Modes.L1
+             and then Pos.Status = Pos.Valid
+             and then Pos.SOLR_Estimated_Front = F
+             and then EVC_Radio.Contact.Valid
+             and then EVC_Radio.Contact.RBC.NID_RBC = 7,
+             "image: no cold movement, the level, the position and the "
+             & "RBC contact valid again (4.11.1.1)");
+
+      --  a cold movement
+      Kept_Mission (Image, Copy);
+      Power_Up_From (Empty, Image, Used);
+      Input (Odometer, Odometer_Payload (0, 0, 0, 0, 0, 0, 0, 1, 250));
+      Cycle;
+      Check (Used = EVC_Retained.Second
+             and then EVC_Core.Level_Status = EVC_Modes.Invalid
+             and then Pos.Status = Pos.Invalid
+             and then EVC_Radio.Contact.Known
+             and then not EVC_Radio.Contact.Valid,
+             "image: a cold movement, the level, the position and the RBC "
+             & "contact left invalid (4.11.1.3)");
+
+      --  no image
+      Kept_Mission (Image, Copy);
+      Power_Up_From (Empty, Empty, Used);
+      Input (Odometer, Odometer_Payload (0, 0, 0, 0, 0, 0, 0, 1, 100));
+      Cycle;
+      Check (Used = EVC_Retained.None
+             and then EVC_Core.Level_Status = EVC_Modes.Unknown
+             and then Pos.Status = Pos.Unknown and then not Pos.SOLR.Valid
+             and then not EVC_Radio.Contact.Known,
+             "image: none given, nothing kept: the level and the position "
+             & "unknown, no RBC contact, as a first power-up (4.11.1.3)");
+
+      --  a damaged image: one bit, then a field out of its range under a
+      --  right CRC (the level, byte 15)
+      Kept_Mission (Image, Copy);
+      Image (700) := Image (700) xor 16#10#;
+      Power_Up_From (Image, Image, Used);
+      Input (Odometer, Odometer_Payload (0, 0, 0, 0, 0, 0, 0, 1, 100));
+      Cycle;
+      Check (Used = EVC_Retained.None
+             and then not EVC_Retained.Valid (Image)
+             and then EVC_Core.Level_Status = EVC_Modes.Unknown
+             and then Pos.Status = Pos.Unknown,
+             "image: a damaged image refused, nothing kept (4.11.1.3)");
+      Kept_Mission (Image, Copy);
+      Image (15) := 9;
+      declare
+         C : constant Interfaces.Unsigned_32 :=
+           EVC_Config.CRC_32 (Image (1 .. Image'Last - 4));
+      begin
+         for I in 0 .. 3 loop
+            Image (Image'Last - 3 + I) :=
+              EVC_Bytes.Byte_Of (Interfaces.Unsigned_64 (C), I);
+         end loop;
+      end;
+      Power_Up_From (Image, Empty, Used);
+      Check (EVC_Retained.Valid (Image)
+             and then Used = EVC_Retained.None
+             and then EVC_Core.Level_Status = EVC_Modes.Unknown
+             and then Pos.Status = Pos.Unknown,
+             "image: a field out of its range under a right CRC refused");
+   end Scenario_Kept_Image;
+
+   --  Two copies: the host writes each image over the copy Take names;
+   --  a write of the newer copy cut at any byte leaves the older valid
+   --  copy chosen; the counter's wrap
+   procedure Scenario_Kept_Two_Copies is
+      use type EVC_Retained.Copy_T;
+      use type EVC_Bytes.Byte_Array;
+      Old, Older, Newer, Cut : EVC_Retained.Image_T;
+      C1, C2, C3, Used : EVC_Retained.Copy_T;
+      K    : EVC_Retained.Kept_T;
+      Good : Boolean := True;
+      F    : EVC_Distances.Dist_T;
+   begin
+      Kept_Mission (Older, C1, 20_000);
+      Kept_Mission (Old, C2, 25_000);
+      F := Pos.SOLR_Estimated_Front;
+      Kept_Mission (Newer, C3, 30_000);
+      Check (C1 /= C2 and then C3 = C1
+             and then EVC_Retained.Counter_Of (Old)
+                      = EVC_Retained.Counter_Of (Older) + 1
+             and then EVC_Retained.Choose (Old, Newer) = EVC_Retained.Second
+             and then EVC_Retained.Choose (Newer, Old) = EVC_Retained.First,
+             "two copies: written in turn, the newer counter chosen");
+      --  Newer over Older (the copy C3 = C1), cut after byte N
+      for N in 0 .. EVC_Retained.Image_Length - 1 loop
+         Cut := Newer (1 .. N) & Older (N + 1 .. Older'Last);
+         if Cut /= Newer
+           and then EVC_Retained.Choose (Old, Cut) /= EVC_Retained.First
+         then
+            Good := False;
+         end if;
+      end loop;
+      Check (Good, "two copies: the newer cut at any byte, the older "
+             & "valid copy chosen");
+      Cut := Newer (1 .. 700) & Older (701 .. Older'Last);
+      Power_Up_From (Old, Cut, Used);
+      Input (Odometer, Odometer_Payload (0, 0, 0, 0, 0, 0, 0, 1, 100));
+      Cycle;
+      Check (Used = EVC_Retained.First and then Pos.Status = Pos.Valid
+             and then Pos.SOLR_Estimated_Front = F,
+             "two copies: the newer cut, the position of the older copy "
+             & "restored and valid (4.11.1.1)");
+      --  the next image continues the counter of the copy used
+      EVC_Core.Take_Retained (Cut, C1);
+      Check (EVC_Retained.Counter_Of (Cut)
+             = EVC_Retained.Counter_Of (Old) + 1
+             and then C1 /= C2,
+             "two copies: the next image numbered after the copy used, "
+             & "over the other copy");
+      --  the wrap: 0 is newer than 2**32 - 1
+      EVC_Retained.Load (K);
+      EVC_Retained.Encode (K, Interfaces.Unsigned_32'Last, Old);
+      EVC_Retained.Encode (K, 0, Newer);
+      Check (EVC_Retained.Choose (Old, Newer) = EVC_Retained.Second
+             and then EVC_Retained.Choose (Newer, Old) = EVC_Retained.First,
+             "two copies: the counter wraps, 0 after 2**32 - 1");
+   end Scenario_Kept_Two_Copies;
 
 
    --  3.6.3.1.3.1: a group read in SH with the train moving against its

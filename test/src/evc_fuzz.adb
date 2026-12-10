@@ -84,6 +84,7 @@ with ETCS_Variables;
 with EVC_Brake_Commands;
 with EVC_Bytes;
 with EVC_Config;
+with EVC_Retained;
 with EVC_Core;
 with EVC_Distances;
 with EVC_DMI_Port;
@@ -1854,6 +1855,81 @@ procedure EVC_Fuzz is
       EVC_Core.Configure (EVC_Config.Encode (EVC_Config.Default));
    end Config_Phase;
 
+   --  The image of the data kept over No Power (EVC_Retained): random
+   --  bytes, a taken image with bits flipped, with a field changed under
+   --  a right CRC, cut short; given to a new on-board as the host's two
+   --  copies, then a power-up and a few cycles
+   Kept_Images, Kept_Used : Natural := 0;
+
+   procedure Retained_Phase (Runs : Natural) is
+      Good   : EVC_Retained.Image_T;
+      Bad    : EVC_Retained.Image_T;
+      Copy   : EVC_Retained.Copy_T;
+      Used   : EVC_Retained.Copy_T;
+      Out_B  : Byte_Array (1 .. EVC_Outbox.Capacity);
+      O_Last : Natural;
+      L      : Natural;
+      use type EVC_Retained.Copy_T;
+   begin
+      EVC_Core.Initialise;
+      EVC_Core.Tick (100);
+      EVC_Core.Take_Outputs (Out_B, O_Last);
+      for Run in 1 .. Runs loop
+         begin
+            EVC_Core.Take_Retained (Good, Copy);
+            Bad := Good;
+            L := Bad'Last;
+            case Pick (0, 3) is
+               when 0 =>
+                  for I in Bad'Range loop
+                     Bad (I) := Random_Byte;
+                  end loop;
+               when 1 =>
+                  for K in 1 .. Pick (1, 3) loop
+                     declare
+                        N : constant Natural := Pick (0, 8 * Bad'Last - 1);
+                     begin
+                        Bad (1 + N / 8) :=
+                          Bad (1 + N / 8) xor Shift_Left (1, 7 - N mod 8);
+                     end;
+                  end loop;
+               when 2 =>
+                  Bad (Pick (13, Bad'Last - 4)) := Random_Byte;
+                  declare
+                     C : constant Unsigned_32 :=
+                       EVC_Config.CRC_32 (Bad (1 .. Bad'Last - 4));
+                  begin
+                     for I in 0 .. 3 loop
+                        Bad (Bad'Last - 3 + I) :=
+                          Byte (Shift_Right (C, 8 * I) and 16#FF#);
+                     end loop;
+                  end;
+               when others =>
+                  L := Pick (0, Bad'Last - 1);
+            end case;
+            Kept_Images := Kept_Images + 1;
+            if Chance (50) then
+               EVC_Core.Give_Retained (Bad (1 .. L), Good, Used);
+            else
+               EVC_Core.Give_Retained (Bad (1 .. L), Bad (1 .. L), Used);
+            end if;
+            if Used /= EVC_Retained.None then
+               Kept_Used := Kept_Used + 1;
+            end if;
+            EVC_Core.Power_Up;
+            for K in 1 .. Pick (1, 3) loop
+               EVC_Core.Tick (100);
+               EVC_Core.Take_Outputs (Out_B, O_Last);
+            end loop;
+         exception
+            when E : others =>
+               Report ("kept image phase", E, Run);
+               Contain_And_Restart (Run);
+         end;
+      end loop;
+      EVC_Core.Initialise;
+   end Retained_Phase;
+
    ---------------------------------------------------------------------
    --  The radio phase (phase E5, decision 5 of doc/EVC-PLAN.md §13): an
    --  RBC that sends anything at any time on the RTM port. Each cycle a
@@ -2584,6 +2660,12 @@ begin
                 & "  lost:" & Natural'Image (Link_End.Counters.Lost)
                 & "  raised:" & Natural'Image (Raised - Raised_Before));
    end;
+
+   --  the data kept over No Power, as the host's image
+   Retained_Phase (Steps / 20);
+   Put_Line ("kept image: images:" & Natural'Image (Kept_Images)
+             & "  used:" & Natural'Image (Kept_Used)
+             & "  raised:" & Natural'Image (Raised));
 
    Ada.Command_Line.Set_Exit_Status
      (if Raised = 0 and then Violations = 0 and then not Coverage_Lost

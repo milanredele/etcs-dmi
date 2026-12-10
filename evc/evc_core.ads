@@ -54,7 +54,7 @@ with EVC_Radio;
 with EVC_Radio_Authority;
 with EVC_Radio_Info;
 with EVC_Received;
-with EVC_Retained;
+with EVC_Retained; use type EVC_Retained.Copy_T;
 with EVC_Sessions;
 with EVC_System_Version;
 with EVC_SDM;
@@ -254,6 +254,31 @@ is
                   and then Cycle = 0
                   and then Level_Status /= Valid
                   and then EVC_Position.Status /= EVC_Position.Valid;
+
+   --  For a host that keeps the data over No Power (4.10 column NP):
+   --  the image of what Power_Up would restore, as the last cycle left
+   --  it (EVC_Retained.Image_Length bytes encoded and copied once, its
+   --  CRC computed once), and the copy of the host's two it overwrites.
+   --  Taken after a cycle (Tick), as often as the host writes.
+   procedure Take_Retained (Image : out EVC_Retained.Image_T;
+                            Copy  : out EVC_Retained.Copy_T)
+     with Global => (Input  => EVC_Retained.State,
+                     In_Out => EVC_Retained.Sequence),
+          Post => Copy /= EVC_Retained.None;
+
+   --  At the host's start, before Power_Up (or Initialise for a new
+   --  on-board): the host's two copies, either empty or damaged. The
+   --  valid one with the newer counter is restored at Power_Up; with
+   --  none, nothing is kept (4.11.1.3: nothing becomes valid without
+   --  the information): the power-up of an on-board that kept nothing,
+   --  the level and the position unknown.
+   --  @req 4.11.1.1, 4.11.1.3
+   procedure Give_Retained (First, Second : EVC_Bytes.Byte_Array;
+                            Used          : out EVC_Retained.Copy_T)
+     with Global => (Output => EVC_Retained.State,
+                     In_Out => EVC_Retained.Sequence),
+          Post => (if Used = EVC_Retained.None
+                   then not EVC_Retained.Saved);
 
    --  The UTC time at the on-board time 0, seconds since 2000-01-01
    --  00:00:00 UTC, for the date and time of the juridical messages
