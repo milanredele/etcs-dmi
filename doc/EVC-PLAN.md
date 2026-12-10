@@ -47835,3 +47835,57 @@ no interrupt.
 Open on-board lines: B9745 with B9725 and B9835 (the next round's
 first package), B9837, B9233, B9375, B9376, B9815 (a stale header).
 Next free backlog id: B9855.
+
+### Round 101 opened (2026-12-10)
+
+The user's decisions of 2026-12-10 on the questions of round 100:
+
+- **B9836**: the gradient and speed profile packets of a Supervised
+  Manoeuvre authorisation in the opposite direction whose MA is
+  rejected are ignored: the authorisation is rejected.
+- **The EVC and the DMI are two separate boxes** (three with a DMI at
+  each end of the engine or train), **connected by Ethernet**. The
+  DMI link's medium is Ethernet; a frame names its DMI.
+- **Faults of the board: stopping silently for now**; detailed
+  diagnostics will be needed eventually. No fault report of a periodic
+  self-test yet: B1840 and the six sequences filed E8 stay.
+- **A silent DMI is not safety critical for the EVC**: the on-board
+  does not supervise it. The Limited Supervision case is to be looked
+  into; where it can be safety critical, that is in the DMI itself.
+- **No LaunchPad at hand**: the work is what can be finished without
+  the board.
+- The rest as the inventories recommended: the bench's environment on
+  the PC with every port over one link, in lock-step; what is kept
+  without power by the PC, later a serial FRAM; the PC's time until a
+  clock module; no configuration image or a damaged one: failed, the
+  brake applied; the watchdog's expiry a reset; the period and the
+  overrun bound after the measurement on the board.
+
+Five packages and a blind review:
+
+- **c/sm-verdict** (B9745, B9725, B9835 with B9836's decision; B9837;
+  ids B9855 to B9874): a Supervised Manoeuvre authorisation is acted on
+  only once its MA is accepted, in either direction, scenarios inside
+  a mission; the bounds of Kn in the image's decoder. Proves.
+- **e8/link** (L1 with B7589; ids B9875 to B9894): the frame of the
+  link between the boxes: which DMI, a sequence number, a CRC, finding
+  the frame again on a stream; both ends, the hosts, the hub, the
+  page's wire. What two DMIs ask of the on-board, in words.
+- **e8/tunnel** (L2; ids B9895 to B9914): every port of `EVC_Core`
+  carried as records over one byte pipe, the environment of `sim/` on
+  the other side through a proxy, in lock-step against the golden of
+  the bench.
+- **e8/qemu** (T7; ids B9915 to B9934): the on-board compiled as for
+  the target, linked BE-8, run under QEMU's Cortex-R5F on the bench's
+  scenario, its outputs against the host's golden.
+- **e8/dmi-ls** (ids B9935 to B9954), an analysis, no code: what the
+  driver relies on from the DMI in Limited Supervision and what a
+  silent or frozen link means there, on the DMI's side.
+
+The executive (T3), the image of what is kept without power (L5) and
+the time of a cycle on the host (T8) follow in the next round, the
+executive joined to the tunnel.
+
+Master before: runner 1591 passed (29 with a correction) / 889 failed /
+732 blocked; `evc_test` 18350 checks; proof 18432 checks, none
+unproved; stack 27440 of 32768 B.
