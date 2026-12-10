@@ -47746,3 +47746,92 @@ Readings written before the code. Item 1 is counted by its parts (a), (b) and (c
 **4 The order of the startup: agree, the finding holds at the source, with one statement resting on the manual.** crt0.S: `__gnat_init_cpu` sets the stacks (97, the user stack `__stack_end`, 233/276; common.ld places the stacks in RAM after .bss), `__cpu_errata` (103), .bss cleared (109-119), .data copied (122-137), `__gnat_board_init` (145), `main` (148). s-tms570.adb `Board_Init`: on a power-on or debug reset (`SYSESR and 16#8800#`, 367) `System_Init`, `Enable_Event_Bus_Export`, `Enable_ECC` (371-374). `Enable_ECC` writes `MINITGCR := 16#A#` "enable global memroy hw initialization", `MSIENA := 16#1#` "enable auto-hw init of SRAM" under the comment "Initialize the CPU RAM ECC locations", and waits for MINIDONE (309-317). The code's own comments thus put the CPU's RAM under the hardware initialisation. Nothing in the routine is written to survive it: it is an Ada procedure with its frame on the RAM stack, not a register-only routine. The only "second pass" is `SYSESR = 0`: return (362-365), and that return skips `Setup_MPU` and `Enable_Cache` (393-394). From memory, unchecked: MSIENA bit 0 selects the CPU data RAM on this chip, and the initialisation writes the whole selected RAM with zero data and its ECC. That the data and the saved return address are lost rests on this one statement of the manual. I did not re-read the disassembly. My candidate consequence, a claim: a return address popped as 0 re-enters the reset vector, where `SYSESR` is now 0 after the write of 16#8800#, and the start continues without the MPU and the cache set.
 
 **Counts and calls.** Six verdicts: 3 agree (1 a, 3, 4), 2 disagree in part (1 b, 2), 1 undecided (1 c). Lines B9835 to B9837. The runner was not used beyond `test/check.sh` at the start. The red scenario and a same-direction copy were run from copies under obj/rv (an extending project, nothing committed).
+
+### Integration of round 100 (2026-12-10)
+
+Merged in this order: e8/target (fd171c68), e8/links (67856aa2),
+c/sm-opposite (d251fe0d), e8/kn-lambda (5497a4e5, launched after
+c/sm-opposite's merge: both prove `evc_stored_information`),
+e8/review-100 (b33e2cab). Five agents, 43.5 USD.
+
+**The chain on 5497a4e5** (all steps exit 0): the runner 1591 passed
+(29 with a correction) / 889 failed / 732 blocked, 0 regressions, 0
+untriaged, identical to before the round sequence for sequence
+(failed by triage: s076 648, model 220, curves 12, E8 6, NTC 3,
+onboard 0); `dmi_test` 2351 checks, `evc_test` 18350 checks (18307
+before), 0 failures; the fuzzers raised 0; `evc_efs_test` 518 checks,
+`evc_s076_check` 0 failures; the proof 18432 checks (18378 before),
+none unproved, margin 47726 of 100000 steps; the cross build, the
+stack 27440 of 32768 B; the wasm build and both smokes 0 failures.
+
+**The on-board.** Built and proved: the condition [81] of 4.6.3 by the
+verdict on the MA of the message 4 itself (B9725's second half); the
+guidance curve of a train of the conversion model from an image of
+format 8 (B9193 closed). **Not built, and wider than filed**: a
+Supervised Manoeuvre authorisation is acted on
+(`EVC_Core.Modes.Adjust_For_Manoeuvre`) before its MA is judged. The
+package showed it red for the opposite direction from FS (the MA, the
+track description and the linking deleted, the position turned, the
+train then trips); the review found the same step also fixes the
+orientation, requests a position report and puts the manoeuvre's
+default Train Data in force for a rejected authorisation in either
+direction, kept inside a mission (B9835; the package's "from SR
+nothing changed" was its harness, which starts no mission). The fix
+is a package of its own of the next round: the whole step behind the
+verdict (5.21.2.2: A050 before A075), by a coverage predicate shared
+with the stores and the turned front end exported by `EVC_Position`,
+scenarios inside a mission. It needs the user's reading of B9836
+first (the gradient and speed profile packets, valid for the opposite
+direction, of an authorisation whose MA is rejected: taken, or
+ignored; the text is silent: 3.6.3.1.3.2 and 4.8.4 [13] on one side,
+3.6.3.1.3 and 3.7.3.4 on the other). B9837 (the image's decoder
+accepts a Kn of up to 8 steps and 30 m/s2 where 3.13.2.2.9.2.1 and .2
+give five steps and 10 m/s2, and A_SB01 above A_SB12) goes with the
+next change of `EVC_Config`.
+
+**The review** (six verdicts: three agree, two disagree in part, one
+undecided): B9835, B9837 and B9836 above; agreed: the per-message
+verdict, the guidance curve's sign and size (1761 and 3239 m by hand
+against 1759 and 3237 m), no clause for a silent DMI (the
+acknowledgement time-outs of chapter 5 and 4.6.3 [13] reach it only
+indirectly), and B9795 at the source (crt0.S: .bss and .data written
+before the board's initialisation starts the RAM's hardware
+initialisation; that this rewrites the whole RAM is from memory of
+the manual, to see on the board).
+
+**The phase after the two inventories.** Seventeen packages cut (T1
+to T8, L1 to L9). Without the board: L1 (the link frame with a
+sequence number and a CRC, a delimiter to find the frame again:
+B7589), L2 (every port tunnelled over one link, the bench's
+environment on the PC), L5 (the image of what is kept without power),
+T3 (the executive against a simulated timer), T6 (a fault the
+on-board is told and can live with: B1840, the six sequences filed
+E8), T7 (the on-board compiled as for the target, linked BE-8, run
+under QEMU's Cortex-R5F against the host's outputs), the host half of
+T8 (the time of a cycle). With the board: T1, T2, T4, T5 (the startup
+of our own, the linker script, the ESM, the watchdog, the
+self-tests), L3, L4, L6 to L8 (the serial driver, the PC's main, the
+configuration sector, the clock, the store), L9 (Ethernet) only if
+asked for.
+
+**For the user** (each with the inventories' recommendation): the
+bench (A: the environment of `sim/` on the PC, every port over one
+link, in lock-step against the golden of the bench); the medium (the
+serial line of the debug probe first, Ethernet only for a DMI on a
+box of its own: the plan's row of the phase said Ethernet); which
+faults of the board the on-board is told (a periodic self-test that
+fails while the computation is still trusted, all else silent); the
+on-board when the DMI is silent (a gap of the text, no proposal); the
+store (the PC over the link, then a serial FRAM: the chip's data
+flash needs the maker's library); the clock (the PC's time until a
+module is wired); no configuration image or a damaged one (stay
+failed with the brake applied); the flashing tool (the maker's, a
+tool outside the code); the watchdog's expiry (a reset); the cycle's
+period and the overrun bound (after the measurement on the board);
+B9836; and from before the round B9645, B9605. Coordinator's choice,
+said here: the cycle is driven by polling the timer's compare flag,
+no interrupt.
+
+Open on-board lines: B9745 with B9725 and B9835 (the next round's
+first package), B9837, B9233, B9375, B9376, B9815 (a stale header).
+Next free backlog id: B9855.
