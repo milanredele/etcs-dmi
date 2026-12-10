@@ -59,7 +59,7 @@ ETCS on-board (EVC). The on-board is being built in phases, see
 - **Utilities (`utils/`)**:
     - C programs for converting `.ttf` and `.bmp` files into Ada source constants.
 - **Build projects**: `etcsdmi.gpr` builds everything on the host (Alire crate);
-  `etcs_evc.gpr` is the on-board alone for the cross and proof builds;
+  `etcs_evc.gpr` is the on-board alone for the cross and proof builds; `etcs_link.gpr` the link layer between the boxes (`common/dmi_link_*` and its instances), which `evc/prove.sh` proves after the on-board and counts apart; `ports/bench/` (the tunnel that carries every port to an environment on a PC, `bench_pc.gpr`, `bench_board.gpr`), `ports/board/` (the board's cyclic executive) and `ports/net/` (Ethernet II, ARP, IPv4, UDP; `net.gpr`) are built and tested on the host by `test/check.sh`; `ports/tms570/qemu.sh` and `qemu_replay.sh` run the on-board compiled for the target under QEMU's Cortex-R5F (exit 77: skipped, not a pass);
   `test/wasm/etcsdmi_wasm.gpr` the bench.
 
 ## Guidelines for AI Agents

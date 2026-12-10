@@ -48354,3 +48354,102 @@ the analysis is tight on the path reached.
 **Counts:** ten verdicts (items 1, 4 and 5 by part): five agree (1 b, 4 c, 4 d, 5 a, 5 b), five disagree (1 a, 2 and 3
 in part; 4 a, 4 b), none undecided. Calls: 4 (b) first, a defect to fix before the link is built on;
 then 4 (a), the on-board's receiver bounded; 1 (a) for the user; 2 and 3 small. Lines B10095 to B10099.
+
+### Integration of round 102 (2026-12-10)
+
+Merged in this order: e8/executive (ed89cad5), e8/cycle-time
+(67bf8d76), c/decided (6cf67a7e), e8/retained (28424f19),
+e8/link-fresh (5eb590b5), e8/udp (0cc0e51d, `etcsdmi.gpr` and
+`test/check.sh` joined by hand), e8/review-102. Seven agents, 85.6 USD
+against 70 to 75 announced (e8/link-fresh 21.1, e8/executive 14.0,
+e8/cycle-time 12.1, e8/udp 11.0, e8/retained 10.6, the review 8.8,
+c/decided 8.1).
+
+**The chain on 0cc0e51d** (all steps exit 0): the runner 1591 passed
+(29 with a correction) / 889 failed / 732 blocked, 0 regressions, 0
+untriaged, no sequence moved (failed by triage: s076 648, model 220,
+curves 12, E8 6, NTC 3, onboard 0); `dmi_test` 2416 checks (2392
+before), `evc_test` 18702 (18518 before), 0 failures; the fuzzers
+raised 0, with the link's and the kept image's phases; `evc_efs_test`
+518 checks, `evc_s076_check` 0 failures; `evc_tunnel_test` 39,
+`evc_executive_test` 120, `net_test` 103 checks, 0 failed; the proof
+18877 checks for the on-board (18492 before) and 228 for the link,
+none unproved, margin 47726 of 100000 steps; the cross build, the
+stack 27448 of 32768 B; under QEMU the bench's scenario equal to the
+golden and three replayed sequences equal; the wasm build and both
+smokes 0 failures. The TCP set-up run for four minutes by the
+coordinator: 9310 frames taken by the DMI, none lost, the speed never
+too old.
+
+**The proof slot.** The user's rule (no package waits more than five
+minutes) was broken four times: 778, 527, 481 and 476 s. The cause:
+e8/retained's unit proof of `evc_core` ran 765 s on a machine loaded
+by six agents (26 s when the machine is free and the cache warm), and
+three runs queued behind it. For the next rounds: a package that
+changes `evc_core` proves alone, the others are launched or told to
+prove after it; no more than four build agents at a time on this
+machine.
+
+**The on-board.** Kn bounded for every train and format (B9956, B9855
+closed: see the review); a pending selection of level 2 cancelled at
+the End of Mission (B9645 closed); what is kept without power as an
+image of 1499 bytes with a counter and a check, given back before the
+power-up, the choice between two copies (B5786, B9815 closed; the two
+rows of 4.11.1.1 done: the matrix has no clause left but the
+deferred).
+
+**The phase.** The link's frame now carries an epoch of the sender's
+start and the sender's time; the DMI shows its failure picture when
+the speed it shows is 1000 ms old, by silence or by the frame's time,
+in every mode, and asks for the whole picture at most once a second;
+the link's units are in the proof of record. The board's executive
+(generic over the timer, the watchdog and the transport) with the
+tunnel as its lock-step instance. The time of a cycle: 9 microseconds
+of processor time on the host on average; under QEMU at most 1 257 936
+instructions in `Tick` (the entry into SR at the start of mission), 3.8
+times the mean; the deepest stack seen 27 424 B. The layers under UDP
+as pure units, 11 kB on the target.
+
+**The review** (ten verdicts: five agree, five disagree; none
+undecided). **B10099, to fix before anything else is built on the
+link**: with the two boxes' clocks drifting (200 ppm taken) the DMI
+loses its picture after about 75 minutes with nothing wrong, and for
+good: the alignment is learnt again only at a restart of the link.
+**B10098**: a DMI that restarts with an epoch that is not newer (a
+clock set back, two starts within a tenth of a second) is dropped by
+the on-board until the on-board is powered off: every button dead, no
+sign. B10095: "it shall be possible to define up to N steps" is a
+capability (the same words for the deceleration models, read so
+there): refusing a sixth step of Kn is a bound of ours; the range 0
+to 10 m/s2 is the text's. B10096: a kept copy with a right check and
+a refused field still gives its counter, so the next write goes over
+the only usable copy; the LS function marker of 4.10 is not kept.
+B10097: the executive's test does not see the watchdog served before
+the cycle's work.
+
+**For the user.** B9995 with B10099 (the re-alignment: the reference
+may follow the offsets seen by at most 300 ppm, so that drift never
+looks like age and a delay growing faster is still caught; and the
+failure picture by age ends as it began, by the age: recommended);
+B10098 with B9997 (the epoch from a count each box keeps without
+power, the DMI's box included; until a box has such a store, the
+on-board takes a start frame that names itself as one: to design);
+B10095 (Kn's steps: take up to eight as for the deceleration models,
+keep the range: recommended; it undoes a part of this round's bound);
+B9975 (the same question for the deceleration models: no change);
+B10016 (the chip's watchdog served while the executive is failed and
+silent, so that a reset does not restart a failed on-board:
+recommended); B10015 (overruns counted in a row); B10075 (the
+partners' addresses static on the train, resolved on the bench:
+recommended); how often what is kept is written (every cycle on a
+serial FRAM, or at standstill only: the text asks for the position at
+the loss of power: every cycle recommended, the part to be chosen
+with the board).
+
+**Next, without the board:** the link's two defects first (B10099,
+B10098) with B10096 and B10097; then the join: the executive with the
+tunnel in the link's frame over UDP, two DMIs by the active cab, the
+kept image carried to the PC (B9896, B9898, B9876, B10018). With the
+board: the startup, the self-tests, the drivers.
+
+Next free backlog id: B10115.
