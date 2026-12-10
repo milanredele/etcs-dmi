@@ -47889,3 +47889,62 @@ executive joined to the tunnel.
 Master before: runner 1591 passed (29 with a correction) / 889 failed /
 732 blocked; `evc_test` 18350 checks; proof 18432 checks, none
 unproved; stack 27440 of 32768 B.
+
+### The DMI's silence in Limited Supervision: what the driver relies on, what the DMI does (e8/dmi-ls) (2026-12-10)
+
+**Verdict.** The case is the train speed: in LS the driver keeps the
+line-side limits ETCS does not know with the speed the DMI shows; a
+frozen or stale speed there has no barrier but the DMI's own. Today
+that barrier is 1000 ms of silence of the whole link, our choice; a
+link that stays alive without the speed state is not caught (B9935).
+
+**The text.** LS: background supervision against a dynamic profile
+(SUBSET-026 4.4.19.1.3, 4.4.19.3.1); the driver must observe the
+line-side signals and boards (4.4.19.3.2), ETCS not knowing all signal
+states (4.4.19.3.1.1); the LSSMA only complements them (4.4.19.3.2.1).
+4.7.2 (p. 57, layout), LS column: mode, level, train speed X; release
+speed, supervision status, LSSMA, brake indication A; permitted speed,
+SBI, target speed and distance, TTI blank. DMI: no CSG, no hook in LS
+(8.2.1.4, 8.2.1.5 tables); the pointer grey, orange in OvS/WaS, red in
+IntS (Table 8, p. 54-55); no Sinfo in LS (7.4.1.1); the LSSMA in A1
+with LS01 (8.2.1.7). The DMI text says nothing of a lost link: only SF
+by MO18 or any other means (8.2.3.1.2, .2.1). SUBSET-041 5.2.1.3, .4,
+.6: an indication to the driver within 1.5 s, the display included (a
+performance, not a bound on a stale picture). SUBSET-091 (the safety
+targets) is not imported: not read.
+
+| Mode | frozen picture | what is wrong | barrier |
+|---|---|---|---|
+| FS | speed, Vperm, target | all old | on-board brake (3.13) |
+| LS | speed, LSSMA, colour | speed old, line-side kept by it | driver |
+| OS, SR | speed, Vperm (A) | as LS | driver |
+| any | no new mode, no ack | ack missed | SB at T_ACK (3.14.1.7.3) |
+
+In LS a stale LSSMA, pointer colour or brake indication is information:
+the on-board brakes at its own intervention without the DMI; a missed
+LS acknowledgement brakes (5.19.2.4). Below the LS profile, between it
+and a line-side limit, only the driver's reading of the speed protects.
+
+**Read here.** `EVC_Link_Timeout_Ms := 1000` (general_parameters.ads:
+76-85, "implementation choice"); `DMI_Core.Tick` counts the silence
+once the EVC was heard (dmi_core.adb:1977-1984); `Enter_Link_Lost`
+(709-714): `Reset_State`, mode SF, MO18 in B7, no pointer (Table 8 has
+no SF row: draw_speed_pointer.adb:220-226), the LSSMA cleared. Every
+EVC message resets the count (`Note_EVC_Message`, 16 calls in
+`Handle_Message`), while the on-board sends MSG_SPEED_STATE every cycle
+(`EVC_Core.Outputs.Send_Supervision`, its heading). The count runs on
+the DMI's own tick: if the DMI's tick or drawing stops the panel keeps
+the last picture and no code can see it (the box's matter, B9938).
+
+**Run here** (obj/lsprobe/ls_probe.adb on `DMI_Core` with
+`Test_Support`, 50 ms steps, not committed): LS, L1, 80 km/h, LSSMA
+60: the picture unchanged bit for bit at 950 ms of silence; SF at 1000
+ms after the last frame. Frames every 950 ms: never lost, each picture
+up to 950 ms old with no sign. MSG_SPEED_STATE stopped, MSG_STATUS
+every 500 ms: after 5 s the 80 km/h picture unchanged, link not lost.
+
+**Proposed.** B9935 (dmi): the speed state's own freshness. B9936
+(decision): the bound, 1000 ms today against SUBSET-041's 1.5 s. B9937
+(protocol): a constant delay of the link is invisible to the DMI.
+B9938 (decision): the DMI box: a watchdog that blanks the panel or
+shows SF when the DMI's cycle stops (hardware, named, not designed).
