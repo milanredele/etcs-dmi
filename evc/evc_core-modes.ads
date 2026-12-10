@@ -346,33 +346,40 @@ is
                      In_Out => (Snapshot, EVC_Procedures.State,
                                 EVC_Movement_Authority.State));
 
-   --  2a. 5.21.2.2 A075, 3.6.1.5.1, 3.7.3.4: a Supervised Manoeuvre
-   --  authorisation taken in this cycle fixes the train orientation;
-   --  when its MA is in the opposite direction, the position is shifted
-   --  to the other end of the consist and the location based information
-   --  stored before is deleted (its own MA, gradient and SSP are taken
-   --  after, by Evaluate_Stored_Information); 3.7.3.4 a), the same
-   --  direction: nothing else (3.7.3.1); A095, the train position reported
-   --  to the RBC. The orientation follows the cab again once the mission
-   --  has ended or continues in Non Leading.
+   --  2a. 5.21.2.2 A075, 3.6.1.5.1, 3.7.3.4 b): a Supervised Manoeuvre
+   --  authorisation taken in this cycle whose MA is in the opposite
+   --  direction and accepted (A050 before A075: the verdict of 3.7.2.3.2
+   --  from the new front end by its own gradient and SSP,
+   --  EVC_Stored_Information.Turned_MA_Accepted) turns the train
+   --  orientation, shifts the position to the other end of the consist
+   --  and deletes the location based information stored before (its own
+   --  MA, gradient and SSP are taken after, by
+   --  Evaluate_Stored_Information); A095, the train position reported to
+   --  the RBC; the manoeuvre's Train Data (3.18.3.9). Rejected, nothing of
+   --  it is taken (3.6.3.1.3, the user's decision of 2026-12-10). The
+   --  same direction is Confirm_Manoeuvre's, after the verdict (Same:
+   --  an authorisation in the train orientation taken, nothing done
+   --  here). The orientation follows the cab again once the mission has
+   --  ended or continues in Non Leading.
    --  Decision: the location based information of 3.7.3.4 b) is that of
    --  4.10's rows (the track description, the MA, the track conditions,
    --  the linking, the geographical position) and, by 3.6.1.1 a) and the
    --  table of 3.6.4.2.4, the level transition orders (with the table of
    --  priorities not yet applicable, A.3.4.1.2 k)'s deletion) and the RBC
    --  transition order
-   --  @req 3.7.3.4, 3.7.3.4 a), 3.7.3.4 b), 5.21.2.2 A075, 5.21.2.2 A095
-   procedure Adjust_For_Manoeuvre
+   --  @req 3.7.3.4, 3.7.3.4 b), 5.21.2.2 A075, 5.21.2.2 A095
+   procedure Adjust_For_Manoeuvre (Same : out Boolean)
      with Global => (Input    => (Current_Mode, EVC_Mission.State,
                                   EVC_Radio_Authority.State,
-                                  EVC_Config.State),
-                     Proof_In => EVC_Odometry.State,
+                                  EVC_Config.State, EVC_Odometry.State,
+                                  EVC_Radio_Info.State, EVC_Origins.State),
                      In_Out   => (EVC_Train_Data.State,
                                   EVC_Track_Description.State,
                                   EVC_Movement_Authority.State,
                                   EVC_Track_Conditions.State,
                                   EVC_Position.State, EVC_Sessions.State,
-                                  EVC_Levels.State, EVC_Radio.State)),
+                                  EVC_Levels.State, EVC_Radio.State,
+                                  EVC_Stored_Information.State)),
           Post => (if EVC_Position.Orientation
                         /= EVC_Position.Orientation'Old
                    then EVC_Position.Manoeuvre_Orientation)
@@ -384,6 +391,47 @@ is
                         = EVC_Position.Orientation'Old
                      and then EVC_Position.Manoeuvre_Orientation
                                 = EVC_Position.Manoeuvre_Orientation'Old
+                   then EVC_Position.Doubt_Over
+                          = EVC_Position.Doubt_Over'Old
+                        and then EVC_Position.Doubt_Under
+                                   = EVC_Position.Doubt_Under'Old)
+                  and then
+                  (if Same
+                   then EVC_Position.Orientation
+                          = EVC_Position.Orientation'Old
+                        and then EVC_Position.Manoeuvre_Orientation
+                                   = EVC_Position.Manoeuvre_Orientation'Old);
+
+   --  2b. 5.21.2.2 A050 before A075, 3.7.3.4 a), 3.18.3.2.5.1: a
+   --  Supervised Manoeuvre authorisation taken in this cycle in the train
+   --  orientation whose MA Evaluate_Stored_Information accepted (4.8.3
+   --  [4], EVC_Stored_Information.MA_Of) fixes the train orientation and
+   --  the front end at the far end of the consist (nothing else, 3.7.3.1);
+   --  A095, the train position reported to the RBC; the manoeuvre's Train
+   --  Data (3.18.3.9). Rejected, or from a group the on-board does not
+   --  know, nothing of this; nothing either unless Same (what
+   --  Adjust_For_Manoeuvre gave in the cycle). After the monitoring of
+   --  the cycle, whose snapshot holds the Train Data it was built with
+   --  @req 3.7.3.4 a), 5.21.2.2 A095
+   procedure Confirm_Manoeuvre (Same : Boolean)
+     with Global => (Input    => (EVC_Radio_Authority.State,
+                                  EVC_Stored_Information.State,
+                                  EVC_Config.State),
+                     Proof_In => EVC_Odometry.State,
+                     In_Out   => (EVC_Train_Data.State, EVC_Position.State,
+                                  EVC_Sessions.State)),
+          Post => EVC_Position.Orientation = EVC_Position.Orientation'Old
+                  and then EVC_Position.Active_Cab
+                             = EVC_Position.Active_Cab'Old
+                  and then EVC_Position.LRBG = EVC_Position.LRBG'Old
+                  and then (if EVC_Position.Manoeuvre_Orientation'Old
+                            then EVC_Position.Manoeuvre_Orientation)
+                  and then (if not Same
+                            then EVC_Position.Manoeuvre_Orientation
+                                   = EVC_Position.Manoeuvre_Orientation'Old)
+                  and then
+                  (if EVC_Position.Manoeuvre_Orientation
+                        = EVC_Position.Manoeuvre_Orientation'Old
                    then EVC_Position.Doubt_Over
                           = EVC_Position.Doubt_Over'Old
                         and then EVC_Position.Doubt_Under

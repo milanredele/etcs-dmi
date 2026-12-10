@@ -521,10 +521,49 @@ is
       end if;
    end Finish_Procedures;
 
-   procedure Adjust_For_Manoeuvre is
+   --  5.21.2.2 A075, A095, 3.18.3.9: the authorisation acted on, its MA
+   --  in the direction Opposite or not
+   procedure Act_On_Manoeuvre (Opposite : Boolean)
+     with Global => (Input    => EVC_Config.State,
+                     Proof_In => EVC_Odometry.State,
+                     In_Out   => (EVC_Train_Data.State, EVC_Position.State,
+                                  EVC_Sessions.State)),
+          Post => EVC_Position.Manoeuvre_Orientation
+                  and then EVC_Position.Orientation
+                           = (if Opposite
+                              then EVC_Distances.Opposite
+                                     (EVC_Position.Orientation'Old)
+                              else EVC_Position.Orientation'Old)
+                  and then EVC_Position.Active_Cab
+                             = EVC_Position.Active_Cab'Old
+                  and then EVC_Position.LRBG = EVC_Position.LRBG'Old
+                  and then (if not Opposite
+                              and then EVC_Position.Manoeuvre_Orientation'Old
+                            then EVC_Position.Doubt_Over
+                                   = EVC_Position.Doubt_Over'Old
+                                 and then EVC_Position.Doubt_Under
+                                            = EVC_Position.Doubt_Under'Old)
+   is
    begin
-      if EVC_Radio_Authority.SM_Taken then
-         if EVC_Radio_Authority.SM_Opposite then
+      EVC_Sessions.Request_Position_Report;
+      EVC_Position.Shift_For_Manoeuvre (Opposite, EVC_Train_Data.Consist);
+      if not EVC_Train_Data.Manoeuvre_Set then
+         EVC_Train_Data.Start_Manoeuvre_Set (EVC_Config.Current.Train);
+      end if;
+   end Act_On_Manoeuvre;
+
+   procedure Adjust_For_Manoeuvre (Same : out Boolean) is
+      Slot : constant EVC_Radio_Info.Count_T := EVC_Radio_Authority.SM_Slot;
+   begin
+      Same := EVC_Radio_Authority.SM_Taken
+              and then not EVC_Radio_Authority.SM_Opposite;
+      if EVC_Radio_Authority.SM_Taken and then EVC_Radio_Authority.SM_Opposite
+      then
+         if Slot in 1 .. EVC_Radio_Info.Count
+           and then EVC_Stored_Information.Turned_MA_Accepted
+                      (Slot,
+                       EVC_Position.Turned_Front_X (EVC_Train_Data.Consist))
+         then
             EVC_Track_Description.Delete ((others => True));
             EVC_Movement_Authority.Delete_MA;
             EVC_Track_Conditions.Reset
@@ -536,14 +575,13 @@ is
             EVC_Levels.Delete_Orders;
             EVC_Sessions.Delete_RBC_Order;
             EVC_Sessions.Manoeuvre_Turned;
+            Act_On_Manoeuvre (True);
+         elsif Slot > 0 then
+            EVC_Stored_Information.Ignore_Radio_Message (Slot);
          end if;
-         EVC_Sessions.Request_Position_Report;
-         EVC_Position.Shift_For_Manoeuvre
-           (EVC_Radio_Authority.SM_Opposite, EVC_Train_Data.Consist);
-         if not EVC_Train_Data.Manoeuvre_Set then
-            EVC_Train_Data.Start_Manoeuvre_Set (EVC_Config.Current.Train);
-         end if;
-      elsif Current_Mode = M_NL or else not EVC_Mission.Mission then
+      elsif not EVC_Radio_Authority.SM_Taken
+        and then (Current_Mode = M_NL or else not EVC_Mission.Mission)
+      then
          if EVC_Position.Manoeuvre_Orientation then
             EVC_Position.End_Manoeuvre;
          end if;
@@ -552,6 +590,19 @@ is
          end if;
       end if;
    end Adjust_For_Manoeuvre;
+
+   procedure Confirm_Manoeuvre (Same : Boolean) is
+      Slot : constant EVC_Radio_Info.Count_T := EVC_Radio_Authority.SM_Slot;
+   begin
+      if Same
+        and then EVC_Radio_Authority.SM_Taken
+        and then not EVC_Radio_Authority.SM_Opposite
+        and then Slot > 0
+        and then EVC_Stored_Information.MA_Of (Slot)
+      then
+         Act_On_Manoeuvre (False);
+      end if;
+   end Confirm_Manoeuvre;
 
    procedure Revalidate_Kept is
       use type EVC_Odometry.Cold_T;

@@ -683,6 +683,8 @@ is
       Contact_0 : constant EVC_Sessions.Contact_Brake_T :=
         EVC_Sessions.Contact_Brake with Ghost;
       Mode_0    : constant Mode_T := Current_Mode with Ghost;
+      --  an authorisation in the train orientation awaits its verdict
+      Same      : Boolean;
    begin
       if Failed_Flag then
          return;
@@ -693,7 +695,7 @@ is
       Report_Configuration;
       Read_Ports;
       Update_Position;
-      Adjust_For_Manoeuvre;
+      Adjust_For_Manoeuvre (Same);
       --  3.6.4.1.2 up to here: against the same LRBG, orientation and
       --  Supervised Manoeuvre the odometer's part of the confidence
       --  interval did not shrink
@@ -711,6 +713,13 @@ is
         (Standstill   => Snapshot.Train.Standstill,
          EMRRLS       => Snapshot.National.Q_NVEMRRLS,
          Unsupervised => EVC_SDM.Unsupervised (Snapshot, SDM_Work.Elements));
+      Confirm_Manoeuvre (Same);
+      pragma Assert
+        (if EVC_Position.LRBG = L_0
+           and then EVC_Position.Orientation = O_0
+           and then EVC_Position.Manoeuvre_Orientation = M_0
+         then EVC_Position.Doubt_Over >= Over_0
+              and then EVC_Position.Doubt_Under >= Under_0);
       Evaluate_Modes_And_Levels;
       Release_Transition_Buffer;
       Release_LS_Held;

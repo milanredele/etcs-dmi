@@ -440,10 +440,13 @@ is
 
    --  5.21.2.2 A075: a Supervised Manoeuvre authorisation was taken in
    --  this cycle, before Evaluate (SM_Taken); the direction of its MA
-   --  is opposite to the train orientation (SM_Opposite)
+   --  is opposite to the train orientation (SM_Opposite); its slot in
+   --  EVC_Radio_Info (SM_Slot, 0 when the table refused it)
    function SM_Taken return Boolean
      with Global => State;
    function SM_Opposite return Boolean
+     with Global => State;
+   function SM_Slot return EVC_Radio_Info.Count_T
      with Global => State;
 
    --  V_SM (7.5.1.170.1, field 9 of message 4, 8.7.2.1) of the last

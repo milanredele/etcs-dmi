@@ -329,13 +329,14 @@ package body EVC_Test_Manoeuvre is
    --  Req: an MA of 500 m from the LRBG 10 in the direction Q_DIR, flat,
    --  100 km/h, V_SM 30 km/h (V_SM codes of 5 km/h; Length_M the MA's;
    --  Grad_End_M, when not 0, the end of the gradient profile, short of
-   --  the MA for 4.8.3 [4])
+   --  the MA for 4.8.3 [4]; LRBG the group its header names)
    function SM_Authorisation (Req        : Unsigned_64;
                               Q_DIR      : Natural := 1;
                               V_SM       : Natural := 6;
                               Length_M   : Natural := 500;
                               Grad_End_M : Natural := 0;
-                              Later      : Natural := 0)
+                              Later      : Natural := 0;
+                              LRBG       : Natural := 10)
      return Byte_Array
    is
       V  : ETCS_Message.Value_Array := (others => 0);
@@ -350,7 +351,7 @@ package body EVC_Test_Manoeuvre is
    begin
       V (3) := Now_Stamp + Unsigned_64 (Later);
       V (5) := 123;
-      V (6) := 10;
+      V (6) := Unsigned_64 (LRBG);
       V (7) := Req;
       V (8) := 1;
       V (10) := Unsigned_64 (V_SM);
@@ -969,38 +970,105 @@ package body EVC_Test_Manoeuvre is
              & Mode_T'Image (EVC_Core.Mode));
    end Scenario_SM_Rejected_MA;
 
-   --  4.8.3, the row "Movement authority (SM Authorisation)", note [4];
-   --  4.8.1.2, Figure 3: rejected information leaves at the first
-   --  filter; 5.21.2.2: A075 (3.7.3.4 b), 4.4.21.1.7) follows E115 "an
-   --  SM authorisation is received", D080 and A050. Message 4 in the
-   --  direction opposite to the train orientation whose gradient ends at
-   --  200 m of its MA of 800 m: from FS with an MA (and from SR) the
-   --  mode, the MA, the track description, the linking, the position, the
-   --  orientation and the Train Data set are those before the message
+   --  4.8.3, the row "Movement authority (SM Authorisation)", notes [4]
+   --  and [5]; 4.8.1.2, Figure 3: rejected information leaves at the
+   --  first filter; 5.21.2.2: A075 (the turn, 4.4.21.1.7; the deletion,
+   --  3.7.3.4 b)) and A095 (the position report) follow E115 "an SM
+   --  authorisation is received", D080 and A050; 3.6.3.1.3 and the user's
+   --  decision of 2026-12-10: the packets of a rejected authorisation are
+   --  ignored. Inside a level 2 mission (FS entered from SR, a level
+   --  transition order stored), a message 4 whose MA is rejected leaves
+   --  the mode, the MA, the track description, the linking, the orders,
+   --  the position, the orientation and the Train Data as they were and
+   --  sends no position report: in the opposite direction by [4] from FS
+   --  and from SR, by [5] and with a group the on-board does not know; in
+   --  the same direction by [4]. The controls: the same direction and the
+   --  opposite direction accepted from FS: SM, the orientation fixed or
+   --  turned, the manoeuvre's Train Data, a position report
    procedure Scenario_SM_Opposite_Rejected is
-      procedure From (Mode : Mode_T) is
-         T      : Unsigned_64;
-         EOA    : Integer_64 := 0;
-         Steps  : Natural;
-         Linked : Boolean;
-         E0     : Dist_T;
-         O0, U0 : Length_T;
-         S0     : Sense_T;
-         Name   : constant String :=
-           "SM opposite rejected (" & Mode_T'Image (Mode) & "): ";
+      --  Message 15: a conditional stop 2000 m beyond the group 10
+      function Stop_Message return Byte_Array is
+         V : ETCS_Message.Value_Array := (others => 0);
+      begin
+         V (3) := Now_Stamp;
+         V (5) := 123;
+         V (6) := 10;
+         V (7) := 5;
+         V (8) := 1;
+         V (10) := 2;
+         V (11) := 2000;
+         return Message_Of (MCat.Track_M15, V);
+      end Stop_Message;
+
+      --  The mission: FS entered from SR by an MA to 500 m (5.4.6.1), a
+      --  level transition order to level 1 at 1500 m stored; then Mode
+      --  set (SR: without the MA) and, when Stop, a conditional stop
+      procedure Start_Mission (Mode : Mode_T; Stop : Boolean) is
+         P : ETCS_Track_Packets.P41.Packet_T :=
+           EVC_Test_Levels.Order (ETCS_Variables.M_LEVELTR_Level_1, 1500);
       begin
          Start_L2_SM;
+         EVC_Core.Set_Mode_For_Test (M_SR, L2);
+         Stand_X (300);
+         Give_Radio_Message (1, EVC_Test_Authority.Radio_MA (10, (300, 200)));
+         Stand_X (300);
+         P.Q_DIR := 2;
+         Give_Radio_Message (1, EVC_Test_Levels.Level_Message (10, P));
+         Stand_X (300);
+         if Mode = M_SR then
+            EVC_Core.Set_Mode_For_Test (M_SR, L2);
+            EVC_Movement_Authority.Delete_MA;
+            Stand_X (300);
+         end if;
+         if Stop then
+            Give_Radio_Message (1, Stop_Message);
+            Stand_X (300);
+         end if;
+         Check (EVC_Core.Mode = Mode and then EVC_Mission.Mission
+                and then EVC_Levels.Announced
+                and then (Mode /= M_FS
+                          or else EVC_Movement_Authority.MA_Present)
+                and then (EVC_Radio_Authority.Emergency_Stops = 1) = Stop,
+                "SM rejected in a mission: " & Mode_T'Image (Mode)
+                & " inside a mission, a level transition order stored; mode "
+                & Mode_T'Image (EVC_Core.Mode) & ", mission "
+                & EVC_Mission.Mission'Image);
+      end Start_Mission;
+
+      --  The driver asks SM; message 4 answers with Q_DIR, its MA of 800
+      --  m, its gradient ending at Grad_End_M (0: open), from the group
+      --  LRBG: Accepted, SM and the authorisation acted on, else nothing
+      --  of it taken
+      procedure Answer (Name       : String;
+                        Mode       : Mode_T;
+                        Q_DIR      : Natural;
+                        Grad_End_M : Natural;
+                        LRBG       : Natural := 10;
+                        Accepted   : Boolean := False;
+                        Stop       : Boolean := False)
+      is
+         T       : Unsigned_64;
+         Report  : Unsigned_64;
+         EOA     : Integer_64 := 0;
+         Steps   : Natural;
+         Linked  : Boolean;
+         Group   : Dist_T;
+         E0      : Dist_T;
+         O0, U0  : Length_T;
+         S0      : Sense_T;
+         Valid_0 : Boolean;
+         RBC_0   : Boolean;
+         N       : constant String := "SM rejected in a mission, " & Name & ": ";
+      begin
+         Start_Mission (Mode, Stop);
          if Mode = M_FS then
-            Give_Radio_Message
-              (1, EVC_Test_Authority.Radio_MA (10, (300, 200)));
-            Stand_X (300);
             EOA := Integer_64 (EVC_Stored_Information.Current.MA.EOA);
-         else
-            EVC_Core.Set_Mode_For_Test (Mode, L2);
-            Stand_X (300);
          end if;
          Steps := EVC_Stored_Information.Current.MRSP.Count;
          Linked := EVC_Position.Linking.Stored;
+         Group := EVC_Position.LRBG.X;
+         Valid_0 := EVC_Train_Data.Valid;
+         RBC_0 := EVC_Sessions.RBC_Order_Stored;
          Select_SM;
          T := Wait_For (MCat.Train_M131, 1_000);
          E0 := EVC_Position.Estimated_Front;
@@ -1008,37 +1076,78 @@ package body EVC_Test_Manoeuvre is
          U0 := EVC_Position.Interval_Under;
          S0 := EVC_Position.Orientation;
          Give_Radio_Message
-           (1, SM_Authorisation (T, Q_DIR => 0, Length_M => 800,
-                                 Grad_End_M => 200));
+           (1, SM_Authorisation (T, Q_DIR => Q_DIR, Length_M => 800,
+                                 Grad_End_M => Grad_End_M, LRBG => LRBG));
+         Report := Wait_For (MCat.Train_M136, 600);
          Stand_X (300);
+         if Accepted then
+            Check (T /= 0 and then EVC_Core.Mode = M_SM
+                   and then EVC_Position.Manoeuvre_Orientation
+                   and then (EVC_Position.Orientation = S0) = (Q_DIR = 1)
+                   and then EVC_Train_Data.Manoeuvre_Set
+                   and then not EVC_Train_Data.Valid
+                   and then Report /= 0,
+                   N & "SM, the orientation fixed or turned, the manoeuvre's "
+                   & "Train Data, a position report (4.6.3 [81], 5.21.2.2 "
+                   & "A075, A095, 3.18.3.9); mode "
+                   & Mode_T'Image (EVC_Core.Mode) & ", report" & Report'Image);
+            Check (Q_DIR = 1
+                   or else (not EVC_Levels.Announced
+                            and then EVC_Position.Estimated_Front /= E0),
+                   N & "the opposite direction: the orders deleted, the "
+                   & "position shifted (3.7.3.4 b), 4.4.21.1.7)");
+            return;
+         end if;
          Check (T /= 0 and then EVC_Core.Mode = Mode
                 and then not EVC_Sessions.SM_Waiting,
-                Name & "the mode kept, the wait ended (4.6.3 [81]); mode "
+                N & "the mode kept, the wait ended (4.6.3 [81]); mode "
                 & Mode_T'Image (EVC_Core.Mode));
          Check (EVC_Position.Orientation = S0
                 and then not EVC_Position.Manoeuvre_Orientation
+                and then EVC_Position.LRBG.X = Group
                 and then EVC_Position.Estimated_Front = E0
                 and then EVC_Position.Interval_Over >= O0
-                and then EVC_Position.Interval_Under >= U0
-                and then not EVC_Train_Data.Manoeuvre_Set,
-                Name & "the orientation, the position and the Train Data "
-                & "kept (5.21.2.2 A075 not reached):" & Dist_T'Image (E0)
-                & Dist_T'Image (EVC_Position.Estimated_Front));
+                and then EVC_Position.Interval_Under >= U0,
+                N & "the orientation and the position kept (5.21.2.2 A075 "
+                & "not reached, 4.4.21.1.7); front" & Dist_T'Image (E0)
+                & Dist_T'Image (EVC_Position.Estimated_Front)
+                & ", manoeuvre orientation "
+                & EVC_Position.Manoeuvre_Orientation'Image);
+         Check (not EVC_Train_Data.Manoeuvre_Set
+                and then EVC_Train_Data.Valid = Valid_0,
+                N & "the Train Data kept (3.18.3.9 not reached); manoeuvre "
+                & "set " & EVC_Train_Data.Manoeuvre_Set'Image);
+         Check (Report = 0,
+                N & "no position report for it (5.21.2.2 A095 not reached); "
+                & "report" & Report'Image);
+         --  the same direction from a known group: its gradient and SSP
+         --  are judged by their own rows (4.8.3: A [3] [17]) and taken
          Check (EVC_Position.Linking.Stored = Linked
-                and then EVC_Stored_Information.Current.MRSP.Count = Steps
+                and then (EVC_Stored_Information.Current.MRSP.Count = Steps
+                          or else (Q_DIR = 1 and then LRBG = 10))
                 and then (Mode /= M_FS or else Steps > 0)
+                and then EVC_Levels.Announced
+                and then EVC_Sessions.RBC_Order_Stored = RBC_0
                 and then (Mode /= M_FS
                           or else (EVC_Movement_Authority.MA_Present
                                    and then Integer_64
                                      (EVC_Stored_Information.Current.MA.EOA)
                                    = EOA)),
-                Name & "the MA, the track description and the linking kept "
-                & "(3.7.3.4 b) not applied):" & Natural'Image (Steps)
-                & Natural'Image (EVC_Stored_Information.Current.MRSP.Count));
-      end From;
+                N & "the MA, the track description, the linking and the "
+                & "orders kept, its own packets not taken (3.7.3.4 b) not "
+                & "applied, 3.6.3.1.3); MRSP steps" & Natural'Image (Steps)
+                & Natural'Image (EVC_Stored_Information.Current.MRSP.Count)
+                & ", order " & EVC_Levels.Announced'Image);
+      end Answer;
    begin
-      From (M_FS);
-      From (M_SR);
+      Answer ("opposite, [4], FS", M_FS, 0, 200);
+      Answer ("opposite, [4], SR", M_SR, 0, 200);
+      Answer ("opposite, [5], FS", M_FS, 0, 0, Stop => True);
+      Answer ("opposite, unknown group, FS", M_FS, 0, 0, LRBG => 99);
+      Answer ("same, [4], FS", M_FS, 1, 200);
+      Answer ("same, unknown group, FS", M_FS, 1, 0, LRBG => 99);
+      Answer ("same, accepted, FS", M_FS, 1, 0, Accepted => True);
+      Answer ("opposite, accepted, FS", M_FS, 0, 0, Accepted => True);
    end Scenario_SM_Opposite_Rejected;
 
    --  4.6.3 [81] "An MA, which is included in a Supervised Manoeuvre
