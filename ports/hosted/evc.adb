@@ -33,6 +33,7 @@ with Ada.Streams;   use Ada.Streams;
 with Ada.Streams.Stream_IO;
 with Ada.Text_IO;
 with DMI_Link_End;
+with DMI_Link_Frame;
 with DMI_Protocol;  use DMI_Protocol;
 with EVC_Bytes;
 with EVC_Config;
@@ -62,11 +63,39 @@ procedure Evc is
    --  again; nothing is asked of the DMI
    procedure Ignore_Gap (Lost : Positive) is null;
 
-   --  The link to the DMI of cab A: its frames to the environment's
-   --  reassembler, whole
+   --  The DMI started again: the DMI asks for the picture itself
+   procedure Ignore_Restart is null;
+
+   --  A frame of the DMI taken: to the environment's reassembler, whole
+   procedure From_DMI (Frame   : Stream_Element_Array;
+                       Sent_Ms : Interfaces.Unsigned_32) is
+      pragma Unreferenced (Sent_Ms);
+   begin
+      Sim_Onboard_Env.Receive (Frame);
+   end From_DMI;
+
+   --  The link to the DMI of cab A
    package Link_End is new DMI_Link_End
-     (DMI => 1, Capacity => 4096, Handle => Sim_Onboard_Env.Receive,
-      Missed => Ignore_Gap);
+     (DMI => 1, Capacity => 4096, Handle => From_DMI,
+      Missed => Ignore_Gap, Restarted => Ignore_Restart);
+
+   Steps_Done : Natural := 0;
+
+   --  What the link end counted, every ten seconds while it changes
+   Last_Report : DMI_Link_Frame.Counters_T;
+   procedure Report_Link is
+      use type DMI_Link_Frame.Counters_T;
+      C : constant DMI_Link_Frame.Counters_T := Link_End.Counters;
+   begin
+      if C /= Last_Report then
+         Ada.Text_IO.Put_Line
+           ("evc_onboard link: taken" & C.Accepted'Image & ", corrupted"
+            & C.Corrupted'Image & ", malformed" & C.Malformed'Image
+            & ", stale" & C.Stale'Image & ", lost" & C.Lost'Image
+            & " in" & C.Gaps'Image & " gaps, restarts" & C.Restarts'Image);
+         Last_Report := C;
+      end if;
+   end Report_Link;
 
    procedure Receive_Available is
       Request : Request_Type (N_Bytes_To_Read);
@@ -186,6 +215,7 @@ begin
       return;
    end if;
    Sim_Onboard_Env.Reset;
+   Link_End.Start_Sender (Link_Stream.Epoch_Now);
    --  the host's clock from the first cycle on (3.18.5.1), in place of
    --  the bench's fixed reference that Reset gives
    Give_UTC;
@@ -220,6 +250,9 @@ begin
          UTC_Countdown := UTC_Countdown - 1;
       end if;
       Sim_Onboard_Env.Take_DMI (Frames, Last);
+      Link_End.Set_Time
+        (Interfaces.Unsigned_32
+           (Long_Long_Integer (EVC_Core.Time_Ms) mod 2**32));
       if Last >= Frames'First then
          Link_Stream.Send_Frames (Frames (Frames'First .. Last), Channel,
                                   Link_End.Send'Unrestricted_Access);
@@ -234,6 +267,10 @@ begin
          Layout_Countdown := Layout_Countdown - 1;
       end if;
 
+      Steps_Done := Steps_Done + 1;
+      if Steps_Done mod (10_000 / Period) = 0 then
+         Report_Link;
+      end if;
       Next_Step := Next_Step + Milliseconds (Period);
       delay until Next_Step;
    end loop;

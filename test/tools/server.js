@@ -4,12 +4,12 @@
 // (see common/dmi_protocol.ads): every complete frame received from one
 // endpoint is forwarded unchanged to the other two. The DMI and the EVC
 // put each protocol frame in one frame of their link (common/
-// dmi_link_frame.ads: dmi u8, sequence u16, the frame, CRC-32,
-// COBS-encoded and ended by a 0): the hub takes them as a receiving end
-// does (a frame whose check fails is dropped and counted) and sends to
-// each of them as a link end of its own (its own sequence from 0 at every
-// connection); the browser gets and sends plain protocol frames, one per
-// WebSocket message.
+// dmi_link_frame.ads: dmi u8, epoch u32, sequence u16, time u32, the
+// frame, CRC-32, COBS-encoded and ended by a 0): the hub takes them as a
+// receiving end does (a frame whose check fails is dropped and counted)
+// and sends to each of them as a link end of its own (a new epoch at
+// every connection of either end, the sender's time passed on); the
+// browser gets and sends plain protocol frames, one per WebSocket message.
 //
 //   TCP 1337 : DMI
 //   TCP 1338 : EVC simulator
@@ -52,22 +52,25 @@ let lastSettings = null;
 const senders = { dmi: link.sender(1), evc: link.sender(1) };
 const counts = {};
 let dmiId = 1;
-function linkWrite(socket, to, frame) {
+// the sender's time of a frame from the EVC or the DMI goes on with it,
+// so that the DMI judges the age of the on-board's frames
+function linkWrite(socket, to, frame, sentMs) {
 	senders[to].dmi = dmiId;
+	if (sentMs !== undefined) senders[to].time = sentMs;
 	socket.write(senders[to].encode(frame));
 }
 
-function forward(from, frame) {
+function forward(from, frame, sentMs) {
 	const type = frame.readUInt8(0);
 	// screen frames, sounds and the settings of the display and the
 	// loudspeaker are for the UI only; flooding the EVC with 300 kB
 	// frames would stall its receive path
 	const uiOnly = type === MSG_FRAME || type === MSG_SOUND || type === MSG_SETTINGS;
 	if (from === 'dmi' && type === MSG_SETTINGS) lastSettings = Buffer.from(frame);
-	if (from !== 'dmi' && !uiOnly && dmiSocket) linkWrite(dmiSocket, 'dmi', frame);
+	if (from !== 'dmi' && !uiOnly && dmiSocket) linkWrite(dmiSocket, 'dmi', frame, from === 'evc' ? sentMs : undefined);
 	// a sound the DMI starts is also the on-board's report for its
 	// juridical record (SUBSET-027 4.2.4.22)
-	if (from !== 'evc' && (!uiOnly || type === MSG_SOUND) && evcSocket) linkWrite(evcSocket, 'evc', frame);
+	if (from !== 'evc' && (!uiOnly || type === MSG_SOUND) && evcSocket) linkWrite(evcSocket, 'evc', frame, from === 'dmi' ? sentMs : undefined);
 	if (from !== 'web' && webSocket && webSocket.readyState === WebSocket.OPEN) {
 		webSocket.send(frame);
 	}
@@ -77,11 +80,17 @@ function tcpEndpoint(port, name, assign) {
 	const server = net.createServer(function (socket) {
 		console.log(`${name} connected`);
 		assign(socket);
+		// a new connection is a new start of the hub's link end towards it
+		// and, for the other end, of the hub's end that forwards it: the
+		// epoch of each sender is new (link.epochNow)
+		const other = name === 'dmi' ? 'evc' : 'dmi';
 		senders[name] = link.sender(dmiId);
+		senders[other] = link.sender(dmiId);
 		// the DMI names itself in its frames; the EVC's are for that DMI
-		const receiver = link.receiver(null, (frame, dmi) => {
+		const receiver = link.receiver(null, (frame, dmi, lost, restart, sentMs) => {
 			if (name === 'dmi') dmiId = dmi;
-			forward(name, frame);
+			if (restart) senders[other] = link.sender(dmiId);
+			forward(name, frame, sentMs);
 		});
 		counts[name] = receiver.counts;
 		socket.on('data', (data) => receiver.feed(data));
@@ -112,7 +121,7 @@ wss.on('connection', function (ws) {
 let lastReport = '';
 setInterval(() => {
 	const report = Object.entries(counts)
-		.map(([name, c]) => `${name}: ${c.accepted} taken, ${c.corrupted} corrupted, ${c.lost} lost`)
+		.map(([name, c]) => `${name}: ${c.accepted} taken, ${c.corrupted} corrupted, ${c.stale} stale, ${c.lost} lost, ${c.restarts} restarts`)
 		.join(' | ');
 	if (report && report !== lastReport) console.log(`link frames from ${report}`);
 	lastReport = report;

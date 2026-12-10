@@ -14,6 +14,11 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+--  A generic is proved per instance (common/link_proof, etcs_link.gpr)
+pragma Warnings
+  (GNATprove, Off, "generic compilation unit is not analyzed",
+   Reason => "proved in the instances of DMI_Link_Proof");
+
 package body DMI_Link_End
   with SPARK_Mode
 is
@@ -26,14 +31,16 @@ is
       else Capacity_For (Capacity));
 
    Decoder : Decoder_T (Size);
-   Sender  : Sender_T := Start (DMI);
+   Sender  : Sender_T := Start (DMI, 0);
 
-   procedure Take (Frame : Stream_Element_Array; Lost : Natural) is
+   procedure Take (Frame : Stream_Element_Array; Arrival : Arrival_T) is
    begin
-      if Lost > 0 then
-         Missed (Lost);
+      if Arrival.Restart then
+         Restarted;
+      elsif Arrival.Lost > 0 then
+         Missed (Arrival.Lost);
       end if;
-      Handle (Frame);
+      Handle (Frame, Arrival.Sent_Ms);
    end Take;
 
    procedure Feed_All is new Feed (Take);
@@ -55,10 +62,15 @@ is
       Reset (Decoder);
    end Reset_Receiver;
 
-   procedure Restart_Sender is
+   procedure Start_Sender (Epoch : Unsigned_32) is
    begin
-      Sender := Start (DMI);
-   end Restart_Sender;
+      Sender := Start (DMI, Epoch);
+   end Start_Sender;
+
+   procedure Set_Time (Ms : Unsigned_32) is
+   begin
+      DMI_Link_Frame.Set_Time (Sender, Ms);
+   end Set_Time;
 
    procedure Send (Frame  : Stream_Element_Array;
                    Output : in out Stream_Element_Array;

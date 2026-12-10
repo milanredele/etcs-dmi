@@ -2592,9 +2592,18 @@ begin
          EVC_Core.Handle_Input (DMI, Bytes);
       end To_Core;
       procedure Ignore_Gap (Lost : Positive) is null;
+      procedure Ignore_Restart is null;
+      procedure To_Core_Timed (Frame   : Stream_Element_Array;
+                               Sent_Ms : Unsigned_32) is
+         pragma Unreferenced (Sent_Ms);
+      begin
+         To_Core (Frame);
+      end To_Core_Timed;
       package Link_End is new DMI_Link_End
-        (DMI => 1, Capacity => 1024, Handle => To_Core, Missed => Ignore_Gap);
-      Sender : DMI_Link_Frame.Sender_T := DMI_Link_Frame.Start (1);
+        (DMI => 1, Capacity => 1024, Handle => To_Core_Timed,
+         Missed => Ignore_Gap, Restarted => Ignore_Restart);
+      Epoch  : Unsigned_32 := 1;
+      Sender : DMI_Link_Frame.Sender_T := DMI_Link_Frame.Start (1, Epoch);
       Frame  : Stream_Element_Array (1 .. 64);
       Size   : Stream_Element_Offset;
       Wire   : Stream_Element_Array (1 .. 256) := (others => 0);
@@ -2644,7 +2653,9 @@ begin
                end;
             end if;
             if Chance (2) then
-               Sender := DMI_Link_Frame.Start (1);
+               --  a restart, now and then with an epoch not newer
+               Epoch := Epoch + Unsigned_32 (Pick (0, 3)) - 1;
+               Sender := DMI_Link_Frame.Start (1, Epoch);
             end if;
             EVC_Core.Tick (Pick (1, 200));
          exception

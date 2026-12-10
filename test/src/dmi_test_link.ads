@@ -17,4 +17,13 @@ package DMI_Test_Link is
 
    procedure Scenario_Link_Gap_Asks_Again;
 
+   --  The sender's start by its epoch; the epoch's circle
+   procedure Scenario_Link_Epoch;
+
+   --  A restart of either end seen from the driver's seat
+   procedure Scenario_Link_Restart_Seen;
+
+   --  At most one request for the picture a second on a lossy link
+   procedure Scenario_Link_Lossy_Requests;
+
 end DMI_Test_Link;

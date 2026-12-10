@@ -83,6 +83,13 @@ package General_Parameters is
    -- configuration value; 0 disables the supervision (regression
    -- scenarios drive the DMI without a cyclic EVC).
    EVC_Link_Timeout_Ms : Natural := 1000;
+
+   -- The shortest time between two requests of the DMI for the whole
+   -- picture (MSG_DMI_HELLO) after frames of the on-board were lost: a
+   -- request asked for within it is held until it has passed (one goes
+   -- then, however many were asked for). decision of the user of
+   -- 2026-12-10: at most one a second; 0 sends every request at once.
+   Picture_Request_Interval_Ms : constant Natural := 1000;
    
    -- DMI 5.2.2: driver adjustable (Brightness window, 11.3.8), median
    -- as default (5.2.2.2). The range is outside the scope of the DMI

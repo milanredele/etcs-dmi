@@ -605,10 +605,27 @@ package body DMI_Core is
    -- Internal failure containment, see Enter_Failure
    Has_Failed : Boolean := False;
 
-   -- EVC link supervision (General_Parameters.EVC_Link_Timeout_Ms)
+   -- EVC link supervision (General_Parameters.EVC_Link_Timeout_Ms): the
+   -- age of the speed shown, the time since the last speed state taken
+   -- plus its age when it was taken
    EVC_Heard    : Boolean := False; -- supervision arms with the first message
    Link_Lost    : Boolean := False;
-   Since_EVC_Ms : Natural := 0;
+   Speed_Age_Ms : Natural := 0;
+
+   -- The DMI's clock (the sum of the ticks, wrapping) and its alignment
+   -- with the on-board's (Handle_Timed_Message): the smallest difference
+   -- of the DMI's time of arrival and the on-board's time of making seen
+   -- since the start or Link_Restarted; the age of the message being
+   -- handled by it (0 for Handle_Message)
+   Local_Ms   : Interfaces.Unsigned_32 := 0;
+   Aligned    : Boolean := False;
+   Min_Offset : Interfaces.Unsigned_32 := 0;
+   Frame_Age  : Natural := 0;
+
+   -- Requests for the whole picture (Request_Picture): the time since the
+   -- last one went out, one held back
+   Since_Request_Ms : Natural := Natural'Last;
+   Request_Held     : Boolean := False;
 
    -- The keys of the DMI unit on the driver's desk (MSG_DESK_INPUT).
    -- They belong to the DMI unit, not to the EVC's picture: a link loss
@@ -687,12 +704,16 @@ package body DMI_Core is
       Reset_State;
       EVC_Heard := False;
       Link_Lost := False;
-      Since_EVC_Ms := 0;
+      Speed_Age_Ms := 0;
+      Aligned := False;
+      Frame_Age := 0;
       Desk_Settings_Down := False;
       Desk_Isolation_Down := False;
       Desk_Isolation_Ms := 0;
       -- the on-board sends again what it sends once (MSG_DMI_HELLO)
-      Queue_Message (MSG_DMI_HELLO, (1 .. 0 => 0));
+      Since_Request_Ms := Natural'Last;
+      Request_Held := False;
+      Request_Picture;
       -- DMI 5.2.2.2 / 5.2.3.2: the luminance and the volume are not reset
       -- here. They are settings of the DMI unit stored on board
       -- (General_Parameters), not data of the mission: the last stored
@@ -713,24 +734,92 @@ package body DMI_Core is
       Link_Lost := True;
    end Enter_Link_Lost;
 
+   -- A message of the on-board that decodes: the supervision arms with
+   -- the first one (the speed's age counted from it)
    procedure Note_EVC_Message is
    begin
-      -- the link (re)starts: tell the UI the settings again (MSG_SETTINGS)
-      if not EVC_Heard or else Link_Lost then
+      if not EVC_Heard then
+         -- the link starts: tell the UI the settings (MSG_SETTINGS)
          Settings_Due := True;
-      end if;
-      -- the picture was wiped at the loss: the on-board sends again what
-      -- it sends once, the texts still awaiting the driver's
-      -- acknowledgement among them (SUBSET-026 3.12.3.4.7.1)
-      if Link_Lost then
-         Queue_Message (MSG_DMI_HELLO, (1 .. 0 => 0));
+         Speed_Age_Ms := 0;
       end if;
       EVC_Heard := True;
-      Since_EVC_Ms := 0;
-      Link_Lost := False; -- the messages rebuild the picture
    end Note_EVC_Message;
 
+   -- A speed state that decodes, of age Frame_Age: Fresh when younger
+   -- than the limit (an older one counts as not received); a fresh one
+   -- ends a loss
+   procedure Note_Speed_State (Fresh : out Boolean) is
+      Limit : constant Natural := General_Parameters.EVC_Link_Timeout_Ms;
+   begin
+      Fresh := Limit = 0 or else Frame_Age < Limit;
+      if not Fresh then
+         return;
+      end if;
+      if Link_Lost then
+         -- the link restarts: tell the UI the settings again; the picture
+         -- was wiped at the loss: the on-board sends again what it sends
+         -- once, the texts still awaiting the driver's acknowledgement
+         -- among them (SUBSET-026 3.12.3.4.7.1); the messages rebuild the
+         -- picture
+         Settings_Due := True;
+         Request_Picture;
+         Link_Lost := False;
+      end if;
+      Speed_Age_Ms := Frame_Age;
+   end Note_Speed_State;
+
    function EVC_Link_Lost return Boolean is (Link_Lost);
+
+   --------------------------
+   -- Handle_Timed_Message --
+   --------------------------
+
+   procedure Handle_Timed_Message (The_Type : Msg_Type_T;
+                                   Payload  : Stream_Element_Array;
+                                   Sent_Ms  : Interfaces.Unsigned_32)
+   is
+      -- the DMI's time of arrival less the on-board's time of making:
+      -- the link's delay plus the difference of the two clocks
+      Offset : constant Interfaces.Unsigned_32 := Local_Ms - Sent_Ms;
+   begin
+      if Has_Failed then
+         return;
+      end if;
+      -- a smaller offset on the circle: this frame came sooner
+      if not Aligned or else Offset - Min_Offset >= 2**31 then
+         Min_Offset := Offset;
+         Aligned := True;
+      end if;
+      Frame_Age := Natural (Offset - Min_Offset);
+      Handle_Message (The_Type, Payload);
+      Frame_Age := 0;
+   end Handle_Timed_Message;
+
+   --------------------
+   -- Link_Restarted --
+   --------------------
+
+   procedure Link_Restarted is
+   begin
+      Aligned := False;
+   end Link_Restarted;
+
+   ---------------------
+   -- Request_Picture --
+   ---------------------
+
+   procedure Request_Picture is
+   begin
+      if Since_Request_Ms >= General_Parameters.Picture_Request_Interval_Ms
+      then
+         Queue_Message (MSG_DMI_HELLO, (1 .. 0 => 0));
+         Since_Request_Ms := 0;
+         Request_Held := False;
+      else
+         Request_Held := True;
+      end if;
+   end Request_Picture;
 
    -------------------
    -- Enter_Failure --
@@ -1861,11 +1950,28 @@ package body DMI_Core is
       -- the link's supervision is fed by a frame of the on-board that
       -- decodes: Note_EVC_Message runs once its length and counts are
       -- checked, in the branch or in the Apply procedure that checks them
+      -- while the speed is too old (EVC_Link_Lost) the failure picture
+      -- stays whatever else the on-board sends: only a fresh speed state
+      -- ends it; the driver's touches and the desk are the DMI's own
+      if Link_Lost
+        and then The_Type not in MSG_SPEED_STATE | MSG_POINTER
+                                 | MSG_DESK_INPUT
+      then
+         return;
+      end if;
+
       case The_Type is
          when MSG_SPEED_STATE =>
             if Payload'Length = Speed_State_Length then
                Note_EVC_Message;
-               Apply_Speed_State (Payload);
+               declare
+                  Fresh : Boolean;
+               begin
+                  Note_Speed_State (Fresh);
+                  if Fresh then
+                     Apply_Speed_State (Payload);
+                  end if;
+               end;
             end if;
          when MSG_MODE_LEVEL =>
             if Mode_Level_Length_OK (Payload) then
@@ -1974,12 +2080,22 @@ package body DMI_Core is
                         + Natural'Min (Delay_Type_Ms, Dt_Ms));
       end if;
 
+      -- a request for the picture held back goes out once the interval
+      -- since the last one has passed
+      Since_Request_Ms :=
+        Since_Request_Ms + Natural'Min (Dt_Ms, Natural'Last - Since_Request_Ms);
+      if Request_Held then
+         Request_Picture;
+      end if;
+
+      Local_Ms := Interfaces."+" (Local_Ms, Interfaces.Unsigned_32 (Dt_Ms));
+      -- the speed shown too old: the failure picture
       if EVC_Heard and then not Link_Lost
         and then General_Parameters.EVC_Link_Timeout_Ms > 0
       then
-         Since_EVC_Ms :=
-           Since_EVC_Ms + Natural'Min (Dt_Ms, Natural'Last - Since_EVC_Ms);
-         if Since_EVC_Ms >= General_Parameters.EVC_Link_Timeout_Ms then
+         Speed_Age_Ms :=
+           Speed_Age_Ms + Natural'Min (Dt_Ms, Natural'Last - Speed_Age_Ms);
+         if Speed_Age_Ms >= General_Parameters.EVC_Link_Timeout_Ms then
             Enter_Link_Lost;
          end if;
       end if;

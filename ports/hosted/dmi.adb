@@ -20,14 +20,16 @@
 --  ways: the DMI of cab A.
 
 with DMI_Core;
-with DMI_Link;
-with DMI_Link_End;
 with DMI_Protocol;
+with DMI_Link_End;
+with DMI_Link_Frame;
+with Ada.Text_IO;
 with Display.Screen;
 with Link_Stream;
 
 with GNAT.Sockets;  use GNAT.Sockets;
 with Ada.Streams;   use Ada.Streams;
+with Interfaces;    use type Interfaces.Unsigned_32;
 with Ada.Real_Time; use Ada.Real_Time;
 
 procedure Dmi is
@@ -38,14 +40,19 @@ procedure Dmi is
    Next_Frame     : Time := Clock;
    Frame_Interval : constant Time_Span := Milliseconds (50);
 
-   -- Incoming frame reassembly
-   package Link is new DMI_Link (DMI_Core.Handle_Message);
    Chunk : Stream_Element_Array (1 .. 4096);
 
-   --  A frame of the link taken: to the reassembler, whole
-   procedure To_Reassembler (Frame : Stream_Element_Array) is
+   --  A frame of the link taken (one whole protocol frame, its length
+   --  checked by the link) to DMI_Core with the on-board's time in it
+   procedure To_Reassembler (Frame   : Stream_Element_Array;
+                             Sent_Ms : Interfaces.Unsigned_32) is
    begin
-      Link.Feed (Frame);
+      if Frame'Length >= DMI_Protocol.Header_Length then
+         DMI_Core.Handle_Timed_Message
+           (DMI_Protocol.Msg_Type_T (Frame (Frame'First)),
+            Frame (Frame'First + DMI_Protocol.Header_Length .. Frame'Last),
+            Sent_Ms);
+      end if;
    end To_Reassembler;
 
    --  Frames of the on-board lost: the DMI's hello, so that the
@@ -53,12 +60,42 @@ procedure Dmi is
    procedure Ask_Again (Lost : Positive) is
       pragma Unreferenced (Lost);
    begin
-      DMI_Core.Queue_Message (DMI_Protocol.MSG_DMI_HELLO, (1 .. 0 => 0));
+      DMI_Core.Request_Picture;
    end Ask_Again;
+
+   --  The on-board started again: the clocks aligned again, the whole
+   --  picture asked for
+   procedure Ask_All is
+   begin
+      DMI_Core.Link_Restarted;
+      DMI_Core.Request_Picture;
+   end Ask_All;
 
    package Link_End is new DMI_Link_End
      (DMI => 1, Capacity => 65_536, Handle => To_Reassembler,
-      Missed => Ask_Again);
+      Missed => Ask_Again, Restarted => Ask_All);
+
+   --  The DMI's time for its frames, advanced with its ticks
+   Now_Ms : Interfaces.Unsigned_32 := 0;
+
+   --  What the link end counted, every ten seconds while it changes
+   Last_Report : DMI_Link_Frame.Counters_T;
+   procedure Report_Link is
+      use type DMI_Link_Frame.Counters_T;
+      C : constant DMI_Link_Frame.Counters_T := Link_End.Counters;
+   begin
+      if C /= Last_Report or else DMI_Core.EVC_Link_Lost then
+         Ada.Text_IO.Put_Line
+           ("dmi link: taken" & C.Accepted'Image & ", corrupted"
+            & C.Corrupted'Image & ", malformed" & C.Malformed'Image
+            & ", stale" & C.Stale'Image & ", lost" & C.Lost'Image
+            & " in" & C.Gaps'Image & " gaps, restarts" & C.Restarts'Image
+            & "; the on-board's speed too old: "
+            & DMI_Core.EVC_Link_Lost'Image);
+         Last_Report := C;
+      end if;
+   end Report_Link;
+
 
    --  The screen and the outbox, sent as link frames after each cycle
    Outgoing : aliased Link_Stream.Collector (400_000);
@@ -83,6 +120,7 @@ procedure Dmi is
 
 begin
    DMI_Core.Initialise;
+   Link_End.Start_Sender (Link_Stream.Epoch_Now);
 
    Create_Socket (Client);
    Address.Addr := Inet_Addr ("127.0.0.1");
@@ -98,8 +136,12 @@ begin
 
          -- 2. Advance time dependent state (flashing, buttons)
          DMI_Core.Tick (50);
+         Now_Ms := Now_Ms + 50;
+         Link_End.Set_Time (Now_Ms);
+         if Now_Ms mod 10_000 = 0 then
+            Report_Link;
+         end if;
          if DMI_Core.EVC_Link_Lost and then not Was_Lost then
-            Link.Reset;
             Link_End.Reset_Receiver;
          end if;
          Was_Lost := DMI_Core.EVC_Link_Lost;

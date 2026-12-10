@@ -17,9 +17,15 @@ package body DMI_Wasm is
 
    --  The link to the on-board: the protocol frames it takes to the
    --  reassembler, whole
-   procedure To_Receiver (Frame : Stream_Element_Array) is
+   procedure To_Receiver (Frame   : Stream_Element_Array;
+                          Sent_Ms : Unsigned_32) is
    begin
-      Link.Feed (Frame);
+      if Frame'Length >= DMI_Protocol.Header_Length then
+         DMI_Core.Handle_Timed_Message
+           (DMI_Protocol.Msg_Type_T (Frame (Frame'First)),
+            Frame (Frame'First + DMI_Protocol.Header_Length .. Frame'Last),
+            Sent_Ms);
+      end if;
    end To_Receiver;
 
    --  Frames of the on-board lost: the DMI's hello, so that the on-board
@@ -27,11 +33,25 @@ package body DMI_Wasm is
    procedure Missed (Lost : Positive) is
       pragma Unreferenced (Lost);
    begin
-      DMI_Core.Queue_Message (DMI_Protocol.MSG_DMI_HELLO, (1 .. 0 => 0));
+      DMI_Core.Request_Picture;
    end Missed;
 
+   --  The on-board started again: the clocks aligned again, the whole
+   --  picture asked for
+   procedure Restarted is
+   begin
+      DMI_Core.Link_Restarted;
+      DMI_Core.Request_Picture;
+   end Restarted;
+
    package Link_End is new DMI_Link_End
-     (DMI => 1, Capacity => 16_384, Handle => To_Receiver, Missed => Missed);
+     (DMI => 1, Capacity => 16_384, Handle => To_Receiver, Missed => Missed,
+      Restarted => Restarted);
+
+   --  The epoch of the DMI's link end: its starts in this module (the
+   --  page loads both ends afresh); the DMI's time, advanced by Tick
+   Starts : Unsigned_32 := 0;
+   Now_Ms : Unsigned_32 := 0;
 
    Rx : Stream_Element_Array (1 .. 16384);
    Tx : Stream_Element_Array (1 .. DMI_Core.Outbox_Size);
@@ -46,7 +66,8 @@ package body DMI_Wasm is
       DMI_Core.Initialise;
       Link.Reset;
       Link_End.Reset_Receiver;
-      Link_End.Restart_Sender;
+      Starts := Starts + 1;
+      Link_End.Start_Sender (Starts);
       Was_Lost := False;
    end Initialise;
 
@@ -63,6 +84,8 @@ package body DMI_Wasm is
    procedure Tick (Dt_Ms : Unsigned_32) is
    begin
       DMI_Core.Tick (Natural (Dt_Ms));
+      Now_Ms := Now_Ms + Dt_Ms;
+      Link_End.Set_Time (Now_Ms);
       if DMI_Core.EVC_Link_Lost and then not Was_Lost then
          Link.Reset;
          Link_End.Reset_Receiver;

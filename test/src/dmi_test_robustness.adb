@@ -649,9 +649,12 @@ package body DMI_Test_Robustness is
          Check (DMI_Core.EVC_Link_Lost, "link lost after the timeout");
          Check_Frame ("evc_link_lost");
 
-         -- the EVC comes back: normal presentation resumes
+         -- the EVC comes back: normal presentation resumes; the mode
+         -- sent before the speed state that ends the loss was dropped,
+         -- the next cycle's mode rebuilds the picture
          Send_FS_Picture;
          Check (not DMI_Core.EVC_Link_Lost, "link recovered");
+         Send_FS_Picture;
          Check (Display.Screen.Files.Digest = Picture,
                 "picture restored after recovery");
       end;
@@ -895,7 +898,12 @@ package body DMI_Test_Robustness is
       Check (DMI_Core.EVC_Link_Lost, "link lost after the timeout");
       Check (Hellos = 0, "no hello while the link is up or lost");
 
-      -- the on-board heard again: the DMI asks once for what it shows
+      -- the on-board's speed heard again: the DMI asks once for what it
+      -- shows
+      Send_Speed_State (V_Cur => 0, V_Perm => 0, V_Target => 0,
+                        V_Release => 0, V_Sbi => 0, V_Wsl => 0,
+                        D_Target => 0, Monitoring => 0, Dial_Range => 1,
+                        Vrelease_Exists => False);
       Send_Mode_Level (Mode => 2, Level => 4);
       Step;
       Listen;
@@ -1048,10 +1056,13 @@ package body DMI_Test_Robustness is
       Check (DMI_Core.EVC_Link_Lost,
              "8.2.3.1.2: frames of a refused length keep no link alive,"
              & " the link lost at the timeout");
-      Send_Mode_Level (Mode => 2, Level => 4);
+      Send_Speed_State (V_Cur => 0, V_Perm => 0, V_Target => 0,
+                        V_Release => 0, V_Sbi => 0, V_Wsl => 0,
+                        D_Target => 0, Monitoring => 0, Dial_Range => 1,
+                        Vrelease_Exists => False);
       Step;
       Check (not DMI_Core.EVC_Link_Lost,
-             "a frame that decodes brings the link back");
+             "a speed state that decodes brings the link back");
       Reset;
    end Scenario_EVC_Link_Wrong_Length;
 
