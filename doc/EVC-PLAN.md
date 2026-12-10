@@ -48224,3 +48224,26 @@ Means 0.30 to 0.39 M instructions; the worst is about 3.8 times the mean. Highes
 - **What the age cannot see:** a delay there from the first frame on and never smaller (the alignment takes it as the clocks' difference). **What it must not mistake:** the clocks' drift (assumption: 100 ppm each, 200 ppm between): the alignment absorbs by itself a DMI clock slower than the on-board's (the minimum follows down), not a faster one: 0.2 ms a second, 720 ms in an hour (not caught within the hour), the failure picture at 4500 s with a speed state every 100 ms. A re-alignment at 300 ppm at most is proposed (B9995, decision, not built).
 - **The proof (B9875 closed).** `etcs_link.gpr`: `DMI_Link_CRC`, `DMI_Link_Frame`, `DMI_Link_End` and its instances of the hosts' capacities (`common/link_proof/dmi_link_proof.ads`: 4096 the on-board's, 65536 the DMI's; a generic is proved per instance), the on-board's prover switches; the plain `evc/prove.sh` proves it after `etcs_evc.gpr` in the same slot and log (one margin, the wide checks, no warning, none unproved) and prints the counts apart: the on-board 18492 checks (unchanged), the link 228, none unproved, margin 47726 of 100000 steps (the on-board's), 4 wide of 6; `-u` of a `dmi_link*` unit proves the link alone; `test/check.sh` builds the project with the on-board's style. Found by it: `Judge` needed its postcondition on `D.Count`.
 - **Verification:** `test/check.sh` ok (`dmi_test` 2416 checks, `evc_test` 18518, the fuzzers raised 0 with their link phases), the wasm build and both smokes (node of VS Code: B9996), the cross build (text 1 277 352 B, unchanged); TCP end to end (`obj/e2e.sh`, hub, `obj/evc_onboard`, `obj/dmi`): in 10 s the DMI took 407 frames, 0 dropped, the on-board 1 (the hello); after killing and restarting `obj/dmi`: the on-board's end counted 1 restart and took the new DMI's hello, the new DMI 407 frames, 0 dropped, the speed never too old. The runner unchanged (1591 / 889 / 732, 0 untriaged); no sequence moved.
+
+### UDP over Ethernet without a board: Ethernet II, ARP, IPv4, UDP as pure units, back to back on the host (e8/udp) (2026-12-10)
+
+Built (B9878's pure half): `ports/net`, SPARK, the on-board's switches and restrictions. `Net_Wire` (big-endian
+fields byte by byte, the RFC 1071 sum), `Net_Ethernet` (60 .. 1514 B; the FCS the controller's), `Net_ARP`
+(RFC 826; a group or zero sender refused), `Net_IPv4` (options skipped by IHL, fragments dropped, TTL not judged:
+RFC 1122 3.2.1.7; sent DF, TTL 64), `Net_UDP` (length the IP payload's; checksum 0 refused: every partner computes
+it), `Net_Box` (Start, Receive, Send, Take_Frame; 26 counters; no ICMP). A payload is 0 .. 1472 B: a DMI frame
+(512 B at most) makes a link frame of 523 B at most, two to a datagram; a cycle's outputs beyond one datagram go in
+several of whole link frames (the join, B9878). The partners' MACs static or resolved per partner (one datagram
+held each, asked again after 60 s, requests 1 s apart): the user's, static recommended (B10075); the addresses into
+the configuration (B10076). Compared: RFC 1071's example, the IPv4 header of checksum B861, CRC-32 CBF43926;
+datagrams of 0, 1, 17, 18, 19, 100, 1471, 1472 B byte for byte with python3's struct and its own RFC 1071 sum, the
+FCS model with zlib.crc32 (`test/tools/net_frames.py`); never the kernel's bytes (a raw socket or BPF needs root):
+the first interoperation is a board or a tap device. `obj/net_test` (103 checks): three boxes on a hub, every
+length both ways clean, then 2 % lost, 2 % repeated, 5 % damaged: no wrong payload, a damaged frame taken only
+through its source MAC or padding; fuzz 600000 frames, raised 0, random taken 0; two to four bytes changed passed
+the 16-bit sums with a wrong payload 82 times in 200000 (the FCS's and the link CRC's job). Under QEMU
+(`ports/net/qemu/run.sh`) the loop's 2948 frames have the host's digest. TMS570: text 11080 B, data 12, bss 0; a
+box's state about 4.7 kB, the caller's. Proved ad hoc: 335 checks, none unproved, 482 steps at most (B10077).
+No sequence moved, no golden. PC: a UDP socket, no root (`ports/hosted/evc.adb`, `dmi.adb`, `test/tools/server.js`;
+ports/net unused there). Board, below `Net_Ethernet`, from memory: the EMAC with CPPI descriptors (8 kB of CPPI
+RAM), receive buffers about 8 x 1536 B, MDIO for the DP83630's link state (B9878).

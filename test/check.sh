@@ -80,6 +80,9 @@ silent_build obj/bench_pc -s -j0 -p -q -P ports/bench/bench_pc.gpr
 silent_build obj/bench_board -s -j0 -p -q -P ports/bench/bench_board.gpr
 # the link's units and instances of its proof, with the on-board's style
 silent_build obj/link -c -s -j0 -p -q -P etcs_link.gpr
+# the network layers between the boxes with the on-board's switches and
+# restrictions (their test, obj/net_test, is built above)
+silent_build obj/net -s -j0 -p -q -P ports/net/net.gpr
 
 # The checks are independent programs on one core each: they run side by
 # side, every one into its own file, and are reported in this order when
@@ -138,6 +141,10 @@ start evc_s076_run 1 ./obj/evc_s076_run
 start evc_tunnel_test 1 ./obj/evc_tunnel_test
 # the board's executive on a simulated timer
 start evc_executive_test 1 ./obj/evc_executive_test
+# the network layers: back to back, fuzz, bounds; their frames checked by
+# python3's own build of them
+start net_test 1 ./obj/net_test
+start net_frames 1 python3 test/tools/net_frames.py
 wait
 
 # Every result in the order above; a failing check shows its last lines

@@ -1,0 +1,33 @@
+--  The back-to-back loop of the network layers (test/src/net_loop) on the
+--  target's code under QEMU's Cortex-R5F, with the start, the memory map
+--  and the semihosting of ports/tms570/qemu: run by run.sh here, which
+--  compares the digest of the frames with the host's.
+project Net_Qemu is
+
+   for Languages use ("Ada", "Asm_Cpp");
+   for Source_Dirs use ("..", ".", "../../../test/src", "../../tms570/qemu");
+   for Source_Files use
+     ("net_wire.ads", "net_wire.adb", "net_ethernet.ads", "net_ethernet.adb",
+      "net_arp.ads", "net_arp.adb", "net_ipv4.ads", "net_ipv4.adb",
+      "net_udp.ads", "net_udp.adb", "net_box.ads", "net_box.adb",
+      "net_loop.ads", "net_loop.adb", "net_qemu.adb",
+      "qemu_host.ads", "qemu_host.adb", "qemu_start.S");
+   for Object_Dir use "../../../obj/net_qemu";
+   for Exec_Dir use "../../../obj/net_qemu";
+   for Main use ("net_qemu.adb");
+
+   package Compiler is
+      for Switches ("Ada") use ("-gnatwa", "-gnatw.X", "-g");
+   end Compiler;
+
+   package Binder is
+      for Switches ("Ada") use ("-t");
+   end Binder;
+
+   package Linker is
+      for Switches ("Ada") use
+        ("-T", Net_Qemu'Project_Dir & "../../tms570/qemu/qemu.ld",
+         "-Wl,--be8", "-Wl,--no-warn-rwx-segments");
+   end Linker;
+
+end Net_Qemu;

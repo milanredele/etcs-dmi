@@ -1,0 +1,26 @@
+--  The network layers between the boxes (Ethernet II, ARP, IPv4, UDP and
+--  the box's end, Net_Box), compiled alone with the on-board's switches
+--  and restrictions: no main program, the objects only. The cross build:
+--
+--    ETCS_PROJECT=ports/net/net.gpr ports/tms570/build.sh
+--
+--  (objects under obj/net/tms570, their sizes printed). test/check.sh
+--  builds it on the host for the switches; etcsdmi.gpr builds the same
+--  units for their test, obj/net_test.
+with "../../etcs_evc.gpr";
+
+project Net is
+
+   for Source_Dirs use (".");
+   for Object_Dir use "../../obj/net";
+
+   package Builder renames Etcs_Evc.Builder;
+
+   package Compiler is
+      for Switches ("ada") use Etcs_Evc.Compiler'Switches ("ada");
+      for Local_Configuration_Pragmas use "../../evc/restrictions.adc";
+   end Compiler;
+
+   package Prove renames Etcs_Evc.Prove;
+
+end Net;
