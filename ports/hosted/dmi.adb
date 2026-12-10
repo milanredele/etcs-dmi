@@ -22,7 +22,6 @@
 with DMI_Core;
 with DMI_Link;
 with DMI_Link_End;
-with DMI_Protocol;
 with Display.Screen;
 with Link_Stream;
 
@@ -56,7 +55,7 @@ procedure Dmi is
    procedure Ask_Again (Lost : Positive) is
       pragma Unreferenced (Lost);
    begin
-      DMI_Core.Queue_Message (DMI_Protocol.MSG_DMI_HELLO, (1 .. 0 => 0));
+      DMI_Core.Request_Picture;
    end Ask_Again;
 
    --  The on-board started again: the DMI's hello as well

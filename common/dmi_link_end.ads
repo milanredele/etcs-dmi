@@ -23,11 +23,11 @@
 --  (its epoch) or else after Missed when frames were lost just before
 --  it; Send puts one protocol frame as one link frame into the host's
 --  output, with the epoch given at Start_Sender and the time given at
---  Set_Time. The DMI's hosts answer Missed and Restarted with the DMI's
---  hello (DMI_Protocol.MSG_DMI_HELLO), so that the on-board sends again
---  what it sends once; the
---  on-board's hosts ignore them (a driver's action lost is pressed
---  again). A time-out is the user's.
+--  Set_Time. The DMI's hosts answer Missed and Restarted with a request
+--  for the whole picture (DMI_Core.Request_Picture: MSG_DMI_HELLO, at
+--  most one a second), so that the on-board sends again what it sends
+--  once; the on-board's hosts ignore them (a driver's action lost is
+--  pressed again). A time-out is the user's.
 
 with Ada.Streams;    use Ada.Streams;
 with DMI_Link_Frame; use DMI_Link_Frame;

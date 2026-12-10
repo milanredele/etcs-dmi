@@ -9,7 +9,10 @@ with DMI_Link_End;
 with DMI_Link_Frame;  use DMI_Link_Frame;
 with DMI_Protocol;
 with DMI_Test_Support;
+with DMI_Text_Messages;
+with General_Parameters;
 with Interfaces;      use Interfaces;
+with Speed_And_Distance;
 with Test_Support;    use Test_Support;
 
 package body DMI_Test_Link is
@@ -412,7 +415,7 @@ package body DMI_Test_Link is
       pragma Unreferenced (Lost);
    begin
       Hello_Due := Hello_Due + 1;
-      DMI_Core.Queue_Message (DMI_Protocol.MSG_DMI_HELLO, (1 .. 0 => 0));
+      DMI_Core.Request_Picture;
    end Ask_Again;
 
    Restarts_Told : Natural := 0;
@@ -455,6 +458,7 @@ package body DMI_Test_Link is
    begin
       DMI_Test_Support.Reset;
       DMI_End.Reset_Receiver;
+      DMI_Core.Tick (General_Parameters.Picture_Request_Interval_Ms);
       DMI_Core.Take_Outbox (Wire, Last); -- what the reset queued
       DMI_End.Receive (Link_Frame (S, Status));
       DMI_End.Receive (Link_Frame (S, Status));
@@ -555,7 +559,8 @@ package body DMI_Test_Link is
             Feed_Note (D, Link_Frame (New_S, Payload));
             Check (Taken = 1 and then Restarted
                      and then Gap = Natural (K * K * 10),
-                   "link: a restart whose first" & K'Image & "0 frames are "
+                   "link: a restart whose first"
+                   & Sequence_T'Image (K * K * 10) & " frames are "
                    & "lost seen at the first that arrives");
          end;
       end loop;
@@ -618,6 +623,7 @@ package body DMI_Test_Link is
       --  the on-board restarts; its first frame is lost
       DMI_Test_Support.Reset;
       DMI_End.Reset_Receiver;
+      DMI_Core.Tick (General_Parameters.Picture_Request_Interval_Ms);
       DMI_Core.Take_Outbox (Wire, Last);
       Hello_Due := 0;
       Restarts_Told := 0;
@@ -626,6 +632,8 @@ package body DMI_Test_Link is
       DMI_Core.Take_Outbox (Wire, Last);
       Restarts_Told := 0;
       Stale_Before := DMI_End.Counters.Stale;
+      --  a second after the request of the restart seen above
+      DMI_Core.Tick (General_Parameters.Picture_Request_Interval_Ms);
       Last := Link_Frame (EVC_New, Status)'Length;
       Check (Last > 0, "link: the on-board's first frame after its start lost");
       DMI_End.Receive (Link_Frame (EVC_New, Status));
@@ -637,5 +645,129 @@ package body DMI_Test_Link is
                and then Restarts_Told = 1,
              "link: a late copy from before the on-board's restart dropped");
    end Scenario_Link_Restart_Seen;
+
+   --------------------------------------------------------------------
+   --  The rate of the DMI's requests for the whole picture on a lossy
+   --  link: 5 % of the on-board's frames with a bit flipped, 2 % lost,
+   --  for 120 s of 100 ms cycles; the on-board sends its speed every
+   --  cycle and a text once, again at every request
+   --------------------------------------------------------------------
+
+   --  The protocol frame of a speed state with the train speed V
+   function Speed_Frame (V : Unsigned_16) return Stream_Element_Array is
+      use DMI_Protocol;
+      Result : Stream_Element_Array (1 .. Header_Length + Speed_State_Length);
+      Offset : Stream_Element_Offset := Result'First;
+   begin
+      Put_Header (Result, Offset, MSG_SPEED_STATE, Speed_State_Length);
+      Put_U16 (Result, Offset, V);
+      for K in 1 .. 5 loop
+         Put_U16 (Result, Offset, 120);
+      end loop;
+      Put_U32 (Result, Offset, 0);
+      Put_U8 (Result, Offset, 0);
+      Put_U8 (Result, Offset, 1);
+      Put_U8 (Result, Offset, 0);
+      Put_U8 (Result, Offset, 0);
+      Put_U8 (Result, Offset, 0);
+      return Result;
+   end Speed_Frame;
+
+   --  The protocol frame of the plain text ID "AB"
+   function Text_Frame (ID : Unsigned_16) return Stream_Element_Array is
+      use DMI_Protocol;
+      Result : Stream_Element_Array (1 .. Header_Length + Text_Header_Length + 2);
+      Offset : Stream_Element_Offset := Result'First;
+   begin
+      Put_Header (Result, Offset, MSG_TEXT, Text_Header_Length + 2);
+      Put_U16 (Result, Offset, ID);
+      Put_U8 (Result, Offset, 4);
+      Put_U8 (Result, Offset, 10);
+      Put_U8 (Result, Offset, 5);
+      Put_U8 (Result, Offset, 2);
+      Put_U8 (Result, Offset, 65);
+      Put_U8 (Result, Offset, 66);
+      return Result;
+   end Text_Frame;
+
+   procedure Scenario_Link_Lossy_Requests is
+      Cycles  : constant := 1_200;
+      Seed    : Unsigned_32 := 12_345;
+      S       : Sender_T := Start (1, 900);
+      Asked   : Natural := 0;
+      Sent    : Natural := 0;
+      Gaps_Before : constant Natural := DMI_End.Counters.Gaps;
+      Resend  : Boolean := True;
+      Last_V  : Unsigned_16 := 0;
+
+      function Next_Random return Natural is
+      begin
+         Seed := Seed * 1_103_515_245 + 12_345;
+         return Natural (Shift_Right (Seed, 16) mod 100);
+      end Next_Random;
+
+      --  one frame of the on-board on the faulty wire (none in the last
+      --  two seconds, so that the picture settles)
+      procedure Put (Frame : Stream_Element_Array; Cycle : Natural) is
+         Wire : Stream_Element_Array := Link_Frame (S, Frame);
+         R    : constant Natural := Next_Random;
+         Bit  : constant Natural := Next_Random;
+      begin
+         Sent := Sent + 1;
+         if Cycle <= Cycles - 20 and then R < 2 then
+            return;
+         elsif Cycle <= Cycles - 20 and then R < 7 then
+            Wire (Wire'First + Stream_Element_Offset (Bit mod (Wire'Length - 1)))
+              := Wire (Wire'First + Stream_Element_Offset (Bit mod (Wire'Length - 1)))
+                 xor 16#10#;
+         end if;
+         DMI_End.Receive (Wire);
+      end Put;
+   begin
+      DMI_Test_Support.Reset;
+      DMI_End.Reset_Receiver;
+      General_Parameters.EVC_Link_Timeout_Ms := 1000;
+      for Cycle in 1 .. Cycles loop
+         if Resend then
+            Put (Text_Frame (7), Cycle);
+            Resend := False;
+         end if;
+         --  three frames a cycle, as the on-board's status, mode and speed
+         Last_V := Unsigned_16 (Cycle mod 100);
+         Put (Speed_Frame (Last_V), Cycle);
+         Put (Speed_Frame (Last_V), Cycle);
+         Put (Speed_Frame (Last_V), Cycle);
+         DMI_Core.Tick (50);
+         DMI_Core.Tick (50);
+         --  the on-board answers a request with what it sends once
+         if Hellos > 0 then
+            Asked := Asked + 1;
+            Resend := True;
+         end if;
+      end loop;
+      Check (DMI_End.Counters.Gaps - Gaps_Before > Cycles / 10,
+             "link: the lossy run has more gaps than seconds ("
+             & Natural'Image (DMI_End.Counters.Gaps - Gaps_Before) & " in"
+             & Natural'Image (Cycles / 10) & " s)");
+      Check (Asked <= 1 + Cycles / 10,
+             "link: at most one request for the picture a second ("
+             & Natural'Image (Asked) & " in" & Natural'Image (Cycles / 10)
+             & " s, the first at the start)");
+      declare
+         Shown : constant Speed_And_Distance.Speed_T :=
+           Speed_And_Distance.Get_Speed;
+         Text_Held : constant Boolean := DMI_Text_Messages.Holds (7);
+         Frame : constant Stream_Element_Array := Speed_Frame (Last_V);
+      begin
+         DMI_Core.Handle_Message
+           (DMI_Protocol.MSG_SPEED_STATE,
+            Frame (DMI_Protocol.Header_Length + 1 .. Frame'Last));
+         Check (Text_Held and then not DMI_Core.EVC_Link_Lost
+                  and then Speed_And_Distance."=" (Speed_And_Distance.Get_Speed, Shown),
+                "link: the picture right at the end of the lossy run: the "
+                & "text sent once held, the last speed shown");
+      end;
+      General_Parameters.EVC_Link_Timeout_Ms := 0;
+   end Scenario_Link_Lossy_Requests;
 
 end DMI_Test_Link;

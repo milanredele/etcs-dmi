@@ -610,6 +610,11 @@ package body DMI_Core is
    Link_Lost    : Boolean := False;
    Since_EVC_Ms : Natural := 0;
 
+   -- Requests for the whole picture (Request_Picture): the time since the
+   -- last one went out, one held back
+   Since_Request_Ms : Natural := Natural'Last;
+   Request_Held     : Boolean := False;
+
    -- The keys of the DMI unit on the driver's desk (MSG_DESK_INPUT).
    -- They belong to the DMI unit, not to the EVC's picture: a link loss
    -- does not release them, DMI_Core.Initialise does.
@@ -692,7 +697,9 @@ package body DMI_Core is
       Desk_Isolation_Down := False;
       Desk_Isolation_Ms := 0;
       -- the on-board sends again what it sends once (MSG_DMI_HELLO)
-      Queue_Message (MSG_DMI_HELLO, (1 .. 0 => 0));
+      Since_Request_Ms := Natural'Last;
+      Request_Held := False;
+      Request_Picture;
       -- DMI 5.2.2.2 / 5.2.3.2: the luminance and the volume are not reset
       -- here. They are settings of the DMI unit stored on board
       -- (General_Parameters), not data of the mission: the last stored
@@ -723,7 +730,7 @@ package body DMI_Core is
       -- it sends once, the texts still awaiting the driver's
       -- acknowledgement among them (SUBSET-026 3.12.3.4.7.1)
       if Link_Lost then
-         Queue_Message (MSG_DMI_HELLO, (1 .. 0 => 0));
+         Request_Picture;
       end if;
       EVC_Heard := True;
       Since_EVC_Ms := 0;
@@ -731,6 +738,22 @@ package body DMI_Core is
    end Note_EVC_Message;
 
    function EVC_Link_Lost return Boolean is (Link_Lost);
+
+   ---------------------
+   -- Request_Picture --
+   ---------------------
+
+   procedure Request_Picture is
+   begin
+      if Since_Request_Ms >= General_Parameters.Picture_Request_Interval_Ms
+      then
+         Queue_Message (MSG_DMI_HELLO, (1 .. 0 => 0));
+         Since_Request_Ms := 0;
+         Request_Held := False;
+      else
+         Request_Held := True;
+      end if;
+   end Request_Picture;
 
    -------------------
    -- Enter_Failure --
@@ -1972,6 +1995,14 @@ package body DMI_Core is
            Natural'Min (Delay_Type_Ms,
                         Desk_Isolation_Ms
                         + Natural'Min (Delay_Type_Ms, Dt_Ms));
+      end if;
+
+      -- a request for the picture held back goes out once the interval
+      -- since the last one has passed
+      Since_Request_Ms :=
+        Since_Request_Ms + Natural'Min (Dt_Ms, Natural'Last - Since_Request_Ms);
+      if Request_Held then
+         Request_Picture;
       end if;
 
       if EVC_Heard and then not Link_Lost

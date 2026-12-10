@@ -56,6 +56,13 @@ package DMI_Core is
    -- for General_Parameters.EVC_Link_Timeout_Ms (mode SF is shown)
    function EVC_Link_Lost return Boolean;
 
+   -- The on-board is asked for the whole picture (MSG_DMI_HELLO): what it
+   -- sends once is sent again. The hosts call it when frames of the
+   -- on-board were lost or the on-board started again; at most one
+   -- request goes out per General_Parameters.Picture_Request_Interval_Ms,
+   -- one asked for within it goes out when it has passed (Tick)
+   procedure Request_Picture;
+
    -- Queue an outbound message; used by input handling and sound logic
    procedure Queue_Message (The_Type : Msg_Type_T;
                             Payload  : Stream_Element_Array);

@@ -75,6 +75,7 @@ begin
    DMI_Test_Link.Scenario_Link_Gap_Asks_Again;
    DMI_Test_Link.Scenario_Link_Epoch;
    DMI_Test_Link.Scenario_Link_Restart_Seen;
+   DMI_Test_Link.Scenario_Link_Lossy_Requests;
    DMI_Test_Supervision.Scenario_Supervision_Sounds;
    DMI_Test_Supervision.Scenario_TC_Areas_Kept;
    DMI_Test_Supervision.Scenario_Level_NTC_In_C8;

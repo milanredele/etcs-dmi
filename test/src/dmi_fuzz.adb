@@ -488,14 +488,14 @@ procedure DMI_Fuzz is
       pragma Unreferenced (Lost);
    begin
       Gaps_Told := Gaps_Told + 1;
-      DMI_Core.Queue_Message (MSG_DMI_HELLO, (1 .. 0 => 0));
+      DMI_Core.Request_Picture;
    end Missed;
 
    Restarts_Told : Natural := 0;
    procedure Restarted is
    begin
       Restarts_Told := Restarts_Told + 1;
-      DMI_Core.Queue_Message (MSG_DMI_HELLO, (1 .. 0 => 0));
+      DMI_Core.Request_Picture;
    end Restarted;
 
    package Link_End is new DMI_Link_End
