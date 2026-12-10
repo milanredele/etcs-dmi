@@ -48247,3 +48247,110 @@ box's state about 4.7 kB, the caller's. Proved ad hoc: 335 checks, none unproved
 No sequence moved, no golden. PC: a UDP socket, no root (`ports/hosted/evc.adb`, `dmi.adb`, `test/tools/server.js`;
 ports/net unused there). Board, below `Net_Ethernet`, from memory: the EMAC with CPPI descriptors (8 kB of CPPI
 RAM), receive buffers about 8 x 1536 B, MDIO for the DP83630's link state (B9878).
+
+### Review of round 102: five items re-derived blind (e8/review-102) (2026-12-10)
+
+Readings written before the code (outside the worktree); then the units, the scenarios, one target replay and one
+probe of my own (`obj/rv/drift/drift_main`, DMI_Core alone, not committed).
+
+**Item 1 (a), Kn+ and Kn-: disagree in part (the steps), agree (the range).** "It shall be possible to define up to
+N steps" is one wording in 3.13.2.2.3.1.2 (seven, the deceleration models), 3.13.2.2.9.2.2 (five, Kn),
+3.13.2.3.7.11.1 (five, Kv_int), 3.13.2.3.7.12.1 (five, Kr_int), 3.13.2.2.3.1.9 (two sets of three): a capability the
+on-board must have, silent on a sixth; it does not bound the data. 3.13.2.2.9.2.1 "shall be given as step functions in
+the range from 0 to 10 m/s2" is a property of the data as given (3.18.3.2 c), 3.18.3.2.1): refusing 10.001 m/s2 checks
+the text's own bound. `EVC_Config.Get_Kn` reads Kn with `Get_Curve` into a `Decel_Curve_T` of `Max_Curve_Steps` (8)
+steps and then refuses more than five: the refusal is not a limit of the store, it is the letter read as a bound,
+while the same wording for the deceleration models is read as a capability (matrix "8 >= 7"). The two readings are
+not consistent. What an installation loses by a sixth to eighth step of Kn: its image refused, the on-board failed with
+the brake applied; no safety loss, the train does not run. Settled by the user: one reading for both (B10095).
+
+**Item 1 (b), the pending selection of level 2 at the End of Mission: agree.** 3.5.3.4.2 asks the session of d) once
+the old one is terminated; 3.5.3.8 b) aborts at the End of Mission any session being established, whatever its reason;
+a session merely pending is between the two, the text silent; 5.5.4.1.2 forbids one to report the End of Mission.
+`Pending` (EVC_Sessions) holds every session waiting for a free slot (b) by `Open`, d), e), h), f) after a loss
+(3.5.4.3.1), 3.5.3.7.4.1): each of them, had it started, 3.5.3.8 b) would abort; none is asked in SB after the End of
+Mission; the contact itself stays in `Network`. Not too wide. Not too narrow: the entry into SH is `Ends_Mission`;
+nothing of `Pending` survives a power-up. The hour glass one cycle after SB is invisible from the driver's seat. The
+control run of `Scenario_Session_Level_2_Pending_EoM` catches a `Pending` left (the session with RBC 300 opened).
+
+**Item 2, the image kept without power: disagree in part.** 4.10 column NP keeps (U) the national values, the
+immediate or conditional level transition order, the accumulated under/overestimation, the not yet applicable table of
+priority, the Radio Network information, the operated system version, the VBCs, the language, the generic LS function
+marker, the ATO selector position, and (to be revalidated) the EOLM, the train position, the level, the table of
+priority and the RBC contact; 4.11.1.1 (page 89 rendered): no cold movement, the five become valid; a cold movement or
+no information, the EOLM and the table become unknown, the position, the level and the RBC contact stay invalid.
+(i) `Put_Kept` and `Get_Kept` write and read every component of `Kept_T` in one order, the sub-records too (position,
+contact and network, VBC, EOLM, national set); `T_NVCONTACT` (at most 3 600 000) fits its 3 bytes. Not kept and not
+named in the unit's header (which names the radio system and the not yet applicable table): the generic LS function
+marker (`EVC_LS_Display.Marker`), unchanged at NP. (ii) Nothing comes back valid without the odometer's "no cold
+movement" (`EVC_Core.Modes.Revalidate_Kept` waits while it is unknown): the statuses hold; another train's or an old
+image is the host's matter and the cold movement detection's (3.15.8.1, 72 h), the image carrying no identity of the
+on-board. (iii) Exactly half the circle apart or equal counters only come from a host fault (First taken). A hole:
+`Give` sets the counter from the copy `Choose` names before decoding it; when that newer copy has a right CRC but a
+field refused and the older is used, the next `Take` numbers past the refused one and its parity names the slot of the
+copy in use: the first write after the power-up overwrites the only usable copy, and a cut in it leaves nothing kept
+(fail-safe, availability; a right CRC over a field out of range needs a version skew or a defect). (iv) `Choose`
+always First fails "two copies: written in turn"; `Valid` without the CRC fails the cut loop and the flipped byte 700;
+`Decode` alone without it is masked by `Choose` (unreachable). Settles: B10096.
+
+**Item 3, the board's cycle: disagree in part (the test only).** What the loop must do (written first): tick with the
+time elapsed, count overruns and stop as failed beyond a bound, stay silent once failed, serve the chip's watchdog after
+each completed pass, in the failure states too (a reset would start the on-board again from No Power with the failure
+forgotten; a hang must expire it). `Board_Executive.Step` does exactly that: `Serve_Watchdog` last, after
+`Run_On_Board`; a step without the timer's flag serves nothing. The test: ticking with the nominal period fails
+`Late_Cycle` (250 ms expected); sending in a failure state fails the `Sends = 0` checks of X4; serving the watchdog
+before the cycle's work instead of after passes every check (the double counts calls, `Served = N` either way), so the
+header's "each held by obj/evc_executive_test" does not hold for X3's "never by a cycle that did not complete". The
+tunnel: `Outputs_Check` is the CRC of the bytes given to `Send` (`Send_Outputs`): it covers the pipe only; a record
+lost, doubled or reordered between `EVC_Core.Take_Outputs` and `Send` is in the value as well, and only the comparison
+of the cycles' digests with the direct run catches it, radio and ATO records aside as the authors say. B10097.
+
+**Item 4 (a), the epoch: disagree.** `DMI_Link_Frame.Judge` takes a newer epoch as a restart, drops an older one or one
+exactly half the circle ahead, and within an epoch a sequence more than 32767 ahead; `Reset` keeps the epoch;
+`test/tools/link.js` has the same rules. `Reset_Receiver` is called by `ports/hosted/dmi.adb` only (at the failure
+picture); the on-board's host never resets its receiver. A DMI box that restarts with an epoch not newer (its clock in
+the past after a flat RTC battery or a time set back, or two starts in one tenth of a second in a reset loop) is
+dropped as stale by the on-board until the on-board is powered off; an equal epoch until the new sequence passes the
+old one, which, with frames sent only on the driver's actions, may be never. From the driver's seat: the DMI's own
+receiver is fresh, so a picture comes (without what the on-board sends once, its hello being dropped too), and every
+button is dead, with nothing shown. Unbounded and silent: not acceptable for the receiver nobody restarts. The 32768
+jump is not reachable towards the on-board (frames only on actions) and the DMI's side resets at the failure picture;
+the hub's new epoch per connection is the test set-up's. B10098.
+
+**Item 4 (b), the age of the speed: disagree (the drift).** At a tick the sum "time since taken plus age when taken"
+equals the true age when arrivals are dated at the last tick (the quantisation cancels); the min's own quantisation
+adds less than a cycle; the check at the tick lets a speed up to the limit plus one cycle stay on screen, inherent to
+a cyclic check. The u32 wrap is modular with a half-circle test; a stamp in the future becomes the new alignment (age 0).
+The drift is there as described (`Scenario_Speed_Age`: the loss at cycle 45 000, 4500 s at 200 ppm) and worse: once
+lost, a speed state ends it only when younger than 1000 ms by the alignment, which drift keeps older, and the alignment
+is learnt again only on a new epoch (`Link_Restarted`) or `Initialise`; `Reset_Receiver` keeps the epoch. Probe:
+60 000 cycles of `Drift_200`, the first loss at cycle 45 000, every one of the 15 001 cycles after it lost, lost at the
+end. From the driver's seat: with nothing wrong, after 75 min (200 ppm) or a few hours (ordinary crystals, about half of
+all pairs of boxes), the speed and the whole picture gone for the rest of the journey. A defect to fix before anything
+else built on the link; the scenario checks the loss, not the recovery. B10099.
+
+**Item 4 (c), what the failure picture drops: agree.** The hello re-sends what is sent once (texts awaiting
+acknowledgement, system status entries, train types, stored values, version, RBC contact, status, track conditions,
+VBC list); the rest is cyclic (speed, mode and level with their acknowledgements, on-board, planning with its orders).
+
+**Item 4 (d), the request's rate: agree.** A gap in the first second after a request is held until the second ends: the
+picture can be wrong up to a second longer; that is the user's bound of one request a second as decided.
+
+**Item 5 (a), the network layers: agree.** My own builder (Python struct, the RFC 1071 sum with the pseudo header, DF,
+TTL 64, padded to 60 bytes) gives the eight UDP frames of `obj/net_test --dump` (built by `Net_Box`) byte for byte,
+payloads of 0, 1, 16, 17, 18 bytes and two of about 1500 included. From memory: RFC 1122 4.1.3.4 lets a receiver
+accept a zero UDP checksum, refusing it is the application's option, right for a pair of our own boxes; learning a MAC
+from a gratuitous ARP is spoofable by any station of the segment, the premise is a closed segment and the static table
+(B10075) is the answer elsewhere; no echo answer departs from RFC 1122 3.2.2.6 (a MUST for a host), harmless on a
+closed link, to be named as a deviation.
+
+**Item 5 (b), the cycle's measurement: agree.** Every call of the bench that changes `EVC_Core` goes through the
+`Core_` wrappers or `Take_Outputs` (recorded); `S076_Run` only reads. `ports/tms570/qemu_replay.sh 3040400_05`: equal
+(956 takings, 4984 records), Tick worst 891 783 instructions, mean 312 721, main stack 27 424 B. The stack's mark is
+taken from the first Tick on (a power-up inside a sequence included), the power-up before it reported apart. A deepest
+stack seen below the computed worst case is not evidence for the computed value, only not against it; 24 B apart says
+the analysis is tight on the path reached.
+
+**Counts:** ten verdicts (items 1, 4 and 5 by part): five agree (1 b, 4 c, 4 d, 5 a, 5 b), five disagree (1 a, 2 and 3
+in part; 4 a, 4 b), none undecided. Calls: 4 (b) first, a defect to fix before the link is built on;
+then 4 (a), the on-board's receiver bounded; 1 (a) for the user; 2 and 3 small. Lines B10095 to B10099.
