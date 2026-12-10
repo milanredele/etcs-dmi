@@ -47327,3 +47327,203 @@ Four packages and a blind review of the two that change `evc/`.
 Master before: runner 1591 passed (29 with a correction) / 889 failed /
 732 blocked; `evc_test` 18307 checks; proof 18378 checks, none
 unproved; stack 27440 of 32768 B.
+
+### The chip and the program: what the runtime gives, the executive, the faults, memory and time (e8/target) (2026-12-10)
+
+An inventory, no code. "Read" names a file and line, "measured" the
+command (scripts under the branch's `obj/e8t/`, not committed), "from
+memory" a document to check: SPNU563 (TMS570LC43x reference manual),
+SPNS195 (data sheet), the LaunchPad's user guide (number to check).
+R is `~/.local/share/etcs-dmi/runtimes/light-tms570lc`.
+
+**The startup as installed** (read):
+
+| Step, in order | Where |
+|---|---|
+| vectors at 0: reset to `__gnat_init`; the four traps loop on themselves (weak: exporting the symbol replaces one); IRQ, FIQ load the PC from the VIM (IRQVECREG, FIQVECREG) | R/gnat/crt0.S 69-80 |
+| registers zeroed, SP and SPSR of SVC, FIQ, IRQ, ABT, UND, SYS; stays in SYS | crt0.S 178-236 |
+| FPU on (CPACR, FPEXC.EN), d0-d15 zeroed | crt0.S 241-262 |
+| `__cpu_errata` (weak, empty); .bss cleared; .data copied | crt0.S 103, 110-138 |
+| `__gnat_board_init` by the reset cause SYSESR: 0, return; 16#8800# (power-on): clocks, event bus export (PMCR.X), ECC; 16#20#: clocks, event bus | R/gnat/s-tms570.adb 356-391 |
+| clocks: PLL1 300 MHz, flash wait states, LPO trim, HCLK, VCLK, RTICLK (RCLKSRC) | R/gnat/system_tms570lc43.c 303-551 |
+| ECC: flash `FEDACCTRL1 := 16#000A_060A#`; RAM hardware initialisation (MINITGCR, MSIENA, MSTCGSTAT); ACTLR bits 26-27 | s-tms570.adb 282-325 |
+| MPU regions 0-8 (flash, RAM non-cacheable), the caches enabled | s-tms570.adb 117-350 |
+| `main`; its return calls `_exit`: SYSECR := 16#8000#, a reset (from memory, SPNU563 SYSECR) | crt0.S 148-151, R/gnat/s-macres.adb 60-74 |
+
+Stacks (R/ld/common.ld 43-49): main 20 KiB, IRQ 1 KiB, SVC, ABT, UND,
+FIQ 256 B; `__stack_size` replaces the main one. The last chance
+handler prints on the SCI at 0xFFF7E400 (R/gnat/s-textio.adb 51) and
+calls `_exit`: **a failed check resets the board** today.
+
+**Not in it**, of §5's list: the CPU self-test (STC), the RAM
+self-test (PBIST), the lockstep compare self-test (CCM-R5F), the ESM
+set-up (only the event bus to it), the watchdog, the RTI. And the
+order is suspect: the RAM's ECC is initialised after .bss and .data
+were written and after Board_Init pushed its return address
+(measured, `arm-eabi-objdump -d s-tms570.o`: `push {r4, lr}` at 0x10,
+`pop {r4, pc}` at 0x218 after the power-on branch). From memory
+(SPNU563, automatic RAM initialisation) that rewrites the whole RAM:
+the return goes to 0, and the second start, SYSESR now clear, skips
+the MPU and the caches. B9795, to see with the debugger.
+
+**Loaders** (R/ld/tms570.ld, flash.ld, hiram.ld, loram.ld): FLASH,
+code at 0 and data in RAM at 0x0800_0000 (512 kB); HIRAM, both in RAM
+at 0x0800_0000; LORAM, RAM swapped to 0 (BMMCR1) by the debugger. The
+on-board's code is 914 kB (below): **it cannot run from RAM**; HIRAM
+serves a small bring-up program the debugger loads, the on-board is
+flashed.
+
+**Interrupts.** No tasking, no Ada handlers: the IRQ vector jumps to
+the VIM's address; a handler here is IRQ-mode assembly (r0-r3, r12,
+lr saved, the SPSR if it nests, d0-d7 and FPSCR if it uses the FPU,
+`subs pc, lr, #4`) on the 1 KiB IRQ stack. The executive needs none
+if it polls the RTI (question 1).
+
+**Big-endian.** BE-32 (runtime.xml `-mbe32`; ELF flags 0x5000400, no
+BE8: measured, `readelf -h`). A register is a 32-bit `Volatile`
+object at its address, as s-textio.adb does: no byte order question.
+`common/` and `evc/` read every wire field byte by byte
+(ports/tms570/README.md, "Endianness").
+
+**The executive.** The hosts (read): `ports/hosted/evc.adb` 44-227
+and the bench (`test/wasm/index.html` 610, 1678) run
+`Sim_Onboard_Env.Step (100)` every 100 ms: `Handle_Input` for each
+balise passed, the odometer sample, the TIU and RTM inputs, then
+`Tick (Dt_Ms)`, then the outputs taken (sim/sim_onboard_env.adb
+379-440); before the loop `Configure` (an image file) and `Set_UTC`;
+an exception calls `Enter_Failure`. The runner: 100 ms
+(`S076_Bench.Cycle_Ms`). The on-board assumes no period (`Tick` takes
+any, evc/evc_core.ads 463-470; no cycle constant in `evc/`). The text
+bounds the reaction: SUBSET-041 5.2.1.1, balise to emergency brake
+< 1 s.
+
+The board's main: the startup (T1), the configuration block to
+`Configure` (e8/links), `Initialise` or `Power_Up`, then the loop:
+wait for the RTI compare flag, clear it, the ports (e8/links) to
+`Handle_Input`, `Tick (Period)`, `Take_Outputs` into
+`EVC_Outbox.Take_Room` (2582 B) to the ports, serve the watchdog,
+keep the cycle's time. An overrun (the flag set again before the
+wait) is counted and the next `Tick` gets the time elapsed; overruns
+beyond a bound of the user's are a fault (question 3). In SF the
+loop goes on without command records: the TIU's watchdog keeps the
+emergency brake (§5). The code: `ports/tms570/` with a project beside
+`etcs_evc.gpr`; the executive's logic a SPARK unit under
+`evc/restrictions.adc`, generic over a timer and the registers so
+that a host test runs it on a simulated timer; the register bindings
+a small unit outside SPARK.
+
+**Faults** (the chip's side from memory: SPNU563 ESM, RTI, system
+module; SPNS195 "ESM channel assignments"):
+
+| Board fault | Detected by | The on-board is told | Size |
+|---|---|---|---|
+| lockstep compare (CCM-R5F) | ESM group 2, nERROR pin | nothing (the core is not trusted): stop, the TIU watchdog brakes | S |
+| uncorrectable ECC, RAM or flash | ESM, data abort | as above | S |
+| correctable ECC (one bit) | ESM group 1 | nothing; counted | S |
+| clock or oscillator | ESM, reset | the reset: a power-up | S |
+| watchdog expired (DWD, DWWD) | RTI | the reset | S |
+| power-up self-test (STC, PBIST, CCM) | the startup | never started: silent, brake | M |
+| periodic self-test, the core trusted | the executive | `Report_Fault` (B1840): memorised in SL, NL, PS, else SF with its JRU record | M |
+| failed check | last chance handler | `Enter_Failure`, as the hosts do | S |
+
+The on-board (read): `EVC_Core.Enter_Failure` memorises the fault in
+SL, NL and PS and elsewhere falls silent (evc/evc_core.ads 607-643);
+`S076_Bench.Fault` calls it. The six sequences filed E8: 3170200_05
+(failed at 53 in SV21, SV22, SV30) expects the JRU record of the SF
+entry (M_MODE 9) after "a safety critical fault" in SR, which a silent
+on-board cannot give and one told by `Report_Fault` can; 4040600_01
+(failed at 27) expects in L2 SL the session opened to report it (the
+triage line: ours opens none; not re-traced here). Left of B3863:
+which board faults go to `Report_Fault` (question 2).
+
+**Memory** (measured). `ports/tms570/build.sh` on master, objects
+before the link: text 1 266 228, data 33 431, bss 272 281 B. Linked
+(`obj/e8t/probe/run.sh`: the on-board with a three-call main, flash
+loader, `--gc-sections`; `arm-eabi-size -A`, `arm-eabi-nm --size-sort
+-S`, `obj/e8t/units.py` by unit):
+
+| Region | Bytes | Of |
+|---|---|---|
+| flash: .text 914 132, .rodata 53 008, .data image 33 796 | 1 000 944 | 4 MiB (24 %) |
+| RAM: .data 33 796, .bss 272 920 | 306 716 | 512 KiB |
+| with the main stack's 32 KiB budget and 2 KiB mode stacks | 341 532 | (65 %) |
+| left for the port (link buffers, its state) | 182 756 | |
+
+Largest in RAM: `evc_core` 59 791 (`Sdm_Work` 40 448, `Snapshot`
+12 400), `evc_track_description` 49 002, `evc_stored_information`
+40 469, `evc_track_conditions` 38 485, `evc_position` 31 015. In
+flash: `etcs_track_packets` 98 644, `evc_stored_information` 91 388,
+`evc_sessions` 84 996, `evc_core` 71 069, `evc_sdm` 52 980
+(`EVC_SDM.Step` 14 256 B, the largest function). The old notes:
+AGENTS.md's "128 kB" is the DMI's; round 90's 272 kB of bss is
+272 920 B. The stack: 27 440 of 32 768 B (`ports/tms570/stack.sh`,
+again), but the runtime's default main stack is 20 KiB (B9796). The
+stores: twelve of 96 elements, 7 696 B each (92 352 B); an element is
+80 B, the two `Dist_T` offsets 16 of them (64-bit,
+evc/evc_distances.ads 26): 32-bit would save 9 to 18 kB, not needed
+for room; their cost in time is T8's.
+
+**Time.** On the host: a timer around `EVC_Core.Tick` in the runner,
+the worst per sequence and of the corpus; the heavy cycles are those
+with full stores and a long MA (the 400 elements of the envelope of
+`EVC_Profiles`, the targets of `EVC_SDM.Step`, the stored
+information's `Evaluate`). On the board: the Cortex-R5's cycle
+counter (PMCCNTR; from memory, Cortex-R5 TRM) read around `Tick`, the
+worst kept and sent with the outputs. The period promised is the
+user's: the worst on the board over a replayed corpus, times a margin
+the user sets, within SUBSET-041's 1 s.
+
+**Emulation** (measured, `obj/e8t/qemu/trial.sh`). QEMU 11.1.2 has a
+`cortex-r5f` core (machine `none`; `xlnx-zcu102` of the aarch64
+binary), no TMS570. Three instructions and a semihosting exit:
+little-endian runs, exit 0; **BE-32 does not** (killed after 4 s,
+`cfgend` off and on: QEMU's v7 cores know BE-8, not BE-32); the same
+object linked `--be8` runs. So the on-board compiled as for the
+target, linked BE-8, runs under `-cpu cortex-r5f,cfgend=on` with a
+main of its own and no TMS570 startup: it shows the code generator,
+the FPU, the big-endian libgcc and the data's byte order against the
+host's outputs; not the startup, the peripherals, the time, the ECC,
+the lockstep.
+
+**Flashing and debugging.** Measured: `arm-eabi-gdb` 17.2 is in the
+toolchain (`gnat_arm_elf_16.1.0_10fc8bc6/bin`); `openocd` is not
+installed. From memory (the LaunchPad's guide): an XDS110 probe on
+the board, JTAG and a virtual serial port on one USB cable; OpenOCD
+drives the XDS110 but flashing this chip needs TI UniFlash (macOS).
+The first steps: HIRAM, a small program the debugger loads.
+
+(a) **Work packages**, in this order:
+
+| Package | Files | Size | Depends on | On the host | The board for |
+|---|---|---|---|---|---|
+| T1 startup of our own | ports/tms570/ crt0, init | L | B9795 seen | cross build, map | all it does |
+| T2 linker script (USER) | ports/tms570/evc.ld | S | T1 | map, ASSERTs on stacks | boot |
+| T3 executive | ports/tms570/ main, executive | M | T2, e8/links | SPARK, simulated timer | the period |
+| T4 ESM, traps, watchdog | ports/tms570/ | M | T3 | reaction logic | error pin, resets |
+| T5 self-tests (STC, PBIST, CCM, flash ECC) | ports/tms570/ | L | T1 | the sequence as a state machine | all of it |
+| T6 `EVC_Core.Report_Fault` (B1840) | evc/ | M | question 2 | evc_test, six sequences | none |
+| T7 QEMU BE-8 replay | test/, ports/tms570/ | M | none | itself | none |
+| T8 time, host and board | test/src/, ports/tms570/ | S | T3 | host worst case | the board's |
+
+(b) **Before the first run on the board**: the LaunchPad
+LAUNCHXL2-570LC43 and its USB cable; a flashing tool (UniFlash, or
+OpenOCD once shown to flash it); a terminal on the virtual serial
+port; an output that shows the brake command (an LED or a header
+pin, the user's choice); question 4 answered.
+
+(c) **Questions for the user**:
+
+1. The cycle's drive: (a) poll the RTI compare flag, no interrupt
+   (S); (b) an RTI interrupt through the VIM, a handler of our own
+   (M, an IRQ stack to measure). Recommended (a): one thread, the
+   overrun seen at the poll.
+2. Which board faults go to `Report_Fault`: (a) none, all silent
+   (the six sequences stay failed); (b) a periodic self-test failing
+   while the computation is trusted, the rest silent. Recommended (b).
+3. The period and the overrun bound: proposed after T8 from the
+   worst on the board, within 1 s; the hosts use 100 ms.
+4. The flashing tool: (a) TI UniFlash, a vendor tool outside the
+   code; (b) OpenOCD only. Recommended (a) to flash, gdb to debug.
+5. The watchdog's expiry: a reset, or an interrupt then the safe
+   state. Recommended a reset: the startup keeps the brake until the
+   first command (§5).
