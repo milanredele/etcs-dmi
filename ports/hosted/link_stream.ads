@@ -24,8 +24,9 @@ with Interfaces;
 
 package Link_Stream is
 
-   --  The epoch of a sender that starts now (DMI_Link_Frame): the wall
-   --  clock in tenths of a second since 2020-01-01, on its circle
+   --  The epoch of an on-board's end that starts now (DMI_Link_Frame: the
+   --  source; a DMI's end has none of its own): the wall clock in tenths
+   --  of a second since 2020-01-01, on its circle
    function Epoch_Now return Interfaces.Unsigned_32;
 
    type Encoder_T is not null access procedure

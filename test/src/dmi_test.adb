@@ -77,6 +77,8 @@ begin
    DMI_Test_Link.Scenario_Link_Epoch;
    DMI_Test_Link.Scenario_Link_Restart_Seen;
    DMI_Test_Link.Scenario_Link_Lossy_Requests;
+   DMI_Test_Link.Scenario_Link_DMI_Starts;
+   DMI_Test_Link.Scenario_Link_Onboard_Starts;
    DMI_Test_Freshness.Scenario_Speed_Silence;
    DMI_Test_Freshness.Scenario_Speed_Drift;
    DMI_Test_Supervision.Scenario_Supervision_Sounds;

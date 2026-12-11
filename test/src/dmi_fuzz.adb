@@ -499,7 +499,8 @@ procedure DMI_Fuzz is
    end Restarted;
 
    package Link_End is new DMI_Link_End
-     (DMI => 1, Capacity => 1024, Handle => To_DMI, Missed => Missed,
+     (DMI => 1, Role => DMI_Link_Frame.Follower,
+      Capacity => 1024, Handle => To_DMI, Missed => Missed,
       Restarted => Restarted);
 
    Steps    : Natural := 60_000;

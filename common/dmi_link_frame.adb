@@ -153,8 +153,24 @@ is
       D.DMI := DMI;
    end Set_DMI;
 
+   procedure Set_Role (D : in out Decoder_T; Role : Role_T) is
+   begin
+      D.Role := Role;
+   end Set_Role;
+
+   procedure Set_Epoch (D : in out Decoder_T; E : Epoch_T) is
+   begin
+      D.Known := True;
+      D.Epoch := (if E = No_Epoch then 1 else E);
+      D.Synced := False;
+      D.Last_Seq := 0;
+   end Set_Epoch;
+
    --  Ready for the next frame's first code byte
-   procedure Begin_Frame (D : in out Decoder_T) is
+   procedure Begin_Frame (D : in out Decoder_T)
+   with Post => D.Role = D.Role'Old and then D.Epoch = D.Epoch'Old
+                  and then D.Synced = D.Synced'Old
+   is
    begin
       D.Count := 0;
       D.Remaining := 0;
@@ -175,6 +191,7 @@ is
       D.Ready_Last := 0;
       D.Lost := 0;
       D.Restart := False;
+      D.Start := False;
    end Reset;
 
    ---------------------
@@ -190,7 +207,10 @@ is
    end End_Of_Datagram;
 
    --  One unstuffed byte of the frame being received
-   procedure Append (D : in out Decoder_T; B : Stream_Element) is
+   procedure Append (D : in out Decoder_T; B : Stream_Element)
+   with Post => D.Role = D.Role'Old and then D.Epoch = D.Epoch'Old
+                  and then D.Synced = D.Synced'Old
+   is
    begin
       if D.Count < D.Raw'Last then
          D.Count := D.Count + 1;
@@ -215,21 +235,45 @@ is
    with Pre => First >= 1 and then First <= D.Count - 3
                  and then D.Count <= D.Raw'Last;
 
-   --  The sequence rule for a frame that passed the checks: taken
-   --  (Ready, D's epoch, sequence, Lost, Restart and the counters set)
-   --  or Stale
+   --  The epoch and sequence rules of D's role for a frame that passed
+   --  the checks: taken (Ready, D's epoch, sequence, Lost, Restart, Start
+   --  and the counters set) or Stale
    procedure Judge (D     : in out Decoder_T;
                     Epoch : Epoch_T;
                     Seq   : Sequence_T;
                     Ready : out Boolean)
-   with Post => D.Count = D.Count'Old
+   with Post => D.Count = D.Count'Old and then D.Role = D.Role'Old
+                  and then (if D.Role = Source and then D.Epoch /= D.Epoch'Old
+                            then not D.Synced)
    is
       Step : Natural;
    begin
       Ready := False;
       D.Restart := False;
-      if not D.Known or else Newer_Epoch (Epoch, D.Epoch) then
-         --  the first frame of the link, or the sender restarted: its
+      D.Start := False;
+      if D.Role = Source and then Epoch = No_Epoch then
+         --  a follower's start request: the source's next epoch, its
+         --  receiving sequence new
+         D.Start := True;
+         D.Restart := True;
+         D.Lost := 0;
+         Count (D.Counts.Restarts);
+         D.Known := True;
+         D.Epoch := Next_Epoch (D.Epoch);
+         D.Synced := False;
+         D.Last_Seq := 0;
+         Ready := True;
+         return;
+      elsif D.Role = Source
+        and then (not D.Known or else Epoch /= D.Epoch)
+      then
+         --  not the source's epoch: older, or a newer one it never gave
+         Count (D.Counts.Stale);
+         return;
+      elsif D.Role = Follower
+        and then (not D.Known or else Newer_Epoch (Epoch, D.Epoch))
+      then
+         --  the first frame of the link, or the source restarted: its
          --  frames 0 .. Seq - 1 of the epoch are missing
          D.Restart := D.Known;
          D.Lost := (if D.Known then Steps (0, Seq) else 0);
@@ -261,7 +305,11 @@ is
    end Judge;
 
    --  The frame ended by a delimiter: taken (Ready) or dropped and counted
-   procedure Complete (D : in out Decoder_T; Ready : out Boolean) is
+   procedure Complete (D : in out Decoder_T; Ready : out Boolean)
+   with Post => D.Role = D.Role'Old
+                  and then (if D.Role = Source and then D.Epoch /= D.Epoch'Old
+                            then not D.Synced)
+   is
       Received : Unsigned_32;
       Length   : Unsigned_32;
       Seq      : Sequence_T;
@@ -347,6 +395,8 @@ is
 
    function Restart_Before (D : Decoder_T) return Boolean is (D.Restart);
 
+   function Start_Before (D : Decoder_T) return Boolean is (D.Start);
+
    function Sent_Ms (D : Decoder_T) return Time_T is (D.Sent);
 
    function Counters (D : Decoder_T) return Counters_T is (D.Counts);
@@ -363,6 +413,7 @@ is
          if Ready and then D.Ready_Last <= D.Raw'Last then
             Handle (D.Raw (Head_Length + 1 .. D.Ready_Last),
                     (Lost => D.Lost, Restart => D.Restart,
+                     Start => D.Start, Epoch => D.Epoch,
                      Sent_Ms => D.Sent));
          end if;
       end loop;
