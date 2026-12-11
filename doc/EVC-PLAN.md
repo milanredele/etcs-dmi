@@ -48762,4 +48762,50 @@ of a cycle's instructions); the DMI on a light runtime (B10215), its
 second buffer (B10216). B10135 (the 4.10 gap) is closed: 5.10.2.10 b)
 is the letter.
 
-Next free backlog id: B10275.
+### Round 104 opened (2026-12-11)
+
+The user on 2026-12-11, to the questions of round 103: "all as
+recommended, run the next round. Add a RISC-V trial." The decisions:
+the DMI of a cab that is not active shows a dark screen, told so by
+the on-board's side (B10204); the on-board keeps the language, in the
+kept image (B10195); System Failure is held over a reset by a mark in
+the store that only a power-off clears (B10156); the link's sequence
+number becomes 32 bits (B10197), the echo's age stays unjudged; the
+board's host announces the link's start value at its power-up (B10175,
+closed: as built); a second reference is recorded for the joined bench
+with a DMI box in the loop (B10177); the bench PC waits three periods
+for the board on a real line (B10178). The DMI's board: Ethernet, a
+microcontroller, the picture rotated or bordered where the panel asks
+for it; the board itself is not chosen, the RISC-V trial decides
+whether the ESP32-P4 panel stands beside the Arduino GIGA R1 (B10218).
+Earlier the same day: the EVC's board is TI's LAUNCHXL2-570LC43, with a
+serial FRAM added.
+
+**The link is rebuilt once more, and why.** The review's sequence
+(B10196) is not closed by a better rule at the DMI's end: a DMI's box
+has no clock, no store and no source of chance, so a restarted DMI
+that hears what its earlier self heard does what that self did, and a
+wire that delays and repeats can replay it. The decision moves to the
+on-board's end and to values only the on-board makes: a DMI echoes the
+on-board's time, and the on-board orders a DMI's frames by (the echoed
+time, the DMI's sequence); the epoch names the on-board's run only and
+a DMI's start steps nothing. This is my proposal, given to the package
+as a claim to test first, with the property to be proved (B10199).
+
+The packages, in two parts (one package proving the on-board in each):
+first e8/link-order (the order on the on-board's clock, the property
+proved, 32 bits, no reset of the receiver at a link loss, the dark
+screen's message: B10196 to B10199, B10204), c/kept-more (the language
+and System Failure in the kept image, the start's kind: B10195,
+B10156), e8/dmi-light (the DMI on a bare-board runtime, run under QEMU
+on ARM and, the trial the user added, on RISC-V: B10215, B10256); then
+e8/join-fix (isolation through the cab rule, the dark screen sent, the
+reference's inputs, the second reference: B10203, B10202, B10204,
+B10177, B10178) and c/cycle-cost (the recorder's records, the records
+copied by value, the kept image's CRC, the estimate's rows renamed:
+B10235 to B10237, B10200, B10201); then the blind review. Announced
+after round 103: 65 to 75 USD for four build packages and the review;
+with the decisions to build and the trial it is five build packages:
+about 85 USD.
+
+Next free backlog id: B10395.
