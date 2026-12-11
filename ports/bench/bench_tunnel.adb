@@ -24,6 +24,14 @@ package body Bench_Tunnel is
          Data (17 + N) := Byte_Of (Unsigned_64 (S.Image_Check), N);
          Data (21 + N) := Byte_Of (Unsigned_64 (S.Outputs_Check), N);
       end loop;
+      Data (25) := S.Cab;
+      Data (26) := S.Kept_Used;
+      Data (27) := S.Level_Status;
+      Data (28) := S.Level;
+      Data (29) := Byte (S.DMI_Handed and 16#FF#);
+      Data (30) := Byte (Shift_Right (S.DMI_Handed, 8));
+      Data (31) := Byte (S.DMI_Dropped and 16#FF#);
+      Data (32) := Byte (Shift_Right (S.DMI_Dropped, 8));
       return Data;
    end Encode;
 
@@ -41,7 +49,13 @@ package body Bench_Tunnel is
               Dropped       => Get_U16 (Data, 7),
               Time_Ms       => Time,
               Image_Check   => Get_U32 (Data, 17),
-              Outputs_Check => Get_U32 (Data, 21));
+              Outputs_Check => Get_U32 (Data, 21),
+              Cab           => Data (25),
+              Kept_Used     => Data (26),
+              Level_Status  => Data (27),
+              Level         => Data (28),
+              DMI_Handed    => Get_U16 (Data, 29),
+              DMI_Dropped   => Get_U16 (Data, 31));
    end Decode;
 
    function Header (Kind : Kind_T; Length : Natural) return Header_T is
@@ -64,11 +78,15 @@ package body Bench_Tunnel is
                   return Length = 4;
                when Configure =>
                   return Length >= 1;
+               when Kept_Copy =>
+                  return Length >= 2;
                when others =>
                   return False;
             end case;
          when From_Board =>
-            return Kind = Status and then Length = Status_Length;
+            return (Kind = Status and then Length = Status_Length)
+              or else (Kind = Kept and then Length >= 2)
+              or else (Kind = Epoch and then Length = 4);
       end case;
    end Valid;
 

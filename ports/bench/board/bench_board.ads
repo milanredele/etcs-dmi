@@ -18,6 +18,17 @@
 --  the on-board runs on (its check) and the check of the cycle's output
 --  records as Take_Outputs gave them, so that the PC verifies both.
 --
+--  With DMI_Link, the DMI is a box of its own on its own link: the DMI
+--  records of a take go to Send_DMI, one protocol frame each, in their
+--  order, not into the tunnel (the status's check covers the records
+--  the tunnel carried), and the DMI's frames come by Take_DMI, kept
+--  with the tunnel's inputs in the order of their arrival. With
+--  Carry_Kept, the data kept over No Power travel to the PC: after a
+--  cycle the image of EVC_Core.Take_Retained and the copy it overwrites
+--  (a Kept record before the status), and at the power-up the copies
+--  the PC gave back (Kept_Copy records before Initialise) go to
+--  EVC_Core.Give_Retained, Power_Up following when one was used.
+--
 --  No OS, no file, no socket: the bytes come in by Receive, from any
 --  reader in pieces of any size, and go out by Send, the caller's.
 
@@ -31,10 +42,25 @@ generic
    --  no time on the clock, so that no overrun is ever counted
    Period_Ms    : Positive;
    Max_Overruns : Natural;
+   --  The DMI on its own link (Send_DMI, Take_DMI), else in the tunnel
+   DMI_Link : Boolean := False;
+   with procedure Send_DMI (Frame : EVC_Bytes.Byte_Array) is null;
+   --  The board's turn ended (its status given to Send)
+   with procedure End_Turn is null;
+   --  The kept data carried to the PC and back
+   Carry_Kept : Boolean := False;
 package Bench_Board is
 
    --  Bytes of the PC, any piece of the stream
    procedure Receive (Data : EVC_Bytes.Byte_Array);
+
+   --  A protocol frame of the DMI's link, kept for the next taking of
+   --  the inputs as an input of the DMI port
+   procedure Take_DMI (Frame : EVC_Bytes.Byte_Array);
+
+   --  A frame of a DMI not served dropped by the caller: counted in the
+   --  status
+   procedure Count_DMI_Dropped;
 
    --  Records acted on, dropped, and turns answered (saturating)
    function Records return Natural;

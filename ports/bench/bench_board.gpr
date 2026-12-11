@@ -1,7 +1,9 @@
---  The board's side of the bench's tunnel for the target: the records
---  (Bench_Tunnel), the board's side (board/bench_board) and a program
---  that links them with the on-board (board/bench_board_main), compiled
---  with the on-board's switches and restrictions. The cross build:
+--  The board's side of the bench for the target: the records
+--  (Bench_Tunnel) in pieces (Bench_Pieces), the board's side
+--  (board/bench_board) as a box on the Ethernet (board/bench_join_board:
+--  Net_Box of ports/net, the link ends of common/) and a program that
+--  links them with the on-board (board/bench_board_main), compiled with
+--  the on-board's switches and restrictions. The cross build:
 --
 --    ETCS_PROJECT=ports/bench/bench_board.gpr ports/tms570/build.sh \
 --       -XLOADER=FLASH
@@ -14,7 +16,7 @@ with "../../etcs_evc.gpr";
 
 project Bench_Board is
 
-   for Source_Dirs use (".", "board", "../board");
+   for Source_Dirs use (".", "board", "../board", "../net", "../../common");
    for Object_Dir use "../../obj/bench_board";
    for Main use ("bench_board_main.adb");
 

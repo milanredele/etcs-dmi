@@ -23,12 +23,15 @@ package body DMI_Link_End
   with SPARK_Mode
 is
 
+   --  Capacity_For's sum written out: static in an instance with a static
+   --  Capacity, so that the decoder has a fixed size (no implicit heap
+   --  allocation under the on-board's restrictions)
    Size : constant Capacity_T :=
      (if Capacity < Protocol_Header_Length
-      then Capacity_For (Protocol_Header_Length)
+      then Protocol_Header_Length + Head_Length + Check_Length
       elsif Capacity > Max_Frame_Length
-      then Capacity_For (Max_Frame_Length)
-      else Capacity_For (Capacity));
+      then Max_Frame_Length + Head_Length + Check_Length
+      else Capacity + Head_Length + Check_Length);
 
    Decoder : Decoder_T (Size);
 

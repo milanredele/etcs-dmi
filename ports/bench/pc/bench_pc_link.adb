@@ -2,6 +2,7 @@
 --  The pipe of the tunnel on the PC: implementation (GNAT.Expect for the
 --  process and its pipes, GNAT.OS_Lib for the bytes).
 
+with Bench_Join_PC;
 with GNAT.Expect;
 with GNAT.OS_Lib;
 
@@ -44,6 +45,10 @@ package body Bench_PC_Link is
       Pos : Natural := Data'First;
       N, Written : Integer;
    begin
+      if Bench_Join_PC.Active then
+         Bench_Join_PC.Send (Data);
+         return;
+      end if;
       while Started and then not Broken and then Pos <= Data'Last loop
          N := Data'Last - Pos + 1;
          if In_Piece then
@@ -63,6 +68,10 @@ package body Bench_PC_Link is
    is
       Got : Integer;
    begin
+      if Bench_Join_PC.Active then
+         Bench_Join_PC.Receive (Data, Last);
+         return;
+      end if;
       Data := (others => 0);
       Last := Data'First - 1;
       if not Started or else Broken or else Data'Length = 0 then
@@ -82,12 +91,14 @@ package body Bench_PC_Link is
    procedure Stop is
       Status : Integer;
    begin
+      Bench_Join_PC.Stop;
       if Started then
          GNAT.Expect.Close (Process, Status);
          Started := False;
       end if;
    end Stop;
 
-   function Running return Boolean is (Started and then not Broken);
+   function Running return Boolean is
+     (Bench_Join_PC.Active or else (Started and then not Broken));
 
 end Bench_PC_Link;

@@ -12,6 +12,16 @@
 --                                per cycle (its digest), then the
 --                                digest of the golden's DMI frames
 --    evc_tunnel_board --direct-l2   the same in level 2, with the RBC
+--    evc_tunnel_board --direct-hello | --direct-l2-hello
+--                                the same with the DMI's request for
+--                                the picture before the first cycle
+--    evc_tunnel_board --direct-script | --direct-l2-script FILE
+--                                the same with the frames of the DMI
+--                                port of FILE (a line each: the cycles
+--                                before it, the frame in hexadecimal)
+--                                in place of the scenario's own
+--    a line per cycle: its digest, that of its DMI frames, of its
+--    juridical records, of the rest
 --    evc_tunnel_board --drop-rtm | --double-rtm | --swap-rtm
 --                                the board's side with the first RTM
 --                                record it sends lost, doubled, or after
@@ -21,6 +31,7 @@
 --  Bench_Board on the target.
 
 with Ada.Command_Line;
+with Ada.Streams;
 with Ada.Text_IO;
 with Bench_Board;
 with Bench_Tunnel;
@@ -115,21 +126,62 @@ procedure Evc_Tunnel_Board is
    Buffer : EVC_Bytes.Byte_Array (1 .. 4_096);
    Got    : Integer;
 
-   procedure Direct (Radio : Boolean) is
+   procedure Direct (Radio : Boolean; Hello : Boolean) is
       D : Evc_Tunnel_Scenario.Digest_T;
    begin
-      Evc_Tunnel_Scenario.Start (Radio);
+      Evc_Tunnel_Scenario.Start (Radio, Hello);
       for K in 1 .. Evc_Tunnel_Scenario.Max_Cycles loop
          Evc_Tunnel_Scenario.Cycle (K, D);
-         Ada.Text_IO.Put_Line (D);
+         Ada.Text_IO.Put_Line (D & " " & Evc_Tunnel_Scenario.DMI_Part & " "
+                               & Evc_Tunnel_Scenario.JRU_Part & " "
+                               & Evc_Tunnel_Scenario.Rest_Part);
          exit when Evc_Tunnel_Scenario.Stopped;
       end loop;
       Ada.Text_IO.Put_Line ("dmi " & Evc_Tunnel_Scenario.DMI_Digest);
    end Direct;
 
+   procedure Read_Script (Name : String) is
+      F : Ada.Text_IO.File_Type;
+   begin
+      Ada.Text_IO.Open (F, Ada.Text_IO.In_File, Name);
+      while not Ada.Text_IO.End_Of_File (F) loop
+         declare
+            Line  : constant String := Ada.Text_IO.Get_Line (F);
+            Space : Natural := Line'First;
+         begin
+            while Space <= Line'Last and then Line (Space) /= ' ' loop
+               Space := Space + 1;
+            end loop;
+            declare
+               Hex : constant String := Line (Space + 1 .. Line'Last);
+               Frame : Ada.Streams.Stream_Element_Array
+                 (1 .. Ada.Streams.Stream_Element_Offset (Hex'Length / 2));
+            begin
+               for I in Frame'Range loop
+                  Frame (I) := Ada.Streams.Stream_Element'Value
+                    ("16#" & Hex (Hex'First + 2 * (Natural (I) - 1)
+                                  .. Hex'First + 2 * (Natural (I) - 1) + 1)
+                     & "#");
+               end loop;
+               Evc_Tunnel_Scenario.Script_Add
+                 (Natural'Value (Line (Line'First .. Space - 1)), Frame);
+            end;
+         end;
+      end loop;
+      Ada.Text_IO.Close (F);
+   end Read_Script;
+
 begin
-   if Mode = "--direct" or else Mode = "--direct-l2" then
-      Direct (Radio => Mode = "--direct-l2");
+   if Mode in "--direct-script" | "--direct-l2-script" then
+      Read_Script (Ada.Command_Line.Argument (2));
+   end if;
+   if Mode in "--direct" | "--direct-l2" | "--direct-hello"
+                   | "--direct-l2-hello" | "--direct-script"
+                   | "--direct-l2-script"
+   then
+      Direct (Radio => Mode in "--direct-l2" | "--direct-l2-hello"
+                               | "--direct-l2-script",
+              Hello => Mode in "--direct-hello" | "--direct-l2-hello");
       return;
    end if;
    loop

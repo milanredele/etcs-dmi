@@ -10,7 +10,7 @@ project Bench_PC is
 
    for Source_Dirs use
      (Root & "common", Root & "evc", Root & "evc/language", Root & "sim",
-      ".", "pc", Root & "test/src");
+      ".", "pc", Root & "test/src", Root & "ports/net");
    for Object_Dir use Root & "obj/bench_pc";
    for Exec_Dir use Root & "obj";
    for Main use ("evc_tunnel_test.adb");

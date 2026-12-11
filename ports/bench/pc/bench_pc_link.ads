@@ -4,7 +4,8 @@
 --  standard input and output the two directions of a plain byte pipe.
 --  With Pieces, every write is cut into pieces of 1 to 19 bytes and every
 --  read asks for at most as many, so that records are split across
---  reads on both sides.
+--  reads on both sides. While the joined bench runs (Bench_Join_PC
+--  started) the tunnel's bytes go through it instead.
 
 with EVC_Bytes;
 

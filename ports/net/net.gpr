@@ -7,20 +7,36 @@
 --  (objects under obj/net/tms570, their sizes printed). test/check.sh
 --  builds it on the host for the switches; etcsdmi.gpr builds the same
 --  units for their test, obj/net_test.
-with "../../etcs_evc.gpr";
-
 project Net is
 
    for Source_Dirs use (".");
    for Object_Dir use "../../obj/net";
 
-   package Builder renames Etcs_Evc.Builder;
+   --  the on-board's switches, restrictions and proof switches, written
+   --  out as etcs_link.gpr does (a with of etcs_evc.gpr would put the
+   --  on-board's units into this project's proof and its count)
+   package Builder is
+      for Switches ("ada") use ("-g", "-s", "-j0");
+   end Builder;
 
    package Compiler is
-      for Switches ("ada") use Etcs_Evc.Compiler'Switches ("ada");
+      for Switches ("ada") use
+        ("-gnatVa", "-gnatwa", "-g", "-gnatw.X", "-gnaty3", "-gnatya",
+         "-gnatyA", "-gnatyB", "-gnatyb", "-gnatyc", "-gnatye", "-gnatyf",
+         "-gnatyh", "-gnatyi", "-gnatyI", "-gnatyk", "-gnatyl", "-gnatym",
+         "-gnatyn", "-gnatyO", "-gnatyp", "-gnatyr", "-gnatyS", "-gnatyt",
+         "-gnatyu", "-gnatyx", "-gnatW8");
       for Local_Configuration_Pragmas use "../../evc/restrictions.adc";
    end Compiler;
 
-   package Prove renames Etcs_Evc.Prove;
+   package Prove is
+      for Proof_Switches ("Ada") use
+        ("--mode=all", "--level=2", "--prover=cvc5,z3",
+         "--steps=100000", "--timeout=60", "--checks-as-errors=on",
+         "--warnings=continue",
+         "--memcached-server=file:"
+         & external ("ETCS_PROOF_CACHE",
+                     external ("HOME") & "/.local/share/etcs-dmi/proof-cache"));
+   end Prove;
 
 end Net;
