@@ -14,8 +14,6 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-with Ada.Streams;
-
 package General_Parameters is
    
    -- DMI 5.2.1.2
@@ -32,26 +30,14 @@ package General_Parameters is
    type Color is (WHITE, BLACK, GREY, MEDIUM_GREY, DARK_GREY, DARK_BLUE,
                   SHADOW, YELLOW, ORANGE, RED, PASP_DARK, PASP_LIGHT);
    for Color'Size use 8;
-   
-   procedure Write_Color
-     (Stream : not null access Ada.Streams.Root_Stream_Type'Class;
-      Item   : in  Color);
-   
-   for Color'Write use Write_Color;
-   
+
    type Pixel_T is mod 2**8;
-   
+
    type RGB is
       record
          R, G, B : Pixel_T;
       end record;
-   
-   procedure Write_RGB 
-     (Stream : not null access Ada.Streams.Root_Stream_Type'Class;
-      Item   : in  RGB);
-   
-   for RGB'Write use Write_RGB;
-   
+
    type RGB_Colors_T is array (Color) of RGB;
    
    -- DMI 5.2.1.3.1

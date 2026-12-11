@@ -1,0 +1,41 @@
+--  The DMI (dmi/ and common/) on a bare core with a light runtime, for
+--  the trial under QEMU (ports/dmi/run.sh builds and runs it): the
+--  Cortex-M7 (DMI_ARCH=arm, light-cortex-m7df) or a 32-bit RISC-V core
+--  (DMI_ARCH=riscv, light-rv32imafc), both runtimes with Ada.Streams
+--  added by ports/dmi/setup-toolchain.sh. The target and the runtime are
+--  given by run.sh on the command line; the start and the memory map are
+--  the architecture's directory, since neither runtime has a start.
+
+project DMI_Light is
+
+   type Arch_T is ("arm", "riscv");
+   Arch : Arch_T := external ("DMI_ARCH", "arm");
+
+   for Languages use ("Ada", "Asm_Cpp");
+   for Source_Dirs use ("../../dmi", "../../common", ".", Arch);
+   for Excluded_Source_Dirs use ("../../common/link_proof");
+   for Object_Dir use "../../obj/dmi_light/" & Arch;
+   for Exec_Dir use "../../obj/dmi_light/" & Arch;
+   for Main use ("dmi_light_main.adb");
+
+   package Builder is
+      for Executable ("dmi_light_main.adb") use "dmi_light";
+   end Builder;
+
+   package Compiler is
+      for Switches ("Ada") use
+        --  -gnatw.X: the runtime has no exception propagation, and every
+        --  check that may fail would be named (the on-board's QEMU
+        --  project does the same); the host build checks with -gnatwa
+        ("-O2", "-gnatwa", "-gnatw.X", "-g",
+         "-ffunction-sections", "-fdata-sections");
+      for Switches ("Asm_Cpp") use ("-g");
+   end Compiler;
+
+   package Linker is
+      for Switches ("Ada") use
+        ("-T", DMI_Light'Project_Dir & Arch & "/memory.ld",
+         "-Wl,--gc-sections", "-Wl,-Map=dmi_light.map");
+   end Linker;
+
+end DMI_Light;

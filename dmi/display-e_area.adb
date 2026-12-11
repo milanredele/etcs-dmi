@@ -10,6 +10,8 @@ with DMI_Status;
 with DMI_Text_Messages;
 with Symbol;
 
+with DMI_Image;
+
 package body Display.E_Area is
 
    E5_E9 : constant Area_T :=
@@ -46,7 +48,7 @@ package body Display.E_Area is
       Valid : Boolean;
 
       function Two (N : Natural) return Wide_String is
-         Img : constant Wide_String := Natural'Wide_Image (N mod 100);
+         Img : constant Wide_String := DMI_Image.Image (N mod 100);
       begin
          return (if N < 10 then "0" & Img (2 .. Img'Last)
                  else Img (2 .. Img'Last));

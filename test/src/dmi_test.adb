@@ -28,6 +28,7 @@ with DMI_Test_Supervision;
 with DMI_Test_System_Status;
 with DMI_Test_VBC;
 with DMI_Test_Windows;
+with DMI_Test_Image;
 with Test_Support; use Test_Support;
 
 procedure DMI_Test is
@@ -161,6 +162,7 @@ begin
    DMI_Test_Planning.Scenario_PF_TAF;
    DMI_Test_Planning.Scenario_PF_Scroll_Disabled;
    DMI_Test_Planning.Scenario_PF_G_Empty;
+   DMI_Test_Image.Scenario_Image_Range;
 
    Status := Summary;
    Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Exit_Status (Status));

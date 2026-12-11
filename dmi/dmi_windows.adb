@@ -21,6 +21,8 @@ with General_Parameters;
 with Supplementary_Driving_Info;
 with Symbol;
 
+with DMI_Image;
+
 package body DMI_Windows is
 
    use Display;
@@ -577,7 +579,7 @@ package body DMI_Windows is
 
    -- 5.1.4.1: the level of the volume and of the luminance as a number
    function Level_Number (N : Natural) return Wide_String is
-      Img : constant Wide_String := Natural'Wide_Image (N);
+      Img : constant Wide_String := DMI_Image.Image (N);
    begin
       return Img (2 .. Img'Last);
    end Level_Number;
@@ -717,7 +719,7 @@ package body DMI_Windows is
       use DMI_Data_Entry;
 
       function Image_Value (N : Natural) return Text_Value_T is
-         Img : constant Wide_String := Natural'Wide_Image (N);
+         Img : constant Wide_String := DMI_Image.Image (N);
          R   : Text_Value_T;
       begin
          if N > 0 then
