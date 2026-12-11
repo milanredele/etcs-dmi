@@ -201,6 +201,20 @@ package body DMI_Test_Dark is
       Desk (DESK_ISOLATION, 0);
       Check (Queued (MSG_DRIVER_ACTION) = 1,
              "dark silence: the isolation key taken on the failure picture");
+      --  and what a lost picture's failure picture offers: no driver's
+      --  action from a touch on the main button, the Settings window (the
+      --  DMI's own: brightness, volume) by the desk key
+      Pointer_Down (580, 60);
+      Pointer_Up (580, 60);
+      Step;
+      Check (Queued (MSG_DRIVER_ACTION) = 0,
+             "dark silence: a touch on the failure picture sends nothing");
+      Desk (DESK_SETTINGS, 1);
+      Desk (DESK_SETTINGS, 0);
+      Step;
+      Check (DMI_Windows.Is_Open,
+             "dark silence: the Settings key opens the Settings window, as"
+             & " on a lost picture's failure picture");
       --  a dark screen after it: dark again, the silence counted anew
       Dark;
       Step;

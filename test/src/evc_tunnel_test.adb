@@ -1053,6 +1053,9 @@ procedure Evc_Tunnel_Test is
              & " and to the end (cycles lit" & Lit (B)'Image & "), no dark"
              & " screen after the failure (" & Board_State.Dark_B'Image
              & ", at the failure" & Dark_At_Fail'Image & ")");
+      Put_Line ("  failed at" & Natural'Image (Fail_At) & ", A active, the"
+                & " driver to B: the failure picture on A at" & Lost_At (A)'Image
+                & ", on B at" & Lost_At (B)'Image);
       Bench_Join_PC.Stop;
 
       --  2. no desk open, the on-board fails at Fail_At, the desk A
@@ -1080,6 +1083,9 @@ procedure Evc_Tunnel_Test is
              & " (cycles lit" & Lit (A)'Image & Lit (B)'Image & "; dark"
              & " screens to A before the failure" & Dark_At_Fail'Image
              & ", in all" & Board_State.Dark_A'Image & ")");
+      Put_Line ("  failed at" & Natural'Image (Fail_At) & ", no desk open,"
+                & " then A: the failure picture on A at" & Lost_At (A)'Image
+                & ", on B at" & Lost_At (B)'Image);
       Bench_Join_PC.Stop;
 
       --  3. A active, the on-board fails at Fail_At, the board reset
@@ -1123,6 +1129,10 @@ procedure Evc_Tunnel_Test is
              & Lit (A)'Image & Lit (B)'Image & "), no dark screen from the"
              & " failed board (" & Board_State.Dark_A'Image
              & Board_State.Dark_B'Image & ")");
+      Put_Line ("  failed at" & Natural'Image (Fail_At) & ", the board reset"
+                & " at" & Natural'Image (Fail_At + 3) & ": the failure picture"
+                & " on A at" & Lost_At (A)'Image & ", on B at"
+                & Lost_At (B)'Image);
       Bench_Join_PC.Stop;
    end Run_Failed;
 
