@@ -152,13 +152,14 @@ package body EVC_Test_Core is
       --  the general message at the mode change, EVC_JRU_Messages)
       --  and at the start-up the messages 15 and 47 (SUBSET-027 4.3.1.1)
       --  3.18.6.1: and the stored values for the DMI's data view, none
+      --  A.3.4: and the language for the DMI, none selected
       --  DMI 11.3.9.6 a): and the pre-configured train types, once
       --  SUBSET-027 4.2.4.21: and the DMI symbol status at the first cycle
       --  3.4.5.1.3: and no key told to the loop reader (LTM)
       --  4.4.5.1.2: and the TIU command record, the zero command
       --  4.4.4.1.2, SUBSET-027 4.3.1.1: and the emergency brake of No Power
       --  released, its message 3 and the brake command event
-      Check (Rec_Count = 17, "power-up: seventeen records, got"
+      Check (Rec_Count = 18, "power-up: eighteen records, got"
              & Img (Rec_Count));
       --  MSG_TRAIN_TYPES: two types, "Locomotive" (20 m, 100 %, 80 km/h,
       --  gauge G1) and "Passenger" (200 m, 135 %, 160 km/h, NC_TRAIN 4)
@@ -561,8 +562,11 @@ package body EVC_Test_Core is
              "outbox: full after 1000 cycles, records dropped:"
              & Img (EVC_Outbox.Dropped));
       Take;
+      --  the queue and the TIU command record held beside it when the
+      --  queue had no room for it
       Check (Parsed and then Out_Last > EVC_Outbox.Capacity - 36
-             and then Out_Last <= EVC_Outbox.Capacity,
+             and then Out_Last
+                      <= EVC_Outbox.Capacity + EVC_Outbox.TIU_Command_Room,
              "outbox: whole records, " & Img (Rec_Count) & " records in"
              & Img (Out_Last) & " bytes");
       --  a buffer of Capacity + TIU_Command_Room bytes takes the queue
@@ -822,8 +826,9 @@ package body EVC_Test_Core is
       end loop;
       DMI_Core.Render;
       --  the hello's answer in the first cycle included: MSG_STATUS,
-      --  MSG_TRACK_COND and MSG_VBC_LIST (both empty)
-      Check (Frames = 21,
+      --  MSG_TRACK_COND and MSG_VBC_LIST (both empty); MSG_LANGUAGE,
+      --  none selected
+      Check (Frames = 22,
              "end to end: the frames of five cycles reach the DMI, frames"
              & Img (Frames));
       Check (not DMI_Core.EVC_Link_Lost, "end to end: the DMI hears the EVC");

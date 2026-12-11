@@ -160,6 +160,7 @@ begin
    DMI_Test_Language.Scenario_Lang_German_Windows;
    DMI_Test_Language.Scenario_Lang_Messages;
    DMI_Test_Language.Scenario_Lang_Reset;
+   DMI_Test_Language.Scenario_Lang_From_Onboard;
    DMI_Test_Language.Scenario_Lang_Settings_Sequence;
    DMI_Test_Language.Scenario_Lang_Simulator;
    DMI_Test_Language.Scenario_Hu_Language_Window;

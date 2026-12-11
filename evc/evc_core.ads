@@ -1217,6 +1217,10 @@ private
      with Part_Of => State;
    Values_Sent : EVC_DMI_Port.Stored_Values_Frame_T := (others => 0)
      with Part_Of => State;
+   --  the language sent last to the DMI (MSG_LANGUAGE, the code of
+   --  Driver_Language; -1 none sent since the start or the DMI's hello)
+   Language_Sent : Integer range -1 .. 16#FFFF# := -1
+     with Part_Of => State;
    --  the DMI said hello (MSG_DMI_HELLO) since the last cycle: the
    --  track conditions (MSG_TRACK_COND) and the VBC list (MSG_VBC_LIST),
    --  sent at a change only, are due again in this cycle

@@ -9,9 +9,14 @@ with DMI_Ack;
 with DMI_Conditions;
 with DMI_Core;
 with DMI_Data_Entry;
+with DMI_Driver_Data;
 with DMI_Link;
 with DMI_Protocol; use DMI_Protocol;
+with DMI_Texts;
 with DMI_Windows;
+with EVC_Bytes;
+with EVC_Core;
+with EVC_Retained;
 with EVC_Track;
 with Sim_Onboard_Env;
 with Sim_Trackside;
@@ -310,5 +315,65 @@ package body Evc_Test_Touch is
              & "first balise group, driven on the DMI alone");
       Check (not Env.Failed, "touch: the on-board did not fail");
    end Run;
+
+   --  The driver selects German on the DMI by touch (Table 49 S1-1, the
+   --  Driver ID window's Settings button; Table 54 S2); both boxes lose
+   --  their power: the on-board comes up from its kept image, the DMI by
+   --  Initialise and its unit's default (a box without a store,
+   --  DMI 5.5.1.1); the DMI's first whole picture, the on-board's first
+   --  cycle, is in German (MSG_LANGUAGE)
+   procedure Run_Language is
+      use type DMI_Texts.Language_T;
+      use type EVC_Retained.Language_T;
+      Img        : EVC_Retained.Image_T;
+      Copy, Used : EVC_Retained.Copy_T;
+      Empty      : constant EVC_Bytes.Byte_Array (1 .. 0) := (others => 0);
+      --  DMI_Windows' private Settings_Extra, after the data entry's
+      --  buttons (Draw_Driver_ID_Extras)
+      Settings_Extra : constant := 2;
+   begin
+      DMI_Core.Initialise;
+      DMI_Texts.Select_Language (DMI_Texts.Default_Language);
+      Env.Set_Track_Preset (EVC_Track.Default);
+      Env.Reset;
+      Env.Set_Desk (0, Auto => True);
+      for I in 1 .. Settle_Cycles loop
+         exit when DMI_Windows.Is_Open
+                   and then DMI_Windows.Top = DMI_Windows.W_Driver_ID;
+         Cycle;
+      end loop;
+      Tap_Button (DMI_Data_Entry.Button_Count + Settings_Extra);
+      Check (DMI_Windows.Is_Open
+             and then DMI_Windows.Top = DMI_Windows.W_Settings,
+             "language by touch: Table 49 S1-1, the Settings window");
+      Tap_Button (1);                    -- SE03: Language
+      Check (DMI_Windows.Is_Open
+             and then DMI_Windows.Top = DMI_Windows.W_Language,
+             "language by touch: Table 54 S2, the Language window");
+      Tap_Button (1);                    -- Figure 119: Deutsch
+      Tap_Button (Field_Data (1));
+      for I in 1 .. 3 loop
+         Cycle;
+      end loop;
+      Check (DMI_Texts.Selected = DMI_Texts.German
+             and then EVC_Core.Language
+                      = Character'Pos ('d') + 256 * Character'Pos ('e'),
+             "language by touch: German on the DMI and kept by the "
+             & "on-board, got" & EVC_Core.Language'Image);
+      --  both boxes lose their power
+      EVC_Core.Take_Retained (Img, Copy);
+      EVC_Retained.Erase;
+      EVC_Core.Give_Retained (Img, Empty, Used);
+      EVC_Core.Power_Up;
+      DMI_Core.Initialise;
+      DMI_Texts.Select_Language (DMI_Texts.Default_Language);
+      Cycle;
+      Check (DMI_Texts.Selected = DMI_Texts.German
+             and then DMI_Driver_Data.Onboard_Values_Known,
+             "language by touch: after both power-ups the DMI's first "
+             & "whole picture (the on-board's first cycle, its stored "
+             & "values) in German (MSG_LANGUAGE)");
+      DMI_Texts.Select_Language (DMI_Texts.Default_Language);
+   end Run_Language;
 
 end Evc_Test_Touch;

@@ -553,6 +553,86 @@ package body DMI_Test_Language is
       Reset;
    end Scenario_Lang_Reset;
 
+   -- MSG_LANGUAGE: the language the driver selected, kept by the
+   -- on-board, selects the texts on receipt (5.5.1.3) without being told
+   -- back (no MSG_DRIVER_DATA kind 10: no loop); the Driver ID window of
+   -- the Start Up then equals the golden of the German selection made on
+   -- the DMI. The same language again: the same picture, nothing sent; a
+   -- code the DMI does not hold, none selected (0 0) and another length:
+   -- the language shown is kept
+   procedure Scenario_Lang_From_Onboard is
+      use Ada.Streams;
+      use DMI_Protocol;
+      -- the code's two bytes on the wire
+      function Wire (Code : String) return Stream_Element_Array is
+        ((Stream_Element (Character'Pos (Code (Code'First))),
+          Stream_Element (Character'Pos (Code (Code'First + 1)))));
+      -- the MSG_DRIVER_DATA queued for the on-board since the last call
+      function Driver_Data_Queued return Natural is
+         Buffer : Stream_Element_Array (1 .. DMI_Core.Outbox_Size);
+         Last   : Stream_Element_Offset;
+         Offset : Stream_Element_Offset := Buffer'First;
+         N      : Natural := 0;
+      begin
+         DMI_Core.Take_Outbox (Buffer, Last);
+         while Offset + Stream_Element_Offset (Header_Length) - 1 <= Last
+         loop
+            declare
+               The_Type : constant Msg_Type_T :=
+                 Msg_Type_T (Get_U8 (Buffer, Offset));
+               Length   : constant Stream_Element_Offset :=
+                 Stream_Element_Offset (Get_U32 (Buffer, Offset));
+            begin
+               exit when Length < Stream_Element_Offset (Header_Length);
+               if The_Type = MSG_DRIVER_DATA then
+                  N := N + 1;
+               end if;
+               Offset := Offset + Length;
+            end;
+         end loop;
+         return N;
+      end Driver_Data_Queued;
+   begin
+      Lang_English;
+      Reset;
+      Drain_Outbox;
+      DMI_Core.Handle_Message (MSG_LANGUAGE, Wire ("de"));
+      Check (Lang_Is (TX.German) and then Driver_Data_Queued = 0,
+             "lang from the on-board: ""de"" selects German, nothing sent "
+             & "back");
+      Win_At_Standstill;
+      Win_Onboard (Data => 0, SOM => 0);
+      Send_Mode_Level (Mode => 1, Level => 0);
+      Win_Onboard (Data => 0, SOM => 2);
+      Check (Win_Top_Is (DMI_Windows.W_Driver_ID),
+             "lang from the on-board: Table 49 S1, the Driver ID window");
+      Step;
+      Check_Frame ("lang_start_up_driver_id_de");  -- 'Zugnr.'
+      Drain_Outbox;
+      DMI_Core.Handle_Message (MSG_LANGUAGE, Wire ("de"));
+      Check (Lang_Is (TX.German) and then Driver_Data_Queued = 0,
+             "lang from the on-board: the same language again, nothing "
+             & "sent");
+      Step;
+      Check_Frame ("lang_start_up_driver_id_de");
+      DMI_Core.Handle_Message (MSG_LANGUAGE, Wire ("xx"));
+      Check (Lang_Is (TX.German),
+             "lang from the on-board: a code the DMI does not hold, "
+             & "ignored");
+      DMI_Core.Handle_Message (MSG_LANGUAGE, (0, 0));
+      Check (Lang_Is (TX.German),
+             "lang from the on-board: none selected, the language shown "
+             & "kept");
+      DMI_Core.Handle_Message (MSG_LANGUAGE, Wire ("en") & (1 => 0));
+      Check (Lang_Is (TX.German),
+             "lang from the on-board: another length, ignored");
+      DMI_Core.Handle_Message (MSG_LANGUAGE, Wire ("hu"));
+      Check (Lang_Is (TX.Hungarian) and then Driver_Data_Queued = 0,
+             "lang from the on-board: ""hu"" selects Hungarian");
+      Lang_English;
+      Reset;
+   end Scenario_Lang_From_Onboard;
+
    -- 11.7.7, Table 54: the steps of the Settings window dialogue
    -- sequence, S2 with the others (S6 and S7 are Scenario_VBC_Settings)
    procedure Scenario_Lang_Settings_Sequence is

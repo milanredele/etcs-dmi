@@ -18,4 +18,7 @@ package Evc_Test_Touch is
 
    procedure Run;
 
+   --  The language selected by touch, both boxes powered off and on
+   procedure Run_Language;
+
 end Evc_Test_Touch;

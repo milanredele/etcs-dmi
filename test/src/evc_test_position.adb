@@ -1849,6 +1849,52 @@ package body EVC_Test_Position is
       EVC_Retained.Erase;
    end Scenario_Kept_Language;
 
+   --  A.3.4 with the user's decision (the language kept by the on-board,
+   --  the DMI's box without a store, DMI 5.5.1.1): MSG_LANGUAGE at the
+   --  DMI port, sent as the stored values are: the driver's selection in
+   --  its cycle, not again in the next; again after MSG_DMI_HELLO; the
+   --  kept language in the first cycle after the power-up; none selected
+   --  (0 0) in the first cycle of an on-board without an image
+   procedure Scenario_Language_To_DMI is
+      L          : constant EVC_Bytes.Byte := EVC_DMI_Port.MSG_LANGUAGE;
+      Img        : EVC_Retained.Image_T;
+      Copy, Used : EVC_Retained.Copy_T;
+      D          : constant Natural := Character'Pos ('d');
+      E          : constant Natural := Character'Pos ('e');
+   begin
+      Kept_Mission (Img, Copy);
+      Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 1));
+      Input (DMI, Frame (EVC_DMI_Port.MSG_DRIVER_DATA,
+                         EVC_Bytes.Byte_Array'(10, Character'Pos ('d'),
+                                               Character'Pos ('e'))));
+      Cycle;
+      Check (DMI_Byte (L, 2) = 2 and then DMI_Byte (L, 6) = D
+             and then DMI_Byte (L, 7) = E,
+             "language to the DMI: the driver's selection sent back in "
+             & "its cycle (MSG_LANGUAGE ""de""), got" & DMI_Byte (L, 6)'Image);
+      Cycle;
+      Check (Find_DMI (L) = 0,
+             "language to the DMI: not sent again while it is unchanged");
+      Input (DMI, Frame (EVC_DMI_Port.MSG_DMI_HELLO,
+                         EVC_Bytes.Byte_Array'(1 .. 0 => 0)));
+      Cycle;
+      Check (DMI_Byte (L, 6) = D and then DMI_Byte (L, 7) = E,
+             "language to the DMI: sent again after MSG_DMI_HELLO");
+      EVC_Core.Take_Retained (Img, Copy);
+      Power_Up_From (Img, Empty, Used);
+      Cycle;
+      Check (DMI_Byte (L, 6) = D and then DMI_Byte (L, 7) = E,
+             "language to the DMI: the kept language in the first cycle "
+             & "after the power-up");
+      Power_Up_From (Empty, Empty, Used);
+      Cycle;
+      Check (DMI_Byte (L, 2) = 2 and then DMI_Byte (L, 6) = 0
+             and then DMI_Byte (L, 7) = 0,
+             "language to the DMI: none selected (0 0) in the first cycle "
+             & "without an image");
+      EVC_Retained.Erase;
+   end Scenario_Language_To_DMI;
+
    --  4.6.2 (PDF page 48): System Failure is left to No Power by [29]
    --  ("NOT powered") or to Isolation by [1] only. A reset with the power
    --  on is neither: the mark in the image of the failed on-board brings

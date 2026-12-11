@@ -26,9 +26,13 @@
 --  "Choice:" in the table, the short forms it forces (a button, an F
 --  button) "Short form:" with the full term.
 --
---  The selection is a setting of the DMI unit, kept like the luminance
---  and the volume (5.2.2.2, 5.2.3.2): DMI_Core.Initialise and a loss of
---  the EVC link leave it alone. The Language window (11.3.6) changes it.
+--  The selection is a variable of this unit: DMI_Core.Initialise and a
+--  loss of the EVC link leave it alone, but the DMI's box has no store,
+--  so its power-up (the elaboration) gives the default. The Language
+--  window (11.3.6) changes it and tells the on-board (MSG_DRIVER_DATA
+--  kind 10), which keeps it without power and tells it back
+--  (MSG_LANGUAGE: in its first cycle, at a change, after the DMI's
+--  hello); DMI_Core selects it on receipt.
 --
 --  Static storage only: every text is an aliased constant and the
 --  tables hold access values to them; no allocation.

@@ -490,6 +490,19 @@ is
      return System_Version_Frame_T
    is ((MSG_SYSTEM_VERSION, System_Version_Length, 0, 0, 0, X, Y));
 
+   --  MSG_LANGUAGE (common/dmi_protocol.ads): the language the driver
+   --  selected, kept by the on-board, for the DMI's texts: code 2 bytes
+   --  as MSG_DRIVER_DATA kind 10 carries it, its first letter first
+   --  (the low byte of EVC_Retained.Language_T), 0 0 none selected
+   MSG_LANGUAGE    : constant Byte := 16#14#;
+   Language_Length : constant := 2;
+   subtype Language_Frame_T is
+     Byte_Array (1 .. Header_Length + Language_Length);
+
+   function Language_Frame (Code : Unsigned_16) return Language_Frame_T
+   is ((MSG_LANGUAGE, Language_Length, 0, 0, 0,
+        Byte (Code and 16#FF#), Byte (Shift_Right (Code, 8))));
+
    --  MSG_TEXT: id u16, flags u8 (bit 0 ack required, bit 1 first group,
    --  bits 2-3 class: 0 fixed text, 1 plain text), hour u8, minute u8,
    --  length u8, the text (Latin-1); MSG_TEXT_REMOVE: id u16
