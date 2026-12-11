@@ -48900,3 +48900,95 @@ The readings were written before the code (4.4.5, 4.6.2 p. 48, 4.6.3 [1], [13], 
 **Item 4, the DMI on a bare board: (a) agree, (b) agree, (c) disagree in part, (d) agree.** (a) The 24 call sites pass Natural values only (distances 0 .. 99990, speeds 0 .. 400, `abs` of a gradient whose sign is drawn apart, `mod 100`), the leading blank kept. (b) The whole frame is written out by semihosting and hashed on the host against `planning_fs.sha256`, `frame.bin` removed before the run: equal for the right reason, over one frame of four messages (no touch, window, text or sound). (c) "8 to 16 ms" (B10316) holds for 480 MHz only: 7.7 million instructions at 400 MHz and one a cycle are 19 ms, and one or two a cycle is the best case for a frame in SDRAM or PSRAM; B10316 does say "not modelled". B10381. (d) Nothing of 'Image, Text_IO, Unbounded or an allocator is left in `dmi/`; `Color'Write` and `RGB'Write` had no caller at 43eafd65; soft double-precision routines are linked on both cores (a cost).
 
 **Counts.** 29 parts: 21 agree, 7 disagree (3 (a), 3 (b), 5 (a), 5 (b), 2 the failure picture, 2 the scenario, 4 (c)), 1 undecided (2 the desk opened with the link dead). Seven backlog lines, B10375 to B10381 (5 (b) and item 2's failure picture are one finding, B10377). My calls: B10375 (a valid wrong position after SF and a power cycle) and B10377 (System Failure hidden by the dark screen) first: both put a driver or the supervision on wrong information, neither is named elsewhere; then B10376, B10379 (the letter of 4.4.7.1.4), B10380; B10378 and B10381 are the user's and the record's.
+
+### Integration of round 104 (2026-12-11)
+
+Merged in this order: e8/dmi-light (abb4b142), e8/link-order
+(ca050272), c/kept-more (d1a88d70), e8/join-fix (cbf703be),
+c/cycle-cost (1aff2559), e8/review-104 (2c4ca059); two parts, the join
+and the cycle's cost on top of the first three. Six agents, 89.6 USD
+against about 85 said at the opening (65 to 75 after round 103, before
+the decisions to build and the trial the user added): e8/link-order
+24.2, c/kept-more 18.3 (over its bound: 152 calls of 125),
+the review 13.4, c/cycle-cost 12.2, e8/join-fix 11.1, e8/dmi-light
+10.4. **The proof's slot: one breach.** e8/link-order queued its
+twenty seconds of the link's proof behind c/kept-more's full run and
+waited 552 s, against its brief; and my brief's check for a running
+proof (`pgrep -f "gnatprove -P"`) matches the shell that runs it: two
+wait loops of round 103's link agent had been spinning for 1 h 42 min
+(stopped by their ids; the briefs say `pgrep -x gnatprove` now).
+c/kept-more's last full proof was red before a fix of two contracts;
+I ran the full proof on its merge (green) before c/cycle-cost started.
+
+**The chain on 1aff2559** (all steps exit 0): the runner 1591 passed
+(29 with a correction) / 889 failed / 732 blocked, 0 regressions, 0
+untriaged, no sequence moved, the re-recorded baseline byte for byte
+the committed one (failed by triage: s076 648, model 220, curves 12,
+E8 6, NTC 3, onboard 0); `test/check.sh` exit 0: `dmi_test` 2469
+checks, `evc_test` 18769, both 0 failures, the fuzzers raised 0,
+`evc_efs_test` 518, `evc_s076_check` 0 failures, `evc_tunnel_test` 101
+checks (82 before), `evc_executive_test` 304 (270), `net_test` 103,
+`net_frames` ok; `evc/prove.sh` exit 0: the on-board 18935 checks, the
+link 262, the network 335, none unproved, the margin 47726 of 100000
+steps; the cross build; the stack 27272 of 32768 B (27448 before);
+`qemu.sh` equal to the golden, `qemu_replay.sh` equal for 4120100_11
+(Tick's worst 843 578 instructions, 1 257 964 before), 3110800_02 and
+4080300_18; the wasm build and both smokes 0 failures;
+`ports/dmi/run.sh`: the frame equal to the host's golden on the
+Cortex-M7 and on RV32IMAFC.
+
+**What stands.** The link: the on-board's end orders a DMI's frames by
+(the on-board's time echoed, the DMI's sequence), the epoch names the
+on-board's run only, the time 64 bits, the sequence 32; the property
+(only the current run, strictly newer, never twice) is `Push`'s proved
+postcondition; the corner left, named and tested: a restarted DMI
+heard so far only with an old echo. The dark screen: a message, the
+DMI black with only the isolation key, sent by the board's host to the
+DMI of a cab not active. The join: isolation from either DMI, the
+boxes' own logs as the truth of what was sent, a golden of its own,
+System Failure over a reset through the bench. The on-board: the
+language held and kept, the System Failure mark with the start's kind
+(image version 3, 1503 B); the recorder's packing by bytes, the CRC by
+a table, the heaviest known cycle a third cheaper with no byte moved.
+The DMI: builds for a light runtime and renders the reference frame
+under QEMU on ARM and on RISC-V (the user's trial): the compiler
+question against the ESP32-P4 panel is answered, its start and its
+drivers are not.
+
+**The review** (e8/review-104): twenty-nine parts, 21 agree, 7
+disagree, 1 undecided. It agrees on every part of the link (it broke
+the order two ways to see the random scenario catch each), on the
+cycle's cost and on the join's checks. What it found, by weight:
+**a valid but wrong position after System Failure and a power cycle
+(B10375)**: a failed cycle returns before the kept data are saved, so
+the image holds the position from before SF while the train rolls to
+its stop; after a power-off the mark is dropped and the position
+becomes valid on "no cold movement": some hundred metres behind the
+train; the early return was there before the round, the question was
+put to the reviewer by the brief, the round's mark makes the fix
+possible. **System Failure hidden by the dark screen (B10377)**: the
+board's host takes the active cab from the on-board, which a failed
+on-board no longer updates, and a dark DMI shows no failure picture: a
+board reset into SF darkens both DMIs, a desk opened after SF stays
+dark. The mark is also set when the on-board fails in IS, and a reset
+then comes up in SF with the brake: a transition the table does not
+have (B10376). The desk-closed gate exists in TR and not in SB, so the
+cab rule's lag of a cycle is the letter's to close, not the user's
+(B10379, against B10335). The dark screen's scenario would pass with
+the dark ended by any message (B10380); the redraw's "8 to 16 ms" is a
+best case and 19 ms at 400 MHz (B10381). Undecided, for the user: a
+DMI told to be dark stays dark for ever when the link dies (B10378).
+
+**For the user.** To fix first, no decision needed: B10375, B10377,
+B10376, B10379, B10380. Decisions: a dark DMI with a dead link
+(B10378); a reset whose kept image cannot be read (B10296) and the two
+windows of the mark (B10297); whether the board's announcement at its
+start gives way to the dark-screen message (B10175, decided the same
+day on the old link: e8/link-order proposes the change); the DMI's
+board after the trial (B10218). Work found: the DMI told its language
+(B10295), `Get_Current`'s copy and the generated decoder's (B10235),
+the memsets (B10355), the DMI's stack bound and its redraw of 7.7
+million instructions (B10315, B10316), the ESP32-P4's start without
+the maker's SDK (B10317).
+
+Next free backlog id: B10395.
