@@ -2594,7 +2594,7 @@ begin
       procedure Ignore_Gap (Lost : Positive) is null;
       procedure Ignore_Restart is null;
       procedure To_Core_Timed (Frame   : Stream_Element_Array;
-                               Sent_Ms : Unsigned_32) is
+                               Sent_Ms : Unsigned_64) is
          pragma Unreferenced (Sent_Ms);
       begin
          To_Core (Frame);
@@ -2610,10 +2610,16 @@ begin
       Wire   : Stream_Element_Array (1 .. 256) := (others => 0);
       W_Last : Stream_Element_Offset;
       Raised_Before : constant Natural := Raised;
+      --  the on-board's time, echoed by the DMI's sender (now, mostly)
+      Now_Ms : Unsigned_64 := 0;
    begin
       EVC_Core.Initialise;
       Link_End.Start_Sender (Epoch);
       for Step in 1 .. Natural'Max (Steps / 10, 1) loop
+         DMI_Link_Frame.Set_Time
+           (Sender, (if Chance (90) then Now_Ms
+                     elsif Chance (50) then Now_Ms + 1
+                     else Now_Ms / 2));
          Size := Stream_Element_Offset (Pick (5, 40));
          for I in 1 .. Size loop
             Frame (I) := Stream_Element (Pick (0, 255));
@@ -2655,14 +2661,20 @@ begin
                end;
             end if;
             if Chance (2) then
-               --  the DMI's start request (epoch 0), or a sender in the
+               --  a DMI restarted (its sequence from 0) in epoch 0, the
                --  on-board's epoch, the one before it or after it
-               Epoch := (if Chance (50) then 0
+               Epoch := (if Chance (20) then 0
                          else Link_End.Sending_Epoch
                                 + Unsigned_32 (Pick (0, 2)) - 1);
                Sender := DMI_Link_Frame.Start (1, Epoch);
             end if;
-            EVC_Core.Tick (Pick (1, 200));
+            declare
+               Dt : constant Natural := Pick (1, 200);
+            begin
+               EVC_Core.Tick (Dt);
+               Now_Ms := Now_Ms + Unsigned_64 (Dt);
+               Link_End.Set_Time (Now_Ms);
+            end;
          exception
             when E : others =>
                Report ("Link", E, Step);

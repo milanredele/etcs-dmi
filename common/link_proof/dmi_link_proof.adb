@@ -5,12 +5,12 @@ package body DMI_Link_Proof
   with SPARK_Mode
 is
 
-   procedure Handle (Frame : Stream_Element_Array; Sent_Ms : Unsigned_32) is
+   procedure Handle (Frame : Stream_Element_Array; Sent_Ms : Unsigned_64) is
    begin
       if Frame'Length > 0 and then Frames < Natural'Last then
          Frames := Frames + 1;
       end if;
-      Last_Time := Unsigned_32'Max (Last_Time, Sent_Ms);
+      Last_Time := Unsigned_64'Max (Last_Time, Sent_Ms);
    end Handle;
 
    procedure Missed (Lost : Positive) is

@@ -36,7 +36,7 @@ package body Onboard_Wasm is
    --  The link to the DMI: the protocol frames it takes to the
    --  environment's reassembler, whole
    procedure To_Receiver (Frame   : Stream_Element_Array;
-                          Sent_Ms : Unsigned_32) is
+                          Sent_Ms : Unsigned_64) is
       pragma Unreferenced (Sent_Ms);
    begin
       Env.Receive (Frame);
@@ -178,7 +178,7 @@ package body Onboard_Wasm is
       Env.Step (Natural (Unsigned_32'Min (Dt_Ms, 60_000)));
       --  the on-board's time in its frames to the DMI
       Link_End.Set_Time
-        (Unsigned_32 (Long_Long_Integer (EVC_Core.Time_Ms) mod 2**32));
+        (Unsigned_64 (EVC_Core.Time_Ms));
    end Step;
 
    function Tx_Buffer return System.Address is (Tx'Address);

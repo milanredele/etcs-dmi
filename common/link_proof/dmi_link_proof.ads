@@ -19,9 +19,9 @@ is
    Frames    : Natural := 0;
    Gaps      : Natural := 0;
    Restarts  : Natural := 0;
-   Last_Time : Unsigned_32 := 0;
+   Last_Time : Unsigned_64 := 0;
 
-   procedure Handle (Frame : Stream_Element_Array; Sent_Ms : Unsigned_32)
+   procedure Handle (Frame : Stream_Element_Array; Sent_Ms : Unsigned_64)
    with Global => (In_Out => (Frames, Last_Time));
 
    procedure Missed (Lost : Positive)

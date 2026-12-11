@@ -64,6 +64,10 @@ package DMI_Core is
    -- a stream that arrives regularly but late is not seen).
    function EVC_Link_Lost return Boolean;
 
+   -- The DMI shows the dark screen of a cab that is not active
+   -- (DMI_Protocol.MSG_DARK_SCREEN), until a message of the picture
+   function Dark_Screen return Boolean;
+
    -- The on-board is asked for the whole picture (MSG_DMI_HELLO): what it
    -- sends once is sent again. The hosts call it when frames of the
    -- on-board were lost or the on-board started again; at most one

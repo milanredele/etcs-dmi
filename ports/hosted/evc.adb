@@ -68,7 +68,7 @@ procedure Evc is
 
    --  A frame of the DMI taken: to the environment's reassembler, whole
    procedure From_DMI (Frame   : Stream_Element_Array;
-                       Sent_Ms : Interfaces.Unsigned_32) is
+                       Sent_Ms : Interfaces.Unsigned_64) is
       pragma Unreferenced (Sent_Ms);
    begin
       Sim_Onboard_Env.Receive (Frame);
@@ -252,8 +252,7 @@ begin
       end if;
       Sim_Onboard_Env.Take_DMI (Frames, Last);
       Link_End.Set_Time
-        (Interfaces.Unsigned_32
-           (Long_Long_Integer (EVC_Core.Time_Ms) mod 2**32));
+        (Interfaces.Unsigned_64 (EVC_Core.Time_Ms));
       if Last >= Frames'First then
          Link_Stream.Send_Frames (Frames (Frames'First .. Last), Channel,
                                   Link_End.Send'Unrestricted_Access);

@@ -6,20 +6,21 @@
 --     length  : 4 bytes, little endian (payload length in bytes)
 --     payload : <length> bytes
 --  Between the on-board and a DMI each frame travels as one frame of
---  their link (DMI_Link_Frame): the DMI it is for or from, the sender's
---  epoch (its start) and sequence number, the sender's time, the frame
---  unchanged and a CRC-32 over all of it, COBS-encoded and delimited, so
---  that a corrupted, repeated, reordered or lost frame, a frame from
---  before the sender's restart and the restart itself are found and a
---  stream is found again at the next frame; the cores produce and take
---  the protocol frames alone, the DMI with the on-board's time of each
---  (DMI_Core.Handle_Timed_Message: the age of the speed shown). The test
---  hub forwards the plain frames to the browser UI, one per WebSocket
+--  their link (DMI_Link_Frame): the DMI it is for or from, the epoch (the
+--  on-board's run), the sender's sequence number, the on-board's time (a
+--  DMI's frame echoes it), the frame unchanged and a CRC-32 over all of
+--  it, COBS-encoded and delimited, so that a corrupted, repeated,
+--  reordered or lost frame, a frame from before a restart and the
+--  on-board's restart are found and a stream is found again at the next
+--  frame; the cores produce and take the protocol frames alone (the DMI
+--  measures only the silence since the last speed state). The test hub
+--  forwards the plain frames to the browser UI, one per WebSocket
 --  message.
 --
 --  Message directions:
 --     EVC -> DMI : SPEED_STATE, MODE_LEVEL, ONBOARD, ATO, SYSTEM_STATUS,
---                  RADIO_NETWORKS, SYSTEM_VERSION, VBC_LIST, RBC_CONTACT
+--                  RADIO_NETWORKS, SYSTEM_VERSION, VBC_LIST, RBC_CONTACT,
+--                  DARK_SCREEN
 --     UI  -> DMI : POINTER, DESK_INPUT
 --     DMI -> EVC : DRIVER_ACTION
 --     DMI -> UI  : FRAME, SOUND, SETTINGS
@@ -410,6 +411,26 @@ package DMI_Protocol is
    Train_Type_Name_Max : constant := 16;
    Train_Types_Max_Length : constant :=
      1 + Train_Types_Max * (1 + Train_Type_Name_Max + Stored_Train_Length);
+
+   MSG_DARK_SCREEN : constant Msg_Type_T := 16#13#;
+   --  The DMI's cab is not the active one (SUBSET-026 4.4.7.1.4,
+   --  4.4.13.1.6: no interaction with the driver while the desk is closed,
+   --  except isolation; ERA_ERTMS_015560 is silent on a DMI whose cab is
+   --  not active, 5.2.2.2 speaking of the desk's opening only): decision
+   --  of the user, the DMI shows a dark screen, takes no touch and no
+   --  desk key but the isolation key, sounds nothing and shows no failure
+   --  picture however long the silence then lasts. Any message of the
+   --  on-board's picture (MSG_SPEED_STATE .. MSG_TRAIN_TYPES) ends it, the
+   --  cab having become active, and the DMI asks for the whole picture
+   --  (MSG_DMI_HELLO). The on-board's host sends it to the DMI of every cab
+   --  that is not active, the active one being EVC_Position.Active_Cab:
+   --  at its start to both DMIs (no cab is active then), to the DMI of
+   --  the cab that stops being active at once, and to each DMI of a cab
+   --  not active once a second, so that a DMI that restarted or lost the
+   --  message learns it again within a second; the active cab's DMI
+   --  never gets it. No payload (Dark_Screen_Length); a receiver ignores
+   --  any other length.
+   Dark_Screen_Length : constant := 0;
 
    MSG_ATO : constant Msg_Type_T := 16#0B#;
    --  The information of the ERTMS/ATO on-board (DMI 8.5) as the EVC

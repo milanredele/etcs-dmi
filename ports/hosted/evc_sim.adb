@@ -84,7 +84,7 @@ procedure EVC_Sim is
 
    --  A frame of the link taken: to the reassembler, whole
    procedure To_Reassembler (Frame   : Stream_Element_Array;
-                             Sent_Ms : Interfaces.Unsigned_32) is
+                             Sent_Ms : Interfaces.Unsigned_64) is
       pragma Unreferenced (Sent_Ms);
    begin
       Link.Feed (Frame);
@@ -140,7 +140,7 @@ begin
    loop
       Receive_Available;
       Now_Ms := Now_Ms + 100;
-      Link_End.Set_Time (Now_Ms);
+      Link_End.Set_Time (Unsigned_64 (Now_Ms));
 
       if Auto_Drive then
          EVC_Driver.Auto_Drive;

@@ -15,7 +15,6 @@ package body Bench_Join_Board is
 
    use type Interfaces.Unsigned_32;
    use type EVC_Position.Cab_T;
-   use type EVC_Core.Time_Ms_T;
    use type EVC_Bytes.Byte_Array;
 
    --  the buffers without an initial value: written before they are
@@ -147,14 +146,14 @@ package body Bench_Join_Board is
                         Frame : EVC_Bytes.Byte_Array);
 
    procedure Handle_A (Frame : Stream_Element_Array;
-                       Sent_Ms : Interfaces.Unsigned_32) is
+                       Sent_Ms : Interfaces.Unsigned_64) is
       pragma Unreferenced (Sent_Ms);
    begin
       Take_From (EVC_Position.Cab_A, To_Bytes (Frame));
    end Handle_A;
 
    procedure Handle_B (Frame : Stream_Element_Array;
-                       Sent_Ms : Interfaces.Unsigned_32) is
+                       Sent_Ms : Interfaces.Unsigned_64) is
       pragma Unreferenced (Sent_Ms);
    begin
       Take_From (EVC_Position.Cab_B, To_Bytes (Frame));
@@ -184,8 +183,8 @@ package body Bench_Join_Board is
    --  A DMI record of the cycle to the DMI of the active cab
    procedure DMI_Out (Data : EVC_Bytes.Byte_Array) is
       Last : Stream_Element_Offset;
-      Ms   : constant Interfaces.Unsigned_32 :=
-        Interfaces.Unsigned_32 (EVC_Core.Time_Ms mod 2**32);
+      Ms   : constant Interfaces.Unsigned_64 :=
+        Interfaces.Unsigned_64 (EVC_Core.Time_Ms);
    begin
       case EVC_Position.Active_Cab is
          when EVC_Position.Cab_A =>

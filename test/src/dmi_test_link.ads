@@ -27,15 +27,28 @@ package DMI_Test_Link is
    --  At most one request for the picture a second on a lossy link
    procedure Scenario_Link_Lossy_Requests;
 
-   --  A DMI's end follows the on-board's epoch: nothing but its start
-   --  request before it has one (and that only once it took a frame);
-   --  restarts, twice in a row, after taking frames, with the request
-   --  lost; a frame from before a restart and a late copy of a start
-   --  request
-   procedure Scenario_Link_DMI_Starts;
+   --  The order on the on-board's clock (DMI_Link_Frame's header), case
+   --  by case: (1) the review's sequence, a late copy of an older epoch
+   --  first, the restarted DMI's frame lost, its earlier self's frames in
+   --  flight; (2) a DMI restarting twice within one cycle of the
+   --  on-board; (3) the on-board restarting, both, a DMI staying up over
+   --  it; (4) copies, reordering, loss and corruption inside a run both
+   --  ways; (5) copies 40000 and 70000 frames old; (6) two DMIs on one
+   --  on-board; (7) an echo later than now, another epoch
+   procedure Scenario_Link_Review_Sequence;
+   procedure Scenario_Link_DMI_Restarts;
+   procedure Scenario_Link_Onboard_Restarts;
+   procedure Scenario_Link_Inside_A_Run;
+   procedure Scenario_Link_Old_Copies;
+   procedure Scenario_Link_Two_DMIs;
+   procedure Scenario_Link_Echo_Judged;
 
-   --  The on-board restarts, two DMIs on one host, both ends restart,
-   --  and loss, copies, overtaking and corruption inside an epoch
-   procedure Scenario_Link_Onboard_Starts;
+   --  Both ends through random restarts, losses, copies, corruption and
+   --  delays, the property of DMI_Link_Frame.Push checked from outside
+   procedure Scenario_Link_Random;
+
+   --  The DMI's receiver keeps its place over a silence: a copy from
+   --  before it does not end the failure picture
+   procedure Scenario_Link_Silence_Keeps_Place;
 
 end DMI_Test_Link;

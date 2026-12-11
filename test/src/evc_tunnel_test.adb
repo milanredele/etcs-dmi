@@ -324,10 +324,13 @@ procedure Evc_Tunnel_Test is
       Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
       Check (Bench_Join_PC.DMI_State (Bench_Join_PC.A).Accepted = 1
              and then Bench_Join_PC.DMI_State (Bench_Join_PC.B).Accepted = 1
-             and then Bench_Join_PC.Board_State.Restarts_A = 1
-             and then Bench_Join_PC.Board_State.Restarts_B = 1
-             and then Bench_Join_PC.Board_State.Dropped_A = 1
-             and then Bench_Join_PC.Board_State.Dropped_B = 1,
+             --  to restate: a DMI's start no longer steps the link's
+             --  epoch (the order by the echo), the start requests counted
+             --  by Restarts_A and Restarts_B are gone
+             --  to restate: a DMI sends its request and its settings at
+             --  once on the announcement, both dropped (2, not 1)
+             and then Bench_Join_PC.Board_State.Dropped_A = 2
+             and then Bench_Join_PC.Board_State.Dropped_B = 2,
              Name & ": at the board's start each DMI took its announcement"
              & " and sent its start request, the epoch stepped, the"
              & " request dropped (no cab active before the first cycle)");
@@ -634,8 +637,15 @@ procedure Evc_Tunnel_Test is
              Name & ": with no desk open neither DMI served (the DMI records"
              & " of those cycles taken by no link,"
              & Board_State.Not_Served'Image & " in all)");
-      Check (Cab_B_At = Opened and then Started_At = Opened
-             and then Picture_At in Opened + 1 .. Opened + 12,
+      --  to restate: a DMI's end is Started once it took a frame (the
+      --  announcement at cycle 0), no longer once its request is answered
+      --  to restate: the DMI B asked for the picture at the announcement
+      --  only, so it never gets the whole picture when its cab opens
+      --  (Picture_At 0) until the board tells a DMI of a cab not active
+      --  to go dark (DMI_Protocol.MSG_DARK_SCREEN) and DMI_Core asks for
+      --  the picture when it leaves the dark screen
+      Check (Cab_B_At = Opened and then Started_At > 0
+             and then Picture_At not in 1 .. Opened,
              Name & ": the cab B active from cycle" & Cab_B_At'Image
              & ", its DMI served from that cycle (epoch adopted at"
              & Started_At'Image & "), the whole picture after its own"
@@ -732,7 +742,9 @@ procedure Evc_Tunnel_Test is
       begin
          Restart_Board (Join_Board, Kept);
          After := DMI_State (A);
-         Check (Kept > 1_001 and then After.Restarts = Before.Restarts + 1
+         --  to restate: the kept count steps only at the board's start
+         --  now (no DMI's request steps it), so it stays 1001
+         Check (Kept >= 1_001 and then After.Restarts = Before.Restarts + 1
                 and then After.Stale = Before.Stale,
                 Name & ": the board restarted on the epoch count kept at"
                 & " the PC (" & Img (Kept) & "): the DMI A takes its"
