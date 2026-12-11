@@ -49088,3 +49088,91 @@ The readings were written before the code (4.4.5; 4.6.2 on PDF page 48, rendered
 - **Item 4, the snapshot taken once.** (a) *Agree.* `Snap` is written by `Clear` (from `EVC_Core.Start`) and by `Build_Train` and `Build` (`In_Out => Snap`), called only from `Evaluate`, called only from `EVC_Core.Stored.Evaluate_Stored_Information`, once in `Tick` (line 782) before `Monitor_Speed_And_Distance`; every other refined global names `Snap` as input; `Enter_Mode`'s `In_Out` on the stored information writes its sources (the deletions), never `Snap`: the removed takes copied the same value on master. Unchanged by the round, named: after `Enter_Mode` deletes an MA the rest of the cycle reads the cycle's evaluation with it, as every take on master did. (b) *Agree.* The helper compares after every Tick; with no writer of either copy after the take, equality at the end is equality at every reader; red if `Take_Snapshot` were lost (the copy stays `Start`'s default) or a writer of `Snap` came after the take. (c) *Agree.* `Start` resets the copy (line 471), no step before the take reads it, a failed Tick returns at once. (d) *Agree.* The reader, the packet and `OK` are written by `Open_Taken_Packet` and the decoder before any read and read only under `OK`; nothing was carried between packets. (e) *Agree.* The rising row is reported as the model's upper line with its cause a candidate, not traced; nothing said of the cycle's time rests on it.
 
 Counts: item 1, 3 agree, 2 disagree, 1 undecided; item 2, 4 agree, 2 disagree; item 3, 4 agree, 1 disagree; item 4, 5 agree. Calls: B10475 (onboard), B10476 and B10477 (decision), B10478 (dmi), B10479 (harness), B10480 (dmi); B10478 first, being what a driver sees on a train whose on-board never started.
+
+### Integration of round 105 (2026-12-11)
+
+Merged in this order: e8/dark-rule (1557fda5), c/sf-kept (ede6fb9b),
+c/language (741980af), c/snapshot (b03ca367), e8/review-105
+(97e4867e); three parts, one package proving the on-board in each, the
+full chain run on master after each part. Five agents, 60.8 USD
+against 65 to 75 said with the report of round 104: c/language 16.0
+(over its budget: 194 calls of 170), c/sf-kept 15.1, the review 11.3,
+c/snapshot 9.7, e8/dark-rule 8.8. **The proof's slot: no package
+waited for another** (c/language queued its own second full run
+behind its own first, 381 s, in one worktree). Premises of my briefs
+that fell: `bench_joined.sha256` does not move with what the board
+sends a DMI (its digests are over the on-board's outputs); the mode
+step does not change the core's copy of the snapshot; a
+MSG_STORED_VALUES of unknown length is dropped whole, not read as the
+short form; the failure picture after a dark screen offers more than
+isolation (B10415).
+
+**The chain on b03ca367** (all steps exit 0): the runner 1591 passed
+(29 with a correction) / 889 failed / 732 blocked, 0 regressions, 0
+untriaged, no sequence moved in any part, the re-recorded baseline
+byte for byte the committed one; `test/check.sh` exit 0: `dmi_test`
+2494 checks (2469 before the round), `evc_test` 18803 (18769), both 0
+failures, the fuzzers raised 0, `evc_efs_test` 518, `evc_tunnel_test`
+112 checks (101), `evc_executive_test` 330 (304), `net_test` 103;
+`evc/prove.sh` exit 0: the on-board 19083 checks (18935), the link
+262, the network 335, none unproved, the margin 47726 of 100000 steps,
+5 checks of 16 VCs or more of 6; the cross build; the stack 27272 of
+32768 B (unchanged); `qemu.sh` equal to the golden, `qemu_replay.sh`
+equal for 4120100_11 (Tick's worst 723 907 instructions, 843 578
+before the round), 3110800_02 (688 066) and 4080300_18 (685 812); the
+wasm build and both smokes 0 failures; `ports/dmi/run.sh`: the frame
+equal to the host's golden on the Cortex-M7 and on RV32IMAFC.
+
+**What stands.** What is kept: a kept image that holds the mark of
+System Failure, and every start that is a reset with the power on, is
+read as after a cold movement, and only what was valid when it was
+kept can be revalidated; the package's own red scenarios showed two
+more doors to the review's valid wrong position (a reset at speed
+without the mark; a position kept invalid, made valid a power cycle
+later), both closed. The mark is written only when the mode becomes
+SF; a reset that finds no valid image comes up in SF, with an image
+for the installation to write; the power-up's image is written before
+the first cycle (image version 4, 1505 B). The dark screen: refreshed
+after every completed cycle of an on-board that has not failed, a
+dark DMI showing its failure picture after a second without it, so
+the review's three cases of a hidden failure show the failure within
+a second; the board's announcement is gone. The desk: the driver's
+requests of a cycle whose desk is closed are refused in SB as in TR,
+isolation excepted, and what the DMI reports by itself is no longer
+dropped with them. The language: a message of its own from the
+on-board, in the first cycle, at a change and with the whole picture;
+by touch, German selected, both boxes off and on, the DMI comes back
+in German. The cycle: the snapshot copied once instead of three or
+four times, the heaviest known cycle 843 596 to 723 883 instructions
+with nothing moved; one copy and other clears left (B10235, B10355
+stay open); the estimate's upper line rose (37.5 to 40.1 ms) with the
+instructions falling, not traced.
+
+**The review** (e8/review-105): twenty-two parts, 16 agree, 5
+disagree, 1 undecided; the snapshot's item agreed whole, and "read as
+a cold movement" judged the text's own mechanism (3.15.8.1.1 with
+4.11.1.3). What it found: a DMI that starts while the board is in a
+failure state, or before any message, never shows its failure
+picture: it shows a Stand By picture of an on-board that never ran
+(B10478, its first call); the order of 4.11.1.4 is evaluated after a
+System Failure too, where the clause speaks of SM, SH or PS left to
+No Power (B10475); "a second power cycle before the first odometer
+sample revalidates nothing" is not the letter of 4.11.1.1 but a loss
+of availability (B10476, the user's); an installed board whose two
+copies are damaged at a power-up loses the national values, the
+Virtual Balise Covers and the language without a sign (B10477,
+undecided, the user's); no test holds the default of 1000 ms
+(B10479); "none selected" keeping the shown language lets the boxes
+disagree after the page's reset or an on-board that lost its image
+(B10480).
+
+**For the user.** Decisions: a reset with the power on revalidates
+nothing, built on the restrictive side (B10395); Isolation is not
+held over a reset (B10396); the failure picture after a dark screen
+takes touches and opens the DMI's Settings (B10415); the second power
+cycle (B10476); a damaged store at a power-up (B10477); what "none
+selected" means to a DMI (B10480). To fix, no decision needed: B10478,
+B10475, B10397 (the isolation taken in System Failure, 4.6.3 [1]),
+B10479. B10381 closed here (B10316 restated: a best case).
+
+Next free backlog id: B10495.
