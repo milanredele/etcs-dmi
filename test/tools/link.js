@@ -2,14 +2,17 @@
 // written in JavaScript (the hub): the same layout and rules as
 // common/dmi_link_frame.ads and common/dmi_link_end.ads, which are the
 // reference. Before stuffing a link frame is dmi u8, epoch u32 LE (the
-// source's start), sequence u16 LE (from 0 in the epoch), time u32 LE
-// (the source's milliseconds, or the follower's echo of them), the
-// protocol frame unchanged, CRC-32 (IEEE 802.3) u32 LE over all before
-// it; on the wire it is COBS-encoded and ended by a 0. Two roles: the
-// source (the on-board's end) gives the epoch, the follower (a DMI's
-// end) takes it: source() and follower().
+// on-board's run; in a DMI's frame the newest it took), sequence u32 LE
+// (the sender's count of its frames), time u64 LE (the on-board's
+// milliseconds since its start, or a DMI's echo of the newest frame it
+// took), the protocol frame unchanged, CRC-32 (IEEE 802.3) u32 LE over
+// all before it; on the wire it is COBS-encoded and ended by a 0. Two
+// roles: the source (the on-board's end) gives the epoch and the time
+// and orders a DMI's frames by (echo, sequence); the follower (a DMI's
+// end) takes a newer epoch, or the same with a newer sequence, and
+// echoes: source() and follower(). Times are Numbers (exact below 2**53).
 
-const HEAD = 11;
+const HEAD = 17;
 
 // the epoch of a sender that starts now: tenths of a second since
 // 2020-01-01 on the circle of u32 (as Link_Stream.Epoch_Now)
@@ -17,18 +20,15 @@ function epochNow() {
 	return Math.floor((Date.now() - Date.UTC(2020, 0, 1)) / 100) >>> 0;
 }
 
-// a follower's frames before it has an epoch (its start request)
+// the epoch of a DMI's frames before it took one
 const NO_EPOCH = 0;
-// the protocol frame a follower sends before it has an epoch: its
-// request for the whole picture (DMI_Protocol.MSG_DMI_HELLO)
-const REQUEST = 0x43;
 
-// the source's next epoch, 0 skipped
+// the next epoch, 0 skipped
 function nextEpoch(e) {
 	return e === 0xFFFFFFFF ? 1 : (e + 1) >>> 0;
 }
 
-// a is newer than b on the circle of epochs
+// a is newer than b on the circle of u32 (epochs, sequences)
 function newerEpoch(a, b) {
 	const d = (a - b) >>> 0;
 	return d >= 1 && d <= 0x7FFFFFFF;
@@ -79,29 +79,28 @@ function sender(dmi, epoch) {
 		dmi, epoch: epoch === undefined ? epochNow() : epoch >>> 0, next: 0, time: 0,
 		encode(frame) {
 			const raw = new Uint8Array(frame.length + HEAD + 4);
-			raw[0] = s.dmi; put32(raw, 1, s.epoch);
-			raw[5] = s.next & 0xFF; raw[6] = s.next >> 8;
-			put32(raw, 7, s.time >>> 0);
+			raw[0] = s.dmi; put32(raw, 1, s.epoch); put32(raw, 5, s.next);
+			put32(raw, 9, s.time % 0x100000000); put32(raw, 13, Math.floor(s.time / 0x100000000));
 			raw.set(frame, HEAD);
 			put32(raw, frame.length + HEAD, crc32(raw.subarray(0, frame.length + HEAD)));
-			s.next = (s.next + 1) & 0xFFFF;
+			s.next = (s.next + 1) >>> 0;
 			return cobsEncode(raw);
 		},
 	};
 	return s;
 }
 
-// a receiver of a byte stream: onFrame(frame, dmi, lost, restart,
-// sentMs, start) for every frame taken; dmi null takes the frames of any
-// DMI. A follower's receiver (the default) takes a newer epoch as the
-// sender's restart; a source's takes its own epoch only (setEpoch), and
-// a frame of epoch 0 as a follower's start request: taken, its epoch
-// stepped, its sequence new (start)
+// a receiver of a byte stream: onFrame(frame, dmi, lost, restart, sentMs)
+// for every frame taken; dmi null takes the frames of any DMI. A
+// follower's receiver (the default) takes its first frame, a newer epoch
+// (restart told) or the same with a newer sequence; a source's takes its
+// own epoch only (setEpoch), an echo not later than now (setNow), its
+// (echo, sequence) newer than the last taken's
 function receiver(dmi, onFrame, role) {
 	const isSource = role === 'source';
 	const counts = { accepted: 0, corrupted: 0, malformed: 0, foreign: 0, stale: 0, lost: 0, restarts: 0 };
 	let remaining = 0, zeroDue = false, inFrame = false, raw = [];
-	let known = false, epoch = 0, synced = false, last = 0;
+	let known = false, epoch = 0, synced = false, lastSeq = 0, lastEcho = 0, now = 0;
 	function complete() {
 		if (remaining !== 0 || raw.length < HEAD + 9) { counts.corrupted++; return; }
 		const bytes = Uint8Array.from(raw);
@@ -109,30 +108,25 @@ function receiver(dmi, onFrame, role) {
 		if (crc32(bytes.subarray(0, n - 4)) !== get32(bytes, n - 4)) { counts.corrupted++; return; }
 		if (get32(bytes, HEAD + 1) !== n - HEAD - 9) { counts.malformed++; return; }
 		if (dmi !== null && bytes[0] !== dmi) { counts.foreign++; return; }
-		const e = get32(bytes, 1), seq = bytes[5] | (bytes[6] << 8);
-		let lost = 0, restart = false, start = false;
-		if (isSource && e === NO_EPOCH) {
-			// a follower's start request: a new epoch, its sequence new
-			start = true; restart = true; counts.restarts++;
-			epoch = nextEpoch(epoch); synced = false; last = 0;
-		} else if (isSource && (!known || e !== epoch)) {
-			counts.stale++; return;
-		} else if (!isSource && (!known || newerEpoch(e, epoch))) {
-			restart = known;
-			if (known) { counts.restarts++; lost = seq <= 32767 ? seq : 0; }
-		} else if (e !== epoch) {
-			counts.stale++; return;
-		} else if (synced) {
-			const step = (seq - last) & 0xFFFF;
-			if (step === 0 || step > 32767) { counts.stale++; return; }
-			lost = step - 1;
+		const e = get32(bytes, 1), seq = get32(bytes, 5);
+		const time = get32(bytes, 9) + get32(bytes, 13) * 0x100000000;
+		const taken = isSource
+			? known && e === epoch && time <= now
+				&& (!synced || time > lastEcho || (time === lastEcho && newerEpoch(seq, lastSeq)))
+			: !known || newerEpoch(e, epoch) || (e === epoch && (!synced || newerEpoch(seq, lastSeq)));
+		if (!taken) { counts.stale++; return; }
+		let lost = 0, restart = false;
+		if (!isSource && (!known || e !== epoch)) {
+			restart = true; counts.restarts++;
+			if (known && seq <= 0x7FFFFFFF) lost = seq;
+		} else if (synced && newerEpoch(seq, lastSeq)) {
+			// the frames missing between them (a DMI's new self from 0: none)
+			lost = (seq - lastSeq - 1) >>> 0;
 		}
-		if (!start) {
-			counts.lost += lost;
-			known = true; epoch = e; synced = true; last = seq;
-		}
+		counts.lost += lost;
+		known = true; epoch = e; synced = true; lastSeq = seq; lastEcho = time;
 		counts.accepted++;
-		onFrame(Buffer.from(bytes.subarray(HEAD, n - 4)), bytes[0], lost, restart, get32(bytes, 7), start);
+		onFrame(Buffer.from(bytes.subarray(HEAD, n - 4)), bytes[0], lost, restart, time);
 	}
 	return {
 		counts,
@@ -152,71 +146,58 @@ function receiver(dmi, onFrame, role) {
 				}
 			}
 		},
-		// the frame being received and the sequence forgotten, not the epoch
-		reset() { raw = []; remaining = 0; zeroDue = false; inFrame = false; synced = false; last = 0; },
-		// a source's epoch: its sequence new
-		setEpoch(e) { epoch = e === NO_EPOCH ? 1 : e >>> 0; known = true; synced = false; last = 0; },
+		// the frame being received forgotten, not the order
+		reset() { raw = []; remaining = 0; zeroDue = false; inFrame = false; },
+		// everything taken forgotten (a follower started again)
+		forget() { known = false; epoch = 0; synced = false; lastSeq = 0; lastEcho = 0; },
+		// a source's epoch: no frame taken in it
+		setEpoch(e) { epoch = e === NO_EPOCH ? 1 : e >>> 0; known = true; synced = false; lastSeq = 0; lastEcho = 0; },
+		// a source's time now
+		setNow(ms) { now = ms; },
 		get epoch() { return epoch; },
 		get known() { return known; },
 	};
 }
 
 // the source's end (the on-board's): it sends in its epoch (epochNow()
-// when not given) with its time (the time property); it steps its epoch
-// at a follower's start request (onFrame told start and restart) and at
-// step(), its sequences new both ways
+// when not given) with its time (the time property, also its now); a new
+// run by step(), its time from 0
 function source(dmi, epoch, onFrame) {
 	const s = sender(dmi === null ? 1 : dmi, epoch === undefined ? epochNow() : (epoch >>> 0) || 1);
-	const r = receiver(dmi, (frame, d, lost, restart, sentMs, start) => {
-		if (start) { s.epoch = r.epoch; s.next = 0; }
-		onFrame(frame, d, lost, restart, sentMs, start);
-	}, 'source');
+	const r = receiver(dmi, onFrame, 'source');
 	r.setEpoch(s.epoch);
 	return {
 		counts: r.counts,
 		feed: r.feed,
 		reset: r.reset,
 		send(frame) { return s.encode(frame); },
-		step() { r.setEpoch(nextEpoch(r.epoch)); s.epoch = r.epoch; s.next = 0; },
-		set time(ms) { s.time = ms >>> 0; },
+		step() { r.setEpoch(nextEpoch(r.epoch)); s.epoch = r.epoch; s.next = 0; s.time = 0; r.setNow(0); },
+		set time(ms) { s.time = ms; r.setNow(ms); },
 		set dmi(d) { s.dmi = d; },
 		get epoch() { return s.epoch; },
 	};
 }
 
 // a follower's end (a DMI's): no epoch and no clock of its own. It sends
-// its start request (REQUEST in epoch 0) once it has taken a frame and
-// nothing else before it has an epoch (send gives null); it adopts the
-// first epoch newer than the one it had taken at its first request, then
-// any newer one, from sequence 0; the frames it takes are handed on
-// whether it has an epoch or not; its frames carry the time of the
-// newest frame taken (an echo)
+// nothing before it took a frame (send gives null); its frames carry the
+// newest epoch it took and the time of the newest frame it took (the
+// echo), its own sequence from its start
 function follower(dmi, onFrame) {
 	const s = sender(dmi === null ? 1 : dmi, NO_EPOCH);
-	let adopted = false, asked = false, floor = 0;
 	const r = receiver(dmi, (frame, d, lost, restart, sentMs) => {
-		s.time = sentMs;
-		if (adopted ? r.epoch !== s.epoch : asked && newerEpoch(r.epoch, floor)) {
-			adopted = true; s.epoch = r.epoch; s.next = 0;
-		}
-		onFrame(frame, d, lost, restart, sentMs, false);
+		s.epoch = r.epoch; s.time = sentMs;
+		onFrame(frame, d, lost, restart, sentMs);
 	}, 'follower');
 	return {
 		counts: r.counts,
 		feed: r.feed,
 		reset: r.reset,
-		send(frame) {
-			if (!adopted) {
-				if (!r.known || frame[0] !== REQUEST) return null;
-				if (!asked) { asked = true; floor = r.epoch; }
-			}
-			return s.encode(frame);
-		},
-		// started again in the same memory: no epoch until its next request
-		restart() { adopted = false; asked = false; s.epoch = NO_EPOCH; s.next = 0; },
+		send(frame) { return r.known ? s.encode(frame) : null; },
+		// started again in the same memory: everything taken forgotten
+		restart() { r.forget(); s.epoch = NO_EPOCH; s.next = 0; s.time = 0; },
 		set dmi(d) { s.dmi = d; },
-		get hasEpoch() { return adopted; },
+		get hasEpoch() { return r.known; },
 	};
 }
 
-module.exports = { crc32, cobsEncode, sender, receiver, source, follower, epochNow, newerEpoch, nextEpoch, NO_EPOCH, REQUEST };
+module.exports = { crc32, cobsEncode, sender, receiver, source, follower, epochNow, newerEpoch, nextEpoch, NO_EPOCH };

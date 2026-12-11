@@ -19,14 +19,14 @@
 --  transport. Before its stuffing a link frame is
 --
 --     dmi      u8   the DMI it is for or from: the cab's end
---     epoch    u32  little endian, the source's start (below); 0 in a
---                   follower's start request
---     sequence u16  little endian, the sender's count of its frames in
---                   the epoch, from 0
---     time     u32  little endian, the source's time in milliseconds
---                   when the frame was made (wrapping); in a follower's
---                   frame the time of the newest frame of the source it
---                   took (an echo; 0 before any)
+--     epoch    u32  little endian, the on-board's run (below); in a
+--                   DMI's frame the newest epoch it took (0 before any)
+--     sequence u32  little endian, the sender's count of its frames: the
+--                   on-board's in its run, a DMI's from its start
+--     time     u64  little endian, the on-board's time in milliseconds
+--                   since its start when the frame was made; in a DMI's frame
+--                   the time of the newest frame of the on-board it took
+--                   in that epoch (the echo)
 --     frame         the protocol frame unchanged: type u8, length u32
 --                   little endian, payload
 --     check    u32  little endian, DMI_Link_CRC.CRC_32 of all before it
@@ -35,48 +35,48 @@
 --  byte 0, the delimiter: a receiver of a byte stream finds the next
 --  frame after the next 0 whatever came before it (a cut, a corrupted
 --  length, bytes lost), without a reset; a datagram carries one or more
---  whole frames. A frame of up to 239 bytes costs 17 bytes more than its
---  protocol frame (11 + 4 of fields, 1 of COBS, 1 delimiter), one byte
+--  whole frames. A frame of up to 233 bytes costs 23 bytes more than its
+--  protocol frame (17 + 4 of fields, 1 of COBS, 1 delimiter), one byte
 --  more for every further 254.
 --
---  One clock source, the on-board's: the two ends have two roles. The
---  source (the on-board's end, one per DMI) has the epoch: its host
---  gives one at every start, newer than at the one before (on a PC the
---  wall clock in tenths of a second, on the board a count kept without
---  power), and the source steps it by one (0 skipped) at every start
---  request of its follower. The follower (a DMI's end) has no epoch and
---  no clock of its own: it sends in the epoch of the source it adopted,
---  from sequence 0 in each, and before it has one only its start
---  request (DMI_Link_End).
---
+--  One clock, the on-board's; a DMI's box has none, no store and no
+--  source of chance, so only values the on-board makes can order a
+--  DMI's frames (a restarted DMI fed again what its earlier self heard
+--  sends the same heads). The two ends have two roles:
+--  - the source (the on-board's end, one per DMI) has the epoch its host
+--    gives at the start, newer at every start (on a PC the wall clock in
+--    tenths of a second, on the board a count kept without power), and
+--    the host's time (Set_Now). It takes a DMI's frame only when (a) its
+--    epoch is the current one, (b) its echo is not later than the time
+--    now and (c) the pair (echo, sequence) is strictly newer, in that
+--    order, than that of the last frame taken (Is_Taken): a restarted
+--    DMI's frames are taken once it echoes a time later than its earlier
+--    self's last, and from then every frame of the earlier self is older;
+--  - the follower (a DMI's end) takes a frame whose epoch is newer than
+--    the newest it took (the on-board restarted: Restart_Before; the
+--    first frame after its own start too), or of the same epoch with a
+--    newer sequence.
+--  The time is 64 bits of milliseconds since the on-board's start
+--  (EVC_Core.Time_Ms; the epoch separates the runs): (b) is Echo <= Now
+--  and (c) the plain order of the echo, then the sequence on its circle
+--  among the frames of one echo, so no wrap of time is reached. The exact
+--  reach of (c): no frame of a DMI's earlier self is taken after a frame
+--  of the new self whose echo is strictly later than every echo the
+--  earlier self sent; a new self first heard with an old echo (its first
+--  frame taken was a late copy) leaves a frame of the earlier self with a
+--  later echo newer still, taken if it comes. Sequences and epochs are
+--  newer within half their circle: a copy 2**31 frames old or more (248
+--  days at 100 frames a second) reads as newer.
 --  Every receiver drops a frame whose check fails or that was cut
 --  (Corrupted), whose protocol frame's length is not its size
 --  (Malformed), larger than its buffer (Oversized), for another DMI
---  (Foreign). Then by role:
---  - the source's receiver takes a frame of its current epoch with a
---    newer sequence (the first one of the epoch whatever its sequence),
---    counting the frames missing before it (Lost), and a frame of epoch
---    0, a follower's start request: taken, told (Start_Before), the
---    source's epoch stepped; it drops every other epoch (Stale: older or
---    newer, a copy from before a start request). Its receiving sequence
---    is new whenever its epoch is (Set_Epoch, the step): the invariant
---    the design rests on, a follower being new in every epoch it adopts;
---  - the follower's receiver takes a frame of a newer epoch as the
---    source's restart (told, Restart_Before, the frames of the epoch
---    before it counted Lost), a newer sequence of the same epoch as the
---    source's, and drops an older epoch or a sequence not newer (Stale:
---    a repetition, a frame overtaken, a copy from before a restart).
---  Epochs and sequences are compared on their circle: newer within half
---  of it (2**31 starts, 32767 frames); a receiver that missed more
---  frames of one epoch stays behind until its user resets it (the DMI
---  does at the on-board's silence): the next frame of the epoch is then
---  taken whatever its sequence. Nothing is forgotten on silence but the
---  sequence. A source whose host gives an epoch not newer than one its
---  follower holds (a PC's clock set back, or an on-board restarted on a
---  PC within as many tenths of a second as its DMI's starts stepped the
---  epoch) is dropped by that follower as stale; on the board the count
---  is kept when the epoch steps. Pure: no I/O, no clock, no allocation;
---  never raises on any byte sequence.
+--  (Foreign), or not taken by its role's rule (Stale). Nothing is
+--  forgotten on silence. Given up: the echo's age is judged by nobody (a
+--  late action is taken late); a DMI just started takes the first frame
+--  it hears, which a wire that delays can make an old one (shown until a
+--  newer one comes); a late frame of a DMI's earlier self is taken if it
+--  comes before the new self's first frame with a later echo. Pure: no
+--  I/O, no clock, no allocation; never raises on any byte sequence.
 
 with Ada.Streams; use Ada.Streams;
 with Interfaces;  use Interfaces;
@@ -85,12 +85,12 @@ package DMI_Link_Frame
   with SPARK_Mode
 is
 
-   --  the frame conditions on the epoch name a value before the call
-   --  inside a condition (Push, Set_Epoch, Judge)
+   --  the frame conditions of Push name the order's values before the
+   --  call inside a condition
    pragma Unevaluated_Use_Of_Old (Allow);
 
    --  dmi, epoch, sequence and time, before the protocol frame
-   Head_Length : constant := 11;
+   Head_Length : constant := 17;
    --  the CRC-32 after it
    Check_Length : constant := 4;
    --  type and length of the protocol frame (DMI_Protocol.Header_Length)
@@ -111,19 +111,19 @@ is
    --  its own only
    subtype DMI_Id_T is Unsigned_8;
 
-   subtype Sequence_T is Unsigned_16;
+   subtype Sequence_T is Unsigned_32;
 
-   --  The sender's start (the host's value, see the header)
+   --  The on-board's run (the host's value, see the header)
    subtype Epoch_T is Unsigned_32;
 
-   --  The sender's time in milliseconds, wrapping
-   subtype Time_T is Unsigned_32;
+   --  The on-board's time in milliseconds since its start
+   subtype Time_T is Unsigned_64;
 
-   --  The epoch of a follower's frames before it has one: its start
-   --  request
+   --  The epoch of a DMI's frames before it took one
    No_Epoch : constant Epoch_T := 0;
 
-   --  The source's epoch after E, No_Epoch skipped
+   --  The epoch after E, No_Epoch skipped (a host starting after its own
+   --  last epoch)
    function Next_Epoch (E : Epoch_T) return Epoch_T is
      (if E = Epoch_T'Last then 1 else E + 1)
    with Post => Next_Epoch'Result /= No_Epoch;
@@ -134,6 +134,42 @@ is
    --  A is newer than B on the circle of epochs (within half of it)
    function Newer_Epoch (A, B : Epoch_T) return Boolean is
      (A - B in 1 .. 2**31 - 1);
+
+   --  A is newer than B on the circle of sequences (within half of it)
+   function Newer_Seq (A, B : Sequence_T) return Boolean is
+     (A - B in 1 .. 2**31 - 1);
+
+   --  The pair (Echo, Seq) is strictly newer than (Last_Echo, Last_Seq):
+   --  a later echo, or the same echo and a newer sequence
+   function Newer_Pair (Echo      : Time_T;
+                        Seq       : Sequence_T;
+                        Last_Echo : Time_T;
+                        Last_Seq  : Sequence_T) return Boolean
+   is (Echo > Last_Echo
+       or else (Echo = Last_Echo and then Newer_Seq (Seq, Last_Seq)));
+
+   --  The rule of a role (see the header) for a frame of epoch Epoch,
+   --  sequence Seq and time Echo, given the receiver's state before it:
+   --  Known (an epoch), Current (that epoch), Synced (a frame taken in
+   --  it), the last frame's sequence and time, and the time now (Now, a
+   --  source's)
+   function Is_Taken (Role      : Role_T;
+                      Known     : Boolean;
+                      Current   : Epoch_T;
+                      Synced    : Boolean;
+                      Last_Seq  : Sequence_T;
+                      Last_Echo : Time_T;
+                      Now       : Time_T;
+                      Epoch     : Epoch_T;
+                      Seq       : Sequence_T;
+                      Echo      : Time_T) return Boolean
+   is (if Role = Source
+       then Known and then Epoch = Current and then Echo <= Now
+            and then (not Synced
+                      or else Newer_Pair (Echo, Seq, Last_Echo, Last_Seq))
+       else not Known or else Newer_Epoch (Epoch, Current)
+            or else (Epoch = Current
+                     and then (not Synced or else Newer_Seq (Seq, Last_Seq))));
 
    --  The bytes on the wire of a frame carrying a protocol frame of
    --  Frame_Length bytes, at most (the delimiter included)
@@ -147,6 +183,7 @@ is
    --  Sending
    ---------------------------------------------------------------------
 
+   --  Time: the on-board's now at a source, the echo at a follower
    type Sender_T is record
       DMI   : DMI_Id_T := 1;
       Epoch : Epoch_T := 0;
@@ -158,7 +195,7 @@ is
    function Start (DMI : DMI_Id_T; Epoch : Epoch_T) return Sender_T is
      (DMI => DMI, Epoch => Epoch, Next => 0, Time => 0);
 
-   --  The sender's time written into its next frames
+   --  The time written into the sender's next frames
    procedure Set_Time (S : in out Sender_T; Ms : Time_T)
    with Post => S.Time = Ms and then S.Epoch = S.Epoch'Old
                   and then S.Next = S.Next'Old and then S.DMI = S.DMI'Old;
@@ -188,7 +225,7 @@ is
       Malformed : Natural := 0;  -- the protocol frame's length wrong
       Oversized : Natural := 0;  -- larger than the receiver's buffer
       Foreign   : Natural := 0;  -- for or from another DMI
-      Stale     : Natural := 0;  -- an older epoch, a sequence not newer
+      Stale     : Natural := 0;  -- not taken by the role's rule
       Lost      : Natural := 0;  -- frames missing in the sequence
       Gaps      : Natural := 0;  -- frames taken after missing ones
       Restarts  : Natural := 0;  -- frames of a newer epoch taken
@@ -205,12 +242,10 @@ is
    is (Frame_Length + Head_Length + Check_Length)
    with Pre => Frame_Length in Protocol_Header_Length .. Max_Frame_Length;
 
-   --  The DMI whose frames D takes (1 until set)
-   procedure Set_DMI (D : in out Decoder_T; DMI : DMI_Id_T);
-
-   --  The role of D's end (Follower until set)
-   procedure Set_Role (D : in out Decoder_T; Role : Role_T)
-   with Post => Role_Of (D) = Role;
+   --  The order's state of a receiver (below), for the contracts
+   type Order_T is private;
+   function Order_Of (D : Decoder_T) return Order_T
+   with Ghost;
 
    function Role_Of (D : Decoder_T) return Role_T;
 
@@ -220,35 +255,87 @@ is
    --  An epoch is known: a frame taken (a follower), Set_Epoch (a source)
    function Has_Epoch (D : Decoder_T) return Boolean;
 
-   --  A sequence was taken in the epoch: the next frame of it must be
-   --  newer
+   --  A frame was taken in the epoch: the next must be newer than it
    function In_Sequence (D : Decoder_T) return Boolean;
 
-   --  A source's epoch E (No_Epoch read as 1), its receiving sequence new
+   --  The sequence and the time of the last frame taken
+   function Last_Seq (D : Decoder_T) return Sequence_T;
+   function Last_Echo (D : Decoder_T) return Time_T;
+
+   --  A source's time now (Set_Now)
+   function Now_Of (D : Decoder_T) return Time_T;
+
+   --  The DMI whose frames D takes (1 until set)
+   procedure Set_DMI (D : in out Decoder_T; DMI : DMI_Id_T)
+   with Post => Order_Of (D) = Order_Of (D)'Old
+                  and then Role_Of (D) = Role_Of (D)'Old
+                  and then Now_Of (D) = Now_Of (D)'Old;
+
+   --  The role of D's end (Follower until set)
+   procedure Set_Role (D : in out Decoder_T; Role : Role_T)
+   with Post => Role_Of (D) = Role;
+
+   --  A source's epoch E (No_Epoch read as 1), no frame taken in it
    procedure Set_Epoch (D : in out Decoder_T; E : Epoch_T)
    with Post => Role_Of (D) = Role_Of (D)'Old
                   and then Has_Epoch (D) and then Epoch_Of (D) /= No_Epoch
+                  and then not In_Sequence (D)
+                  and then Now_Of (D) = Now_Of (D)'Old;
+
+   --  A source's time now, against which an echo is judged
+   procedure Set_Now (D : in out Decoder_T; Ms : Time_T)
+   with Post => Now_Of (D) = Ms and then Role_Of (D) = Role_Of (D)'Old
+                  and then Order_Of (D) = Order_Of (D)'Old;
+
+   --  Everything taken forgotten (a DMI started again in the same
+   --  memory): the next frame of the source is taken
+   procedure Forget (D : in out Decoder_T)
+   with Post => Role_Of (D) = Role_Of (D)'Old and then not Has_Epoch (D)
                   and then not In_Sequence (D);
 
-   --  Forget the frame being received and the last sequence, not the
-   --  epoch: the next whole frame of that epoch or a newer one is taken
-   --  whatever its sequence (a new connection, the other end silent too
-   --  long)
-   procedure Reset (D : in out Decoder_T);
+   --  Forget the frame being received, not the order: what was left of a
+   --  frame cut by a new connection
+   procedure Reset (D : in out Decoder_T)
+   with Post => Order_Of (D) = Order_Of (D)'Old
+                  and then Role_Of (D) = Role_Of (D)'Old
+                  and then Now_Of (D) = Now_Of (D)'Old;
 
    --  The end of a datagram: a frame begun in it is dropped (Corrupted),
-   --  the sequence kept
-   procedure End_Of_Datagram (D : in out Decoder_T);
+   --  the order kept
+   procedure End_Of_Datagram (D : in out Decoder_T)
+   with Post => Order_Of (D) = Order_Of (D)'Old
+                  and then Role_Of (D) = Role_Of (D)'Old
+                  and then Now_Of (D) = Now_Of (D)'Old;
+
+   --  The epoch, the sequence and the time of the frame of the last Push
+   --  that was Ready
+   function Frame_Epoch (D : Decoder_T) return Epoch_T;
+   function Frame_Seq (D : Decoder_T) return Sequence_T;
+   function Sent_Ms (D : Decoder_T) return Time_T;
 
    --  One byte of the transport; Ready when it ended a frame that is
-   --  taken: Frame (D) and Lost_Before (D) until the next Push
+   --  taken: Frame (D) and Lost_Before (D) until the next Push. The
+   --  property the link rests on: a frame is taken only by its role's
+   --  rule (Is_Taken) on the order before it (a source: of its current
+   --  epoch, its echo not later than now, its (echo, sequence) strictly
+   --  newer than the last taken's; a follower: a newer epoch, or the
+   --  same and a newer sequence), and it is then the last taken; Push
+   --  changes the order in no other case
    procedure Push (D     : in out Decoder_T;
                    Byte  : Stream_Element;
                    Ready : out Boolean)
-   with Post => Role_Of (D) = Role_Of (D)'Old
-                  and then (if Role_Of (D) = Source
-                              and then Epoch_Of (D) /= Epoch_Of (D)'Old
-                            then not In_Sequence (D));
+   with Post =>
+     Role_Of (D) = Role_Of (D)'Old and then Now_Of (D) = Now_Of (D)'Old
+     and then
+       (if Ready then
+          Is_Taken (Role_Of (D), Has_Epoch (D)'Old, Epoch_Of (D)'Old,
+                    In_Sequence (D)'Old, Last_Seq (D)'Old, Last_Echo (D)'Old,
+                    Now_Of (D), Frame_Epoch (D), Frame_Seq (D), Sent_Ms (D))
+          and then Has_Epoch (D) and then In_Sequence (D)
+          and then Epoch_Of (D) = Frame_Epoch (D)
+          and then Last_Seq (D) = Frame_Seq (D)
+          and then Last_Echo (D) = Sent_Ms (D)
+        else Order_Of (D) = Order_Of (D)'Old);
 
    --  The protocol frame of the last Push that was Ready
    function Frame (D : Decoder_T) return Stream_Element_Array;
@@ -256,27 +343,18 @@ is
    --  The frames missing just before it (0: none, or the first frame)
    function Lost_Before (D : Decoder_T) return Natural;
 
-   --  At a follower: it is the first taken of a newer epoch, the source
-   --  restarted; at a source: it is a start request (as Start_Before)
+   --  At a follower: it is the first taken after its start or of a newer
+   --  epoch (the source restarted); never at a source
    function Restart_Before (D : Decoder_T) return Boolean;
-
-   --  At a source: it is a follower's start request (epoch No_Epoch),
-   --  the source's epoch stepped
-   function Start_Before (D : Decoder_T) return Boolean;
-
-   --  The sender's time in it
-   function Sent_Ms (D : Decoder_T) return Time_T;
 
    function Counters (D : Decoder_T) return Counters_T;
 
    --  What Feed tells with each frame taken: the frames missing just
-   --  before it, the restart (Restart_Before), the start request
-   --  (Start_Before), the receiver's epoch after it (Epoch_Of), the
-   --  sender's time in it
+   --  before it, the restart (Restart_Before), the receiver's epoch after
+   --  it (Epoch_Of), the time in it
    type Arrival_T is record
       Lost    : Natural := 0;
       Restart : Boolean := False;
-      Start   : Boolean := False;
       Epoch   : Epoch_T := 0;
       Sent_Ms : Time_T := 0;
    end record;
@@ -289,6 +367,16 @@ is
 
 private
 
+   --  The newest epoch taken or the current one (Known), the last frame
+   --  taken in it (Synced: its sequence and time)
+   type Order_T is record
+      Known     : Boolean := False;
+      Epoch     : Epoch_T := 0;
+      Synced    : Boolean := False;
+      Last_Seq  : Sequence_T := 0;
+      Last_Echo : Time_T := 0;
+   end record;
+
    type Decoder_T (Capacity : Capacity_T) is record
       DMI       : DMI_Id_T := 1;
       --  the frame being unstuffed
@@ -300,25 +388,30 @@ private
       Zero_Due  : Boolean := False;
       In_Frame  : Boolean := False;
       Overflow  : Boolean := False;
-      --  the newest epoch taken (Known), the last sequence taken in it
-      --  (Synced)
-      Known     : Boolean := False;
-      Epoch     : Epoch_T := 0;
-      Synced    : Boolean := False;
-      Last_Seq  : Sequence_T := 0;
+      Order     : Order_T;
+      Now       : Time_T := 0;
       --  the frame of the last Push that was Ready
       Ready_Last : Stream_Element_Count := 0;
+      Got_Epoch : Epoch_T := 0;
+      Got_Seq   : Sequence_T := 0;
+      Sent      : Time_T := 0;
       Lost      : Natural := 0;
       Restart   : Boolean := False;
-      Start     : Boolean := False;
-      Sent      : Time_T := 0;
       Counts    : Counters_T;
       Role      : Role_T := Follower;
    end record;
 
+   function Order_Of (D : Decoder_T) return Order_T is (D.Order);
    function Role_Of (D : Decoder_T) return Role_T is (D.Role);
-   function Epoch_Of (D : Decoder_T) return Epoch_T is (D.Epoch);
-   function Has_Epoch (D : Decoder_T) return Boolean is (D.Known);
-   function In_Sequence (D : Decoder_T) return Boolean is (D.Synced);
+   function Epoch_Of (D : Decoder_T) return Epoch_T is (D.Order.Epoch);
+   function Has_Epoch (D : Decoder_T) return Boolean is (D.Order.Known);
+   function In_Sequence (D : Decoder_T) return Boolean is (D.Order.Synced);
+   function Last_Seq (D : Decoder_T) return Sequence_T is
+     (D.Order.Last_Seq);
+   function Last_Echo (D : Decoder_T) return Time_T is (D.Order.Last_Echo);
+   function Now_Of (D : Decoder_T) return Time_T is (D.Now);
+   function Frame_Epoch (D : Decoder_T) return Epoch_T is (D.Got_Epoch);
+   function Frame_Seq (D : Decoder_T) return Sequence_T is (D.Got_Seq);
+   function Sent_Ms (D : Decoder_T) return Time_T is (D.Sent);
 
 end DMI_Link_Frame;

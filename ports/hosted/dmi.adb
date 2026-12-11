@@ -45,7 +45,7 @@ procedure Dmi is
    --  A frame of the link taken (one whole protocol frame, its length
    --  checked by the link) to DMI_Core (the time in it is not judged)
    procedure To_Reassembler (Frame   : Stream_Element_Array;
-                             Sent_Ms : Interfaces.Unsigned_32) is
+                             Sent_Ms : Interfaces.Unsigned_64) is
       pragma Unreferenced (Sent_Ms);
    begin
       if Frame'Length >= DMI_Protocol.Header_Length then
@@ -100,11 +100,6 @@ procedure Dmi is
    --  The screen and the outbox, sent as link frames after each cycle
    Outgoing : aliased Link_Stream.Collector (400_000);
 
-   -- The link was lost at the last tick: the reassembler is reset once
-   -- when DMI_Core declares the loss, so that what was left of a frame
-   -- cut by the silence does not misframe the bytes that follow
-   Was_Lost : Boolean := False;
-
    procedure Receive_Available is
       Request : Request_Type (N_Bytes_To_Read);
       Last    : Stream_Element_Offset;
@@ -136,18 +131,13 @@ begin
          -- 2. Advance time dependent state (flashing, buttons)
          DMI_Core.Tick (50);
          Now_Ms := Now_Ms + 50;
-         --  no epoch from the on-board yet: the start request again (at
-         --  most once a second), so that a lost one is sent again
-         if not Link_End.Started then
-            DMI_Core.Request_Picture;
-         end if;
          if Now_Ms mod 10_000 = 0 then
             Report_Link;
          end if;
-         if DMI_Core.EVC_Link_Lost and then not Was_Lost then
-            Link_End.Reset_Receiver;
-         end if;
-         Was_Lost := DMI_Core.EVC_Link_Lost;
+         --  nothing reset at the on-board's silence: the receiver keeps
+         --  its place, so that a copy from before the silence does not
+         --  end the failure picture (the first frame after the DMI's
+         --  start asks for the picture: Ask_All)
 
          -- 3. Render one full screen
          DMI_Core.Render;

@@ -613,6 +613,10 @@ package body DMI_Core is
    Link_Lost    : Boolean := False;
    Speed_Age_Ms : Natural := 0;
 
+   -- The DMI's cab is not the active one (MSG_DARK_SCREEN): the screen
+   -- dark, no touch, no sound, no supervision of the silence
+   Dark : Boolean := False;
+
    -- Requests for the whole picture (Request_Picture): the time since the
    -- last one went out, one held back
    Since_Request_Ms : Natural := Natural'Last;
@@ -696,6 +700,7 @@ package body DMI_Core is
       EVC_Heard := False;
       Link_Lost := False;
       Speed_Age_Ms := 0;
+      Dark := False;
       Desk_Settings_Down := False;
       Desk_Isolation_Down := False;
       Desk_Isolation_Ms := 0;
@@ -753,6 +758,28 @@ package body DMI_Core is
    end Note_Speed_State;
 
    function EVC_Link_Lost return Boolean is (Link_Lost);
+
+   function Dark_Screen return Boolean is (Dark);
+
+   -- MSG_DARK_SCREEN taken: the picture of the cab forgotten, the failure
+   -- picture of a silence ended and not judged again while dark
+   procedure Enter_Dark is
+   begin
+      Reset_State;
+      Dark := True;
+      Link_Lost := False;
+      Speed_Age_Ms := 0;
+      Desk_Settings_Down := False;
+   end Enter_Dark;
+
+   -- A message of the picture while dark: the cab became active; the
+   -- silence counted from now, the whole picture asked for
+   procedure Leave_Dark is
+   begin
+      Dark := False;
+      Speed_Age_Ms := 0;
+      Request_Picture;
+   end Leave_Dark;
 
    ---------------------
    -- Request_Picture --
@@ -1896,6 +1923,27 @@ package body DMI_Core is
          return;
       end if;
 
+      -- the dark screen of a cab not active (MSG_DARK_SCREEN): no touch,
+      -- no desk key but isolation (SUBSET-026 4.4.7.1.4, 4.4.13.1.6), a
+      -- message of the picture ends it
+      if The_Type = MSG_DARK_SCREEN then
+         if Payload'Length = Dark_Screen_Length and then not Dark then
+            Enter_Dark;
+         end if;
+         return;
+      elsif Dark then
+         if The_Type = MSG_POINTER
+           or else (The_Type = MSG_DESK_INPUT
+                    and then (Payload'Length /= Desk_Input_Length
+                              or else Payload (Payload'First)
+                                        /= DESK_ISOLATION))
+         then
+            return;
+         elsif The_Type in MSG_SPEED_STATE .. MSG_TRAIN_TYPES then
+            Leave_Dark;
+         end if;
+      end if;
+
       -- the link's supervision is fed by a frame of the on-board that
       -- decodes: Note_EVC_Message runs once its length and counts are
       -- checked, in the branch or in the Apply procedure that checks them
@@ -2031,8 +2079,8 @@ package body DMI_Core is
          Request_Picture;
       end if;
 
-      -- the speed shown too old: the failure picture
-      if EVC_Heard and then not Link_Lost
+      -- the speed shown too old: the failure picture (not while dark)
+      if EVC_Heard and then not Link_Lost and then not Dark
         and then General_Parameters.EVC_Link_Timeout_Ms > 0
       then
          Speed_Age_Ms :=
@@ -2228,6 +2276,12 @@ package body DMI_Core is
          return;
       end if;
 
+      -- the cab not active: the whole screen dark
+      if Dark then
+         Display.Screen.Fill (General_Parameters.BLACK);
+         return;
+      end if;
+
       -- planning area Y/Z strips stay background (touch screen layout)
       Display.Screen.Fill_Area (Display.Get_Area (Display.Y),
                                 General_Parameters.Background_Color);
@@ -2318,7 +2372,8 @@ package body DMI_Core is
       loop
          -- a failed DMI draws the driver's attention to nothing
          -- (14.1.1.1): of its sounds only the S2 stop goes out
-         if not Has_Failed or else The_Sound = DMI_Sounds.S2_Warning_Stop
+         if not (Has_Failed or else Dark)
+           or else The_Sound = DMI_Sounds.S2_Warning_Stop
          then
             declare
                Payload : Stream_Element_Array (1 .. Sound_Length);

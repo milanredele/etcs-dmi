@@ -66,7 +66,7 @@ procedure Evc_Join_DMI is
    end To_Stream;
 
    procedure Handle (Frame : Stream_Element_Array;
-                     Sent_Ms : Interfaces.Unsigned_32) is
+                     Sent_Ms : Interfaces.Unsigned_64) is
       pragma Unreferenced (Sent_Ms);
    begin
       if Frame'Length >= 5 then

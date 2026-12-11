@@ -112,14 +112,18 @@ is
                      Output : in out Stream_Element_Array;
                      Last   : out Stream_Element_Offset)
    is
+      Low  : constant Unsigned_32 := Unsigned_32 (S.Time and 16#FFFF_FFFF#);
+      High : constant Unsigned_32 := Unsigned_32 (Shift_Right (S.Time, 32));
       Head : constant Stream_Element_Array (1 .. Head_Length) :=
         (Stream_Element (S.DMI),
          Byte_Of (S.Epoch, 0), Byte_Of (S.Epoch, 1),
          Byte_Of (S.Epoch, 2), Byte_Of (S.Epoch, 3),
-         Stream_Element (S.Next and 16#FF#),
-         Stream_Element (Shift_Right (S.Next, 8)),
-         Byte_Of (S.Time, 0), Byte_Of (S.Time, 1),
-         Byte_Of (S.Time, 2), Byte_Of (S.Time, 3));
+         Byte_Of (S.Next, 0), Byte_Of (S.Next, 1),
+         Byte_Of (S.Next, 2), Byte_Of (S.Next, 3),
+         Byte_Of (Low, 0), Byte_Of (Low, 1),
+         Byte_Of (Low, 2), Byte_Of (Low, 3),
+         Byte_Of (High, 0), Byte_Of (High, 1),
+         Byte_Of (High, 2), Byte_Of (High, 3));
    begin
       Last := Output'First - 1;
       if Frame'Length > Max_Frame_Length
@@ -160,16 +164,31 @@ is
 
    procedure Set_Epoch (D : in out Decoder_T; E : Epoch_T) is
    begin
-      D.Known := True;
-      D.Epoch := (if E = No_Epoch then 1 else E);
-      D.Synced := False;
-      D.Last_Seq := 0;
+      D.Order := (Known     => True,
+                  Epoch     => (if E = No_Epoch then 1 else E),
+                  Synced    => False,
+                  Last_Seq  => 0,
+                  Last_Echo => 0);
    end Set_Epoch;
+
+   procedure Set_Now (D : in out Decoder_T; Ms : Time_T) is
+   begin
+      D.Now := Ms;
+   end Set_Now;
+
+   procedure Forget (D : in out Decoder_T) is
+   begin
+      D.Order := (Known => False, Epoch => No_Epoch, Synced => False,
+                  Last_Seq => 0, Last_Echo => 0);
+   end Forget;
 
    --  Ready for the next frame's first code byte
    procedure Begin_Frame (D : in out Decoder_T)
-   with Post => D.Role = D.Role'Old and then D.Epoch = D.Epoch'Old
-                  and then D.Synced = D.Synced'Old
+   with Post => D.Role = D.Role'Old and then D.Order = D.Order'Old
+                  and then D.Now = D.Now'Old
+                  and then D.Got_Epoch = D.Got_Epoch'Old
+                  and then D.Got_Seq = D.Got_Seq'Old
+                  and then D.Sent = D.Sent'Old
    is
    begin
       D.Count := 0;
@@ -186,12 +205,9 @@ is
    procedure Reset (D : in out Decoder_T) is
    begin
       Begin_Frame (D);
-      D.Synced := False;
-      D.Last_Seq := 0;
       D.Ready_Last := 0;
       D.Lost := 0;
       D.Restart := False;
-      D.Start := False;
    end Reset;
 
    ---------------------
@@ -208,8 +224,8 @@ is
 
    --  One unstuffed byte of the frame being received
    procedure Append (D : in out Decoder_T; B : Stream_Element)
-   with Post => D.Role = D.Role'Old and then D.Epoch = D.Epoch'Old
-                  and then D.Synced = D.Synced'Old
+   with Post => D.Role = D.Role'Old and then D.Order = D.Order'Old
+                  and then D.Now = D.Now'Old
    is
    begin
       if D.Count < D.Raw'Last then
@@ -220,10 +236,9 @@ is
       end if;
    end Append;
 
-   --  The newer sequences from Last: the steps from Last to Seq (0 when
-   --  Seq is not reached within half the circle)
-   function Steps (Last, Seq : Sequence_T) return Natural is
-     (if Seq - Last <= 32_767 then Natural (Seq - Last) else 0);
+   --  The frames missing between Last and Seq when Seq is newer (0 else)
+   function Missing (Last, Seq : Sequence_T) return Natural is
+     (if Newer_Seq (Seq, Last) then Natural (Seq - Last - 1) else 0);
 
    --  The little endian u32 of the frame being received at First
    function U32_At (D : Decoder_T; First : Stream_Element_Offset)
@@ -235,84 +250,73 @@ is
    with Pre => First >= 1 and then First <= D.Count - 3
                  and then D.Count <= D.Raw'Last;
 
-   --  The epoch and sequence rules of D's role for a frame that passed
-   --  the checks: taken (Ready, D's epoch, sequence, Lost, Restart, Start
-   --  and the counters set) or Stale
-   procedure Judge (D     : in out Decoder_T;
-                    Epoch : Epoch_T;
-                    Seq   : Sequence_T;
-                    Ready : out Boolean)
-   with Post => D.Count = D.Count'Old and then D.Role = D.Role'Old
-                  and then (if D.Role = Source and then D.Epoch /= D.Epoch'Old
-                            then not D.Synced)
+   --  The role's rule for a frame that passed the checks, its epoch,
+   --  sequence and time in D (Got_Epoch, Got_Seq, Sent): taken (Ready,
+   --  the order, Lost and Restart set) or Stale
+   procedure Judge (D : in out Decoder_T; Ready : out Boolean)
+   with Post =>
+     D.Count = D.Count'Old and then D.Role = D.Role'Old
+     and then D.Now = D.Now'Old and then D.Got_Epoch = D.Got_Epoch'Old
+     and then D.Got_Seq = D.Got_Seq'Old and then D.Sent = D.Sent'Old
+     and then
+       (if Ready then
+          Is_Taken (D.Role, D.Order.Known'Old, D.Order.Epoch'Old,
+                    D.Order.Synced'Old, D.Order.Last_Seq'Old,
+                    D.Order.Last_Echo'Old, D.Now, D.Got_Epoch, D.Got_Seq,
+                    D.Sent)
+          and then D.Order = (Known => True, Epoch => D.Got_Epoch,
+                              Synced => True, Last_Seq => D.Got_Seq,
+                              Last_Echo => D.Sent)
+        else D.Order = D.Order'Old)
    is
-      Step : Natural;
+      O : constant Order_T := D.Order;
    begin
-      Ready := False;
+      Ready := Is_Taken (D.Role, O.Known, O.Epoch, O.Synced, O.Last_Seq,
+                         O.Last_Echo, D.Now, D.Got_Epoch, D.Got_Seq, D.Sent);
       D.Restart := False;
-      D.Start := False;
-      if D.Role = Source and then Epoch = No_Epoch then
-         --  a follower's start request: the source's next epoch, its
-         --  receiving sequence new
-         D.Start := True;
+      if not Ready then
+         Count (D.Counts.Stale);
+         return;
+      end if;
+      if D.Role = Follower and then O.Epoch /= D.Got_Epoch then
+         --  the first frame since the start, or the source restarted:
+         --  its frames 0 .. Seq - 1 of the epoch missing (after a start
+         --  of its own, not counted)
          D.Restart := True;
-         D.Lost := 0;
+         D.Lost := (if O.Known and then D.Got_Seq < 2**31
+                    then Natural (D.Got_Seq) else 0);
          Count (D.Counts.Restarts);
-         D.Known := True;
-         D.Epoch := Next_Epoch (D.Epoch);
-         D.Synced := False;
-         D.Last_Seq := 0;
-         Ready := True;
-         return;
-      elsif D.Role = Source
-        and then (not D.Known or else Epoch /= D.Epoch)
-      then
-         --  not the source's epoch: older, or a newer one it never gave
-         Count (D.Counts.Stale);
-         return;
-      elsif D.Role = Follower
-        and then (not D.Known or else Newer_Epoch (Epoch, D.Epoch))
-      then
-         --  the first frame of the link, or the source restarted: its
-         --  frames 0 .. Seq - 1 of the epoch are missing
-         D.Restart := D.Known;
-         D.Lost := (if D.Known then Steps (0, Seq) else 0);
-         if D.Known then
-            Count (D.Counts.Restarts);
-         end if;
-      elsif Epoch /= D.Epoch then
-         Count (D.Counts.Stale);
-         return;
-      elsif not D.Synced then
+      elsif not O.Known or else not O.Synced then
+         D.Restart := D.Role = Follower;
          D.Lost := 0;
       else
-         Step := Steps (D.Last_Seq, Seq);
-         if Step = 0 then
-            Count (D.Counts.Stale);
-            return;
-         end if;
-         D.Lost := Step - 1;
+         D.Lost := Missing (O.Last_Seq, D.Got_Seq);
       end if;
       if D.Lost > 0 then
          Count (D.Counts.Gaps);
          Add (D.Counts.Lost, D.Lost);
       end if;
-      D.Known := True;
-      D.Epoch := Epoch;
-      D.Synced := True;
-      D.Last_Seq := Seq;
-      Ready := True;
+      D.Order := (Known => True, Epoch => D.Got_Epoch, Synced => True,
+                  Last_Seq => D.Got_Seq, Last_Echo => D.Sent);
    end Judge;
 
    --  The frame ended by a delimiter: taken (Ready) or dropped and counted
    procedure Complete (D : in out Decoder_T; Ready : out Boolean)
-   with Post => D.Role = D.Role'Old
-                  and then (if D.Role = Source and then D.Epoch /= D.Epoch'Old
-                            then not D.Synced)
+   with Post =>
+     D.Role = D.Role'Old and then D.Now = D.Now'Old
+     and then
+       (if Ready then
+          Is_Taken (D.Role, D.Order.Known'Old, D.Order.Epoch'Old,
+                    D.Order.Synced'Old, D.Order.Last_Seq'Old,
+                    D.Order.Last_Echo'Old, D.Now, D.Got_Epoch, D.Got_Seq,
+                    D.Sent)
+          and then D.Order = (Known => True, Epoch => D.Got_Epoch,
+                              Synced => True, Last_Seq => D.Got_Seq,
+                              Last_Echo => D.Sent)
+        else D.Order = D.Order'Old)
    is
       Received : Unsigned_32;
       Length   : Unsigned_32;
-      Seq      : Sequence_T;
    begin
       Ready := False;
       if D.Overflow then
@@ -341,10 +345,12 @@ is
          Count (D.Counts.Foreign);
          return;
       end if;
-      Seq := Sequence_T (D.Raw (6)) or Shift_Left (Sequence_T (D.Raw (7)), 8);
-      Judge (D, U32_At (D, 2), Seq, Ready);
+      D.Got_Epoch := U32_At (D, 2);
+      D.Got_Seq := U32_At (D, 6);
+      D.Sent := Time_T (U32_At (D, 10))
+        or Shift_Left (Time_T (U32_At (D, 14)), 32);
+      Judge (D, Ready);
       if Ready then
-         D.Sent := U32_At (D, 8);
          D.Ready_Last := D.Count - Check_Length;
          Count (D.Counts.Accepted);
       end if;
@@ -395,10 +401,6 @@ is
 
    function Restart_Before (D : Decoder_T) return Boolean is (D.Restart);
 
-   function Start_Before (D : Decoder_T) return Boolean is (D.Start);
-
-   function Sent_Ms (D : Decoder_T) return Time_T is (D.Sent);
-
    function Counters (D : Decoder_T) return Counters_T is (D.Counts);
 
    ----------
@@ -413,8 +415,7 @@ is
          if Ready and then D.Ready_Last <= D.Raw'Last then
             Handle (D.Raw (Head_Length + 1 .. D.Ready_Last),
                     (Lost => D.Lost, Restart => D.Restart,
-                     Start => D.Start, Epoch => D.Epoch,
-                     Sent_Ms => D.Sent));
+                     Epoch => D.Order.Epoch, Sent_Ms => D.Sent));
          end if;
       end loop;
    end Feed;

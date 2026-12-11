@@ -4,20 +4,17 @@
 // (see common/dmi_protocol.ads): every complete frame received from one
 // endpoint is forwarded unchanged to the other two. The DMI and the EVC
 // put each protocol frame in one frame of their link (common/
-// dmi_link_frame.ads: dmi u8, epoch u32, sequence u16, time u32, the
+// dmi_link_frame.ads: dmi u8, epoch u32, sequence u32, time u64, the
 // frame, CRC-32, COBS-encoded and ended by a 0), and the hub stands
 // between them with a link end of its own towards each: towards the DMI
-// a source (it stands in for the on-board, the DMI's end being a
-// follower that takes its epoch from the on-board's side), towards the
-// EVC a follower (it stands in for the DMI, the on-board's end being the
-// source). The two are tied so that each box sees the other's start: a
-// DMI's start request (epoch 0) at the hub's source starts the hub's
-// follower again, whose next request (the DMI's hello forwarded) steps
-// the on-board's epoch; the on-board's restart seen by the hub's
-// follower steps the epoch of the hub's source, so that the DMI asks for
-// the picture. The on-board's time goes on to the DMI. A DMI's screen
-// reaches the browser once the DMI has an epoch, i.e. once a frame of
-// the on-board has reached it. The browser gets and sends plain protocol
+// a source (it stands in for the on-board: its own epoch, the on-board's
+// time passed on, the DMI's frames ordered by their echo of it), towards
+// the EVC a follower (it stands in for the DMI, echoing the on-board's
+// time). The on-board's restart, and its first frame, seen by the hub's
+// follower start a new run of the hub's source, so that the DMI asks for
+// the picture; a DMI's restart steps nothing (its frames are taken once
+// it echoes a time later than its earlier self's). A DMI's screen
+// reaches the browser once a frame of the on-board has reached the DMI. The browser gets and sends plain protocol
 // frames, one per WebSocket message.
 //
 //   TCP 1337 : DMI
@@ -60,10 +57,9 @@ let lastSettings = null;
 // follower (see the header), and what came over each
 // the DMI names itself in its frames; the EVC's are for that DMI
 const ends = {
-	dmi: link.source(null, link.epochNow(), (frame, dmi, lost, restart, sentMs, start) => {
+	dmi: link.source(null, link.epochNow(), (frame, dmi) => {
 		ends.dmi.dmi = dmi;
 		ends.evc.dmi = dmi;
-		if (start) ends.evc.restart();
 		forward('dmi', frame);
 	}),
 	evc: link.follower(null, (frame, dmi, lost, restart, sentMs) => {
@@ -98,9 +94,9 @@ function tcpEndpoint(port, name, assign) {
 	const server = net.createServer(function (socket) {
 		console.log(`${name} connected`);
 		assign(socket);
-		// a new connection: what was left of a frame and the sequence
-		// forgotten, not the epoch (the box that connected tells its own
-		// start: a DMI by its start request, the on-board by its epoch)
+		// a new connection: what was left of a frame forgotten, not the
+		// order (the on-board that connected tells its start by its
+		// epoch; a DMI's frames are ordered by their echo)
 		ends[name].reset();
 		socket.on('data', (data) => ends[name].feed(data));
 		socket.on('error', (e) => console.log(`${name} error: ${e.message}`));

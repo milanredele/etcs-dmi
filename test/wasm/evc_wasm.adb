@@ -65,7 +65,7 @@ package body EVC_Wasm is
    --  The link to the DMI: the protocol frames it takes to the
    --  reassembler, whole
    procedure To_Receiver (Frame   : Stream_Element_Array;
-                          Sent_Ms : Unsigned_32) is
+                          Sent_Ms : Unsigned_64) is
       pragma Unreferenced (Sent_Ms);
    begin
       Link.Feed (Frame);
@@ -124,7 +124,7 @@ package body EVC_Wasm is
       end if;
       EVC_Mock.Step (Float (Dt_Ms) / 1000.0, Emit'Access);
       Now_Ms := Now_Ms + Dt_Ms;
-      Link_End.Set_Time (Now_Ms);
+      Link_End.Set_Time (Unsigned_64 (Now_Ms));
    end Step;
 
    function Tx_Buffer return System.Address is (Tx'Address);

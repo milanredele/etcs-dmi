@@ -6,10 +6,11 @@
 # again, runs RUN seconds more, then does the same with the on-board, and
 # prints the link counters each of the three reported last, and the
 # DMI's verdict on the on-board's speed. Expected: after the DMI's
-# restart the on-board's end counts one restart more (the new DMI's
-# start request) and takes the new DMI's frames; after the on-board's
-# restart the DMI's end counts one restart more and none of the three
-# reports the speed too old at the end. Run from the repository's root:
+# restart the hub's end towards it (a stand-in of the on-board's end)
+# takes the new DMI's frames, none stale or lost (a DMI's start steps
+# nothing); after the on-board's restart the DMI's end counts one
+# restart more and none of the three reports the speed too old at the
+# end. Run from the repository's root:
 #   NODE=/path/to/node sh test/tools/link_e2e.sh [RUN]
 # NODE is the node to run the hub with (the one on PATH if not given);
 # NODE_PATH must find the module ws (test/tools/node_modules). The logs

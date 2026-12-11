@@ -18,7 +18,7 @@ package body DMI_Wasm is
    --  The link to the on-board: the protocol frames it takes to the
    --  reassembler, whole
    procedure To_Receiver (Frame   : Stream_Element_Array;
-                          Sent_Ms : Unsigned_32) is
+                          Sent_Ms : Unsigned_64) is
       pragma Unreferenced (Sent_Ms);
    begin
       if Frame'Length >= DMI_Protocol.Header_Length then
@@ -60,8 +60,8 @@ package body DMI_Wasm is
       DMI_Core.Initialise;
       Link.Reset;
       Link_End.Reset_Receiver;
-      --  the DMI's end a follower without an epoch until the on-board's
-      --  end answers its start request
+      --  the DMI's end started again: the next frame of the on-board is
+      --  taken whatever it is, and asks for the picture
       Link_End.Restart_Follower;
       Was_Lost := False;
    end Initialise;
@@ -79,14 +79,11 @@ package body DMI_Wasm is
    procedure Tick (Dt_Ms : Unsigned_32) is
    begin
       DMI_Core.Tick (Natural (Dt_Ms));
-      --  no epoch from the on-board yet: the start request again (at
-      --  most once a second), so that a lost one is sent again
-      if not Link_End.Started then
-         DMI_Core.Request_Picture;
-      end if;
+      --  the reassembler forgets a frame cut by the silence; the link's
+      --  receiver keeps its place (a copy from before the silence does
+      --  not end the failure picture)
       if DMI_Core.EVC_Link_Lost and then not Was_Lost then
          Link.Reset;
-         Link_End.Reset_Receiver;
       end if;
       Was_Lost := DMI_Core.EVC_Link_Lost;
    end Tick;

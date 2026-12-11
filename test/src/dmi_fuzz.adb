@@ -473,7 +473,7 @@ procedure DMI_Fuzz is
    end Contain_And_Restart;
 
    --  The link phase: the DMI's end of the link, its frames to DMI_Core
-   procedure To_DMI (Frame : Stream_Element_Array; Sent_Ms : Unsigned_32) is
+   procedure To_DMI (Frame : Stream_Element_Array; Sent_Ms : Unsigned_64) is
       pragma Unreferenced (Sent_Ms);
    begin
       if Frame'Length >= Header_Length then
@@ -647,7 +647,7 @@ begin
             --  a restart, now and then with an epoch not newer
             Epoch := Epoch + Unsigned_32 (Pick (0, 3)) - 1;
             Sender := DMI_Link_Frame.Start (1, Epoch);
-            DMI_Link_Frame.Set_Time (Sender, Unsigned_32 (Pick (0, 1_000_000)));
+            DMI_Link_Frame.Set_Time (Sender, Unsigned_64 (Pick (0, 1_000_000)));
             DMI_Link_Frame.Encode
               (Sender, Frame (1 .. Header_Length + Last), Wire, W_Last);
          else
@@ -703,6 +703,9 @@ begin
             end if;
             if Chance (5) then
                Link_End.Reset_Receiver;
+            elsif Chance (1) then
+               --  the DMI started again: the next frame taken whatever it is
+               Link_End.Restart_Follower;
             end if;
             DMI_Core.Tick (Pick (0, 200));
             DMI_Core.Take_Outbox (Outbox, Out_Last);
