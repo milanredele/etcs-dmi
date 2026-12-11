@@ -28,11 +28,16 @@ package Join_Net is
    Tick    : constant EVC_Bytes.Byte := 4;  -- to a DMI: Dt u32 of its time
    Driver  : constant EVC_Bytes.Byte := 5;  -- to a DMI: a protocol frame
                                             -- of the driver's action
+   Desk    : constant EVC_Bytes.Byte := 6;  -- to a DMI: a protocol frame
+                                            -- of its desk's keys
+                                            -- (MSG_DESK_INPUT)
    Shown   : constant EVC_Bytes.Byte := 7;  -- from a DMI: a protocol frame
                                             -- its link end handed on
-   DMI_In  : constant EVC_Bytes.Byte := 8;  -- from the board: cycles u32
-                                            -- and a frame of a DMI handed
-                                            -- to the on-board
+   DMI_In  : constant EVC_Bytes.Byte := 8;  -- from the board: cycles u32,
+                                            -- the DMI u8 and a frame of
+                                            -- it handed to the on-board
+   Sent    : constant EVC_Bytes.Byte := 9;  -- from a DMI: a protocol frame
+                                            -- it sent to the board
 
    Max_Message : constant := 65_535;
 

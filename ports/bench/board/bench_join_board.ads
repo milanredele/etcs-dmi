@@ -8,38 +8,51 @@
 --  the cab B.
 --
 --  Entry points: Start (once, at the host's start: the box, the link
---  ends' epoch, then the announcement), then Receive_Frame for every
---  frame of the controller; the frames out go by Send_Frame.
+--  ends' epoch written to the store, the announcement, the dark
+--  screens), then Receive_Frame for every frame of the controller; the
+--  frames out go by Send_Frame.
 --
 --  The DMIs (the user's decision: the picture goes to the DMI of the
 --  active cab only; the on-board tells which cab, EVC_Position.Active_
 --  Cab of its last cycle, the host reading no desk input of its own):
 --  the DMI records of a cycle go to the link end of the active cab's
 --  DMI, none with no cab active; a protocol frame from a DMI is given to
---  the on-board when its cab is the active one, else dropped and
---  counted (its start request included: the link end steps its epoch
---  all the same, the request for the picture is not the on-board's to
---  answer while that desk is closed). A DMI whose cab becomes active is
---  served from the next cycle on; it asks for the whole picture itself
---  (its link end tells it of the new epoch: Restarted, then
---  DMI_Core.Request_Picture), the host asks nothing in its place.
+--  the on-board when its cab is the active one, and the driver's
+--  isolation (MSG_DRIVER_ACTION 20) whatever the cab (SUBSET-026
+--  4.4.7.1.4, 4.4.13.1.6: with the desk closed no interaction with the
+--  driver but isolation); any other frame of a DMI whose cab is not
+--  active is dropped and counted. The rule reads the cab of the last
+--  cycle: a frame of A that reaches the board before the PC's turn of
+--  the cycle in which A's desk closes was sent while the desk was open
+--  and is handed on; the on-board takes it in that cycle with the
+--  desk's closing (named, not closed: the host cannot see the closing
+--  before the cycle that reads it).
+--
+--  The dark screen (DMI_Protocol.MSG_DARK_SCREEN, the user's decision:
+--  the DMI of a cab that is not active shows a dark screen, told so by
+--  the on-board's side): at the start to both DMIs, after a cycle at
+--  once to the DMI of the cab that stopped being active, and to each
+--  DMI of a cab not active once a second (every 1000 / Period_Ms
+--  cycles), so that a DMI that restarted learns it again within a
+--  second; never to the active cab's DMI. A DMI whose cab becomes
+--  active is served from the next cycle on; the picture's first message
+--  ends its dark screen and it asks for the whole picture itself
+--  (DMI_Core), the host asks nothing in its place.
 --
 --  The announcement: at its start the host sends on each DMI's link one
 --  link frame of its new epoch carrying MSG_DMI_HELLO with no payload
 --  (the on-board's hello, which DMI_Core ignores as a type it does not
---  take), so that a DMI that is up learns the epoch at once and sends
---  its start request before the on-board's first cycle, without waiting
---  for a frame of the picture.
+--  take), so that a DMI that is up takes a frame of the new run at
+--  once (its link end tells it Restarted: it asks for the picture).
 --
---  The epochs (B9997): the host's start gives the count kept without
---  power (on the bench the PC's store, the program's argument), the
---  highest epoch any of its links sent in; both links start one above
---  it, and the new count is written to the store (an Epoch record to
---  the PC, a piece of its own) before the announcement, and again
---  whenever a DMI's start request steps a link's epoch, before the next
---  frame of that link is sent. A DMI that stayed up while the board
---  restarted holds an epoch at most the count, so the board's frames
---  after the restart are newer for it.
+--  The epoch (B9997): the host's start gives the count kept without
+--  power (on the bench the PC's store, the program's argument); both
+--  links start one above it, and the new count is written to the store
+--  (an Epoch record to the PC, a piece of its own) before the
+--  announcement. Nothing steps it after the start (a DMI's start steps
+--  nothing). A DMI that stayed up while the board restarted holds an
+--  epoch at most the count, so the board's frames after the restart are
+--  newer for it.
 --
 --  The tunnel: a piece that is not the next whole one breaks the stream
 --  for good (Tunnel_Broken, its reason): nothing after it is acted on,
@@ -53,9 +66,10 @@ with Interfaces;
 generic
    --  A frame for the Ethernet controller
    with procedure Send_Frame (Frame : Net_Wire.Octets);
-   --  A frame of a DMI handed to the on-board before its cycle Cycle + 1
-   --  (for the test's log)
+   --  A frame of the DMI DMI (1 the cab A, 2 the cab B) handed to the
+   --  on-board before its cycle Cycle + 1 (for the test's log)
    with procedure Note_DMI (Cycle : Natural;
+                            DMI   : Positive;
                             Frame : EVC_Bytes.Byte_Array) is null;
    Period_Ms    : Positive;
    Max_Overruns : Natural;
@@ -84,8 +98,10 @@ package Bench_Join_Board is
       Not_Served    : Natural := 0;   -- DMI records with no cab active
       Dropped_A     : Natural := 0;   -- frames of a DMI not served
       Dropped_B     : Natural := 0;
-      Restarts_A    : Natural := 0;   -- start requests of each DMI
-      Restarts_B    : Natural := 0;
+      --  isolations handed on from a DMI whose cab was not active
+      Isolations    : Natural := 0;
+      Dark_A        : Natural := 0;   -- dark screens sent to each DMI
+      Dark_B        : Natural := 0;
       --  the link end of the cab A: frames lost, stale, corrupted
       Lost_A        : Natural := 0;
       Stale_A       : Natural := 0;

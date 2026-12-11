@@ -15,6 +15,7 @@ package body Bench_Join_Board is
 
    use type Interfaces.Unsigned_32;
    use type EVC_Position.Cab_T;
+   use type EVC_Bytes.Byte;
    use type EVC_Bytes.Byte_Array;
 
    --  the buffers without an initial value: written before they are
@@ -137,10 +138,6 @@ package body Bench_Join_Board is
       return B;
    end To_Bytes;
 
-   --  The highest epoch of the links, written to the PC's store
-   Written : Interfaces.Unsigned_32 := 0;
-   procedure Write_Epoch;
-
    procedure Count_DMI_Dropped;
    procedure Take_From (Cab   : EVC_Position.Cab_T;
                         Frame : EVC_Bytes.Byte_Array);
@@ -160,50 +157,101 @@ package body Bench_Join_Board is
    end Handle_B;
 
    --  The on-board's ends ignore Missed (a driver's action lost is
-   --  pressed again); a start request is counted
+   --  pressed again) and Restarted (a source never calls it)
    procedure Missed (Lost : Positive) is null;
-   procedure Restarted_A is
-   begin
-      Count (C.Restarts_A);
-      Write_Epoch;
-   end Restarted_A;
-   procedure Restarted_B is
-   begin
-      Count (C.Restarts_B);
-      Write_Epoch;
-   end Restarted_B;
+   procedure Restarted is null;
 
    package Link_A is new DMI_Link_End
      (DMI => 1, Role => DMI_Link_Frame.Source, Capacity => 1_024,
-      Handle => Handle_A, Missed => Missed, Restarted => Restarted_A);
+      Handle => Handle_A, Missed => Missed, Restarted => Restarted);
    package Link_B is new DMI_Link_End
      (DMI => 2, Role => DMI_Link_Frame.Source, Capacity => 1_024,
-      Handle => Handle_B, Missed => Missed, Restarted => Restarted_B);
+      Handle => Handle_B, Missed => Missed, Restarted => Restarted);
 
-   --  A DMI record of the cycle to the DMI of the active cab
-   procedure DMI_Out (Data : EVC_Bytes.Byte_Array) is
+   --  A protocol frame to the DMI of a cab, at the on-board's time now
+   procedure Send_To_DMI (Cab : EVC_Position.Cab_T;
+                          Data : Stream_Element_Array) is
       Last : Stream_Element_Offset;
       Ms   : constant Interfaces.Unsigned_64 :=
         Interfaces.Unsigned_64 (EVC_Core.Time_Ms);
    begin
-      case EVC_Position.Active_Cab is
+      case Cab is
          when EVC_Position.Cab_A =>
             Link_A.Set_Time (Ms);
-            Link_A.Send (To_Stream (Data), Link_Out, Last);
+            Link_A.Send (Data, Link_Out, Last);
             Append (Out_A, Cab_A_Partner, Last);
          when EVC_Position.Cab_B =>
             Link_B.Set_Time (Ms);
-            Link_B.Send (To_Stream (Data), Link_Out, Last);
+            Link_B.Send (Data, Link_Out, Last);
             Append (Out_B, Cab_B_Partner, Last);
          when EVC_Position.No_Cab =>
-            Count (C.Not_Served);
+            null;
       end case;
+   end Send_To_DMI;
+
+   --  A DMI record of the cycle to the DMI of the active cab
+   procedure DMI_Out (Data : EVC_Bytes.Byte_Array) is
+   begin
+      if EVC_Position.Active_Cab = EVC_Position.No_Cab then
+         Count (C.Not_Served);
+      else
+         Send_To_DMI (EVC_Position.Active_Cab, To_Stream (Data));
+      end if;
    end DMI_Out;
 
-   --  The board's turn ended: the DMIs' datagrams, then the tunnel's
-   --  last piece (the status in it)
+   --  MSG_DARK_SCREEN without a payload
+   Dark : constant Stream_Element_Array := (16#13#, 0, 0, 0, 0);
+
+   procedure Send_Dark (Cab : EVC_Position.Cab_T) is
+   begin
+      Send_To_DMI (Cab, Dark);
+      if Cab = EVC_Position.Cab_A then
+         Count (C.Dark_A);
+      elsif Cab = EVC_Position.Cab_B then
+         Count (C.Dark_B);
+      end if;
+   end Send_Dark;
+
+   --  The dark screen once a second: every Dark_Every cycles
+   Dark_Every : constant Positive := Positive'Max (1, 1_000 / Period_Ms);
+
+   --  The cycles seen at the last turn's end, at the last dark screens
+   --  of the second, and the active cab after the last cycle
+   Seen_Cycles : Natural := 0;
+   Dark_Cycles : Natural := 0;
+   Last_Cab    : EVC_Position.Cab_T := EVC_Position.No_Cab;
+
+   function Board_Cycles return Natural;
+
+   --  After a cycle: the dark screen to the DMI of the cab that stopped
+   --  being active, and once a second to each DMI of a cab not active
+   procedure Dark_After_Cycle is
+      Now_Cab : constant EVC_Position.Cab_T := EVC_Position.Active_Cab;
+      Cycles  : constant Natural := Board_Cycles;
+   begin
+      if Cycles = Seen_Cycles then
+         return;
+      end if;
+      Seen_Cycles := Cycles;
+      if Last_Cab /= EVC_Position.No_Cab and then Last_Cab /= Now_Cab then
+         Send_Dark (Last_Cab);
+      end if;
+      if Cycles < Dark_Cycles or else Cycles - Dark_Cycles >= Dark_Every then
+         Dark_Cycles := Cycles;
+         for Cab in EVC_Position.Cab_A .. EVC_Position.Cab_B loop
+            if Cab /= Now_Cab then
+               Send_Dark (Cab);
+            end if;
+         end loop;
+      end if;
+      Last_Cab := Now_Cab;
+   end Dark_After_Cycle;
+
+   --  The board's turn ended: the dark screens, the DMIs' datagrams,
+   --  then the tunnel's last piece (the status in it)
    procedure Turn_End is
    begin
+      Dark_After_Cycle;
       Flush (Out_A, Cab_A_Partner);
       Flush (Out_B, Cab_B_Partner);
       Cut_Piece;
@@ -218,20 +266,17 @@ package body Bench_Join_Board is
       End_Turn     => Turn_End,
       Carry_Kept   => True);
 
-   procedure Write_Epoch is
-      E : constant Interfaces.Unsigned_32 :=
-        Interfaces.Unsigned_32'Max (Link_A.Sending_Epoch,
-                                    Link_B.Sending_Epoch);
+   function Board_Cycles return Natural is (Board.Cycles);
+
+   --  The epoch of the links written to the PC's store
+   procedure Write_Epoch (E : Interfaces.Unsigned_32) is
    begin
-      if E /= Written then
-         Written := E;
-         Tunnel_Send (Bench_Tunnel.Header (Bench_Tunnel.Epoch, 4)
-                      & (EVC_Bytes.Byte (E mod 256),
-                         EVC_Bytes.Byte (E / 2**8 mod 256),
-                         EVC_Bytes.Byte (E / 2**16 mod 256),
-                         EVC_Bytes.Byte (E / 2**24)));
-         Cut_Piece;
-      end if;
+      Tunnel_Send (Bench_Tunnel.Header (Bench_Tunnel.Epoch, 4)
+                   & (EVC_Bytes.Byte (E mod 256),
+                      EVC_Bytes.Byte (E / 2**8 mod 256),
+                      EVC_Bytes.Byte (E / 2**16 mod 256),
+                      EVC_Bytes.Byte (E / 2**24)));
+      Cut_Piece;
    end Write_Epoch;
 
    procedure Count_DMI_Dropped is
@@ -239,11 +284,26 @@ package body Bench_Join_Board is
       Board.Count_DMI_Dropped;
    end Count_DMI_Dropped;
 
+   --  The driver's isolation: MSG_DRIVER_ACTION (16#40#) whose action,
+   --  the first byte after the frame's head of five, is 20 (the
+   --  protocol's "isolate the ERTMS/ETCS on-board equipment")
+   Driver_Action : constant := 16#40#;
+   Head_Length   : constant := 5;
+   Isolate       : constant := 20;
+
+   function Is_Isolation (Frame : EVC_Bytes.Byte_Array) return Boolean is
+     (Frame'Length > Head_Length
+      and then Frame (Frame'First) = Driver_Action
+      and then Frame (Frame'First + Head_Length) = Isolate);
+
    procedure Take_From (Cab : EVC_Position.Cab_T;
                         Frame : EVC_Bytes.Byte_Array) is
    begin
-      if EVC_Position.Active_Cab = Cab then
-         Note_DMI (Board.Cycles, Frame);
+      if EVC_Position.Active_Cab = Cab or else Is_Isolation (Frame) then
+         if EVC_Position.Active_Cab /= Cab then
+            Count (C.Isolations);
+         end if;
+         Note_DMI (Board.Cycles, EVC_Position.Cab_T'Pos (Cab), Frame);
          Board.Take_DMI (Frame);
       else
          if Cab = EVC_Position.Cab_A then
@@ -263,15 +323,17 @@ package body Bench_Join_Board is
       Last : Stream_Element_Offset;
    begin
       Net_Box.Start (Box, Config);
-      Written := Epoch;
       Link_A.Start_Sender (Epoch + 1);
       Link_B.Start_Sender (Epoch + 1);
-      Write_Epoch;
+      Write_Epoch (Epoch + 1);
       Link_A.Send (Hello, Link_Out, Last);
       Append (Out_A, Cab_A_Partner, Last);
-      Flush (Out_A, Cab_A_Partner);
       Link_B.Send (Hello, Link_Out, Last);
       Append (Out_B, Cab_B_Partner, Last);
+      --  no cab is active before the first cycle
+      Send_Dark (EVC_Position.Cab_A);
+      Send_Dark (EVC_Position.Cab_B);
+      Flush (Out_A, Cab_A_Partner);
       Flush (Out_B, Cab_B_Partner);
    end Start;
 
@@ -318,7 +380,7 @@ package body Bench_Join_Board is
    function Counters return Counters_T is
       R : Counters_T := C;
    begin
-      R.Cycles := Board.Cycles;
+      R.Cycles := Board_Cycles;
       R.Lost_A := Link_A.Counters.Lost;
       R.Stale_A := Link_A.Counters.Stale;
       R.Corrupted_A := Link_A.Counters.Corrupted;

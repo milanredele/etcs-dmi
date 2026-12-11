@@ -3,6 +3,7 @@
 
 with Bench_PC_Link;
 with EVC_Outbox;
+with EVC_Retained;
 
 package body EVC_Core is
 
@@ -205,7 +206,8 @@ package body EVC_Core is
       Turn_Bytes := 0;
    end Turn;
 
-   procedure Initialise is
+   --  The PC's copies given back, then the board's power-up of Kind
+   procedure Start_Board (Kind : EVC_Retained.Start_T) is
    begin
       for N in Copies'Range loop
          if Copies (N).Last > 0 then
@@ -213,10 +215,20 @@ package body EVC_Core is
                  Byte (N) & Copies (N).Data (1 .. Copies (N).Last));
          end if;
       end loop;
-      Put (Bench_Tunnel.Initialise, (1 .. 0 => 0));
+      Put (Bench_Tunnel.Initialise, (1 => EVC_Retained.Start_T'Pos (Kind)));
       --  the board's power-up: failed or not by its image
       Stale := True;
+   end Start_Board;
+
+   procedure Initialise is
+   begin
+      Start_Board (EVC_Retained.Power_Was_Off);
    end Initialise;
+
+   procedure Reset is
+   begin
+      Start_Board (EVC_Retained.Reset_With_Power);
+   end Reset;
 
    procedure Configure (Bytes : Byte_Array) is
    begin

@@ -32,6 +32,7 @@ package body Bench_Tunnel is
       Data (30) := Byte (Shift_Right (S.DMI_Handed, 8));
       Data (31) := Byte (S.DMI_Dropped and 16#FF#);
       Data (32) := Byte (Shift_Right (S.DMI_Dropped, 8));
+      Data (33) := S.Mode;
       return Data;
    end Encode;
 
@@ -55,7 +56,8 @@ package body Bench_Tunnel is
               Level_Status  => Data (27),
               Level         => Data (28),
               DMI_Handed    => Get_U16 (Data, 29),
-              DMI_Dropped   => Get_U16 (Data, 31));
+              DMI_Dropped   => Get_U16 (Data, 31),
+              Mode          => Data (33));
    end Decode;
 
    function Header (Kind : Kind_T; Length : Natural) return Header_T is
@@ -72,8 +74,10 @@ package body Bench_Tunnel is
       case From is
          when From_PC =>
             case Kind is
-               when Initialise | Enter_Failure | Sync =>
+               when Enter_Failure | Sync =>
                   return Length = 0;
+               when Initialise =>
+                  return Length <= 1;
                when Set_UTC | Tick =>
                   return Length = 4;
                when Configure =>

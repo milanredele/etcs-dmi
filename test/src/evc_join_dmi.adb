@@ -10,16 +10,18 @@
 --  frame the link end hands on goes to DMI_Core.Handle_Message (and to
 --  the harness as Shown: what the screen took, the automatic driver's
 --  view); Missed and Restarted ask for the whole picture
---  (DMI_Core.Request_Picture, at most one a second); while the link end
---  has no epoch, the request at every tick once a frame of the on-board
---  was taken (before it the link would not send it and the second would
---  be spent); after every message of the harness DMI_Core's outbox goes
---  to the link end and the board. A Tick is DMI_Core's time; a Driver
---  message is the driver's action, queued as the touch's frame is
---  (DMI_Core.Queue_Message). A Sync is answered with the state (u32
---  each: started, the link lost (the failure picture by silence), the
---  link end's frames accepted, restarts, lost, stale, foreign,
---  corrupted, the datagrams sent). Host only.
+--  (DMI_Core.Request_Picture, at most one a second; the link end tells
+--  Restarted at its first frame too); nothing is reset at the
+--  on-board's silence; after every message of the harness DMI_Core's
+--  outbox goes to the link end and the board, each protocol frame the
+--  link end sent logged to the harness (Sent: what the box sent, the
+--  test's truth for the board's log). A Tick is DMI_Core's time; a
+--  Driver message is the driver's action, queued as the touch's frame
+--  is (DMI_Core.Queue_Message); a Desk message is a key of the DMI's
+--  desk (DMI_Core.Handle_Message). A Sync is answered with the state
+--  (u32 each: started, the link lost (the failure picture by silence),
+--  the link end's frames accepted, restarts, lost, stale, foreign,
+--  corrupted, the datagrams sent, the dark screen shown). Host only.
 
 with Ada.Command_Line;
 with Ada.Streams;  use Ada.Streams;
@@ -37,6 +39,7 @@ with Net_Wire;
 procedure Evc_Join_DMI is
 
    use type Interfaces.Unsigned_8;
+   use type Interfaces.Unsigned_32;
 
    Id : constant DMI_Link_Frame.DMI_Id_T :=
      (if Ada.Command_Line.Argument_Count >= 1
@@ -94,20 +97,36 @@ procedure Evc_Join_DMI is
 
    Outbox   : Stream_Element_Array (1 .. DMI_Core.Outbox_Size);
    Link_Out : Stream_Element_Array (1 .. 4_096);
-   Was_Lost : Boolean := False;
 
+   --  DMI_Core's outbox, a link frame per protocol frame into one
+   --  datagram to the board; each protocol frame the link end sent is
+   --  logged to the harness (Sent)
    procedure Service is
-      Last, Out_Last : Stream_Element_Offset;
+      Last, Pos, Sent_Last : Stream_Element_Offset;
+      First  : Stream_Element_Offset := Outbox'First;
+      Frame_Last : Stream_Element_Offset;
       Length : Natural;
    begin
       DMI_Core.Take_Outbox (Outbox, Last);
-      if Last < Outbox'First then
-         return;
-      end if;
-      Link.Send_Frames (Outbox (Outbox'First .. Last), Link_Out, Out_Last);
-      if Out_Last >= Link_Out'First then
+      Pos := Link_Out'First;
+      while Last - First + 1 >= DMI_Protocol.Header_Length loop
+         Frame_Last := First + DMI_Protocol.Header_Length - 1
+           + Stream_Element_Offset
+               (Get_U32 (To_Bytes (Outbox (First .. First + 4)), 2)
+                and 16#FFFF#);
+         exit when Frame_Last > Last;
+         Link.Send (Outbox (First .. Frame_Last),
+                    Link_Out (Pos .. Link_Out'Last), Sent_Last);
+         if Sent_Last >= Pos then
+            Join_Net.Write (Join_Net.Sent,
+                            To_Bytes (Outbox (First .. Frame_Last)));
+            Pos := Sent_Last + 1;
+         end if;
+         First := Frame_Last + 1;
+      end loop;
+      if Pos > Link_Out'First then
          Net_Box.Send (Box, 1, Net_Wire.Octets
-                         (To_Bytes (Link_Out (1 .. Out_Last))),
+                         (To_Bytes (Link_Out (Link_Out'First .. Pos - 1))),
                        0, Frame, Length);
          if Length > 0 then
             Sent := Sent + 1;
@@ -142,7 +161,7 @@ procedure Evc_Join_DMI is
              & U32 (Boolean'Pos (DMI_Core.EVC_Link_Lost))
              & U32 (C.Accepted) & U32 (C.Restarts) & U32 (C.Lost)
              & U32 (C.Stale) & U32 (C.Foreign) & U32 (C.Corrupted)
-             & U32 (Sent));
+             & U32 (Sent) & U32 (Boolean'Pos (DMI_Core.Dark_Screen)));
    end Answer_Sync;
 
 begin
@@ -156,23 +175,14 @@ begin
          Take_Frame;
       elsif Kind = Join_Net.Tick and then Last = 4 then
          DMI_Core.Tick (Natural (Get_U32 (Data, 1)));
-         if not Link.Started and then Link.Counters.Accepted > 0 then
-            DMI_Core.Request_Picture;
-         end if;
-         if DMI_Core.EVC_Link_Lost and then not Was_Lost then
-            Link.Reset_Receiver;
-         end if;
-         Was_Lost := DMI_Core.EVC_Link_Lost;
       elsif Kind = Join_Net.Driver and then Last >= 5 then
          DMI_Core.Queue_Message (DMI_Protocol.Msg_Type_T (Data (1)),
                                  To_Stream (Data (6 .. Last)));
+      elsif Kind = Join_Net.Desk and then Last >= 5 then
+         DMI_Core.Handle_Message (DMI_Protocol.Msg_Type_T (Data (1)),
+                                  To_Stream (Data (6 .. Last)));
       elsif Kind = Join_Net.Sync then
          Answer_Sync;
-      end if;
-      if Kind = Join_Net.Frame and then not Link.Started
-        and then Link.Counters.Accepted > 0
-      then
-         DMI_Core.Request_Picture;
       end if;
       if Kind /= Join_Net.Sync then
          Service;

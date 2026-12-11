@@ -72,6 +72,12 @@ package body Bench_Board is
    Image       : EVC_Retained.Image_T;
    use type EVC_Retained.Copy_T;
 
+   --  The kind of the start the last Initialise record named (the PC
+   --  says it on the bench, the chip's reset cause on the board)
+   Kind : EVC_Retained.Start_T := EVC_Retained.Power_Was_Off;
+
+   function Start_Kind return EVC_Retained.Start_T is (Kind);
+
    procedure Count (N : in out Natural) is
    begin
       if N < Natural'Last then
@@ -218,6 +224,7 @@ package body Bench_Board is
       Serve_Watchdog => Serve_Watchdog,
       Read_Image     => Read_Image,
       Restore_Kept   => Restore_Kept,
+      Start_Kind     => Start_Kind,
       Next_Input     => Next_Input,
       Send           => Send_Outputs);
 
@@ -243,7 +250,8 @@ package body Bench_Board is
                             (EVC_Core.Level_Status),
          Level         => EVC_Modes.Level_T'Pos (EVC_Core.Level),
          DMI_Handed    => Sat_16 (DMI_Handed),
-         DMI_Dropped   => Sat_16 (DMI_Dropped));
+         DMI_Dropped   => Sat_16 (DMI_Dropped),
+         Mode          => EVC_Modes.Mode_T'Pos (EVC_Core.Mode));
    begin
       Send (Header (Status, Status_Length));
       Send (Encode (S));
@@ -305,6 +313,9 @@ package body Bench_Board is
          when 0 .. Last_Port | Set_UTC | Enter_Failure =>
             Keep;
          when Initialise =>
+            Kind := (if Parser.Length = 1 and then Payload (1) = 1
+                     then EVC_Retained.Reset_With_Power
+                     else EVC_Retained.Power_Was_Off);
             Exec.Take_Inputs;
             Exec.Start;
          when Configure =>
