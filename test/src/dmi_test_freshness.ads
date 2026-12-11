@@ -1,7 +1,7 @@
 --  ETCS DMI
 --  The age of the speed shown: the DMI's supervision of the on-board's
---  speed state, by its silence and by the on-board's time in the link's
---  frame: scenarios.
+--  speed state by its silence alone (the DMI measures the time since the
+--  last message, the on-board's is the only clock): scenarios.
 
 package DMI_Test_Freshness is
 
@@ -10,9 +10,10 @@ package DMI_Test_Freshness is
    --  100 ms keep the picture; the recovery by a speed state only
    procedure Scenario_Speed_Silence;
 
-   --  Speed states with the on-board's time: a constant delay kept, a
-   --  delay growing by 100 ms a second caught, a drift of 200 ppm of the
-   --  clocks, a restart of the on-board
-   procedure Scenario_Speed_Age;
+   --  60000 speed states every 100 ms of the on-board's clock while the
+   --  DMI's own clock runs 200 and 2000 ppm faster and slower: never the
+   --  failure picture; then silence: the failure picture at the tick of
+   --  1000 ms; then one speed state ends it
+   procedure Scenario_Speed_Drift;
 
 end DMI_Test_Freshness;

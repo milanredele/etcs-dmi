@@ -474,11 +474,12 @@ procedure DMI_Fuzz is
 
    --  The link phase: the DMI's end of the link, its frames to DMI_Core
    procedure To_DMI (Frame : Stream_Element_Array; Sent_Ms : Unsigned_32) is
+      pragma Unreferenced (Sent_Ms);
    begin
       if Frame'Length >= Header_Length then
-         DMI_Core.Handle_Timed_Message
+         DMI_Core.Handle_Message
            (Msg_Type_T (Frame (Frame'First)),
-            Frame (Frame'First + Header_Length .. Frame'Last), Sent_Ms);
+            Frame (Frame'First + Header_Length .. Frame'Last));
       end if;
    end To_DMI;
 
@@ -494,7 +495,6 @@ procedure DMI_Fuzz is
    procedure Restarted is
    begin
       Restarts_Told := Restarts_Told + 1;
-      DMI_Core.Link_Restarted;
       DMI_Core.Request_Picture;
    end Restarted;
 

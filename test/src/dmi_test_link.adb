@@ -402,12 +402,12 @@ package body DMI_Test_Link is
    Hello_Due : Natural := 0;
 
    procedure To_DMI (Frame : Stream_Element_Array; Sent_Ms : Unsigned_32) is
+      pragma Unreferenced (Sent_Ms);
    begin
       if Frame'Length >= Protocol_Header_Length then
-         DMI_Core.Handle_Timed_Message
+         DMI_Core.Handle_Message
            (DMI_Protocol.Msg_Type_T (Frame (Frame'First)),
-            Frame (Frame'First + Protocol_Header_Length .. Frame'Last),
-            Sent_Ms);
+            Frame (Frame'First + Protocol_Header_Length .. Frame'Last));
       end if;
    end To_DMI;
 
@@ -423,7 +423,6 @@ package body DMI_Test_Link is
    procedure Ask_All is
    begin
       Restarts_Told := Restarts_Told + 1;
-      DMI_Core.Link_Restarted;
       Ask_Again (1);
    end Ask_All;
 
@@ -729,7 +728,7 @@ package body DMI_Test_Link is
       DMI_End.Reset_Receiver;
       General_Parameters.EVC_Link_Timeout_Ms := 1000;
       for Cycle in 1 .. Cycles loop
-         --  the on-board's time in its frames (DMI_Core judges the age)
+         --  the on-board's time in its frames (not judged by the DMI)
          Set_Time (S, Time_T (Cycle * 100));
          if Resend then
             Put (Text_Frame (7), Cycle);
