@@ -49,6 +49,12 @@ is
    function Get (I : Index_T) return Origin_T
      with Global => State;
 
+   --  Whether the origin I is in use: Get (I).Used without the copy of
+   --  the whole record (the callers that test every origin each cycle)
+   function Is_Used (I : Index_T) return Boolean
+     with Global => State,
+          Post   => Is_Used'Result = Get (I).Used;
+
    --  Origins in use
    function Used_Count return Count_T
      with Global => State;

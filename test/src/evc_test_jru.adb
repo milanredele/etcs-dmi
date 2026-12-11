@@ -1532,4 +1532,134 @@ package body EVC_Test_JRU is
       EVC_Core.Initialise;
    end Scenario_JRU_Power_Up_Brake;
 
+   --  The bit-by-bit writing the on-board used: one bit per step
+   procedure Ref_Put_Bits (B     : in out Byte_Array;
+                           Pos   : in out Natural;
+                           Value : Unsigned_64;
+                           Bits  : Width_T) is
+   begin
+      for I in reverse 0 .. Bits - 1 loop
+         declare
+            Index : constant Natural := B'First + Pos / 8;
+            Mask  : constant Byte := Shift_Left (1, 7 - Pos mod 8);
+         begin
+            if (Shift_Right (Value, I) and 1) = 1 then
+               B (Index) := B (Index) or Mask;
+            else
+               B (Index) := B (Index) and not Mask;
+            end if;
+         end;
+         Pos := Pos + 1;
+      end loop;
+   end Ref_Put_Bits;
+
+   --  The bit-by-bit reading the on-board used: 0 beyond the end
+   function Ref_Get_Bits (P      : Byte_Array;
+                          At_Bit : Natural;
+                          Bits   : Width_T) return Unsigned_64
+   is
+      V : Unsigned_64 := 0;
+   begin
+      for I in 0 .. Bits - 1 loop
+         V := Shift_Left (V, 1);
+         if At_Bit + I < 8 * P'Length
+           and then (Shift_Right (P (P'First + (At_Bit + I) / 8),
+                                  7 - (At_Bit + I) mod 8) and 1) = 1
+         then
+            V := V or 1;
+         end if;
+      end loop;
+      return V;
+   end Ref_Get_Bits;
+
+   procedure Scenario_JRU_Bits_Equal is
+      Seed : Unsigned_64 := 16#2545_F491_4F6C_DD1D#;
+
+      --  The next of a 64-bit xorshift sequence
+      function Next return Unsigned_64 is
+      begin
+         Seed := Seed xor Shift_Left (Seed, 13);
+         Seed := Seed xor Shift_Right (Seed, 7);
+         Seed := Seed xor Shift_Left (Seed, 17);
+         return Seed;
+      end Next;
+
+      --  A number in 0 .. N - 1
+      function Below (N : Positive) return Natural is
+        (Natural (Next mod Unsigned_64 (N)));
+
+      Put_Bad, Get_Bad, Copy_Bad : Natural := 0;
+      Puts, Gets, Copies         : Natural := 0;
+   begin
+      for Round in 1 .. 20_000 loop
+         declare
+            Len  : constant Positive := 1 + Below (24);
+            A, B : Byte_Array (3 .. 2 + Len);
+            S    : Byte_Array (7 .. 6 + 1 + Below (40));
+         begin
+            for I in A'Range loop
+               A (I) := Byte (Next mod 256);
+            end loop;
+            for I in S'Range loop
+               S (I) := Byte (Next mod 256);
+            end loop;
+            B := A;
+            --  Put_Bits: a value with bits above its width set too
+            declare
+               P0    : constant Natural := Below (8 * Len);
+               W     : constant Width_T :=
+                 1 + Below (Natural'Min (64, 8 * Len - P0));
+               V     : constant Unsigned_64 := Next;
+               PA    : Natural := P0;
+               PB    : Natural := P0;
+            begin
+               Ref_Put_Bits (A, PA, V, W);
+               Put_Bits (B, PB, V, W);
+               Puts := Puts + 1;
+               if A /= B or else PA /= PB then
+                  Put_Bad := Put_Bad + 1;
+               end if;
+            end;
+            --  Get_Bits: from anywhere in S and up to 80 bits past it
+            declare
+               At_Bit : constant Natural := Below (8 * S'Length + 80);
+               W      : constant Width_T := 1 + Below (64);
+            begin
+               Gets := Gets + 1;
+               if Ref_Get_Bits (S, At_Bit, W) /= Get_Bits (S, At_Bit, W)
+               then
+                  Get_Bad := Get_Bad + 1;
+               end if;
+            end;
+            --  Copy_Bits: as many one-bit copies, the source's end
+            --  crossed
+            declare
+               P0   : constant Natural := Below (8 * Len + 1);
+               From : constant Natural := Below (8 * S'Length + 1);
+               N    : constant Natural := Below (8 * Len - P0 + 1);
+               PA   : Natural := P0;
+               PB   : Natural := P0;
+            begin
+               for K in 0 .. N - 1 loop
+                  Ref_Put_Bits (A, PA, Ref_Get_Bits (S, From + K, 1), 1);
+               end loop;
+               Copy_Bits (B, PB, S, From, N);
+               Copies := Copies + 1;
+               if A /= B or else PA /= PB then
+                  Copy_Bad := Copy_Bad + 1;
+               end if;
+            end;
+         end;
+      end loop;
+      Check (Put_Bad = 0, "Put_Bits writes what the bit-by-bit writing "
+             & "wrote, the other bits kept: differing" & Put_Bad'Image
+             & " of" & Puts'Image);
+      Check (Get_Bad = 0, "Get_Bits reads what the bit-by-bit reading "
+             & "read, 0 beyond the end: differing" & Get_Bad'Image
+             & " of" & Gets'Image);
+      Check (Copy_Bad = 0, "Copy_Bits copies what as many one-bit copies "
+             & "copied: differing" & Copy_Bad'Image & " of"
+             & Copies'Image);
+   end Scenario_JRU_Bits_Equal;
+
 end EVC_Test_JRU;

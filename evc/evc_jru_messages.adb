@@ -60,20 +60,28 @@ is
                        Bits  : Width_T)
    is
       Start : constant Natural := Pos;
+      Left  : Natural := Bits;
    begin
-      for I in reverse 0 .. Bits - 1 loop
-         pragma Loop_Invariant (Pos = Start + (Bits - 1 - I));
+      --  the value's bits from the most significant, as many at a time
+      --  as the byte at Pos holds: a whole byte when Pos is on one
+      while Left > 0 loop
+         pragma Loop_Invariant (Left <= Bits
+                                and then Pos + Left = Start + Bits);
+         pragma Loop_Variant (Decreases => Left);
          declare
+            Off   : constant Natural := Pos mod 8;
+            N     : constant Positive := Natural'Min (Left, 8 - Off);
+            Low   : constant Byte := Shift_Right (16#FF#, 8 - N);
+            Place : constant Natural := 8 - Off - N;
             Index : constant Natural := Buf'First + Pos / 8;
-            Mask  : constant Byte := Shift_Left (1, 7 - Pos mod 8);
+            Chunk : constant Byte :=
+              Byte (Shift_Right (Value, Left - N) and Unsigned_64 (Low));
          begin
-            if (Shift_Right (Value, I) and 1) = 1 then
-               Buf (Index) := Buf (Index) or Mask;
-            else
-               Buf (Index) := Buf (Index) and not Mask;
-            end if;
+            Buf (Index) := (Buf (Index) and not Shift_Left (Low, Place))
+                           or Shift_Left (Chunk, Place);
+            Pos := Pos + N;
+            Left := Left - N;
          end;
-         Pos := Pos + 1;
       end loop;
    end Put_Bits;
 
@@ -140,20 +148,57 @@ is
                       At_Bit : Natural;
                       Bits   : Width_T) return Unsigned_64
    is
-      V : Unsigned_64 := 0;
+      V    : Unsigned_64 := 0;
+      Left : Natural := Bits;
+      Bit  : Natural;
    begin
-      for I in 0 .. Bits - 1 loop
-         pragma Loop_Invariant (True);
-         V := Shift_Left (V, 1);
-         if At_Bit <= 8 * P'Length - 1 - I
-           and then (Shift_Right (P (P'First + (At_Bit + I) / 8),
-                                  7 - (At_Bit + I) mod 8) and 1) = 1
-         then
-            V := V or 1;
-         end if;
+      if At_Bit >= 8 * P'Length then
+         return 0;
+      end if;
+      Bit := At_Bit;
+      --  as many bits at a time as the byte at Bit holds; a byte is
+      --  wholly inside P or wholly beyond its end, where it reads 0
+      while Left > 0 loop
+         pragma Loop_Invariant (Left <= Bits
+                                and then Bit + Left = At_Bit + Bits);
+         pragma Loop_Variant (Decreases => Left);
+         declare
+            Off : constant Natural := Bit mod 8;
+            N   : constant Positive := Natural'Min (Left, 8 - Off);
+         begin
+            V := Shift_Left (V, N);
+            if Bit / 8 < P'Length then
+               V := V or Unsigned_64
+                 (Shift_Right (P (P'First + Bit / 8), 8 - Off - N)
+                  and Shift_Right (16#FF#, 8 - N));
+            end if;
+            Bit := Bit + N;
+            Left := Left - N;
+         end;
       end loop;
       return V;
    end Get_Bits;
+
+   procedure Copy_Bits (Dst  : in out Byte_Array;
+                        Pos  : in out Natural;
+                        Src  : Byte_Array;
+                        From : Natural;
+                        Bits : Natural)
+   is
+      Start : constant Natural := Pos;
+      Done  : Natural := 0;
+   begin
+      while Done < Bits loop
+         pragma Loop_Invariant (Done < Bits and then Pos = Start + Done);
+         pragma Loop_Variant (Increases => Done);
+         declare
+            N : constant Width_T := Natural'Min (64, Bits - Done);
+         begin
+            Put_Bits (Dst, Pos, Get_Bits (Src, From + Done, N), N);
+            Done := Done + N;
+         end;
+      end loop;
+   end Copy_Bits;
 
    --  Get_Bits as a number of at most Max (2**Bits - 1)
    function Get (P : Byte_Array; At_Bit : Natural; Bits : Width_T;

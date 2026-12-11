@@ -75,15 +75,18 @@ is
                     V : LLI; W : Positive)
      with Global => null
    is
-      U : constant Unsigned_64 :=
+      --  the bytes from the least significant, U shifted by one byte a
+      --  step (a constant shift, not one of 8 * K bits)
+      U : Unsigned_64 :=
         (if V >= 0 then Unsigned_64 (V)
          else Unsigned_64'Last - Unsigned_64 (-(V + 1)));
    begin
       for K in 0 .. Natural'Min (W, 8) - 1 loop
          pragma Loop_Invariant (True);
          if Pos in B'Range and then B'Last - Pos >= K then
-            B (Pos + K) := Byte_Of (U, K);
+            B (Pos + K) := Byte (U and 16#FF#);
          end if;
+         U := Shift_Right (U, 8);
       end loop;
       Advance (Pos, W);
    end Put_I;

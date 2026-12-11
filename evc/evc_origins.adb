@@ -18,6 +18,9 @@ is
    function Get (I : Index_T) return Origin_T is (Table (I))
      with Refined_Global => Table;
 
+   function Is_Used (I : Index_T) return Boolean is (Table (I).Used)
+     with Refined_Global => Table;
+
    function Used_Count return Count_T
      with Refined_Global => Table
    is
