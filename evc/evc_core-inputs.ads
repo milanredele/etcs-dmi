@@ -179,6 +179,14 @@ is
                                EVC_Radio.State, EVC_Procedures.State),
                      In_Out => (EVC_VBC.State, EVC_Outbox.Queue));
 
+   --  4.10 column NP (unchanged): the language the driver selected in the
+   --  cycle (MSG_DRIVER_DATA kind 10, taken by EVC_Driver_Requests), the
+   --  one kept (Driver_Language, saved by EVC_Core.Modes.Save_Retained)
+   --  @req 4.10.1.3 Table
+   procedure Take_Language
+     with Global => (Input  => EVC_Driver_Requests.State,
+                     In_Out => Driver_Language);
+
    --  1. Read the ports: take the inputs latched since the last cycle,
    --  parse the telegrams and radio messages (EVC_Received) and record
    --  those accepted on the JRU port; hand the telegrams accepted, with
@@ -213,7 +221,7 @@ is
                                 EVC_Radio.State,
                                 EVC_Radio_Authority.State,
                                 EVC_Origins.State, EVC_Radio_Info.State,
-                                EVC_VBC.State)),
+                                EVC_VBC.State, Driver_Language)),
           Post => EVC_Driver_Requests.Isolation_Selected
                     = EVC_Driver_Requests.Isolation_Latched'Old
                   and then not EVC_Driver_Requests.Isolation_Latched

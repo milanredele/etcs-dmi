@@ -494,7 +494,8 @@ is
                                 EVC_System_Version.State,
                                 EVC_National_Values.State,
                                 EVC_VBC.State, EVC_Loop.State,
-                                EVC_Origins.State, EVC_LS_Display.State),
+                                EVC_Origins.State, EVC_LS_Display.State,
+                                Driver_Language),
                      Output => EVC_Retained.State);
 
 end EVC_Core.Modes;

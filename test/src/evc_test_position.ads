@@ -44,6 +44,11 @@ package EVC_Test_Position is
    procedure Scenario_Kept_Refused_Copy;
    --  4.10 column NP: the generic LS function marker kept over No Power
    procedure Scenario_Kept_LS_Marker;
+   --  4.10 column NP: the language the driver selected kept over No Power
+   procedure Scenario_Kept_Language;
+   --  4.6.2: System Failure held over a reset with the power on, dropped
+   --  after the power was off
+   procedure Scenario_Kept_Failure;
    --  3.6.3.1.3.1: a group read in SH against the orientation
    procedure Scenario_Crossing_Direction;
    --  3.6.2.2.2.3: a message of the RBC with NID_LRBG unknown accepted

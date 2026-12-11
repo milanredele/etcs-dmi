@@ -31,6 +31,7 @@ with Bench_Tunnel;
 with EVC_Bytes;
 with EVC_Config;
 with EVC_Core;
+with EVC_Retained;
 with Evc_Tunnel_Scenario;
 with GNAT.Expect;
 with GNAT.OS_Lib;
@@ -681,7 +682,7 @@ procedure Evc_Tunnel_Test is
       D    : Scn.Digest_T;
       R    : Bench_Tunnel.Status_Record_T;
       Stop_At : constant := 200;
-      Copy : array (1 .. 2) of EVC_Bytes.Byte_Array (1 .. 1_500) :=
+      Copy : array (1 .. 2) of EVC_Bytes.Byte_Array (1 .. EVC_Retained.Image_Length) :=
         (others => (others => 0));
       Lengths : array (1 .. 2) of Natural := (0, 0);
       Level_Status_Run, Level_Run : EVC_Bytes.Byte;
@@ -719,12 +720,13 @@ procedure Evc_Tunnel_Test is
       Level_Run := R.Level;
       for N in 1 .. 2 loop
          Lengths (N) := EVC_Core.Kept_Copy (N)'Length;
-         if Lengths (N) = 1_500 then
+         if Lengths (N) = EVC_Retained.Image_Length then
             Copy (N) := EVC_Core.Kept_Copy (N);
          end if;
       end loop;
       Check (EVC_Core.Counts.Kept_Taken = Stop_At
-             and then Lengths (1) = 1_500 and then Lengths (2) = 1_500
+             and then Lengths (1) = EVC_Retained.Image_Length
+             and then Lengths (2) = EVC_Retained.Image_Length
              and then Level_Status_Run = 2 and then Level_Run = 2,
              Name & ": a kept image a cycle to the PC, the two copies"
              & " written in turn (images" & EVC_Core.Counts.Kept_Taken'Image

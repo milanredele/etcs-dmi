@@ -70,7 +70,7 @@ is
                 (Image (1 .. Length - Natural'Min (4, Length)));
             Restore_Kept (Restored);
             if Restored then
-               EVC_Core.Power_Up;
+               EVC_Core.Power_Up (Start_Kind);
             else
                EVC_Core.Initialise;
             end if;

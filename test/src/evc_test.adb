@@ -181,6 +181,8 @@ begin
    Scenario_Kept_Two_Copies;
    Scenario_Kept_Refused_Copy;
    Scenario_Kept_LS_Marker;
+   Scenario_Kept_Language;
+   Scenario_Kept_Failure;
    Scenario_Crossing_Direction;
    Scenario_LRBG_Unknown_Accepted;
    Scenario_Stored_Cells;

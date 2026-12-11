@@ -19,7 +19,7 @@ package body EVC_Core
        Refined_State => (State => (Failed_Flag, Fault_Held,
                                    Failed_From, Failed_Commands,
                                    Failed_Room_Free, Kept_Pending,
-                                   Current_Mode,
+                                   Driver_Language, Current_Mode,
                                    Cycle_Count,
                                    Clock_Ms, UTC_Known, UTC_Seconds,
                                    Reported_Mode,
@@ -108,6 +108,8 @@ is
    function Level return Level_T is (EVC_Levels.Level);
 
    function Failed return Boolean is (Failed_Flag);
+
+   function Language return EVC_Retained.Language_T is (Driver_Language);
 
    function Commands_Sent return EVC_Bytes.Byte is (TIU_Sent)
      with Refined_Global => TIU_Sent;
@@ -521,6 +523,9 @@ is
    procedure Initialise is
    begin
       Start;
+      --  4.10 column NP: none selected until the driver selects one or
+      --  Power_Up restores it
+      Driver_Language := EVC_Retained.No_Language;
       Failed_From := M_NP;
       Failed_Commands := 0;
       Failed_Room_Free := True;
@@ -529,11 +534,17 @@ is
       EVC_System_Version.Restore (False, 0);
    end Initialise;
 
-   procedure Power_Up is
+   procedure Power_Up
+     (Kind : EVC_Retained.Start_T := EVC_Retained.Power_Was_Off)
+   is
+      use type EVC_Retained.Start_T;
       K : EVC_Retained.Kept_T;
    begin
       EVC_Retained.Load (K);
       Start;
+      --  4.10 column NP: none selected until the driver selects one or
+      --  Power_Up restores it
+      Driver_Language := EVC_Retained.No_Language;
       Failed_From := M_NP;
       Failed_Commands := 0;
       Failed_Room_Free := True;
@@ -577,7 +588,19 @@ is
                                  Registered => False,
                                  Type_Known => K.Network.Type_Known,
                                  Net_Type   => K.Network.Net_Type));
+         --  4.10 column NP: the language the driver selected, unchanged
+         Driver_Language := K.Language;
          Kept_Pending := True;
+      end if;
+      --  4.6.2: System Failure is left to No Power by [29] (the equipment
+      --  NOT powered) or to Isolation only; a reset of the chip with the
+      --  power on is neither, so the on-board comes up in SF again, the
+      --  emergency brake commanded and the failure's records sent once
+      --  (4.4.5.1.2), whatever else was kept. After a power-off the mark
+      --  is dropped (the next Save_Retained writes none).
+      if Kind = EVC_Retained.Reset_With_Power and then K.Failure then
+         Current_Mode := M_SF;
+         Enter_Failure;
       end if;
    end Power_Up;
 
@@ -815,6 +838,8 @@ is
          return;
       end if;
       Failed_Flag := True;
+      --  held over a reset with the power on (Power_Up)
+      EVC_Retained.Mark_Failure;
       Failed_From := Current_Mode;
       Failed_Commands := TIU_Sent;
       --  SUBSET-027 4.3.1.1: the juridical records of the events that

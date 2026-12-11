@@ -28,6 +28,10 @@
 --      applicable ("unchanged"); the table of an announcement (its row
 --      D in NP) is deleted with it by 5.10.2.10 b) (B10135, asked);
 --    - the generic LS function marker, "unchanged" (EVC_LS_Display);
+--    - the language used to display information to the driver,
+--      "unchanged": the on-board keeps it, the DMI's box having no store
+--      (the user's decision of 2026-12-11; EVC_Core.Language, the last
+--      MSG_DRIVER_DATA kind 10 the on-board took);
 --  not kept: what 4.10 deletes in NP (Train Data, driver ID, train
 --  running number, the MA and the track description, the radio system
 --  used, the RBC/RIU system version, ...) or resets (the adhesion
@@ -35,9 +39,14 @@
 --  rows "unchanged" this unit does not hold: the accumulated
 --  under/overestimation, the odometer's own counters (EVC_Ports, the
 --  odometer port: accumulated since the odometer started, the on-board
---  takes their differences); the language used to display information
---  to the driver, the DMI's (the on-board has one language for its
---  texts); the ATO selector position, the ATO's (not on this on-board).
+--  takes their differences); the ATO selector position, the ATO's (not
+--  on this on-board).
+--
+--  Besides 4.10: the mark of System Failure (Mark_Failure, from
+--  EVC_Core.Enter_Failure), so that a reset of the chip with the power
+--  on does not leave SF (4.6.2: SF is left to NP by [29] "NOT powered"
+--  or to IS by [1] only); EVC_Core.Power_Up honours it at a reset and
+--  drops it after a power-off (Start_T, the host's).
 --
 --  The store is written at the end of every cycle (Save, EVC_Core), so
 --  that it holds the data of the last cycle before the power was lost,
@@ -74,6 +83,19 @@ package EVC_Retained
        Abstract_State => (State, Sequence),
        Initializes => (State, Sequence)
 is
+
+   --  The language used to display information to the driver: the ISO
+   --  639-1 code of MSG_DRIVER_DATA kind 10 (dmi_protocol.ads), its
+   --  first letter in the low byte; No_Language before the driver
+   --  selected one (the DMI shows its default, DMI 5.5.1.1)
+   subtype Language_T is Unsigned_16;
+   No_Language : constant Language_T := 0;
+
+   --  Which start of the host this is: a power-up after the power was
+   --  off, or a reset of the chip with the power on (a watchdog's
+   --  expiry, any other reset); the host knows it (the chip's reset
+   --  cause on the board, the PC on the bench)
+   type Start_T is (Power_Was_Off, Reset_With_Power);
 
    --  @req 3.5.6.2
    type Kept_T is record
@@ -113,6 +135,14 @@ is
       --  (4.4.19.1.4.1, EVC_LS_Display.Marker_Stored)
       --  @req 4.10.1.3 Table
       LS_Marker     : Boolean := False;
+      --  4.10 column NP (unchanged): the language the driver selected
+      --  @req 4.10.1.3 Table
+      Language      : Language_T := No_Language;
+      --  the on-board entered System Failure (4.4.5.1.1): held over a
+      --  reset with the power on, cleared by a power-up after the power
+      --  was off (4.6.2: SF is left to NP by [29] only, or to IS)
+      --  @req 4.4.5.1.2
+      Failure       : Boolean := False;
    end record;
 
    --  The empty store
@@ -129,16 +159,26 @@ is
 
    procedure Load (K : out Kept_T)
      with Global => (Input => State),
-          Post => K.Saved = Saved;
+          Post => K.Saved = Saved and then K.Failure = Failure_Marked;
+
+   --  The mark of System Failure in the store
+   function Failure_Marked return Boolean
+     with Global => State;
+
+   --  The on-board entered System Failure: the mark set, the rest of the
+   --  store as the last cycle left it (Save is not called while failed)
+   procedure Mark_Failure
+     with Global => (In_Out => State),
+          Post => Saved = Saved'Old and then Failure_Marked;
 
    --  The image of the store
 
-   Image_Version : constant := 2;
+   Image_Version : constant := 3;
    --  the magic (4), the version (2), the counter (4), the length (2)
    Header_Length : constant := 12;
    --  the fields of Kept_T as Encode writes them: the covers 22 bytes
-   --  each, the rest 824
-   Body_Length   : constant := 824 + 22 * EVC_VBC.VBC_Max;
+   --  each, the rest 827
+   Body_Length   : constant := 827 + 22 * EVC_VBC.VBC_Max;
    Image_Length  : constant := Header_Length + Body_Length + 4;
    subtype Image_T is Byte_Array (1 .. Image_Length);
 

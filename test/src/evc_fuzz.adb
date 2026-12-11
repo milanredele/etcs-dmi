@@ -1916,7 +1916,14 @@ procedure EVC_Fuzz is
             if Used /= EVC_Retained.None then
                Kept_Used := Kept_Used + 1;
             end if;
-            EVC_Core.Power_Up;
+            --  a reset with the power on or a power-up after the power
+            --  was off: a mark of System Failure read from a damaged
+            --  image with a right CRC brings the on-board up in SF
+            if Chance (50) then
+               EVC_Core.Power_Up (EVC_Retained.Reset_With_Power);
+            else
+               EVC_Core.Power_Up (EVC_Retained.Power_Was_Off);
+            end if;
             for K in 1 .. Pick (1, 3) loop
                EVC_Core.Tick (100);
                EVC_Core.Take_Outputs (Out_B, O_Last);

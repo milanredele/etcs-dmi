@@ -36,10 +36,13 @@
 --     nothing sent (the brake is the platform's, applied from the
 --     power-up until the first TIU command record,
 --     ports/tms570/README.md). Accepted: EVC_Core.Configure then
---     Power_Up when the kept data were restored (Restore_Kept, read
---     again at every start: a reset is a power-up for the on-board,
---     the data of 4.10's column NP restored "invalid", 4.11.1.1), else
---     Initialise; the state Running.
+--     Power_Up with the start's kind (Start_Kind) when the kept data
+--     were restored (Restore_Kept, read again at every start: a reset
+--     is a power-up for the on-board, the data of 4.10's column NP
+--     restored "invalid", 4.11.1.1, but a reset with the power on of an
+--     on-board whose image holds the mark of System Failure comes up in
+--     SF), else Initialise (no image read: nothing kept, no mark); the
+--     state Running.
 --  X2 The cycle, when the flag is set: the flag cleared; the inputs of
 --     the transport to EVC_Core.Handle_Input, in their order; Tick with
 --     the time elapsed on the clock since the previous Tick (since Start
@@ -69,11 +72,11 @@
 --     (Tick returns at once); held until the power is cut.
 --
 --  Lost with a restart (named, not built; no diagnostics yet): the
---  reason of the failure and the chip's reset cause (they would be
---  written to the store before the watchdog runs out). A hang while
---  the on-board is in System Failure resets it too, and the restart
---  forgets System Failure: holding it over a reset needs the store
---  (4.6.2: SF is left by [29] or [1] only).
+--  reason of the failure (it would be written to the store before the
+--  watchdog runs out). A hang while the on-board is in System Failure
+--  resets it too; the restart comes up in SF again from the mark of
+--  the kept image when Start_Kind says the power stayed on (4.6.2: SF
+--  is left by [29] or [1] only), not when the image cannot be read.
 --
 --  The period and the bound on overruns are parameters without a
 --  default: the user's, after a measurement on the board.
@@ -85,6 +88,7 @@
 
 with EVC_Bytes;
 with EVC_Ports;
+with EVC_Retained;
 with Interfaces;
 
 generic
@@ -110,6 +114,12 @@ generic
    --  The data kept over No Power loaded into EVC_Retained from their
    --  image: Restored when that image was valid
    with procedure Restore_Kept (Restored : out Boolean);
+   --  Which start this is (EVC_Retained.Start_T): the chip's reset cause
+   --  on the board, a power-on reset or any other; the default, a
+   --  power-up after the power was off, is the bench's until its PC
+   --  carries the kind
+   with function Start_Kind return EVC_Retained.Start_T
+     is EVC_Retained.Power_Was_Off;
    --  The next input of the transport, Payload (Payload'First .. Last);
    --  Got False when none is left in this cycle
    with procedure Next_Input (Port    : out EVC_Ports.Port_T;

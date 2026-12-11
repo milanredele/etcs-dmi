@@ -660,6 +660,11 @@ is
       EVC_VBC.Keep (K.VBC);
       --  4.10 column NP: the generic LS function marker, unchanged
       K.LS_Marker := EVC_LS_Display.Marker_Stored;
+      --  4.10 column NP: the language the driver selected, unchanged
+      K.Language := Driver_Language;
+      --  saved in the cycles of an on-board not failed (Tick); the mark
+      --  of System Failure is Enter_Failure's (EVC_Retained.Mark_Failure)
+      K.Failure := False;
       EVC_Retained.Save (K);
    end Save_Retained;
 
