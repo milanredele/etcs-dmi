@@ -14,6 +14,8 @@ with DMI_VBC;
 with General_Parameters;
 with Symbol;
 
+with DMI_Image;
+
 package body DMI_Data_View is
 
    use Display;
@@ -121,7 +123,7 @@ package body DMI_Data_View is
    -- The label of a row; Table 45 items 15, 16, ...: 'VBC #n set code'
    function Row_Label (Row : Positive) return Wide_String is
       Img : constant Wide_String :=
-        Natural'Wide_Image (Row - Natural'Min (Row, Items'Length));
+        DMI_Image.Image (Row - Natural'Min (Row, Items'Length));
    begin
       if Row <= Items'Length then
          return TX.Text (Items (Row).Label);
@@ -152,7 +154,7 @@ package body DMI_Data_View is
 
    function Num_Value (N : Natural) return Value_T is
       -- 5.1.4.1: no leading zeros
-      Img    : constant Wide_String := Natural'Wide_Image (N);
+      Img    : constant Wide_String := DMI_Image.Image (N);
       Digits_Only : constant Wide_String := Img (2 .. Img'Last);
       Result : Value_T;
    begin
@@ -517,8 +519,8 @@ package body DMI_Data_View is
    -- windows between brackets, e.g. "Data view (1/2)"
    function Title return Wide_String is
       Page_Img  : constant Wide_String :=
-        Positive'Wide_Image (Positive'Min (Current_Page, Page_Count));
-      Total_Img : constant Wide_String := Positive'Wide_Image (Page_Count);
+        DMI_Image.Image (Positive'Min (Current_Page, Page_Count));
+      Total_Img : constant Wide_String := DMI_Image.Image (Page_Count);
    begin
       return TX.Text (TX.Data_View) & " (" & Page_Img (2 .. Page_Img'Last)
         & "/" & Total_Img (2 .. Total_Img'Last) & ")";

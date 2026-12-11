@@ -1,6 +1,8 @@
 --  ETCS DMI
 --  The operated system version implementation.
 
+with DMI_Image;
+
 package body DMI_System_Version is
 
    procedure Set (New_X, New_Y : Natural) is
@@ -15,8 +17,8 @@ package body DMI_System_Version is
    end Set;
 
    function Image return Wide_String is
-      X_Img : constant Wide_String := Natural'Wide_Image (X);
-      Y_Img : constant Wide_String := Natural'Wide_Image (Y);
+      X_Img : constant Wide_String := DMI_Image.Image (X);
+      Y_Img : constant Wide_String := DMI_Image.Image (Y);
    begin
       if not Known then
          return "";

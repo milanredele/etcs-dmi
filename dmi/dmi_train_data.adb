@@ -6,6 +6,8 @@ with DMI_Conditions;
 with DMI_Texts;
 with DMI_Train_Types;
 
+with DMI_Image;
+
 package body DMI_Train_Data is
 
    use DMI_Data_Entry;
@@ -183,7 +185,7 @@ package body DMI_Train_Data is
    --  5.1.4.1: no leading zeros. Zero stands for "no value" here: none
    --  of the train data has zero as a nominal value (see Not_Zero).
    function Number_Text (N : Natural) return DMI_Driver_Data.Text_Value_T is
-      Img : constant Wide_String := Natural'Wide_Image (N);
+      Img : constant Wide_String := DMI_Image.Image (N);
    begin
       if N = 0 then
          return (others => <>);

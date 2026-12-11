@@ -23,6 +23,8 @@ with General_Parameters;
 with Supplementary_Driving_Info;
 with Symbol;
 
+with DMI_Image;
+
 package body Display.C_Area is
 
    function C1_Absolute_Area return Area_T is
@@ -216,7 +218,7 @@ package body Display.C_Area is
                -- aligned with a 10 cell indent, vertically centred
                declare
                   Image : constant Wide_String :=
-                    Natural'Wide_Image (Natural'Min (Tunnel_Distance, 99999));
+                    DMI_Image.Image (Natural'Min (Tunnel_Distance, 99999));
                begin
                   C_Buffer.Draw_String
                     (Pen_X => The_C2_C4_Area.Position.X

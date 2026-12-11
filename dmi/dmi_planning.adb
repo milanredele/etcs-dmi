@@ -15,6 +15,8 @@ with Symbol;
 with Track_Ahead_Free;
 with User_Settings;
 
+with DMI_Image;
+
 package body DMI_Planning is
 
    package SDI renames Supplementary_Driving_Info;
@@ -241,7 +243,7 @@ package body DMI_Planning is
             -- vertically centred on the line (labels on lines 1,6,7,8,9)
             if L.Wide or else L.Label > 0 then
                declare
-                  Img : constant Wide_String := Natural'Wide_Image (L.Label);
+                  Img : constant Wide_String := DMI_Image.Image (L.Label);
                begin
                   D_Buffer.Draw_String
                     (Pen_X => 38,
@@ -459,7 +461,7 @@ package body DMI_Planning is
                if Height >= 30 then
                   declare
                      Img : constant Wide_String :=
-                       Natural'Wide_Image (abs Value);
+                       DMI_Image.Image (abs Value);
                   begin
                      D_Buffer.Draw_String
                        (Pen_X => Center_X,
@@ -503,7 +505,7 @@ package body DMI_Planning is
               (if In_AD then General_Parameters.WHITE
                else General_Parameters.YELLOW)
             else General_Parameters.GREY);
-         Img : constant Wide_String := Natural'Wide_Image (Disc.Speed);
+         Img : constant Wide_String := DMI_Image.Image (Disc.Speed);
       begin
          if Sym_Y < Top_Y or else Y > Bottom_Y then
             return;

@@ -9,10 +9,12 @@ with DMI_Buttons;
 with DMI_Status;
 with Symbol;
 
+with DMI_Image;
+
 package body Display.G_Area is
 
    function Two (N : Natural) return Wide_String is
-      Img : constant Wide_String := Natural'Wide_Image (N mod 100);
+      Img : constant Wide_String := DMI_Image.Image (N mod 100);
    begin
       return (if N mod 100 < 10 then "0" & Img (2 .. Img'Last)
               else Img (2 .. Img'Last));
@@ -54,9 +56,9 @@ package body Display.G_Area is
          G_Buffer.Fill_Area (G12_Area, General_Parameters.GREY);
          declare
             KM : constant Wide_String :=
-              Natural'Wide_Image (DMI_Status.Geo_Position_M / 1000);
+              DMI_Image.Image (DMI_Status.Geo_Position_M / 1000);
             M  : constant Wide_String :=
-              Natural'Wide_Image (DMI_Status.Geo_Position_M mod 1000);
+              DMI_Image.Image (DMI_Status.Geo_Position_M mod 1000);
          begin
             G_Buffer.Draw_String
               (Pen_X => Center_X - 4,
@@ -131,7 +133,7 @@ package body Display.G_Area is
    end Draw_Accuracy;
 
    function Image (N : Natural) return Wide_String is
-      Img : constant Wide_String := Natural'Wide_Image (N);
+      Img : constant Wide_String := DMI_Image.Image (N);
    begin
       return Img (2 .. Img'Last);
    end Image;

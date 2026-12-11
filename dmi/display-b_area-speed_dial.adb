@@ -23,6 +23,8 @@ with Font.FreeSans_18;
 with Supplementary_Driving_Info;
 with User_Settings;
 
+with DMI_Image;
+
 package body Display.B_Area.Speed_Dial is
 
    function Speed_To_Angle (Speed : Speed_T) return Angle
@@ -331,7 +333,7 @@ package body Display.B_Area.Speed_Dial is
    procedure Draw_Release_Speed_Digital is
       procedure Draw_Number (The_Color : General_Parameters.Color) is
          B6_Area : constant Area_T := Get_Sub_Area_With_Relative_Position (B6);
-         The_Number : constant Wide_String := Speed_T'Wide_Image (Get_Speed_Params.Vrelease);
+         The_Number : constant Wide_String := DMI_Image.Image (Natural (Get_Speed_Params.Vrelease));
       begin
          B_Buffer.Draw_String (Pen_X      => B6_Area.Position.X + 2,
                                Pen_Y      => B6_Area.Position.Y + B6_Area.Height - 10,

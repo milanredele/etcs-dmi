@@ -16,6 +16,8 @@
 
 with Speed_And_Distance; use Speed_And_Distance;
 
+with DMI_Image;
+
 package body Display.A_Area.A_2 is
 
    
@@ -33,7 +35,7 @@ package body Display.A_Area.A_2 is
       Distance := (Distance + 5) / 10 * 10; -- rounding to nearest 10
       
       declare
-         Dist_String : constant Wide_String := Distance_T'Wide_Image (Distance);
+         Dist_String : constant Wide_String := DMI_Image.Image (Natural (Distance));
       begin
          A_Buffer.Draw_String (Pen_X         => X,
                                Pen_Y         => Y,

@@ -11,6 +11,8 @@ with Font;
 with General_Parameters;
 with Symbol;
 
+with DMI_Image;
+
 package body DMI_Data_Entry is
 
    use Display;
@@ -891,8 +893,8 @@ package body DMI_Data_Entry is
    --  5.3.1.2.1 g / 11.3.9.3: the sequence number of the current window
    --  and the total number of windows of the topic, between brackets
    function Title_Text return Wide_String is
-      Page_Img  : constant Wide_String := Positive'Wide_Image (Def.Page);
-      Total_Img : constant Wide_String := Positive'Wide_Image (Def.Page_Count);
+      Page_Img  : constant Wide_String := DMI_Image.Image (Def.Page);
+      Total_Img : constant Wide_String := DMI_Image.Image (Def.Page_Count);
    begin
       if Def.Page_Count = 1 then
          return Trim (Def.Title);
@@ -1485,7 +1487,7 @@ package body DMI_Data_Entry is
                      when others  => "")
                else
                  (case Key is
-                     when 1 .. 9     => Natural'Wide_Image (Key) (2 .. 2) & "",
+                     when 1 .. 9     => DMI_Image.Image (Key) (2 .. 2) & "",
                      when Key_Zero   => "0",
                      when Key_Dot    => ".",
                      when others     => ""));

@@ -22,6 +22,8 @@ with Supplementary_Driving_Info;
 with Symbol;
 with User_Settings;
 
+with DMI_Image;
+
 package body Display.A_Area is
 
    procedure Draw_TTI is
@@ -101,7 +103,7 @@ package body Display.A_Area is
    end Draw;
    
    procedure Draw_A1 is
-      LSSMA_String : constant Wide_String := Speed_And_Distance.Speed_T'Wide_Image (Speed_And_Distance.Get_LSSMA);
+      LSSMA_String : constant Wide_String := DMI_Image.Image (Natural (Speed_And_Distance.Get_LSSMA));
    begin
       A_Buffer.Draw_Symbol (Symbol.LS_01, The_A1_Area.Position + (2, 2));
       A_Buffer.Draw_String (Pen_X         => The_A1_Area.Position.X + The_A1_Area.Width / 2,
