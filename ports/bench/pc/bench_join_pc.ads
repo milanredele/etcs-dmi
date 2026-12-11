@@ -37,6 +37,12 @@ package Bench_Join_PC is
    --  The board alone restarted (its reset), the DMIs up; the tunnel
    --  anew on both sides
    procedure Restart_Board (Board_Program : String; Epoch : Natural);
+   --  A DMI's box alone restarted (a new process of DMI_Program), the
+   --  board and the other DMI up
+   procedure Restart_DMI (D : DMI_T; DMI_Program : String);
+   --  Every frame to D's box dropped by the segment while Cut holds
+   --  (its link lost)
+   procedure Cut_DMI (D : DMI_T; Cut : Boolean);
    procedure Stop;
    function Active return Boolean;
 
@@ -50,8 +56,12 @@ package Bench_Join_PC is
    function Reason return String;
 
    --  The driver's action on a DMI (a protocol frame, as its touch
-   --  makes it), sent by the DMI's box
+   --  makes it), sent by the DMI's box, and logged (Driver_Log)
    procedure Driver (D : DMI_T; Frame : Byte_Array);
+
+   --  A key of the DMI's desk (a protocol frame MSG_DESK_INPUT) to the
+   --  DMI's box, as its desk gives it to DMI_Core
+   procedure Desk (D : DMI_T; Frame : Byte_Array);
 
    --  The DMIs' time
    procedure Tick_DMIs (Dt_Ms : Natural);
@@ -65,6 +75,8 @@ package Bench_Join_PC is
       Started, Link_Lost : Boolean := False;
       Accepted, Restarts, Lost, Stale, Foreign, Corrupted : Natural := 0;
       Sent : Natural := 0;
+      --  the dark screen shown (DMI_Core.Dark_Screen)
+      Dark : Boolean := False;
       --  protocol frames taken since Start
       Shown : Natural := 0;
    end record;
@@ -74,8 +86,8 @@ package Bench_Join_PC is
 
    type Board_State_T is record
       Cycles, Pieces_In, Pieces_Out, Datagrams_DMI, Bytes_DMI,
-      Bytes_PC, Not_Served, Dropped_A, Dropped_B, Restarts_A,
-      Restarts_B : Natural := 0;
+      Bytes_PC, Not_Served, Dropped_A, Dropped_B, Isolations, Dark_A,
+      Dark_B : Natural := 0;
       Broken : Boolean := False;
       Lost_A, Stale_A, Corrupted_A : Natural := 0;
    end record;
@@ -87,12 +99,30 @@ package Bench_Join_PC is
    function PC_Pieces_Out return Natural;
    function PC_Broken return Boolean;
 
-   --  The frames of the DMIs the board handed to the on-board: the
-   --  cycles it had run before each, the frame
+   --  Three logs of protocol frames of the DMIs, each entry with the
+   --  board's cycles before it and its DMI: Board, the frames the board
+   --  handed to the on-board (the board's own log); Boxes, the frames
+   --  the DMIs' boxes sent (each box's log, the cycles as of the PC's
+   --  last word from the board); Driver_Log, the driver's actions the
+   --  PC gave a DMI's box (Driver)
    Max_Log : constant := 512;
-   function Log_Count return Natural;
-   function Log_Cycle (I : Positive) return Natural;
-   function Log_Frame (I : Positive) return Byte_Array;
+   type Log_T is (Board_Log, Box_Log, Driver_Log);
+   function Entries (L : Log_T) return Natural;
+   function Cycle (L : Log_T; I : Positive) return Natural;
+   function DMI (L : Log_T; I : Positive) return DMI_T;
+   function Logged (L : Log_T; I : Positive) return Byte_Array;
+
+   --  The board's log as before: the cycles and the frame
+   function Log_Count return Natural is (Entries (Board_Log));
+   function Log_Cycle (I : Positive) return Natural is (Cycle (Board_Log, I));
+   function Log_Frame (I : Positive) return Byte_Array is
+     (Logged (Board_Log, I));
+
+   --  On a real line the PC waits for the board's status this many of
+   --  the board's periods (the user's decision: 300 ms at 100 ms), the
+   --  turn failing with its reason past it, never a retransmission; on
+   --  the segment in memory the wait is Status_Polls runs (Start)
+   Status_Wait_Periods : constant := 3;
 
    type Way_T is (PC_To_Board, Board_To_PC, Board_To_DMI, DMI_To_Board);
    type Fault_T is (None, Drop, Double, Swap, Flip);

@@ -57,16 +57,33 @@ package body Bench_Join_PC is
 
    type Log_Entry_T is record
       Cycle  : Natural := 0;
+      DMI    : DMI_T := A;
       Length : Natural range 0 .. 1_024 := 0;
       Data   : Byte_Array (1 .. 1_024) := (others => 0);
    end record;
-   Log   : array (1 .. Max_Log) of Log_Entry_T;
-   Log_N : Natural := 0;
+   Logs  : array (Log_T, 1 .. Max_Log) of Log_Entry_T;
+   Log_N : array (Log_T) of Natural := (others => 0);
+
+   procedure Note (L : Log_T; Cycle : Natural; D : DMI_T; Data : Byte_Array)
+   is
+      N : constant Natural := Natural'Min (Data'Length, 1_024);
+   begin
+      if Log_N (L) < Max_Log then
+         Log_N (L) := Log_N (L) + 1;
+         Logs (L, Log_N (L)).Cycle := Cycle;
+         Logs (L, Log_N (L)).DMI := D;
+         Logs (L, Log_N (L)).Length := N;
+         Logs (L, Log_N (L)).Data (1 .. N) :=
+           Data (Data'First .. Data'First + N - 1);
+      end if;
+   end Note;
 
    Why     : String (1 .. 512) := (others => ' ');
    Why_N   : Natural := 0;
    Report  : String (1 .. 256) := (others => ' ');
    Report_N : Natural := 0;
+
+   Cut_Off : array (DMI_T) of Boolean := (others => False);
 
    F_Way   : Way_T := PC_To_Board;
    F_Kind  : Fault_T := None;
@@ -171,16 +188,14 @@ package body Bench_Join_PC is
                   S.Last := S.Last + 3 + Length;
                end if;
             end;
-         elsif Head (1) = Join_Net.DMI_In and then Length >= 4
-           and then Log_N < Max_Log
-         then
-            Log_N := Log_N + 1;
-            Log (Log_N).Cycle := U32_At (Data, 1);
-            Log (Log_N).Length := Natural'Min (Length - 4, 1_024);
-            Log (Log_N).Data (1 .. Log (Log_N).Length) :=
-              Data (5 .. 4 + Log (Log_N).Length);
+         elsif Head (1) = Join_Net.DMI_In and then Length >= 5 then
+            Note (Board_Log, U32_At (Data, 1), (if Data (5) = 2 then B else A),
+                  Data (6 .. Length));
+         elsif Head (1) = Join_Net.Sent and then C /= Board_C then
+            Note (Box_Log, Board_S.Cycles, (if C = A_C then A else B),
+                  Data (1 .. Length));
          elsif Head (1) = Join_Net.Sync then
-            if C = Board_C and then Length >= 60 then
+            if C = Board_C and then Length >= 64 then
                Board_S :=
                  (Cycles => U32_At (Data, 1), Pieces_In => U32_At (Data, 5),
                   Pieces_Out => U32_At (Data, 9),
@@ -190,13 +205,14 @@ package body Bench_Join_PC is
                   Not_Served => U32_At (Data, 25),
                   Dropped_A => U32_At (Data, 29),
                   Dropped_B => U32_At (Data, 33),
-                  Restarts_A => U32_At (Data, 37),
-                  Restarts_B => U32_At (Data, 41),
-                  Broken => U32_At (Data, 45) /= 0,
-                  Lost_A => U32_At (Data, 49),
-                  Stale_A => U32_At (Data, 53),
-                  Corrupted_A => U32_At (Data, 57));
-            elsif C /= Board_C and then Length >= 36 then
+                  Isolations => U32_At (Data, 37),
+                  Dark_A => U32_At (Data, 41),
+                  Dark_B => U32_At (Data, 45),
+                  Broken => U32_At (Data, 49) /= 0,
+                  Lost_A => U32_At (Data, 53),
+                  Stale_A => U32_At (Data, 57),
+                  Corrupted_A => U32_At (Data, 61));
+            elsif C /= Board_C and then Length >= 40 then
                declare
                   D : constant DMI_T := (if C = A_C then A else B);
                begin
@@ -209,6 +225,7 @@ package body Bench_Join_PC is
                      Foreign => U32_At (Data, 25),
                      Corrupted => U32_At (Data, 29),
                      Sent => U32_At (Data, 33),
+                     Dark => U32_At (Data, 37) /= 0,
                      Shown => States (D).Shown);
                end;
             end if;
@@ -255,11 +272,15 @@ package body Bench_Join_PC is
             Write_Child (Board_C, Join_Net.Frame, S.Data (1 .. S.Length));
             Dirty (Board_C) := True;
          when 21 =>
-            Write_Child (A_C, Join_Net.Frame, S.Data (1 .. S.Length));
-            Dirty (A_C) := True;
+            if not Cut_Off (A) then
+               Write_Child (A_C, Join_Net.Frame, S.Data (1 .. S.Length));
+               Dirty (A_C) := True;
+            end if;
          when 22 =>
-            Write_Child (B_C, Join_Net.Frame, S.Data (1 .. S.Length));
-            Dirty (B_C) := True;
+            if not Cut_Off (B) then
+               Write_Child (B_C, Join_Net.Frame, S.Data (1 .. S.Length));
+               Dirty (B_C) := True;
+            end if;
          when others => null;
       end case;
    end Deliver;
@@ -364,6 +385,20 @@ package body Bench_Join_PC is
       Run_Network;
    end Restart_Board;
 
+   procedure Restart_DMI (D : DMI_T; DMI_Program : String) is
+      Status : Integer;
+   begin
+      GNAT.Expect.Close (Procs (Child_Of (D)), Status);
+      Spawn (Child_Of (D), DMI_Program, (if D = A then "1" else "2"));
+      Dirty (Child_Of (D)) := True;
+      Run_Network;
+   end Restart_DMI;
+
+   procedure Cut_DMI (D : DMI_T; Cut : Boolean) is
+   begin
+      Cut_Off (D) := Cut;
+   end Cut_DMI;
+
    procedure Start (Board_Program, DMI_Program : String;
                     Status_Polls : Positive;
                     Epoch        : Natural := 1_000) is
@@ -380,11 +415,12 @@ package body Bench_Join_PC is
       Rx_Last := 0;
       Q_Count := 0;
       Overflowed := 0;
-      Log_N := 0;
+      Log_N := (others => 0);
       Why_N := 0;
       Report_N := 0;
       F_Kind := None;
       Holding := False;
+      Cut_Off := (others => False);
       States := (others => (others => <>));
       By_Type := (others => (others => 0));
       Board_S := (others => <>);
@@ -472,10 +508,18 @@ package body Bench_Join_PC is
 
    procedure Driver (D : DMI_T; Frame : Byte_Array) is
    begin
+      Note (Driver_Log, Board_S.Cycles, D, Frame);
       Write_Child (Child_Of (D), Join_Net.Driver, Frame);
       Dirty (Child_Of (D)) := True;
       Run_Network;
    end Driver;
+
+   procedure Desk (D : DMI_T; Frame : Byte_Array) is
+   begin
+      Write_Child (Child_Of (D), Join_Net.Desk, Frame);
+      Dirty (Child_Of (D)) := True;
+      Run_Network;
+   end Desk;
 
    procedure Tick_DMIs (Dt_Ms : Natural) is
       Dt : constant Byte_Array := Join_Net.U32 (Dt_Ms);
@@ -515,10 +559,12 @@ package body Bench_Join_PC is
    function PC_Pieces_Out return Natural is (Sender.Pieces);
    function PC_Broken return Boolean is (Receiver.Broken);
 
-   function Log_Count return Natural is (Log_N);
-   function Log_Cycle (I : Positive) return Natural is (Log (I).Cycle);
-   function Log_Frame (I : Positive) return Byte_Array is
-     (Log (I).Data (1 .. Log (I).Length));
+   function Entries (L : Log_T) return Natural is (Log_N (L));
+   function Cycle (L : Log_T; I : Positive) return Natural is
+     (Logs (L, I).Cycle);
+   function DMI (L : Log_T; I : Positive) return DMI_T is (Logs (L, I).DMI);
+   function Logged (L : Log_T; I : Positive) return Byte_Array is
+     (Logs (L, I).Data (1 .. Logs (L, I).Length));
 
    procedure Inject (Way : Way_T; Fault : Fault_T; After : Positive) is
    begin

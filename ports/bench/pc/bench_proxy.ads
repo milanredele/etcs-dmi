@@ -39,7 +39,13 @@ package EVC_Core is
 
    type Time_Ms_T is mod 2**64;  -- on-board time, ms since Initialise
 
+   --  The board's power-up after the power was off (the PC's copies of
+   --  the kept data given back before it)
    procedure Initialise;
+   --  The same as a reset the PC orders with the power on (the board's
+   --  executive's Start_Kind): an on-board whose kept data hold the
+   --  mark of System Failure comes up in System Failure
+   procedure Reset;
    procedure Configure (Bytes : EVC_Bytes.Byte_Array);
    procedure Set_UTC (Seconds : Interfaces.Unsigned_32);
    procedure Handle_Input (Port    : EVC_Ports.Port_T;

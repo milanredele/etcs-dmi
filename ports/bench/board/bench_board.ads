@@ -6,7 +6,10 @@
 --  executive's next taking of the inputs (in their order); Configure
 --  writes the bench's storage of the image; Initialise is the board's
 --  power-up (the executive's Start: the image of the storage, then
---  EVC_Core's power-up); Tick (Dt) advances the clock by Dt and sets
+--  EVC_Core's power-up of the start's kind the record names, the
+--  executive's Start_Kind: after the power was off, or a reset with
+--  the power on that brings System Failure back from the kept data's
+--  mark); Tick (Dt) advances the clock by Dt and sets
 --  the timer's flag, then the executive's cycle runs (the kept records
 --  to EVC_Core, Tick, Take_Outputs sent verbatim) and the status record
 --  ends the turn; Sync takes the kept records and sends the status.

@@ -10,8 +10,11 @@
 --    kind 0 .. 7  a port (EVC_Ports.Port_T'Pos): from the PC an input
 --                 (EVC_Core.Handle_Input), from the board an output as
 --                 EVC_Core.Take_Outputs gave it
---    Initialise, Configure (the image), Set_UTC (u32), Enter_Failure:
---                 from the PC, the calls of the host
+--    Initialise (the start's kind u8, EVC_Retained.Start_T'Pos: 0 a
+--                 power-up after the power was off, 1 a reset the PC
+--                 orders with the power on; absent: 0), Configure (the
+--                 image), Set_UTC (u32), Enter_Failure: from the PC, the
+--                 calls of the host
 --    Tick (Dt ms, u32): from the PC, the cycle; it ends the PC's turn
 --    Sync:        from the PC, ends its turn without a cycle (the status
 --                 asked after a Configure or an Enter_Failure)
@@ -22,9 +25,9 @@
 --    Kept (copy u8, image): from the board after a cycle, before its
 --                 status, the image of EVC_Core.Take_Retained and the
 --                 copy it overwrites (1 the first, 2 the second)
---    Epoch (u32): from the board, outside a turn, the highest epoch of
---                 its links to the DMIs, written to the PC's store
---                 whenever one steps, before a frame of it is sent
+--    Epoch (u32): from the board, outside a turn, the epoch of its
+--                 links to the DMIs, written to the PC's store at the
+--                 board's start, before a frame of it is sent
 --
 --  A turn of the PC is its records in the order of the calls, ended by
 --  Tick or Sync; the board answers with the outputs of the cycle (Tick
@@ -75,8 +78,9 @@ is
    --  data used at the last power-up u8 (EVC_Retained.Copy_T'Pos), the
    --  level's status u8 and the level u8 (EVC_Core.Level_Status'Pos,
    --  Level'Pos), the frames of the DMIs handed to the on-board u16 and
-   --  those dropped (their cab not active) u16
-   Status_Length : constant := 32;
+   --  those dropped (their cab not active) u16, the mode u8
+   --  (EVC_Core.Mode'Pos)
+   Status_Length : constant := 33;
 
    type Status_Record_T is record
       Failed        : Boolean := False;
@@ -94,6 +98,7 @@ is
       Level         : Byte := 0;
       DMI_Handed    : Unsigned_16 := 0;
       DMI_Dropped   : Unsigned_16 := 0;
+      Mode          : Byte := 0;
    end record;
 
    subtype Status_Bytes_T is Byte_Array (1 .. Status_Length);

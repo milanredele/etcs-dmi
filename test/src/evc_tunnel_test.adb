@@ -15,14 +15,22 @@
 --     (records split across reads);
 --  4. the board's side: a damaged image leaves the on-board failed, an
 --     accepted one is the configuration, records it cannot take are
---     dropped and counted and the next ones still acted on.
+--     dropped and counted and the next ones still acted on;
+--  5. the joined bench (the board, the PC, the DMIs of two cabs as
+--     boxes on an Ethernet in memory, Bench_Join_PC): the references
+--     below Run_Join, the two cabs and the dark screen, the driver's
+--     isolation from a DMI whose cab is not active, the kept data and
+--     the start's kind, the faults of the segment.
 --
+--  UPDATE=1 records the joined run's reference
+--  (test/golden/evc/bench_joined.sha256) instead of comparing it.
 --  Printed: the records and bytes each way per cycle, mean and maximum.
 --  The two programs are two processes because the proxy is a package
 --  EVC_Core: it and the on-board's own cannot be in one program.
 
 with Ada.Command_Line;
 with Ada.Directories;
+with Ada.Environment_Variables;
 with Ada.Streams;
 with Ada.Text_IO;      use Ada.Text_IO;
 with Bench_Join_PC;
@@ -31,10 +39,12 @@ with Bench_Tunnel;
 with EVC_Bytes;
 with EVC_Config;
 with EVC_Core;
+with EVC_Modes;
 with EVC_Retained;
 with Evc_Tunnel_Scenario;
 with GNAT.Expect;
 with GNAT.OS_Lib;
+with GNAT.SHA256;
 with Sim_Onboard_Env;
 with Sim_Vehicle;
 with Interfaces;
@@ -255,11 +265,13 @@ procedure Evc_Tunnel_Test is
    --  The joined bench: the board, the PC and the DMIs of the cabs A and
    --  B as three kinds of boxes on one Ethernet segment in memory
    --  (Bench_Join_PC), the tunnel in pieces over UDP, the DMI on its own
-   --  link. Its reference: the direct run given the frames of the DMI
-   --  port the board handed to the on-board, at the same cycles (the
-   --  board's log); against the plain direct run (the golden's), every
-   --  cycle's other ports equal, the DMI frames differing only in the
-   --  cycle after a request for the picture the board handed on
+   --  link. Its references: the board's log of the frames it handed to
+   --  the on-board against what each DMI's box logged it sent (the truth
+   --  at the other end); the direct run given the board's log, at the
+   --  same cycles; against the plain direct run (the golden's), every
+   --  cycle's other ports equal, the DMI frames and the juridical records
+   --  differing only in the cycle after a frame the box sent of its own;
+   --  and the joined run's own digests, test/golden/evc/bench_joined
    Join_Board : constant String :=
      Ada.Directories.Containing_Directory (Ada.Command_Line.Command_Name)
      & "/evc_join_board";
@@ -303,38 +315,179 @@ procedure Evc_Tunnel_Test is
      (Bench_Join_PC.Log_Frame (I)'Length = 5
       and then Bench_Join_PC.Log_Frame (I) (1) = 16#43#);
 
+   function Is_Isolation (F : EVC_Bytes.Byte_Array) return Boolean is
+     (F'Length > 5 and then F (F'First) = 16#40#
+      and then F (F'First + 5) = 20);
+
+   --  The desk's isolation key down and up (MSG_DESK_INPUT, input 2)
+   Key_Down : constant EVC_Bytes.Byte_Array := (16#52#, 2, 0, 0, 0, 2, 1);
+   Key_Up   : constant EVC_Bytes.Byte_Array := (16#52#, 2, 0, 0, 0, 2, 0);
+
+   --  The active cab after each cycle of the joined run in hand (the
+   --  board's status, EVC_Position.Cab_T'Pos; 0: before the first cycle)
+   Cab_At : array (0 .. Scn.Max_Cycles) of EVC_Bytes.Byte :=
+     (others => 0);
+
+   function Cab_Of (D : Bench_Join_PC.DMI_T) return EVC_Bytes.Byte is
+     (Bench_Join_PC.DMI_T'Pos (D) + 1);
+
+   --  The board's log against the boxes' own logs (the truth taken at
+   --  the other end): every frame a DMI's box sent while its cab was
+   --  active (the cab after the cycles run when it sent) and every
+   --  isolation it sent was handed to the on-board once, in order,
+   --  before the same cycle, and nothing else was
+   procedure Compare_Handed (Expected, Bad, First_Bad : out Natural) is
+      use Bench_Join_PC;
+      Pos : array (DMI_T) of Natural := (others => 0);
+   begin
+      Expected := 0;
+      Bad := 0;
+      First_Bad := 0;
+      for I in 1 .. Entries (Box_Log) loop
+         declare
+            D : constant DMI_T := DMI (Box_Log, I);
+            C : constant Natural := Cycle (Box_Log, I);
+            K : Natural := Pos (D) + 1;
+         begin
+            if (C <= Cab_At'Last and then Cab_At (C) = Cab_Of (D))
+              or else Is_Isolation (Logged (Box_Log, I))
+            then
+               Expected := Expected + 1;
+               while K <= Entries (Board_Log) and then DMI (Board_Log, K) /= D loop
+                  K := K + 1;
+               end loop;
+               if K > Entries (Board_Log)
+                 or else Logged (Board_Log, K) /= Logged (Box_Log, I)
+                 or else Cycle (Board_Log, K) /= C
+               then
+                  Bad := Bad + 1;
+                  if First_Bad = 0 then
+                     First_Bad := I;
+                  end if;
+               end if;
+               Pos (D) := K;
+            end if;
+         end;
+      end loop;
+   end Compare_Handed;
+
+   --  The frames the boxes sent and the board did not hand on as they
+   --  should, or handed on beyond them
+   function Handed_Wrong return Natural is
+      Expected, Bad, First_Bad : Natural;
+   begin
+      Compare_Handed (Expected, Bad, First_Bad);
+      return Bad + abs (Expected - Bench_Join_PC.Entries
+                                     (Bench_Join_PC.Board_Log));
+   end Handed_Wrong;
+
+   procedure Check_Handed (Name : String) is
+      use Bench_Join_PC;
+      Expected, Bad, First_Bad : Natural;
+   begin
+      Compare_Handed (Expected, Bad, First_Bad);
+      Check (Bad = 0 and then Expected = Entries (Board_Log),
+             Name & ": every frame a DMI's box sent while its cab was"
+             & " active, and every isolation, handed to the on-board once,"
+             & " in order, before the same cycle, nothing else (sent"
+             & Entries (Box_Log)'Image & ", expected" & Expected'Image
+             & ", handed" & Entries (Board_Log)'Image & ", wrong" & Bad'Image
+             & ", the first at the box's entry" & First_Bad'Image & ")");
+   end Check_Handed;
+
+   --  The second reference (test/golden/evc/bench_joined.sha256): per
+   --  level a line "<level> <cycles> <DMI> <JRU> <rest>", each a SHA-256
+   --  over the joined run's digests of that part per cycle; recorded with
+   --  UPDATE=1, compared on every other run
+   Joined_File  : constant String := "test/golden/evc/bench_joined.sha256";
+   Joined_Lines : array (Boolean) of String (1 .. 206) :=
+     (others => (others => ' '));
+   Joined_Ref   : array (Boolean) of String (1 .. 206) :=
+     (others => (others => ' '));
+   Updating     : constant Boolean :=
+     Ada.Environment_Variables.Value ("UPDATE", "") = "1";
+
+   procedure Read_Joined_Golden is
+      F : File_Type;
+   begin
+      if not Ada.Directories.Exists (Joined_File) then
+         return;
+      end if;
+      Open (F, In_File, Joined_File);
+      for Radio in Boolean loop
+         exit when End_Of_File (F);
+         declare
+            L : constant String := Get_Line (F);
+         begin
+            if L'Length = Joined_Ref (Radio)'Length then
+               Joined_Ref (Radio) := L;
+            end if;
+         end;
+      end loop;
+      Close (F);
+   end Read_Joined_Golden;
+
+   procedure Write_Joined_Golden is
+      F : File_Type;
+   begin
+      Create (F, Out_File, Joined_File);
+      for Radio in Boolean loop
+         Put_Line (F, Joined_Lines (Radio));
+      end loop;
+      Close (F);
+   end Write_Joined_Golden;
+
+   function Fold (D : Digests_T; N : Natural) return Scn.Digest_T is
+      Ctx : GNAT.SHA256.Context := GNAT.SHA256.Initial_Context;
+   begin
+      for K in 1 .. N loop
+         GNAT.SHA256.Update (Ctx, D (K));
+      end loop;
+      return GNAT.SHA256.Digest (Ctx);
+   end Fold;
+
    procedure Run_Join (Radio : Boolean) is
+      use type Bench_Join_PC.DMI_T;
       Name   : constant String :=
         (if Radio then "joined in level 2" else "joined");
       D      : Scn.Digest_T;
-      Hellos : Natural := 0;
       Differ : Natural := 0;
       Outside : Natural := 0;
+      Not_DJ : Natural := 0;
       Rest_Differ : Natural := 0;
-      List   : String (1 .. 200) := (others => ' ');
-      List_N : Natural := 0;
+      Own_N  : Natural := 0;
       Plain_N : Natural;
       Plain, Plain_D, Plain_J, Plain_R : Digests_T;
       C      : EVC_Core.Counts_T;
       B      : Bench_Join_PC.Board_State_T;
+      SA, SB : Bench_Join_PC.DMI_State_T;
+      --  the cycles after which a frame of the DMI box's own (sent by
+      --  the box, not the driver's) was handed to the on-board
+      Own_After : array (0 .. Scn.Max_Cycles) of Boolean :=
+        (others => False);
    begin
       EVC_Core.Set_Kept_Copy (1, (1 .. 0 => 0));
       EVC_Core.Set_Kept_Copy (2, (1 .. 0 => 0));
       EVC_Core.Set_Driver_DMI (Bench_Join_PC.A);
       EVC_Core.Reset_Transport;
       Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
-      Check (Bench_Join_PC.DMI_State (Bench_Join_PC.A).Accepted = 1
-             and then Bench_Join_PC.DMI_State (Bench_Join_PC.B).Accepted = 1
-             --  to restate: a DMI's start no longer steps the link's
-             --  epoch (the order by the echo), the start requests counted
-             --  by Restarts_A and Restarts_B are gone
-             --  to restate: a DMI sends its request and its settings at
-             --  once on the announcement, both dropped (2, not 1)
-             and then Bench_Join_PC.Board_State.Dropped_A = 2
-             and then Bench_Join_PC.Board_State.Dropped_B = 2,
-             Name & ": at the board's start each DMI took its announcement"
-             & " and sent its start request, the epoch stepped, the"
-             & " request dropped (no cab active before the first cycle)");
+      SA := Bench_Join_PC.DMI_State (Bench_Join_PC.A);
+      SB := Bench_Join_PC.DMI_State (Bench_Join_PC.B);
+      B := Bench_Join_PC.Board_State;
+      Check (SA.Accepted = 2 and then SB.Accepted = 2
+             and then SA.Dark and then SB.Dark
+             and then B.Dark_A = 1 and then B.Dark_B = 1
+             and then Bench_Join_PC.Entries (Bench_Join_PC.Board_Log) = 0
+             and then B.Dropped_A + B.Dropped_B
+                      = Bench_Join_PC.Entries (Bench_Join_PC.Box_Log)
+             and then B.Dropped_A > 0 and then B.Dropped_B > 0,
+             Name & ": at the board's start each DMI took the announcement"
+             & " and the dark screen (accepted" & SA.Accepted'Image
+             & SB.Accepted'Image & ", dark " & SA.Dark'Image & " "
+             & SB.Dark'Image & "); every frame the boxes sent then ("
+             & Img (Bench_Join_PC.Entries (Bench_Join_PC.Box_Log))
+             & ", their request and settings) dropped, no cab active"
+             & " (dropped" & B.Dropped_A'Image & B.Dropped_B'Image & ")");
       Scn.Start (Radio);
       Check (not EVC_Core.Board_Status.Failed,
              Name & ": the board started on the golden's image");
@@ -343,6 +496,7 @@ procedure Evc_Tunnel_Test is
              & " active (EVC_Position.Active_Cab: no desk input read yet)");
       EVC_Core.Reset_Counts;
       Joined_N := 0;
+      Cab_At := (others => 0);
       for K in 1 .. Scn.Max_Cycles loop
          Scn.Cycle (K, D);
          Joined_N := K;
@@ -350,6 +504,7 @@ procedure Evc_Tunnel_Test is
          Joined_D (K) := Scn.DMI_Part;
          Joined_J (K) := Scn.JRU_Part;
          Joined_R (K) := Scn.Rest_Part;
+         Cab_At (K) := EVC_Core.Board_Status.Cab;
          exit when Scn.Stopped or else EVC_Core.Counts.Lost;
       end loop;
       C := EVC_Core.Counts;
@@ -361,12 +516,33 @@ procedure Evc_Tunnel_Test is
              & " image a cycle (turns" & C.Turns'Image & ", kept"
              & C.Kept_Taken'Image & ", lost " & C.Lost'Image & ") "
              & Bench_Join_PC.Reason);
+      Check_Handed (Name);
+      --  the box's own frames: those of the driver's DMI box's log that
+      --  are not, in order, the driver's actions the PC gave it
+      declare
+         use Bench_Join_PC;
+         J : Natural := 1;
+      begin
+         for I in 1 .. Entries (Box_Log) loop
+            if DMI (Box_Log, I) = A then
+               if J <= Entries (Driver_Log)
+                 and then Logged (Driver_Log, J) = Logged (Box_Log, I)
+               then
+                  J := J + 1;
+               elsif Cycle (Box_Log, I) in Own_After'Range
+                 and then Cab_At (Cycle (Box_Log, I)) = 1
+               then
+                  Own_After (Cycle (Box_Log, I)) := True;
+                  Own_N := Own_N + 1;
+               end if;
+            end if;
+         end loop;
+         Check (J = Entries (Driver_Log) + 1,
+                Name & ": every driver's action the PC gave the DMI box"
+                & " is in the box's log, in order (" & Img (J - 1) & " of"
+                & Entries (Driver_Log)'Image & ")");
+      end;
       Write_Script;
-      for I in 1 .. Bench_Join_PC.Log_Count loop
-         if Is_Hello (I) then
-            Hellos := Hellos + 1;
-         end if;
-      end loop;
       --  the plain direct run, then the reference with the same inputs
       Plain_N := Direct_N;
       Plain := Direct;
@@ -384,55 +560,51 @@ procedure Evc_Tunnel_Test is
              & " same frames of the DMI port (" & Img (Joined_N)
              & " cycles against" & Direct_N'Image & ", differing"
              & Differ'Image & ")");
-      --  against the plain direct run: where and what differs, each
-      --  part only in the cycle after a frame of the DMI port that the
-      --  scenario's driver does not send (the DMI box's own: its request
-      --  for the picture, its settings, its sounds)
+      --  against the plain direct run: a cycle may differ only after a
+      --  frame of the box's own handed on (from the boxes' log), and
+      --  then in the DMI frames and the juridical records only
+      Differ := 0;
       for K in 1 .. Natural'Min (Joined_N, Plain_N) loop
-         declare
-            After_Own : Boolean := False;
-            Parts     : constant String :=
-              (if Joined_D (K) /= Plain_D (K) then "d" else "")
-              & (if Joined_J (K) /= Plain_J (K) then "j" else "")
-              & (if Joined_R (K) /= Plain_R (K) then "r" else "");
-         begin
-            if Joined_R (K) /= Plain_R (K) then
-               Rest_Differ := Rest_Differ + 1;
+         if Joined_R (K) /= Plain_R (K) then
+            Rest_Differ := Rest_Differ + 1;
+         end if;
+         if Joined (K) /= Plain (K) then
+            Differ := Differ + 1;
+            if not Own_After (K - 1) then
+               Outside := Outside + 1;
             end if;
-            if Parts /= "" then
-               Differ := Differ + 1;
-               for I in 1 .. Bench_Join_PC.Log_Count loop
-                  if Bench_Join_PC.Log_Cycle (I) = K - 1
-                    and then Bench_Join_PC.Log_Frame (I) (1)
-                             in 16#43# | 16#61# | 16#62#
-                  then
-                     After_Own := True;
-                  end if;
-               end loop;
-               if not After_Own then
-                  Outside := Outside + 1;
-               end if;
-               if List_N + 12 <= List'Last then
-                  List (List_N + 1 .. List_N + 2 + Img (K)'Length
-                                     + Parts'Length) :=
-                    " " & Img (K) & ":" & Parts;
-                  List_N := List_N + 2 + Img (K)'Length + Parts'Length;
-               end if;
+            if Joined_D (K) = Plain_D (K) and then Joined_J (K) = Plain_J (K)
+            then
+               Not_DJ := Not_DJ + 1;
             end if;
-         end;
+         end if;
       end loop;
-      Check (Joined_N = Plain_N and then Rest_Differ = 0 and then Outside = 0,
+      Check (Joined_N = Plain_N and then Rest_Differ = 0 and then Outside = 0
+             and then Not_DJ = 0 and then Own_N > 0,
              Name & ": against the plain direct run the train interface,"
              & " the bench's state and the failure equal every cycle"
-             & " (differing" & Rest_Differ'Image & "), the DMI frames (d)"
-             & " and the juridical records (j) differing only in a cycle"
-             & " after a frame of the DMI box's own (" & Img (Hellos)
-             & " requests for the picture handed on; cycles differing:"
-             & List (1 .. List_N) & "; outside" & Outside'Image & ")");
-      Put_Line ("  " & Name & ":" & Joined_N'Image & " cycles; requests for"
-                & " the picture handed on" & Hellos'Image
-                & "; DMI frames differing from the plain direct run in"
-                & " cycles" & List (1 .. List_N)
+             & " (differing" & Rest_Differ'Image & "); a cycle differs"
+             & " only in the DMI frames or the juridical records (else"
+             & Not_DJ'Image & ") and only after a frame the DMI box sent"
+             & " of its own and the board handed on (" & Img (Own_N)
+             & " such frames in the box's log;" & Differ'Image
+             & " cycles differ," & Outside'Image & " after none)");
+      --  the second reference: the joined run's digests per part
+      Joined_Lines (Radio) :=
+        (if Radio then "level2" else "level1")
+        & (1 .. 5 - Img (Joined_N)'Length => ' ') & Img (Joined_N)
+        & " " & Fold (Joined_D, Joined_N) & " " & Fold (Joined_J, Joined_N)
+        & " " & Fold (Joined_R, Joined_N);
+      if not Updating then
+         Check (Joined_Lines (Radio) = Joined_Ref (Radio),
+                Name & ": the joined run's digests per part and cycle are"
+                & " the second reference, " & Joined_File & " (ours "
+                & Joined_Lines (Radio) & ")");
+      end if;
+      Put_Line ("  " & Name & ":" & Joined_N'Image & " cycles; the DMI"
+                & " box's own frames handed on" & Own_N'Image
+                & "; cycles differing from the plain direct run"
+                & Differ'Image
                 & (if Radio then ""
                    elsif Scn.DMI_Digest = Golden
                    then "; DMI digest = golden"
@@ -446,7 +618,8 @@ procedure Evc_Tunnel_Test is
                 & Img (B.Bytes_DMI / Natural'Max (B.Cycles, 1)) & " B in "
                 & Img (B.Datagrams_DMI) & " datagrams; PC to board "
                 & Img (Bench_Join_PC.PC_Pieces_Out) & " pieces; DMI records"
-                & " with no cab active" & B.Not_Served'Image);
+                & " with no cab active" & B.Not_Served'Image
+                & "; dark screens to B" & B.Dark_B'Image);
       Bench_Join_PC.Stop;
       --  the plain direct run back for the runs after this one
       Direct_N := Plain_N;
@@ -483,6 +656,7 @@ procedure Evc_Tunnel_Test is
       Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
       Scn.Start (False);
       EVC_Core.Reset_Counts;
+      Cab_At := (others => 0);
       for K in 1 .. 40 loop
          if K = 6 then
             Inject (Way, Fault, 1);
@@ -495,7 +669,16 @@ procedure Evc_Tunnel_Test is
          Scn.Cycle (K, D);
          N := K;
          exit when EVC_Core.Counts.Lost;
+         Cab_At (K) := EVC_Core.Board_Status.Cab;
       end loop;
+      if Way = DMI_To_Board then
+         --  the boxes' own logs see what the join lost on the way to the
+         --  board (a frame dropped, damaged, or overtaken and so stale),
+         --  a copy taken once
+         Check ((Handed_Wrong > 0) = (Fault /= Double),
+                Name & ": the board's log against the boxes' logs: "
+                & Img (Handed_Wrong) & " frames sent and not handed on");
+      end if;
       S := DMI_State (A);
       B := Board_State;
       for I in 1 .. Log_Count loop
@@ -554,22 +737,9 @@ procedure Evc_Tunnel_Test is
    end Run_Fault;
 
 
-   --  Two DMIs by the active cab: the scenario in the cab A, then the
-   --  desk A closed (cycle 60) and the desk B opened (cycle 65), the
-   --  driver moving to the DMI of the cab B
-   procedure Run_Two_Cabs is
-      use Bench_Join_PC;
-      Name    : constant String := "two cabs";
-      D       : Scn.Digest_T;
-      Closed  : constant := 60;
-      Opened  : constant := 65;
-      Last    : constant := 100;
-      Cab_B_At, Started_At, Picture_At, Lost_A_At : Natural := 0;
-      Shown_A_Closed : Natural := 0;
-      Touch_Handed   : Boolean := False;
-      Not_Served_Closed : Boolean := False;
-      Dropped : Natural := 0;
-      R       : Bench_Tunnel.Status_Record_T;
+   --  The acknowledgement of a brake release with an id the scenario's
+   --  driver never sends (Id): a touch told apart in the board's log
+   function Touch (Id : EVC_Bytes.Byte) return EVC_Bytes.Byte_Array is
       Ack_Bytes : EVC_Bytes.Byte_Array
         (1 .. Sim_Onboard_Env.Brake_Release_Ack'Length);
    begin
@@ -582,32 +752,105 @@ procedure Evc_Tunnel_Test is
                + Ada.Streams.Stream_Element_Offset (I - 1)));
          end;
       end loop;
-      --  the acknowledgement of a brake release with an id the scenario's
-      --  driver never sends: told apart in the board's log
-      Ack_Bytes (8) := 7;
+      Ack_Bytes (8) := Id;
+      return Ack_Bytes;
+   end Touch;
+
+   --  The frames of the picture a DMI took: all but the announcement and
+   --  the dark screens
+   function Pictures (D : Bench_Join_PC.DMI_T) return Natural is
+     (Bench_Join_PC.DMI_State (D).Shown
+      - Bench_Join_PC.Shown_Of_Type (D, 16#13#)
+      - Bench_Join_PC.Shown_Of_Type (D, 16#43#));
+
+   function Handed (F : EVC_Bytes.Byte_Array; From : Natural)
+     return Natural
+   is
+      use Bench_Join_PC;
+   begin
+      for I in 1 .. Entries (Board_Log) loop
+         if Cycle (Board_Log, I) >= From and then Logged (Board_Log, I) = F
+         then
+            return Cycle (Board_Log, I);
+         end if;
+      end loop;
+      return Natural'Last;
+   end Handed;
+
+   --  Two DMIs by the active cab: the scenario in the cab A, then the
+   --  desk A closed (cycle 60) and the desk B opened (cycle 65), the
+   --  driver moving to the DMI of the cab B; the DMI of A restarted at
+   --  cycle 70 while dark, a touch on it at 80, its link cut from 85
+   procedure Run_Two_Cabs is
+      use Bench_Join_PC;
+      Name    : constant String := "two cabs";
+      D       : Scn.Digest_T;
+      Closed  : constant := 60;
+      Opened  : constant := 65;
+      Restart_At : constant := 70;
+      Cut_At  : constant := 85;
+      Last    : constant := 100;
+      Cab_B_At, Started_At, Picture_At, Lost_A_At, Dark_Again_At :
+        Natural := 0;
+      Dark_A_At, Light_B_At : Natural := 0;
+      Pictures_A_Closed : Natural := 0;
+      Both_Dark, Not_Served_Closed : Boolean := True;
+      A_Dark_After, B_Dark_Before : Boolean := True;
+      Dropped : Natural := 0;
+      R       : Bench_Tunnel.Status_Record_T;
+      Touch_A : constant EVC_Bytes.Byte_Array := Touch (7);
+      Lag_A   : constant EVC_Bytes.Byte_Array := Touch (8);
+   begin
       EVC_Core.Set_Kept_Copy (1, (1 .. 0 => 0));
       EVC_Core.Set_Kept_Copy (2, (1 .. 0 => 0));
       EVC_Core.Set_Driver_DMI (A);
       EVC_Core.Reset_Transport;
       Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
       Scn.Start (False);
+      Cab_At := (others => 0);
       for K in 1 .. Last loop
          if K = Closed then
             Sim_Onboard_Env.Set_Cab (Sim_Vehicle.No_Cab);
+            --  a touch on A before the PC's turn that closes its desk
+            Bench_Join_PC.Driver (A, Lag_A);
          elsif K = Opened then
             Sim_Onboard_Env.Set_Cab (Sim_Vehicle.Cab_B);
             EVC_Core.Set_Driver_DMI (B);
+         elsif K = Restart_At then
+            Restart_DMI (A, Join_DMI);
+         elsif K = Cut_At then
+            Cut_DMI (A, True);
          end if;
          Scn.Cycle (K, D);
          exit when EVC_Core.Counts.Lost;
          R := EVC_Core.Board_Status;
+         Cab_At (K) := R.Cab;
          if K = Closed then
-            Shown_A_Closed := DMI_State (A).Shown;
+            Pictures_A_Closed := Pictures (A);
          end if;
-         if K = Opened - 1 then
-            Not_Served_Closed := Board_State.Not_Served > 0
-              and then DMI_State (A).Shown = Shown_A_Closed
-              and then DMI_State (B).Shown = 1;
+         if K in Closed .. Opened - 1 then
+            Both_Dark := Both_Dark and then DMI_State (A).Dark
+                         and then DMI_State (B).Dark;
+            Not_Served_Closed := Not_Served_Closed
+              and then Pictures (A) = Pictures_A_Closed
+              and then Pictures (B) = 0;
+         end if;
+         if K < Opened then
+            B_Dark_Before := B_Dark_Before and then DMI_State (B).Dark;
+         end if;
+         if Dark_A_At = 0 and then K >= Closed and then DMI_State (A).Dark
+         then
+            Dark_A_At := K;
+         end if;
+         if K in Closed .. Restart_At - 1
+           or else K in Restart_At + 11 .. Last
+         then
+            A_Dark_After := A_Dark_After and then DMI_State (A).Dark;
+         end if;
+         if Dark_Again_At = 0 and then K > Restart_At
+           and then DMI_State (A).Dark
+         then
+            Dark_Again_At := K;
          end if;
          if Cab_B_At = 0 and then R.Cab = 2 then
             Cab_B_At := K;
@@ -615,10 +858,15 @@ procedure Evc_Tunnel_Test is
          if Started_At = 0 and then DMI_State (B).Started then
             Started_At := K;
          end if;
+         if Light_B_At = 0 and then K >= Opened
+           and then not DMI_State (B).Dark
+         then
+            Light_B_At := K;
+         end if;
          if Picture_At = 0 and then Shown_Of_Type (B, 16#12#) > 0 then
             Picture_At := K;
          end if;
-         if Lost_A_At = 0 and then K >= Closed
+         if Lost_A_At = 0 and then K >= Cut_At
            and then DMI_State (A).Link_Lost
          then
             Lost_A_At := K;
@@ -626,52 +874,118 @@ procedure Evc_Tunnel_Test is
          if K = 80 then
             --  a touch on the DMI of the closed desk A
             Dropped := Board_State.Dropped_A;
-            Bench_Join_PC.Driver (A, Ack_Bytes);
+            Bench_Join_PC.Driver (A, Touch_A);
          end if;
       end loop;
-      for I in 1 .. Log_Count loop
-         if Log_Cycle (I) >= 80 and then Log_Frame (I) = Ack_Bytes then
-            Touch_Handed := True;
-         end if;
-      end loop;
-      Check (Not_Served_Closed,
+      Check (Not_Served_Closed and then Both_Dark,
              Name & ": with no desk open neither DMI served (the DMI records"
              & " of those cycles taken by no link,"
-             & Board_State.Not_Served'Image & " in all)");
-      --  to restate: a DMI's end is Started once it took a frame (the
-      --  announcement at cycle 0), no longer once its request is answered
-      --  to restate: the DMI B asked for the picture at the announcement
-      --  only, so it never gets the whole picture when its cab opens
-      --  (Picture_At 0) until the board tells a DMI of a cab not active
-      --  to go dark (DMI_Protocol.MSG_DARK_SCREEN) and DMI_Core asks for
-      --  the picture when it leaves the dark screen
-      Check (Cab_B_At = Opened and then Started_At > 0
-             and then Picture_At not in 1 .. Opened,
+             & Board_State.Not_Served'Image & " in all), both dark");
+      Check (Dark_A_At = Closed and then A_Dark_After and then Lost_A_At = 0
+             and then B_Dark_Before,
+             Name & ": the DMI of A dark at once when its desk closes (cycle"
+             & Dark_A_At'Image & "), not the failure picture, to the end"
+             & " but for the second after its restart; the DMI of B dark"
+             & " until its cab is active");
+      Check (Cab_B_At = Opened and then Started_At = 1
+             and then Light_B_At = Opened
+             and then Picture_At in Opened + 1 .. Opened + 12,
              Name & ": the cab B active from cycle" & Cab_B_At'Image
-             & ", its DMI served from that cycle (epoch adopted at"
-             & Started_At'Image & "), the whole picture after its own"
-             & " request at cycle" & Picture_At'Image & " (at most 12)");
-      Check (Lost_A_At in Closed + 9 .. Closed + 11,
-             Name & ": the DMI of the closed desk A shows the failure"
-             & " picture at cycle" & Lost_A_At'Image
-             & " (its last frame in cycle" & Natural'Image (Closed - 1)
-             & ", 1000 ms of its ticks)");
-      Check (Board_State.Dropped_A = Dropped + 1 and then not Touch_Handed,
+             & ", its DMI started at the announcement (cycle"
+             & Started_At'Image & "), its dark screen ended by the picture"
+             & " at" & Light_B_At'Image & ", the whole picture after its"
+             & " own request at cycle" & Picture_At'Image & " (at most 12)");
+      Check (Dark_Again_At in Restart_At + 1 .. Restart_At + 11,
+             Name & ": the DMI of A restarted while dark at cycle"
+             & Natural'Image (Restart_At) & ": dark again at cycle"
+             & Dark_Again_At'Image & " (once a second)");
+      Check (DMI_State (A).Dark and then DMI_State (A).Restarts >= 1,
+             Name & ": the link to the dark DMI of A cut from cycle"
+             & Natural'Image (Cut_At) & " (" & Natural'Image (Last - Cut_At)
+             & " cycles): still dark, no failure picture (link lost "
+             & DMI_State (A).Link_Lost'Image & ")");
+      Check (Board_State.Dropped_A = Dropped + 1
+             and then Handed (Touch_A, 0) = Natural'Last,
              Name & ": a touch on the DMI of the closed desk dropped by the"
              & " board's host, never given to the on-board (dropped"
              & Board_State.Dropped_A'Image & ", before" & Dropped'Image
-             & "; the board's end of A: stale" & Board_State.Stale_A'Image
-             & ", lost" & Board_State.Lost_A'Image & "; the DMI A sent"
-             & DMI_State (A).Sent'Image & ", started "
-             & DMI_State (A).Started'Image & ")");
+             & ")");
+      Check (Handed (Lag_A, 0) = Closed - 1,
+             Name & ": named, a touch on A that reaches the board before the"
+             & " PC's turn closing A's desk is handed on with that cycle's"
+             & " inputs (cycles before it" & Handed (Lag_A, 0)'Image & ")");
+      Check_Handed (Name);
       Put_Line ("  " & Name & ": cab B active at" & Cab_B_At'Image
-                & ", its DMI started at" & Started_At'Image
+                & ", its DMI lit at" & Light_B_At'Image
                 & ", the whole picture at" & Picture_At'Image
-                & "; the DMI A lost at" & Lost_A_At'Image
-                & "; frames of B dropped while A or none was active"
-                & Board_State.Dropped_B'Image);
+                & "; the DMI A dark at" & Dark_A_At'Image
+                & ", again at" & Dark_Again_At'Image & " after its restart"
+                & "; dark screens to A" & Board_State.Dark_A'Image
+                & ", to B" & Board_State.Dark_B'Image);
       Bench_Join_PC.Stop;
    end Run_Two_Cabs;
+
+   --  The driver's isolation from a DMI whose cab is not active
+   --  (SUBSET-026 4.4.7.1.4, 4.4.13.1.6: with the desk closed no
+   --  interaction but isolation; 4.6.3 [1]): the desk's isolation key
+   --  held 2.5 s on the dark DMI of A, before any cab was active
+   --  (Closed_Desk false) or after A's desk closed at cycle 20; a touch
+   --  on the same DMI before it dropped
+   procedure Run_Isolation (Closed_Desk : Boolean) is
+      use Bench_Join_PC;
+      Name  : constant String :=
+        (if Closed_Desk then "isolation from the closed desk A"
+         else "isolation before any cab is active");
+      D     : Scn.Digest_T;
+      R     : Bench_Tunnel.Status_Record_T;
+      First : constant Positive := (if Closed_Desk then 20 else 1);
+      Touch_A : constant EVC_Bytes.Byte_Array := Touch (9);
+      Cab_Seen : Boolean := False;
+      Mode_Before : EVC_Bytes.Byte := 0;
+   begin
+      EVC_Core.Set_Kept_Copy (1, (1 .. 0 => 0));
+      EVC_Core.Set_Kept_Copy (2, (1 .. 0 => 0));
+      EVC_Core.Set_Driver_DMI (A);
+      EVC_Core.Reset_Transport;
+      Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
+      Scn.Start (False);
+      if not Closed_Desk then
+         Sim_Onboard_Env.Set_Cab (Sim_Vehicle.No_Cab);
+      end if;
+      for K in 1 .. First + 32 loop
+         if K = First then
+            Sim_Onboard_Env.Set_Cab (Sim_Vehicle.No_Cab);
+         elsif K = First + 2 then
+            Bench_Join_PC.Driver (A, Touch_A);
+         elsif K = First + 4 then
+            Bench_Join_PC.Desk (A, Key_Down);
+         elsif K = First + 29 then
+            Bench_Join_PC.Desk (A, Key_Up);
+         end if;
+         Scn.Cycle (K, D);
+         exit when EVC_Core.Counts.Lost;
+         R := EVC_Core.Board_Status;
+         if K < First then
+            Cab_Seen := Cab_Seen or else R.Cab = 1;
+         elsif R.Cab /= 0 then
+            Cab_Seen := not Closed_Desk;
+         end if;
+         if K = First + 28 then
+            Mode_Before := R.Mode;
+         end if;
+      end loop;
+      Check (Cab_Seen = Closed_Desk and then DMI_State (A).Dark
+             and then Mode_Before /= EVC_Modes.Mode_T'Pos (EVC_Modes.M_IS)
+             and then R.Mode = EVC_Modes.Mode_T'Pos (EVC_Modes.M_IS)
+             and then Board_State.Isolations = 1
+             and then Handed (Touch_A, 0) = Natural'Last,
+             Name & ": the isolation key of the dark DMI reaches the"
+             & " on-board, the mode IS (mode" & R.Mode'Image & ", before"
+             & Mode_Before'Image & "; isolations handed"
+             & Board_State.Isolations'Image & "); the touch on that DMI"
+             & " dropped (dropped" & Board_State.Dropped_A'Image & ")");
+      Bench_Join_PC.Stop;
+   end Run_Isolation;
 
 
    --  The kept data carried to the PC every cycle: a run stopped at a
@@ -688,8 +1002,12 @@ procedure Evc_Tunnel_Test is
       Level_Status_Run, Level_Run : EVC_Bytes.Byte;
       Newer, Older : Positive := 1;
 
+      --  A new board process (its program started again) given the
+      --  copies, its start a power-up after the power was off or, As_Reset,
+      --  a reset the PC orders with the power on
       procedure Restart (First, Second : EVC_Bytes.Byte_Array;
-                         With_Image : Boolean := True) is
+                         With_Image : Boolean := True;
+                         As_Reset   : Boolean := False) is
       begin
          Bench_Join_PC.Stop;
          EVC_Core.Reset_Transport;
@@ -699,7 +1017,11 @@ procedure Evc_Tunnel_Test is
          if With_Image then
             EVC_Core.Configure (Default_Image);
          end if;
-         EVC_Core.Initialise;
+         if As_Reset then
+            EVC_Core.Reset;
+         else
+            EVC_Core.Initialise;
+         end if;
          R := EVC_Core.Board_Status;
       end Restart;
 
@@ -744,20 +1066,21 @@ procedure Evc_Tunnel_Test is
       begin
          Restart_Board (Join_Board, Kept);
          After := DMI_State (A);
-         --  to restate: the kept count steps only at the board's start
-         --  now (no DMI's request steps it), so it stays 1001
-         Check (Kept >= 1_001 and then After.Restarts = Before.Restarts + 1
+         --  the count is written at the board's start only (a DMI's
+         --  start steps nothing): the first start's 1000 + 1
+         Check (Kept = 1_001 and then After.Restarts = Before.Restarts + 1
                 and then After.Stale = Before.Stale,
                 Name & ": the board restarted on the epoch count kept at"
                 & " the PC (" & Img (Kept) & "): the DMI A takes its"
                 & " announcement as a newer epoch (restarts"
                 & After.Restarts'Image & ", stale" & After.Stale'Image & ")");
          Restart_Board (Join_Board, 1_000);
-         Check (DMI_State (A).Stale = After.Stale + 1
+         Check (DMI_State (A).Stale = After.Stale + 2
                 and then DMI_State (A).Restarts = After.Restarts,
                 Name & ": control, restarted on the count of its first"
-                & " start (1000): the DMI A drops its frames as stale"
-                & " (stale" & DMI_State (A).Stale'Image & ")");
+                & " start (1000): the DMI A drops its frames as stale, the"
+                & " announcement and the dark screen (stale"
+                & DMI_State (A).Stale'Image & ")");
       end;
 
       Restart (Copy (1), Copy (2));
@@ -808,6 +1131,53 @@ procedure Evc_Tunnel_Test is
              and then R.Level_Status = 1 and then R.Level = 2,
              Name & ": the power-up after it restores the newer copy"
              & " (copy" & R.Kept_Used'Image & ")");
+      --  System Failure over a reset (B10156): the board failed, the
+      --  images with its mark given back to a new board process started
+      --  as a reset the PC orders: System Failure again; as a power-up
+      --  after the power was off: not. The count of refused images
+      --  (B10158) is the program's: a new process starts it at 0
+      declare
+         SF : constant EVC_Bytes.Byte := EVC_Modes.Mode_T'Pos (EVC_Modes.M_SF);
+         Marked : array (1 .. 2) of EVC_Bytes.Byte_Array
+           (1 .. EVC_Retained.Image_Length) := (others => (others => 0));
+         Damaged : EVC_Bytes.Byte_Array := Default_Image;
+         Failed_Mode : EVC_Bytes.Byte;
+         Refused : Interfaces.Unsigned_16;
+      begin
+         EVC_Core.Tick (100);
+         EVC_Core.Enter_Failure;
+         EVC_Core.Tick (100);
+         EVC_Core.Tick (100);
+         R := EVC_Core.Board_Status;
+         Failed_Mode := R.Mode;
+         for N in 1 .. 2 loop
+            if EVC_Core.Kept_Copy (N)'Length = EVC_Retained.Image_Length then
+               Marked (N) := EVC_Core.Kept_Copy (N);
+            end if;
+         end loop;
+         Damaged (Damaged'Last) := Damaged (Damaged'Last) xor 16#5A#;
+         EVC_Core.Configure (Damaged);
+         EVC_Core.Initialise;
+         Refused := EVC_Core.Board_Status.Rejections;
+         Check (R.Failed and then Failed_Mode = SF and then Refused >= 1,
+                Name & ": the board in System Failure (mode"
+                & Failed_Mode'Image & "), its images carried, then an image"
+                & " refused by its program (refused" & Refused'Image & ")");
+         Restart (Marked (1), Marked (2), As_Reset => True);
+         Check (R.Failed and then R.Mode = SF and then R.Rejections = 0
+                and then R.Kept_Used in 1 .. 2,
+                Name & ": restarted as a reset from the PC's copies: System"
+                & " Failure again (mode" & R.Mode'Image & ", failed "
+                & R.Failed'Image & ", copy" & R.Kept_Used'Image
+                & "), the refused images of the new program"
+                & R.Rejections'Image);
+         Restart (Marked (1), Marked (2), As_Reset => False);
+         Check (not R.Failed and then R.Mode /= SF and then R.Rejections = 0
+                and then R.Kept_Used in 1 .. 2,
+                Name & ": restarted as a power-up from the same copies: not"
+                & " failed (mode" & R.Mode'Image & "), the refused images"
+                & R.Rejections'Image);
+      end;
       Put_Line ("  " & Name & ": restarted from the copy" & Newer'Image
                 & ", from the copy" & Older'Image
                 & " when the newer is cut; the kept image 1504 B a cycle"
@@ -939,6 +1309,7 @@ procedure Evc_Tunnel_Test is
 
 begin
    Read_Golden;
+   Read_Joined_Golden;
    Run_Reader;
    Run_Direct (Radio => False);
    Check (Direct_DMI = Golden,
@@ -947,6 +1318,8 @@ begin
    Run_Tunnel (Pieces => True);
    Run_Join (Radio => False);
    Run_Two_Cabs;
+   Run_Isolation (Closed_Desk => False);
+   Run_Isolation (Closed_Desk => True);
    Run_Kept;
    Run_Direct (Radio => True);
    Run_Tunnel (Pieces => False, Radio => True);
@@ -967,6 +1340,10 @@ begin
       Run_Fault (Way, Bench_Join_PC.Flip, "DAMAGED");
       end;
    end loop;
+   if Updating then
+      Write_Joined_Golden;
+      Put_Line ("  the second reference recorded: " & Joined_File);
+   end if;
    Put_Line ("evc_tunnel_test:" & Checks'Image & " checks,"
              & Failures'Image & " failed");
    if Failures > 0 then

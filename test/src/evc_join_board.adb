@@ -10,10 +10,12 @@
 --  It answers a Sync with its counters (u32 each: cycles, pieces in,
 --  pieces out, datagrams to the DMIs, their bytes, the pieces' bytes to
 --  the PC, DMI records with no cab active, frames of the DMI of the cab
---  A and B dropped, start requests of either, the tunnel broken 0 or 1,
+--  A and B dropped, isolations handed on from a DMI whose cab was not
+--  active, dark screens sent to A and to B, the tunnel broken 0 or 1,
 --  the frames of the cab A's link lost, stale, corrupted),
 --  reports the tunnel's break once as a line, and every frame of a DMI
---  handed to the on-board (DMI_In: the cycles before it, the frame).
+--  handed to the on-board (DMI_In: the cycles before it u32, the DMI
+--  u8, the frame).
 --  Host only (GNAT.OS_Lib).
 
 with Ada.Command_Line;
@@ -32,9 +34,11 @@ procedure Evc_Join_Board is
       Join_Net.Write (Join_Net.Frame, Byte_Array (Frame));
    end Send_Frame;
 
-   procedure Note_DMI (Cycle : Natural; Frame : Byte_Array) is
+   procedure Note_DMI (Cycle : Natural; DMI : Positive; Frame : Byte_Array)
+   is
    begin
-      Join_Net.Write (Join_Net.DMI_In, Join_Net.U32 (Cycle) & Frame);
+      Join_Net.Write (Join_Net.DMI_In,
+                      Join_Net.U32 (Cycle) & Byte (DMI mod 256) & Frame);
    end Note_DMI;
 
    package Board is new Bench_Join_Board
@@ -70,7 +74,7 @@ procedure Evc_Join_Board is
       Write (Sync, U32 (C.Cycles) & U32 (C.Pieces_In) & U32 (C.Pieces_Out)
              & U32 (C.Datagrams_DMI) & U32 (C.Bytes_DMI) & U32 (C.Bytes_PC)
              & U32 (C.Not_Served) & U32 (C.Dropped_A) & U32 (C.Dropped_B)
-             & U32 (C.Restarts_A) & U32 (C.Restarts_B)
+             & U32 (C.Isolations) & U32 (C.Dark_A) & U32 (C.Dark_B)
              & U32 (Boolean'Pos (Board.Tunnel_Broken))
              & U32 (C.Lost_A) & U32 (C.Stale_A) & U32 (C.Corrupted_A));
    end Answer_Sync;
