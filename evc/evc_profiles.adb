@@ -10,18 +10,19 @@ is
       T : Origin_Table_T := (others => (others => <>));
    begin
       for I in EVC_Origins.Index_T loop
-         declare
-            O : constant EVC_Origins.Origin_T := EVC_Origins.Get (I);
-         begin
-            if O.Used then
+         --  the record copied only for an origin in use
+         if EVC_Origins.Is_Used (I) then
+            declare
+               O : constant EVC_Origins.Origin_T := EVC_Origins.Get (I);
+            begin
                T (I) :=
                  (Used  => True,
                   Sense => O.Est.Sense,
                   Est   => Advance (O.Est.Ref.X, O.Est.Sense, O.Est.D),
                   Min   => Advance (O.Min.Ref.X, O.Min.Sense, O.Min.D),
                   Max   => Advance (O.Max.Ref.X, O.Max.Sense, O.Max.D));
-            end if;
-         end;
+            end;
+         end if;
       end loop;
       return T;
    end Origin_Table;

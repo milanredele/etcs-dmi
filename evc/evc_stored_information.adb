@@ -2384,7 +2384,7 @@ is
    begin
       I := 0;
       if not Named.Valid or else M.Origin = 0
-        or else not EVC_Origins.Get (M.Origin).Used
+        or else not EVC_Origins.Is_Used (M.Origin)
       then
          return;
       end if;
@@ -2976,7 +2976,7 @@ is
       Named : Balise_Buffer.Named_T := (others => <>);
    begin
       O := 0;
-      if Sl.Origin = 0 or else not EVC_Origins.Get (Sl.Origin).Used then
+      if Sl.Origin = 0 or else not EVC_Origins.Is_Used (Sl.Origin) then
          return;
       end if;
       for P in 1 .. EVC_Radio_Info.Packet_Count (I) loop
@@ -3495,7 +3495,7 @@ is
       if not EVC_Loop.Stored then
          return;
       elsif E.Start_At.Origin /= 0
-        and then EVC_Origins.Get (E.Start_At.Origin).Used
+        and then EVC_Origins.Is_Used (E.Start_At.Origin)
         and then E.Sense = EVC_Position.Orientation
       then
          O := E.Start_At.Origin;
@@ -5221,7 +5221,7 @@ is
       end if;
       Mark_Held (Marks);
       for I in EVC_Origins.Index_T loop
-         if EVC_Origins.Get (I).Used and then not Marks (I) then
+         if EVC_Origins.Is_Used (I) and then not Marks (I) then
             EVC_Origins.Release (I);
          end if;
       end loop;
