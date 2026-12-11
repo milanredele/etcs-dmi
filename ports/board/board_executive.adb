@@ -11,7 +11,6 @@ is
 
    use type Interfaces.Unsigned_32;
    use type EVC_Config.Status_T;
-   use type EVC_Core.Cycle_T;
 
    subtype U32 is Interfaces.Unsigned_32;
 
@@ -43,23 +42,25 @@ is
       Length   : Natural;
       Restored : Boolean;
    begin
+      Current := Not_Started;
+      Last_Tick := 0;
       Cycle_Count := 0;
       Overrun_Count := 0;
       In_Row := 0;
       Longest := 0;
       Accepted_Check := 0;
+      Start_Watchdog;
+      --  the on-board in its power-up state whatever ran before (on the
+      --  bench and in the host's test, a power-up of a program that
+      --  stayed loaded): an image is accepted in No Power only
+      --  (EVC_Core.Configure)
+      EVC_Core.Initialise;
       Read_Image (Image, Length);
       if Length = 0 then
          Current := No_Image;
       elsif Length > Image'Length then
          Current := Image_Refused;
       else
-         --  an image is accepted in No Power only (EVC_Core.Configure):
-         --  an on-board that ran (on the bench, a power-up of a board
-         --  that stayed powered) is powered up first
-         if EVC_Core.Cycle > 0 or else EVC_Core.Failed then
-            EVC_Core.Initialise;
-         end if;
          EVC_Core.Configure (Image (1 .. Length));
          if EVC_Config.Last_Status = EVC_Config.Accepted then
             --  the image without its own CRC field (its last four
@@ -118,9 +119,11 @@ is
       Clear_Flag;
       Began := Clock_Ms;
       Take_Inputs;
-      if Current = Running then
-         Run_On_Board (Began);
+      if Current /= Running then
+         --  X4: the inputs dropped, nothing else until the reset
+         return;
       end if;
+      Run_On_Board (Began);
 
       --  X3: the cycle completed
       Count (Cycle_Count);
@@ -128,13 +131,15 @@ is
       if Flag_Set then
          Count (Overrun_Count);
          Count (In_Row);
-         if Current = Running and then In_Row > Max_Overruns then
+         if In_Row > Max_Overruns then
             Current := Overrun;
          end if;
       else
          In_Row := 0;
       end if;
-      Serve_Watchdog;
+      if Current = Running then
+         Serve_Watchdog;
+      end if;
    end Step;
 
    function State return State_T is (Current);

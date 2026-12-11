@@ -76,6 +76,10 @@ package body Bench_Board is
 
    function Clock_Ms return Unsigned_32 is (Wall);
 
+   --  No watchdog runs on the bench: a failure state lasts until the
+   --  PC's next power-up
+   procedure Start_Watchdog is null;
+
    procedure Serve_Watchdog is
    begin
       Count (Served);
@@ -152,6 +156,7 @@ package body Bench_Board is
       Flag_Set       => Flag_Set,
       Clear_Flag     => Clear_Flag,
       Clock_Ms       => Clock_Ms,
+      Start_Watchdog => Start_Watchdog,
       Serve_Watchdog => Serve_Watchdog,
       Read_Image     => Read_Image,
       Restore_Kept   => Restore_Kept,

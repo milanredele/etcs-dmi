@@ -6,21 +6,40 @@
 --  runs free on the board's timer and in lock-step on the bench (the
 --  tunnel's tick record is the timer's flag, its time the clock).
 --
---  Entry points: Start once at the power-up (writes the state, the
---  configuration, EVC_Core's power-up), then Step as often as the main
---  loop polls (a cycle when the timer's flag is set: EVC_Core's inputs,
---  Tick, outputs; the counts), Take_Inputs for a host that drains the
---  transport between cycles.
+--  Entry points: Start at every power-up, a reset by the watchdog
+--  included (writes every variable of the unit, the watchdog started,
+--  the configuration, EVC_Core's power-up), then Step as often as the
+--  main loop polls (a cycle when the timer's flag is set: EVC_Core's
+--  inputs, Tick, outputs; the counts), Take_Inputs for a host that
+--  drains the transport between cycles.
+--
+--  A fault of the board restarts the board, System Failure found by the
+--  on-board is held (the user's decision of 2026-12-11): in the failure
+--  states of X1 and X3 the chip's watchdog is not served, its expiry is
+--  the reset and the reset a power-up, with no count and no limit of
+--  restarts (a cause that stays loops: from outside the same as staying
+--  failed, silent, the platform's brake applied from the power-up until
+--  the first command); EVC_Core.Failed (X5) is served on, because
+--  SUBSET-026 4.6.2 (the table, PDF page 48) leaves System Failure only
+--  to No Power by [29] "the ERTMS/ETCS on-board equipment is NOT
+--  powered" and to Isolation by [1], a reset being an exit the table
+--  does not have, and 4.4.5.1.2 (page 13) commands the emergency brake
+--  permanently there.
 --
 --  What it does, each held by obj/evc_executive_test:
---  X1 Start: the image from the host's storage. None, longer than any
---     format, or refused by EVC_Config: the state No_Image or
---     Image_Refused, EVC_Core never started and nothing sent, ever
---     (the user's rule of 2026-12-10: failed with the brake applied;
---     the brake is the platform's, applied from the power-up until the
---     first TIU command record, ports/tms570/README.md). Accepted:
---     EVC_Core.Configure then Power_Up when the kept data were restored
---     (Restore_Kept), else Initialise; the state Running.
+--  X1 Start: every variable of the unit written (nothing of a run
+--     before a reset survives here), the watchdog started first (so
+--     that a failure state below expires it), EVC_Core put in its
+--     power-up state (Initialise), then the image from the host's
+--     storage. None, longer than any format, or refused by EVC_Config:
+--     the state No_Image or Image_Refused, EVC_Core never started and
+--     nothing sent (the brake is the platform's, applied from the
+--     power-up until the first TIU command record,
+--     ports/tms570/README.md). Accepted: EVC_Core.Configure then
+--     Power_Up when the kept data were restored (Restore_Kept, read
+--     again at every start: a reset is a power-up for the on-board,
+--     the data of 4.10's column NP restored "invalid", 4.11.1.1), else
+--     Initialise; the state Running.
 --  X2 The cycle, when the flag is set: the flag cleared; the inputs of
 --     the transport to EVC_Core.Handle_Input, in their order; Tick with
 --     the time elapsed on the clock since the previous Tick (since Start
@@ -30,21 +49,31 @@
 --  X3 The end of every cycle that completed: the cycle's duration kept
 --     (the longest readable); the flag set again before the wait is an
 --     overrun, counted; more than Max_Overruns in a row is the state
---     Overrun; the watchdog served, once a cycle, never by a cycle that
---     did not complete (a hang is the watchdog's reset).
---  X4 The failure states (No_Image, Image_Refused, Overrun): the loop
---     goes on at the period, the inputs taken and dropped, EVC_Core
---     neither ticked nor its outputs taken, nothing sent: the on-board
---     stops silently (a fault of the board, the user's rule) and the
---     platform's TIU watchdog brakes on the silence. The chip's watchdog
---     is still served: its expiry is a reset, the reset a power-up, and
---     a power-up would start the on-board anew in No Power with the
---     failure forgotten; served, the failure holds until the power is
---     cut. A hang of the loop itself still expires it.
+--     Overrun; while Running, the watchdog served, once a cycle, after
+--     the cycle's Send, never by a cycle that did not complete (a hang
+--     is the watchdog's reset) nor by the cycle that found the overrun
+--     beyond the bound.
+--  X4 The failure states (No_Image, Image_Refused, Overrun), until the
+--     watchdog's reset: EVC_Core neither given an input nor ticked nor
+--     its outputs taken, nothing sent, the watchdog not served. When the
+--     flag is set the flag is cleared and the transport's inputs are
+--     taken and dropped, nothing else (no cycle counted): needed by the
+--     bench, where no watchdog runs and a failure state lasts until the
+--     PC's next power-up, its inputs held for the turn being released
+--     every turn; on the board harmless (the reset follows within the
+--     watchdog's time and starts the transport anew).
 --  X5 EVC_Core failed by itself (EVC_Core.Failed, the state Running):
---     the cycle goes on as X2, the on-board deciding what it sends: its
---     failure's own records (the emergency brake with the reason
---     "failure") at the next take, then nothing (Tick returns at once).
+--     the cycle goes on as X2 and X3, the watchdog served, the on-board
+--     deciding what it sends: its failure's own records (the emergency
+--     brake with the reason "failure") at the next take, then nothing
+--     (Tick returns at once); held until the power is cut.
+--
+--  Lost with a restart (named, not built; no diagnostics yet): the
+--  reason of the failure and the chip's reset cause (they would be
+--  written to the store before the watchdog runs out). A hang while
+--  the on-board is in System Failure resets it too, and the restart
+--  forgets System Failure: holding it over a reset needs the store
+--  (4.6.2: SF is left by [29] or [1] only).
 --
 --  The period and the bound on overruns are parameters without a
 --  default: the user's, after a measurement on the board.
@@ -70,7 +99,9 @@ generic
    with procedure Clear_Flag;
    --  A free-running clock, ms, wrapping at 2**32
    with function Clock_Ms return Interfaces.Unsigned_32;
-   --  The chip's watchdog served
+   --  The chip's watchdog started (from then on its expiry is the
+   --  reset unless served), then served
+   with procedure Start_Watchdog;
    with procedure Serve_Watchdog;
    --  The configuration image of the host's storage: Length its length
    --  (0: none), its first Image'Length bytes copied into Image
