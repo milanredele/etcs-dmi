@@ -15,8 +15,13 @@
 --    Tick (Dt ms, u32): from the PC, the cycle; it ends the PC's turn
 --    Sync:        from the PC, ends its turn without a cycle (the status
 --                 asked after a Configure or an Enter_Failure)
+--    Kept_Copy (copy u8, image): from the PC before Initialise, a copy
+--                 of the data kept over No Power that the PC holds
 --    Status:      from the board, after the cycle's outputs; it ends the
 --                 board's turn
+--    Kept (copy u8, image): from the board after a cycle, before its
+--                 status, the image of EVC_Core.Take_Retained and the
+--                 copy it overwrites (1 the first, 2 the second)
 --
 --  A turn of the PC is its records in the order of the calls, ended by
 --  Tick or Sync; the board answers with the outputs of the cycle (Tick
@@ -49,7 +54,9 @@ is
    Enter_Failure : constant Kind_T := 16#13#;
    Tick          : constant Kind_T := 16#14#;
    Sync          : constant Kind_T := 16#15#;
+   Kept_Copy     : constant Kind_T := 16#16#;
    Status        : constant Kind_T := 16#20#;
+   Kept          : constant Kind_T := 16#21#;
 
    --  The board's status: what the proxy answers to Failed, Time_Ms and
    --  Configuration without another turn. Payload, 24 bytes: failed u8
@@ -59,8 +66,13 @@ is
    --  dropped by the board u16, the on-board time u64 (ms), the check of
    --  the image the on-board runs on u32 (Board_Executive.Image_Check,
    --  0: none), the check of the output records sent in this turn u32
-   --  (EVC_Config.CRC_32 of their bytes as Take_Outputs gave them)
-   Status_Length : constant := 24;
+   --  (EVC_Config.CRC_32 of their bytes as Take_Outputs gave them),
+   --  the active cab u8 (EVC_Position.Cab_T'Pos), the copy of the kept
+   --  data used at the last power-up u8 (EVC_Retained.Copy_T'Pos), the
+   --  level's status u8 and the level u8 (EVC_Core.Level_Status'Pos,
+   --  Level'Pos), the frames of the DMIs handed to the on-board u16 and
+   --  those dropped (their cab not active) u16
+   Status_Length : constant := 32;
 
    type Status_Record_T is record
       Failed        : Boolean := False;
@@ -72,6 +84,12 @@ is
       Time_Ms       : Unsigned_64 := 0;
       Image_Check   : Unsigned_32 := 0;
       Outputs_Check : Unsigned_32 := 0;
+      Cab           : Byte := 0;
+      Kept_Used     : Byte := 0;
+      Level_Status  : Byte := 0;
+      Level         : Byte := 0;
+      DMI_Handed    : Unsigned_16 := 0;
+      DMI_Dropped   : Unsigned_16 := 0;
    end record;
 
    subtype Status_Bytes_T is Byte_Array (1 .. Status_Length);

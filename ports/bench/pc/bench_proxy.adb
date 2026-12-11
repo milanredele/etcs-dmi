@@ -39,6 +39,14 @@ package body EVC_Core is
    C : Counts_T;
 
    --  The test switch: the next record of Lose_Kind is lost
+   Driver_DMI : Bench_Join_PC.DMI_T := Bench_Join_PC.A;
+   Kept_Room  : constant := 4_096;
+   type Kept_Copy_T is record
+      Data : Byte_Array (1 .. Kept_Room) := (others => 0);
+      Last : Natural := 0;
+   end record;
+   Copies : array (1 .. 2) of Kept_Copy_T;
+
    Losing    : Boolean := False;
    Lose_Kind : Kind_T := 0;
 
@@ -142,6 +150,16 @@ package body EVC_Core is
             if Reader.Kind = Status then
                Status_Of_Board := Decode (Reader.Data (1 .. Status_Length));
                Done := True;
+            elsif Reader.Kind = Bench_Tunnel.Kept then
+               if Reader.Data (1) in 1 .. 2 then
+                  Copies (Natural (Reader.Data (1))).Last :=
+                    Natural'Min (Reader.Length - 1, Kept_Room);
+                  Copies (Natural (Reader.Data (1))).Data
+                    (1 .. Copies (Natural (Reader.Data (1))).Last) :=
+                    Reader.Data
+                      (2 .. 1 + Copies (Natural (Reader.Data (1))).Last);
+                  C.Kept_Taken := Inc (C.Kept_Taken);
+               end if;
             elsif Taken_N + Header_Length + Reader.Length <= Taken'Length
             then
                Taken (Taken_N + 1 .. Taken_N + Header_Length) :=
@@ -160,6 +178,15 @@ package body EVC_Core is
       if Done then
          Verify (C.Turns);
       end if;
+      if Bench_Join_PC.Active then
+         declare
+            Last : Natural;
+         begin
+            Bench_Join_PC.Take_Shown
+              (Driver_DMI, Taken (Taken_N + 1 .. Taken'Last), Last);
+            Taken_N := Natural'Max (Taken_N, Last);
+         end;
+      end if;
       C.Records_Out := Inc (C.Records_Out, Turn_Records);
       C.Bytes_Out := Inc (C.Bytes_Out, Turn_Bytes);
       C.Records_In := Inc (C.Records_In, In_Records);
@@ -176,6 +203,12 @@ package body EVC_Core is
 
    procedure Initialise is
    begin
+      for N in Copies'Range loop
+         if Copies (N).Last > 0 then
+            Put (Bench_Tunnel.Kept_Copy,
+                 Byte (N) & Copies (N).Data (1 .. Copies (N).Last));
+         end if;
+      end loop;
       Put (Bench_Tunnel.Initialise, (1 .. 0 => 0));
       --  the board's power-up: failed or not by its image
       Stale := True;
@@ -204,12 +237,20 @@ package body EVC_Core is
 
    procedure Handle_Input (Port    : EVC_Ports.Port_T;
                            Payload : Byte_Array) is
+      use type EVC_Ports.Port_T;
    begin
-      Put (EVC_Ports.Port_T'Pos (Port), Payload);
+      if Port = EVC_Ports.DMI and then Bench_Join_PC.Active then
+         Bench_Join_PC.Driver (Driver_DMI, Payload);
+      else
+         Put (EVC_Ports.Port_T'Pos (Port), Payload);
+      end if;
    end Handle_Input;
 
    procedure Tick (Dt_Ms : Natural) is
    begin
+      if Bench_Join_PC.Active then
+         Bench_Join_PC.Tick_DMIs (Dt_Ms);
+      end if;
       Turn (Bench_Tunnel.Tick, Interfaces.Unsigned_32 (Dt_Ms));
    end Tick;
 
@@ -277,5 +318,33 @@ package body EVC_Core is
                            Byte (Payload'Length / 256 mod 256)));
       Bench_PC_Link.Send (Payload);
    end Send_Raw;
+
+   procedure Set_Driver_DMI (D : Bench_Join_PC.DMI_T) is
+   begin
+      Driver_DMI := D;
+   end Set_Driver_DMI;
+
+   function Kept_Copy (Copy : Positive) return Byte_Array is
+     (Copies (Copy).Data (1 .. Copies (Copy).Last));
+
+   procedure Set_Kept_Copy (Copy : Positive; Bytes : Byte_Array) is
+      N : constant Natural := Natural'Min (Bytes'Length, Kept_Room);
+   begin
+      Copies (Copy).Data (1 .. N) := Bytes (Bytes'First .. Bytes'First + N - 1);
+      Copies (Copy).Last := N;
+   end Set_Kept_Copy;
+
+   procedure Reset_Transport is
+   begin
+      Reader := (Data => (others => 0), others => <>);
+      Rx_Pos := 1;
+      Rx_Last := 0;
+      Taken_N := 0;
+      Queued := 0;
+      Stale := True;
+      Losing := False;
+      Turn_Records := 0;
+      Turn_Bytes := 0;
+   end Reset_Transport;
 
 end EVC_Core;

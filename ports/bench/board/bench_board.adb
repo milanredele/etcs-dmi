@@ -6,7 +6,10 @@ with Board_Executive;
 with EVC_Config;
 with EVC_Core;
 with EVC_Outbox;
+with EVC_Modes;
 with EVC_Ports;
+with EVC_Position;
+with EVC_Retained;
 with Interfaces; use Interfaces;
 
 package body Bench_Board is
@@ -47,6 +50,27 @@ package body Bench_Board is
    Outputs_Check : Unsigned_32 := 0;
 
    Answered : Natural := 0;
+
+   --  The DMI's frames handed to the on-board and those dropped by the
+   --  caller (saturating)
+   DMI_Handed  : Natural := 0;
+   DMI_Dropped : Natural := 0;
+
+   --  The output records the tunnel carries when the DMI has its link
+   Rest      : EVC_Bytes.Byte_Array (1 .. EVC_Outbox.Take_Room);
+   Rest_Last : Natural := 0;
+
+   --  The PC's two copies of the kept data (Kept_Copy), the copy used
+   --  at the last power-up, the image of the last cycle
+   subtype Copy_Bytes_T is
+     EVC_Bytes.Byte_Array (1 .. EVC_Retained.Image_Length);
+   type Copies_T is array (1 .. 2) of Copy_Bytes_T;
+   Copies      : Copies_T;
+   Copy_Length : array (1 .. 2) of Natural range 0 .. EVC_Retained.Image_Length
+     := (others => 0);
+   Copy_Used   : EVC_Retained.Copy_T := EVC_Retained.None;
+   Image       : EVC_Retained.Image_T;
+   use type EVC_Retained.Copy_T;
 
    procedure Count (N : in out Natural) is
    begin
@@ -94,10 +118,17 @@ package body Bench_Board is
       Length := Stored_Last;
    end Read_Image;
 
-   --  The bench keeps no data over No Power (no record for them yet)
+   --  The copies the PC gave back, when the kept data are carried;
+   --  else none
    procedure Restore_Kept (Restored : out Boolean) is
    begin
-      Restored := False;
+      Copy_Used := EVC_Retained.None;
+      if Carry_Kept then
+         EVC_Core.Give_Retained (Copies (1) (1 .. Copy_Length (1)),
+                                 Copies (2) (1 .. Copy_Length (2)),
+                                 Copy_Used);
+      end if;
+      Restored := Copy_Used /= EVC_Retained.None;
    end Restore_Kept;
 
    --  The next kept input; Set_UTC and Enter_Failure on the way are
@@ -123,6 +154,9 @@ package body Bench_Board is
          if Kind <= Last_Port then
             if Length <= Payload'Length then
                Port := EVC_Ports.Port_T'Val (Natural (Kind));
+               if EVC_Ports."=" (Port, EVC_Ports.DMI) then
+                  Count (DMI_Handed);
+               end if;
                Last := Payload'First + Length - 1;
                Payload (Payload'First .. Last) :=
                  Kept (First .. First + Length - 1);
@@ -143,10 +177,34 @@ package body Bench_Board is
    end Next_Input;
 
    procedure Send_Outputs (Data : EVC_Bytes.Byte_Array) is
+      Pos    : Natural := Data'First;
+      Length : Natural;
+      DMI    : constant Kind_T := EVC_Ports.Port_T'Pos (EVC_Ports.DMI);
    begin
-      Outputs_Check := EVC_Config.CRC_32 (Data);
+      if not DMI_Link then
+         Outputs_Check := EVC_Config.CRC_32 (Data);
+         Outputs_Sent := True;
+         Send (Data);
+         return;
+      end if;
+      --  the DMI's records to its link, the others to the tunnel
+      Rest_Last := 0;
+      while Pos + Header_Length - 1 <= Data'Last loop
+         Length := Natural (Data (Pos + 1)) + 256 * Natural (Data (Pos + 2));
+         exit when Length > Data'Last - Pos - Header_Length + 1;
+         if Data (Pos) = DMI then
+            Send_DMI (Data (Pos + Header_Length
+                            .. Pos + Header_Length + Length - 1));
+         elsif Header_Length + Length <= Rest'Length - Rest_Last then
+            Rest (Rest_Last + 1 .. Rest_Last + Header_Length + Length) :=
+              Data (Pos .. Pos + Header_Length + Length - 1);
+            Rest_Last := Rest_Last + Header_Length + Length;
+         end if;
+         Pos := Pos + Header_Length + Length;
+      end loop;
+      Outputs_Check := EVC_Config.CRC_32 (Rest (1 .. Rest_Last));
       Outputs_Sent := True;
-      Send (Data);
+      Send (Rest (1 .. Rest_Last));
    end Send_Outputs;
 
    package Exec is new Board_Executive
@@ -178,13 +236,50 @@ package body Bench_Board is
          Time_Ms       => Unsigned_64 (EVC_Core.Time_Ms),
          Image_Check   => Exec.Image_Check,
          Outputs_Check => (if Outputs_Sent then Outputs_Check
-                           else EVC_Config.CRC_32 (None)));
+                           else EVC_Config.CRC_32 (None)),
+         Cab           => EVC_Position.Cab_T'Pos (EVC_Position.Active_Cab),
+         Kept_Used     => EVC_Retained.Copy_T'Pos (Copy_Used),
+         Level_Status  => EVC_Modes.Level_Status_T'Pos
+                            (EVC_Core.Level_Status),
+         Level         => EVC_Modes.Level_T'Pos (EVC_Core.Level),
+         DMI_Handed    => Sat_16 (DMI_Handed),
+         DMI_Dropped   => Sat_16 (DMI_Dropped));
    begin
       Send (Header (Status, Status_Length));
       Send (Encode (S));
       Outputs_Sent := False;
       Count (Answered);
+      End_Turn;
    end Send_Status;
+
+   --  The kept image of the cycle that just ran, to the PC
+   procedure Send_Kept is
+      Copy : EVC_Retained.Copy_T;
+      Which : constant EVC_Bytes.Byte_Array (1 .. 1) := (others => 1);
+   begin
+      EVC_Core.Take_Retained (Image, Copy);
+      Send (Header (Bench_Tunnel.Kept, 1 + Image'Length));
+      Send ((if Copy = EVC_Retained.First then Which else (1 => 2)));
+      Send (Image);
+   end Send_Kept;
+
+   procedure Take_DMI (Frame : EVC_Bytes.Byte_Array) is
+      N : constant Natural := Header_Length + Frame'Length;
+   begin
+      if Frame'Length > Max_Payload or else N > Kept'Length - Kept_Used then
+         Count (Kept_Dropped);
+         return;
+      end if;
+      Kept (Kept_Used + 1 .. Kept_Used + Header_Length) :=
+        Header (EVC_Ports.Port_T'Pos (EVC_Ports.DMI), Frame'Length);
+      Kept (Kept_Used + Header_Length + 1 .. Kept_Used + N) := Frame;
+      Kept_Used := Kept_Used + N;
+   end Take_DMI;
+
+   procedure Count_DMI_Dropped is
+   begin
+      Count (DMI_Dropped);
+   end Count_DMI_Dropped;
 
    --  The record kept for the executive
    procedure Keep is
@@ -219,8 +314,23 @@ package body Bench_Board is
          when Tick =>
             Wall := Wall + EVC_Bytes.Get_U32 (Payload, 1);
             Tick_Pending := True;
-            Exec.Step;
+            declare
+               Before : constant Natural := Exec.Cycles;
+            begin
+               Exec.Step;
+               if Carry_Kept and then Exec.Cycles /= Before then
+                  Send_Kept;
+               end if;
+            end;
             Send_Status;
+         when Kept_Copy =>
+            if Payload (1) in 1 .. 2 then
+               Copy_Length (Natural (Payload (1))) :=
+                 Natural'Min (Parser.Length - 1, Copy_Bytes_T'Length);
+               Copies (Natural (Payload (1)))
+                 (1 .. Copy_Length (Natural (Payload (1)))) :=
+                 Payload (2 .. 1 + Copy_Length (Natural (Payload (1))));
+            end if;
          when Sync =>
             Exec.Take_Inputs;
             Send_Status;

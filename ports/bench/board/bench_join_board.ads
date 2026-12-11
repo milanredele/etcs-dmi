@@ -1,0 +1,86 @@
+--  ETCS on-board on the bench
+--  The board as a box on the train's Ethernet: the on-board under the
+--  board's executive in lock-step (Bench_Board, the DMI on its own
+--  link, the kept data carried), one Net_Box, the tunnel to the PC in
+--  numbered and checked pieces (Bench_Pieces), and a link end of the
+--  source's role per DMI (DMI_Link_End, DMI 1 the cab A, DMI 2 the cab
+--  B). Net_Box's partners: 1 the PC, 2 the DMI of the cab A, 3 that of
+--  the cab B.
+--
+--  Entry points: Start (once, at the host's start: the box, the link
+--  ends' epoch, then the announcement), then Receive_Frame for every
+--  frame of the controller; the frames out go by Send_Frame.
+--
+--  The DMIs (the user's decision: the picture goes to the DMI of the
+--  active cab only; the on-board tells which cab, EVC_Position.Active_
+--  Cab of its last cycle, the host reading no desk input of its own):
+--  the DMI records of a cycle go to the link end of the active cab's
+--  DMI, none with no cab active; a protocol frame from a DMI is given to
+--  the on-board when its cab is the active one, else dropped and
+--  counted (its start request included: the link end steps its epoch
+--  all the same, the request for the picture is not the on-board's to
+--  answer while that desk is closed). A DMI whose cab becomes active is
+--  served from the next cycle on; it asks for the whole picture itself
+--  (its link end tells it of the new epoch: Restarted, then
+--  DMI_Core.Request_Picture), the host asks nothing in its place.
+--
+--  The announcement: at its start the host sends on each DMI's link one
+--  link frame of its new epoch carrying MSG_DMI_HELLO with no payload
+--  (the on-board's hello, which DMI_Core ignores as a type it does not
+--  take), so that a DMI that is up learns the epoch at once and sends
+--  its start request before the on-board's first cycle, without waiting
+--  for a frame of the picture.
+--
+--  The tunnel: a piece that is not the next whole one breaks the stream
+--  for good (Tunnel_Broken, its reason): nothing after it is acted on,
+--  so that the PC's turn waiting for the status fails visibly.
+
+with EVC_Bytes;
+with Net_Box;
+with Net_Wire;
+with Interfaces;
+
+generic
+   --  A frame for the Ethernet controller
+   with procedure Send_Frame (Frame : Net_Wire.Octets);
+   --  A frame of a DMI handed to the on-board before its cycle Cycle + 1
+   --  (for the test's log)
+   with procedure Note_DMI (Cycle : Natural;
+                            Frame : EVC_Bytes.Byte_Array) is null;
+   Period_Ms    : Positive;
+   Max_Overruns : Natural;
+package Bench_Join_Board is
+
+   PC_Partner    : constant := 1;
+   Cab_A_Partner : constant := 2;
+   Cab_B_Partner : constant := 3;
+
+   procedure Start (Config : Net_Box.Config_T;
+                    Epoch  : Interfaces.Unsigned_32);
+
+   procedure Receive_Frame (Frame : Net_Wire.Octets);
+
+   function Tunnel_Broken return Boolean;
+   function Tunnel_Reason return String;
+
+   type Counters_T is record
+      Cycles        : Natural := 0;
+      Pieces_In     : Natural := 0;
+      Pieces_Out    : Natural := 0;
+      Datagrams_DMI : Natural := 0;   -- datagrams to the DMIs
+      Bytes_DMI     : Natural := 0;   -- their payloads' bytes
+      Bytes_PC      : Natural := 0;   -- the pieces' bytes to the PC
+      Not_Served    : Natural := 0;   -- DMI records with no cab active
+      Dropped_A     : Natural := 0;   -- frames of a DMI not served
+      Dropped_B     : Natural := 0;
+      Restarts_A    : Natural := 0;   -- start requests of each DMI
+      Restarts_B    : Natural := 0;
+      --  the link end of the cab A: frames lost, stale, corrupted
+      Lost_A        : Natural := 0;
+      Stale_A       : Natural := 0;
+      Corrupted_A   : Natural := 0;
+   end record;
+
+   function Counters return Counters_T;
+
+end Bench_Join_Board;

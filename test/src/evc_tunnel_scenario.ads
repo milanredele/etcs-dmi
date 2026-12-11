@@ -8,6 +8,8 @@
 --  environment saw of the on-board in it: the DMI frames, the juridical
 --  records, the train interface's commands, the bench's state.
 
+with Ada.Streams;
+
 package Evc_Tunnel_Scenario is
 
    --  The cycles of the golden bench_onboard, then the mission to its
@@ -20,10 +22,25 @@ package Evc_Tunnel_Scenario is
    --  Radio: the start of mission in level 2 the environment scripts
    --  itself (Sim_Onboard_Env.Set_Radio), the RBC on the RTM port; not
    --  the golden's
-   procedure Start (Radio : Boolean := False);
+   --  Hello: the DMI's request for the picture before the first cycle.
+   --  With a script (Script_Add since the last Clear_Script) the
+   --  driver's frames are the script's, not the scenario's own
+   procedure Start (Radio : Boolean := False; Hello : Boolean := False);
+
+   --  A frame for the on-board's DMI port after cycle Cycle (0: before
+   --  the first), in the order added
+   procedure Script_Add (Cycle : Natural; Frame : Ada.Streams.Stream_Element_Array);
+   procedure Clear_Script;
 
    --  Cycle K (from 1) and its digest
    procedure Cycle (K : Positive; Observed : out Digest_T);
+
+   --  Of the last cycle: the digest of its DMI frames, that of its
+   --  juridical records, and that of the rest (the train interface's
+   --  commands and track conditions, the bench's state, the failure)
+   function DMI_Part return Digest_T;
+   function JRU_Part return Digest_T;
+   function Rest_Part return Digest_T;
 
    --  The train stopped under the release speed monitoring, after the
    --  golden's cycles
