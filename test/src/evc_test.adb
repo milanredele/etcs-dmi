@@ -179,6 +179,8 @@ begin
    Scenario_Kept_Unlinked;
    Scenario_Kept_Image;
    Scenario_Kept_Two_Copies;
+   Scenario_Kept_Refused_Copy;
+   Scenario_Kept_LS_Marker;
    Scenario_Crossing_Direction;
    Scenario_LRBG_Unknown_Accepted;
    Scenario_Stored_Cells;
@@ -302,6 +304,7 @@ begin
    Scenario_Config_Brake_Factors;
    Scenario_Config_Lambda_Image;
    Scenario_Config_Lambda_GUI;
+   Scenario_Config_Kn_Steps;
    EVC_Test_Core.Scenario_Local_Time;
    Scenario_JRU_Format;
    Scenario_JRU_On_Board;

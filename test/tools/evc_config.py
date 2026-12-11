@@ -159,7 +159,7 @@ MAX_STEPS = 8                       # EVC_Supervision_Input.Max_Curve_Steps
 MAX_SPEED_CMS = 30_000              # Speed_Cms_T
 MAX_DECEL_MMS2 = 30_000             # Decel_Mms2_T
 # Kn+ and Kn- of any train (EVC_Config.Get_Kn, 3.13.2.2.9.2.1, .2)
-MAX_KN_STEPS = 5
+MAX_KN_STEPS = MAX_STEPS            # 3.13.2.2.9.2.2: a capability, 8 >= 5
 MAX_KN_MMS2 = 10_000
 MAX_FACTOR_MILLI = 2_000            # Factor_Milli_T
 MAX_TIME_MS = 60_000
@@ -350,7 +350,7 @@ a_brake_normal_service = {a_brake_normal_service}
 # thousandths 0 .. 2000
 kdry_rst = {kdry_rst}
 kwet_rst = {kwet_rst}
-# 3.13.2.2.9.2: Kn+ and Kn-, curves of 0 to 5 steps [speed cm/s, mm/s²
+# 3.13.2.2.9.2: Kn+ and Kn-, curves of 0 to 8 steps [speed cm/s, mm/s²
 # per unit of gradient, 0 .. 10000]
 kn_plus = {kn_plus}
 kn_minus = {kn_minus}
@@ -362,7 +362,7 @@ m_rotating_nom = {m_rotating_nom}
 LAMBDA_TEMPLATE = '''
 [lambda]
 # format 8, a lambda train's installation data (3.18.3.2 c)): 3.13.2.2.9.2
-# Kn+ and Kn-, curves of 0 to 5 steps [speed cm/s, mm/s² per unit of
+# Kn+ and Kn-, curves of 0 to 8 steps [speed cm/s, mm/s² per unit of
 # gradient, 0 .. 10000]; with [lambda.normal_service] its guidance curve (3.13.8.5.2)
 kn_plus = {kn_plus}
 kn_minus = {kn_minus}

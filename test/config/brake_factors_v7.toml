@@ -94,7 +94,7 @@ kdry_rst = [
   [900, 900, 900, 900, 900, 900, 900, 900],
 ]
 kwet_rst = [800, 800, 800, 800, 800, 800, 800, 800]
-# 3.13.2.2.9.2: Kn+ and Kn-, curves of 0 to 5 steps [speed cm/s, mm/s²
+# 3.13.2.2.9.2: Kn+ and Kn-, curves of 0 to 8 steps [speed cm/s, mm/s²
 # per unit of gradient, 0 .. 10000]
 kn_plus = [[0, 400]]
 kn_minus = [[0, 410]]

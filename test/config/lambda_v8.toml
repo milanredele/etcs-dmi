@@ -102,7 +102,7 @@ to_cab_b_cm = 500
 
 [lambda]
 # format 8, a lambda train's installation data (3.18.3.2 c)): 3.13.2.2.9.2
-# Kn+ and Kn-, curves of 0 to 5 steps [speed cm/s, mm/s² per unit of
+# Kn+ and Kn-, curves of 0 to 8 steps [speed cm/s, mm/s² per unit of
 # gradient, 0 .. 10000]; with [lambda.normal_service] its guidance curve (3.13.8.5.2)
 kn_plus = [[2778, 1000], [5556, 900]]
 kn_minus = [[0, 2000]]

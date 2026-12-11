@@ -658,6 +658,8 @@ is
       EVC_National_Values.Keep (K.National);
       --  3.15.9.5
       EVC_VBC.Keep (K.VBC);
+      --  4.10 column NP: the generic LS function marker, unchanged
+      K.LS_Marker := EVC_LS_Display.Marker_Stored;
       EVC_Retained.Save (K);
    end Save_Retained;
 
