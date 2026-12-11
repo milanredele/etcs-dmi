@@ -48512,23 +48512,7 @@ Next free backlog id: B10215.
 - **The copy after a refused one (B10096 (1)).** Probed red first: the newer copy, with a right CRC and the level 9, is refused and the older is restored. The first `Take` then named the older copy's slot, and a write cut there left nothing to restore. Fix: the copies are now taken in turn (`EVC_Retained.Next_Copy`, contract `Take`: `Copy = Next_Copy'Old and Next_Copy /= Copy`; `Give`: `Used /= None => Next_Copy /= Used`), replacing the counter's parity, and the next image is numbered past the newest copy with a right CRC. `Scenario_Kept_Refused_Copy` (2 checks red on master): whether the first, second or third write is cut at any byte (3 x 1500 cuts), a valid copy at least as new as the one restored is left. `Scenario_Kept_Two_Copies` used to give the older copy in the slot of the other; it now gives each copy in its own slot.
 - **4.10, column NP (page 81 ff.), against `Kept_T`.**
 
-  | Row (NP) | Where it is kept |
-  |---|---|
-  | National values (U) | image |
-  | Immediate/conditional order (U) and its table not yet applicable (U) | image (`Order`) |
-  | EOLM (TBR) | image |
-  | Train position (TBR) | image |
-  | Level (TBR) | image |
-  | Table of priority (TBR) | image |
-  | Radio network (U) | image |
-  | RBC contact (TBR) | image |
-  | Operated system version (U) | image |
-  | VBCs (U) | image |
-  | Generic LS function marker (U) | **image, new** |
-  | Accumulated under/overestimation (U) | the odometer's own counters |
-  | Language (U) | the DMI's |
-  | ATO selector position (U) | the ATO's (not on this on-board) |
-
+  In the image: the national values (U), the immediate or conditional order (U) with its table not yet applicable (U), the EOLM, the train position, the level, the table of priority, the RBC contact (all TBR), the radio network, the operated system version, the VBCs (U), and, new, the generic LS function marker (U). Kept elsewhere: the accumulated under/overestimation (U) by the odometer, the language (U) by the DMI, the ATO selector position (U) by the ATO (not part of this on-board). The radio system used is D, not "unchanged" as the old header said. All of this is in the header of `EVC_Retained`.
   **Named for a decision (B10135), not settled here**: the table not yet applicable of an announcement at a distance. The two rows are "Not yet applicable table of priority" (U in NP) and "Level Transition announcement" (D in NP); 4.10 is silent on a U table inside a D announcement. Today's code (reading (a), nothing changed) deletes the table with its announcement. Found since: 5.10.2.10 b) deletes a table not yet applicable when "the stored level transition announcement including it is deleted (see sections A.3.4, 4.10 ...)", and 5.10.2.2 says that every announcement and order carries its own table. A kept table (reading (b)) could therefore never become applicable (5.10.2.9 a) needs its announcement's location), and the next level transition information would replace it (5.10.2.10 a)), so (b) cannot be observed. The radio system used is D, not "unchanged" as the old header said. All of this is in the header of `EVC_Retained`.
 - **The image**: version 2, 1500 B (one byte more, `LS_Marker`). An image of version 1 is refused (nothing kept): there is no fleet of older images. `EVC_Core.Power_Up` restores the marker. `Scenario_Kept_LS_Marker` (red without the restore): with the marker kept, entering LS without an order shows no LSSMA (4.4.19.1.4.6); the control without the marker shows 40 km/h (4.4.19.1.4.7).
 - **Checks.** evc_test 18749 (18702 on master, 0 failures); the runner 1591 (29 with a correction) / 889 / 732 before and after, 0 regressions, 0 improvements, no sequence moved; the fuzzer's kept-image phase 10000 images, raised 0; the full proof 18881 checks for the on-board (18877 on master) and 228 for the link, none unproved, margin 47726 of 100000 steps, 4 wide of 6; the stack 27448 of 32768 B, unchanged; the cross build without a message; QEMU equal to the golden bench_onboard (600 cycles, the kept image is not in it); `test/check.sh` ok.
