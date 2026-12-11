@@ -228,7 +228,12 @@ is
    --  power-up of an on-board is Initialise. Kind, the host's: after a
    --  reset with the power on, the mark of System Failure kept brings
    --  the on-board up in SF (Enter_Failure); after the power was off the
-   --  mark is dropped.
+   --  mark is dropped. Only what was valid when kept may become valid
+   --  again, and nothing of an image kept before System Failure or
+   --  before a reset with the power on (read as a cold movement). The
+   --  store then holds the image of this power-up (the restored data as
+   --  they are, the mark only when SF), for the host to write before the
+   --  first cycle.
    --  @req 3.6.4.2.2.1, 3.15.8.2, 4.11.1.1, 4.11.1.3, 4.4.5.1.2
    procedure Power_Up
      (Kind : EVC_Retained.Start_T := EVC_Retained.Power_Was_Off)
@@ -262,7 +267,10 @@ is
           Post => (if EVC_Retained."=" (Kind, EVC_Retained.Reset_With_Power)
                      and then EVC_Retained.Failure_Marked'Old
                    then Mode = M_SF and then Failed
-                   else Mode = M_NP and then not Failed)
+                        and then EVC_Retained.Failure_Marked
+                   else Mode = M_NP and then not Failed
+                        and then not EVC_Retained.Failure_Marked)
+                  and then EVC_Retained.Saved
                   and then not Fault_Memorised
                   and then Room_Kept
                   and then Cycle = 0
@@ -695,13 +703,60 @@ is
                                           EVC_Outbox.TIU_Command'Old)
              else Failed
                   and then Fault_Memorised = Fault_Memorised'Old
-                  and then EVC_Retained.Failure_Marked
+                  and then (if Mode = M_SF then EVC_Retained.Failure_Marked
+                            else EVC_Retained.Failure_Marked
+                                   = EVC_Retained.Failure_Marked'Old)
                   and then Failure_Queued (EVC_Outbox.Queue_Bytes'Old,
                                            Mode'Old, Commands_Sent'Old,
                                            EVC_Outbox.Room_Empty'Old)
                   and then Failure_Recorded
                   and then Failure_Braked (Mode'Old))
-             and then Room_Carried (Room_Kept'Old);
+             and then Room_Carried (Room_Kept'Old)
+             and then EVC_Retained.Saved = EVC_Retained.Saved'Old;
+
+   --  The power-up of a reset with the power on whose store holds no
+   --  valid image (EVC_Retained.Give: both copies refused): the store is
+   --  damaged (a board's installation writes an empty image into both
+   --  copies, EVC_Retained.Installation_Image), so the on-board comes up
+   --  in System Failure as a reset with the mark does, nothing kept, the
+   --  emergency brake commanded and the failure told once, held until
+   --  the power is cut (the user's decision of 2026-12-11; 4.6.2 knows no
+   --  reset: the restrictive side)
+   --  @req 4.4.5.1.2
+   procedure Power_Up_Damaged
+     with Global => (Output => (State, EVC_Received.Store,
+                                EVC_Retained.State,
+                                EVC_Position.State, EVC_Odometry.State,
+                                EVC_Origins.State,
+                                EVC_Stored_Information.State,
+                                EVC_Track_Description.State,
+                                EVC_Movement_Authority.State,
+                                EVC_Track_Conditions.State,
+                                EVC_National_Values.State,
+                                EVC_Train_Data.State,
+                                EVC_Driver_Requests.State,
+                                EVC_Train_Inputs.State,
+                                EVC_Levels.State,
+                                EVC_Mission.State,
+                                EVC_Procedures.State,
+                                EVC_Text_Messages.State,
+                                EVC_LS_Display.State,
+                                EVC_JRU_Records.State,
+                                EVC_Radio.State, EVC_Radio.Queue,
+                                EVC_Sessions.State, EVC_Sessions.Contact,
+                                EVC_Level_Sessions.State,
+                                EVC_Radio_Authority.State,
+                                EVC_Radio_Info.State,
+                                EVC_System_Version.State,
+                                EVC_VBC.State, EVC_Loop.State),
+                     Input  => EVC_Config.State,
+                     In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command,
+                                EVC_Outbox.Room)),
+          Post => Mode = M_SF and then Failed
+                  and then EVC_Retained.Failure_Marked
+                  and then not Fault_Memorised
+                  and then Room_Kept
+                  and then Cycle = 0;
 
    --  Speed and distance monitoring
 
@@ -829,6 +884,19 @@ private
    --  4.11.1.1: data kept over No Power wait for the cold movement
    --  detection (Power_Up)
    Kept_Pending         : Boolean := False
+     with Part_Of => State;
+   --  4.11.1.1: of the data kept, what "no cold movement" may make valid
+   --  again: the position, the level, the RBC contact that were valid
+   --  when kept; Moved, the image read as a cold movement (4.11.1.3: kept
+   --  before System Failure or before a reset with the power on, the
+   --  detection cannot confirm that the train stayed where it was kept)
+   type Kept_Valid_T is record
+      Position : Boolean := False;
+      Level    : Boolean := False;
+      Contact  : Boolean := False;
+      Moved    : Boolean := False;
+   end record;
+   Kept_Valid           : Kept_Valid_T
      with Part_Of => State;
    --  the language the driver selected (Language)
    Driver_Language      : EVC_Retained.Language_T :=

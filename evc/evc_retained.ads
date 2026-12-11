@@ -43,14 +43,18 @@
 --  on this on-board).
 --
 --  Besides 4.10: the mark of System Failure (Mark_Failure, from
---  EVC_Core.Enter_Failure), so that a reset of the chip with the power
---  on does not leave SF (4.6.2: SF is left to NP by [29] "NOT powered"
---  or to IS by [1] only); EVC_Core.Power_Up honours it at a reset and
---  drops it after a power-off (Start_T, the host's).
+--  EVC_Core.Enter_Failure when the mode becomes SF), so that a reset of
+--  the chip with the power on does not leave SF (4.6.2: SF is left to NP
+--  by [29] "NOT powered" or to IS by [1] only); EVC_Core.Power_Up
+--  honours it at a reset and drops it after a power-off (Start_T, the
+--  host's); whether the position and the level were valid when kept
+--  (4.11.1.1: only what No Power set invalid is revalidated).
 --
---  The store is written at the end of every cycle (Save, EVC_Core), so
---  that it holds the data of the last cycle before the power was lost,
---  and read at the power-up (Load, EVC_Core.Power_Up): a memory that
+--  The store is written at the end of every cycle and at the power-up
+--  (Save, EVC_Core), so that it holds the data of the last cycle before
+--  the power was lost, and the host can write the power-up's image
+--  before the first cycle; read at the power-up (Load,
+--  EVC_Core.Power_Up): a memory that
 --  survives EVC_Core.Initialise; Erase is the empty store of a new
 --  on-board (EVC_Core.Initialise). Over a loss of power it is kept by
 --  the host, as an image of Image_Length bytes (Encode, Take): a header
@@ -143,6 +147,12 @@ is
       --  was off (4.6.2: SF is left to NP by [29] only, or to IS)
       --  @req 4.4.5.1.2
       Failure       : Boolean := False;
+      --  4.11.1.1: the train position and the level were valid when kept,
+      --  so that No Power sets them invalid and "no cold movement" may
+      --  make them valid again (the RBC contact's is RBC.Valid)
+      --  @req 4.11.1.1
+      Position_Valid : Boolean := False;
+      Level_Valid    : Boolean := False;
    end record;
 
    --  The empty store
@@ -155,7 +165,7 @@ is
 
    procedure Save (K : Kept_T)
      with Global => (Output => State),
-          Post => Saved = K.Saved;
+          Post => Saved = K.Saved and then Failure_Marked = K.Failure;
 
    procedure Load (K : out Kept_T)
      with Global => (Input => State),
@@ -173,12 +183,12 @@ is
 
    --  The image of the store
 
-   Image_Version : constant := 3;
+   Image_Version : constant := 4;
    --  the magic (4), the version (2), the counter (4), the length (2)
    Header_Length : constant := 12;
    --  the fields of Kept_T as Encode writes them: the covers 22 bytes
-   --  each, the rest 827
-   Body_Length   : constant := 827 + 22 * EVC_VBC.VBC_Max;
+   --  each, the rest 829
+   Body_Length   : constant := 829 + 22 * EVC_VBC.VBC_Max;
    Image_Length  : constant := Header_Length + Body_Length + 4;
    subtype Image_T is Byte_Array (1 .. Image_Length);
 
@@ -209,6 +219,13 @@ is
    --  range ahead, so that the counter may wrap
    function Newer (A, B : Unsigned_32) return Boolean is
      (A - B in 1 .. 2**31 - 1);
+
+   --  The image a board's installation writes into both copies: the
+   --  store empty (Kept_T's defaults: nothing saved, no mark), numbered
+   --  0, valid by its CRC; with it in the store, no valid image at a
+   --  reset with the power on means a damaged store (Board_Executive)
+   procedure Installation_Image (Image : out Image_T)
+     with Global => null;
 
    --  The valid copy with the newer counter, First when both are equal;
    --  None when neither is valid

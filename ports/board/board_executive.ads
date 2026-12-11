@@ -41,8 +41,22 @@
 --     is a power-up for the on-board, the data of 4.10's column NP
 --     restored "invalid", 4.11.1.1, but a reset with the power on of an
 --     on-board whose image holds the mark of System Failure comes up in
---     SF), else Initialise (no image read: nothing kept, no mark); the
---     state Running.
+--     SF); no valid kept image at a reset with the power on: the store
+--     is damaged (a board's installation writes the empty image,
+--     EVC_Retained.Installation_Image, into both copies), the on-board
+--     comes up in SF (EVC_Core.Power_Up_Damaged, the user's decision of
+--     2026-12-11); none after the power was off: Initialise (nothing
+--     kept, a new on-board); the state Running. The failure states come
+--     first: a reset whose configuration image is missing or refused is
+--     No_Image or Image_Refused whatever the kept copies hold. Then the
+--     host writes the image of the power-up (EVC_Core.Take_Retained,
+--     over EVC_Retained.Next_Copy: the copy not used, the other left
+--     whole if the write is cut) before the first cycle, so that a reset
+--     in the first cycle finds the mark of an earlier System Failure
+--     dropped after the power was off (the bench's Bench_Board sends it
+--     as it sends a cycle's; the board's store when it has one, B10017).
+--     A board not installed (its copies never written) writes it at its
+--     first power-up: a reset before that write comes up in SF.
 --  X2 The cycle, when the flag is set: the flag cleared; the inputs of
 --     the transport to EVC_Core.Handle_Input, in their order; Tick with
 --     the time elapsed on the clock since the previous Tick (since Start
@@ -76,7 +90,11 @@
 --  watchdog runs out). A hang while the on-board is in System Failure
 --  resets it too; the restart comes up in SF again from the mark of
 --  the kept image when Start_Kind says the power stayed on (4.6.2: SF
---  is left by [29] or [1] only), not when the image cannot be read.
+--  is left by [29] or [1] only), or from no valid image (the store
+--  damaged). A reset in the very cycle that enters System Failure,
+--  before the host wrote that cycle's image, comes up from the image
+--  before it, without the mark: SF forgotten (accepted by the user on
+--  2026-12-11, a named limit).
 --
 --  The period and the bound on overruns are parameters without a
 --  default: the user's, after a measurement on the board.

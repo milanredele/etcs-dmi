@@ -606,20 +606,28 @@ is
 
    procedure Revalidate_Kept is
       use type EVC_Odometry.Cold_T;
+      No_Cold : Boolean;
    begin
       if Kept_Pending
         and then EVC_Odometry.Cold /= EVC_Odometry.Cold_Unknown
       then
-         if EVC_Odometry.Cold = EVC_Odometry.No_Cold_Movement then
-            EVC_Levels.Revalidate;
-            EVC_Position.Revalidate;
-            EVC_Radio.Revalidate_Contact;
+         No_Cold := EVC_Odometry.Cold = EVC_Odometry.No_Cold_Movement
+           and then not Kept_Valid.Moved;
+         if No_Cold then
+            if Kept_Valid.Level then
+               EVC_Levels.Revalidate;
+            end if;
+            if Kept_Valid.Position then
+               EVC_Position.Revalidate;
+            end if;
+            if Kept_Valid.Contact then
+               EVC_Radio.Revalidate_Contact;
+            end if;
          else
             EVC_Levels.Delete_Table;
          end if;
-         EVC_Loop.Revalidate
-           (EVC_Odometry.Cold = EVC_Odometry.No_Cold_Movement,
-            EVC_Position.SOLR);
+         EVC_Loop.Revalidate (No_Cold and then Kept_Valid.Position,
+                              EVC_Position.SOLR);
          Kept_Pending := False;
       end if;
    end Revalidate_Kept;
@@ -665,6 +673,10 @@ is
       --  saved in the cycles of an on-board not failed (Tick); the mark
       --  of System Failure is Enter_Failure's (EVC_Retained.Mark_Failure)
       K.Failure := False;
+      --  4.11.1.1: what No Power will set invalid, so that no cold
+      --  movement may make it valid again
+      K.Position_Valid := EVC_Position.Status = EVC_Position.Valid;
+      K.Level_Valid := EVC_Levels.Status = Valid;
       EVC_Retained.Save (K);
    end Save_Retained;
 

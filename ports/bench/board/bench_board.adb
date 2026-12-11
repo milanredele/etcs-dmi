@@ -318,6 +318,10 @@ package body Bench_Board is
                      else EVC_Retained.Power_Was_Off);
             Exec.Take_Inputs;
             Exec.Start;
+            --  the image of the power-up, before the first cycle
+            if Carry_Kept and then Exec."=" (Exec.State, Exec.Running) then
+               Send_Kept;
+            end if;
          when Configure =>
             Exec.Take_Inputs;
             Stored (1 .. Parser.Length) := Payload;
