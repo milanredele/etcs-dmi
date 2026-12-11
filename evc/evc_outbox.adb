@@ -880,12 +880,9 @@ is
             Put_Bits (Kept, Pos, Fields (I).Value, Fields (I).Bits);
          end if;
       end loop;
-      for K in 0 .. D_Bits - 1 loop
-         pragma Loop_Invariant (Pos <= 8 * Kept'Length);
-         if Pos < 8 * Kept'Length then
-            Put_Bits (Kept, Pos, Get_Bits (Data, K, 1), 1);
-         end if;
-      end loop;
+      Copy_Bits (Kept, Pos, Data, 0,
+                 Natural'Min (D_Bits, 8 * Kept'Length - Pos));
+      pragma Assert (Pos <= 8 * Kept'Length);
       --  the NID last: the bits above are written after the entry's head
       Kept (Kept_Count + 1) := NID;
       Kept_Count := Kept_Count + Kept_Header + (Bits + 7) / 8;
@@ -924,10 +921,7 @@ is
       Put_Header (Msg, Pos, Kept (At_Byte + 1), Head);
       Start := Pos;
       Last := Natural'Min (Bits, 8 * Msg'Length - Start);
-      for I in 0 .. Last - 1 loop
-         pragma Loop_Invariant (Pos = Start + I);
-         Put_Bits (Msg, Pos, Get_Bits (Kept, From + I, 1), 1);
-      end loop;
+      Copy_Bits (Msg, Pos, Kept, From, Last);
       Length := (Pos + 7) / 8;
       Put_Length (Msg, Length);
    end Build_JRU;

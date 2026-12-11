@@ -307,6 +307,7 @@ begin
    Scenario_Config_Lambda_Image;
    Scenario_Config_Lambda_GUI;
    Scenario_Config_Kn_Steps;
+   Scenario_Config_CRC_Table;
    EVC_Test_Core.Scenario_Local_Time;
    Scenario_JRU_Format;
    Scenario_JRU_On_Board;
@@ -330,6 +331,7 @@ begin
    Scenario_JRU_Failure_Room;
    Scenario_JRU_Held_Many;
    Scenario_JRU_Power_Up_Brake;
+   Scenario_JRU_Bits_Equal;
    Scenario_Message_Consistency;
    Scenario_Message_Duplicates;
    Scenario_Consistency_Record;

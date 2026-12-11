@@ -31,5 +31,8 @@ package EVC_Test_Config is
       procedure Scenario_Config_Lambda_GUI;
       --  3.13.2.2.9.2.1, 3.13.2.2.9.2.2: Kn+ and Kn- up to eight steps
       procedure Scenario_Config_Kn_Steps;
+      --  CRC_32 by its table against the bitwise CRC-32: every byte
+      --  value, the check value, random buffers
+      procedure Scenario_Config_CRC_Table;
 
 end EVC_Test_Config;

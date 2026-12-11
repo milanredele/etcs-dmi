@@ -223,6 +223,22 @@ is
      with Global => null,
           Pre => P'Length <= 2**16;
 
+   --  Copying: Bits bits of Src from its bit From (0 beyond its end) to
+   --  bit Pos of Dst, Pos moved past them; Get_Bits and Put_Bits of up
+   --  to 64 bits at a time
+   procedure Copy_Bits (Dst  : in out Byte_Array;
+                        Pos  : in out Natural;
+                        Src  : Byte_Array;
+                        From : Natural;
+                        Bits : Natural)
+     with Global => null,
+          Pre  => Dst'Length <= 2**16
+                  and then Src'Length <= 2**16
+                  and then From <= 8 * Src'Length
+                  and then Pos <= 8 * Dst'Length
+                  and then Bits <= 8 * Dst'Length - Pos,
+          Post => Pos = Pos'Old + Bits;
+
    --  P is a message: at least a header long and L_MESSAGE its length
    function Is_Message (P : Byte_Array) return Boolean
      with Global => null,

@@ -1794,4 +1794,65 @@ package body EVC_Test_Config is
       CFG.Load (CFG.Encode (CFG.Default));
    end Scenario_Config_Kn_Steps;
 
+   --  The CRC-32 of IEEE 802.3 bit by bit: the specification the
+   --  on-board's table-driven CRC_32 is held to
+   function Bitwise_CRC_32 (Data : EVC_Bytes.Byte_Array) return Unsigned_32
+   is
+      C : Unsigned_32 := 16#FFFF_FFFF#;
+   begin
+      for I in Data'Range loop
+         C := C xor Unsigned_32 (Data (I));
+         for K in 1 .. 8 loop
+            if (C and 1) = 1 then
+               C := Shift_Right (C, 1) xor 16#EDB8_8320#;
+            else
+               C := Shift_Right (C, 1);
+            end if;
+         end loop;
+      end loop;
+      return C xor 16#FFFF_FFFF#;
+   end Bitwise_CRC_32;
+
+   procedure Scenario_Config_CRC_Table is
+      Seed : Unsigned_32 := 16#9E37_79B9#;
+      Bad  : Natural := 0;
+      Empty : EVC_Bytes.Byte_Array (1 .. 0);
+   begin
+      --  every one-byte buffer: CRC_32 ((B)) is the complement of
+      --  16#00FF_FFFF# xor the table's entry 16#FF# xor B, so the 256
+      --  values check the 256 entries
+      for B in Unsigned_8 loop
+         if CFG.CRC_32 ((1 => B)) /= Bitwise_CRC_32 ((1 => B)) then
+            Bad := Bad + 1;
+         end if;
+      end loop;
+      Check (Bad = 0, "CRC_32 equals the bitwise CRC-32 on all 256 "
+             & "one-byte buffers (every table entry): differing"
+             & Bad'Image);
+      Check (CFG.CRC_32 (Empty) = 0
+             and then CFG.CRC_32 ((16#31#, 16#32#, 16#33#, 16#34#, 16#35#,
+                                   16#36#, 16#37#, 16#38#, 16#39#))
+                      = 16#CBF4_3926#,
+             "CRC_32 of nothing is 0 and of ""123456789"" the check value "
+             & "of IEEE 802.3, CBF43926");
+      Bad := 0;
+      for Round in 1 .. 2_000 loop
+         Seed := Seed * 1_664_525 + 1_013_904_223;
+         declare
+            Data : EVC_Bytes.Byte_Array
+              (5 .. 4 + Natural (Shift_Right (Seed, 20) mod 1600));
+         begin
+            for I in Data'Range loop
+               Seed := Seed * 1_664_525 + 1_013_904_223;
+               Data (I) := Unsigned_8 (Shift_Right (Seed, 24));
+            end loop;
+            if CFG.CRC_32 (Data) /= Bitwise_CRC_32 (Data) then
+               Bad := Bad + 1;
+            end if;
+         end;
+      end loop;
+      Check (Bad = 0, "CRC_32 equals the bitwise CRC-32 on 2000 random "
+             & "buffers of 0 to 1599 bytes: differing" & Bad'Image);
+   end Scenario_Config_CRC_Table;
+
 end EVC_Test_Config;

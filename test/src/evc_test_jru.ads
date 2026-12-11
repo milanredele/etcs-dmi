@@ -31,4 +31,9 @@ package EVC_Test_JRU is
    procedure Scenario_JRU_Held_Many;
    procedure Scenario_JRU_Power_Up_Brake;
 
+   --  Put_Bits, Get_Bits and Copy_Bits against the bit-by-bit routines
+   --  they replaced, kept here as the specification: random positions,
+   --  widths, values and buffers, reads beyond the end included
+   procedure Scenario_JRU_Bits_Equal;
+
 end EVC_Test_JRU;
