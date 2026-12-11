@@ -49,19 +49,19 @@ package body Onboard_Wasm is
    procedure Restarted is null;
 
    package Link_End is new DMI_Link_End
-     (DMI => 1, Capacity => 4096, Handle => To_Receiver, Missed => Missed,
+     (DMI => 1, Role => DMI_Link_Frame.Source,
+      Capacity => 4096, Handle => To_Receiver, Missed => Missed,
       Restarted => Restarted);
-
-   --  The epoch of the link end: its starts in this module (the page
-   --  loads both ends afresh)
-   Starts : Unsigned_32 := 0;
 
    procedure Reset is
    begin
       Env.Reset;
       Link_End.Reset_Receiver;
-      Starts := Starts + 1;
-      Link_End.Start_Sender (Starts);
+      --  the source of the link's epoch: newer than every one it gave
+      --  before in this module, the steps of the DMI's start requests
+      --  included (the page loads both ends afresh)
+      Link_End.Start_Sender
+        (DMI_Link_Frame.Next_Epoch (Link_End.Sending_Epoch));
       Layout_Countdown := 0;
       TC_Buf := (others => 0);
       TC_Len := 0;

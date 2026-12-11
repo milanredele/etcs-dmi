@@ -14,6 +14,7 @@ with Ada.Real_Time; use Ada.Real_Time;
 
 with DMI_Link;
 with DMI_Link_End;
+with DMI_Link_Frame;
 with Link_Stream;
 with DMI_Protocol; use DMI_Protocol;
 with Interfaces;   use Interfaces;
@@ -97,7 +98,8 @@ procedure EVC_Sim is
 
    --  The link to the DMI of cab A
    package Link_End is new DMI_Link_End
-     (DMI => 1, Capacity => 4096, Handle => To_Reassembler,
+     (DMI => 1, Role => DMI_Link_Frame.Source,
+      Capacity => 4096, Handle => To_Reassembler,
       Missed => Ignore_Gap, Restarted => Ignore_Restart);
 
    --  The simulator's time for its frames, advanced with its steps

@@ -31,10 +31,44 @@ is
       else Capacity_For (Capacity));
 
    Decoder : Decoder_T (Size);
-   Sender  : Sender_T := Start (DMI, 0);
+
+   --  The end's role, the formal's, set at the elaboration: a variable,
+   --  so that the analysis of each instance keeps the other role's
+   --  branches
+   Mode : Role_T;
+   Sender  : Sender_T := Start (DMI, No_Epoch);
+
+   --  A source: Start_Sender called. A follower: its epoch adopted, its
+   --  first start request sent (Asked) and the epoch it had taken then
+   --  (Floor)
+   Has_Started : Boolean := False;
+   Asked       : Boolean := False;
+   Floor       : Epoch_T := No_Epoch;
+
+   --  The sender in Epoch from sequence 0, its time kept
+   procedure Restart_Sender (Epoch : Epoch_T) is
+      Time : constant Time_T := Sender.Time;
+   begin
+      Sender := Start (DMI, Epoch);
+      DMI_Link_Frame.Set_Time (Sender, Time);
+   end Restart_Sender;
 
    procedure Take (Frame : Stream_Element_Array; Arrival : Arrival_T) is
    begin
+      if Mode = Source then
+         if Arrival.Start then
+            --  the follower's start request: the epoch stepped
+            Restart_Sender (Arrival.Epoch);
+         end if;
+      else
+         DMI_Link_Frame.Set_Time (Sender, Arrival.Sent_Ms);
+         if (if Has_Started then Arrival.Epoch /= Sender.Epoch
+             else Asked and then Newer_Epoch (Arrival.Epoch, Floor))
+         then
+            Restart_Sender (Arrival.Epoch);
+            Has_Started := True;
+         end if;
+      end if;
       if Arrival.Restart then
          Restarted;
       elsif Arrival.Lost > 0 then
@@ -64,19 +98,57 @@ is
 
    procedure Start_Sender (Epoch : Unsigned_32) is
    begin
-      Sender := Start (DMI, Epoch);
+      if Mode = Source then
+         Set_Epoch (Decoder, Epoch);
+         Sender := Start (DMI, Epoch_Of (Decoder));
+         Has_Started := True;
+      end if;
    end Start_Sender;
+
+   procedure Restart_Follower is
+   begin
+      if Mode = Follower then
+         Restart_Sender (No_Epoch);
+         Has_Started := False;
+         Asked := False;
+      end if;
+   end Restart_Follower;
 
    procedure Set_Time (Ms : Unsigned_32) is
    begin
-      DMI_Link_Frame.Set_Time (Sender, Ms);
+      if Mode = Source then
+         DMI_Link_Frame.Set_Time (Sender, Ms);
+      end if;
    end Set_Time;
+
+   --  Frame may be sent now: always by a source or a follower with an
+   --  epoch; by a follower without one only its start request, once it
+   --  has taken a frame of the source
+   function May_Send (Frame : Stream_Element_Array) return Boolean is
+     (Mode = Source or else Has_Started
+      or else (Has_Epoch (Decoder) and then Frame'Length > 0
+               and then Frame (Frame'First) = Request));
+
+   --  A frame went out: a follower's first start request fixes its floor
+   procedure Note_Sent is
+   begin
+      if Mode = Follower and then not Has_Started and then not Asked then
+         Asked := True;
+         Floor := Epoch_Of (Decoder);
+      end if;
+   end Note_Sent;
 
    procedure Send (Frame  : Stream_Element_Array;
                    Output : in out Stream_Element_Array;
                    Last   : out Stream_Element_Offset) is
    begin
-      Encode (Sender, Frame, Output, Last);
+      Last := Output'First - 1;
+      if May_Send (Frame) then
+         Encode (Sender, Frame, Output, Last);
+         if Last >= Output'First then
+            Note_Sent;
+         end if;
+      end if;
    end Send;
 
    procedure Send_Frames (Frames : Stream_Element_Array;
@@ -102,16 +174,25 @@ is
          exit when Size > Frames'Last - At_F - Protocol_Header_Length + 1
            or else Last >= Output'Last;
          Size := Size + Protocol_Header_Length;
-         Encode (Sender, Frames (At_F .. At_F + Size - 1),
-                 Output (Last + 1 .. Output'Last), Sent);
-         exit when Sent = Last;
-         Last := Sent;
+         if May_Send (Frames (At_F .. At_F + Size - 1)) then
+            Encode (Sender, Frames (At_F .. At_F + Size - 1),
+                    Output (Last + 1 .. Output'Last), Sent);
+            exit when Sent = Last;
+            Note_Sent;
+            Last := Sent;
+         end if;
          At_F := At_F + Size;
       end loop;
    end Send_Frames;
 
+   function Started return Boolean is (Has_Started);
+
+   function Sending_Epoch return Unsigned_32 is (Sender.Epoch);
+
    function Counters return Counters_T is (DMI_Link_Frame.Counters (Decoder));
 
 begin
+   Mode := Role;
    Set_DMI (Decoder, DMI);
+   Set_Role (Decoder, Role);
 end DMI_Link_End;

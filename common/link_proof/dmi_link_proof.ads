@@ -8,6 +8,7 @@
 
 with Ada.Streams; use Ada.Streams;
 with DMI_Link_End;
+with DMI_Link_Frame;
 with Interfaces;  use Interfaces;
 
 package DMI_Link_Proof
@@ -30,11 +31,11 @@ is
    with Global => (In_Out => Restarts);
 
    package Onboard_End is new DMI_Link_End
-     (DMI => 1, Capacity => 4096, Handle => Handle, Missed => Missed,
-      Restarted => Restarted);
+     (DMI => 1, Role => DMI_Link_Frame.Source, Capacity => 4096,
+      Handle => Handle, Missed => Missed, Restarted => Restarted);
 
    package DMI_End is new DMI_Link_End
-     (DMI => 1, Capacity => 65_536, Handle => Handle, Missed => Missed,
-      Restarted => Restarted);
+     (DMI => 1, Role => DMI_Link_Frame.Follower, Capacity => 65_536,
+      Handle => Handle, Missed => Missed, Restarted => Restarted);
 
 end DMI_Link_Proof;

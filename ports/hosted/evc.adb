@@ -76,7 +76,8 @@ procedure Evc is
 
    --  The link to the DMI of cab A
    package Link_End is new DMI_Link_End
-     (DMI => 1, Capacity => 4096, Handle => From_DMI,
+     (DMI => 1, Role => DMI_Link_Frame.Source,
+      Capacity => 4096, Handle => From_DMI,
       Missed => Ignore_Gap, Restarted => Ignore_Restart);
 
    Steps_Done : Natural := 0;

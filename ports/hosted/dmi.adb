@@ -43,15 +43,15 @@ procedure Dmi is
    Chunk : Stream_Element_Array (1 .. 4096);
 
    --  A frame of the link taken (one whole protocol frame, its length
-   --  checked by the link) to DMI_Core with the on-board's time in it
+   --  checked by the link) to DMI_Core (the time in it is not judged)
    procedure To_Reassembler (Frame   : Stream_Element_Array;
                              Sent_Ms : Interfaces.Unsigned_32) is
+      pragma Unreferenced (Sent_Ms);
    begin
       if Frame'Length >= DMI_Protocol.Header_Length then
-         DMI_Core.Handle_Timed_Message
+         DMI_Core.Handle_Message
            (DMI_Protocol.Msg_Type_T (Frame (Frame'First)),
-            Frame (Frame'First + DMI_Protocol.Header_Length .. Frame'Last),
-            Sent_Ms);
+            Frame (Frame'First + DMI_Protocol.Header_Length .. Frame'Last));
       end if;
    end To_Reassembler;
 
@@ -63,19 +63,19 @@ procedure Dmi is
       DMI_Core.Request_Picture;
    end Ask_Again;
 
-   --  The on-board started again: the clocks aligned again, the whole
-   --  picture asked for
+   --  The on-board started again: the whole picture asked for
    procedure Ask_All is
    begin
-      DMI_Core.Link_Restarted;
       DMI_Core.Request_Picture;
    end Ask_All;
 
    package Link_End is new DMI_Link_End
-     (DMI => 1, Capacity => 65_536, Handle => To_Reassembler,
+     (DMI => 1, Role => DMI_Link_Frame.Follower,
+      Capacity => 65_536, Handle => To_Reassembler,
       Missed => Ask_Again, Restarted => Ask_All);
 
-   --  The DMI's time for its frames, advanced with its ticks
+   --  The sum of the DMI's ticks, for the report every ten seconds (the
+   --  DMI's end is a follower: its frames carry no time of the DMI)
    Now_Ms : Interfaces.Unsigned_32 := 0;
 
    --  What the link end counted, every ten seconds while it changes
@@ -120,7 +120,6 @@ procedure Dmi is
 
 begin
    DMI_Core.Initialise;
-   Link_End.Start_Sender (Link_Stream.Epoch_Now);
 
    Create_Socket (Client);
    Address.Addr := Inet_Addr ("127.0.0.1");
@@ -137,7 +136,11 @@ begin
          -- 2. Advance time dependent state (flashing, buttons)
          DMI_Core.Tick (50);
          Now_Ms := Now_Ms + 50;
-         Link_End.Set_Time (Now_Ms);
+         --  no epoch from the on-board yet: the start request again (at
+         --  most once a second), so that a lost one is sent again
+         if not Link_End.Started then
+            DMI_Core.Request_Picture;
+         end if;
          if Now_Ms mod 10_000 = 0 then
             Report_Link;
          end if;

@@ -402,12 +402,12 @@ package body DMI_Test_Link is
    Hello_Due : Natural := 0;
 
    procedure To_DMI (Frame : Stream_Element_Array; Sent_Ms : Unsigned_32) is
+      pragma Unreferenced (Sent_Ms);
    begin
       if Frame'Length >= Protocol_Header_Length then
-         DMI_Core.Handle_Timed_Message
+         DMI_Core.Handle_Message
            (DMI_Protocol.Msg_Type_T (Frame (Frame'First)),
-            Frame (Frame'First + Protocol_Header_Length .. Frame'Last),
-            Sent_Ms);
+            Frame (Frame'First + Protocol_Header_Length .. Frame'Last));
       end if;
    end To_DMI;
 
@@ -423,12 +423,12 @@ package body DMI_Test_Link is
    procedure Ask_All is
    begin
       Restarts_Told := Restarts_Told + 1;
-      DMI_Core.Link_Restarted;
       Ask_Again (1);
    end Ask_All;
 
    package DMI_End is new DMI_Link_End
-     (DMI => 1, Capacity => 256, Handle => To_DMI, Missed => Ask_Again,
+     (DMI => 1, Role => DMI_Link_Frame.Follower,
+      Capacity => 256, Handle => To_DMI, Missed => Ask_Again,
       Restarted => Ask_All);
 
    --  The hellos in the DMI's outbox
@@ -588,39 +588,20 @@ package body DMI_Test_Link is
    end Scenario_Link_Epoch;
 
    --------------------------------------------------------------------
-   --  From the driver's seat: after a DMI restart whose start frame is
-   --  lost the first action pressed is taken by the on-board's end;
-   --  after an on-board restart the DMI asks for the whole picture and
-   --  an old frame of the on-board is not shown
+   --  From the driver's seat: after an on-board restart the DMI asks
+   --  for the whole picture and an old frame of the on-board is not
+   --  shown (a DMI's restart: Scenario_Link_DMI_Starts)
    --------------------------------------------------------------------
 
    procedure Scenario_Link_Restart_Seen is
-      Action : constant Stream_Element_Array :=
-        Protocol_Frame (Unsigned_8 (DMI_Protocol.MSG_DRIVER_ACTION), 2);
       Status : constant Stream_Element_Array :=
         Protocol_Frame (Unsigned_8 (DMI_Protocol.MSG_SYSTEM_VERSION), 2);
-      DMI_Old : Sender_T := Start (1, 100);
-      DMI_New : Sender_T := Start (1, 101);
-      Onboard : Decoder_T (Capacity_For (64));
       EVC_Old : Sender_T := Start (1, 500);
       EVC_New : Sender_T := Start (1, 501);
       Wire    : Wire_T := (others => 0);
       Last    : Stream_Element_Offset;
       Stale_Before : Natural;
    begin
-      Clear;
-      DMI_Old.Next := 5_000;
-      Feed_Note (Onboard, Link_Frame (DMI_Old, Action));
-      Feed_Note (Onboard, Link_Frame (DMI_Old, Action));
-      --  the DMI restarts; its hello (sequence 0) is lost on the wire
-      Last := Link_Frame (DMI_New, Protocol_Frame (16#43#, 0))'Length;
-      Check (Last > 0, "link: the DMI's first frame after its start lost");
-      Clear;
-      Feed_Note (Onboard, Link_Frame (DMI_New, Action));
-      Check (Taken = 1 and then Restarted
-               and then Last_Taken = Unsigned_8 (DMI_Protocol.MSG_DRIVER_ACTION),
-             "link: after a DMI restart the first action pressed is taken");
-
       --  the on-board restarts; its first frame is lost
       DMI_Test_Support.Reset;
       DMI_End.Reset_Receiver;
@@ -729,7 +710,7 @@ package body DMI_Test_Link is
       DMI_End.Reset_Receiver;
       General_Parameters.EVC_Link_Timeout_Ms := 1000;
       for Cycle in 1 .. Cycles loop
-         --  the on-board's time in its frames (DMI_Core judges the age)
+         --  the on-board's time in its frames (not judged by the DMI)
          Set_Time (S, Time_T (Cycle * 100));
          if Resend then
             Put (Text_Frame (7), Cycle);
@@ -772,5 +753,362 @@ package body DMI_Test_Link is
       end;
       General_Parameters.EVC_Link_Timeout_Ms := 0;
    end Scenario_Link_Lossy_Requests;
+
+   --------------------------------------------------------------------
+   --  The two roles: the on-board's end is the source of the epoch, a
+   --  DMI's end a follower that adopts it (DMI_Link_End); every end
+   --  below is one box's start, a new instance being a new start
+   --------------------------------------------------------------------
+
+   Speed_F  : constant Stream_Element_Array :=
+     Protocol_Frame (Unsigned_8 (DMI_Protocol.MSG_SPEED_STATE), 4);
+   Action_F : constant Stream_Element_Array :=
+     Protocol_Frame (Unsigned_8 (DMI_Protocol.MSG_DRIVER_ACTION), 2);
+   Hello_F  : constant Stream_Element_Array :=
+     Protocol_Frame (Unsigned_8 (DMI_Protocol.MSG_DMI_HELLO), 0);
+
+   --  One end under test and what it handed to its user
+   generic
+      Id : DMI_Id_T;
+      R  : Role_T;
+   package Probe is
+      Handed    : Natural := 0;
+      Restarts  : Natural := 0;
+      Gaps      : Natural := 0;
+      Last_Type : Stream_Element := 0;
+      Last_Ms   : Unsigned_32 := 0;
+      procedure Handle (Frame : Stream_Element_Array; Sent_Ms : Unsigned_32);
+      procedure Missed (Lost : Positive);
+      procedure Restarted;
+      --  the default start request, DMI_Protocol.MSG_DMI_HELLO
+      package E is new DMI_Link_End
+        (DMI => Id, Role => R, Capacity => 256, Handle => Handle,
+         Missed => Missed, Restarted => Restarted);
+      --  Frame as the bytes it sends (none: not sent)
+      function Put (Frame : Stream_Element_Array) return Stream_Element_Array;
+   end Probe;
+
+   package body Probe is
+      procedure Handle (Frame : Stream_Element_Array; Sent_Ms : Unsigned_32)
+      is
+      begin
+         Handed := Handed + 1;
+         Last_Type := Frame (Frame'First);
+         Last_Ms := Sent_Ms;
+      end Handle;
+
+      procedure Missed (Lost : Positive) is
+      begin
+         Gaps := Gaps + Lost;
+      end Missed;
+
+      procedure Restarted is
+      begin
+         Restarts := Restarts + 1;
+      end Restarted;
+
+      function Put (Frame : Stream_Element_Array) return Stream_Element_Array
+      is
+         Out_Buf : Wire_T := (others => 0);
+         Last    : Stream_Element_Offset;
+      begin
+         E.Send (Frame, Out_Buf, Last);
+         return Out_Buf (1 .. Last);
+      end Put;
+   end Probe;
+
+   Hello_T  : constant Stream_Element :=
+     Stream_Element (DMI_Protocol.MSG_DMI_HELLO);
+   Action_T : constant Stream_Element :=
+     Stream_Element (DMI_Protocol.MSG_DRIVER_ACTION);
+
+   --  The on-board's end for DMI 1 and four starts of that DMI
+   package Board is new Probe (1, Source);
+   package DMI_A is new Probe (1, Follower);
+   package DMI_B is new Probe (1, Follower);
+   package DMI_C is new Probe (1, Follower);
+   package DMI_D is new Probe (1, Follower);
+   package DMI_E is new Probe (1, Follower);
+
+   procedure Scenario_Link_DMI_Starts is
+      Kept_Action : Wire_T := (others => 0);
+      Kept_Last   : Stream_Element_Offset;
+      Kept_Hello  : Wire_T := (others => 0);
+      Kept_H_Last : Stream_Element_Offset;
+      Handed      : Natural;
+      Stale       : Natural;
+      Old_Rule    : Sender_T;
+   begin
+      Board.E.Start_Sender (1_000);
+      Board.E.Set_Time (12_345);
+
+      --  (5) a DMI without an epoch: nothing before a frame of the
+      --  on-board, then its start request alone
+      Check (DMI_A.Put (Action_F)'Length = 0
+               and then DMI_A.Put (Hello_F)'Length = 0,
+             "link roles: a DMI that took nothing sends nothing, not even "
+             & "its request");
+      DMI_A.E.Receive (Board.Put (Speed_F));
+      Check (DMI_A.Handed = 1 and then not DMI_A.E.Started,
+             "link roles: the on-board's frame is handed on while the DMI "
+             & "has no epoch (the on-board's current picture)");
+      Check (DMI_A.Put (Action_F)'Length = 0,
+             "link roles: a driver's action while the DMI has no epoch is "
+             & "not sent");
+      Board.E.Receive (DMI_A.Put (Hello_F));
+      Check (Board.Handed = 1 and then Board.Last_Type = Hello_T
+               and then Board.Restarts = 1
+               and then Board.E.Sending_Epoch = 1_001,
+             "link roles: the DMI's start request (epoch 0) taken and "
+             & "handed on, the on-board's epoch stepped to 1001");
+      DMI_A.E.Receive (Board.Put (Speed_F));
+      Check (DMI_A.E.Started and then DMI_A.E.Sending_Epoch = 1_001
+               and then DMI_A.Restarts = 1,
+             "link roles: the DMI adopts the stepped epoch (told as a "
+             & "restart: the picture asked again)");
+      for K in 1 .. 50 loop
+         Board.E.Receive (DMI_A.Put (Action_F));
+      end loop;
+      Check (Board.Handed = 51 and then Board.Last_Type = Action_T
+               and then Board.Last_Ms = 12_345,
+             "link roles: the DMI's actions taken, each carrying the "
+             & "on-board's time it took last (the echo)");
+      declare
+         Late : constant Stream_Element_Array := DMI_A.Put (Action_F);
+      begin
+         Kept_Action (1 .. Late'Length) := Late;
+         Kept_Last := Late'Length;
+      end;
+
+      --  (1) the DMI restarts and takes the on-board's frames before its
+      --  first send
+      DMI_B.E.Receive (Board.Put (Speed_F));
+      DMI_B.E.Receive (Board.Put (Speed_F));
+      --  the brief's first rule (adopt the newest epoch taken at once,
+      --  sequence 0) would send in 1001 from 0: dropped as stale
+      Stale := Board.E.Counters.Stale;
+      Old_Rule := Start (1, 1_001);
+      Board.E.Receive (Link_Frame (Old_Rule, Action_F));
+      Check (Board.E.Counters.Stale = Stale + 1,
+             "link roles: a restarted DMI sending in the epoch it took, "
+             & "from sequence 0, would be dropped (the on-board's sequence "
+             & "is past it)");
+      Board.E.Receive (DMI_B.Put (Hello_F));
+      Check (Board.E.Sending_Epoch = 1_002,
+             "link roles: the restarted DMI's start request steps the "
+             & "epoch to 1002");
+      Handed := Board.Handed;
+      Board.E.Receive (Kept_Action (1 .. Kept_Last));
+      Check (Board.Handed = Handed,
+             "link roles: a frame of the DMI from before its restart, "
+             & "delivered late, dropped");
+      DMI_B.E.Receive (Board.Put (Speed_F));
+      Board.E.Receive (DMI_B.Put (Action_F));
+      Check (DMI_B.E.Sending_Epoch = 1_002
+               and then Board.Handed = Handed + 1
+               and then Board.Last_Type = Action_T,
+             "link roles: the restarted DMI's action taken within the "
+             & "next exchange");
+
+      --  (1) twice within a tenth of a second (a clock set back has no
+      --  part: the DMI has no clock): C's request taken, C gone, D starts
+      DMI_C.E.Receive (Board.Put (Speed_F));
+      declare
+         C_Hello : constant Stream_Element_Array := DMI_C.Put (Hello_F);
+      begin
+         Kept_Hello (1 .. C_Hello'Length) := C_Hello;
+         Kept_H_Last := C_Hello'Length;
+         Board.E.Receive (C_Hello);
+      end;
+      DMI_D.E.Receive (Board.Put (Speed_F));
+      Board.E.Receive (DMI_D.Put (Hello_F));
+      DMI_D.E.Receive (Board.Put (Speed_F));
+      Handed := Board.Handed;
+      Board.E.Receive (DMI_D.Put (Action_F));
+      Check (Board.E.Sending_Epoch = 1_004
+               and then DMI_D.E.Sending_Epoch = 1_004
+               and then Board.Handed = Handed + 1,
+             "link roles: two restarts of the DMI in a row: the second's "
+             & "action taken in epoch 1004");
+
+      --  (1) the start request lost: the epoch is not stepped, the DMI
+      --  adopts nothing (not newer than the one it took before it asked)
+      --  and sends nothing; its host asks again within the second
+      DMI_E.E.Receive (Board.Put (Speed_F));
+      Check (DMI_E.Put (Hello_F)'Length > 0,
+             "link roles: E's start request sent (and lost)");
+      DMI_E.E.Receive (Board.Put (Speed_F));
+      Check (not DMI_E.E.Started and then DMI_E.Put (Action_F)'Length = 0,
+             "link roles: after a lost start request the DMI adopts not the "
+             & "epoch its earlier self used and sends no action");
+      Stale := Board.E.Counters.Stale;
+      Old_Rule := Start (1, 1_004);
+      Board.E.Receive (Link_Frame (Old_Rule, Action_F));
+      Check (Board.E.Counters.Stale = Stale + 1,
+             "link roles: adopting it (the brief's first rule) would have "
+             & "the DMI's frames dropped");
+      Board.E.Receive (DMI_E.Put (Hello_F));
+      DMI_E.E.Receive (Board.Put (Speed_F));
+      Handed := Board.Handed;
+      Board.E.Receive (DMI_E.Put (Action_F));
+      Check (DMI_E.E.Sending_Epoch = 1_005
+               and then Board.Handed = Handed + 1,
+             "link roles: the request sent again: epoch 1005, the action "
+             & "taken");
+
+      --  (4) a late copy of C's start request: a new epoch and the
+      --  picture asked again, a hiccup; E's action in flight in 1005
+      --  dropped, not taken twice
+      declare
+         In_Flight : constant Stream_Element_Array := DMI_E.Put (Action_F);
+      begin
+         Handed := Board.Handed;
+         Board.E.Receive (Kept_Hello (1 .. Kept_H_Last));
+         Check (Board.E.Sending_Epoch = 1_006
+                  and then Board.Handed = Handed + 1
+                  and then Board.Last_Type = Hello_T,
+                "link roles: a late copy of a start request steps the "
+                & "epoch (1006) and hands the picture request on again");
+         Board.E.Receive (In_Flight);
+         Check (Board.Handed = Handed + 1,
+                "link roles: the DMI's action of the epoch before, in "
+                & "flight, dropped (pressed again, never taken twice)");
+      end;
+      Handed := DMI_E.Restarts;
+      DMI_E.E.Receive (Board.Put (Speed_F));
+      Board.E.Receive (DMI_E.Put (Action_F));
+      Check (DMI_E.E.Sending_Epoch = 1_006 and then DMI_E.Restarts = Handed + 1
+               and then Board.Last_Type = Action_T,
+             "link roles: the DMI adopts 1006 directly (told: the picture "
+             & "asked), its next action taken");
+   end Scenario_Link_DMI_Starts;
+
+   --  Two starts of the on-board for DMI 1, its end for DMI 2 on the
+   --  same host, and the DMIs
+   package Board_2 is new Probe (1, Source);
+   package Board_3 is new Probe (1, Source);
+   package Board_3_DMI_2 is new Probe (2, Source);
+   package DMI_F is new Probe (1, Follower);
+   package DMI_G is new Probe (1, Follower);
+   package DMI_2 is new Probe (2, Follower);
+   package DMI_2b is new Probe (2, Follower);
+
+   procedure Scenario_Link_Onboard_Starts is
+      Handed : Natural;
+      Stale  : Natural;
+      Old    : Wire_T := (others => 0);
+      Old_Last : Stream_Element_Offset;
+   begin
+      --  DMI F with the on-board's start 2 (epoch 5000)
+      Board_2.E.Start_Sender (5_000);
+      DMI_F.E.Receive (Board_2.Put (Speed_F));
+      Board_2.E.Receive (DMI_F.Put (Hello_F));
+      DMI_F.E.Receive (Board_2.Put (Speed_F));
+      declare
+         Late : constant Stream_Element_Array := Board_2.Put (Speed_F);
+      begin
+         Old (1 .. Late'Length) := Late;
+         Old_Last := Late'Length;
+      end;
+      Check (DMI_F.E.Sending_Epoch = 5_001,
+             "link roles: DMI F in the on-board's epoch 5001");
+
+      --  (2) the on-board restarts (start 3, epoch 6000): F takes it as a
+      --  restart, asks for the picture, adopts it; the old start's frames
+      --  dropped
+      Board_3.E.Start_Sender (6_000);
+      Handed := DMI_F.Restarts;
+      DMI_F.E.Receive (Board_3.Put (Speed_F));
+      Check (DMI_F.Restarts = Handed + 1
+               and then DMI_F.E.Sending_Epoch = 6_000,
+             "link roles: after the on-board's restart the DMI asks for the "
+             & "picture and sends in its new epoch");
+      Board_3.E.Receive (DMI_F.Put (Action_F));
+      Check (Board_3.Handed = 1 and then Board_3.Last_Type = Action_T,
+             "link roles: the restarted on-board takes the DMI's action");
+      Stale := DMI_F.E.Counters.Stale;
+      Handed := DMI_F.Handed;
+      DMI_F.E.Receive (Old (1 .. Old_Last));
+      Check (DMI_F.E.Counters.Stale = Stale + 1
+               and then DMI_F.Handed = Handed,
+             "link roles: a frame of the on-board's start before, late, "
+             & "dropped");
+
+      --  (6) the same host's end for DMI 2: its own epoch; the frames of
+      --  the other DMI's link are foreign at each end
+      Board_3_DMI_2.E.Start_Sender (6_000);
+      DMI_2.E.Receive (Board_3.Put (Speed_F));
+      Check (DMI_2.Handed = 0 and then DMI_2.E.Counters.Foreign = 1,
+             "link roles: DMI 2 drops the frames for DMI 1");
+      DMI_2.E.Receive (Board_3_DMI_2.Put (Speed_F));
+      Board_3_DMI_2.E.Receive (DMI_2.Put (Hello_F));
+      DMI_2.E.Receive (Board_3_DMI_2.Put (Speed_F));
+      Board_3_DMI_2.E.Receive (DMI_2.Put (Action_F));
+      Check (DMI_2.E.Sending_Epoch = 6_001
+               and then Board_3.E.Sending_Epoch = 6_000
+               and then Board_3_DMI_2.Last_Type = Action_T,
+             "link roles: DMI 2's start steps the epoch of its own link "
+             & "(6001), DMI 1's stays (6000)");
+      --  DMI 1 restarts (G): DMI 2 undisturbed
+      DMI_G.E.Receive (Board_3.Put (Speed_F));
+      Board_3.E.Receive (DMI_G.Put (Hello_F));
+      DMI_G.E.Receive (Board_3.Put (Speed_F));
+      Board_3.E.Receive (DMI_G.Put (Action_F));
+      Handed := Board_3_DMI_2.Handed;
+      Board_3_DMI_2.E.Receive (DMI_2.Put (Action_F));
+      DMI_2.E.Receive (Board_3_DMI_2.Put (Speed_F));
+      Check (Board_3.E.Sending_Epoch = 6_001
+               and then Board_3.Last_Type = Action_T
+               and then Board_3_DMI_2.E.Sending_Epoch = 6_001
+               and then Board_3_DMI_2.Handed = Handed + 1
+               and then DMI_2.E.Sending_Epoch = 6_001
+               and then Board_3.E.Counters.Foreign = 0
+               and then Board_3_DMI_2.E.Counters.Foreign = 0,
+             "link roles: DMI 1's restart steps its link only; DMI 2's "
+             & "action taken, its epoch kept");
+
+      --  (3) both restart: the on-board (start 4 for DMI 2, epoch 7000)
+      --  and DMI 2 (2b) at once; 2b takes the new start's frame first
+      declare
+         package Board_4 is new Probe (2, Source);
+      begin
+         Board_4.E.Start_Sender (7_000);
+         DMI_2b.E.Receive (Board_3_DMI_2.Put (Speed_F)); -- the old, late
+         DMI_2b.E.Receive (Board_4.Put (Speed_F));
+         Board_4.E.Receive (DMI_2b.Put (Hello_F));
+         DMI_2b.E.Receive (Board_4.Put (Speed_F));
+         Board_4.E.Receive (DMI_2b.Put (Action_F));
+         Check (DMI_2b.E.Sending_Epoch = 7_001
+                  and then Board_4.Handed = 2
+                  and then Board_4.Last_Type = Action_T,
+                "link roles: both restarted: the DMI's request steps the "
+                & "new start's epoch (7001), its action taken");
+
+         --  (7) inside the epoch: a copy, an overtaken frame, a loss and
+         --  a corrupted frame at the on-board's end, as on master
+         declare
+            A1 : constant Stream_Element_Array := DMI_2b.Put (Action_F);
+            A2 : constant Stream_Element_Array := DMI_2b.Put (Action_F);
+            A3 : constant Stream_Element_Array := DMI_2b.Put (Action_F);
+            A4 : Stream_Element_Array := DMI_2b.Put (Action_F);
+            A5 : constant Stream_Element_Array := DMI_2b.Put (Action_F);
+            pragma Unreferenced (A3); -- made and lost on the wire
+         begin
+            Board_4.E.Receive (A2);
+            Board_4.E.Receive (A2);
+            Board_4.E.Receive (A1);
+            A4 (A4'First + 3) := A4 (A4'First + 3) xor 16#10#;
+            Board_4.E.Receive (A4);
+            Board_4.E.Receive (A5);
+            Check (Board_4.Handed = 4
+                     and then Board_4.E.Counters.Stale = 2
+                     and then Board_4.E.Counters.Corrupted = 1
+                     and then Board_4.Gaps = 3,
+                   "link roles: inside an epoch at the on-board's end: "
+                   & "the copy and the overtaken frame stale, the flipped "
+                   & "one corrupted, the gaps counted (A1, A3, A4)");
+         end;
+      end;
+   end Scenario_Link_Onboard_Starts;
 
 end DMI_Test_Link;

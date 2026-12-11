@@ -2600,7 +2600,8 @@ begin
          To_Core (Frame);
       end To_Core_Timed;
       package Link_End is new DMI_Link_End
-        (DMI => 1, Capacity => 1024, Handle => To_Core_Timed,
+        (DMI => 1, Role => DMI_Link_Frame.Source,
+         Capacity => 1024, Handle => To_Core_Timed,
          Missed => Ignore_Gap, Restarted => Ignore_Restart);
       Epoch  : Unsigned_32 := 1;
       Sender : DMI_Link_Frame.Sender_T := DMI_Link_Frame.Start (1, Epoch);
@@ -2611,6 +2612,7 @@ begin
       Raised_Before : constant Natural := Raised;
    begin
       EVC_Core.Initialise;
+      Link_End.Start_Sender (Epoch);
       for Step in 1 .. Natural'Max (Steps / 10, 1) loop
          Size := Stream_Element_Offset (Pick (5, 40));
          for I in 1 .. Size loop
@@ -2653,8 +2655,11 @@ begin
                end;
             end if;
             if Chance (2) then
-               --  a restart, now and then with an epoch not newer
-               Epoch := Epoch + Unsigned_32 (Pick (0, 3)) - 1;
+               --  the DMI's start request (epoch 0), or a sender in the
+               --  on-board's epoch, the one before it or after it
+               Epoch := (if Chance (50) then 0
+                         else Link_End.Sending_Epoch
+                                + Unsigned_32 (Pick (0, 2)) - 1);
                Sender := DMI_Link_Frame.Start (1, Epoch);
             end if;
             EVC_Core.Tick (Pick (1, 200));

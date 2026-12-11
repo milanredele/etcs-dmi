@@ -110,108 +110,104 @@ package body DMI_Test_Freshness is
    end Scenario_Speed_Silence;
 
    ---------------------------------------------------------------------
-   --  B9937: the on-board's time in the frame; the DMI aligns its clock
-   --  at the frames that arrive soonest and counts a speed state older
-   --  than the limit by that alignment as not received
+   --  The DMI measures the time since the last speed state and nothing
+   --  else (one clock source, the on-board's): the two boxes' clocks may
+   --  drift apart without the picture being lost; silence still loses it
+   --  at the limit, and the next speed state ends the loss
    ---------------------------------------------------------------------
 
-   --  Cycles of 100 ms of the DMI: a speed state each, made at the
-   --  on-board's time Board_Ms (Cycle) and received now; the cycle
-   --  (from 1) at which the failure picture came, 0 if none
-   type Board_Clock is access function (Cycle : Natural) return Unsigned_32;
+   --  What a run of the on-board's frames against the DMI's ticks gave
+   type Drift_Run is record
+      --  the on-board's frame before which the picture was first lost
+      Lost_At    : Natural := 0;
+      --  the DMI's ticks that ended with the picture lost
+      Lost_Ticks : Natural := 0;
+   end record;
 
-   function Run (Cycles   : Natural;
-                 Board_Ms : Board_Clock;
-                 From     : Positive := 1) return Natural is
+   --  A speed state of the on-board taken
+   procedure Deliver is
    begin
-      for Cycle in From .. From + Cycles - 1 loop
-         DMI_Core.Handle_Timed_Message
-           (MSG_SPEED_STATE, Speed_Payload (80), Board_Ms (Cycle));
-         DMI_Core.Tick (100);
-         if DMI_Core.EVC_Link_Lost then
-            return Cycle;
+      DMI_Core.Handle_Message (MSG_SPEED_STATE, Speed_Payload (80));
+   end Deliver;
+
+   --  One tick of the DMI's 100 ms, counted into R
+   procedure Tick_DMI (R : in out Drift_Run; N : Natural) is
+   begin
+      DMI_Core.Tick (100);
+      if DMI_Core.EVC_Link_Lost then
+         R.Lost_Ticks := R.Lost_Ticks + 1;
+         if R.Lost_At = 0 then
+            R.Lost_At := N;
          end if;
+      end if;
+   end Tick_DMI;
+
+   --  Frames of the on-board every 100 ms of its clock, Frames of them;
+   --  between them the DMI's ticks of 100 ms of its own clock, which runs
+   --  Ppm faster than the on-board's (slower when negative): its tick
+   --  lasts 100 ms * 10**6 / (10**6 + Ppm) of the on-board's time
+   function Run_Drift (Ppm : Integer; Frames : Positive) return Drift_Run
+   is
+      Tick_Us   : constant Long_Long_Integer :=
+        100_000 * 1_000_000 / Long_Long_Integer (1_000_000 + Ppm);
+      Next_Tick : Long_Long_Integer := Tick_Us;
+      R         : Drift_Run;
+   begin
+      for N in 1 .. Frames loop
+         while Next_Tick <= Long_Long_Integer (N) * 100_000 loop
+            Tick_DMI (R, N);
+            Next_Tick := Next_Tick + Tick_Us;
+         end loop;
+         Deliver;
       end loop;
-      return 0;
-   end Run;
-
-   --  The on-board's clock 5000 ms ahead of the DMI's (an arbitrary
-   --  offset), its frames delayed by 300 ms on the way
-   function Constant_300 (Cycle : Natural) return Unsigned_32 is
-     (Unsigned_32 (5_000 + Cycle * 100 - 300));
-
-   --  The same, the delay growing by 100 ms a second from the 600th
-   --  cycle on (one ms a cycle)
-   function Growing (Cycle : Natural) return Unsigned_32 is
-     (Unsigned_32 (5_000 + Cycle * 100 - 300
-                   - (if Cycle > 600 then (Cycle - 600) * 10 else 0)));
-
-   --  The on-board's clock 200 ppm slower than the DMI's (both within
-   --  100 ppm of the true time: an assumption), no delay
-   function Drift_200 (Cycle : Natural) return Unsigned_32 is
-     (Unsigned_32 (5_000 + Cycle * 100 - (Cycle * 100) / 5_000));
-
-   --  The on-board restarted at the 300th cycle: its clock from 0 again
-   function Restarted (Cycle : Natural) return Unsigned_32 is
-     (if Cycle < 300 then Constant_300 (Cycle)
-      else Unsigned_32 ((Cycle - 300) * 100));
+      return R;
+   end Run_Drift;
 
    procedure Start is
    begin
       DMI_Test_Support.Reset;
       External_EVC;
-      DMI_Core.Link_Restarted;
       General_Parameters.EVC_Link_Timeout_Ms := Limit;
       Send_Mode_Level (Mode => SDI.Mode_T'Pos (SDI.M_LS), Level => 4);
    end Start;
 
-   procedure Scenario_Speed_Age is
-      Lost : Natural;
+   procedure Scenario_Speed_Drift is
+      Rates  : constant array (1 .. 4) of Integer :=
+        (200, -200, 2_000, -2_000);
+      R      : Drift_Run;
+      Silent : Natural;
    begin
-      Start;
-      Lost := Run (600, Constant_300'Access);
-      Check (Lost = 0 and then SDI.Mode = SDI.M_LS,
-             "speed age: a constant delay of 300 ms keeps the picture (60 s)");
+      for Ppm of Rates loop
+         Start;
+         R := Run_Drift (Ppm, 60_000);
+         Check (R.Lost_Ticks = 0,
+                "speed age: 60000 speed states every 100 ms of the "
+                & "on-board's clock, the DMI's clock" & Ppm'Image
+                & " ppm faster: never the failure picture (lost at frame"
+                & R.Lost_At'Image & "," & R.Lost_Ticks'Image & " ticks)");
 
-      Start;
-      Lost := Run (1_200, Growing'Access);
-      --  the speed shown is 1000 ms old 100 ms after one received 900 ms
-      --  late: the 90th cycle of the growth
-      Check (Lost in 600 + 89 .. 600 + 91,
-             "speed age: a delay growing by 100 ms a second gives the "
-             & "failure picture when the speed is 1000 ms older than the "
-             & "soonest frames, cycle" & Lost'Image & " (the growth from 600)");
+         --  then silence: the failure picture at the tick at which the
+         --  last speed state is 1000 ms old (the 10th of 100 ms)
+         Silent := 0;
+         while Silent < 20 and then not DMI_Core.EVC_Link_Lost loop
+            DMI_Core.Tick (100);
+            Silent := Silent + 1;
+         end loop;
+         Check (Silent = Limit / 100 and then SDI.Mode = SDI.M_SF,
+                "speed age: after the drift of" & Ppm'Image
+                & " ppm, silence gives the failure picture at the tick of"
+                & " 1000 ms, tick" & Silent'Image);
 
-      --  drift: the DMI's clock runs 200 ppm faster than the on-board's;
-      --  the soonest frame stays the first, the apparent age grows by
-      --  0.2 ms a second: 720 ms in an hour; with a speed state every
-      --  100 ms the limit at 900 ms of drift, 4500 s
-      Start;
-      Lost := Run (36_000, Drift_200'Access);
-      Check (Lost = 0,
-             "speed age: a drift of 200 ppm not caught within an hour");
-      Lost := Run (20_000, Drift_200'Access, From => 36_001);
-      Check (Lost in 44_990 .. 45_010,
-             "speed age: a drift of 200 ppm alone looks like the limit after"
-             & Natural'Image (Lost / 10) & " s");
-
-      --  the restart: the alignment starts again with the new epoch
-      Start;
-      Lost := Run (299, Restarted'Access);
-      DMI_Core.Link_Restarted;
-      Lost := Lost + Run (300, Restarted'Access, From => 300);
-      Check (Lost = 0,
-             "speed age: after the on-board's restart (its clock from 0) the "
-             & "alignment starts again, the picture kept");
-      Start;
-      Lost := Run (299, Restarted'Access);
-      Lost := Lost + Run (300, Restarted'Access, From => 300);
-      Check (Lost in 300 .. 311,
-             "speed age: the same clock jump without the restart told "
-             & "counts the speed as old (control)");
+         --  the recovery: one speed state ends it
+         Deliver;
+         DMI_Core.Tick (100);
+         Check (not DMI_Core.EVC_Link_Lost,
+                "speed age: after the failure picture by silence (drift of"
+                & Ppm'Image & " ppm), one speed state ends it");
+      end loop;
       General_Parameters.EVC_Link_Timeout_Ms := 0;
       External_EVC (False);
       DMI_Test_Support.Reset;
-   end Scenario_Speed_Age;
+   end Scenario_Speed_Drift;
 
 end DMI_Test_Freshness;
