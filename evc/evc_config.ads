@@ -536,9 +536,8 @@ is
    subtype Image_T is Byte_Array (1 .. Image_Length);
    --  version 2: the shortest image (a lambda train) and the longest the
    --  layout holds (a gamma train with every step function at 8 steps,
-   --  the normal service sets and the models by combination; Kn+ and Kn-
-   --  of more than five steps are refused by their bound, so the longest
-   --  accepted image is 24 bytes shorter)
+   --  the normal service sets and the models by combination, Kn+ and Kn-
+   --  included)
    Min_Image_V2_Length : constant := 38;
    Max_Image_V2_Length : constant := 1_248;
    --  version 3: the train of version 2, then the zones (a count, then

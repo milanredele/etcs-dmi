@@ -117,7 +117,7 @@ package body EVC_Test_Config is
    --  A gamma train: two steps of emergency and service, Kdry 0.9, Kwet
    --  0.8, Kn, a rotating mass of 5 %; with the normal service sets and
    --  the models by combination if asked, at Steps steps each (Kn+ and
-   --  Kn- at five at most, 3.13.2.2.9.2.2)
+   --  Kn- too)
    function Gamma_Sample (Sets, By_Combination : Boolean;
                           Steps : Positive := 2) return CFG.Gamma_T
    is
@@ -133,9 +133,9 @@ package body EVC_Test_Config is
       G.Extra.Kdry_Rst := (others => (others => 900));
       G.Extra.Kwet_Rst := (others => 800);
       G.Extra.Kn_Plus :=
-        Curve ((if Steps > 2 then Natural'Min (Steps, 5) else 1), 0, 400);
+        Curve ((if Steps > 2 then Steps else 1), 0, 400);
       G.Extra.Kn_Minus :=
-        Curve ((if Steps > 2 then Natural'Min (Steps, 5) else 1), 0, 410);
+        Curve ((if Steps > 2 then Steps else 1), 0, 410);
       G.Extra.M_Rotating_Nom := 5;
       if Sets then
          G.Extra.A_SB01 := 600;
@@ -269,13 +269,13 @@ package body EVC_Test_Config is
       Check (Status_Of (Img (1 .. L)) = CFG.Bad_CRC,
              "config image v2: a bit of Kdry flipped, bad CRC");
 
-      --  the longest: every curve at 8 steps, Kn+ and Kn- at their five
-      --  (3.13.2.2.9.2.2), the sets, the combinations
+      --  the longest: every curve at 8 steps, Kn+ and Kn- too
+      --  (3.13.2.2.9.2.2 read as a capability), the sets, the combinations
       CFG.Encode_V2 (C, Gamma_Sample (True, True, 8), Img, L);
       D := CFG.Decoded (Img);
-      Check (L = CFG.Max_Image_V2_Length - 2 * 3 * 4
+      Check (L = CFG.Max_Image_V2_Length
              and then D.Status = CFG.Accepted and then D.Config = C,
-             "config image v2: the longest image, 1224 bytes, accepted");
+             "config image v2: the longest image, 1248 bytes, accepted");
       EVC_Core.Configure (Img);
       CFG.Gamma_Extra (X);
       Check (X = Gamma_Sample (True, True, 8).Extra,
@@ -1424,7 +1424,7 @@ package body EVC_Test_Config is
                 & "refused");
       end;
       --  3.13.2.2.9.2.1, 3.13.2.2.9.2.2: Kn+ and Kn- in the range from 0
-      --  to 10 m/s2, up to five steps
+      --  to 10 m/s2, up to eight steps (the capability of five, 8 >= 5)
       declare
          K  : CFG.Gamma_T := Lambda_Sample;
          KI : CFG.Max_Image_T;
@@ -1445,8 +1445,8 @@ package body EVC_Test_Config is
                 & CFG.Status_T'Image (Kn_Status));
          K.Extra.Kn_Plus.Count := 6;
          K.Extra.Kn_Plus.Steps (6) := (5_000, 1_000);
-         Check (Kn_Status = CFG.Bad_Field,
-                "config lambda: Kn+ of six steps refused (3.13.2.2.9.2.2), "
+         Check (Kn_Status = CFG.Accepted,
+                "config lambda: Kn+ of six steps accepted (3.13.2.2.9.2.2), "
                 & "got " & CFG.Status_T'Image (Kn_Status));
          K := Lambda_Sample;
          K.Extra.Kn_Minus.Steps (1).Decel := 10_001;
@@ -1502,8 +1502,8 @@ package body EVC_Test_Config is
                 & "the one of version 7 but the version, its data given "
                 & "back as before, none taken as a lambda train's");
       end;
-      --  3.13.2.2.9.2.1, 3.13.2.2.9.2.2: the bound of Kn+ and Kn- holds
-      --  for a gamma train too, in every format version that carries it
+      --  3.13.2.2.9.2.1, 3.13.2.2.9.2.2: the range and the steps of Kn+
+      --  and Kn- are the same for a gamma train, in every format version that carries it
       declare
          type Versions_T is array (1 .. 4) of Natural;
          Versions : constant Versions_T := (2, 4, 7, 8);
@@ -1531,8 +1531,8 @@ package body EVC_Test_Config is
                    & ", got " & CFG.Status_T'Image (Kn_Status (V)));
             K.Extra.Kn_Plus.Count := 6;
             K.Extra.Kn_Plus.Steps (6) := (3_000, 100);
-            Check (Kn_Status (V) = CFG.Bad_Field,
-                   "config lambda: a gamma train's Kn+ of six steps refused "
+            Check (Kn_Status (V) = CFG.Accepted,
+                   "config lambda: a gamma train's Kn+ of six steps accepted "
                    & "(3.13.2.2.9.2.2), version" & Natural'Image (V)
                    & ", got " & CFG.Status_T'Image (Kn_Status (V)));
             K := Gamma_Sample (True, True, 5);
@@ -1680,5 +1680,118 @@ package body EVC_Test_Config is
              & "3.13.6.4.3)");
       CFG.Load (CFG.Encode (CFG.Default));
    end Scenario_Config_Lambda_GUI;
+
+   --  3.13.2.2.9.2.2 read as a capability ("it shall be possible to
+   --  define up to five steps", 8 >= 5, as 3.13.2.2.3.1.2 for the
+   --  deceleration models): Kn+ and Kn- of six to eight steps loaded
+   --  from the image of a lambda train (version 8) and of a gamma train
+   --  (versions 2 and 8), the braking model the supervision builds from
+   --  them takes the last step's value at a speed in it and the one
+   --  before below it. Controls: a step above 10 m/s2 refused
+   --  (3.13.2.2.9.2.1); a ninth step cannot be written (the count byte is
+   --  read in 0 .. Max_Curve_Steps: 9 refused)
+   procedure Scenario_Config_Kn_Steps is
+      C   : CFG.Config_T := CFG.Default;
+      K   : CFG.Gamma_T;
+      Img : CFG.Max_Image_T;
+      L   : Natural;
+
+      --  Kn+ of N steps 1000 mm/s2 x J, Kn- 500 x J + 100, step J up to
+      --  (J - 1) x 20 km/h, the last open ended
+      function Kn (N : Natural; Plus : Boolean) return SIn.Decel_Curve_T
+      is
+         R : SIn.Decel_Curve_T := (Count => N, Steps => (others => (0, 0)));
+      begin
+         for J in 1 .. N loop
+            R.Steps (J) := (Speed => (J - 1) * 556,
+                            Decel => (if Plus then 1_000 * J
+                                      else 500 * J + 100));
+         end loop;
+         return R;
+      end Kn;
+
+      procedure Encode (Model : SIn.Brake_Model_T; V : Natural) is
+      begin
+         C.Train.Model := Model;
+         case V is
+            when 2 => CFG.Encode_V2 (C, K, Img, L);
+            when others => CFG.Encode_V8 (C, K, Sample_Sets, Img, L);
+         end case;
+      end Encode;
+
+      procedure One (Model : SIn.Brake_Model_T; V, N : Natural) is
+         What  : constant String :=
+           "config Kn steps: " & SIn.Brake_Model_T'Image (Model)
+           & " version" & V'Image & "," & N'Image & " steps";
+         X     : SIn.Train_Data_Extra_T;
+         S     : SIn.Snapshot_T := Base_Snapshot;
+         M     : EVC_Braking.Model_T;
+         Last  : constant EVC_Fixed.Speed_T :=
+           EVC_Fixed.Speed_T ((N - 1) * 556 + 278);
+         Below : constant EVC_Fixed.Speed_T :=
+           EVC_Fixed.Speed_T ((N - 2) * 556 - 278);
+      begin
+         K := (if Model = SIn.Gamma then Gamma_Sample (True, True, 2)
+               else Lambda_Sample);
+         K.Extra.Kn_Plus := Kn (N, True);
+         K.Extra.Kn_Minus := Kn (N, False);
+         Encode (Model, V);
+         Check (Status_Of (Img (1 .. L)) = CFG.Accepted,
+                What & ": accepted (3.13.2.2.9.2.2), got "
+                & CFG.Status_T'Image (Status_Of (Img (1 .. L))));
+         CFG.Load (Img (1 .. L));
+         if Model = SIn.Gamma then
+            CFG.Gamma_Extra (X);
+         else
+            X := (others => <>);
+            CFG.Lambda_Extra (X);
+         end if;
+         Check (CFG.Last_Status = CFG.Accepted
+                and then X.Kn_Plus = K.Extra.Kn_Plus
+                and then X.Kn_Minus = K.Extra.Kn_Minus,
+                What & ": loaded, Kn+ and Kn- given back");
+         S.Extra.Train := X;
+         EVC_Braking.Build (S, (others => False), False, M);
+         Check (EVC_Braking.Value_At (M.Kn_Plus, Last) = EVC_Fixed.Num (100_000 * N)
+                and then EVC_Braking.Value_At (M.Kn_Minus, Last)
+                           = EVC_Fixed.Num (100 * (500 * N + 100))
+                and then EVC_Braking.Value_At (M.Kn_Plus, Below)
+                           = EVC_Fixed.Num (100_000 * (N - 1)),
+                What & ": the braking model's Kn+ at"
+                & Last'Image & " cm/s the last step's"
+                & EVC_Braking.Value_At (M.Kn_Plus, Last)'Image
+                & ", Kn-" & EVC_Braking.Value_At (M.Kn_Minus, Last)'Image
+                & ", Kn+ below it the step before's"
+                & EVC_Braking.Value_At (M.Kn_Plus, Below)'Image
+                & " (10 um/s2)");
+         K.Extra.Kn_Plus.Steps (N).Decel := 10_001;
+         Encode (Model, V);
+         Check (Status_Of (Img (1 .. L)) = CFG.Bad_Field,
+                What & ": the last step of Kn+ at 10.001 m/s2 refused "
+                & "(3.13.2.2.9.2.1), got "
+                & CFG.Status_T'Image (Status_Of (Img (1 .. L))));
+      end One;
+   begin
+      for N in 6 .. 8 loop
+         One (SIn.Lambda, 8, N);
+         One (SIn.Gamma, 2, N);
+         One (SIn.Gamma, 8, N);
+      end loop;
+      --  a ninth step: the count byte of Kn+ (offset 34 of the lambda
+      --  train's image of version 8) at 9
+      K := Lambda_Sample;
+      K.Extra.Kn_Plus := Kn (8, True);
+      Encode (SIn.Lambda, 8);
+      declare
+         I : Byte_Array := Img (1 .. L);
+      begin
+         Check (I (35) = 8, "config Kn steps: the count byte of Kn+ at 8");
+         I (35) := 9;
+         Check (Status_Of (Resealed_V2 (I, L)) = CFG.Bad_Field,
+                "config Kn steps: a count of 9 steps of Kn+ refused (the "
+                & "count byte read in 0 .. Max_Curve_Steps)");
+      end;
+      CFG.Load (CFG.Encode (CFG.Default));
+   end Scenario_Config_Kn_Steps;
 
 end EVC_Test_Config;

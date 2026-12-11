@@ -29,5 +29,7 @@ package EVC_Test_Config is
       procedure Scenario_Config_Lambda_Image;
       --  3.13.8.5.2, 3.13.9.3.5.4: the guidance curve of that train
       procedure Scenario_Config_Lambda_GUI;
+      --  3.13.2.2.9.2.1, 3.13.2.2.9.2.2: Kn+ and Kn- up to eight steps
+      procedure Scenario_Config_Kn_Steps;
 
 end EVC_Test_Config;

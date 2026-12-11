@@ -268,9 +268,11 @@ is
 
    --  3.13.2.2.9.2.1, 3.13.2.2.9.2.2: a correction factor for gradient on
    --  the normal service deceleration, Kn+ or Kn-, at Pos: a curve of
-   --  Get_Curve of up to five steps in the range from 0 to 10 m/s2
-   Max_Kn_Steps : constant := 5;
-   Max_Kn_Mms2  : constant := 10_000;
+   --  Get_Curve (up to Max_Curve_Steps steps) in the range from 0 to
+   --  10 m/s2; decision: "it shall be possible to define up to five
+   --  steps" is a capability (8 >= 5), read as 3.13.2.2.3.1.2 is for the
+   --  deceleration models, so a sixth to eighth step is taken
+   Max_Kn_Mms2 : constant := 10_000;
    procedure Get_Kn (Bytes : Byte_Array;
                      Pos   : in out Natural;
                      Last  : Natural;
@@ -283,9 +285,8 @@ is
    begin
       Get_Curve (Bytes, Pos, Last, 0, C, S);
       if S = Accepted
-        and then (C.Count > Max_Kn_Steps
-                  or else (for some K in 1 .. C.Count =>
-                             C.Steps (K).Decel > Max_Kn_Mms2))
+        and then (for some K in 1 .. C.Count =>
+                    C.Steps (K).Decel > Max_Kn_Mms2)
       then
          S := Bad_Field;
          C := No_Decel_Curve;
