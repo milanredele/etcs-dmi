@@ -24,11 +24,20 @@
 --      EOLM and its loop area, kept with the train position only);
 --    - 4.11.1.4: the immediate or conditional level transition order
 --      stored in SH, PS or SM and not evaluated when the power was lost
---      (EVC_Levels.Keep_Order);
+--      (EVC_Levels.Keep_Order), with its table of priority not yet
+--      applicable ("unchanged"); the table of an announcement (its row
+--      D in NP) is deleted with it by 5.10.2.10 b) (B10135, asked);
+--    - the generic LS function marker, "unchanged" (EVC_LS_Display);
 --  not kept: what 4.10 deletes in NP (Train Data, driver ID, train
---  running number, the MA and the track description, the RBC/RIU system
---  version, ...). Not kept yet: the radio system used ("unchanged"),
---  the not yet applicable table of priority.
+--  running number, the MA and the track description, the radio system
+--  used, the RBC/RIU system version, ...) or resets (the adhesion
+--  factor, the track conditions: their defaults). Kept elsewhere, the
+--  rows "unchanged" this unit does not hold: the accumulated
+--  under/overestimation, the odometer's own counters (EVC_Ports, the
+--  odometer port: accumulated since the odometer started, the on-board
+--  takes their differences); the language used to display information
+--  to the driver, the DMI's (the on-board has one language for its
+--  texts); the ATO selector position, the ATO's (not on this on-board).
 --
 --  The store is written at the end of every cycle (Save, EVC_Core), so
 --  that it holds the data of the last cycle before the power was lost,
@@ -43,7 +52,11 @@
 --  two copies and gives both back before the power-up (Give): the valid
 --  one with the newer counter is used (Choose), an image refused is as
 --  none, the store then empty (the first power-up's statuses: nothing
---  kept, level and position unknown).
+--  kept, level and position unknown). The images taken go over the
+--  copies in turn, the first over the copy not used (Take, Next_Copy),
+--  numbered past both: a write cut leaves the copy in use whole. An
+--  image of another format version is refused (there is no fleet of
+--  older images to read).
 
 with EVC_Bytes;   use EVC_Bytes;
 with EVC_Levels;
@@ -96,6 +109,10 @@ is
       --  4.10 column NP, 4.11.1.1: the EOLM information, to be
       --  revalidated
       EOLM          : EVC_Loop.Kept_EOLM_T;
+      --  4.10 column NP (unchanged): the generic LS function marker
+      --  (4.4.19.1.4.1, EVC_LS_Display.Marker_Stored)
+      --  @req 4.10.1.3 Table
+      LS_Marker     : Boolean := False;
    end record;
 
    --  The empty store
@@ -116,12 +133,12 @@ is
 
    --  The image of the store
 
-   Image_Version : constant := 1;
+   Image_Version : constant := 2;
    --  the magic (4), the version (2), the counter (4), the length (2)
    Header_Length : constant := 12;
    --  the fields of Kept_T as Encode writes them: the covers 22 bytes
-   --  each, the rest 823
-   Body_Length   : constant := 823 + 22 * EVC_VBC.VBC_Max;
+   --  each, the rest 824
+   Body_Length   : constant := 824 + 22 * EVC_VBC.VBC_Max;
    Image_Length  : constant := Header_Length + Body_Length + 4;
    subtype Image_T is Byte_Array (1 .. Image_Length);
 
@@ -162,18 +179,27 @@ is
                      when First  => Valid (A),
                      when Second => Valid (B));
 
+   subtype Slot_T is Copy_T range First .. Second;
+
+   --  The copy the next image taken overwrites
+   function Next_Copy return Slot_T
+     with Global => Sequence;
+
    --  The image of the store, numbered one past the last image taken or
-   --  given; Copy, the copy the host overwrites with it (by the parity
-   --  of its counter: the other copy stays as it was)
+   --  given; Copy, the copy the host overwrites with it: the copies in
+   --  turn, so that the other copy stays as it was
    procedure Take (Image : out Image_T; Copy : out Copy_T)
      with Global => (Input => State, In_Out => Sequence),
-          Post => Copy /= None;
+          Post => Copy = Next_Copy'Old and then Next_Copy /= Copy;
 
    --  The store from the copy Choose names; when it is refused, the
    --  other copy if valid; else the store empty (Used None). The counter
-   --  continues past the newest valid copy given.
+   --  continues past the newest copy with a right CRC given, refused or
+   --  not, and the next image goes over the copy not used: a write cut
+   --  leaves the copy in use whole
    procedure Give (A, B : Byte_Array; Used : out Copy_T)
      with Global => (Output => State, In_Out => Sequence),
-          Post => (if Used = None then not Saved);
+          Post => (if Used = None then not Saved)
+                  and then (if Used /= None then Next_Copy /= Used);
 
 end EVC_Retained;

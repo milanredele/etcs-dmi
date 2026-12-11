@@ -39,6 +39,11 @@ package EVC_Test_Position is
    procedure Scenario_Kept_Image;
    --  the host's two copies: the newer cut at any byte, the counter's wrap
    procedure Scenario_Kept_Two_Copies;
+   --  the newer copy refused in a field: the writes after the power-up
+   --  leave the copy in use until a newer one is whole
+   procedure Scenario_Kept_Refused_Copy;
+   --  4.10 column NP: the generic LS function marker kept over No Power
+   procedure Scenario_Kept_LS_Marker;
    --  3.6.3.1.3.1: a group read in SH against the orientation
    procedure Scenario_Crossing_Direction;
    --  3.6.2.2.2.3: a message of the RBC with NID_LRBG unknown accepted

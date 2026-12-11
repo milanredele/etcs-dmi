@@ -48504,3 +48504,31 @@ the active cab, the kept image carried to the PC: B9896, B9898, B9876,
 B10018, B10077); then the blind review.
 
 Next free backlog id: B10215.
+
+### Kn up to eight steps; the kept image after a refused copy, the rows of 4.10 (c/kn-kept) (2026-12-11)
+
+- **The letter (pages 124, 127, 128).** 3.13.2.2.9.2.1: Kn+ and Kn- "shall be given as step functions in the range from 0 to 10 m/s2", which bounds the data. 3.13.2.2.9.2.2: "it shall be possible to define up to five steps" for each, a capability the on-board must have (8 >= 5). 3.13.2.3.7.11.1 and .12.1 use the same wording, five steps for Kv_int and for Kr_int, both capabilities (the national values carry them).
+- **Kn (B10095 closed).** `EVC_Config.Get_Kn` keeps the range check (10.001 m/s2 is Bad_Field) and takes up to `Max_Curve_Steps` (8), as `Get_Curve` does for the deceleration models; `test/tools/evc_config.py` does the same (`MAX_KN_STEPS = MAX_STEPS`). A ninth step cannot be written: the count byte is read in 0 .. 8, so 9 is refused. `EVC_Test_Config.Scenario_Config_Kn_Steps` (27 checks red on master: accepted nowhere) covers six, seven and eight steps for a lambda train of version 8 and a gamma train of versions 2 and 8. Each image loads, and the braking model the supervision builds (`EVC_Braking.Build`, `Value_At`) takes the last step's value at a speed in it and the step before below it. Controls: a last step at 10.001 m/s2 is refused, and so is a count byte of 9. Changed checks: `Scenario_Config_Lambda_Image` now accepts six steps where it refused them ("Kn+ of six steps", "a gamma train's Kn+ of six steps", versions 2, 4, 7, 8), and in `Scenario_Config_Image_V2` the longest image is 1248 B (it was 1224, with Kn at five).
+- **The copy after a refused one (B10096 (1)).** Probed red first: the newer copy, with a right CRC and the level 9, is refused and the older is restored. The first `Take` then named the older copy's slot, and a write cut there left nothing to restore. Fix: the copies are now taken in turn (`EVC_Retained.Next_Copy`, contract `Take`: `Copy = Next_Copy'Old and Next_Copy /= Copy`; `Give`: `Used /= None => Next_Copy /= Used`), replacing the counter's parity, and the next image is numbered past the newest copy with a right CRC. `Scenario_Kept_Refused_Copy` (2 checks red on master): whether the first, second or third write is cut at any byte (3 x 1500 cuts), a valid copy at least as new as the one restored is left. `Scenario_Kept_Two_Copies` used to give the older copy in the slot of the other; it now gives each copy in its own slot.
+- **4.10, column NP (page 81 ff.), against `Kept_T`.**
+
+  | Row (NP) | Where it is kept |
+  |---|---|
+  | National values (U) | image |
+  | Immediate/conditional order (U) and its table not yet applicable (U) | image (`Order`) |
+  | EOLM (TBR) | image |
+  | Train position (TBR) | image |
+  | Level (TBR) | image |
+  | Table of priority (TBR) | image |
+  | Radio network (U) | image |
+  | RBC contact (TBR) | image |
+  | Operated system version (U) | image |
+  | VBCs (U) | image |
+  | Generic LS function marker (U) | **image, new** |
+  | Accumulated under/overestimation (U) | the odometer's own counters |
+  | Language (U) | the DMI's |
+  | ATO selector position (U) | the ATO's (not on this on-board) |
+
+  **Named for a decision (B10135), not settled here**: the table not yet applicable of an announcement at a distance. The two rows are "Not yet applicable table of priority" (U in NP) and "Level Transition announcement" (D in NP); 4.10 is silent on a U table inside a D announcement. Today's code (reading (a), nothing changed) deletes the table with its announcement. Found since: 5.10.2.10 b) deletes a table not yet applicable when "the stored level transition announcement including it is deleted (see sections A.3.4, 4.10 ...)", and 5.10.2.2 says that every announcement and order carries its own table. A kept table (reading (b)) could therefore never become applicable (5.10.2.9 a) needs its announcement's location), and the next level transition information would replace it (5.10.2.10 a)), so (b) cannot be observed. The radio system used is D, not "unchanged" as the old header said. All of this is in the header of `EVC_Retained`.
+- **The image**: version 2, 1500 B (one byte more, `LS_Marker`). An image of version 1 is refused (nothing kept): there is no fleet of older images. `EVC_Core.Power_Up` restores the marker. `Scenario_Kept_LS_Marker` (red without the restore): with the marker kept, entering LS without an order shows no LSSMA (4.4.19.1.4.6); the control without the marker shows 40 km/h (4.4.19.1.4.7).
+- **Checks.** evc_test 18749 (18702 on master, 0 failures); the runner 1591 (29 with a correction) / 889 / 732 before and after, 0 regressions, 0 improvements, no sequence moved; the fuzzer's kept-image phase 10000 images, raised 0; the full proof 18881 checks for the on-board (18877 on master) and 228 for the link, none unproved, margin 47726 of 100000 steps, 4 wide of 6; the stack 27448 of 32768 B, unchanged; the cross build without a message; QEMU equal to the golden bench_onboard (600 cycles, the kept image is not in it); `test/check.sh` ok.

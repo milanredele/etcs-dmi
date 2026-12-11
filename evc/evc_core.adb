@@ -563,6 +563,11 @@ is
          EVC_National_Values.Restore (K.National);
          --  3.15.9.5: the Virtual Balise Covers, applicable again
          EVC_VBC.Restore (K.VBC);
+         --  4.10 column NP: the generic LS function marker, unchanged
+         --  (Start deleted it)
+         if K.LS_Marker then
+            EVC_LS_Display.Take_Marker;
+         end if;
          --  the RBC contact information, to be revalidated
          EVC_Radio.Restore_Contact (K.RBC);
          --  3.5.6.2: the network memorized, no mobile

@@ -11,13 +11,22 @@ with EVC_Supervision_Input; use EVC_Supervision_Input;
 
 package body EVC_Retained
   with SPARK_Mode => On,
-       Refined_State => (State => Store, Sequence => Last_Counter)
+       Refined_State => (State => Store,
+                         Sequence => (Last_Counter, Next_Slot))
 is
 
    Store : Kept_T;
 
    --  the counter of the last image taken or given
    Last_Counter : Unsigned_32 := 0;
+   --  the copy the next image taken overwrites
+   Next_Slot    : Slot_T := First;
+
+   function Other (C : Slot_T) return Slot_T is
+     (if C = First then Second else First);
+
+   function Next_Copy return Slot_T is (Next_Slot)
+     with Refined_Global => Next_Slot;
 
    procedure Erase is
    begin
@@ -680,6 +689,7 @@ is
       Put_National (B, Pos, K.National);
       Put_VBC (B, Pos, K.VBC);
       Put_EOLM (B, Pos, K.EOLM);
+      Put_I (B, Pos, Boolean'Pos (K.LS_Marker), 1);
    end Put_Kept;
 
    procedure Get_Kept (B : Byte_Array; Pos : in out Natural;
@@ -701,6 +711,7 @@ is
       Get_National (B, Pos, K.National, OK);
       Get_VBC (B, Pos, K.VBC, OK);
       Get_EOLM (B, Pos, K.EOLM, OK);
+      Get_Bool (B, Pos, K.LS_Marker, OK);
    end Get_Kept;
 
    --  The image
@@ -763,16 +774,19 @@ is
       else None);
 
    procedure Take (Image : out Image_T; Copy : out Copy_T)
-     with Refined_Global => (Input => Store, In_Out => Last_Counter)
+     with Refined_Global => (Input  => Store,
+                             In_Out => (Last_Counter, Next_Slot))
    is
    begin
       Last_Counter := Last_Counter + 1;
       Encode (Store, Last_Counter, Image);
-      Copy := (if Last_Counter mod 2 = 1 then First else Second);
+      Copy := Next_Slot;
+      Next_Slot := Other (Next_Slot);
    end Take;
 
    procedure Give (A, B : Byte_Array; Used : out Copy_T)
-     with Refined_Global => (Output => Store, In_Out => Last_Counter)
+     with Refined_Global => (Output => Store,
+                             In_Out => (Last_Counter, Next_Slot))
    is
       C  : constant Copy_T := Choose (A, B);
       OK : Boolean := False;
@@ -806,6 +820,15 @@ is
       if not OK then
          Store := (others => <>);
       end if;
+      --  the next image over the copy not used (the copy chosen and
+      --  refused when none is used)
+      case Used is
+         when First | Second => Next_Slot := Other (Used);
+         when None =>
+            if C /= None then
+               Next_Slot := C;
+            end if;
+      end case;
    end Give;
 
 end EVC_Retained;

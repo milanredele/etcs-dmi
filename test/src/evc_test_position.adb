@@ -25,6 +25,8 @@ with EVC_Test_Authority;
 with EVC_Test_Levels;
 with EVC_Distances;
 with EVC_Linking;
+with EVC_LS_Display;
+with EVC_Supervision_Input;
 with EVC_Location;
 with EVC_Modes;
 with EVC_National_Values;
@@ -1642,11 +1644,12 @@ package body EVC_Test_Position is
       end loop;
       Check (Good, "two copies: the newer cut at any byte, the older "
              & "valid copy chosen");
+      --  each copy in its slot: the cut one in C1, Old in C2
       Cut := Newer (1 .. 700) & Older (701 .. Older'Last);
-      Power_Up_From (Old, Cut, Used);
+      Power_Up_From (Cut, Old, Used);
       Input (Odometer, Odometer_Payload (0, 0, 0, 0, 0, 0, 0, 1, 100));
       Cycle;
-      Check (Used = EVC_Retained.First and then Pos.Status = Pos.Valid
+      Check (Used = C2 and then Pos.Status = Pos.Valid
              and then Pos.SOLR_Estimated_Front = F,
              "two copies: the newer cut, the position of the older copy "
              & "restored and valid (4.11.1.1)");
@@ -1665,6 +1668,149 @@ package body EVC_Test_Position is
              and then EVC_Retained.Choose (Newer, Old) = EVC_Retained.First,
              "two copies: the counter wraps, 0 after 2**32 - 1");
    end Scenario_Kept_Two_Copies;
+
+   --  4.11.1.1, 4.10 column NP: the newer copy has a right CRC and a
+   --  field refused, the older one is restored. The first image taken
+   --  after it goes to the slot that does not hold the copy in use,
+   --  numbered past both; whichever of the next three writes is cut at
+   --  any byte, a valid copy at least as new as the one restored is left
+   procedure Scenario_Kept_Refused_Copy is
+      use type EVC_Retained.Copy_T;
+      use type EVC_Bytes.Byte_Array;
+      subtype Slot_T is EVC_Retained.Copy_T
+        range EVC_Retained.First .. EVC_Retained.Second;
+      type Slots_T is array (Slot_T) of EVC_Retained.Image_T;
+      S, W     : Slots_T;
+      Img      : EVC_Retained.Image_T;
+      C1, C2, Used, U, Copy : EVC_Retained.Copy_T;
+      Restored : Interfaces.Unsigned_32;
+      First_OK : Boolean := True;
+      Good     : Boolean := True;
+   begin
+      Kept_Mission (Img, C1, 20_000);
+      S (C1) := Img;
+      Kept_Mission (Img, C2, 25_000);
+      --  the level byte 9 under a right CRC
+      Img (15) := 9;
+      declare
+         C : constant Interfaces.Unsigned_32 :=
+           EVC_Config.CRC_32 (Img (1 .. Img'Last - 4));
+      begin
+         for I in 0 .. 3 loop
+            Img (Img'Last - 3 + I) :=
+              EVC_Bytes.Byte_Of (Interfaces.Unsigned_64 (C), I);
+         end loop;
+      end;
+      S (C2) := Img;
+      Power_Up_From (S (EVC_Retained.First), S (EVC_Retained.Second), Used);
+      Restored := EVC_Retained.Counter_Of (S (C1));
+      Check (C1 /= C2 and then Used = C1
+             and then EVC_Retained.Valid (S (C2))
+             and then EVC_Retained.Choose (S (EVC_Retained.First),
+                                           S (EVC_Retained.Second)) = C2,
+             "kept, a refused copy: the newer copy chosen, refused in a "
+             & "field, the older one used");
+      for Cut_At in 1 .. 3 loop
+         for N in 0 .. EVC_Retained.Image_Length - 1 loop
+            W := S;
+            EVC_Retained.Erase;
+            EVC_Core.Give_Retained (W (EVC_Retained.First),
+                                    W (EVC_Retained.Second), U);
+            for T in 1 .. Cut_At loop
+               EVC_Core.Take_Retained (Img, Copy);
+               if T = 1 and then Copy = U then
+                  First_OK := False;
+               end if;
+               if T < Cut_At then
+                  W (Copy) := Img;
+               else
+                  W (Copy) := Img (1 .. N) & W (Copy) (N + 1 .. Img'Last);
+               end if;
+            end loop;
+            EVC_Retained.Erase;
+            EVC_Core.Give_Retained (W (EVC_Retained.First),
+                                    W (EVC_Retained.Second), U);
+            if U = EVC_Retained.None
+              or else not (EVC_Retained.Counter_Of (W (U)) = Restored
+                           or else EVC_Retained.Newer
+                                     (EVC_Retained.Counter_Of (W (U)),
+                                      Restored))
+            then
+               Good := False;
+            end if;
+         end loop;
+      end loop;
+      Check (First_OK,
+             "kept, a refused copy: the first image taken after the "
+             & "power-up goes to the slot that does not hold the copy in "
+             & "use");
+      Check (Good,
+             "kept, a refused copy: the first, second or third write cut "
+             & "at any byte, a valid copy at least as new as the one "
+             & "restored is left");
+      EVC_Retained.Erase;
+   end Scenario_Kept_Refused_Copy;
+
+   --  4.10 column NP (unchanged): the generic LS function marker stored
+   --  in the mission, the image taken, the power cut and the on-board
+   --  started from the image: the marker is stored again, so that on
+   --  entering LS without a toggle on order the LSSMA is not shown
+   --  (4.4.19.1.4.6, the rules of 4.4.19.1.4.2 to .6 apply). Control:
+   --  the marker deleted before the image, the LSSMA shown on entering
+   --  LS (4.4.19.1.4.7: the LOA speed below the LS mode speed limit, the
+   --  LSSMA below the train's maximum)
+   procedure Scenario_Kept_LS_Marker is
+      use type EVC_Retained.Copy_T;
+
+      procedure Through_No_Power (Marker : Boolean; Kept : out Boolean;
+                                  Shown : out Interfaces.Unsigned_16)
+      is
+         S     : EVC_Supervision_Input.Snapshot_T;
+         Img   : EVC_Retained.Image_T;
+         Copy, Used : EVC_Retained.Copy_T;
+      begin
+         Kept_Mission (Img, Copy);
+         if Marker then
+            EVC_LS_Display.Take_Marker;
+         else
+            EVC_LS_Display.Delete_Marker;
+         end if;
+         Cycle;
+         EVC_Core.Take_Retained (Img, Copy);
+         Power_Up_From (Img, Empty, Used);
+         Kept := Used /= EVC_Retained.None
+                 and then EVC_LS_Display.Marker_Stored;
+         --  LS entered: the snapshot of EVC_Test_LS (an LOA at 50 km/h
+         --  at 1000 m, 40 km/h from 500 m, the LS limit 60 km/h, the
+         --  train's 160 km/h)
+         S.Train.Position_Valid := True;
+         S.Train.Min_Safe_Front := 10_000;
+         S.MA := (Present => True, EOA => 100_000, SvL => 100_000,
+                  LOA_Speed => 1_389, Release_Speed => (others => <>));
+         S.MRSP.Count := 2;
+         S.MRSP.Segments (1) := (Start => 0, Speed => 2_778);
+         S.MRSP.Segments (2) := (Start => 50_000, Speed => 1_111);
+         S.Mode_Speed := 1_667;
+         S.Train_Data.Max_Speed := 4_445;
+         EVC_LS_Display.Mode_Changed (EVC_Modes.M_SB, EVC_Modes.M_LS);
+         EVC_LS_Display.Step (S, EVC_Modes.M_LS, 1_000);
+         Shown := EVC_LS_Display.LSSMA_Kmh;
+      end Through_No_Power;
+
+      Kept  : Boolean;
+      Shown : Interfaces.Unsigned_16;
+   begin
+      Through_No_Power (True, Kept, Shown);
+      Check (Kept and then Shown = EVC_LS_Display.No_LSSMA,
+             "kept LS marker: stored again after No Power (4.10 column NP: "
+             & "unchanged), the LSSMA not shown on entering LS without a "
+             & "toggle on order (4.4.19.1.4.6), got" & Shown'Image);
+      Through_No_Power (False, Kept, Shown);
+      Check (not EVC_LS_Display.Marker_Stored and then Shown = 40,
+             "kept LS marker: none kept, the LSSMA 40 km/h shown on "
+             & "entering LS (4.4.19.1.4.7), got" & Shown'Image);
+      EVC_Retained.Erase;
+   end Scenario_Kept_LS_Marker;
 
 
    --  3.6.3.1.3.1: a group read in SH with the train moving against its
