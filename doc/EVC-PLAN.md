@@ -48452,4 +48452,55 @@ tunnel in the link's frame over UDP, two DMIs by the active cab, the
 kept image carried to the PC (B9896, B9898, B9876, B10018). With the
 board: the startup, the self-tests, the drivers.
 
-Next free backlog id: B10115.
+### Round 103 opened (2026-12-11)
+
+The user on 2026-12-11, to the questions of round 102: "There shall be
+one clock source for the onboard. The DMIs shall only measure time
+spent since the last message. Watchdog while failed: why not restart a
+failed on-board? The rest as recommended."; then, to the answer below,
+"as recommended, run the next round". The decisions:
+
+- **One clock source, the on-board's; a DMI only measures the time
+  since the last message.** This replaces the decision of round 102
+  that the DMI judges the on-board's time in the link's frame: the
+  alignment of two clocks goes, and with it the defect of the drift
+  (B10099) and the re-alignment at 300 ppm (B9995, dropped). A DMI has
+  no clock to take a start value from either, so the on-board becomes
+  the source of the link's epoch (B10098, B9997). What silence alone
+  does not catch, named to the user: a stream that arrives regularly
+  but late. The way that keeps the one clock (the DMI echoes the time
+  of the on-board's last frame, the on-board measures the round trip)
+  is left out for now, the echo alone being written into the frame.
+- **The chip's watchdog (B10016).** The answer given to "why not
+  restart": nothing technical forbids it, and a reset puts every output
+  into its hardware state whatever the failed program does; against it
+  stood the letter (4.6.2: System Failure is left to No Power by [29]
+  "NOT powered" or to Isolation, a reset being a third exit the text
+  does not have), a cause that stays looping (from outside the same as
+  staying failed) and the evidence lost (no diagnostics yet). Decided:
+  a fault of the board (no image, an image refused, overruns beyond
+  the bound, a hang) restarts it, the watchdog not served, no count and
+  no limit; System Failure found by the on-board itself is held until
+  the power is cut.
+- Kn is accepted up to the store's eight steps like the deceleration
+  models, one reading of one wording, the range of 3.13.2.2.9.2.1 kept
+  (B10095; B9975 closed: no change). This undoes the step bound of
+  round 102, which I had recommended on the earlier review's reading.
+- The partners' MAC addresses: static on the train, resolved by ARP on
+  a bench with a PC (B10075, closed).
+- The kept image is written every cycle, on a serial FRAM chosen with
+  the board (the position changes in every moving cycle and the text
+  asks for it at the loss of power).
+
+The packages, in two parts because the join builds on the first three
+(at most four build agents, one package proving the on-board):
+e8/link-silence (the DMI's silence alone, the epoch from the on-board:
+B10099, B10098, B9997), c/kn-kept (Kn's eight steps; the kept image's
+counter after a refused copy and the rows of 4.10: B10095, B10096),
+e8/watchdog (the restart, System Failure held, the test that sees the
+order of the service: B10016, B10097, B10019); then e8/join (the
+executive with the tunnel in the link's frame over UDP, two DMIs by
+the active cab, the kept image carried to the PC: B9896, B9898, B9876,
+B10018, B10077); then the blind review.
+
+Next free backlog id: B10215.
