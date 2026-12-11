@@ -18,7 +18,7 @@
 --
 --  Faults for the negative controls: on one direction, the Nth frame
 --  from now dropped, sent twice, sent after the next one of the same
---  direction, or one byte of its UDP payload raised by one with the
+--  direction to the same box, or one byte of its UDP payload raised by one with the
 --  byte two further lowered by one (the 16-bit sums of IPv4 and UDP
 --  unchanged: the damage reaches the piece's or the link's CRC-32).
 --  Host only (GNAT.Expect, GNAT.OS_Lib).

@@ -68,6 +68,8 @@ begin
    DMI_Test_Robustness.Scenario_Mission;
    DMI_Test_Robustness.Scenario_EVC_Link_Recovery;
    DMI_Test_Dark.Scenario_Dark_Screen;
+   DMI_Test_Dark.Scenario_Dark_Refreshed;
+   DMI_Test_Dark.Scenario_Dark_Silence;
    DMI_Test_Robustness.Scenario_Failure_Sounds;
    DMI_Test_Robustness.Scenario_EVC_Link_Wrong_Length;
    DMI_Test_Robustness.Scenario_Link_Reassembler;

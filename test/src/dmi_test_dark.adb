@@ -55,8 +55,44 @@ package body DMI_Test_Dark is
       return N;
    end Queued;
 
+   None : constant Stream_Element_Array (1 .. 0) := (others => 0);
+
+   --  The dark screen as the on-board's host sends it every cycle
+   procedure Dark is
+   begin
+      DMI_Core.Handle_Message (MSG_DARK_SCREEN, None);
+   end Dark;
+
+   --  N steps of 50 ms, the dark screen every second step (a cycle of
+   --  100 ms); Lit: the steps after which the screen was not dark
+   procedure Refreshed (N : Natural; Lit : out Natural) is
+   begin
+      Lit := 0;
+      for K in 1 .. N loop
+         if K mod 2 = 0 then
+            Dark;
+         end if;
+         Step;
+         if not DMI_Core.Dark_Screen or else DMI_Core.EVC_Link_Lost then
+            Lit := Lit + 1;
+         end if;
+      end loop;
+   end Refreshed;
+
+   --  The steps of silence before the failure picture, at most Max
+   function Steps_To_Lost (Max : Natural) return Natural is
+   begin
+      for K in 1 .. Max loop
+         Step;
+         if DMI_Core.EVC_Link_Lost then
+            return K;
+         end if;
+      end loop;
+      return Max + 1;
+   end Steps_To_Lost;
+
    procedure Scenario_Dark_Screen is
-      None : constant Stream_Element_Array (1 .. 0) := (others => 0);
+      Lit : Natural;
    begin
       DMI_Test_Support.Reset;
       General_Parameters.EVC_Link_Timeout_Ms := 1000;
@@ -67,7 +103,7 @@ package body DMI_Test_Dark is
       DMI_Core.Handle_Message (MSG_DARK_SCREEN, (1 => 0));
       Check (not DMI_Core.Dark_Screen,
              "dark: a dark screen message of another length ignored");
-      DMI_Core.Handle_Message (MSG_DARK_SCREEN, None);
+      Dark;
       Step;
       Check (DMI_Core.Dark_Screen and then not DMI_Core.EVC_Link_Lost,
              "dark: the cab not active: the dark screen");
@@ -78,36 +114,110 @@ package body DMI_Test_Dark is
       Desk (DESK_SETTINGS, 1);
       Desk (DESK_SETTINGS, 0);
       Step;
-      Check (Queued (MSG_DRIVER_ACTION) = 0 and then not DMI_Windows.Is_Open,
-             "dark: no touch and no Settings key taken");
-      --  ten seconds of silence: no failure picture, no sound
-      for K in 1 .. 200 loop
-         Step;
-      end loop;
-      Check (DMI_Core.Dark_Screen and then not DMI_Core.EVC_Link_Lost,
-             "dark: ten seconds of silence, still dark, no failure picture");
+      Check (Queued (MSG_DRIVER_ACTION) = 0 and then not DMI_Windows.Is_Open
+             and then DMI_Core.Dark_Screen,
+             "dark: no touch and no Settings key taken, still dark");
+      --  ten seconds refreshed every cycle: no failure picture, no sound
+      Refreshed (200, Lit);
+      Check (Lit = 0,
+             "dark: ten seconds refreshed every cycle, dark throughout, no"
+             & " failure picture (steps lit" & Lit'Image & ")");
       Expect_No_Sound ("dark: no sound");
       Check_Frame ("dark_screen");
-      --  the isolation key stays (SUBSET-026 4.4.7.1.4, 4.4.13.1.6)
+      --  the isolation key stays (SUBSET-026 4.4.7.1.4, 4.4.13.1.6) and
+      --  does not end the dark screen
+      Desk (DESK_ISOLATION, 1);
+      Check (DMI_Core.Dark_Screen,
+             "dark: the isolation key down, still dark");
+      Refreshed (41, Lit);
+      Desk (DESK_ISOLATION, 0);
+      Check (DMI_Core.Dark_Screen and then Lit = 0,
+             "dark: the isolation key up, still dark");
+      Check (Queued (MSG_DRIVER_ACTION) = 1,
+             "dark: the isolation key held 2 s still taken");
+      --  messages of the on-board that are not of the picture: a second
+      --  dark screen, the on-board's hello, a type the DMI does not take
+      --  (the simulator's desk) and one no message has: still dark, the
+      --  picture not asked for; each checked alone, after a dark screen
+      Dark;
+      Check (DMI_Core.Dark_Screen, "dark: a second dark screen, still dark");
+      DMI_Core.Handle_Message (MSG_DMI_HELLO, None);
+      Check (DMI_Core.Dark_Screen,
+             "dark: the on-board's hello (MSG_DMI_HELLO), still dark");
+      Dark;
+      DMI_Core.Handle_Message (MSG_DESK, (0, 0));
+      Check (DMI_Core.Dark_Screen, "dark: MSG_DESK, still dark");
+      Dark;
+      DMI_Core.Handle_Message (16#7F#, None);
+      Check (DMI_Core.Dark_Screen and then Queued (MSG_DMI_HELLO) = 0,
+             "dark: a type no message has, still dark; the picture not"
+             & " asked for");
+      --  the cab becomes active: a message of the picture ends it
+      Speed (0);
+      Check (not DMI_Core.Dark_Screen and then Queued (MSG_DMI_HELLO) = 1,
+             "dark: a speed state ends the dark screen, the whole picture "
+             & "asked for");
+      General_Parameters.EVC_Link_Timeout_Ms := 0;
+   end Scenario_Dark_Screen;
+
+   procedure Scenario_Dark_Refreshed is
+      Lit : Natural;
+   begin
+      DMI_Test_Support.Reset;
+      General_Parameters.EVC_Link_Timeout_Ms := 1000;
+      Dark;
+      Refreshed (100, Lit);
+      Check (Lit = 0 and then DMI_Core.Dark_Screen,
+             "dark refreshed: a dark screen every cycle for five seconds,"
+             & " dark throughout (steps lit" & Lit'Image & ")");
+      Check_Frame ("dark_screen");
+      General_Parameters.EVC_Link_Timeout_Ms := 0;
+   end Scenario_Dark_Refreshed;
+
+   procedure Scenario_Dark_Silence is
+      Lost_After : Natural;
+      Lit        : Natural;
+   begin
+      DMI_Test_Support.Reset;
+      General_Parameters.EVC_Link_Timeout_Ms := 1000;
+      Speed (40);
+      Step;
+      Drain_Sounds;
+      Drain_Outbox;
+      Dark;
+      --  the silence since the last dark screen: 19 steps (950 ms)
+      --  dark, the failure picture at the 20th (1000 ms)
+      Lost_After := Steps_To_Lost (40);
+      Check (Lost_After = 20 and then not DMI_Core.Dark_Screen,
+             "dark silence: the failure picture after" & Lost_After'Image
+             & " steps of 50 ms without a dark screen (20: the bound,"
+             & " 1000 ms), no longer dark");
+      Check_Frame ("evc_link_lost");
+      --  what the failure picture offers: the isolation key as dark
       Desk (DESK_ISOLATION, 1);
       for K in 1 .. 41 loop
          Step;
       end loop;
       Desk (DESK_ISOLATION, 0);
       Check (Queued (MSG_DRIVER_ACTION) = 1,
-             "dark: the isolation key held 2 s still taken");
-      --  the cab becomes active: a message of the picture ends it
+             "dark silence: the isolation key taken on the failure picture");
+      --  a dark screen after it: dark again, the silence counted anew
+      Dark;
+      Step;
+      Check (DMI_Core.Dark_Screen and then not DMI_Core.EVC_Link_Lost,
+             "dark silence: a dark screen ends the failure picture, dark");
+      Check_Frame ("dark_screen");
+      Refreshed (60, Lit);
+      Check (Lit = 0, "dark silence: then refreshed, dark throughout");
+      --  the control: the picture's own silence as before, the failure
+      --  picture 1000 ms after the last speed state
       Speed (0);
-      Check (not DMI_Core.Dark_Screen and then Queued (MSG_DMI_HELLO) = 1,
-             "dark: a speed state ends the dark screen, the whole picture "
-             & "asked for");
-      for K in 1 .. 21 loop
-         Step;
-      end loop;
-      Check (DMI_Core.EVC_Link_Lost,
-             "dark: after it the silence judged again (failure picture "
-             & "after 1 s)");
+      Lost_After := Steps_To_Lost (40);
+      Check (not DMI_Core.Dark_Screen and then Lost_After = 20,
+             "dark silence: control, a speed state ends the dark screen,"
+             & " the failure picture after" & Lost_After'Image
+             & " steps of its silence");
       General_Parameters.EVC_Link_Timeout_Ms := 0;
-   end Scenario_Dark_Screen;
+   end Scenario_Dark_Silence;
 
 end DMI_Test_Dark;
