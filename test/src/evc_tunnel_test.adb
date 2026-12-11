@@ -1315,7 +1315,8 @@ procedure Evc_Tunnel_Test is
             Copy (N) := EVC_Core.Kept_Copy (N);
          end if;
       end loop;
-      Check (EVC_Core.Counts.Kept_Taken = Stop_At
+      --  a kept image a cycle and one of the power-up
+      Check (EVC_Core.Counts.Kept_Taken = Stop_At + 1
              and then Lengths (1) = EVC_Retained.Image_Length
              and then Lengths (2) = EVC_Retained.Image_Length
              and then Level_Status_Run = 2 and then Level_Run = 2,
@@ -1446,11 +1447,24 @@ procedure Evc_Tunnel_Test is
                 Name & ": restarted as a power-up from the same copies: not"
                 & " failed (mode" & R.Mode'Image & "), the refused images"
                 & R.Rejections'Image);
+         --  no valid copy at a reset: the store damaged, System Failure;
+         --  the installation's empty image at a reset: a new on-board
+         Restart (Copy (1) (1 .. 700), None, As_Reset => True);
+         Check (R.Failed and then R.Mode = SF and then R.Kept_Used = 0,
+                Name & ": restarted as a reset without a valid copy: System"
+                & " Failure (mode" & R.Mode'Image & ")");
+         EVC_Retained.Installation_Image (Marked (1));
+         Restart (Marked (1), Marked (1), As_Reset => True);
+         Check (not R.Failed and then R.Mode /= SF and then R.Kept_Used = 1
+                and then R.Level_Status = 0,
+                Name & ": restarted as a reset from the installation's empty"
+                & " image: a new on-board (mode" & R.Mode'Image & ")");
       end;
       Put_Line ("  " & Name & ": restarted from the copy" & Newer'Image
                 & ", from the copy" & Older'Image
-                & " when the newer is cut; the kept image 1504 B a cycle"
-                & " in the tunnel");
+                & " when the newer is cut; the kept image"
+                & Natural'Image (EVC_Retained.Image_Length + 1)
+                & " B a cycle in the tunnel");
       Bench_Join_PC.Stop;
    end Run_Kept;
 

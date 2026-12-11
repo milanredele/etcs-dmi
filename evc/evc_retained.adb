@@ -704,6 +704,8 @@ is
       Put_I (B, Pos, Boolean'Pos (K.LS_Marker), 1);
       Put_I (B, Pos, LLI (K.Language), 2);
       Put_I (B, Pos, Boolean'Pos (K.Failure), 1);
+      Put_I (B, Pos, Boolean'Pos (K.Position_Valid), 1);
+      Put_I (B, Pos, Boolean'Pos (K.Level_Valid), 1);
    end Put_Kept;
 
    procedure Get_Kept (B : Byte_Array; Pos : in out Natural;
@@ -728,6 +730,8 @@ is
       Get_Bool (B, Pos, K.LS_Marker, OK);
       Get_Lang (B, Pos, K.Language, OK);
       Get_Bool (B, Pos, K.Failure, OK);
+      Get_Bool (B, Pos, K.Position_Valid, OK);
+      Get_Bool (B, Pos, K.Level_Valid, OK);
    end Get_Kept;
 
    --  The image
@@ -756,6 +760,12 @@ is
          end loop;
       end if;
    end Encode;
+
+   procedure Installation_Image (Image : out Image_T) is
+      Empty : constant Kept_T := (others => <>);
+   begin
+      Encode (Empty, 0, Image);
+   end Installation_Image;
 
    function Valid (Bytes : Byte_Array) return Boolean is
      (Bytes'Length = Image_Length

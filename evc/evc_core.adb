@@ -19,6 +19,7 @@ package body EVC_Core
        Refined_State => (State => (Failed_Flag, Fault_Held,
                                    Failed_From, Failed_Commands,
                                    Failed_Room_Free, Kept_Pending,
+                                   Kept_Valid,
                                    Driver_Language, Current_Mode,
                                    Cycle_Count,
                                    Clock_Ms, UTC_Known, UTC_Seconds,
@@ -529,6 +530,7 @@ is
       Failed_From := M_NP;
       Failed_Commands := 0;
       Failed_Room_Free := True;
+      Kept_Valid := (others => False);
       EVC_Retained.Erase;
       --  3.17.2.9.1: nothing kept, the highest supported version
       EVC_System_Version.Restore (False, 0);
@@ -548,6 +550,7 @@ is
       Failed_From := M_NP;
       Failed_Commands := 0;
       Failed_Room_Free := True;
+      Kept_Valid := (others => False);
       --  3.17.2.9, 3.17.2.9.1: the version operated before No Power, or
       --  the highest supported one when it is lost
       EVC_System_Version.Restore (K.Saved and then K.Version_Known,
@@ -591,13 +594,31 @@ is
          --  4.10 column NP: the language the driver selected, unchanged
          Driver_Language := K.Language;
          Kept_Pending := True;
+         --  4.11.1.1: what No Power set invalid, valid when kept; 4.11.1.3:
+         --  an image kept before System Failure (the store frozen while
+         --  the train rolled to its stop) or before a reset with the power
+         --  on (a cycle old, the train moving through the reset) is not
+         --  the position of 3.15.8.1.1 the detection judges against: read
+         --  as a cold movement
+         declare
+            Moved : constant Boolean :=
+              K.Failure or else Kind = EVC_Retained.Reset_With_Power;
+         begin
+            Kept_Valid := (Position => K.Position_Valid and then not Moved,
+                           Level    => K.Level_Valid and then not Moved,
+                           Contact  => K.RBC.Valid and then not Moved,
+                           Moved    => Moved);
+         end;
       end if;
+      --  the image of the power-up, for the host to write before the first
+      --  cycle: the restored data as they are now, invalid, and no mark
+      Save_Retained;
       --  4.6.2: System Failure is left to No Power by [29] (the equipment
       --  NOT powered) or to Isolation only; a reset of the chip with the
       --  power on is neither, so the on-board comes up in SF again, the
       --  emergency brake commanded and the failure's records sent once
-      --  (4.4.5.1.2), whatever else was kept. After a power-off the mark
-      --  is dropped (the next Save_Retained writes none).
+      --  (4.4.5.1.2), whatever else was kept, and the mark set again.
+      --  After a power-off the mark is dropped.
       if Kind = EVC_Retained.Reset_With_Power and then K.Failure then
          Current_Mode := M_SF;
          Enter_Failure;
@@ -838,8 +859,6 @@ is
          return;
       end if;
       Failed_Flag := True;
-      --  held over a reset with the power on (Power_Up)
-      EVC_Retained.Mark_Failure;
       Failed_From := Current_Mode;
       Failed_Commands := TIU_Sent;
       --  SUBSET-027 4.3.1.1: the juridical records of the events that
@@ -857,6 +876,12 @@ is
       Changed := Transition_Exists (Current_Mode, M_SF);
       if Changed then
          Current_Mode := M_SF;
+      end if;
+      --  held over a reset with the power on (Power_Up) with the mode SF
+      --  only: a failure in IS stays IS (no transition enters SF from IS,
+      --  4.6.2), which a reset must not turn into SF
+      if Current_Mode = M_SF then
+         EVC_Retained.Mark_Failure;
       end if;
       --  4.4.5.1.2: the emergency brake as far as the failed on-board
       --  can command it, after the records kept and the failure's own
@@ -878,5 +903,14 @@ is
       pragma Assert
         (if R0 then Failure_Events (Failed_From, Failed_Commands));
    end Enter_Failure;
+
+   procedure Power_Up_Damaged is
+   begin
+      --  nothing kept, the mark: a reset with it (Power_Up) sets SF
+      --  directly, no mode of 4.6.2 entering it
+      EVC_Retained.Erase;
+      EVC_Retained.Mark_Failure;
+      Power_Up (EVC_Retained.Reset_With_Power);
+   end Power_Up_Damaged;
 
 end EVC_Core;

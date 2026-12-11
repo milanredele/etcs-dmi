@@ -168,14 +168,23 @@ procedure Evc_Executive_Test is
       Cleared_Step := False;
    end Record_Service;
 
-   --  The data kept over No Power, when carried: the host's two copies,
-   --  the image written at the end of every cycle served (the board's
-   --  FRAM), both given back at Start; the start a reset when the
-   --  watchdog expired (Poll), a power-up after the power was off else
+   --  The data kept over No Power: the host's two copies, both holding
+   --  the installation's empty image (Install) and given back at every
+   --  Start; when carried, the image of the power-up written after Start
+   --  and that of every cycle served (the board's FRAM); the start a
+   --  reset when the watchdog expired (Poll), a power-up after the power
+   --  was off else
    Carry_Kept  : Boolean := False;
    Reset_Start : Boolean := False;
    Copies      : array (EVC_Retained.Slot_T) of EVC_Retained.Image_T :=
      (others => (others => 0));
+
+   --  The board's installation: the empty image in both copies
+   procedure Install is
+   begin
+      EVC_Retained.Installation_Image (Copies (EVC_Retained.First));
+      Copies (EVC_Retained.Second) := Copies (EVC_Retained.First);
+   end Install;
 
    procedure Write_Kept is
       Image : EVC_Retained.Image_T;
@@ -239,12 +248,10 @@ procedure Evc_Executive_Test is
 
    procedure Restore_Kept (Restored : out Boolean) is
       use type EVC_Retained.Copy_T;
-      Used : EVC_Retained.Copy_T := EVC_Retained.None;
+      Used : EVC_Retained.Copy_T;
    begin
-      if Carry_Kept then
-         EVC_Core.Give_Retained (Copies (EVC_Retained.First),
-                                 Copies (EVC_Retained.Second), Used);
-      end if;
+      EVC_Core.Give_Retained (Copies (EVC_Retained.First),
+                              Copies (EVC_Retained.Second), Used);
       Restored := Used /= EVC_Retained.None;
    end Restore_Kept;
 
@@ -339,6 +346,10 @@ procedure Evc_Executive_Test is
       Since_Start := 0;
       First_Last := 0;
       Exec.Start;
+      --  X1: the image of the power-up written before the first cycle
+      if Exec.State = Exec.Running then
+         Write_Kept;
+      end if;
    end Do_Start;
 
    --  The first take after the last Start is that of the first power-up:
@@ -435,14 +446,16 @@ procedure Evc_Executive_Test is
       end loop;
    end Run_Ms;
 
-   procedure Power_Up (S : Storage_T) is
+   --  A power-up after the power was off, or (Reset) a reset with the
+   --  power on
+   procedure Power_Up (S : Storage_T; Reset : Boolean := False) is
    begin
       Storage := S;
       Work_Ms := 0;
       Late_Once := 0;
       In_Signal := EVC_Ports.Cab_A_Active;
       In_Value := False;
-      Reset_Start := False;
+      Reset_Start := Reset;
       Do_Start;
    end Power_Up;
 
@@ -667,6 +680,73 @@ procedure Evc_Executive_Test is
       Carry_Kept := False;
    end Hang_In_Failure;
 
+   --  X1: a reset with the power on whose store holds no valid image
+   --  means damage (the installation wrote an empty image into both
+   --  copies): System Failure, the emergency brake sent once, then
+   --  silent and served, held over a further reset by the mark of the
+   --  image written at the start; the power cut and back: not failed.
+   --  Controls: the same damaged store after the power was off, a new
+   --  on-board; a reset with the installation's empty image, a new
+   --  on-board, not SF
+   procedure No_Valid_Image_At_Reset is
+   begin
+      Carry_Kept := True;
+      Install;
+      for C in EVC_Retained.Slot_T loop
+         Copies (C) (20) := Copies (C) (20) xor 1;
+      end loop;
+      Power_Up (Good, Reset => True);
+      Check (Exec.State = Exec.Running and then EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_SF,
+             "X1: a reset with no valid kept image: System Failure (state "
+             & Exec.State'Image & ", mode " & EVC_Core.Mode'Image & ")");
+      Run (5);
+      Check (Sends = 1 and then Commands = 1 and then Served = 5
+             and then EVC_Core.Failed,
+             "X5: its emergency brake sent once, then silent, served (sends"
+             & Sends'Image & ", commands" & Commands'Image & ")");
+      Power_Up (Good, Reset => True);
+      Check (EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_SF,
+             "X1: a further reset: still System Failure (the mark)");
+      Power_Up (Good);
+      Run (3);
+      Check (not EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_SB,
+             "4.6.2 [29]: the power cut and back, a new on-board (mode "
+             & EVC_Core.Mode'Image & ")");
+      --  the damaged store after the power was off
+      for C in EVC_Retained.Slot_T loop
+         Copies (C) (20) := Copies (C) (20) xor 1;
+      end loop;
+      Power_Up (Good);
+      Run (3);
+      Check (not EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_SB,
+             "X1: no valid kept image after the power was off: a new "
+             & "on-board (mode " & EVC_Core.Mode'Image & ")");
+      --  the installation's empty image at a reset
+      Install;
+      declare
+         K  : EVC_Retained.Kept_T;
+         OK : Boolean;
+      begin
+         EVC_Retained.Decode (Copies (EVC_Retained.First), K, OK);
+         Check (OK and then EVC_Retained.Valid (Copies (EVC_Retained.First))
+                and then not K.Saved and then not K.Failure
+                and then EVC_Retained.Counter_Of
+                           (Copies (EVC_Retained.First)) = 0,
+                "the installation's image: valid, nothing saved, no mark");
+      end;
+      Power_Up (Good, Reset => True);
+      Check (Exec.State = Exec.Running and then not EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_NP,
+             "X1: a reset with the installation's empty image: a new "
+             & "on-board, not SF (mode " & EVC_Core.Mode'Image & ")");
+      Run (3);
+      Check (not EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_SB,
+             "X1: then Stand By");
+      Carry_Kept := False;
+      Install;
+   end No_Valid_Image_At_Reset;
+
    procedure Fails_Leaving_Sleeping is
    begin
       Power_Up (Good);
@@ -700,6 +780,7 @@ begin
    Early_Arg := Ada.Command_Line.Argument_Count > 0
      and then Ada.Command_Line.Argument (1) = "--serve-early";
    Serve_Early := Early_Arg;
+   Install;
    Nominal;
    Early_Service_Control;
    Late_Cycle;
@@ -707,6 +788,7 @@ begin
    No_Or_Damaged_Image;
    On_Board_Fails;
    Hang_In_Failure;
+   No_Valid_Image_At_Reset;
    Fails_Leaving_Sleeping;
    Put_Line ("evc_executive_test:" & Checks'Image & " checks,"
              & Failures'Image & " failed");

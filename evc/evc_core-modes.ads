@@ -445,9 +445,13 @@ is
    --  of the trackside supported levels is deleted and the rest stays
    --  invalid until validated otherwise (the start of mission);
    --  no cold movement, the RBC contact and the EOLM too (EVC_Loop:
-   --  deleted otherwise)
+   --  deleted otherwise). Only what was valid when kept (Kept_Valid: No
+   --  Power set it invalid, 4.11.1.1); a kept image the detection cannot
+   --  vouch for (Kept_Valid.Moved: kept before System Failure or before a
+   --  reset with the power on) is read as a cold movement (4.11.1.3)
+   --  @req 4.11.1.1, 4.11.1.3
    procedure Revalidate_Kept
-     with Global => (Input  => EVC_Odometry.State,
+     with Global => (Input  => (EVC_Odometry.State, Kept_Valid),
                      In_Out => (Kept_Pending, EVC_Levels.State,
                                 EVC_Position.State, EVC_Radio.State,
                                 EVC_Loop.State, EVC_Origins.State)),
@@ -486,7 +490,8 @@ is
                             else not EVC_Position.LRBG.Valid);
 
    --  9. 4.10 column NP: what is kept over No Power, as it is at the end of
-   --  each cycle (EVC_Retained)
+   --  each cycle and at the power-up (EVC_Retained), without the mark of
+   --  System Failure (Enter_Failure's)
    --  @req 3.17.2.9, 3.18.2.7, 3.15.9.5
    procedure Save_Retained
      with Global => (Input  => (EVC_Levels.State, EVC_Position.State,
@@ -496,6 +501,8 @@ is
                                 EVC_VBC.State, EVC_Loop.State,
                                 EVC_Origins.State, EVC_LS_Display.State,
                                 Driver_Language),
-                     Output => EVC_Retained.State);
+                     Output => EVC_Retained.State),
+          Post => EVC_Retained.Saved
+                  and then not EVC_Retained.Failure_Marked;
 
 end EVC_Core.Modes;

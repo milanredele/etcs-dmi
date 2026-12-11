@@ -71,6 +71,10 @@ is
             Restore_Kept (Restored);
             if Restored then
                EVC_Core.Power_Up (Start_Kind);
+            elsif EVC_Retained."=" (Start_Kind, EVC_Retained.Reset_With_Power)
+            then
+               --  the store damaged: System Failure until the power is cut
+               EVC_Core.Power_Up_Damaged;
             else
                EVC_Core.Initialise;
             end if;

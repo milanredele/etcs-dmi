@@ -27,10 +27,13 @@
 --  the tunnel carried), and the DMI's frames come by Take_DMI, kept
 --  with the tunnel's inputs in the order of their arrival. With
 --  Carry_Kept, the data kept over No Power travel to the PC: after a
---  cycle the image of EVC_Core.Take_Retained and the copy it overwrites
---  (a Kept record before the status), and at the power-up the copies
---  the PC gave back (Kept_Copy records before Initialise) go to
---  EVC_Core.Give_Retained, Power_Up following when one was used.
+--  cycle, and after the power-up before the first cycle, the image of
+--  EVC_Core.Take_Retained and the copy it overwrites (a Kept record),
+--  and at the power-up the copies the PC gave back (Kept_Copy records
+--  before Initialise) go to EVC_Core.Give_Retained, Power_Up following
+--  when one was used. Without Carry_Kept the board has no store: a
+--  reset the PC orders finds no valid image and comes up in System
+--  Failure (Board_Executive X1).
 --
 --  No OS, no file, no socket: the bytes come in by Receive, from any
 --  reader in pieces of any size, and go out by Send, the caller's.

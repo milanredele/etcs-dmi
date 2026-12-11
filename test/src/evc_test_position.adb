@@ -1927,6 +1927,180 @@ package body EVC_Test_Position is
       EVC_Retained.Erase;
    end Scenario_Kept_Failure;
 
+   --  The odometer's first sample after a power-up: standing, the cold
+   --  movement detection available, 1 m moved (3.15.8.1.1: no cold
+   --  movement)
+   function No_Cold return EVC_Bytes.Byte_Array is
+     (Odometer_Payload (0, 0, 0, 0, 0, 0, 0, 1, 100));
+
+   --  The kept position, level and RBC contact all invalid
+   function Kept_Invalid return Boolean is
+     (Pos.Status = Pos.Invalid
+      and then EVC_Core.Level_Status = EVC_Modes.Invalid
+      and then EVC_Radio.Contact.Known
+      and then not EVC_Radio.Contact.Valid);
+
+   --  4.11.1.1 (PDF page 89): only the information No Power set invalid
+   --  is made valid by "no cold movement"; 4.11.1.3: when the detection
+   --  cannot confirm that no cold movement took place, nothing is made
+   --  valid but by other means; 3.15.8.1.1: no cold movement is judged
+   --  against the position stored when No Power was entered. A failed
+   --  on-board keeps no image (Tick returns at once), so the kept
+   --  position is the one before System Failure while the train rolls to
+   --  its stop; a reset with the power on restores an image a cycle old
+   --  while the train moves through the reset: in both the detection,
+   --  which watches the time without power, cannot confirm it, read as a
+   --  cold movement. A position, level or contact kept invalid is not
+   --  made valid either (not set invalid by No Power). The control (no
+   --  failure, power cut, no cold movement: valid) is Scenario_Kept_Image
+   procedure Scenario_Kept_Through_Failure is
+      use type EVC_Retained.Copy_T;
+      Img        : EVC_Retained.Image_T;
+      Copy, Used : EVC_Retained.Copy_T;
+   begin
+      --  SF at speed, 400 m to the stop, the power cut and back
+      Kept_Mission (Img, Copy);
+      EVC_Core.Enter_Failure;
+      Run_To (60_000);
+      EVC_Core.Take_Retained (Img, Copy);
+      Power_Up_From (Img, Empty, Used);
+      Input (Odometer, No_Cold);
+      Cycle;
+      Check (Used /= EVC_Retained.None and then Kept_Invalid
+             and then Pos.SOLR.Valid,
+             "kept through failure: after System Failure and the power "
+             & "cut, no cold movement: the position, the level and the RBC "
+             & "contact left invalid (4.11.1.3), position "
+             & Pos.Status'Image);
+      --  the same image again (the power cut before the first sample),
+      --  then the image of this power-up: kept invalid, not revalidated
+      Take;
+      EVC_Core.Take_Retained (Img, Copy);
+      Power_Up_From (Img, Empty, Used);
+      Input (Odometer, No_Cold);
+      Cycle;
+      Check (Used /= EVC_Retained.None and then Kept_Invalid,
+             "kept through failure: kept invalid, a second power cycle "
+             & "with no cold movement leaves it invalid (4.11.1.1), "
+             & "position " & Pos.Status'Image);
+      --  a reset with the power on: the image of the last cycle, the
+      --  train 400 m on
+      Kept_Mission (Img, Copy);
+      Run_To (60_000);
+      EVC_Retained.Erase;
+      EVC_Core.Give_Retained (Img, Empty, Used);
+      EVC_Core.Power_Up (EVC_Retained.Reset_With_Power);
+      Input (Odometer, No_Cold);
+      Cycle;
+      Check (Used /= EVC_Retained.None and then not EVC_Core.Failed
+             and then Kept_Invalid,
+             "kept through failure: a reset with the power on, no cold "
+             & "movement: left invalid (4.11.1.3), position "
+             & Pos.Status'Image);
+      --  no failure: a cold movement leaves it invalid, the image of the
+      --  next cycle keeps it so; after the next power cut no cold
+      --  movement does not make it valid (4.11.1.1: not set invalid by
+      --  No Power)
+      Kept_Mission (Img, Copy);
+      Power_Up_From (Img, Empty, Used);
+      Input (Odometer, Odometer_Payload (0, 0, 0, 0, 0, 0, 0, 1, 250));
+      Cycle;
+      Check (Used /= EVC_Retained.None and then Kept_Invalid,
+             "kept through failure: a cold movement, left invalid");
+      EVC_Core.Take_Retained (Img, Copy);
+      Power_Up_From (Img, Empty, Used);
+      Input (Odometer, No_Cold);
+      Cycle;
+      Check (Used /= EVC_Retained.None and then Kept_Invalid,
+             "kept through failure: kept invalid after a cold movement, "
+             & "the next power cycle's no cold movement leaves it invalid "
+             & "(4.11.1.1), position " & Pos.Status'Image);
+      EVC_Retained.Erase;
+   end Scenario_Kept_Through_Failure;
+
+   --  4.6.2 (PDF page 48): IS is left to NP by [29] only, no transition
+   --  enters SF from IS. A failure found in IS keeps the mode (no brake,
+   --  4.4.3.1.1), so it leaves no mark of System Failure: a reset with
+   --  the power on does not come up in SF. Control: the same failure in
+   --  SB marks it (Scenario_Kept_Failure)
+   procedure Scenario_Kept_Failure_In_IS is
+      Img        : EVC_Retained.Image_T;
+      Copy, Used : EVC_Retained.Copy_T;
+      K          : EVC_Retained.Kept_T;
+      OK         : Boolean;
+   begin
+      Kept_Mission (Img, Copy);
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_IS, EVC_Modes.L1);
+      Cycle;
+      EVC_Core.Enter_Failure;
+      Take;
+      EVC_Core.Tick (100);
+      Take;
+      EVC_Core.Take_Retained (Img, Copy);
+      EVC_Retained.Decode (Img, K, OK);
+      Check (OK and then EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_IS and then not K.Failure,
+             "kept failure in IS: failed, still IS, no mark in the image");
+      EVC_Retained.Erase;
+      EVC_Core.Give_Retained (Img, Empty, Used);
+      EVC_Core.Power_Up (EVC_Retained.Reset_With_Power);
+      Take;
+      Check (not EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_NP
+             and then Count_Port (TIU) = 0,
+             "kept failure in IS: a reset with the power on, not SF, no "
+             & "emergency brake commanded (4.6.2), mode "
+             & EVC_Core.Mode'Image & ", TIU records"
+             & Count_Port (TIU)'Image);
+      EVC_Retained.Erase;
+   end Scenario_Kept_Failure_In_IS;
+
+   --  The image of the power-up, before the first cycle: after the power
+   --  was off the mark of System Failure is dropped (4.6.2 [29]) in the
+   --  store at once, so that the host writes it before the first cycle
+   --  over the copy not used; a reset there comes up from it, not in SF,
+   --  and the position kept from before SF is not revalidated by it.
+   --  Control: the copy written last holds no mark, the other one still
+   --  does (a write cut there leaves the old one whole)
+   procedure Scenario_Kept_Power_Up_Image is
+      use type EVC_Retained.Copy_T;
+      Copies     : array (EVC_Retained.Slot_T) of EVC_Retained.Image_T :=
+        (others => (others => 0));
+      Img        : EVC_Retained.Image_T;
+      Copy, Used : EVC_Retained.Copy_T;
+      K          : EVC_Retained.Kept_T;
+      OK         : Boolean;
+   begin
+      Kept_Mission (Img, Copy);
+      EVC_Core.Enter_Failure;
+      Run_To (60_000);
+      EVC_Core.Take_Retained (Img, Copy);
+      Copies (EVC_Retained.First) := Img;
+      --  the power cut and back; the power-up's image written at once
+      Power_Up_From (Copies (EVC_Retained.First), Empty, Used);
+      EVC_Core.Take_Retained (Img, Copy);
+      EVC_Retained.Decode (Img, K, OK);
+      Check (Used = EVC_Retained.First and then Copy = EVC_Retained.Second
+             and then OK and then not K.Failure,
+             "power-up image: over the copy not used, no mark");
+      Copies (Copy) := Img;
+      --  a reset before the first cycle
+      EVC_Retained.Erase;
+      EVC_Core.Give_Retained (Copies (EVC_Retained.First),
+                              Copies (EVC_Retained.Second), Used);
+      EVC_Core.Power_Up (EVC_Retained.Reset_With_Power);
+      Check (Used = EVC_Retained.Second and then not EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_NP,
+             "power-up image: a reset before the first cycle, not SF, mode "
+             & EVC_Core.Mode'Image);
+      Input (Odometer, No_Cold);
+      Cycle;
+      Check (Kept_Invalid,
+             "power-up image: the position kept from before SF not "
+             & "revalidated after that reset, position "
+             & Pos.Status'Image);
+      EVC_Retained.Erase;
+   end Scenario_Kept_Power_Up_Image;
+
 
    --  3.6.3.1.3.1: a group read in SH with the train moving against its
    --  orientation (cab A, the train backing over the group 10 at 100 m)

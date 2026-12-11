@@ -49,6 +49,14 @@ package EVC_Test_Position is
    --  4.6.2: System Failure held over a reset with the power on, dropped
    --  after the power was off
    procedure Scenario_Kept_Failure;
+   --  4.11.1.1, 4.11.1.3: what was kept before System Failure, or before
+   --  a reset with the power on, is not revalidated by "no cold movement"
+   procedure Scenario_Kept_Through_Failure;
+   --  4.6.2: the mark of System Failure only with the mode SF
+   procedure Scenario_Kept_Failure_In_IS;
+   --  The image of the power-up written before the first cycle: a reset
+   --  there finds no old mark of System Failure
+   procedure Scenario_Kept_Power_Up_Image;
    --  3.6.3.1.3.1: a group read in SH against the orientation
    procedure Scenario_Crossing_Direction;
    --  3.6.2.2.2.3: a message of the RBC with NID_LRBG unknown accepted
