@@ -45,6 +45,7 @@ with EVC_Core;
 with EVC_Modes;
 with EVC_Outbox;
 with EVC_Ports;
+with EVC_Retained;
 with Interfaces;      use Interfaces;
 
 procedure Evc_Executive_Test is
@@ -167,11 +168,35 @@ procedure Evc_Executive_Test is
       Cleared_Step := False;
    end Record_Service;
 
+   --  The data kept over No Power, when carried: the host's two copies,
+   --  the image written at the end of every cycle served (the board's
+   --  FRAM), both given back at Start; the start a reset when the
+   --  watchdog expired (Poll), a power-up after the power was off else
+   Carry_Kept  : Boolean := False;
+   Reset_Start : Boolean := False;
+   Copies      : array (EVC_Retained.Slot_T) of EVC_Retained.Image_T :=
+     (others => (others => 0));
+
+   procedure Write_Kept is
+      Image : EVC_Retained.Image_T;
+      Copy  : EVC_Retained.Copy_T;
+   begin
+      if Carry_Kept then
+         EVC_Core.Take_Retained (Image, Copy);
+         Copies (Copy) := Image;
+      end if;
+   end Write_Kept;
+
+   function Start_Kind return EVC_Retained.Start_T is
+     (if Reset_Start then EVC_Retained.Reset_With_Power
+      else EVC_Retained.Power_Was_Off);
+
    procedure Serve_Watchdog is
    begin
       if not Serve_Early then
          Record_Service;
       end if;
+      Write_Kept;
    end Serve_Watchdog;
 
    procedure Clear_Flag is
@@ -213,8 +238,14 @@ procedure Evc_Executive_Test is
    end Read_Image;
 
    procedure Restore_Kept (Restored : out Boolean) is
+      use type EVC_Retained.Copy_T;
+      Used : EVC_Retained.Copy_T := EVC_Retained.None;
    begin
-      Restored := False;
+      if Carry_Kept then
+         EVC_Core.Give_Retained (Copies (EVC_Retained.First),
+                                 Copies (EVC_Retained.Second), Used);
+      end if;
+      Restored := Used /= EVC_Retained.None;
    end Restore_Kept;
 
    --  One TIU input a cycle (the desk closed, no cab, or In_Signal), a
@@ -296,6 +327,7 @@ procedure Evc_Executive_Test is
       Serve_Watchdog => Serve_Watchdog,
       Read_Image     => Read_Image,
       Restore_Kept   => Restore_Kept,
+      Start_Kind     => Start_Kind,
       Next_Input     => Next_Input,
       Send           => Send);
 
@@ -344,6 +376,7 @@ procedure Evc_Executive_Test is
          WD_Running := False;
          Expired := False;
          Input_Ready := False;
+         Reset_Start := True;
          Do_Start;
          return;
       end if;
@@ -409,6 +442,7 @@ procedure Evc_Executive_Test is
       Late_Once := 0;
       In_Signal := EVC_Ports.Cab_A_Active;
       In_Value := False;
+      Reset_Start := False;
       Do_Start;
    end Power_Up;
 
@@ -587,20 +621,50 @@ procedure Evc_Executive_Test is
              & Served'Image & ", resets" & Resets'Image & ")");
    end On_Board_Fails;
 
+   --  A hang in System Failure, the kept image carried: the reset (the
+   --  chip's reset cause, not a power-on) comes up in System Failure from
+   --  the mark of the image (SUBSET-026 4.6.2: SF left to NP by [29] or
+   --  to IS only), the emergency brake for the failure sent once
+   --  (4.4.5.1.2), then served and silent. Control: the power cut and
+   --  back, the same hang restarts the on-board from its power-up
    procedure Hang_In_Failure is
    begin
+      Carry_Kept := True;
+      Run (2);
+      Check (EVC_Core.Failed and then Sends = 0 and then Served = 2,
+             "X5: the images of the failed on-board written");
       Hang_Now := True;
       Run_Ms (2 * Watchdog_Ms + 250);
       Check (Resets = 1 and then Late_Served = 1 and then Out_Of_Order = 0,
              "X3: a hang: the watchdog expired before the cycle's end, the"
              & " board restarted (resets" & Resets'Image & ", late"
              & Late_Served'Image & ")");
-      Check (Exec.State = Exec.Running and then not EVC_Core.Failed
-             and then Since_Start >= 1 and then Start_Outputs,
-             "the limit: a hang in System Failure restarts the on-board"
-             & " from its power-up, System Failure forgotten (state "
+      Check (Exec.State = Exec.Running and then EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_SF
+             and then Since_Start = 1 and then Commands = 1,
+             "4.6.2: a hang in System Failure restarts the on-board in"
+             & " System Failure, its emergency brake sent once (state "
              & Exec.State'Image & ", failed " & EVC_Core.Failed'Image
-             & ", sends" & Since_Start'Image & ")");
+             & ", sends" & Since_Start'Image & ", commands"
+             & Commands'Image & ")");
+      Run (20);
+      Check (Sends = 0 and then Served = 20 and then Resets = 0
+             and then EVC_Core.Failed,
+             "X5: then nothing sent, served every cycle, never reset");
+      Power_Up (Good);
+      Run (5);
+      Check (Exec.State = Exec.Running and then not EVC_Core.Failed
+             and then EVC_Core.Mode /= EVC_Modes.M_SF and then Commands = 5,
+             "4.6.2 [29]: the power cut and back, System Failure left (mode "
+             & EVC_Core.Mode'Image & ")");
+      Hang_Now := True;
+      Run_Ms (2 * Watchdog_Ms + 250);
+      Check (Resets = 1 and then Exec.State = Exec.Running
+             and then not EVC_Core.Failed and then Since_Start >= 1,
+             "X3: the same hang after the power-off: the restart from the"
+             & " power-up, not failed (resets" & Resets'Image & ", failed "
+             & EVC_Core.Failed'Image & ")");
+      Carry_Kept := False;
    end Hang_In_Failure;
 
    procedure Fails_Leaving_Sleeping is

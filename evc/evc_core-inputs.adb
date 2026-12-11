@@ -482,6 +482,15 @@ is
       end loop;
    end Read_Released_Messages;
 
+   procedure Take_Language is
+      use EVC_Driver_Requests;
+   begin
+      if Entered (Language) then
+         Driver_Language :=
+           EVC_Retained.Language_T (VBC_Code (Language) and 16#FFFF#);
+      end if;
+   end Take_Language;
+
    procedure Take_VBC_Requests is
       use EVC_Driver_Requests;
       use ETCS_Variables;
@@ -586,6 +595,7 @@ is
       end if;
       EVC_Levels.Begin_Cycle;
       Take_VBC_Requests;
+      Take_Language;
       Read_Telegrams;
       Read_Loop_Messages;
       Read_Radio_Events;

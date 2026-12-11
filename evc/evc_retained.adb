@@ -41,6 +41,14 @@ is
       Store := K;
    end Save;
 
+   function Failure_Marked return Boolean is (Store.Failure)
+     with Refined_Global => Store;
+
+   procedure Mark_Failure is
+   begin
+      Store.Failure := True;
+   end Mark_Failure;
+
    procedure Load (K : out Kept_T) is
    begin
       K := Store;
@@ -188,6 +196,7 @@ is
    procedure Get_Fact  is new Get_D (Factor_Milli_T, 2);
    procedure Get_Dec   is new Get_D (Decel_Mms2_T, 2);
    procedure Get_Orig  is new Get_D (EVC_Origins.Count_T, 1);
+   procedure Get_Lang  is new Get_D (Language_T, 2);
 
    --  The records, Put and Get in the same order
 
@@ -690,6 +699,8 @@ is
       Put_VBC (B, Pos, K.VBC);
       Put_EOLM (B, Pos, K.EOLM);
       Put_I (B, Pos, Boolean'Pos (K.LS_Marker), 1);
+      Put_I (B, Pos, LLI (K.Language), 2);
+      Put_I (B, Pos, Boolean'Pos (K.Failure), 1);
    end Put_Kept;
 
    procedure Get_Kept (B : Byte_Array; Pos : in out Natural;
@@ -712,6 +723,8 @@ is
       Get_VBC (B, Pos, K.VBC, OK);
       Get_EOLM (B, Pos, K.EOLM, OK);
       Get_Bool (B, Pos, K.LS_Marker, OK);
+      Get_Lang (B, Pos, K.Language, OK);
+      Get_Bool (B, Pos, K.Failure, OK);
    end Get_Kept;
 
    --  The image

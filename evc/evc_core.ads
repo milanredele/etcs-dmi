@@ -109,6 +109,14 @@ is
    function Failed return Boolean
      with Global => State;
 
+   --  4.10 column NP (unchanged): the language used to display
+   --  information to the driver, the last the driver selected
+   --  (MSG_DRIVER_DATA kind 10), kept over No Power (EVC_Retained);
+   --  EVC_Retained.No_Language before any
+   --  @req 4.10.1.3 Table
+   function Language return EVC_Retained.Language_T
+     with Global => State;
+
    --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: the modes of a sleeping, non
    --  leading or Passive Shunting engine, which a safety critical fault
    --  shall not stop if possible: the fault is memorised there
@@ -217,9 +225,13 @@ is
    --  (3.6.1.3.3), the kept LRBG the SOLR (3.6.4.2.2.1); the cold
    --  movement detection read at the first odometer sample then makes
    --  them valid or leaves them invalid (4.11.1.1, 4.11.1.3). The first
-   --  power-up of an on-board is Initialise.
-   --  @req 3.6.4.2.2.1, 3.15.8.2, 4.11.1.1, 4.11.1.3
+   --  power-up of an on-board is Initialise. Kind, the host's: after a
+   --  reset with the power on, the mark of System Failure kept brings
+   --  the on-board up in SF (Enter_Failure); after the power was off the
+   --  mark is dropped.
+   --  @req 3.6.4.2.2.1, 3.15.8.2, 4.11.1.1, 4.11.1.3, 4.4.5.1.2
    procedure Power_Up
+     (Kind : EVC_Retained.Start_T := EVC_Retained.Power_Was_Off)
      with Global => (Output => (State, EVC_Received.Store,
                                 EVC_Odometry.State,
                                 EVC_Origins.State,
@@ -244,11 +256,13 @@ is
                                 EVC_Radio_Info.State,
                                 EVC_System_Version.State,
                                 EVC_VBC.State, EVC_Loop.State),
-                     Input  => (EVC_Config.State, EVC_Retained.State),
+                     Input  => EVC_Config.State,
                      In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command,
-                                EVC_Outbox.Room)),
-          Post => Mode = M_NP
-                  and then not Failed
+                                EVC_Outbox.Room, EVC_Retained.State)),
+          Post => (if EVC_Retained."=" (Kind, EVC_Retained.Reset_With_Power)
+                     and then EVC_Retained.Failure_Marked'Old
+                   then Mode = M_SF and then Failed
+                   else Mode = M_NP and then not Failed)
                   and then not Fault_Memorised
                   and then Room_Kept
                   and then Cycle = 0
@@ -671,7 +685,7 @@ is
                                 EVC_Radio.State, EVC_System_Version.State),
                      In_Out => (State, EVC_Outbox.Queue,
                                 EVC_Outbox.Command, EVC_Outbox.Room,
-                                EVC_Sessions.State)),
+                                EVC_Sessions.State, EVC_Retained.State)),
           Post =>
             (if not Failed'Old and then Fault_Kept_Mode (Mode'Old)
              then Fault_Kept (Mode'Old)
@@ -680,6 +694,7 @@ is
                   and then EVC_Bytes."=" (EVC_Outbox.TIU_Command,
                                           EVC_Outbox.TIU_Command'Old)
              else Failed
+                  and then EVC_Retained.Failure_Marked
                   and then Failure_Queued (EVC_Outbox.Queue_Bytes'Old,
                                            Mode'Old, Commands_Sent'Old,
                                            EVC_Outbox.Room_Empty'Old)
@@ -813,6 +828,10 @@ private
    --  4.11.1.1: data kept over No Power wait for the cold movement
    --  detection (Power_Up)
    Kept_Pending         : Boolean := False
+     with Part_Of => State;
+   --  the language the driver selected (Language)
+   Driver_Language      : EVC_Retained.Language_T :=
+     EVC_Retained.No_Language
      with Part_Of => State;
    Current_Mode         : Mode_T := M_NP
      with Part_Of => State;

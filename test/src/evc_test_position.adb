@@ -1812,6 +1812,121 @@ package body EVC_Test_Position is
       EVC_Retained.Erase;
    end Scenario_Kept_LS_Marker;
 
+   --  4.10 column NP (unchanged): the language the driver selected
+   --  (MSG_DRIVER_DATA kind 10) kept by the on-board, the DMI's box
+   --  having no store: in the image, restored at the power-up, unchanged
+   --  by the first cycle. Control: no image, no language (the DMI shows
+   --  its default, DMI 5.5.1.1)
+   procedure Scenario_Kept_Language is
+      use type EVC_Retained.Copy_T;
+      German     : constant EVC_Retained.Language_T :=
+        Character'Pos ('d') + 256 * Character'Pos ('e');
+      Img        : EVC_Retained.Image_T;
+      Copy, Used : EVC_Retained.Copy_T;
+   begin
+      Kept_Mission (Img, Copy);
+      Input (DMI, Frame (EVC_DMI_Port.MSG_DRIVER_DATA,
+                         EVC_Bytes.Byte_Array'(10, Character'Pos ('d'),
+                                               Character'Pos ('e'))));
+      Cycle;
+      Check (EVC_Core.Language = German,
+             "kept language: the driver's selection taken, got"
+             & EVC_Core.Language'Image);
+      EVC_Core.Take_Retained (Img, Copy);
+      Power_Up_From (Img, Empty, Used);
+      Check (Used /= EVC_Retained.None and then EVC_Core.Language = German,
+             "kept language: restored after No Power (4.10 column NP: "
+             & "unchanged), got" & EVC_Core.Language'Image);
+      Cycle;
+      Check (EVC_Core.Language = German,
+             "kept language: unchanged by the first cycle after No Power");
+      Power_Up_From (Empty, Empty, Used);
+      Check (Used = EVC_Retained.None
+             and then EVC_Core.Language = EVC_Retained.No_Language,
+             "kept language: no image, none (the DMI's default)");
+      EVC_Retained.Erase;
+   end Scenario_Kept_Language;
+
+   --  4.6.2 (PDF page 48): System Failure is left to No Power by [29]
+   --  ("NOT powered") or to Isolation by [1] only. A reset with the power
+   --  on is neither: the mark in the image of the failed on-board brings
+   --  it up in SF again, 4.4.5.1.2 the emergency brake commanded with the
+   --  reason "failure", the failure's records sent once, then nothing.
+   --  Controls: the same image after the power was off (the mark dropped,
+   --  the power-up of 4.11), a reset of an on-board not failed, a reset
+   --  without a readable image (nothing kept, no mark)
+   procedure Scenario_Kept_Failure is
+      use type EVC_Retained.Copy_T;
+      use type EVC_Bytes.Byte_Array;
+      Failed_Img, Good_Img, Img : EVC_Retained.Image_T;
+      Copy, Used : EVC_Retained.Copy_T;
+      K     : EVC_Retained.Kept_T;
+      OK    : Boolean;
+      Quiet : Boolean := True;
+   begin
+      Kept_Mission (Good_Img, Copy);
+      EVC_Core.Enter_Failure;
+      Take;
+      EVC_Core.Tick (100);
+      Take;
+      EVC_Core.Take_Retained (Failed_Img, Copy);
+      EVC_Retained.Decode (Failed_Img, K, OK);
+      Check (OK and then K.Saved and then K.Failure,
+             "kept failure: the mark in the image of the failed on-board");
+      EVC_Retained.Erase;
+      EVC_Core.Give_Retained (Failed_Img, Empty, Used);
+      EVC_Core.Power_Up (EVC_Retained.Reset_With_Power);
+      Check (Used /= EVC_Retained.None and then EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_SF,
+             "kept failure: a reset with the power on comes up in SF "
+             & "(4.6.2), mode " & EVC_Core.Mode'Image);
+      Take;
+      Check (Parsed and then Rec_Count >= 1
+             and then Count_Port (TIU) = 1
+             and then Recs (Rec_Count).Port = TIU
+             and then Out_Buf (Recs (Rec_Count).First .. Recs (Rec_Count).Last)
+                        = EVC_Ports.TIU_Output (EVC_Ports.TIU_EBC,
+                                                EVC_Ports.TIU_Reason_Failure),
+             "kept failure: the emergency brake for the failure sent once "
+             & "after the reset (4.4.5.1.2)," & Rec_Count'Image
+             & " records");
+      for I in 1 .. 5 loop
+         EVC_Core.Tick (100);
+         Take;
+         Quiet := Quiet and then Out_Last = 0;
+      end loop;
+      EVC_Core.Take_Retained (Img, Copy);
+      EVC_Retained.Decode (Img, K, OK);
+      Check (Quiet and then EVC_Core.Failed and then OK and then K.Failure,
+             "kept failure: then silent, the mark held for the next reset");
+      --  the power was off: the same image
+      Power_Up_From (Failed_Img, Empty, Used);
+      Check (Used /= EVC_Retained.None and then not EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_NP,
+             "kept failure: after the power was off, NP (4.6.2 [29])");
+      Cycle;
+      EVC_Core.Take_Retained (Img, Copy);
+      EVC_Retained.Decode (Img, K, OK);
+      Check (not EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_SB
+             and then OK and then not K.Failure,
+             "kept failure: then SB, the mark dropped from the image, mode "
+             & EVC_Core.Mode'Image);
+      --  a reset of an on-board not failed: the power-up of 4.11
+      EVC_Retained.Erase;
+      EVC_Core.Give_Retained (Good_Img, Empty, Used);
+      EVC_Core.Power_Up (EVC_Retained.Reset_With_Power);
+      Check (Used /= EVC_Retained.None and then not EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_NP,
+             "kept failure: a reset without the mark, the power-up");
+      --  a reset without a readable image: nothing kept, no mark
+      EVC_Retained.Erase;
+      EVC_Core.Give_Retained (Empty, Empty, Used);
+      EVC_Core.Power_Up (EVC_Retained.Reset_With_Power);
+      Check (Used = EVC_Retained.None and then not EVC_Core.Failed,
+             "kept failure: a reset without a readable image, no mark");
+      EVC_Retained.Erase;
+   end Scenario_Kept_Failure;
+
 
    --  3.6.3.1.3.1: a group read in SH with the train moving against its
    --  orientation (cab A, the train backing over the group 10 at 100 m)
