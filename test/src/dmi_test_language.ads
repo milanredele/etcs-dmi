@@ -16,6 +16,8 @@ package DMI_Test_Language is
 
    procedure Scenario_Lang_Reset;
 
+   procedure Scenario_Lang_From_Onboard;
+
    procedure Scenario_Lang_Settings_Sequence;
 
    procedure Scenario_Lang_Simulator;

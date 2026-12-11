@@ -435,6 +435,25 @@ package DMI_Protocol is
    --  length.
    Dark_Screen_Length : constant := 0;
 
+   MSG_LANGUAGE : constant Msg_Type_T := 16#14#;
+   --  The language the driver selected, kept by the on-board
+   --  (EVC_Core.Language, in what it keeps without power; decision of
+   --  the user: the DMI's box has no store and comes up in its default,
+   --  DMI 5.5.1.1): code 2 bytes, as MSG_DRIVER_DATA kind 10 carries it
+   --  (ISO 639-1, lower case Latin-1 letters), 0 0 none selected. The
+   --  on-board sends it as it sends MSG_STORED_VALUES: in the first
+   --  cycle, at a change, and again after MSG_DMI_HELLO. The DMI selects
+   --  its texts by it (DMI_Texts); none selected or a code it does not
+   --  hold: it keeps the language it shows. Receiving the language it
+   --  shows changes nothing and sends nothing back. An on-board that
+   --  never sends it leaves the DMI at its own language. Decision: a
+   --  message of its own, not a fourth form of MSG_STORED_VALUES: a DMI
+   --  that does not know it ignores it whole (an unknown type), where an
+   --  unknown length of MSG_STORED_VALUES would drop the stored values
+   --  with it. Fixed length Language_Length; a receiver ignores any other
+   --  length.
+   Language_Length : constant := 2;
+
    MSG_ATO : constant Msg_Type_T := 16#0B#;
    --  The information of the ERTMS/ATO on-board (DMI 8.5) as the EVC
    --  relays it, and the position of the ATO selector (SUBSET-026
@@ -842,8 +861,11 @@ package DMI_Protocol is
    --                  11.3.6, Table 54 S2) in lower case Latin-1 letters
    --                  ("en" English, "de" German); sent on every entry
    --                  or revalidation. The on-board stores the language
-   --                  (SUBSET-026 A.3.4) and chooses the fixed text
-   --                  messages with it (3.12.3.3.1, Q_TEXT 7.5.1.136).
+   --                  (SUBSET-026 A.3.4), keeps it without power and
+   --                  tells it back to the DMI (MSG_LANGUAGE), so that a
+   --                  DMI that restarts shows it again; its own fixed
+   --                  text messages (3.12.3.3.1, Q_TEXT 7.5.1.136) it
+   --                  holds in English only and does not choose by it.
    --                  Driver_Data_Language_Length bytes
    Driver_Data_Train_Length : constant := 14;
    Driver_Data_Train_Short_Length : constant := 13;
@@ -874,7 +896,8 @@ package DMI_Protocol is
    --  on-board sends again, in its
    --  next cycle, what it sends only once or at a change and the DMI
    --  shows until it changes: MSG_TRAIN_TYPES, MSG_SYSTEM_VERSION,
-   --  MSG_STORED_VALUES, MSG_RBC_CONTACT (when a contact is stored),
+   --  MSG_STORED_VALUES, MSG_LANGUAGE, MSG_RBC_CONTACT (when a contact
+   --  is stored),
    --  MSG_STATUS (once, with the position or "unknown"), MSG_TRACK_COND
    --  and MSG_VBC_LIST (the lists as they are, empty included), and what
    --  is displayed: a MSG_TEXT for every text shown and not removed (its

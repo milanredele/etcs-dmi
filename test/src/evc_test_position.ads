@@ -46,6 +46,7 @@ package EVC_Test_Position is
    procedure Scenario_Kept_LS_Marker;
    --  4.10 column NP: the language the driver selected kept over No Power
    procedure Scenario_Kept_Language;
+   procedure Scenario_Language_To_DMI;
    --  4.6.2: System Failure held over a reset with the power on, dropped
    --  after the power was off
    procedure Scenario_Kept_Failure;

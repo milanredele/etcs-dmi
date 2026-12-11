@@ -818,6 +818,14 @@ is
       end if;
    end Send_Stored_Values;
 
+   procedure Send_Language is
+   begin
+      if Language_Sent /= Integer (Driver_Language) then
+         EVC_Outbox.Put (DMI, Language_Frame (Driver_Language));
+         Language_Sent := Integer (Driver_Language);
+      end if;
+   end Send_Language;
+
    procedure Send_Train_Types is
       Frame : Frame_Buffer_T;
       Last  : Natural;
@@ -1160,6 +1168,9 @@ is
       Show_Route_Unsuitable;        -- DMI MSG_SYSTEM_STATUS
       Show_Trackside_Malfunction;   -- DMI MSG_SYSTEM_STATUS
       Send_Mode_Level;              -- DMI MSG_MODE_LEVEL
+      --  DMI MSG_LANGUAGE before the frames that open a window (the
+      --  Driver ID window of MSG_ONBOARD), so that it is built in it
+      Send_Language;
       Send_Procedure_Messages;      -- DMI MSG_SYSTEM_STATUS, MSG_TEXT
       Record_Procedures;            -- JRU 23, 24
       Trigger_Service_Brakes

@@ -16,6 +16,7 @@ with EVC_Levels;
 with EVC_Outbox;
 with EVC_Position;
 with EVC_Radio;
+with EVC_Retained;
 with EVC_Train_Data;
 with EVC_Modes;
 with EVC_Ports;
@@ -1668,6 +1669,53 @@ package body EVC_Test_Modes is
              & "choice taken");
    end Scenario_TR_Desk_Closed;
 
+   --  4.4.7.1.4: in SB no interaction with the driver while the desk is
+   --  closed, isolation excepted. A request that reaches the on-board in
+   --  the cycle whose TIU input closes the desk is dropped (the language
+   --  of MSG_DRIVER_DATA kind 10, a Shunting selection); the controls:
+   --  the desk open, the request taken; the desk closed then opened, the
+   --  request of the later cycle taken; isolation with the desk closed
+   procedure Scenario_SB_Desk_Closed is
+      function Language_Of (A, B : Character) return Byte_Array is
+        (Frame (EVC_DMI_Port.MSG_DRIVER_DATA,
+                Byte_Array'(10, Character'Pos (A), Character'Pos (B))));
+      German : constant EVC_Retained.Language_T :=
+        Character'Pos ('d') + 256 * Character'Pos ('e');
+      French : constant EVC_Retained.Language_T :=
+        Character'Pos ('f') + 256 * Character'Pos ('r');
+   begin
+      Start_E4;
+      Stand_X (300);
+      Check (EVC_Core.Mode = M_SB,
+             "4.4.7.1.4: SB with the desk open");
+      Send (Language_Of ('d', 'e'));
+      Check (EVC_Core.Language = German,
+             "4.4.7.1.4: the desk open in SB, the language taken");
+      Signal (Cab_A_Active, False);
+      Input (DMI, Language_Of ('f', 'r'));
+      Input (DMI, Action (7));
+      Stand_X (100);
+      Check (EVC_Core.Mode = M_SB and then EVC_Core.Language = German,
+             "4.4.7.1.4: the requests of the cycle that closes the desk "
+             & "dropped in SB (no language, no Shunting), mode"
+             & EVC_Core.Mode'Image & ", language" & EVC_Core.Language'Image);
+      Send (Language_Of ('f', 'r'));
+      Check (EVC_Core.Language = German,
+             "4.4.7.1.4: the desk closed in SB, the language not taken");
+      Signal (Cab_A_Active, True);
+      Stand_X (300);
+      Send (Language_Of ('f', 'r'));
+      Check (EVC_Core.Language = French,
+             "4.4.7.1.4: the desk closed then opened, the request of the "
+             & "later cycle taken");
+      Signal (Cab_A_Active, False);
+      Stand_X (300);
+      Send (Isolate);
+      Stand_X (300);
+      Check (EVC_Core.Mode = M_IS,
+             "4.4.7.1.4: isolation taken with the desk closed in SB");
+   end Scenario_SB_Desk_Closed;
+
    --  4.4.5.1.2 (3.14.1): a host that does not take the outputs for a
    --  while fills the outbox; the emergency brake of SF ordered then
    --  still reaches the train interface: the TIU command record is never
@@ -1732,6 +1780,8 @@ package body EVC_Test_Modes is
              and then EVC_Levels.Valid and then EVC_Levels.Level = L1,
              "kept late: the position and level 1 valid before No Power");
       EVC_Core.Power_Up;
+      --  the desk open after the power-up (4.4.7.1.4: no entry otherwise)
+      Signal (Cab_A_Active, True);
       Cycle_X;
       Check (EVC_Position.Status = EVC_Position.Invalid
              and then not EVC_Levels.Valid
@@ -2025,6 +2075,8 @@ package body EVC_Test_Modes is
       EVC_Radio.Set_Contact (Kept);
       Stand_X (100);
       EVC_Core.Power_Up;
+      --  the desk open after the power-up (4.4.7.1.4: no entry otherwise)
+      Signal (Cab_A_Active, True);
       Cycle_X;
       Check (EVC_Radio.Contact.Known and then not EVC_Radio.Contact.Valid
              and then EVC_Core.Mode = M_SB,

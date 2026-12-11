@@ -86,6 +86,7 @@ package body EVC_Core
                                    TC_Sent, Contact_Sent, Version_Sent,
                                    Types_Sent,
                                    Stored_Sent, Values_Sent, DMI_Restarted,
+                                   Language_Sent,
                                    Config_Last, Config_Seen,
                                    Latched_LTM, Latched_LTM_Count,
                                    LTM_Key_Sent, Latched_Order,
@@ -383,6 +384,7 @@ is
                                 Status_Tunnel_Sent, Status_Radio_Sent,
                                 Contact_Sent, Version_Sent, Types_Sent,
                                 Stored_Sent, Values_Sent, DMI_Restarted,
+                                Language_Sent,
                                 Status_Brake_Sent, Status_TTI_Sent))
    is
    begin
@@ -400,6 +402,7 @@ is
       Stored_Sent := False;
       Values_Sent := (others => 0);
       DMI_Restarted := False;
+      Language_Sent := -1;
    end Reset_Status_Sent;
 
    --  The power-up of Initialise and Power_Up: everything cleared but the
@@ -687,6 +690,7 @@ is
             if Is_DMI_Hello (Payload) then
                Types_Sent := False;
                Stored_Sent := False;
+               Language_Sent := -1;
                Version_Sent := 16#FF#;
                Contact_Sent := EVC_Radio.No_Contact;
                --  MSG_STATUS once, with or without a position

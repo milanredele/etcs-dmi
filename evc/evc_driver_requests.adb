@@ -139,6 +139,16 @@ is
       Now.Args (Level) := 0;
    end Refuse_Level;
 
+   procedure Refuse_Driver is
+   begin
+      Now.Selected := (others => False);
+      Now.Args := (others => 0);
+      Now.Acks := (others => False);
+      Now.Ack_Ids := (others => 0);
+      Now.Entered := (others => False);
+      Now.Text_N := 0;
+   end Refuse_Driver;
+
    --  A frame ignored (counted)
    procedure Ignore
      with Global => (In_Out => Ignored_N)

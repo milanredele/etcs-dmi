@@ -1801,6 +1801,29 @@ package body DMI_Core is
       Set_List (Count, List);
    end Apply_Train_Types;
 
+   --  MSG_LANGUAGE: the language the driver selected, kept by the
+   --  on-board, selects the texts (DMI 5.5.1.3) as the Language window
+   --  does, without telling the on-board back; none selected (0 0) or a
+   --  code the DMI does not hold: the language shown is kept; the one
+   --  shown already: nothing changes
+   procedure Apply_Language (Payload : Stream_Element_Array) is
+      Code : constant DMI_Texts.Code_T :=
+        (Character'Val (Natural (Payload (Payload'First))),
+         Character'Val (Natural (Payload (Payload'First + 1))));
+      use type DMI_Texts.Language_T;
+   begin
+      Note_EVC_Message;
+      for L in DMI_Texts.Language_T loop
+         if DMI_Texts.Code (L) = Code then
+            if L /= DMI_Texts.Selected then
+               DMI_Texts.Select_Language (L);
+               DMI_System_Status.Language_Changed;
+            end if;
+            return;
+         end if;
+      end loop;
+   end Apply_Language;
+
    --  MSG_STORED_VALUES: the Driver ID, the train running number and,
    --  in the long form, the Train Data and the GSM-R network ID stored
    --  on-board (SUBSET-026 3.18.6.1) become the values the Data view
@@ -2043,6 +2066,10 @@ package body DMI_Core is
             end if;
          when MSG_TRAIN_TYPES =>
             Apply_Train_Types (Payload);
+         when MSG_LANGUAGE =>
+            if Payload'Length = Language_Length then
+               Apply_Language (Payload);
+            end if;
          when MSG_POINTER =>
             if Payload'Length = Pointer_Length then
                Update_Buttons; -- make sure hit testing sees current state

@@ -182,6 +182,7 @@ begin
    Scenario_Kept_Refused_Copy;
    Scenario_Kept_LS_Marker;
    Scenario_Kept_Language;
+   Scenario_Language_To_DMI;
    Scenario_Kept_Failure;
    Scenario_Kept_Through_Failure;
    Scenario_Kept_Failure_In_IS;
@@ -393,6 +394,7 @@ begin
    Scenario_JRU_Inputs;
    Scenario_JRU_Level_Again;
    Scenario_TR_Desk_Closed;
+   Scenario_SB_Desk_Closed;
    Scenario_TIU_Full_Outbox;
    Scenario_Kept_Revalidated_Late;
    Scenario_Kept_Contact_Late;
@@ -406,6 +408,7 @@ begin
    Check (Encodes_OK, "E4: every telegram of the track encoded");
    Procedures.Run;
    Touch.Run;
+   Touch.Run_Language;
    --  phase E5: the radio
    Scenario_Radio_Joint;
    Scenario_Radio_Length_Check;

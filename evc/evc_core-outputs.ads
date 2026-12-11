@@ -257,6 +257,17 @@ is
                      In_Out => (Stored_Sent, Values_Sent,
                                 EVC_Outbox.Queue));
 
+   --  MSG_LANGUAGE: the language the driver selected (Driver_Language,
+   --  kept without power; none selected included), sent to the DMI as
+   --  the stored values are: in the first cycle, at a change, and after
+   --  the DMI's hello, so that a DMI that restarts (it has no store)
+   --  shows the driver's language again (A.3.4; DMI 5.5.1.1 its default
+   --  until then)
+   procedure Send_Language
+     with Global => (Input  => Driver_Language,
+                     In_Out => (Language_Sent, EVC_Outbox.Queue)),
+          Post => Language_Sent = Integer (Driver_Language);
+
    --  MSG_TRAIN_TYPES: the pre-configured train types of the fixed Train
    --  Data entry (DMI 11.3.9.6 a, Table 39), EVC_Train_Data.Driver_Type
    --  (the image's keys, else the defaults), once after the start
@@ -488,7 +499,7 @@ is
                                 EVC_Track_Description.State,
                                 EVC_Loop.State, EVC_Received.Store,
                                 Snapshot, EVC_Sessions.Contact,
-                                 EVC_Level_Sessions.State),
+                                 EVC_Level_Sessions.State, Driver_Language),
                      In_Out => (SB_Given,
                                 Reported_Mode, Geo_Sent, EVC_Outbox.Queue,
                                 EVC_Outbox.Command,
@@ -508,6 +519,7 @@ is
                                 Status_Radio_Sent, TC_Sent, EVC_Sessions.State,
                                 Contact_Sent, Version_Sent, Types_Sent,
                                 Stored_Sent, Values_Sent, DMI_Restarted,
+                                Language_Sent,
                                 EVC_Radio_Authority.State,
                                 EVC_Radio.State, EVC_Radio.Queue,
                                 EVC_VBC.State)),
