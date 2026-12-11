@@ -11,6 +11,7 @@
 with Ada.Streams;
 with EVC_Bytes;
 with EVC_Outbox;
+with EVC_Retained;
 with Interfaces;
 with System;
 
@@ -25,6 +26,11 @@ package Qemu_Host is
    --  one EVC_Core.Take_Outputs, at library level for the same reason
    Payload : EVC_Bytes.Byte_Array (1 .. 4_096);
    Outputs : EVC_Bytes.Byte_Array (1 .. EVC_Outbox.Capacity + 16);
+
+   --  The kept image the replay takes after every cycle when asked
+   --  (EVC_Core.Take_Retained; the cycle estimate's switch), at library
+   --  level for the same reason
+   Image : EVC_Retained.Image_T;
 
    --  Create a binary file for writing on the PC's side (the emulator's
    --  current directory); OK when the emulator opened it

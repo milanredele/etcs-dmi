@@ -11,12 +11,17 @@
 --  the worst, mean; under the emulator instructions, not the board's
 --  time) and the main stack's high-water mark in the cycles (from the
 --  first Tick on) and before them (the power-up and the configuration).
+--  With a file retained.on beside record.bin, the kept image is also
+--  taken after every Tick (EVC_Core.Take_Retained, as a host writing it
+--  every cycle; ports/tms570/estimate counts its instructions); the
+--  outputs and the line are the same either way.
 
 with Interfaces;    use Interfaces;
 with EVC_Bytes;     use EVC_Bytes;
 with EVC_Config;
 with EVC_Core;
 with EVC_Ports;
+with EVC_Retained;
 with Qemu_Host;
 
 procedure Qemu_Replay is
@@ -42,6 +47,8 @@ procedure Qemu_Replay is
    Last     : Natural;
    OK       : Boolean;
    Counting : Boolean;
+   Retain   : Boolean;
+   Copy     : EVC_Retained.Copy_T;
    T0, Dt   : Unsigned_32 := 0;
    Worst    : Unsigned_32 := 0;
    Worst_At : Natural := 0;
@@ -115,9 +122,13 @@ procedure Qemu_Replay is
          end if;
          Total := Total + Unsigned_64 (Dt);
       end if;
+      if Retain then
+         EVC_Core.Take_Retained (Host.Image, Copy);
+      end if;
    end Tick;
 
 begin
+   Host.Open_Input ("retained.on", Retain);
    Host.Open_Input ("record.bin", OK);
    if not OK then
       Host.Put_Line ("qemu_replay: record.bin not opened");
