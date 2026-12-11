@@ -48655,3 +48655,111 @@ Readings written before the code; the authors' records of round 103 were not rea
 **Item 6, three facts for the purchase** (docs.arduino.cc, part numbers only). (a) **Confirmed, except one part not verified.** The ASX00039 user manual, §7 TFT Display: "J4 connector for video (DSI) signals ... resolution is 480 x 800 ... The touch module communicates via I2C". So 640 x 480 rotated fits 1:1 with 160 spare in the long direction. The GT911 is not verified: no touch controller is named. (b) **Confirmed.** The ABX00063 datasheet, features and §9: STM32H747XI, "2 MB Flash", "1 MB RAM", "8 MB SDRAM", and also 16 MB NOR flash on QSPI. (c) **Supported by the documents.** The authors said "not verified". ABX00063 §6.2 Back View (p. 10) shows the display connector (D0/D1/CK pairs, D68-D75) and a header of SDA1/SCL1 and D54-D67 on the back of the board. ASX00039 §6.2 shows J6/J7 "2.54 mm Header GIGA Connector". The A000024 schematic shows the W5500 with SPI on the ICSP header and IO10/SS and D4/SD_CS, and ABX00063 §14.4 has the ICSP header. So the shields sit on opposite sides and no signal is shared in the documents. The software use of that SPI on the GIGA is not verified.
 
 **Counts.** Nineteen verdicts: 10 agree (1 i, 1 iii, 3, 4 a, 4 d, 5 c, 5 d, 5 e, 6 b, 6 c), 8 disagree in whole or in part (1 ii, 2 a, 2 b, 2 c, 4 b, 4 c, 5 a, 5 b), 1 undecided (6 a, the touch controller). My calls, in order: the cab rule that drops isolation (B10203) and the follower's floor taken from a stale frame (B10196) first, both reachable by a driver; then the receiver reset at link loss (B10198), the language row (B10195), the "bound" of the estimate (B10200, B10201) and the proof's statement (B10199). Backlog B10195 to B10205.
+
+### Integration of round 103 (2026-12-11)
+
+Merged in this order: e8/watchdog (43c0c480), c/kn-kept (3c109ad4),
+e8/link-silence (4c83c51d), e8/dmi-target (a0164e68), e8/cycle-estimate
+(d3fbda54), e8/dmi-target-2 (bc2e7b80), e8/join (f944985d),
+e8/review-103 (c8ba5796). Three packages were added by the user while
+the round ran: the inventory of the DMI's box ("add the DMI board
+inventory to this package"), its second pass after the first one's
+recommendation was refused ("way too expensive for this project and
+also out of stock. Ideally something arduino-level would be the best
+as railroad modellers could use that"; launched by me as the
+continuation of the first, said to the user at once), and the estimate
+of the cycle's time ("It shall use the ARM reference manual for the
+instruction cycle tables"). Eight agents, 89.9 USD against 55 to 65
+announced for five (e8/join 23.0, e8/link-silence 16.0,
+e8/cycle-estimate 12.2, c/kn-kept 11.5, the review 11.2, e8/watchdog
+6.0, e8/dmi-target 5.4, e8/dmi-target-2 4.6; the five announced: 67.7).
+The proof's slot: no package waited (the longest run 703 s, c/kn-kept's
+full proof, alone).
+
+**The chain on f944985d** (all steps exit 0): the runner 1591 passed
+(29 with a correction) / 889 failed / 732 blocked, 0 regressions, 0
+untriaged, no sequence moved (failed by triage: s076 648, model 220,
+curves 12, E8 6, NTC 3, onboard 0); `test/check.sh` exit 0: `dmi_test`
+2447 checks, `evc_test` 18749, both 0 failures, the fuzzers raised 0
+(the link's phase takes 10031 of 20000 frames, the kept image's 10000
+images), `evc_efs_test` 518, `evc_s076_check` 0 failures,
+`evc_tunnel_test` 82 checks (39 before: the join is in it),
+`evc_executive_test` 270 (120 before), `net_test` 103, `net_frames` ok;
+`evc/prove.sh` exit 0: the on-board 18881 checks, the link 255, the
+network 335 (new in the proof of record), none unproved, the margin
+47726 of 100000 steps; the cross build; the stack 27448 of 32768 B;
+`qemu.sh` equal to the golden (600 cycles), `qemu_replay.sh` equal for
+4120100_11, 3110800_02 and 4080300_18; the wasm build and both smokes
+0 failures.
+
+**What stands.** The on-board: Kn up to eight steps; the kept image's
+copies written in turn, the LS marker kept (version 2, 1500 B). The
+link under one clock: the DMI judges no time, silence alone; the
+on-board's end gives the epoch, a DMI's end asks for one at its start.
+The executive: a fault of the board is not served and restarts it,
+System Failure is served and held. The join: the board, one or two DMI
+boxes and the PC as processes on an Ethernet in memory, everything in
+UDP; the DMI on its own link; the tunnel in numbered, checked pieces;
+two DMIs by the active cab; the kept image and the epoch's count at
+the PC. The cycle's time: for the heaviest cycle of the replayed
+sequences 6.0 ms expected and 12.3 ms pessimistic at 300 MHz (13.3 ms
+with the rest of the cycle), an estimate. The DMI's box: about 560 kB
+of flash and 325 kB of static RAM (171 kB with a packed frame); for a
+modeller the Arduino GIGA R1 with its display shield and the Ethernet
+Shield 2 (163 USD on 2026-12-11) recommended, not decided.
+
+**Two briefs of mine were wrong.** The follower's rule of
+e8/link-silence (a restarted DMI that takes frames before its first
+send would have sent in its earlier self's epoch): found by the agent
+at its first case, amended by message. The join's "the golden is
+reproduced" as an equality of the hash: a DMI box on its own link sends
+frames of its own (the picture request, the settings, the sounds); the
+criterion became equality with a direct run given the same DMI inputs
+and the differences from the golden's run confined, checked. **And a
+slip of my tooling:** `mergepkg.sh` did not build `bench_pc.gpr`, so
+`obj/evc_tunnel_test` was a binary of the day before after the first
+merges (it passed against the unchanged protocol) and hung against the
+join's board, both sides reading; fixed in the helper, AGENTS.md says
+it.
+
+**The review** (e8/review-103): nineteen verdicts, 10 agree, 8 disagree
+in whole or in part, 1 undecided. What it found, by weight: the cab
+rule of the join drops the driver's isolation from a DMI whose cab is
+not active, against 4.4.7.1.4 and 4.4.13.1.6 (B10203); a sequence in
+which a restarted DMI adopts the epoch its earlier self used (its first
+frame a late copy of an older epoch, its request lost), so that an
+action from before the restart can be taken after it (B10196); the
+native DMI host resets the link's receiver at a link loss, so a late
+copy can end the failure picture with an old speed (B10198); inside an
+epoch the 16-bit window takes a copy 32768 frames old as new, which the
+removed comparison of times used to catch (B10197); the proof states
+the reset, not the property the design rests on (B10199); the
+estimate's "bound" is a pessimistic estimate (unconditional branches
+never mispredicted, the tables best-case by the manual's own words, the
+cache model and the latency taken as 0: B10200, B10201); the join's
+reference takes its DMI inputs from the board's own log (B10202); the
+language is kept by neither box (B10195); what a non-active cab's DMI
+shows is today the failure picture of an on-board that has not failed
+(B10204). Agreed: the two copies, the LS marker's scenario, the
+executive and its test, the estimate's tables and what it says about
+100 ms, the tunnel's pieces, the kept data on the bench, the change in
+`common/`, the Arduino board's facts and that both shields fit.
+
+**For the user.** B10196, B10197, B10198 and B10203 are defects to fix
+before the link and the join are built on (no decision needed but
+B10197's: name the window's limit or let the on-board judge the echo
+on its own clock, a bound). Decisions: what the DMI of a non-active
+cab shows (B10204); which box keeps the language (B10195); System
+Failure held over a reset, which needs the store (B10156); the host
+announcing the epoch at its start (B10175); the DMI box's own frames
+in the reference (B10177: a reference recorded with a DMI box); the
+PC's wait for the board on a real line (B10178); the DMI's board
+(B10218, B10205); with the board: the watchdog's time and window
+(B10157), the period (B10015, B10239). Not decisions, work found: the
+recorder's records packed bit by bit, the big records copied by value,
+the kept image's CRC bit by bit (B10235 to B10237, a quarter to a half
+of a cycle's instructions); the DMI on a light runtime (B10215), its
+second buffer (B10216). B10135 (the 4.10 gap) is closed: 5.10.2.10 b)
+is the letter.
+
+Next free backlog id: B10275.
