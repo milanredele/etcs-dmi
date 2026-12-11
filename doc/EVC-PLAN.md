@@ -48992,3 +48992,42 @@ million instructions (B10315, B10316), the ESP32-P4's start without
 the maker's SDK (B10317).
 
 Next free backlog id: B10395.
+
+### Round 105 opened (2026-12-11)
+
+The user on 2026-12-11, to the report of round 104: "run the next
+round as recommended". The decisions, each as recommended: a dark DMI
+needs its refresh as the picture needs the speed state: the board's
+host sends the dark screen every cycle while the on-board has not
+failed, and a dark DMI without one for the 1000 ms already decided
+shows its failure picture (B10378, and with it B10377: no new bound);
+the announcement at the board's start is dropped, the dark-screen
+message doing its work (B10175, reversing the decision of the same
+morning); a reset with the power on that finds no valid kept image
+means damage and comes up in System Failure, the board's installation
+writing an empty image into both copies so that a new board is not
+caught (B10296); the image is written at the power-up before the first
+cycle, and a reset in the very cycle that enters System Failure is
+accepted as a named limit (B10297); the DMI's board: the Arduino GIGA
+R1 set to develop on and one ESP32-P4 panel for a start-up trial,
+nothing bought yet (B10218). B10335 needs no decision: the letter of
+4.4.7.1.4 closes it (B10379).
+
+The packages, four build agents in three parts, one package proving
+the on-board in each. First the defects the review found:
+c/sf-kept (what is kept over a System Failure: the position kept from
+before SF never revalidated, the mark only when the mode becomes SF,
+no valid image at a reset, the image at the power-up: B10375, B10376,
+B10296, B10297) beside e8/dark-rule (the dark screen refreshed every
+cycle and never from a failed on-board, a dark DMI's failure picture
+after a second without it, the announcement dropped, the scenario
+made to fail when it should: B10377, B10378, B10380, B10175). Then
+c/language (the desk-closed gate in Stand By by the letter, B10379
+with B10335; the DMI told its language, both halves, B10295). Then
+c/snapshot (the stored information's snapshot no longer copied every
+cycle, B10235), alone because it changes the core's state. Then the
+blind review. B10381 (the redraw's time restated as a best case) is a
+record's correction, made at the integration. Said with the report of
+round 104: 65 to 75 USD for four build agents and the review.
+
+Next free backlog id: B10495.
