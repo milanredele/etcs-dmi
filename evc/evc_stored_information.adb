@@ -2127,27 +2127,31 @@ is
             declare
                E  : constant ETCS_Packet_Index.Entry_T :=
                  EVC_Position.Taken_Entry (J, P);
-               R  : Reader_T;
-               X  : ETCS_Track_Packets.P3.Packet_T;
-               OK : Boolean;
             begin
                if E.Kind = ETCS_Catalogue.Track_P3
                  and then EVC_Position.Valid_For
                             (E.Q_DIR, Tk.Group.Orientation, Tk.T)
                then
-                  EVC_Position.Open_Taken_Packet (J, P, R);
-                  EVC_Air_Gap.Decode_3 (R, E.Layout, NID_C, X, OK);
-                  if OK and then X.Q_SCALE <= 2
-                    and then X.D_VALIDNV = 32_767
-                  then
-                     Listed := X.NID_C = NID_C;
-                     for I in 1 .. Natural (X.N_ITER) loop
-                        pragma Loop_Invariant (True);
-                        if X.NID_C_List (I) = NID_C then
-                           Listed := True;
-                        end if;
-                     end loop;
-                  end if;
+                  --  the reader and the packet cleared for a packet 3 only
+                  declare
+                     R  : Reader_T;
+                     X  : ETCS_Track_Packets.P3.Packet_T;
+                     OK : Boolean;
+                  begin
+                     EVC_Position.Open_Taken_Packet (J, P, R);
+                     EVC_Air_Gap.Decode_3 (R, E.Layout, NID_C, X, OK);
+                     if OK and then X.Q_SCALE <= 2
+                       and then X.D_VALIDNV = 32_767
+                     then
+                        Listed := X.NID_C = NID_C;
+                        for I in 1 .. Natural (X.N_ITER) loop
+                           pragma Loop_Invariant (True);
+                           if X.NID_C_List (I) = NID_C then
+                              Listed := True;
+                           end if;
+                        end loop;
+                     end if;
+                  end;
                end if;
             end;
          end loop;
@@ -2190,20 +2194,24 @@ is
             declare
                E : constant ETCS_Packet_Index.Entry_T :=
                  EVC_Position.Taken_Entry (J, P);
-               R : Reader_T;
-               X : ETCS_Track_Packets.P2.Packet_T;
-               OK : Boolean;
             begin
                if E.Kind = ETCS_Catalogue.Track_P2
                  and then EVC_Position.Valid_For
                             (E.Q_DIR, Tk.Group.Orientation, Tk.T)
                then
-                  EVC_Position.Open_Taken_Packet (J, P, R);
-                  ETCS_Track_Packets.P2.Decode (R, X, OK);
-                  if OK and then ETCS_Track_Packets.P2.Valid (X) then
-                     Ordered := True;
-                     Order := X.M_VERSION;
-                  end if;
+                  --  the reader and the packet cleared for a packet 2 only
+                  declare
+                     R  : Reader_T;
+                     X  : ETCS_Track_Packets.P2.Packet_T;
+                     OK : Boolean;
+                  begin
+                     EVC_Position.Open_Taken_Packet (J, P, R);
+                     ETCS_Track_Packets.P2.Decode (R, X, OK);
+                     if OK and then ETCS_Track_Packets.P2.Valid (X) then
+                        Ordered := True;
+                        Order := X.M_VERSION;
+                     end if;
+                  end;
                end if;
             end;
          end loop;

@@ -5,7 +5,6 @@ pragma Unevaluated_Use_Of_Old (Allow);
 
 with EVC_Core.Inputs; use EVC_Core.Inputs;
 with EVC_Core.Stored; use EVC_Core.Stored;
-with EVC_Core.Monitoring; use EVC_Core.Monitoring;
 
 with EVC_Transition_Conditions;
 with EVC_Profiles;
@@ -157,7 +156,7 @@ is
    end Radio_Mode_Changed;
 
    procedure Run_Procedures is
-      --  the snapshot in use, taken by the first statement
+      --  the snapshot of the cycle (Take_Snapshot)
       S : EVC_Supervision_Input.Snapshot_T renames Snapshot;
       --  5.17.2.2 S0 -> D0: the train configuration changed
       Config : constant EVC_Bytes.Byte :=
@@ -166,7 +165,6 @@ is
         TIU_Known_Now (Train_Configuration) and then Config_Seen
         and then Config /= Config_Last;
    begin
-      Take_Snapshot;
       if TIU_Known_Now (Train_Configuration) then
          Config_Last := Config;
          Config_Seen := True;
@@ -420,7 +418,6 @@ is
       --  4.10 (the stop shunting on desk opening, the list of balise
       --  groups for the SH area, the reversing information, the text
       --  messages) and their brakes of 4.12
-      Take_Snapshot;
       EVC_Procedures.Mode_Changed (From, To, Proc_Ctx, Snapshot);
       EVC_Text_Messages.Mode_Changed (From, To);
       EVC_Levels.Mode_Entered (From, To);
@@ -512,7 +509,6 @@ is
 
    procedure Finish_Procedures is
    begin
-      Take_Snapshot;
       EVC_Procedures.Finish_Cycle (Proc_Ctx, Current_Mode, Snapshot);
       if EVC_Movement_Authority.Trip_Ordered
         and then EVC_Levels.Valid and then EVC_Levels.Level = L1

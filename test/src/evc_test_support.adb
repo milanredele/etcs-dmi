@@ -409,9 +409,24 @@ package body EVC_Test_Support is
                                 elsif Moving < 0 then 2 else 0),
                                Cold_Byte, Cold_Distance));
    end Sample;
+   --  the snapshot the last cycle's readers had (Cycle)
+   Snapshot_Read : SIn.Snapshot_T;
    procedure Cycle is
+      use type SIn.Snapshot_T;
+      From  : constant EVC_Modes.Mode_T := EVC_Core.Mode;
+      Tests : Boolean;
    begin
       EVC_Core.Tick (100);
+      Snapshot_Cycles := Snapshot_Cycles + 1;
+      EVC_Core.Snapshot_For_Test (Snapshot_Read, Tests);
+      if not Tests
+        and then Snapshot_Read /= EVC_Stored_Information.Current
+      then
+         Snapshot_Stale := Snapshot_Stale + 1;
+      end if;
+      if EVC_Core.Mode /= From then
+         Snapshot_Changes := Snapshot_Changes + 1;
+      end if;
       Take;
       Collect;
    end Cycle;

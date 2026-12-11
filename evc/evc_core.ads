@@ -771,6 +771,16 @@ is
           Post => Mode = Mode'Old and then Failed = Failed'Old
                   and then Cycle = Cycle'Old;
 
+   --  For the tests of the hosts, not for an on-board in service: the
+   --  snapshot the cycle's readers had (the monitoring, the procedures,
+   --  the mode machine, the outputs) into S, and whether it is the
+   --  tests' one (Set_Snapshot_For_Test). The cycle takes it once, after
+   --  the stored information is evaluated: the tests compare it with the
+   --  stored information's of the cycle's end
+   procedure Snapshot_For_Test (S     : out EVC_Supervision_Input.Snapshot_T;
+                                Tests : out Boolean)
+     with Global => State;
+
    --  For the tests of the hosts (evc_test, evc_fuzz), not for an
    --  on-board in service, like Set_Snapshot_For_Test: the scenarios of
    --  the position, the stored information and the supervision run in a
@@ -1054,9 +1064,10 @@ private
    --  read: the snapshot of the tests (Set_Snapshot_For_Test), once set,
    --  in every cycle until Initialise, else the one of the stored
    --  information (EVC_Stored_Information, 3.13.2), taken by Take_Snapshot
-   --  where it is read. It is package state and goes by reference to its
-   --  readers: a function returning it would build a copy of over 11 KB
-   --  on the stack of every caller.
+   --  once a cycle, after the stored information is evaluated (one copy a
+   --  cycle, not one per reader). It is package state and goes by
+   --  reference to its readers: a function returning it would build a
+   --  copy of over 11 KB on the stack of every caller.
    Snapshot          : EVC_Supervision_Input.Snapshot_T
      with Part_Of => State;
    Test_Snapshot_Set : Boolean := False

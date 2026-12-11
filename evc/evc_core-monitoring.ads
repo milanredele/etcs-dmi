@@ -24,8 +24,11 @@ is
                             R : EVC_SDM.Result_T) return Speed_State_T
 ;
 
-   --  The snapshot in use (Snapshot): the stored information's one, taken
-   --  in place, unless the tests set theirs
+   --  The snapshot of the cycle (Snapshot): the stored information's one,
+   --  taken in place, unless the tests set theirs. Taken once a cycle,
+   --  after EVC_Stored_Information.Evaluate, the only writer of the
+   --  stored information's snapshot in a cycle (Clear aside, at Start):
+   --  the procedures and the mode machine read it as taken here
    procedure Take_Snapshot
      with Global => (Input  => (Test_Snapshot_Set,
                                 EVC_Stored_Information.State),

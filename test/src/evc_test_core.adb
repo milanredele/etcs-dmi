@@ -968,4 +968,30 @@ package body EVC_Test_Core is
       EVC_Core.Initialise;
    end Scenario_TIU_Heartbeat;
 
+   --  3.13.2: the speed and distance monitoring, the procedures, the mode
+   --  machine and the outputs of a cycle read the snapshot the cycle took
+   --  after the stored information was evaluated (EVC_Core.Monitoring.
+   --  Take_Snapshot, once a cycle); nothing later in the cycle changes
+   --  the stored information's snapshot, so the copy equals it at the
+   --  cycle's end, in the cycles with a mode change too (Enter_Mode)
+   procedure Scenario_Snapshot_Once is
+   begin
+      Check (Snapshot_Cycles >= 1000 and then Snapshot_Changes >= 10,
+             "snapshot once: the cycles of the scenarios," & Img
+               (Snapshot_Cycles) & ", with a mode change," & Img
+               (Snapshot_Changes));
+      Check (Snapshot_Stale = 0,
+             "snapshot once: the snapshot read is the stored "
+             & "information's at the cycle's end, stale in"
+             & Img (Snapshot_Stale) & " cycles");
+      --  a cycle of its own, from a start of mission: SB, then the
+      --  stored information evaluated and read once
+      EVC_Core.Initialise;
+      Snapshot_Stale := 0;
+      Cycle;
+      Check (Snapshot_Stale = 0,
+             "snapshot once: after the first cycle of a power-up");
+      EVC_Core.Initialise;
+   end Scenario_Snapshot_Once;
+
 end EVC_Test_Core;
