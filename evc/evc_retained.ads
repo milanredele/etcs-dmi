@@ -159,7 +159,7 @@ is
 
    procedure Load (K : out Kept_T)
      with Global => (Input => State),
-          Post => K.Saved = Saved;
+          Post => K.Saved = Saved and then K.Failure = Failure_Marked;
 
    --  The mark of System Failure in the store
    function Failure_Marked return Boolean

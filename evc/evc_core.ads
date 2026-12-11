@@ -694,6 +694,7 @@ is
                   and then EVC_Bytes."=" (EVC_Outbox.TIU_Command,
                                           EVC_Outbox.TIU_Command'Old)
              else Failed
+                  and then Fault_Memorised = Fault_Memorised'Old
                   and then EVC_Retained.Failure_Marked
                   and then Failure_Queued (EVC_Outbox.Queue_Bytes'Old,
                                            Mode'Old, Commands_Sent'Old,
