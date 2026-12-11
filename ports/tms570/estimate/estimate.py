@@ -653,7 +653,12 @@ def simulate(insns, trace, model, div_extra, lat_extra=0):
         extra = 0
         # the program flow (B-10, B-13, B-18, B-4)
         if k in ('b', 'bl'):
+            # Table B-10: B <label> and BL <label> incorrectly predicted
+            # take 8 cycles with a condition or without; the pessimistic
+            # model ('all') counts the unconditional ones too
             if ins.cond and pred.miss(pc, taken):
+                extra = 7
+            elif not ins.cond and model == 'all':
                 extra = 7
             if k == 'bl' and (taken or not ins.cond):
                 rs.push(pc + 4)
@@ -790,6 +795,22 @@ def memory(insns, trace, flash, warm, seeds=3):
         for _, _, a in mem:
             data_cost += FLASH_BEAT if in_flash(a) else RAM_BEAT
     result['nocache'] = fetches * FLASH_BEAT + data_cost
+    # the model's upper line: random replacement may evict any line
+    # between two uses, so every change of the fetched line is a line
+    # fill from the flash and every data access a line fill that evicts
+    # a dirty line; (misses, cycles)
+    fills = 0
+    last_line = None
+    upper = 0
+    for pc, mem in trace:
+        if pc // LINE != last_line:
+            last_line = pc // LINE
+            fills += 1
+            upper += FLASH_LINE
+        for _, _, a in mem:
+            fills += 1
+            upper += (FLASH_LINE if in_flash(a) else RAM_LINE) + RAM_LINE
+    result['upper'] = (upper, fills)
     return result
 
 
@@ -836,15 +857,27 @@ def cmd_cycle(a):
     row('(b) + interlocks (scoreboard of B-1)', t_floor, 'manual')
     row('(b) + return stack, branches by a 2-bit counter per branch', t_2bit, 'manual + model (ours)')
     row('(b) + return stack, branches by their last outcome', t_last, 'manual + model (ours)')
-    row('(b) bound: every conditional and return mispredicted, divides longest', t_all, 'manual')
+    row('(b) pessimistic estimate: every branch (conditional or not, B-10) and return mispredicted, '
+        'divides longest; the tables best-case (B.1: no resource conflict, every access a hit)',
+        t_all, 'manual')
     if warm:
         row('(c) (b) 2-bit + caches warm after the previous cycle', t_2bit + warm_cost, 'data sheet + assumed fill')
     row('(c) (b) 2-bit + caches cold at the cycle start', t_2bit + cold_cost, 'data sheet + assumed fill')
-    row('(c) bound: (b) bound + caches cold', t_all + cold_cost, 'data sheet + assumed fill')
-    row('no cache at all: (b) bound + every fetch and access to memory', t_all + mem['nocache'], 'data sheet + assumed, for scale')
+    misses = sum(cold[:3])
+    row(f'(c) pessimistic estimate: (b) pessimistic + caches from empty, random replacement, '
+        f'the worst of 3 seeds (not a worst case); interconnect latency 0 (MISSING: '
+        f'+{sp(misses)} cycles, {ms(misses):.3f} ms, per cycle of latency)',
+        t_all + cold_cost, 'data sheet + assumed fill')
+    up_cost, up_fills = mem['upper']
+    row(f'(c) upper line of the model: (b) pessimistic + every fetched line and data access '
+        f'a miss evicting a dirty line; interconnect latency 0 (MISSING: '
+        f'+{sp(up_fills)} cycles, {ms(up_fills):.3f} ms, per cycle of latency)',
+        t_all + up_cost, 'data sheet + assumed fill')
+    row('no cache at all: (b) pessimistic + every fetch and access to memory', t_all + mem['nocache'],
+        'data sheet + assumed, for scale')
     print(f'parts of (b) 2-bit: tables {sp(p_2bit["base"])}, interlocks {sp(p_2bit["interlock"])}, '
           f'mispredictions {sp(p_2bit["branch"])}; last outcome: mispredictions {sp(p_last["branch"])}; '
-          f'bound: interlocks {sp(p_all["interlock"])}, mispredictions {sp(p_all["branch"])}; '
+          f'pessimistic: interlocks {sp(p_all["interlock"])}, mispredictions {sp(p_all["branch"])}; '
           f'dual issue pairs {sp(dual)}')
     print(f'footprint: code {mem["code_lines"]} lines ({mem["code_lines"] * LINE} B), data in flash '
           f'{mem["data_flash_lines"]} lines, data in RAM {mem["data_ram_lines"]} lines '
@@ -854,7 +887,6 @@ def cmd_cycle(a):
     if warm:
         print(f'misses warm: code {warmc[0]}, data RAM {warmc[1]}, data flash {warmc[2]}, '
               f'dirty evictions {warmc[3]}: {warm_cost} cycles')
-    misses = sum(cold[:3])
     print(f'sensitivity: each cycle of interconnect latency per miss (MISSING) adds '
           f'{misses} cycles cold ({ms(misses):.3f} ms)')
     tot = sum(fn_2bit.values())
