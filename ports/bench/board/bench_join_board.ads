@@ -31,6 +31,16 @@
 --  its start request before the on-board's first cycle, without waiting
 --  for a frame of the picture.
 --
+--  The epochs (B9997): the host's start gives the count kept without
+--  power (on the bench the PC's store, the program's argument), the
+--  highest epoch any of its links sent in; both links start one above
+--  it, and the new count is written to the store (an Epoch record to
+--  the PC, a piece of its own) before the announcement, and again
+--  whenever a DMI's start request steps a link's epoch, before the next
+--  frame of that link is sent. A DMI that stayed up while the board
+--  restarted holds an epoch at most the count, so the board's frames
+--  after the restart are newer for it.
+--
 --  The tunnel: a piece that is not the next whole one breaks the stream
 --  for good (Tunnel_Broken, its reason): nothing after it is acted on,
 --  so that the PC's turn waiting for the status fails visibly.
@@ -55,6 +65,7 @@ package Bench_Join_Board is
    Cab_A_Partner : constant := 2;
    Cab_B_Partner : constant := 3;
 
+   --  Epoch: the count kept, the highest epoch sent before
    procedure Start (Config : Net_Box.Config_T;
                     Epoch  : Interfaces.Unsigned_32);
 

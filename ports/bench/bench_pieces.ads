@@ -34,7 +34,8 @@ package Bench_Pieces is
    type Sender_T is record
       Next   : Unsigned_32 := 0;
       Used   : Natural range 0 .. Max_Data := 0;
-      Data   : Byte_Array (1 .. Max_Data) := (others => 0);
+      --  no initial value: the first Used bytes are those put
+      Data   : Byte_Array (1 .. Max_Data);
       Pieces : Natural := 0;
    end record;
 

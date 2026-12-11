@@ -22,6 +22,9 @@
 --    Kept (copy u8, image): from the board after a cycle, before its
 --                 status, the image of EVC_Core.Take_Retained and the
 --                 copy it overwrites (1 the first, 2 the second)
+--    Epoch (u32): from the board, outside a turn, the highest epoch of
+--                 its links to the DMIs, written to the PC's store
+--                 whenever one steps, before a frame of it is sent
 --
 --  A turn of the PC is its records in the order of the calls, ended by
 --  Tick or Sync; the board answers with the outputs of the cycle (Tick
@@ -57,6 +60,7 @@ is
    Kept_Copy     : constant Kind_T := 16#16#;
    Status        : constant Kind_T := 16#20#;
    Kept          : constant Kind_T := 16#21#;
+   Epoch         : constant Kind_T := 16#22#;
 
    --  The board's status: what the proxy answers to Failed, Time_Ms and
    --  Configuration without another turn. Payload, 24 bytes: failed u8

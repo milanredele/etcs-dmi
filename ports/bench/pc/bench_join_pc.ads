@@ -29,8 +29,14 @@ package Bench_Join_PC is
 
    type DMI_T is (A, B);
 
+   --  Epoch: the board's count kept at the PC (Bench_Join_Board.Start)
    procedure Start (Board_Program, DMI_Program : String;
-                    Status_Polls : Positive);
+                    Status_Polls : Positive;
+                    Epoch        : Natural := 1_000);
+
+   --  The board alone restarted (its reset), the DMIs up; the tunnel
+   --  anew on both sides
+   procedure Restart_Board (Board_Program : String; Epoch : Natural);
    procedure Stop;
    function Active return Boolean;
 

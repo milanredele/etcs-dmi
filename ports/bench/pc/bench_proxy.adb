@@ -46,6 +46,7 @@ package body EVC_Core is
       Last : Natural := 0;
    end record;
    Copies : array (1 .. 2) of Kept_Copy_T;
+   Stored_Epoch : Natural := 0;
 
    Losing    : Boolean := False;
    Lose_Kind : Kind_T := 0;
@@ -150,6 +151,9 @@ package body EVC_Core is
             if Reader.Kind = Status then
                Status_Of_Board := Decode (Reader.Data (1 .. Status_Length));
                Done := True;
+            elsif Reader.Kind = Bench_Tunnel.Epoch then
+               Stored_Epoch := Natural
+                 (Get_U32 (Reader.Data, 1) and 16#7FFF_FFFF#);
             elsif Reader.Kind = Bench_Tunnel.Kept then
                if Reader.Data (1) in 1 .. 2 then
                   Copies (Natural (Reader.Data (1))).Last :=
@@ -333,6 +337,8 @@ package body EVC_Core is
       Copies (Copy).Data (1 .. N) := Bytes (Bytes'First .. Bytes'First + N - 1);
       Copies (Copy).Last := N;
    end Set_Kept_Copy;
+
+   function Kept_Epoch return Natural is (Stored_Epoch);
 
    procedure Reset_Transport is
    begin

@@ -103,4 +103,8 @@ package EVC_Core is
    procedure Set_Kept_Copy (Copy : Positive; Bytes : EVC_Bytes.Byte_Array)
      with Pre => Copy <= 2;
 
+   --  The PC's store of the board's epoch count: the last Epoch record
+   --  (0 before any)
+   function Kept_Epoch return Natural;
+
 end EVC_Core;

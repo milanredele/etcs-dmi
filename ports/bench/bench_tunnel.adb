@@ -85,7 +85,8 @@ package body Bench_Tunnel is
             end case;
          when From_Board =>
             return (Kind = Status and then Length = Status_Length)
-              or else (Kind = Kept and then Length >= 2);
+              or else (Kind = Kept and then Length >= 2)
+              or else (Kind = Epoch and then Length = 4);
       end case;
    end Valid;
 

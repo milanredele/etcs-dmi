@@ -333,25 +333,48 @@ package body Bench_Join_PC is
       end loop;
    end Run_Network;
 
+   procedure Spawn (C : Child_T; Program, Argument : String) is
+      Args : GNAT.OS_Lib.Argument_List_Access :=
+        new GNAT.OS_Lib.Argument_List'(1 => new String'(Argument));
+   begin
+      GNAT.Expect.Non_Blocking_Spawn
+        (Procs (C), Program, Args.all, Buffer_Size => 0,
+         Err_To_Out => False);
+      GNAT.OS_Lib.Free (Args);
+   end Spawn;
+
+   function Image (N : Natural) return String is
+      S : constant String := N'Image;
+   begin
+      return S (S'First + 1 .. S'Last);
+   end Image;
+
+   procedure Restart_Board (Board_Program : String; Epoch : Natural) is
+      Status : Integer;
+   begin
+      GNAT.Expect.Close (Procs (Board_C), Status);
+      Spawn (Board_C, Board_Program, Image (Epoch));
+      Sender := (Data => (others => 0), others => <>);
+      Receiver := (others => <>);
+      Rx_First := 1;
+      Rx_Last := 0;
+      Report_N := 0;
+      Board_S := (others => <>);
+      Dirty := (others => True);
+      Run_Network;
+   end Restart_Board;
+
    procedure Start (Board_Program, DMI_Program : String;
-                    Status_Polls : Positive) is
-      procedure Spawn (C : Child_T; Program, Argument : String) is
-         Args : GNAT.OS_Lib.Argument_List_Access :=
-           new GNAT.OS_Lib.Argument_List'(1 => new String'(Argument));
-      begin
-         GNAT.Expect.Non_Blocking_Spawn
-           (Procs (C), Program, Args.all, Buffer_Size => 0,
-            Err_To_Out => False);
-         GNAT.OS_Lib.Free (Args);
-      end Spawn;
+                    Status_Polls : Positive;
+                    Epoch        : Natural := 1_000) is
    begin
       Polls := Status_Polls;
-      Spawn (Board_C, Board_Program, "1000");
+      Spawn (Board_C, Board_Program, Image (Epoch));
       Spawn (A_C, DMI_Program, "1");
       Spawn (B_C, DMI_Program, "2");
       Running := True;
       Net_Box.Start (Box, Join_Net.Config (Join_Net.PC));
-      Sender := (others => <>);
+      Sender := (Data => (others => 0), others => <>);
       Receiver := (others => <>);
       Rx_First := 1;
       Rx_Last := 0;

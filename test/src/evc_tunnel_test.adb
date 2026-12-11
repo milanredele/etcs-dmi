@@ -334,6 +334,9 @@ procedure Evc_Tunnel_Test is
       Scn.Start (Radio);
       Check (not EVC_Core.Board_Status.Failed,
              Name & ": the board started on the golden's image");
+      Check (EVC_Core.Board_Status.Cab = 0,
+             Name & ": after Initialise, before the first cycle, no cab"
+             & " active (EVC_Position.Active_Cab: no desk input read yet)");
       EVC_Core.Reset_Counts;
       Joined_N := 0;
       for K in 1 .. Scn.Max_Cycles loop
@@ -430,14 +433,14 @@ procedure Evc_Tunnel_Test is
                    elsif Scn.DMI_Digest = Golden
                    then "; DMI digest = golden"
                    else "; DMI digest " & Scn.DMI_Digest & " /= golden"));
-      Put_Line ("  " & Name & ": per cycle, board to PC"
+      Put_Line ("  " & Name & ": per cycle, board to PC "
                 & Img (B.Bytes_PC / Natural'Max (B.Cycles, 1))
-                & " B in" & Img (B.Pieces_Out / Natural'Max (B.Cycles, 1))
+                & " B in " & Img (B.Pieces_Out / Natural'Max (B.Cycles, 1))
                 & "." & Img (B.Pieces_Out * 10 / Natural'Max (B.Cycles, 1)
                               mod 10)
-                & " pieces, board to the DMI"
-                & Img (B.Bytes_DMI / Natural'Max (B.Cycles, 1)) & " B in"
-                & Img (B.Datagrams_DMI) & " datagrams; PC to board"
+                & " pieces, board to the DMI "
+                & Img (B.Bytes_DMI / Natural'Max (B.Cycles, 1)) & " B in "
+                & Img (B.Datagrams_DMI) & " datagrams; PC to board "
                 & Img (Bench_Join_PC.PC_Pieces_Out) & " pieces; DMI records"
                 & " with no cab active" & B.Not_Served'Image);
       Bench_Join_PC.Stop;
@@ -718,7 +721,35 @@ procedure Evc_Tunnel_Test is
              & ", copies of" & Lengths (1)'Image & " and" & Lengths (2)'Image
              & " B), the level 1 valid at cycle" & Natural'Image (Stop_At));
 
+      --  the board alone restarted, the DMIs up (B9997): its links start
+      --  above the count kept at the PC, newer for the DMI that holds
+      --  one; the control: restarted on the count of its first start
+      declare
+         use Bench_Join_PC;
+         Kept   : constant Natural := EVC_Core.Kept_Epoch;
+         Before : constant DMI_State_T := DMI_State (A);
+         After  : DMI_State_T;
+      begin
+         Restart_Board (Join_Board, Kept);
+         After := DMI_State (A);
+         Check (Kept > 1_001 and then After.Restarts = Before.Restarts + 1
+                and then After.Stale = Before.Stale,
+                Name & ": the board restarted on the epoch count kept at"
+                & " the PC (" & Img (Kept) & "): the DMI A takes its"
+                & " announcement as a newer epoch (restarts"
+                & After.Restarts'Image & ", stale" & After.Stale'Image & ")");
+         Restart_Board (Join_Board, 1_000);
+         Check (DMI_State (A).Stale = After.Stale + 1
+                and then DMI_State (A).Restarts = After.Restarts,
+                Name & ": control, restarted on the count of its first"
+                & " start (1000): the DMI A drops its frames as stale"
+                & " (stale" & DMI_State (A).Stale'Image & ")");
+      end;
+
       Restart (Copy (1), Copy (2));
+      Check (R.Cab = 0,
+             Name & ": after Power_Up from the kept data, before the first"
+             & " cycle, no cab active");
       Check (not R.Failed and then R.Kept_Used in 1 .. 2
              and then R.Level_Status = 1 and then R.Level = 2,
              Name & ": the board restarted from the two copies: the copy"

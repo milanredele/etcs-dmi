@@ -4,6 +4,7 @@
 with Ada.Streams;      use Ada.Streams;
 with Bench_Board;
 with Bench_Pieces;
+with Bench_Tunnel;
 with DMI_Link_End;
 with DMI_Link_Frame;
 with EVC_Core;
@@ -15,17 +16,19 @@ package body Bench_Join_Board is
    use type Interfaces.Unsigned_32;
    use type EVC_Position.Cab_T;
    use type EVC_Core.Time_Ms_T;
+   use type EVC_Bytes.Byte_Array;
 
+   --  the buffers without an initial value: written before they are
+   --  read, they stay out of the target's image of initialised data
    Box   : Net_Box.Box_T;
    Now   : constant Net_Box.Time_T := 0;
-   Frame : Net_Box.Frame_T := (others => 0);
+   Frame : Net_Box.Frame_T;
 
-   Payload : Net_Wire.Octets (1 .. Net_UDP.Max_Payload) := (others => 0);
+   Payload : Net_Wire.Octets (1 .. Net_UDP.Max_Payload);
 
    Sender   : Bench_Pieces.Sender_T;
    Receiver : Bench_Pieces.Receiver_T;
-   Piece    : EVC_Bytes.Byte_Array (1 .. Bench_Pieces.Max_Piece) :=
-     (others => 0);
+   Piece    : EVC_Bytes.Byte_Array (1 .. Bench_Pieces.Max_Piece);
 
    C : Counters_T;
 
@@ -78,12 +81,12 @@ package body Bench_Join_Board is
 
    --  The datagram being filled for each DMI, whole link frames
    type Datagram_T is record
-      Data : Net_Wire.Octets (1 .. Net_UDP.Max_Payload) := (others => 0);
+      Data : Net_Wire.Octets (1 .. Net_UDP.Max_Payload);
       Used : Natural range 0 .. Net_UDP.Max_Payload := 0;
    end record;
    Out_A, Out_B : Datagram_T;
 
-   Link_Out : Stream_Element_Array (1 .. 2_048) := (others => 0);
+   Link_Out : Stream_Element_Array (1 .. 2_048);
 
    procedure Flush (D : in out Datagram_T; To : Positive) is
    begin
@@ -135,6 +138,10 @@ package body Bench_Join_Board is
       return B;
    end To_Bytes;
 
+   --  The highest epoch of the links, written to the PC's store
+   Written : Interfaces.Unsigned_32 := 0;
+   procedure Write_Epoch;
+
    procedure Count_DMI_Dropped;
    procedure Take_From (Cab   : EVC_Position.Cab_T;
                         Frame : EVC_Bytes.Byte_Array);
@@ -159,10 +166,12 @@ package body Bench_Join_Board is
    procedure Restarted_A is
    begin
       Count (C.Restarts_A);
+      Write_Epoch;
    end Restarted_A;
    procedure Restarted_B is
    begin
       Count (C.Restarts_B);
+      Write_Epoch;
    end Restarted_B;
 
    package Link_A is new DMI_Link_End
@@ -210,6 +219,22 @@ package body Bench_Join_Board is
       End_Turn     => Turn_End,
       Carry_Kept   => True);
 
+   procedure Write_Epoch is
+      E : constant Interfaces.Unsigned_32 :=
+        Interfaces.Unsigned_32'Max (Link_A.Sending_Epoch,
+                                    Link_B.Sending_Epoch);
+   begin
+      if E /= Written then
+         Written := E;
+         Tunnel_Send (Bench_Tunnel.Header (Bench_Tunnel.Epoch, 4)
+                      & (EVC_Bytes.Byte (E mod 256),
+                         EVC_Bytes.Byte (E / 2**8 mod 256),
+                         EVC_Bytes.Byte (E / 2**16 mod 256),
+                         EVC_Bytes.Byte (E / 2**24)));
+         Cut_Piece;
+      end if;
+   end Write_Epoch;
+
    procedure Count_DMI_Dropped is
    begin
       Board.Count_DMI_Dropped;
@@ -239,8 +264,10 @@ package body Bench_Join_Board is
       Last : Stream_Element_Offset;
    begin
       Net_Box.Start (Box, Config);
-      Link_A.Start_Sender (Epoch);
-      Link_B.Start_Sender (Epoch);
+      Written := Epoch;
+      Link_A.Start_Sender (Epoch + 1);
+      Link_B.Start_Sender (Epoch + 1);
+      Write_Epoch;
       Link_A.Send (Hello, Link_Out, Last);
       Append (Out_A, Cab_A_Partner, Last);
       Flush (Out_A, Cab_A_Partner);
