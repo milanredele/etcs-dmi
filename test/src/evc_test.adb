@@ -393,6 +393,7 @@ begin
    Scenario_JRU_Inputs;
    Scenario_JRU_Level_Again;
    Scenario_TR_Desk_Closed;
+   Scenario_SB_Desk_Closed;
    Scenario_TIU_Full_Outbox;
    Scenario_Kept_Revalidated_Late;
    Scenario_Kept_Contact_Late;

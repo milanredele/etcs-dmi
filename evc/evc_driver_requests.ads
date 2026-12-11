@@ -316,4 +316,19 @@ is
                   and then Isolation_Selected = Isolation_Selected'Old
                   and then Isolation_Latched = Isolation_Latched'Old;
 
+   --  The driver's interaction of the cycle refused, before any step
+   --  reads it (the desk closed in SB or TR, 4.4.7.1.4, 4.4.13.1.6): no
+   --  action, acknowledgement or entry left; what the DMI reports by
+   --  itself (a status message it ended, the sounds it played) kept, it
+   --  being no interaction of the driver
+   procedure Refuse_Driver
+     with Global => (In_Out => State),
+          Post => (for all A in Action_T => not Selected (A))
+                  and then (for all K in Ack_Kind_T => not Acknowledged (K))
+                  and then (for all K in Data_Kind_T => not Entered (K))
+                  and then Text_Ack_Count = 0
+                  and then Isolation_Latched = Isolation_Latched'Old
+                  and then Sound_Count = Sound_Count'Old
+                  and then Status_End_Count = Status_End_Count'Old;
+
 end EVC_Driver_Requests;

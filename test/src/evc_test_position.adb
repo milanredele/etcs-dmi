@@ -1825,6 +1825,8 @@ package body EVC_Test_Position is
       Copy, Used : EVC_Retained.Copy_T;
    begin
       Kept_Mission (Img, Copy);
+      --  the desk open: no entry in SB with it closed (4.4.7.1.4)
+      Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 1));
       Input (DMI, Frame (EVC_DMI_Port.MSG_DRIVER_DATA,
                          EVC_Bytes.Byte_Array'(10, Character'Pos ('d'),
                                                Character'Pos ('e'))));
