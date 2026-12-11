@@ -360,6 +360,13 @@ package EVC_Test_Support is
    --  and the event of the last (0 start, 1 end)
    Odo_SS_Count : Natural := 0;
    Odo_SS_Event : Natural := 0;
+   --  The cycles of Cycle, over every scenario: those after which the
+   --  snapshot the cycle's readers had was not the stored information's
+   --  of the cycle's end (EVC_Core.Snapshot_For_Test), and those with
+   --  a mode change (EVC_Test_Core.Scenario_Snapshot_Once judges them)
+   Snapshot_Cycles  : Natural := 0;
+   Snapshot_Stale   : Natural := 0;
+   Snapshot_Changes : Natural := 0;
 
       procedure Forget;
 

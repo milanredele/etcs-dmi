@@ -125,7 +125,7 @@ is
                                 Current_Mode, TIU_Value_Now, TIU_Known_Now,
                                 Odometer_Now, Brake_Ack_Now,
                                 Ack_For_Protection, Clock_Ms,
-                                SDM_Result, Test_Snapshot_Set,
+                                SDM_Result, Snapshot,
                                 Brake_Output, Status_Brake_Sent,
                                 EVC_JRU_Records.State,
                                 EVC_Stored_Information.State,
@@ -140,7 +140,7 @@ is
                                 EVC_Movement_Authority.State,
                                 EVC_National_Values.State),
                      Output => Proc_Ctx,
-                     In_Out => (Snapshot, EVC_Radio_Authority.State,
+                     In_Out => (EVC_Radio_Authority.State,
                                 EVC_Procedures.State, EVC_Text_Messages.State,
                                 EVC_Track_Description.State,
                                 EVC_Mission.State,
@@ -260,9 +260,8 @@ is
                                 EVC_National_Values.State,
                                 EVC_Train_Inputs.State,
                                 EVC_Radio_Authority.State,
-                                Proc_Ctx, Test_Snapshot_Set),
-                     In_Out => (Snapshot,
-                                EVC_Sessions.Contact,
+                                Proc_Ctx, Snapshot),
+                     In_Out => (EVC_Sessions.Contact,
                                 EVC_Procedures.State, EVC_Text_Messages.State,
                                 EVC_Levels.State, EVC_Mission.State,
                                 EVC_Train_Data.State,
@@ -340,10 +339,9 @@ is
    --  (the trip [18], inhibited by the override, 5.8.3.6), and kept in
    --  the other levels until the level switches to 1 ([67])
    procedure Finish_Procedures
-     with Global => (Input  => (Current_Mode, Proc_Ctx, Test_Snapshot_Set,
-                                EVC_Stored_Information.State,
+     with Global => (Input  => (Current_Mode, Proc_Ctx, Snapshot,
                                 EVC_Levels.State),
-                     In_Out => (Snapshot, EVC_Procedures.State,
+                     In_Out => (EVC_Procedures.State,
                                 EVC_Movement_Authority.State));
 
    --  2a. 5.21.2.2 A075, 3.6.1.5.1, 3.7.3.4 b): a Supervised Manoeuvre

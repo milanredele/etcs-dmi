@@ -27,5 +27,9 @@ package EVC_Test_Core is
       --  The TIU command record every cycle, the zero command included
       --  (the heartbeat of the platform's watchdog, 4.4.5.1.2)
       procedure Scenario_TIU_Heartbeat;
+      --  The snapshot taken once a cycle: after every cycle of the
+      --  scenarios before it, the one its readers had is the stored
+      --  information's of the cycle's end (3.13.2); run last
+      procedure Scenario_Snapshot_Once;
 
 end EVC_Test_Core;

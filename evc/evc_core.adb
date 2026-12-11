@@ -344,6 +344,13 @@ is
       Test_Snapshot_Set := True;
    end Set_Snapshot_For_Test;
 
+   procedure Snapshot_For_Test (S     : out EVC_Supervision_Input.Snapshot_T;
+                                Tests : out Boolean) is
+   begin
+      S := Snapshot;
+      Tests := Test_Snapshot_Set;
+   end Snapshot_For_Test;
+
    procedure Set_Mode_For_Test (Mode : Mode_T; Level : Level_T) is
    begin
       Current_Mode := Mode;
