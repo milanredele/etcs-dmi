@@ -8,9 +8,9 @@
 --  the cab B.
 --
 --  Entry points: Start (once, at the host's start: the box, the link
---  ends' epoch written to the store, the announcement, the dark
---  screens), then Receive_Frame for every frame of the controller; the
---  frames out go by Send_Frame.
+--  ends' epoch written to the store, nothing to the DMIs), then
+--  Receive_Frame for every frame of the controller; the frames out go
+--  by Send_Frame.
 --
 --  The DMIs (the user's decision: the picture goes to the DMI of the
 --  active cab only; the on-board tells which cab, EVC_Position.Active_
@@ -30,26 +30,26 @@
 --
 --  The dark screen (DMI_Protocol.MSG_DARK_SCREEN, the user's decision:
 --  the DMI of a cab that is not active shows a dark screen, told so by
---  the on-board's side): at the start to both DMIs, after a cycle at
---  once to the DMI of the cab that stopped being active, and to each
---  DMI of a cab not active once a second (every 1000 / Period_Ms
---  cycles), so that a DMI that restarted learns it again within a
---  second; never to the active cab's DMI. A DMI whose cab becomes
---  active is served from the next cycle on; the picture's first message
---  ends its dark screen and it asks for the whole picture itself
---  (DMI_Core), the host asks nothing in its place.
---
---  The announcement: at its start the host sends on each DMI's link one
---  link frame of its new epoch carrying MSG_DMI_HELLO with no payload
---  (the on-board's hello, which DMI_Core ignores as a type it does not
---  take), so that a DMI that is up takes a frame of the new run at
---  once (its link end tells it Restarted: it asks for the picture).
+--  the on-board's side), refreshed as the picture is (the user's
+--  decision): after every cycle that completed with an on-board that
+--  has not failed (EVC_Core.Failed), to the DMI of each cab that is not
+--  active; never to the active cab's DMI, never from a failed on-board
+--  and never in a failure state of the board (no cycle completes
+--  there). A DMI without one for General_Parameters.EVC_Link_Timeout_Ms
+--  shows its failure picture (DMI_Core), so that System Failure and a
+--  dead link are seen in every cab. A DMI whose cab becomes active is
+--  served from the next cycle on; the picture's first message ends its
+--  dark screen and it asks for the whole picture itself (DMI_Core), the
+--  host asks nothing in its place. The start sends nothing to the
+--  DMIs: a DMI that is up takes the first cycle's frame as the first of
+--  the new run (its link end tells it Restarted: it asks for the
+--  picture).
 --
 --  The epoch (B9997): the host's start gives the count kept without
 --  power (on the bench the PC's store, the program's argument); both
 --  links start one above it, and the new count is written to the store
---  (an Epoch record to the PC, a piece of its own) before the
---  announcement. Nothing steps it after the start (a DMI's start steps
+--  (an Epoch record to the PC, a piece of its own) before the first
+--  cycle. Nothing steps it after the start (a DMI's start steps
 --  nothing). A DMI that stayed up while the board restarted holds an
 --  epoch at most the count, so the board's frames after the restart are
 --  newer for it.

@@ -607,14 +607,16 @@ package body DMI_Core is
 
    -- EVC link supervision (General_Parameters.EVC_Link_Timeout_Ms): the
    -- age of the speed shown, the time of the DMI's ticks since the last
-   -- speed state taken (the DMI measures the silence and compares no
-   -- clock: the on-board's is the only time base)
+   -- speed state taken, while dark since the last dark screen taken (the
+   -- DMI measures the silence and compares no clock: the on-board's is
+   -- the only time base)
    EVC_Heard    : Boolean := False; -- supervision arms with the first message
    Link_Lost    : Boolean := False;
    Speed_Age_Ms : Natural := 0;
 
    -- The DMI's cab is not the active one (MSG_DARK_SCREEN): the screen
-   -- dark, no touch, no sound, no supervision of the silence
+   -- dark, no touch, no sound, the failure picture when it is not
+   -- refreshed
    Dark : Boolean := False;
 
    -- Requests for the whole picture (Request_Picture): the time since the
@@ -762,7 +764,7 @@ package body DMI_Core is
    function Dark_Screen return Boolean is (Dark);
 
    -- MSG_DARK_SCREEN taken: the picture of the cab forgotten, the failure
-   -- picture of a silence ended and not judged again while dark
+   -- picture of a silence ended; the silence counted from it
    procedure Enter_Dark is
    begin
       Reset_State;
@@ -1927,8 +1929,12 @@ package body DMI_Core is
       -- no desk key but isolation (SUBSET-026 4.4.7.1.4, 4.4.13.1.6), a
       -- message of the picture ends it
       if The_Type = MSG_DARK_SCREEN then
-         if Payload'Length = Dark_Screen_Length and then not Dark then
-            Enter_Dark;
+         if Payload'Length = Dark_Screen_Length then
+            if not Dark then
+               Enter_Dark;
+            end if;
+            --  refreshed: its silence counted from now
+            Speed_Age_Ms := 0;
          end if;
          return;
       elsif Dark then
@@ -2079,13 +2085,15 @@ package body DMI_Core is
          Request_Picture;
       end if;
 
-      -- the speed shown too old: the failure picture (not while dark)
-      if EVC_Heard and then not Link_Lost and then not Dark
+      -- the speed shown too old, or the dark screen not refreshed for as
+      -- long: the failure picture, the dark screen ended
+      if (Dark or else (EVC_Heard and then not Link_Lost))
         and then General_Parameters.EVC_Link_Timeout_Ms > 0
       then
          Speed_Age_Ms :=
            Speed_Age_Ms + Natural'Min (Dt_Ms, Natural'Last - Speed_Age_Ms);
          if Speed_Age_Ms >= General_Parameters.EVC_Link_Timeout_Ms then
+            Dark := False;
             Enter_Link_Lost;
          end if;
       end if;

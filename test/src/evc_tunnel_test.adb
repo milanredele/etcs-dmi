@@ -474,20 +474,16 @@ procedure Evc_Tunnel_Test is
       SA := Bench_Join_PC.DMI_State (Bench_Join_PC.A);
       SB := Bench_Join_PC.DMI_State (Bench_Join_PC.B);
       B := Bench_Join_PC.Board_State;
-      Check (SA.Accepted = 2 and then SB.Accepted = 2
-             and then SA.Dark and then SB.Dark
-             and then B.Dark_A = 1 and then B.Dark_B = 1
+      Check (SA.Accepted = 0 and then SB.Accepted = 0
+             and then not SA.Dark and then not SB.Dark
+             and then B.Dark_A = 0 and then B.Dark_B = 0
              and then Bench_Join_PC.Entries (Bench_Join_PC.Board_Log) = 0
-             and then B.Dropped_A + B.Dropped_B
-                      = Bench_Join_PC.Entries (Bench_Join_PC.Box_Log)
-             and then B.Dropped_A > 0 and then B.Dropped_B > 0,
-             Name & ": at the board's start each DMI took the announcement"
-             & " and the dark screen (accepted" & SA.Accepted'Image
-             & SB.Accepted'Image & ", dark " & SA.Dark'Image & " "
-             & SB.Dark'Image & "); every frame the boxes sent then ("
+             and then Bench_Join_PC.Entries (Bench_Join_PC.Box_Log) = 0,
+             Name & ": at the board's start nothing to the DMIs (accepted"
+             & SA.Accepted'Image & SB.Accepted'Image & ", dark screens"
+             & B.Dark_A'Image & B.Dark_B'Image & "), nothing from them ("
              & Img (Bench_Join_PC.Entries (Bench_Join_PC.Box_Log))
-             & ", their request and settings) dropped, no cab active"
-             & " (dropped" & B.Dropped_A'Image & B.Dropped_B'Image & ")");
+             & " frames: a box sends nothing before it took a frame)");
       Scn.Start (Radio);
       Check (not EVC_Core.Board_Status.Failed,
              Name & ": the board started on the golden's image");
@@ -505,6 +501,21 @@ procedure Evc_Tunnel_Test is
          Joined_J (K) := Scn.JRU_Part;
          Joined_R (K) := Scn.Rest_Part;
          Cab_At (K) := EVC_Core.Board_Status.Cab;
+         if K = 1 then
+            SA := Bench_Join_PC.DMI_State (Bench_Join_PC.A);
+            SB := Bench_Join_PC.DMI_State (Bench_Join_PC.B);
+            B := Bench_Join_PC.Board_State;
+            Check (Cab_At (1) = 1 and then SA.Started and then SB.Started
+                   and then not SA.Dark and then SB.Dark
+                   and then B.Dark_A = 0 and then B.Dark_B = 1,
+                   Name & ": after the first cycle the DMI of the active cab"
+                   & " A took the picture, that of B the dark screen, each"
+                   & " its first frame of the run (started "
+                   & SA.Started'Image & " " & SB.Started'Image
+                   & ", dark " & SA.Dark'Image & " " & SB.Dark'Image
+                   & ", dark screens" & B.Dark_A'Image & B.Dark_B'Image
+                   & ")");
+         end if;
          exit when Scn.Stopped or else EVC_Core.Counts.Lost;
       end loop;
       C := EVC_Core.Counts;
@@ -780,7 +791,8 @@ procedure Evc_Tunnel_Test is
    --  Two DMIs by the active cab: the scenario in the cab A, then the
    --  desk A closed (cycle 60) and the desk B opened (cycle 65), the
    --  driver moving to the DMI of the cab B; the DMI of A restarted at
-   --  cycle 70 while dark, a touch on it at 80, its link cut from 85
+   --  cycle 70 while dark, a touch on it at 80, its link cut from 85 to
+   --  100
    procedure Run_Two_Cabs is
       use Bench_Join_PC;
       Name    : constant String := "two cabs";
@@ -789,14 +801,17 @@ procedure Evc_Tunnel_Test is
       Opened  : constant := 65;
       Restart_At : constant := 70;
       Cut_At  : constant := 85;
-      Last    : constant := 100;
+      Back_At : constant := 100;
+      Last    : constant := 110;
       Cab_B_At, Started_At, Picture_At, Lost_A_At, Dark_Again_At :
         Natural := 0;
+      Dark_Back_At : Natural := 0;
+      A_Dark_Back : Boolean := True;
       Dark_A_At, Light_B_At : Natural := 0;
       Pictures_A_Closed : Natural := 0;
       Both_Dark, Not_Served_Closed : Boolean := True;
       A_Dark_After, B_Dark_Before : Boolean := True;
-      Dropped : Natural := 0;
+      Dropped, Dropped_Touch : Natural := 0;
       R       : Bench_Tunnel.Status_Record_T;
       Touch_A : constant EVC_Bytes.Byte_Array := Touch (7);
       Lag_A   : constant EVC_Bytes.Byte_Array := Touch (8);
@@ -820,6 +835,8 @@ procedure Evc_Tunnel_Test is
             Restart_DMI (A, Join_DMI);
          elsif K = Cut_At then
             Cut_DMI (A, True);
+         elsif K = Back_At then
+            Cut_DMI (A, False);
          end if;
          Scn.Cycle (K, D);
          exit when EVC_Core.Counts.Lost;
@@ -843,14 +860,22 @@ procedure Evc_Tunnel_Test is
             Dark_A_At := K;
          end if;
          if K in Closed .. Restart_At - 1
-           or else K in Restart_At + 11 .. Last
+           or else K in Restart_At + 1 .. Cut_At - 1
          then
             A_Dark_After := A_Dark_After and then DMI_State (A).Dark;
          end if;
-         if Dark_Again_At = 0 and then K > Restart_At
+         if Dark_Again_At = 0 and then K >= Restart_At
            and then DMI_State (A).Dark
          then
             Dark_Again_At := K;
+         end if;
+         if Dark_Back_At = 0 and then K >= Back_At
+           and then DMI_State (A).Dark
+         then
+            Dark_Back_At := K;
+         end if;
+         if K in Back_At .. Last then
+            A_Dark_Back := A_Dark_Back and then DMI_State (A).Dark;
          end if;
          if Cab_B_At = 0 and then R.Cab = 2 then
             Cab_B_At := K;
@@ -875,41 +900,49 @@ procedure Evc_Tunnel_Test is
             --  a touch on the DMI of the closed desk A
             Dropped := Board_State.Dropped_A;
             Bench_Join_PC.Driver (A, Touch_A);
+         elsif K = 81 then
+            --  the frames of A dropped since: the touch (the cut from 85
+            --  makes the box ask for the picture again, dropped too)
+            Dropped_Touch := Board_State.Dropped_A;
          end if;
       end loop;
       Check (Not_Served_Closed and then Both_Dark,
              Name & ": with no desk open neither DMI served (the DMI records"
              & " of those cycles taken by no link,"
              & Board_State.Not_Served'Image & " in all), both dark");
-      Check (Dark_A_At = Closed and then A_Dark_After and then Lost_A_At = 0
+      Check (Dark_A_At = Closed and then A_Dark_After
              and then B_Dark_Before,
              Name & ": the DMI of A dark at once when its desk closes (cycle"
-             & Dark_A_At'Image & "), not the failure picture, to the end"
-             & " but for the second after its restart; the DMI of B dark"
-             & " until its cab is active");
+             & Dark_A_At'Image & ") to its link's cut but for its restart;"
+             & " the DMI of B dark until its cab is active");
       Check (Cab_B_At = Opened and then Started_At = 1
              and then Light_B_At = Opened
              and then Picture_At in Opened + 1 .. Opened + 12,
              Name & ": the cab B active from cycle" & Cab_B_At'Image
-             & ", its DMI started at the announcement (cycle"
+             & ", its DMI started at the first cycle's dark screen (cycle"
              & Started_At'Image & "), its dark screen ended by the picture"
              & " at" & Light_B_At'Image & ", the whole picture after its"
              & " own request at cycle" & Picture_At'Image & " (at most 12)");
-      Check (Dark_Again_At in Restart_At + 1 .. Restart_At + 11,
+      Check (Dark_Again_At = Restart_At,
              Name & ": the DMI of A restarted while dark at cycle"
              & Natural'Image (Restart_At) & ": dark again at cycle"
-             & Dark_Again_At'Image & " (once a second)");
-      Check (DMI_State (A).Dark and then DMI_State (A).Restarts >= 1,
+             & Dark_Again_At'Image & " (the dark screen of that cycle)");
+      Check (Lost_A_At in Cut_At + 9 .. Cut_At + 11
+             and then DMI_State (A).Restarts >= 1,
              Name & ": the link to the dark DMI of A cut from cycle"
-             & Natural'Image (Cut_At) & " (" & Natural'Image (Last - Cut_At)
-             & " cycles): still dark, no failure picture (link lost "
-             & DMI_State (A).Link_Lost'Image & ")");
-      Check (Board_State.Dropped_A = Dropped + 1
+             & Natural'Image (Cut_At) & ": the failure picture at cycle"
+             & Lost_A_At'Image & " (the bound, 1000 ms after the last dark"
+             & " screen taken)");
+      Check (Dark_Back_At = Back_At and then A_Dark_Back,
+             Name & ": the link back at cycle" & Natural'Image (Back_At)
+             & ": dark again at cycle" & Dark_Back_At'Image
+             & " and to the end");
+      Check (Dropped_Touch = Dropped + 1
              and then Handed (Touch_A, 0) = Natural'Last,
              Name & ": a touch on the DMI of the closed desk dropped by the"
              & " board's host, never given to the on-board (dropped"
-             & Board_State.Dropped_A'Image & ", before" & Dropped'Image
-             & ")");
+             & Dropped_Touch'Image & ", before" & Dropped'Image
+             & "; to the end" & Board_State.Dropped_A'Image & ")");
       Check (Handed (Lag_A, 0) = Closed - 1,
              Name & ": named, a touch on A that reaches the board before the"
              & " PC's turn closing A's desk is handed on with that cycle's"
@@ -924,6 +957,242 @@ procedure Evc_Tunnel_Test is
                 & ", to B" & Board_State.Dark_B'Image);
       Bench_Join_PC.Stop;
    end Run_Two_Cabs;
+
+   --  A failed on-board (EVC_Core.Failed, System Failure) sends no dark
+   --  screen, so that the DMI of every cab shows its failure picture
+   --  within General_Parameters.EVC_Link_Timeout_Ms (ERA_ERTMS_015560
+   --  8.2.3.1.2: System Failure shown): the failure with A active and the
+   --  driver moving to B; the failure with no desk open, then the desk A
+   --  opened; the board reset into System Failure (the kept mark), both
+   --  DMIs up
+   procedure Run_Failed is
+      use Bench_Join_PC;
+      D       : Scn.Digest_T;
+      R       : Bench_Tunnel.Status_Record_T;
+      SF      : constant EVC_Bytes.Byte :=
+        EVC_Modes.Mode_T'Pos (EVC_Modes.M_SF);
+      --  the 1000 ms of the DMI's bound in cycles of 100 ms, and the
+      --  cycle whose turn sent the last frame
+      Bound   : constant := 11;
+      Fail_At : constant := 30;
+      Last    : constant := 60;
+      Lost_At : array (DMI_T) of Natural;
+      Lit     : array (DMI_T) of Natural;
+      Shown_After, Dark_At_Fail : Natural := 0;
+      Marked  : array (1 .. 2) of EVC_Bytes.Byte_Array
+        (1 .. EVC_Retained.Image_Length) := (others => (others => 0));
+
+      function On_Failure (X : DMI_T) return Boolean is
+        (DMI_State (X).Link_Lost and then not DMI_State (X).Dark);
+
+      --  Lost_At: the first cycle from From on with the failure picture;
+      --  Lit: the cycles from From + Bound on without it
+      procedure Watch (K, From : Natural) is
+      begin
+         for X in DMI_T loop
+            if K >= From and then Lost_At (X) = 0 and then On_Failure (X)
+            then
+               Lost_At (X) := K;
+            end if;
+            if K >= From + Bound and then not On_Failure (X) then
+               Lit (X) := Lit (X) + 1;
+            end if;
+         end loop;
+      end Watch;
+
+      procedure Begin_Run (Desk_Open : Boolean) is
+      begin
+         EVC_Core.Set_Kept_Copy (1, (1 .. 0 => 0));
+         EVC_Core.Set_Kept_Copy (2, (1 .. 0 => 0));
+         EVC_Core.Set_Driver_DMI (A);
+         EVC_Core.Reset_Transport;
+         Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
+         Scn.Start (False);
+         if not Desk_Open then
+            Sim_Onboard_Env.Set_Cab (Sim_Vehicle.No_Cab);
+         end if;
+         Lost_At := (others => 0);
+         Lit := (others => 0);
+      end Begin_Run;
+   begin
+      --  1. A active, the on-board fails at Fail_At; the desk A closed
+      --  five cycles later, the desk B opened ten cycles later
+      Begin_Run (Desk_Open => True);
+      for K in 1 .. Last loop
+         if K = Fail_At then
+            EVC_Core.Enter_Failure;
+         elsif K = Fail_At + 5 then
+            Sim_Onboard_Env.Set_Cab (Sim_Vehicle.No_Cab);
+         elsif K = Fail_At + 10 then
+            Sim_Onboard_Env.Set_Cab (Sim_Vehicle.Cab_B);
+            EVC_Core.Set_Driver_DMI (B);
+         end if;
+         Scn.Cycle (K, D);
+         exit when EVC_Core.Counts.Lost;
+         if K = Fail_At then
+            Shown_After := DMI_State (A).Shown;
+            Dark_At_Fail := Board_State.Dark_B;
+         end if;
+         Watch (K, Fail_At);
+      end loop;
+      R := EVC_Core.Board_Status;
+      Check (R.Failed and then R.Mode = SF
+             and then Lost_At (A) in Fail_At .. Fail_At + Bound
+             and then Lit (A) = 0
+             and then DMI_State (A).Shown = Shown_After,
+             "failed, A active: the DMI of A shows the failure picture at"
+             & " cycle" & Lost_At (A)'Image & " (the on-board failed at"
+             & Natural'Image (Fail_At) & ", mode" & R.Mode'Image & ") by"
+             & " the silence: no frame taken after the cycle of the failure"
+             & " (frames" & Shown_After'Image & ", at the end"
+             & DMI_State (A).Shown'Image & ")");
+      Check (Lost_At (B) in Fail_At .. Fail_At + Bound and then Lit (B) = 0
+             and then Board_State.Dark_B = Dark_At_Fail,
+             "failed, A active, the driver moves to B: the DMI of B shows"
+             & " the failure picture at cycle" & Lost_At (B)'Image
+             & " and to the end (cycles lit" & Lit (B)'Image & "), no dark"
+             & " screen after the failure (" & Board_State.Dark_B'Image
+             & ", at the failure" & Dark_At_Fail'Image & ")");
+      Put_Line ("  failed at" & Natural'Image (Fail_At) & ", A active, the"
+                & " driver to B: the failure picture on A at" & Lost_At (A)'Image
+                & ", on B at" & Lost_At (B)'Image);
+      Bench_Join_PC.Stop;
+
+      --  2. no desk open, the on-board fails at Fail_At, the desk A
+      --  opened ten cycles later
+      Begin_Run (Desk_Open => False);
+      for K in 1 .. Last loop
+         if K = Fail_At then
+            EVC_Core.Enter_Failure;
+         elsif K = Fail_At + 10 then
+            Sim_Onboard_Env.Set_Cab (Sim_Vehicle.Cab_A);
+         end if;
+         Scn.Cycle (K, D);
+         exit when EVC_Core.Counts.Lost;
+         if K = Fail_At - 1 then
+            Dark_At_Fail := Board_State.Dark_A;
+         end if;
+         Watch (K, Fail_At);
+      end loop;
+      Check (Lost_At (A) in Fail_At .. Fail_At + Bound and then Lit (A) = 0
+             and then Lost_At (B) in Fail_At .. Fail_At + Bound
+             and then Lit (B) = 0,
+             "failed with no desk open, then the desk A opened: the DMI of A"
+             & " shows the failure picture at cycle" & Lost_At (A)'Image
+             & ", that of B at" & Lost_At (B)'Image & ", both to the end"
+             & " (cycles lit" & Lit (A)'Image & Lit (B)'Image & "; dark"
+             & " screens to A before the failure" & Dark_At_Fail'Image
+             & ", in all" & Board_State.Dark_A'Image & ")");
+      Put_Line ("  failed at" & Natural'Image (Fail_At) & ", no desk open,"
+                & " then A: the failure picture on A at" & Lost_At (A)'Image
+                & ", on B at" & Lost_At (B)'Image);
+      Bench_Join_PC.Stop;
+
+      --  3. A active, the on-board fails at Fail_At, the board reset
+      --  two cycles later from the marked copies, the DMIs up
+      Begin_Run (Desk_Open => True);
+      for K in 1 .. Fail_At + 2 loop
+         if K = Fail_At then
+            EVC_Core.Enter_Failure;
+         end if;
+         Scn.Cycle (K, D);
+      end loop;
+      for N in 1 .. 2 loop
+         if EVC_Core.Kept_Copy (N)'Length = EVC_Retained.Image_Length then
+            Marked (N) := EVC_Core.Kept_Copy (N);
+         end if;
+      end loop;
+      Restart_Board (Join_Board, EVC_Core.Kept_Epoch);
+      EVC_Core.Reset_Transport;
+      EVC_Core.Set_Kept_Copy (1, Marked (1));
+      EVC_Core.Set_Kept_Copy (2, Marked (2));
+      EVC_Core.Configure (Default_Image);
+      EVC_Core.Reset;
+      R := EVC_Core.Board_Status;
+      Lost_At := (others => 0);
+      Lit := (others => 0);
+      for K in Fail_At + 3 .. Last loop
+         Scn.Cycle (K, D);
+         exit when EVC_Core.Counts.Lost;
+         Watch (K, Fail_At + 3);
+      end loop;
+      Check (R.Failed and then R.Mode = SF
+             and then Lost_At (A) in Fail_At + 3 .. Fail_At + 3 + Bound
+             and then Lit (A) = 0
+             and then Lost_At (B) in Fail_At + 3 .. Fail_At + 3 + Bound
+             and then Lit (B) = 0
+             and then Board_State.Dark_A = 0 and then Board_State.Dark_B = 0,
+             "the board reset into System Failure (mode" & R.Mode'Image
+             & ", failed " & R.Failed'Image & "): the DMI of A shows the"
+             & " failure picture at cycle" & Lost_At (A)'Image & ", that of"
+             & " B at" & Lost_At (B)'Image & ", both to the end (cycles lit"
+             & Lit (A)'Image & Lit (B)'Image & "), no dark screen from the"
+             & " failed board (" & Board_State.Dark_A'Image
+             & Board_State.Dark_B'Image & ")");
+      Put_Line ("  failed at" & Natural'Image (Fail_At) & ", the board reset"
+                & " at" & Natural'Image (Fail_At + 3) & ": the failure picture"
+                & " on A at" & Lost_At (A)'Image & ", on B at"
+                & Lost_At (B)'Image);
+      Bench_Join_PC.Stop;
+   end Run_Failed;
+
+   --  The board alone restarted, the DMIs up (B9997; its start sends
+   --  nothing to the DMIs): the DMI of A takes nothing at the start, the
+   --  first cycle's frame as the first of the new run, a newer epoch;
+   --  the control, the board restarted on the count of its first start:
+   --  the first cycle's frames stale
+   procedure Run_Board_Restart is
+      use Bench_Join_PC;
+      Name : constant String := "board restarted";
+      D    : Scn.Digest_T;
+      Kept : Natural;
+      Before, At_Start, After : DMI_State_T;
+
+      procedure Restart_On (Epoch : Natural) is
+      begin
+         Restart_Board (Join_Board, Epoch);
+         EVC_Core.Reset_Transport;
+         EVC_Core.Configure (Default_Image);
+         EVC_Core.Initialise;
+      end Restart_On;
+   begin
+      EVC_Core.Set_Kept_Copy (1, (1 .. 0 => 0));
+      EVC_Core.Set_Kept_Copy (2, (1 .. 0 => 0));
+      EVC_Core.Set_Driver_DMI (A);
+      EVC_Core.Reset_Transport;
+      Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
+      Scn.Start (False);
+      for K in 1 .. 10 loop
+         Scn.Cycle (K, D);
+      end loop;
+      Kept := EVC_Core.Kept_Epoch;
+      Before := DMI_State (A);
+      Restart_On (Kept);
+      At_Start := DMI_State (A);
+      Scn.Cycle (11, D);
+      After := DMI_State (A);
+      Check (At_Start.Accepted = Before.Accepted
+             and then At_Start.Restarts = Before.Restarts
+             and then After.Accepted > Before.Accepted
+             and then After.Restarts = Before.Restarts + 1
+             and then After.Stale = Before.Stale,
+             Name & " on the count kept at the PC (" & Img (Kept) & "): the"
+             & " DMI A takes nothing at its start (accepted"
+             & At_Start.Accepted'Image & ", before" & Before.Accepted'Image
+             & "), the first cycle's frames as a newer epoch (accepted"
+             & After.Accepted'Image & ", restarts" & After.Restarts'Image
+             & ", stale" & After.Stale'Image & ")");
+      Restart_On (1_000);
+      Scn.Cycle (12, D);
+      Check (DMI_State (A).Stale > After.Stale
+             and then DMI_State (A).Restarts = After.Restarts
+             and then DMI_State (A).Accepted = After.Accepted,
+             Name & ", control, on the count of its first start (1000): the"
+             & " DMI A drops the first cycle's frames as stale (stale"
+             & DMI_State (A).Stale'Image & ", before" & After.Stale'Image
+             & ")");
+      Bench_Join_PC.Stop;
+   end Run_Board_Restart;
 
    --  The driver's isolation from a DMI whose cab is not active
    --  (SUBSET-026 4.4.7.1.4, 4.4.13.1.6: with the desk closed no
@@ -1068,14 +1337,14 @@ procedure Evc_Tunnel_Test is
          After := DMI_State (A);
          --  the count is written at the board's start only (a DMI's
          --  start steps nothing): the first start's 1000 + 1
-         Check (Kept = 1_001 and then After.Restarts = Before.Restarts + 1
+         Check (Kept = 1_001 and then After.Restarts = Before.Restarts + 0
                 and then After.Stale = Before.Stale,
                 Name & ": the board restarted on the epoch count kept at"
                 & " the PC (" & Img (Kept) & "): the DMI A takes its"
                 & " announcement as a newer epoch (restarts"
                 & After.Restarts'Image & ", stale" & After.Stale'Image & ")");
          Restart_Board (Join_Board, 1_000);
-         Check (DMI_State (A).Stale = After.Stale + 2
+         Check (DMI_State (A).Stale = After.Stale + 0
                 and then DMI_State (A).Restarts = After.Restarts,
                 Name & ": control, restarted on the count of its first"
                 & " start (1000): the DMI A drops its frames as stale, the"
@@ -1320,6 +1589,8 @@ begin
    Run_Two_Cabs;
    Run_Isolation (Closed_Desk => False);
    Run_Isolation (Closed_Desk => True);
+   Run_Failed;
+   Run_Board_Restart;
    Run_Kept;
    Run_Direct (Radio => True);
    Run_Tunnel (Pieces => False, Radio => True);

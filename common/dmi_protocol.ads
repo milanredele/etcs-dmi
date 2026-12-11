@@ -418,18 +418,21 @@ package DMI_Protocol is
    --  except isolation; ERA_ERTMS_015560 is silent on a DMI whose cab is
    --  not active, 5.2.2.2 speaking of the desk's opening only): decision
    --  of the user, the DMI shows a dark screen, takes no touch and no
-   --  desk key but the isolation key, sounds nothing and shows no failure
-   --  picture however long the silence then lasts. Any message of the
-   --  on-board's picture (MSG_SPEED_STATE .. MSG_TRAIN_TYPES) ends it, the
-   --  cab having become active, and the DMI asks for the whole picture
-   --  (MSG_DMI_HELLO). The on-board's host sends it to the DMI of every cab
-   --  that is not active, the active one being EVC_Position.Active_Cab:
-   --  at its start to both DMIs (no cab is active then), to the DMI of
-   --  the cab that stops being active at once, and to each DMI of a cab
-   --  not active once a second, so that a DMI that restarted or lost the
-   --  message learns it again within a second; the active cab's DMI
-   --  never gets it. No payload (Dark_Screen_Length); a receiver ignores
-   --  any other length.
+   --  desk key but the isolation key and sounds nothing. The dark screen
+   --  is refreshed as the picture is: a DMI that took none for
+   --  General_Parameters.EVC_Link_Timeout_Ms (the silence since the last
+   --  one, measured by the DMI) shows the failure picture of a lost
+   --  picture, so that System Failure and a dead link are seen in every
+   --  cab, and the next dark screen makes it dark again. Any message of
+   --  the on-board's picture (MSG_SPEED_STATE .. MSG_TRAIN_TYPES) ends
+   --  it, the cab having become active, and the DMI asks for the whole
+   --  picture (MSG_DMI_HELLO); no other message does. The on-board's host
+   --  sends it after every cycle of an on-board that has not failed
+   --  (EVC_Core.Failed), to the DMI of every cab that is not active (the
+   --  active one EVC_Position.Active_Cab, none before the first cycle),
+   --  never to the active cab's DMI and never from a failed on-board.
+   --  No payload (Dark_Screen_Length); a receiver ignores any other
+   --  length.
    Dark_Screen_Length : constant := 0;
 
    MSG_ATO : constant Msg_Type_T := 16#0B#;

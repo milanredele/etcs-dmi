@@ -328,7 +328,11 @@ package body Bench_Join_PC is
          end if;
       end if;
       Deliver (S);
-      if Holding and then Way = Way_Of (Held) then
+      --  the held frame after the next one of its way to the same box
+      --  (the destination MAC, the frame's first six bytes)
+      if Holding and then Way = Way_Of (Held)
+        and then S.Data (1 .. 6) = Held.Data (1 .. 6)
+      then
          Holding := False;
          Deliver (Held);
       end if;

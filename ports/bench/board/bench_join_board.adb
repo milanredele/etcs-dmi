@@ -212,39 +212,32 @@ package body Bench_Join_Board is
       end if;
    end Send_Dark;
 
-   --  The dark screen once a second: every Dark_Every cycles
-   Dark_Every : constant Positive := Positive'Max (1, 1_000 / Period_Ms);
-
-   --  The cycles seen at the last turn's end, at the last dark screens
-   --  of the second, and the active cab after the last cycle
+   --  The cycles seen at the last turn's end
    Seen_Cycles : Natural := 0;
-   Dark_Cycles : Natural := 0;
-   Last_Cab    : EVC_Position.Cab_T := EVC_Position.No_Cab;
 
    function Board_Cycles return Natural;
 
-   --  After a cycle: the dark screen to the DMI of the cab that stopped
-   --  being active, and once a second to each DMI of a cab not active
+   --  After a cycle that completed with an on-board that has not failed:
+   --  the dark screen to the DMI of each cab that is not active. None
+   --  from a failed on-board, whose cab is the one of its last cycle
+   --  before the failure, and none in a failure state of the board,
+   --  which completes no cycle: the DMIs show their failure picture
+   --  after the silence
    procedure Dark_After_Cycle is
-      Now_Cab : constant EVC_Position.Cab_T := EVC_Position.Active_Cab;
-      Cycles  : constant Natural := Board_Cycles;
+      Cycles : constant Natural := Board_Cycles;
    begin
       if Cycles = Seen_Cycles then
          return;
       end if;
       Seen_Cycles := Cycles;
-      if Last_Cab /= EVC_Position.No_Cab and then Last_Cab /= Now_Cab then
-         Send_Dark (Last_Cab);
+      if EVC_Core.Failed then
+         return;
       end if;
-      if Cycles < Dark_Cycles or else Cycles - Dark_Cycles >= Dark_Every then
-         Dark_Cycles := Cycles;
-         for Cab in EVC_Position.Cab_A .. EVC_Position.Cab_B loop
-            if Cab /= Now_Cab then
-               Send_Dark (Cab);
-            end if;
-         end loop;
-      end if;
-      Last_Cab := Now_Cab;
+      for Cab in EVC_Position.Cab_A .. EVC_Position.Cab_B loop
+         if Cab /= EVC_Position.Active_Cab then
+            Send_Dark (Cab);
+         end if;
+      end loop;
    end Dark_After_Cycle;
 
    --  The board's turn ended: the dark screens, the DMIs' datagrams,
@@ -315,26 +308,15 @@ package body Bench_Join_Board is
       end if;
    end Take_From;
 
-   --  MSG_DMI_HELLO without a payload: the on-board's hello
-   Hello : constant Stream_Element_Array := (16#43#, 0, 0, 0, 0);
-
+   --  Nothing to the DMIs: the first frame of the new run is the first
+   --  cycle's (its dark screens, or the picture to the active cab's DMI)
    procedure Start (Config : Net_Box.Config_T;
                     Epoch  : Interfaces.Unsigned_32) is
-      Last : Stream_Element_Offset;
    begin
       Net_Box.Start (Box, Config);
       Link_A.Start_Sender (Epoch + 1);
       Link_B.Start_Sender (Epoch + 1);
       Write_Epoch (Epoch + 1);
-      Link_A.Send (Hello, Link_Out, Last);
-      Append (Out_A, Cab_A_Partner, Last);
-      Link_B.Send (Hello, Link_Out, Last);
-      Append (Out_B, Cab_B_Partner, Last);
-      --  no cab is active before the first cycle
-      Send_Dark (EVC_Position.Cab_A);
-      Send_Dark (EVC_Position.Cab_B);
-      Flush (Out_A, Cab_A_Partner);
-      Flush (Out_B, Cab_B_Partner);
    end Start;
 
    procedure Receive_Frame (Frame : Net_Wire.Octets) is

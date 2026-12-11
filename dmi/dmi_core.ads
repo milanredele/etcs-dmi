@@ -65,7 +65,8 @@ package DMI_Core is
    function EVC_Link_Lost return Boolean;
 
    -- The DMI shows the dark screen of a cab that is not active
-   -- (DMI_Protocol.MSG_DARK_SCREEN), until a message of the picture
+   -- (DMI_Protocol.MSG_DARK_SCREEN), until a message of the picture, or
+   -- until EVC_Link_Timeout_Ms without a dark screen (the failure picture)
    function Dark_Screen return Boolean;
 
    -- The on-board is asked for the whole picture (MSG_DMI_HELLO): what it
