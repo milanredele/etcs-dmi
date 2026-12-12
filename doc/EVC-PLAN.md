@@ -49176,3 +49176,35 @@ B10475, B10397 (the isolation taken in System Failure, 4.6.3 [1]),
 B10479. B10381 closed here (B10316 restated: a best case).
 
 Next free backlog id: B10495.
+
+### Round 106 opened (2026-12-12)
+
+The user on 2026-12-12, to the report of round 105: "all as
+recommended, run the next round". The decisions, each as recommended:
+a reset with the power on revalidates nothing kept, as built (B10395);
+Isolation is held over a reset with the power on by a mark of its own
+in the kept image, cleared by a power-off only (B10396); the failure
+picture a dark DMI shows after the silence stays the picture of a lost
+link, touches and the Settings key included, nothing of it reaching
+the on-board (B10415); a second power cycle before the first odometer
+sample revalidates nothing, the restrictive side kept (B10476); no
+valid kept image at a power-up is damage as it is at a reset: System
+Failure once, told to the driver, a new on-board at the next power
+cycle, a board that was not installed needing that one power cycle
+more (B10477); "none selected" from the on-board means the DMI's
+default language, the on-board being the one keeper of the language
+(B10480).
+
+The packages, three build agents in two parts, one package proving the
+on-board in each. First c/isolation (the driver's isolation taken in
+System Failure, 4.6.3 [1], and Isolation held over a reset: B10397,
+B10396) beside e8/dmi-start (the failure picture of a DMI that never
+heard the on-board, the test of the default bound, the default
+language at "none selected": B10478, B10479, B10480), which proves
+nothing of the on-board. Then c/power-up (the order of 4.11.1.4
+evaluated only after Shunting, Passive Shunting or Supervised
+Manoeuvre left to No Power, and no valid image at a power-up: B10475,
+B10477). Then the blind review. Said with the report of round 105: 40
+to 50 USD for three build agents and the review.
+
+Next free backlog id: B10575.
