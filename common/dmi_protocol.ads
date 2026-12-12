@@ -13,7 +13,10 @@
 --  reordered or lost frame, a frame from before a restart and the
 --  on-board's restart are found and a stream is found again at the next
 --  frame; the cores produce and take the protocol frames alone (the DMI
---  measures only the silence since the last speed state). The test hub
+--  measures only the silence since the last speed state, or since its
+--  own start before the first one: a DMI that never hears the on-board
+--  shows its failure picture after General_Parameters.EVC_Link_Timeout_Ms
+--  too). The test hub
 --  forwards the plain frames to the browser UI, one per WebSocket
 --  message.
 --

@@ -21,4 +21,15 @@ package DMI_Test_Dark is
    --  the control, the picture's own silence
    procedure Scenario_Dark_Silence;
 
+   --  The bound of the supervision as shipped: the user's 1000 ms
+   --  (DMI_Test_Support.Shipped_Link_Timeout_Ms); run first
+   procedure Scenario_Shipped_Bound;
+
+   --  The silence counted from the DMI's start: a DMI that never heard
+   --  the on-board shows the failure picture at the bound and not
+   --  before; the on-board's first messages end it as after any lost
+   --  link; a DMI that hears the on-board within the bound never shows
+   --  it; the supervision off (0) changes nothing
+   procedure Scenario_Silence_From_Start;
+
 end DMI_Test_Dark;

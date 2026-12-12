@@ -62,12 +62,14 @@ package General_Parameters is
    -- EVC link supervision. The DMI specification does not cover the
    -- DMI-EVC interface itself; it only says how a system failure is
    -- shown (8.2.3.1.2, MO18) and that any other means is acceptable when
-   -- MO18 cannot be displayed (8.2.3.1.2.1). Implementation choice: once
-   -- the EVC has been heard, silence longer than this is treated as a
-   -- failure of the on-board equipment; the EVC provided picture is
-   -- discarded and mode SF is shown until the EVC talks again. A
-   -- configuration value; 0 disables the supervision (regression
-   -- scenarios drive the DMI without a cyclic EVC).
+   -- MO18 cannot be displayed (8.2.3.1.2.1). Decision of the user: a
+   -- speed state older than this, counted from the DMI's start before
+   -- the first one (DMI_Core.EVC_Link_Lost), is treated as a failure of
+   -- the on-board equipment; the EVC provided picture is discarded and
+   -- mode SF is shown until the EVC sends a speed state again. 1000 ms,
+   -- the user's (dmi_test checks the value as shipped); 0 disables the
+   -- supervision (regression scenarios drive the DMI without a cyclic
+   -- EVC).
    EVC_Link_Timeout_Ms : Natural := 1000;
 
    -- The shortest time between two requests of the DMI for the whole

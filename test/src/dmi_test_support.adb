@@ -6,7 +6,6 @@ with DMI_Data_Entry;
 with DMI_Driver_Data;
 with DMI_System_Status;
 with DMI_Texts;
-with General_Parameters;
 
 package body DMI_Test_Support is
 

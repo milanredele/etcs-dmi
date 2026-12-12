@@ -6,6 +6,7 @@ with DMI_Core;
 with DMI_Protocol;    use DMI_Protocol;
 with DMI_Test_Support;
 with DMI_Windows;
+with Display.Screen.Files;
 with General_Parameters;
 with Interfaces;      use Interfaces;
 with Test_Support;    use Test_Support;
@@ -95,7 +96,8 @@ package body DMI_Test_Dark is
       Lit : Natural;
    begin
       DMI_Test_Support.Reset;
-      General_Parameters.EVC_Link_Timeout_Ms := 1000;
+      General_Parameters.EVC_Link_Timeout_Ms :=
+        DMI_Test_Support.Shipped_Link_Timeout_Ms;
       Speed (40);
       Step;
       Drain_Sounds;
@@ -164,7 +166,8 @@ package body DMI_Test_Dark is
       Lit : Natural;
    begin
       DMI_Test_Support.Reset;
-      General_Parameters.EVC_Link_Timeout_Ms := 1000;
+      General_Parameters.EVC_Link_Timeout_Ms :=
+        DMI_Test_Support.Shipped_Link_Timeout_Ms;
       Dark;
       Refreshed (100, Lit);
       Check (Lit = 0 and then DMI_Core.Dark_Screen,
@@ -179,7 +182,8 @@ package body DMI_Test_Dark is
       Lit        : Natural;
    begin
       DMI_Test_Support.Reset;
-      General_Parameters.EVC_Link_Timeout_Ms := 1000;
+      General_Parameters.EVC_Link_Timeout_Ms :=
+        DMI_Test_Support.Shipped_Link_Timeout_Ms;
       Speed (40);
       Step;
       Drain_Sounds;
@@ -233,5 +237,92 @@ package body DMI_Test_Dark is
              & " steps of its silence");
       General_Parameters.EVC_Link_Timeout_Ms := 0;
    end Scenario_Dark_Silence;
+
+   procedure Scenario_Shipped_Bound is
+   begin
+      Check (DMI_Test_Support.Shipped_Link_Timeout_Ms = 1000,
+             "link bound: General_Parameters.EVC_Link_Timeout_Ms as shipped"
+             & DMI_Test_Support.Shipped_Link_Timeout_Ms'Image
+             & " ms, the user's 1000 ms");
+   end Scenario_Shipped_Bound;
+
+   procedure Scenario_Silence_From_Start is
+      Bound : constant Natural := DMI_Test_Support.Shipped_Link_Timeout_Ms;
+      Steps : constant Natural := Bound / 50;
+      Lost_After : Natural;
+      Heard      : Natural;
+
+      --  The on-board in FS, level 1, one cycle: its mode, its speed
+      procedure FS_Cycle is
+      begin
+         Send_Mode_Level (Mode => 2, Level => 4);
+         Send_Speed_State (V_Cur => 40, V_Perm => 120, V_Target => 0,
+                           V_Release => 0, V_Sbi => 135, V_Wsl => 125,
+                           D_Target => 0, Monitoring => 0, Dial_Range => 1,
+                           Vrelease_Exists => False);
+         Drain_Sounds;
+         Step;
+      end FS_Cycle;
+   begin
+      --  the reference: a DMI that hears the on-board at its start
+      DMI_Test_Support.Reset;
+      General_Parameters.EVC_Link_Timeout_Ms := Bound;
+      FS_Cycle;
+      FS_Cycle;
+      declare
+         Picture : constant String := Display.Screen.Files.Digest;
+      begin
+         --  a DMI that never hears the on-board: the failure picture at
+         --  the bound, counted from its start, and not before
+         DMI_Test_Support.Reset;
+         General_Parameters.EVC_Link_Timeout_Ms := Bound;
+         Drain_Outbox;
+         Lost_After := Steps_To_Lost (2 * Steps);
+         Check (Lost_After = Steps,
+                "start: the on-board never heard, the failure picture after"
+                & Lost_After'Image & " steps of 50 ms from the DMI's start"
+                & " (" & Steps'Image & ": the bound)");
+         Check_Frame ("evc_link_lost");
+         --  the on-board's first messages: the picture of the mode told,
+         --  the whole picture asked for, nothing of the failure picture
+         Speed (40);
+         Check (not DMI_Core.EVC_Link_Lost
+                  and then Queued (MSG_DMI_HELLO) = 1,
+                "start: the on-board's first speed state ends the failure"
+                & " picture, the whole picture asked for");
+         FS_Cycle;
+         FS_Cycle;
+         Check (Display.Screen.Files.Digest = Picture,
+                "start: then the picture of the mode told (FS), as on a DMI"
+                & " that heard the on-board at its start");
+      end;
+      --  heard within the bound: never the failure picture
+      DMI_Test_Support.Reset;
+      General_Parameters.EVC_Link_Timeout_Ms := Bound;
+      for K in 1 .. Steps - 1 loop
+         Step;
+      end loop;
+      Heard := 0;
+      for K in 1 .. 100 loop
+         if K mod 2 = 1 then
+            Speed (40);
+         end if;
+         Step;
+         if DMI_Core.EVC_Link_Lost then
+            Heard := Heard + 1;
+         end if;
+      end loop;
+      Check (Heard = 0 and then not DMI_Core.EVC_Link_Lost,
+             "start: the first speed state one step before the bound, then"
+             & " one every 100 ms: never the failure picture (steps lost"
+             & Heard'Image & ")");
+      --  the supervision off: nothing judged from the start
+      DMI_Test_Support.Reset;
+      for K in 1 .. 4 * Steps loop
+         Step;
+      end loop;
+      Check (not DMI_Core.EVC_Link_Lost,
+             "start: the supervision off (0), no failure picture");
+   end Scenario_Silence_From_Start;
 
 end DMI_Test_Dark;
