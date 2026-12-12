@@ -227,14 +227,15 @@ is
    --  them valid or leaves them invalid (4.11.1.1, 4.11.1.3). The first
    --  power-up of an on-board is Initialise. Kind, the host's: after a
    --  reset with the power on, the mark of System Failure kept brings
-   --  the on-board up in SF (Enter_Failure); after the power was off the
-   --  mark is dropped. Only what was valid when kept may become valid
-   --  again, and nothing of an image kept before System Failure or
-   --  before a reset with the power on (read as a cold movement). The
-   --  store then holds the image of this power-up (the restored data as
-   --  they are, the mark only when SF), for the host to write before the
-   --  first cycle.
-   --  @req 3.6.4.2.2.1, 3.15.8.2, 4.11.1.1, 4.11.1.3, 4.4.5.1.2
+   --  the on-board up in SF (Enter_Failure), the mark of Isolation in IS
+   --  (nothing sent here: the first cycle is a cycle in IS); after the
+   --  power was off the mark is dropped. Only what was valid when kept
+   --  may become valid again, and nothing of an image kept before System
+   --  Failure or before a reset with the power on (read as a cold
+   --  movement). The store then holds the image of this power-up (the
+   --  restored data as they are, the mark only when SF or IS), for the
+   --  host to write before the first cycle.
+   --  @req 3.6.4.2.2.1, 3.15.8.2, 4.11.1.1, 4.11.1.3, 4.4.5.1.2, 4.6.2 Table
    procedure Power_Up
      (Kind : EVC_Retained.Start_T := EVC_Retained.Power_Was_Off)
      with Global => (Output => (State, EVC_Received.Store,
@@ -264,12 +265,21 @@ is
                      Input  => EVC_Config.State,
                      In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command,
                                 EVC_Outbox.Room, EVC_Retained.State)),
+          --  4.6.2: SF left by [29] or [1] only, IS by [29] only: the mark
+          --  of either honoured at a reset with the power on, dropped
+          --  after the power was off
           Post => (if EVC_Retained."=" (Kind, EVC_Retained.Reset_With_Power)
+                     and then EVC_Retained.Isolation_Marked'Old
+                   then Mode = M_IS and then not Failed
+                        and then EVC_Retained.Isolation_Marked
+                   elsif EVC_Retained."=" (Kind,
+                                           EVC_Retained.Reset_With_Power)
                      and then EVC_Retained.Failure_Marked'Old
                    then Mode = M_SF and then Failed
                         and then EVC_Retained.Failure_Marked
                    else Mode = M_NP and then not Failed
-                        and then not EVC_Retained.Failure_Marked)
+                        and then EVC_Retained."=" (EVC_Retained.Mark,
+                                                   EVC_Retained.No_Mark))
                   and then EVC_Retained.Saved
                   and then not Fault_Memorised
                   and then Room_Kept
@@ -360,7 +370,10 @@ is
 
    --  One input on a port. It is checked against the documented shape
    --  (EVC_Ports) and ignored when it does not match; otherwise it is
-   --  latched for the next cycle. Nothing changes the mode here.
+   --  latched for the next cycle. Nothing changes the mode here. A failed
+   --  on-board takes the driver's isolation in SF only (4.6.2: SF left to
+   --  IS by [1], at the next Tick), counted; every other input dropped
+   --  uncounted.
    procedure Handle_Input (Port : Port_T; Payload : EVC_Bytes.Byte_Array)
      with Global => (In_Out   => (State, EVC_Driver_Requests.State),
                      Proof_In => EVC_Outbox.Room),
@@ -511,9 +524,12 @@ is
    --  one (any value: 0 and the largest are allowed). While a fault is
    --  memorised (Enter_Failure in SL, NL or PS) the cycle runs as any;
    --  in the cycle whose mode is none of them any more the on-board
-   --  enters the failure as Enter_Failure does in that mode
+   --  enters the failure as Enter_Failure does in that mode. The cycle of
+   --  a failed on-board makes one change only: SF to IS when the driver's
+   --  isolation was taken (Handle_Input), told once
+   --  (Outputs.Tell_Isolation)
    --  @req 3.6.1.5, 3.6.4.1.5, 3.6.4.1.5 a), 3.6.4.1.5 b), 4.4.19.1.4.6
-   --  @req 3.14.1.2, 4.4.5.1.2
+   --  @req 3.14.1.2, 4.4.5.1.2, 4.6.2 Table
    procedure Tick (Dt_Ms : Natural)
      with Global => (In_Out => (State, EVC_Outbox.Queue, EVC_Outbox.Command,
                                  EVC_Outbox.Room, EVC_Retained.State,
@@ -546,14 +562,26 @@ is
                                      and then not Fault_Kept_Mode (Mode)))
                   and then
                   (if Failed'Old
-                   then Mode = Mode'Old
-                        and then Cycle = Cycle'Old
-                        and then EVC_Outbox.Used = EVC_Outbox.Used'Old
-                        --  the record Enter_Failure left stays until taken
-                        and then EVC_Outbox.TIU_Command_Held
-                                   = EVC_Outbox.TIU_Command_Held'Old
-                        and then EVC_Bytes."=" (EVC_Outbox.TIU_Command,
-                                                EVC_Outbox.TIU_Command'Old)
+                   then Cycle = Cycle'Old
+                        and then
+                        --  4.6.2 SF to IS by [1], 4.4.3.1.1: the one
+                        --  change of a failed on-board, no brake commanded
+                        (if Mode'Old = M_SF and then Isolation_Requested'Old
+                         then Mode = M_IS
+                              and then Transition_Exists (M_SF, M_IS)
+                              and then not Isolation_Requested
+                              and then EVC_Retained.Isolation_Marked
+                              and then EVC_Outbox.Holds_TIU_Command
+                                         (EVC_Ports.TIU_Output (0, 0))
+                         else Mode = Mode'Old
+                              and then EVC_Outbox.Used = EVC_Outbox.Used'Old
+                              --  the record Enter_Failure left stays until
+                              --  taken
+                              and then EVC_Outbox.TIU_Command_Held
+                                         = EVC_Outbox.TIU_Command_Held'Old
+                              and then EVC_Bytes."="
+                                         (EVC_Outbox.TIU_Command,
+                                          EVC_Outbox.TIU_Command'Old))
                    --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: the fault
                    --  memorised is handled in the cycle the mode is left
                    elsif Failed
@@ -704,8 +732,8 @@ is
              else Failed
                   and then Fault_Memorised = Fault_Memorised'Old
                   and then (if Mode = M_SF then EVC_Retained.Failure_Marked
-                            else EVC_Retained.Failure_Marked
-                                   = EVC_Retained.Failure_Marked'Old)
+                            else EVC_Retained."=" (EVC_Retained.Mark,
+                                                   EVC_Retained.Mark'Old))
                   and then Failure_Queued (EVC_Outbox.Queue_Bytes'Old,
                                            Mode'Old, Commands_Sent'Old,
                                            EVC_Outbox.Room_Empty'Old)

@@ -42,6 +42,7 @@ with Board_Executive;
 with EVC_Bytes;
 with EVC_Config;
 with EVC_Core;
+with EVC_DMI_Port;
 with EVC_Modes;
 with EVC_Outbox;
 with EVC_Ports;
@@ -106,6 +107,7 @@ procedure Evc_Executive_Test is
    Input_Ready : Boolean := False;
    Odometer_Too : Boolean := False;  -- a standstill sample after the TIU
    Odo_Ready   : Boolean := False;
+   Isolate_Now : Boolean := False;   -- the driver's isolation, once
    Inputs_Left : Natural := 0;
    Sends, Commands : Natural := 0;
    Since_Start : Natural := 0;   -- sends since the last Start
@@ -282,6 +284,14 @@ procedure Evc_Executive_Test is
          Odo_Ready := False;
          Port := EVC_Ports.Odometer;
          Last := Payload'First + EVC_Ports.Odometer_Length - 1;
+         Got := True;
+      elsif Isolate_Now then
+         --  the driver's isolation, MSG_DRIVER_ACTION Isolate (20)
+         Isolate_Now := False;
+         Port := EVC_Ports.DMI;
+         Payload (Payload'First .. Payload'First + 7) :=
+           (EVC_DMI_Port.MSG_DRIVER_ACTION, 3, 0, 0, 0, 20, 0, 0);
+         Last := Payload'First + 7;
          Got := True;
       else
          Advance (Work_Ms + Late_Once);
@@ -634,6 +644,77 @@ procedure Evc_Executive_Test is
              & Served'Image & ", resets" & Resets'Image & ")");
    end On_Board_Fails;
 
+   --  X5 with the driver: the isolation given through the transport to
+   --  a failed on-board in SF is taken (SUBSET-026 4.6.2: SF left to IS
+   --  by [1]); the next cycle sends the entry into IS once (the TIU
+   --  command record without a command, 4.4.3.1.1), then nothing, served
+   procedure Isolated_In_Failure is
+   begin
+      Power_Up (Good);
+      Run (3);
+      Fail_Now := True;
+      Run (1);
+      Run (3);
+      Check (EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_SF
+             and then Sends = 0 and then Served = 3,
+             "X5: failed in SF, silent");
+      Isolate_Now := True;
+      Run (1);
+      Check (EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_IS
+             and then Sends = 1 and then Commands = 1 and then Served = 1,
+             "X5: the driver's isolation through the transport: IS (4.6.2 "
+             & "SF to IS [1]), sent once (mode " & EVC_Core.Mode'Image
+             & ", sends" & Sends'Image & ", commands" & Commands'Image & ")");
+      Run (10);
+      Check (Sends = 0 and then Served = 10 and then Resets = 0
+             and then EVC_Core.Mode = EVC_Modes.M_IS,
+             "X5: then IS, nothing sent, served every cycle");
+   end Isolated_In_Failure;
+
+   --  X1 with the mark of Isolation: a hang in IS, the kept image
+   --  carried; the reset (the chip's reset cause, not a power-on) comes
+   --  up in IS (SUBSET-026 4.6.2: IS left to NP by [29] only; the user's
+   --  decision of 2026-12-12), its cycles in IS, no brake commanded; the
+   --  same out of SF isolated by the driver: IS, not SF. Control: the
+   --  power cut and back: a new start, not IS
+   procedure Reset_In_Isolation is
+   begin
+      Carry_Kept := True;
+      Power_Up (Good);
+      Run (2);
+      Isolate_Now := True;
+      Run (2);
+      Check (EVC_Core.Mode = EVC_Modes.M_IS and then not EVC_Core.Failed,
+             "X2: the driver's isolation: IS");
+      Hang_Now := True;
+      Run_Ms (2 * Watchdog_Ms + 250);
+      Run (3);
+      Check (Exec.State = Exec.Running and then not EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_IS and then Commands = 3
+             and then not EVC_Core.Brake_Commands.EB,
+             "X1: a hang in IS restarts the on-board in IS (4.6.2), its "
+             & "cycles without a brake command (mode "
+             & EVC_Core.Mode'Image & ", commands" & Commands'Image & ")");
+      Power_Up (Good);
+      Run (3);
+      Fail_Now := True;
+      Run (1);
+      Isolate_Now := True;
+      Run (2);
+      Hang_Now := True;
+      Run_Ms (2 * Watchdog_Ms + 250);
+      Check (Resets = 1 and then not EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_IS,
+             "X1: isolated out of SF, a hang: IS, not SF (mode "
+             & EVC_Core.Mode'Image & ")");
+      Power_Up (Good);
+      Run (3);
+      Check (not EVC_Core.Failed and then EVC_Core.Mode /= EVC_Modes.M_IS,
+             "4.6.2 [29]: the power cut and back, Isolation left (mode "
+             & EVC_Core.Mode'Image & ")");
+      Carry_Kept := False;
+   end Reset_In_Isolation;
+
    --  A hang in System Failure, the kept image carried: the reset (the
    --  chip's reset cause, not a power-on) comes up in System Failure from
    --  the mark of the image (SUBSET-026 4.6.2: SF left to NP by [29] or
@@ -730,7 +811,8 @@ procedure Evc_Executive_Test is
       begin
          EVC_Retained.Decode (Copies (EVC_Retained.First), K, OK);
          Check (OK and then EVC_Retained.Valid (Copies (EVC_Retained.First))
-                and then not K.Saved and then not K.Failure
+                and then not K.Saved
+                and then EVC_Retained."=" (K.Mark, EVC_Retained.No_Mark)
                 and then EVC_Retained.Counter_Of
                            (Copies (EVC_Retained.First)) = 0,
                 "the installation's image: valid, nothing saved, no mark");
@@ -788,6 +870,8 @@ begin
    No_Or_Damaged_Image;
    On_Board_Fails;
    Hang_In_Failure;
+   Isolated_In_Failure;
+   Reset_In_Isolation;
    No_Valid_Image_At_Reset;
    Fails_Leaving_Sleeping;
    Put_Line ("evc_executive_test:" & Checks'Image & " checks,"

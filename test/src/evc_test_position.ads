@@ -58,6 +58,10 @@ package EVC_Test_Position is
    --  The image of the power-up written before the first cycle: a reset
    --  there finds no old mark of System Failure
    procedure Scenario_Kept_Power_Up_Image;
+   --  4.6.2, 4.6.3 [1]: the driver isolates a failed on-board, SF to IS
+   procedure Scenario_Isolation_In_Failure;
+   --  4.6.2: Isolation held over a reset with the power on
+   procedure Scenario_Kept_Isolation;
    --  3.6.3.1.3.1: a group read in SH against the orientation
    procedure Scenario_Crossing_Direction;
    --  3.6.2.2.2.3: a message of the RBC with NID_LRBG unknown accepted

@@ -300,6 +300,14 @@ is
      with Global => (In_Out => State),
           Post => (if Isolation_Latched'Old then Isolation_Latched);
 
+   --  One frame of the DMI port to a failed on-board: a well formed
+   --  MSG_DRIVER_ACTION Isolate (4.6.3 [1]) is latched (Taken), any other
+   --  frame changes nothing
+   --  @req 4.6.3 Table
+   procedure Receive_Isolation (Frame : Byte_Array; Taken : out Boolean)
+     with Global => (In_Out => State),
+          Post => Isolation_Latched = (Isolation_Latched'Old or else Taken);
+
    --  The first step of a cycle: the latched frames become the requests
    --  of the cycle, the latch is emptied
    procedure Take

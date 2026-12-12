@@ -1895,6 +1895,12 @@ package body EVC_Test_Position is
       EVC_Retained.Erase;
    end Scenario_Language_To_DMI;
 
+   --  The kept data hold the mark of System Failure, of Isolation
+   function Marked_SF (K : EVC_Retained.Kept_T) return Boolean is
+     (EVC_Retained."=" (K.Mark, EVC_Retained.Failure_Mark));
+   function Marked_IS (K : EVC_Retained.Kept_T) return Boolean is
+     (EVC_Retained."=" (K.Mark, EVC_Retained.Isolation_Mark));
+
    --  4.6.2 (PDF page 48): System Failure is left to No Power by [29]
    --  ("NOT powered") or to Isolation by [1] only. A reset with the power
    --  on is neither: the mark in the image of the failed on-board brings
@@ -1919,7 +1925,7 @@ package body EVC_Test_Position is
       Take;
       EVC_Core.Take_Retained (Failed_Img, Copy);
       EVC_Retained.Decode (Failed_Img, K, OK);
-      Check (OK and then K.Saved and then K.Failure,
+      Check (OK and then K.Saved and then Marked_SF (K),
              "kept failure: the mark in the image of the failed on-board");
       EVC_Retained.Erase;
       EVC_Core.Give_Retained (Failed_Img, Empty, Used);
@@ -1945,7 +1951,7 @@ package body EVC_Test_Position is
       end loop;
       EVC_Core.Take_Retained (Img, Copy);
       EVC_Retained.Decode (Img, K, OK);
-      Check (Quiet and then EVC_Core.Failed and then OK and then K.Failure,
+      Check (Quiet and then EVC_Core.Failed and then OK and then Marked_SF (K),
              "kept failure: then silent, the mark held for the next reset");
       --  the power was off: the same image
       Power_Up_From (Failed_Img, Empty, Used);
@@ -1956,7 +1962,7 @@ package body EVC_Test_Position is
       EVC_Core.Take_Retained (Img, Copy);
       EVC_Retained.Decode (Img, K, OK);
       Check (not EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_SB
-             and then OK and then not K.Failure,
+             and then OK and then not Marked_SF (K),
              "kept failure: then SB, the mark dropped from the image, mode "
              & EVC_Core.Mode'Image);
       --  a reset of an on-board not failed: the power-up of 4.11
@@ -2068,9 +2074,10 @@ package body EVC_Test_Position is
 
    --  4.6.2 (PDF page 48): IS is left to NP by [29] only, no transition
    --  enters SF from IS. A failure found in IS keeps the mode (no brake,
-   --  4.4.3.1.1), so it leaves no mark of System Failure: a reset with
-   --  the power on does not come up in SF. Control: the same failure in
-   --  SB marks it (Scenario_Kept_Failure)
+   --  4.4.3.1.1), so it leaves no mark of System Failure but the mark of
+   --  Isolation its cycles wrote: a reset with the power on comes up in
+   --  IS, not SF, no emergency brake commanded. Control: the same failure
+   --  in SB marks SF (Scenario_Kept_Failure)
    procedure Scenario_Kept_Failure_In_IS is
       Img        : EVC_Retained.Image_T;
       Copy, Used : EVC_Retained.Copy_T;
@@ -2087,18 +2094,25 @@ package body EVC_Test_Position is
       EVC_Core.Take_Retained (Img, Copy);
       EVC_Retained.Decode (Img, K, OK);
       Check (OK and then EVC_Core.Failed
-             and then EVC_Core.Mode = EVC_Modes.M_IS and then not K.Failure,
-             "kept failure in IS: failed, still IS, no mark in the image");
+             and then EVC_Core.Mode = EVC_Modes.M_IS
+             and then Marked_IS (K),
+             "kept failure in IS: failed, still IS, the mark of IS in the "
+             & "image, not SF's");
       EVC_Retained.Erase;
       EVC_Core.Give_Retained (Img, Empty, Used);
       EVC_Core.Power_Up (EVC_Retained.Reset_With_Power);
       Take;
-      Check (not EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_NP
+      Check (not EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_IS
              and then Count_Port (TIU) = 0,
-             "kept failure in IS: a reset with the power on, not SF, no "
-             & "emergency brake commanded (4.6.2), mode "
+             "kept failure in IS: a reset with the power on, IS (4.6.2: "
+             & "left by [29] only), no emergency brake commanded, mode "
              & EVC_Core.Mode'Image & ", TIU records"
              & Count_Port (TIU)'Image);
+      Cycle;
+      Check (EVC_Core.Mode = EVC_Modes.M_IS and then TIU_Out = 0
+             and then Count_Port (TIU) = 1,
+             "kept failure in IS: its first cycle in IS, no brake command "
+             & "(4.4.3.1.1)");
       EVC_Retained.Erase;
    end Scenario_Kept_Failure_In_IS;
 
@@ -2128,7 +2142,7 @@ package body EVC_Test_Position is
       EVC_Core.Take_Retained (Img, Copy);
       EVC_Retained.Decode (Img, K, OK);
       Check (Used = EVC_Retained.First and then Copy = EVC_Retained.Second
-             and then OK and then not K.Failure,
+             and then OK and then not Marked_SF (K),
              "power-up image: over the copy not used, no mark");
       Copies (Copy) := Img;
       --  a reset before the first cycle
@@ -2148,6 +2162,176 @@ package body EVC_Test_Position is
              & Pos.Status'Image);
       EVC_Retained.Erase;
    end Scenario_Kept_Power_Up_Image;
+
+   --  4.6.2 (PDF page 48): SF is left to IS by [1] "The driver isolates
+   --  the ERTMS/ETCS on-board equipment" (4.6.3), priority 1, or to NP by
+   --  [29]. Of a failed on-board's inputs the isolation request of the
+   --  DMI port is taken, nothing else; the next cycle enters IS: the
+   --  emergency brake of the failure (4.4.5.1.2) not repeated, the
+   --  train interface given what an entry into IS gives (no command,
+   --  4.4.3.1.1), the DMI told the mode once (4.4.3.1.2) and the mode
+   --  change recorded once; then nothing, failed in IS. Controls: SF
+   --  without the request stays SF and silent; another driver's request
+   --  (a language, an action) to a failed on-board changes nothing; a
+   --  failure found in IS stays IS whatever the driver sends
+   procedure Scenario_Isolation_In_Failure is
+      use type EVC_Bytes.Byte_Array;
+      Img      : EVC_Retained.Image_T;
+      Copy     : EVC_Retained.Copy_T;
+      Quiet    : Boolean := True;
+      Accepted : Natural;
+      IS_Code  : constant := 17;
+   begin
+      Kept_Mission (Img, Copy);
+      EVC_Core.Enter_Failure;
+      Take;
+      for I in 1 .. 5 loop
+         Step (1000);
+         Quiet := Quiet and then Out_Last = 0
+                  and then EVC_Core.Mode = EVC_Modes.M_SF;
+      end loop;
+      Check (Quiet and then EVC_Core.Failed,
+             "isolation in failure: SF moving without the request: SF, "
+             & "nothing sent");
+      --  another request of the driver: nothing taken, nothing counted
+      Accepted := EVC_Core.Accepted (DMI);
+      Input (DMI, Frame (EVC_DMI_Port.MSG_DRIVER_DATA,
+                         EVC_Bytes.Byte_Array'(10, Character'Pos ('d'),
+                                               Character'Pos ('e'))));
+      Input (DMI, Frame (EVC_DMI_Port.MSG_DRIVER_ACTION, (1, 0, 0)));
+      Step (1000);
+      Check (Out_Last = 0 and then EVC_Core.Mode = EVC_Modes.M_SF
+             and then EVC_Core.Language = EVC_Retained.No_Language
+             and then not EVC_Core.Isolation_Requested
+             and then EVC_Core.Accepted (DMI) = Accepted,
+             "isolation in failure: another driver's request to a failed "
+             & "on-board: nothing taken, mode " & EVC_Core.Mode'Image);
+      --  the isolation, the train moving
+      Input (DMI, Isolate);
+      Check (EVC_Core.Isolation_Requested
+             and then EVC_Core.Accepted (DMI) = Accepted + 1,
+             "isolation in failure: the request of a failed on-board in SF "
+             & "taken");
+      Step (1000);
+      Check (EVC_Core.Mode = EVC_Modes.M_IS and then EVC_Core.Failed
+             and then not EVC_Core.Isolation_Requested,
+             "isolation in failure: IS at the next cycle (4.6.2 SF to IS "
+             & "[1]), still failed, mode " & EVC_Core.Mode'Image);
+      Check (Count_Port (TIU) = 1
+             and then Recs (Rec_Count).Port = TIU
+             and then Out_Buf (Recs (Rec_Count).First
+                               .. Recs (Rec_Count).Last)
+                        = EVC_Ports.TIU_Output (0, 0),
+             "isolation in failure: the train interface given no command "
+             & "(4.4.3.1.1), the failure's emergency brake not repeated,"
+             & Count_Port (TIU)'Image & " TIU records");
+      Check (Count_Port (DMI) = 1 and then DMI_Mode_Byte = IS_Code
+             and then JRU_Count (1) = 1,
+             "isolation in failure: the DMI told IS once (4.4.3.1.2), the "
+             & "mode change recorded once, DMI records"
+             & Count_Port (DMI)'Image & ", mode records"
+             & JRU_Count (1)'Image);
+      Quiet := True;
+      for I in 1 .. 5 loop
+         Input (DMI, Isolate);
+         Step (1000);
+         Quiet := Quiet and then Out_Last = 0
+                  and then EVC_Core.Mode = EVC_Modes.M_IS;
+      end loop;
+      Check (Quiet and then EVC_Core.Failed,
+             "isolation in failure: then IS, nothing sent (4.4.3.1.3)");
+      --  a failure found in IS: IS whatever the driver sends
+      Kept_Mission (Img, Copy);
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_IS, EVC_Modes.L1);
+      Cycle;
+      EVC_Core.Enter_Failure;
+      Take;
+      Input (DMI, Isolate);
+      Step (1000);
+      Check (Out_Last = 0 and then EVC_Core.Mode = EVC_Modes.M_IS
+             and then EVC_Core.Failed,
+             "isolation in failure: failed in IS, the request changes "
+             & "nothing");
+      EVC_Retained.Erase;
+   end Scenario_Isolation_In_Failure;
+
+   --  4.6.2 (PDF page 48): IS is left to NP by [29] "NOT powered" only;
+   --  4.4.3.1.3: no transition from IS. The user's decision of 2026-12-12:
+   --  Isolation held over a reset with the power on by a mark of its own
+   --  in the kept image, cleared by a power-off only. IS, the image, a
+   --  reset: IS, no brake commanded, the mark kept in the power-up's
+   --  image, the first cycle as a cycle in IS (no TIU command, the mode
+   --  to the DMI, the record of the mode); SF isolated by the driver, the
+   --  image, a reset: IS, not SF. Control: the power cut and back: NP
+   --  then SB, the mark dropped
+   procedure Scenario_Kept_Isolation is
+      use type EVC_Retained.Copy_T;
+      Img, Isolated : EVC_Retained.Image_T;
+      Copy, Used    : EVC_Retained.Copy_T;
+      K             : EVC_Retained.Kept_T;
+      OK            : Boolean;
+   begin
+      Kept_Mission (Img, Copy);
+      Input (DMI, Isolate);
+      Cycle;
+      Cycle;
+      EVC_Core.Take_Retained (Isolated, Copy);
+      EVC_Retained.Decode (Isolated, K, OK);
+      Check (OK and then EVC_Core.Mode = EVC_Modes.M_IS and then Marked_IS (K),
+             "kept isolation: the mark of IS in the image of IS");
+      EVC_Retained.Erase;
+      EVC_Core.Give_Retained (Isolated, Empty, Used);
+      EVC_Core.Power_Up (EVC_Retained.Reset_With_Power);
+      Take;
+      EVC_Core.Take_Retained (Img, Copy);
+      EVC_Retained.Decode (Img, K, OK);
+      Check (Used /= EVC_Retained.None and then not EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_IS
+             and then Count_Port (TIU) = 0
+             and then OK and then Marked_IS (K),
+             "kept isolation: a reset with the power on comes up in IS "
+             & "(4.6.2), no brake commanded, the mark in the power-up's "
+             & "image, mode " & EVC_Core.Mode'Image);
+      Cycle;
+      Check (EVC_Core.Mode = EVC_Modes.M_IS and then Count_Port (TIU) = 1
+             and then TIU_Out = 0 and then DMI_Mode_Byte = 17
+             and then JRU_Count (1) = 1,
+             "kept isolation: the first cycle after the reset: no brake "
+             & "command (4.4.3.1.1), IS to the DMI (4.4.3.1.2), the mode "
+             & "recorded, mode records" & JRU_Count (1)'Image);
+      --  the power cut and back
+      Power_Up_From (Isolated, Empty, Used);
+      Check (Used /= EVC_Retained.None and then not EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_NP,
+             "kept isolation: after the power was off, NP (4.6.2 [29])");
+      Cycle;
+      EVC_Core.Take_Retained (Img, Copy);
+      EVC_Retained.Decode (Img, K, OK);
+      Check (EVC_Core.Mode = EVC_Modes.M_SB and then OK
+             and then EVC_Retained."=" (K.Mark, EVC_Retained.No_Mark),
+             "kept isolation: then SB, the mark dropped, mode "
+             & EVC_Core.Mode'Image);
+      --  SF, the driver's isolation, the image, a reset
+      Kept_Mission (Img, Copy);
+      EVC_Core.Enter_Failure;
+      Take;
+      Input (DMI, Isolate);
+      Cycle;
+      EVC_Core.Take_Retained (Img, Copy);
+      EVC_Retained.Decode (Img, K, OK);
+      Check (EVC_Core.Mode = EVC_Modes.M_IS and then OK and then Marked_IS (K),
+             "kept isolation: isolated out of SF, the mark of IS in place "
+             & "of SF's");
+      EVC_Retained.Erase;
+      EVC_Core.Give_Retained (Img, Empty, Used);
+      EVC_Core.Power_Up (EVC_Retained.Reset_With_Power);
+      Take;
+      Check (not EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_IS
+             and then Count_Port (TIU) = 0,
+             "kept isolation: isolated out of SF, a reset: IS, not SF, mode "
+             & EVC_Core.Mode'Image);
+      EVC_Retained.Erase;
+   end Scenario_Kept_Isolation;
 
 
    --  3.6.3.1.3.1: a group read in SH with the train moving against its

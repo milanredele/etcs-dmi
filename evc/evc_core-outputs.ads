@@ -475,6 +475,28 @@ is
                                 EVC_Radio_Authority.State, EVC_Radio.State,
                                 EVC_Radio.Queue, EVC_Outbox.Queue));
 
+   --  The outputs of a failed on-board that the driver isolated
+   --  (EVC_Core.Tick, 4.6.2 SF to IS by [1]), once, as a cycle entering
+   --  IS gives them: the juridical record of the mode change and of the
+   --  brake commands it changes, the mode to the DMI (4.4.3.1.2: the
+   --  indication of the isolation), the TIU command record without any
+   --  command (4.4.3.1.1: isolated from the brakes); the failed on-board
+   --  runs no cycle after it, so nothing is repeated
+   --  @req 4.4.3.1.2
+   procedure Tell_Isolation
+     with Global => (Input  => (Current_Mode, Clock_Ms,
+                                UTC_Known, UTC_Seconds, SDM_Result,
+                                EVC_Position.State, EVC_Odometry.State,
+                                EVC_Levels.State, EVC_Mission.State,
+                                EVC_Radio.State, EVC_System_Version.State),
+                     Output => Reported_Mode,
+                     In_Out => (TIU_Sent, TIU_Reasons_Sent,
+                                EVC_Outbox.Queue, EVC_Outbox.Command)),
+          Pre  => Current_Mode = M_IS,
+          Post => Reported_Mode = M_IS and then TIU_Sent = 0
+                  and then TIU_Reasons_Sent = 0
+                  and then EVC_Outbox.Holds_TIU_Command (TIU_Output (0, 0));
+
    --  8. Produce the outputs of the cycle, port by port in this order
    --  (the goldens are their byte stream)
    --  @req 3.6.6.1, 4.4.2.1, 4.4.5.1.2

@@ -41,13 +41,18 @@ is
       Store := K;
    end Save;
 
-   function Failure_Marked return Boolean is (Store.Failure)
+   function Mark return Mark_T is (Store.Mark)
      with Refined_Global => Store;
 
    procedure Mark_Failure is
    begin
-      Store.Failure := True;
+      Store.Mark := Failure_Mark;
    end Mark_Failure;
+
+   procedure Mark_Isolation is
+   begin
+      Store.Mark := Isolation_Mark;
+   end Mark_Isolation;
 
    procedure Load (K : out Kept_T) is
    begin
@@ -200,6 +205,7 @@ is
    procedure Get_Dec   is new Get_D (Decel_Mms2_T, 2);
    procedure Get_Orig  is new Get_D (EVC_Origins.Count_T, 1);
    procedure Get_Lang  is new Get_D (Language_T, 2);
+   procedure Get_Kept_Mark is new Get_D (Mark_T, 1);
 
    --  The records, Put and Get in the same order
 
@@ -703,7 +709,7 @@ is
       Put_EOLM (B, Pos, K.EOLM);
       Put_I (B, Pos, Boolean'Pos (K.LS_Marker), 1);
       Put_I (B, Pos, LLI (K.Language), 2);
-      Put_I (B, Pos, Boolean'Pos (K.Failure), 1);
+      Put_I (B, Pos, Mark_T'Pos (K.Mark), 1);
       Put_I (B, Pos, Boolean'Pos (K.Position_Valid), 1);
       Put_I (B, Pos, Boolean'Pos (K.Level_Valid), 1);
    end Put_Kept;
@@ -729,7 +735,7 @@ is
       Get_EOLM (B, Pos, K.EOLM, OK);
       Get_Bool (B, Pos, K.LS_Marker, OK);
       Get_Lang (B, Pos, K.Language, OK);
-      Get_Bool (B, Pos, K.Failure, OK);
+      Get_Kept_Mark (B, Pos, K.Mark, OK);
       Get_Bool (B, Pos, K.Position_Valid, OK);
       Get_Bool (B, Pos, K.Level_Valid, OK);
    end Get_Kept;

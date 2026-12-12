@@ -43,10 +43,13 @@
 --  on this on-board).
 --
 --  Besides 4.10: the mark of System Failure (Mark_Failure, from
---  EVC_Core.Enter_Failure when the mode becomes SF), so that a reset of
---  the chip with the power on does not leave SF (4.6.2: SF is left to NP
---  by [29] "NOT powered" or to IS by [1] only); EVC_Core.Power_Up
---  honours it at a reset and drops it after a power-off (Start_T, the
+--  EVC_Core.Enter_Failure when the mode becomes SF) or of Isolation
+--  (Save with the mode IS, Mark_Isolation when a failed on-board is
+--  isolated), one of the two at most (Mark_T), so that a reset of the
+--  chip with the power on leaves neither mode (4.6.2: SF is left to NP
+--  by [29] "NOT powered" or to IS by [1] only, IS to NP by [29] only);
+--  EVC_Core.Power_Up honours it at a reset and drops it after a
+--  power-off (Start_T, the
 --  host's); whether the position and the level were valid when kept
 --  (4.11.1.1: only what No Power set invalid is revalidated).
 --
@@ -101,6 +104,14 @@ is
    --  cause on the board, the PC on the bench)
    type Start_T is (Power_Was_Off, Reset_With_Power);
 
+   --  The mark of a mode that only a power-off leaves (4.6.2, PDF page
+   --  48: System Failure is left to NP by [29] "NOT powered" or to IS by
+   --  [1], Isolation to NP by [29] only): the on-board entered System
+   --  Failure (4.4.5.1.1), or Isolation; held over a reset with the power
+   --  on, cleared by a power-up after the power was off. One component
+   --  of three values: the two marks are never both set
+   type Mark_T is (No_Mark, Failure_Mark, Isolation_Mark);
+
    --  @req 3.5.6.2
    type Kept_T is record
       --  something was saved since the store was erased
@@ -142,11 +153,9 @@ is
       --  4.10 column NP (unchanged): the language the driver selected
       --  @req 4.10.1.3 Table
       Language      : Language_T := No_Language;
-      --  the on-board entered System Failure (4.4.5.1.1): held over a
-      --  reset with the power on, cleared by a power-up after the power
-      --  was off (4.6.2: SF is left to NP by [29] only, or to IS)
+      --  the mode SF or IS, held over a reset with the power on (Mark_T)
       --  @req 4.4.5.1.2
-      Failure       : Boolean := False;
+      Mark          : Mark_T := No_Mark;
       --  4.11.1.1: the train position and the level were valid when kept,
       --  so that No Power sets them invalid and "no cold movement" may
       --  make them valid again (the RBC contact's is RBC.Valid)
@@ -165,14 +174,20 @@ is
 
    procedure Save (K : Kept_T)
      with Global => (Output => State),
-          Post => Saved = K.Saved and then Failure_Marked = K.Failure;
+          Post => Saved = K.Saved and then Mark = K.Mark;
 
    procedure Load (K : out Kept_T)
      with Global => (Input => State),
-          Post => K.Saved = Saved and then K.Failure = Failure_Marked;
+          Post => K.Saved = Saved and then K.Mark = Mark;
 
-   --  The mark of System Failure in the store
-   function Failure_Marked return Boolean
+   --  The mark in the store
+   function Mark return Mark_T
+     with Global => State;
+
+   --  The mark of System Failure, of Isolation in the store
+   function Failure_Marked return Boolean is (Mark = Failure_Mark)
+     with Global => State;
+   function Isolation_Marked return Boolean is (Mark = Isolation_Mark)
      with Global => State;
 
    --  The on-board entered System Failure: the mark set, the rest of the
@@ -181,9 +196,16 @@ is
      with Global => (In_Out => State),
           Post => Saved = Saved'Old and then Failure_Marked;
 
+   --  A failed on-board entered Isolation (4.6.2 SF to IS by [1]): the
+   --  mark of Isolation in place of System Failure's, the rest of the
+   --  store as the last cycle left it
+   procedure Mark_Isolation
+     with Global => (In_Out => State),
+          Post => Saved = Saved'Old and then Isolation_Marked;
+
    --  The image of the store
 
-   Image_Version : constant := 4;
+   Image_Version : constant := 5;
    --  the magic (4), the version (2), the counter (4), the length (2)
    Header_Length : constant := 12;
    --  the fields of Kept_T as Encode writes them: the covers 22 bytes

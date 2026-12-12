@@ -187,6 +187,8 @@ begin
    Scenario_Kept_Through_Failure;
    Scenario_Kept_Failure_In_IS;
    Scenario_Kept_Power_Up_Image;
+   Scenario_Isolation_In_Failure;
+   Scenario_Kept_Isolation;
    Scenario_Crossing_Direction;
    Scenario_LRBG_Unknown_Accepted;
    Scenario_Stored_Cells;

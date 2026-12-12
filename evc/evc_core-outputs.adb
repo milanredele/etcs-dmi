@@ -1152,6 +1152,27 @@ is
       EVC_Outbox.Put_JRU_Sent (Mark, Unsigned_64 (Clock_Ms), RBCs, RIUs);
    end Send_Radio;
 
+   procedure Tell_Isolation is
+   begin
+      Put_Event (JRU_Mode_Change, Mode_T'Pos (Current_Mode),
+                 Level_Status_T'Pos (EVC_Levels.Status),
+                 Level_T'Pos (EVC_Levels.Level));
+      Reported_Mode := Current_Mode;
+      --  the release of what the failure commanded, as Send_Supervision
+      --  records a change of the commands
+      if TIU_Sent /= 0 or else TIU_Reasons_Sent /= 0 then
+         Put_Brake_States (0, TIU_Sent);
+         Put_Event (JRU_Brake_Commands, 0, 0,
+                    EVC_SDM.Status_T'Pos (SDM_Result.Status));
+      end if;
+      Flush_Juridical;
+      EVC_Outbox.Put (DMI, Mode_Level_Frame (Current_Mode, EVC_Levels.Status,
+                                             EVC_Levels.Level));
+      EVC_Outbox.Put_TIU_Command (TIU_Output (0, 0));
+      TIU_Sent := 0;
+      TIU_Reasons_Sent := 0;
+   end Tell_Isolation;
+
    procedure Produce_Outputs is
       --  the brake demands of the procedures and of the text
       --  messages (MSG_STATUS and the TIU output)
