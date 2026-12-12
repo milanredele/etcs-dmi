@@ -49247,3 +49247,88 @@ The readings were written before the code (4.4.3, 4.4.5, the rows and columns of
 **Item 2, a DMI that never heard the on-board, the bound's test, the language at "none selected".** (a) Agree: `Produce_Outputs` calls `Send_Supervision` in every cycle with no mode gate, so every mode in which the on-board runs cycles sends a speed state each cycle, the IS after a reset included (probe D); SF told once then silent gives the failure picture as the premise wants; a dark DMI is reset by every dark screen; the first speed state ends the loss and asks for the whole picture. The one message that is not a speed state and must reach the driver after a silence is item 1's MSG_MODE_LEVEL of `Tell_Isolation`: counted under item 1 (b). (b) Agree: only a speed state or a dark screen resets the age; `DMI_Test_Freshness.Scenario_Speed_Silence` holds "the failure picture kept while other messages arrive", the path from the start is the same code; the answer to the hello comes with the next cycle's speed state; `EVC_Mock` sends a speed state every step. (c) Agree: the Stand By picture before the bound is named by the authors as a claim the on-board never made, filed. (d) Agree: `Shipped_Link_Timeout_Ms` is a constant of the spec of `DMI_Test_Support`, every writer of the parameter is inside a subprogram, the check compares with exactly 1000 (999 or 1001 is red); `Scenario_Silence_From_Start` derives its steps from the same constant and would follow a wrong one, the first check alone holds the value. (e) Agree: `Apply_Language` takes 0 0 as the default, keeps an unknown code, ignores the language shown; `Run_Language`'s new case fails with 0 0 ignored (the DMI stays German). Notes: `Send_Language` sends only at a change, in the first cycle and after a hello, so a selection lost on its way leaves the DMI in the driver's language and the on-board with none until a hello or a power cycle; a 0 0 crossing a selection that is then lost undoes it for good, silently; the window is one transit only when the selection reached the on-board.
 
 **Counts.** Seventeen parts: 13 agree, 4 disagree (1 b, 1 c, 3 c, 3 f), 0 undecided. Calls: B10535 confirmed by a probe (an on-board that failed and was isolated has its frozen image made valid again after a power cycle; the fix is the Isolation mark of an image saved while failed read as moved, or `Mark_Isolation` setting the image's validity false); the DMI never shows IS for an isolation later than 1000 ms after the failure, which the user's decision on B10495 must be taken on; the headings that put an IS to NP transition in 4.6.2 are corrected with B10556's fix.
+
+### Integration of round 106 (2026-12-12)
+
+Merged in this order: e8/dmi-start (276543c3), c/isolation (d4db5000),
+c/power-up (0aaafbd2), e8/review-106 (44031963); two parts, one
+package proving the on-board in each, the full chain run on master
+after each part. Four agents, 48.9 USD against 40 to 50 said with the
+report of round 105: c/isolation 18.3, c/power-up 11.3, e8/dmi-start
+10.5, the review 8.8; no package over its budget. **The proof's slot:
+no package waited for another.** Premises of my briefs that fell: DMI
+5.5.1.1 names no default language (the default is ours, English); the
+matrix has no row for 4.4.3.1.3; `Power_Up_Damaged` leaves an image
+that is saved, with an empty on-board's data, not "nothing saved" (the
+effect asked for holds); no scenario of Passive Shunting or Supervised
+Manoeuvre with a stored order existed to copy. **A question my brief
+of c/isolation did not ask:** what the power-up after a power-off may
+make valid of an image marked Isolation; c/power-up found it by
+reading (B10535) and the review confirmed it by a probe (B10556).
+
+**The chain on 0aaafbd2** (all steps exit 0): the runner 1591 passed
+(29 with a correction) / 889 failed / 732 blocked, 0 regressions, 0
+untriaged, no sequence moved in either part, the re-recorded baseline
+byte for byte the committed one; `test/check.sh` exit 0: `dmi_test`
+2505 checks (2494 before the round), `evc_test` 18842 (18803), both 0
+failures, the fuzzers raised 0, `evc_efs_test` 518, `evc_tunnel_test`
+117 checks (112), `evc_executive_test` 397 (330), `net_test` 103;
+`evc/prove.sh` exit 0: the on-board 19117 checks (19083), the link
+262, the network 335, none unproved, the margin 47726 of 100000 steps,
+5 checks of 16 VCs or more of 6; the cross build; the stack 27272 of
+32768 B (unchanged); `qemu.sh` equal to the golden, `qemu_replay.sh`
+equal for 4120100_11 (Tick's worst 723 917 instructions), 3110800_02
+(688 076) and 4080300_18 (685 822); the wasm build and both smokes 0
+failures; `ports/dmi/run.sh`: the frame equal to the host's golden on
+the Cortex-M7 and on RV32IMAFC. After the review's merge (records
+only): `evc_test` 18842, the matrix, the backlog and the runner as
+before.
+
+**What stands.** The DMI: the silence is counted from the DMI's own
+start, so a DMI that never heard the on-board (a board without a
+configuration image, an on-board that never sends) shows its failure
+picture after 1000 ms, ended by the first speed state; the shipped
+bound is the first check of `dmi_test`; "none selected" from the
+on-board selects the DMI's default language. The isolation: a failed
+on-board in System Failure reads one input, the driver's isolation,
+and the next cycle enters Isolation by 4.6.3 [1], told once, the
+failure's emergency brake command not repeated; Isolation is held over
+a reset with the power on by a mark of its own (one mark of three
+values, image version 5, 1505 B). The power-up: a kept order of
+4.11.1.4 is evaluated only from an image without a mark; no valid
+kept image at any start is damage: System Failure, at a power-up
+once, the next power cycle a new on-board; the benches play an
+installed board (the installation image in the PC's copies).
+
+**The review** (e8/review-106): seventeen parts, 13 agree, 4
+disagree, none undecided; the DMI's item agreed whole. What it found:
+**the image of a failed on-board that the driver isolated is the last
+cycle's before the failure, marked Isolation, and after the power was
+off the power-up reads only System Failure's mark and a reset as a
+cold movement: the position, the level and the RBC contact come back
+valid at the first sample without a cold movement** (B10556, the
+candidate B10535 confirmed by a probe; B10557 the level and the table
+of 4.11.1.4's case with it): the valid wrong position of round 105 by
+a door this round opened; the DMI never shows Isolation when the
+driver isolates a failed on-board more than 1000 ms after the failure
+(the usual case): on its failure picture it drops the mode message,
+so B10495's "IS for one second" was wrong (B10555); the order's
+scenario checks the Isolation case before the first sample only and
+would pass an evaluation overwritten later, and nothing stands for
+Passive Shunting and Supervised Manoeuvre (B10558).
+
+**For the user.** To fix first, with one decision in it: what the
+power-up after a power-off makes of an image marked Isolation
+(B10556, B10557, B10535; recommended: read as after a cold movement
+whatever the way into Isolation, the restrictive side, as System
+Failure's mark and a reset are). Decisions: what the driver sees
+after isolating a failed on-board (B10495 with B10555); the picture
+between a DMI's start and the on-board's first message (Stand By
+today, a mode the on-board never told: e8/dmi-start's proposal to
+show no mode there). The user's candidate for the DMI's board of
+2026-12-12: a 7-inch panel board around Espressif's ESP32-S31 (RISC-V,
+RV32IMAFC like the ESP32-P4; by its description Guition's
+JC1060F570C: 1024 x 600, an RJ45 at 10/100, a codec), noted on
+B10218; nothing bought.
+
+Next free backlog id: B10575.
