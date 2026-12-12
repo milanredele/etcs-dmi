@@ -32,7 +32,8 @@
 --  window (11.3.6) changes it and tells the on-board (MSG_DRIVER_DATA
 --  kind 10), which keeps it without power and tells it back
 --  (MSG_LANGUAGE: in its first cycle, at a change, after the DMI's
---  hello); DMI_Core selects it on receipt.
+--  hello); DMI_Core selects it on receipt, and Default_Language when
+--  the on-board holds none (0 0).
 --
 --  Static storage only: every text is an aliased constant and the
 --  tables hold access values to them; no allocation.

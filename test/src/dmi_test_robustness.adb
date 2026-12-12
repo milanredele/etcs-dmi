@@ -626,12 +626,17 @@ package body DMI_Test_Robustness is
    begin
       Reset;
       General_Parameters.EVC_Link_Timeout_Ms := Timeout_Ms;
-      -- before the EVC has ever spoken nothing is supervised
+      -- the silence is counted from the DMI's start, before the EVC has
+      -- ever spoken too (DMI_Test_Dark.Scenario_Silence_From_Start)
       for I in 1 .. Steps_To_Timeout + 1 loop
          Step;
       end loop;
-      Check (not DMI_Core.EVC_Link_Lost, "no supervision before the EVC talks");
+      Check (DMI_Core.EVC_Link_Lost,
+             "the EVC never heard: link lost after the timeout");
 
+      -- the first speed state ends it; the mode sent before it was
+      -- dropped, the next cycle's mode builds the picture
+      Send_FS_Picture;
       Send_FS_Picture;
       Check (not DMI_Core.EVC_Link_Lost, "link up while the EVC talks");
       declare

@@ -35,6 +35,7 @@ with Test_Support; use Test_Support;
 procedure DMI_Test is
    Status : Natural;
 begin
+   DMI_Test_Dark.Scenario_Shipped_Bound;
    DMI_Test_Supervision.Scenario_FS_CSM;
    DMI_Test_Supervision.Scenario_FS_TSM;
    DMI_Test_Robustness.Scenario_Speed_Robustness;
@@ -70,6 +71,7 @@ begin
    DMI_Test_Dark.Scenario_Dark_Screen;
    DMI_Test_Dark.Scenario_Dark_Refreshed;
    DMI_Test_Dark.Scenario_Dark_Silence;
+   DMI_Test_Dark.Scenario_Silence_From_Start;
    DMI_Test_Robustness.Scenario_Failure_Sounds;
    DMI_Test_Robustness.Scenario_EVC_Link_Wrong_Length;
    DMI_Test_Robustness.Scenario_Link_Reassembler;

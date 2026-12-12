@@ -321,7 +321,10 @@ package body Evc_Test_Touch is
    --  their power: the on-board comes up from its kept image, the DMI by
    --  Initialise and its unit's default (a box without a store,
    --  DMI 5.5.1.1); the DMI's first whole picture, the on-board's first
-   --  cycle, is in German (MSG_LANGUAGE)
+   --  cycle, is in German (MSG_LANGUAGE); then the on-board alone
+   --  started anew with nothing kept, the DMI kept running in German:
+   --  none selected, the DMI's default on both boxes, after the
+   --  on-board's first cycle and after the answer to the DMI's hello
    procedure Run_Language is
       use type DMI_Texts.Language_T;
       use type EVC_Retained.Language_T;
@@ -373,6 +376,29 @@ package body Evc_Test_Touch is
              "language by touch: after both power-ups the DMI's first "
              & "whole picture (the on-board's first cycle, its stored "
              & "values) in German (MSG_LANGUAGE)");
+      --  the on-board alone started anew with nothing kept (none
+      --  selected), the DMI kept running in German: the on-board's
+      --  first cycle, then the answer to the DMI's hello, the DMI's
+      --  default on both boxes (MSG_LANGUAGE 0 0)
+      EVC_Retained.Erase;
+      EVC_Core.Initialise;
+      Cycle;
+      Check (DMI_Texts.Selected = DMI_Texts.Default_Language
+             and then EVC_Core.Language = 0,
+             "language by touch: the on-board alone started anew (none "
+             & "selected, got" & EVC_Core.Language'Image & "), the DMI "
+             & "kept running in German: the DMI's default after the "
+             & "on-board's first cycle");
+      DMI_Texts.Select_Language (DMI_Texts.German);
+      --  the request goes out once a second at most: held until then
+      DMI_Core.Request_Picture;
+      for I in 1 .. 15 loop
+         Cycle;
+      end loop;
+      Check (DMI_Texts.Selected = DMI_Texts.Default_Language
+             and then EVC_Core.Language = 0,
+             "language by touch: the answer to the DMI's hello, none "
+             & "selected: the DMI's default again");
       DMI_Texts.Select_Language (DMI_Texts.Default_Language);
    end Run_Language;
 

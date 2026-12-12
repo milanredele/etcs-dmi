@@ -54,7 +54,11 @@ package DMI_Core is
 
    -- True while the EVC is considered failed because the speed it shows is
    -- General_Parameters.EVC_Link_Timeout_Ms old: no speed state taken for
-   -- that time of the DMI's ticks, whatever else the on-board sent. Mode
+   -- that time of the DMI's ticks, whatever else the on-board sent; the
+   -- time is counted from Initialise too, so that a DMI that never heard
+   -- the on-board (one started before it, or with a board in a failure
+   -- state) shows the failure picture at the bound (decision of the user
+   -- of 2026-12-12; until then the Stand By picture of Initialise). Mode
    -- SF is shown, the messages of the on-board are dropped until a speed
    -- state comes; it ends the loss and the DMI asks for the whole picture
    -- (Request_Picture). decision of the user of 2026-12-10: the DMI

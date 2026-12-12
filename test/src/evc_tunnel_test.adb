@@ -1136,6 +1136,77 @@ procedure Evc_Tunnel_Test is
       Bench_Join_PC.Stop;
    end Run_Failed;
 
+   --  A board in a failure state from its start (Board_Executive: no
+   --  image, an image refused), its DMI boxes started with it: the
+   --  board sends nothing, and each DMI counts the silence from its own
+   --  start (DMI_Core.Tick), so that both show the failure picture
+   --  within General_Parameters.EVC_Link_Timeout_Ms (ERA_ERTMS_015560
+   --  8.2.3.1.2) and to the end, not the Stand By picture of an on-board
+   --  that never ran
+   procedure Run_Failed_Start is
+      use Bench_Join_PC;
+      D       : Scn.Digest_T;
+      R       : Bench_Tunnel.Status_Record_T;
+      Bound   : constant := 11;
+      Last    : constant := 30;
+      Damaged : EVC_Bytes.Byte_Array := Default_Image;
+      Lost_At : array (DMI_T) of Natural;
+      Lit     : array (DMI_T) of Natural;
+   begin
+      Damaged (Damaged'Last) := Damaged (Damaged'Last) xor 16#5A#;
+      for Refused in Boolean loop
+         EVC_Core.Set_Kept_Copy (1, (1 .. 0 => 0));
+         EVC_Core.Set_Kept_Copy (2, (1 .. 0 => 0));
+         EVC_Core.Set_Driver_DMI (A);
+         EVC_Core.Reset_Transport;
+         Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
+         Scn.Start (False);
+         --  the board's program started anew, before any cycle, in its
+         --  failure state: no image given, or one it refuses
+         Restart_Board (Join_Board, EVC_Core.Kept_Epoch);
+         EVC_Core.Reset_Transport;
+         if Refused then
+            EVC_Core.Configure (Damaged);
+         end if;
+         EVC_Core.Initialise;
+         Lost_At := (others => 0);
+         Lit := (others => 0);
+         for K in 1 .. Last loop
+            Scn.Cycle (K, D);
+            exit when EVC_Core.Counts.Lost;
+            for X in DMI_T loop
+               if Lost_At (X) = 0 and then DMI_State (X).Link_Lost
+                 and then not DMI_State (X).Dark
+               then
+                  Lost_At (X) := K;
+               end if;
+               if K >= Bound and then not DMI_State (X).Link_Lost then
+                  Lit (X) := Lit (X) + 1;
+               end if;
+            end loop;
+         end loop;
+         R := EVC_Core.Board_Status;
+         Check (R.Failed and then R.Executive in 2 .. 3
+                and then Lost_At (A) in 1 .. Bound and then Lit (A) = 0
+                and then Lost_At (B) in 1 .. Bound and then Lit (B) = 0
+                and then DMI_State (A).Shown = 0
+                and then DMI_State (B).Shown = 0,
+                "the board in its failure state from its start ("
+                & (if Refused then "an image refused" else "no image")
+                & ", executive state" & R.Executive'Image & "): the DMI of"
+                & " A shows the failure picture at cycle" & Lost_At (A)'Image
+                & ", that of B at" & Lost_At (B)'Image & ", both to the end"
+                & " (cycles lit" & Lit (A)'Image & Lit (B)'Image
+                & ", frames taken" & DMI_State (A).Shown'Image
+                & DMI_State (B).Shown'Image & ")");
+         Put_Line ("  the board failed from its start ("
+                   & (if Refused then "an image refused" else "no image")
+                   & "): the failure picture on A at" & Lost_At (A)'Image
+                   & ", on B at" & Lost_At (B)'Image);
+         Bench_Join_PC.Stop;
+      end loop;
+   end Run_Failed_Start;
+
    --  The board alone restarted, the DMIs up (B9997; its start sends
    --  nothing to the DMIs): the DMI of A takes nothing at the start, the
    --  first cycle's frame as the first of the new run, a newer epoch;
@@ -1604,6 +1675,7 @@ begin
    Run_Isolation (Closed_Desk => False);
    Run_Isolation (Closed_Desk => True);
    Run_Failed;
+   Run_Failed_Start;
    Run_Board_Restart;
    Run_Kept;
    Run_Direct (Radio => True);

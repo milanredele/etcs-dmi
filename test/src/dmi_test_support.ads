@@ -7,9 +7,16 @@
 with Test_Support;
 with Interfaces;
 with DMI_Windows;
+with General_Parameters;
 use Test_Support;
 
 package DMI_Test_Support is
+
+   --  The bound of the DMI's link supervision as shipped
+   --  (General_Parameters.EVC_Link_Timeout_Ms), read as the program
+   --  elaborates, before any scenario writes it; Reset sets it to 0
+   Shipped_Link_Timeout_Ms : constant Natural :=
+     General_Parameters.EVC_Link_Timeout_Ms;
 
    procedure Reset;
 

@@ -607,10 +607,13 @@ package body DMI_Core is
 
    -- EVC link supervision (General_Parameters.EVC_Link_Timeout_Ms): the
    -- age of the speed shown, the time of the DMI's ticks since the last
-   -- speed state taken, while dark since the last dark screen taken (the
-   -- DMI measures the silence and compares no clock: the on-board's is
-   -- the only time base)
-   EVC_Heard    : Boolean := False; -- supervision arms with the first message
+   -- speed state taken or, before the first one, since Initialise; while
+   -- dark since the last dark screen taken (the DMI measures the silence
+   -- and compares no clock: the on-board's is the only time base).
+   -- EVC_Heard: a message of the on-board taken since Initialise (the UI
+   -- is told the settings again at the first one); not read by the
+   -- supervision
+   EVC_Heard    : Boolean := False;
    Link_Lost    : Boolean := False;
    Speed_Age_Ms : Natural := 0;
 
@@ -730,14 +733,14 @@ package body DMI_Core is
       Link_Lost := True;
    end Enter_Link_Lost;
 
-   -- A message of the on-board that decodes: the supervision arms with
-   -- the first one (the speed's age counted from it)
+   -- A message of the on-board that decodes: the first one starts the
+   -- link for the UI (the speed's age is counted from the DMI's start
+   -- and only a speed state resets it)
    procedure Note_EVC_Message is
    begin
       if not EVC_Heard then
          -- the link starts: tell the UI the settings (MSG_SETTINGS)
          Settings_Due := True;
-         Speed_Age_Ms := 0;
       end if;
       EVC_Heard := True;
    end Note_EVC_Message;
@@ -1803,22 +1806,34 @@ package body DMI_Core is
 
    --  MSG_LANGUAGE: the language the driver selected, kept by the
    --  on-board, selects the texts (DMI 5.5.1.3) as the Language window
-   --  does, without telling the on-board back; none selected (0 0) or a
-   --  code the DMI does not hold: the language shown is kept; the one
-   --  shown already: nothing changes
+   --  does, without telling the on-board back; none selected (0 0): the
+   --  DMI's default language, the one a box comes up in (decision of
+   --  the user of 2026-12-12: the on-board is the one keeper of the
+   --  language); a code the DMI does not hold: the language shown is
+   --  kept; the one shown already: nothing changes
    procedure Apply_Language (Payload : Stream_Element_Array) is
       Code : constant DMI_Texts.Code_T :=
         (Character'Val (Natural (Payload (Payload'First))),
          Character'Val (Natural (Payload (Payload'First + 1))));
+      None : constant DMI_Texts.Code_T := (others => Character'Val (0));
       use type DMI_Texts.Language_T;
+
+      procedure Take (L : DMI_Texts.Language_T) is
+      begin
+         if L /= DMI_Texts.Selected then
+            DMI_Texts.Select_Language (L);
+            DMI_System_Status.Language_Changed;
+         end if;
+      end Take;
    begin
       Note_EVC_Message;
+      if Code = None then
+         Take (DMI_Texts.Default_Language);
+         return;
+      end if;
       for L in DMI_Texts.Language_T loop
          if DMI_Texts.Code (L) = Code then
-            if L /= DMI_Texts.Selected then
-               DMI_Texts.Select_Language (L);
-               DMI_System_Status.Language_Changed;
-            end if;
+            Take (L);
             return;
          end if;
       end loop;
@@ -2112,9 +2127,10 @@ package body DMI_Core is
          Request_Picture;
       end if;
 
-      -- the speed shown too old, or the dark screen not refreshed for as
-      -- long: the failure picture, the dark screen ended
-      if (Dark or else (EVC_Heard and then not Link_Lost))
+      -- the speed shown too old, none taken since the DMI's start, or the
+      -- dark screen not refreshed for as long: the failure picture, the
+      -- dark screen ended
+      if (Dark or else not Link_Lost)
         and then General_Parameters.EVC_Link_Timeout_Ms > 0
       then
          Speed_Age_Ms :=
