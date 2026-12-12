@@ -168,6 +168,15 @@ procedure Evc_Tunnel_Test is
      EVC_Config.CRC_32
        (Default_Image (Default_Image'First .. Default_Image'Last - 4));
 
+   --  The kept data's image a board's installation writes into both
+   --  copies: a new on-board at a power-up
+   function Installed return EVC_Bytes.Byte_Array is
+      I : EVC_Retained.Image_T;
+   begin
+      EVC_Retained.Installation_Image (I);
+      return EVC_Bytes.Byte_Array (I);
+   end Installed;
+
    --  Fault: a test switch of the board's side (--drop-rtm, ...): the run
    --  is a negative control, to its first turn whose outputs differ from
    --  the board's check
@@ -466,8 +475,8 @@ procedure Evc_Tunnel_Test is
       Own_After : array (0 .. Scn.Max_Cycles) of Boolean :=
         (others => False);
    begin
-      EVC_Core.Set_Kept_Copy (1, (1 .. 0 => 0));
-      EVC_Core.Set_Kept_Copy (2, (1 .. 0 => 0));
+      EVC_Core.Set_Kept_Copy (1, Installed);
+      EVC_Core.Set_Kept_Copy (2, Installed);
       EVC_Core.Set_Driver_DMI (Bench_Join_PC.A);
       EVC_Core.Reset_Transport;
       Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
@@ -661,8 +670,8 @@ procedure Evc_Tunnel_Test is
       B : Board_State_T;
       R : Bench_Tunnel.Status_Record_T with Unreferenced;
    begin
-      EVC_Core.Set_Kept_Copy (1, (1 .. 0 => 0));
-      EVC_Core.Set_Kept_Copy (2, (1 .. 0 => 0));
+      EVC_Core.Set_Kept_Copy (1, Installed);
+      EVC_Core.Set_Kept_Copy (2, Installed);
       EVC_Core.Reset_Transport;
       Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
       Scn.Start (False);
@@ -816,8 +825,8 @@ procedure Evc_Tunnel_Test is
       Touch_A : constant EVC_Bytes.Byte_Array := Touch (7);
       Lag_A   : constant EVC_Bytes.Byte_Array := Touch (8);
    begin
-      EVC_Core.Set_Kept_Copy (1, (1 .. 0 => 0));
-      EVC_Core.Set_Kept_Copy (2, (1 .. 0 => 0));
+      EVC_Core.Set_Kept_Copy (1, Installed);
+      EVC_Core.Set_Kept_Copy (2, Installed);
       EVC_Core.Set_Driver_DMI (A);
       EVC_Core.Reset_Transport;
       Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
@@ -1002,8 +1011,8 @@ procedure Evc_Tunnel_Test is
 
       procedure Begin_Run (Desk_Open : Boolean) is
       begin
-         EVC_Core.Set_Kept_Copy (1, (1 .. 0 => 0));
-         EVC_Core.Set_Kept_Copy (2, (1 .. 0 => 0));
+         EVC_Core.Set_Kept_Copy (1, Installed);
+         EVC_Core.Set_Kept_Copy (2, Installed);
          EVC_Core.Set_Driver_DMI (A);
          EVC_Core.Reset_Transport;
          Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
@@ -1155,8 +1164,8 @@ procedure Evc_Tunnel_Test is
    begin
       Damaged (Damaged'Last) := Damaged (Damaged'Last) xor 16#5A#;
       for Refused in Boolean loop
-         EVC_Core.Set_Kept_Copy (1, (1 .. 0 => 0));
-         EVC_Core.Set_Kept_Copy (2, (1 .. 0 => 0));
+         EVC_Core.Set_Kept_Copy (1, Installed);
+         EVC_Core.Set_Kept_Copy (2, Installed);
          EVC_Core.Set_Driver_DMI (A);
          EVC_Core.Reset_Transport;
          Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
@@ -1227,8 +1236,8 @@ procedure Evc_Tunnel_Test is
          EVC_Core.Initialise;
       end Restart_On;
    begin
-      EVC_Core.Set_Kept_Copy (1, (1 .. 0 => 0));
-      EVC_Core.Set_Kept_Copy (2, (1 .. 0 => 0));
+      EVC_Core.Set_Kept_Copy (1, Installed);
+      EVC_Core.Set_Kept_Copy (2, Installed);
       EVC_Core.Set_Driver_DMI (A);
       EVC_Core.Reset_Transport;
       Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
@@ -1283,8 +1292,8 @@ procedure Evc_Tunnel_Test is
       Cab_Seen : Boolean := False;
       Mode_Before : EVC_Bytes.Byte := 0;
    begin
-      EVC_Core.Set_Kept_Copy (1, (1 .. 0 => 0));
-      EVC_Core.Set_Kept_Copy (2, (1 .. 0 => 0));
+      EVC_Core.Set_Kept_Copy (1, Installed);
+      EVC_Core.Set_Kept_Copy (2, Installed);
       EVC_Core.Set_Driver_DMI (A);
       EVC_Core.Reset_Transport;
       Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
@@ -1367,8 +1376,8 @@ procedure Evc_Tunnel_Test is
 
       None : constant EVC_Bytes.Byte_Array (1 .. 0) := (others => 0);
    begin
-      EVC_Core.Set_Kept_Copy (1, None);
-      EVC_Core.Set_Kept_Copy (2, None);
+      EVC_Core.Set_Kept_Copy (1, Installed);
+      EVC_Core.Set_Kept_Copy (2, Installed);
       EVC_Core.Set_Driver_DMI (Bench_Join_PC.A);
       EVC_Core.Reset_Transport;
       Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
@@ -1452,12 +1461,20 @@ procedure Evc_Tunnel_Test is
              Name & ": the newer copy cut at byte 700: the older used"
              & " (copy" & R.Kept_Used'Image & ")");
 
-      --  neither: nothing kept, the level unknown (4.11.1.3)
+      --  neither after the power was off: the store damaged, System
+      --  Failure once; the next power cycle from the image that start
+      --  wrote: nothing kept, the level unknown (4.11.1.3)
       Restart (Copy (1) (1 .. 700), None);
-      Check (not R.Failed and then R.Kept_Used = 0
+      Check (R.Failed and then R.Kept_Used = 0
+             and then R.Mode = EVC_Modes.Mode_T'Pos (EVC_Modes.M_SF),
+             Name & ": no valid copy at a power-up: System Failure (mode"
+             & R.Mode'Image & ")");
+      Restart (EVC_Core.Kept_Copy (1), EVC_Core.Kept_Copy (2));
+      Check (not R.Failed and then R.Kept_Used in 1 .. 2
              and then R.Level_Status = 0,
-             Name & ": no valid copy: nothing kept, the level unknown"
-             & " (4.11.1.3; level status" & R.Level_Status'Image & ")");
+             Name & ": the next power cycle: a new on-board, the level"
+             & " unknown (4.11.1.3; level status" & R.Level_Status'Image
+             & ")");
 
       --  a fault of the board (no image: the failure state of X1), then
       --  its reset: the same path, the copies given back before it

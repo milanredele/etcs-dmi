@@ -1919,13 +1919,11 @@ procedure EVC_Fuzz is
             --  a reset with the power on or a power-up after the power
             --  was off: a mark of System Failure read from a damaged
             --  image with a right CRC brings the on-board up in SF, as no
-            --  valid image at a reset does (Board_Executive X1)
-            if Chance (50) then
-               if Used = EVC_Retained.None then
-                  EVC_Core.Power_Up_Damaged;
-               else
-                  EVC_Core.Power_Up (EVC_Retained.Reset_With_Power);
-               end if;
+            --  valid image does at either (Board_Executive X1)
+            if Used = EVC_Retained.None then
+               EVC_Core.Power_Up_Damaged;
+            elsif Chance (50) then
+               EVC_Core.Power_Up (EVC_Retained.Reset_With_Power);
             else
                EVC_Core.Power_Up (EVC_Retained.Power_Was_Off);
             end if;

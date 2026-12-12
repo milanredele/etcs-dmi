@@ -573,8 +573,18 @@ is
             EVC_Levels.Restore (K.Level, K.Table);
          end if;
          --  4.11.1.4: the order of SH, PS or SM left to No Power,
-         --  evaluated now; the result is what 4.11.1.1 revalidates
-         EVC_Levels.Restore_Order (K.Order);
+         --  evaluated now; the result is what 4.11.1.1 revalidates. An
+         --  image holds an order only when kept in SH, PS or SM
+         --  (EVC_Levels.Keep_Order: another mode entered evaluates or
+         --  deletes it), so a mark tells that the mode left was SF or IS
+         --  (the image frozen at the last cycle before the failure):
+         --  not evaluated, the level and the table restored invalid
+         --  (4.11.1.1). Decision: a reset with the power on of SH, PS or
+         --  SM evaluates it as a power-up does, the result then read as
+         --  after a cold movement (Moved below)
+         if K.Mark = EVC_Retained.No_Mark then
+            EVC_Levels.Restore_Order (K.Order);
+         end if;
          --  the kept data restored in the frame before the first sample:
          --  the frame starts at 0 there (the odometer's reading after the
          --  power cycle tells nothing of the train's place)

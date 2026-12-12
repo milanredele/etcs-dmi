@@ -794,15 +794,39 @@ procedure Evc_Executive_Test is
       Check (not EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_SB,
              "4.6.2 [29]: the power cut and back, a new on-board (mode "
              & EVC_Core.Mode'Image & ")");
-      --  the damaged store after the power was off
+      --  the damaged store after the power was off: System Failure
+      --  once, then a new on-board at the next power cycle
       for C in EVC_Retained.Slot_T loop
          Copies (C) (20) := Copies (C) (20) xor 1;
       end loop;
       Power_Up (Good);
+      Check (Exec.State = Exec.Running and then EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_SF,
+             "X1: no valid kept image after the power was off: System "
+             & "Failure (mode " & EVC_Core.Mode'Image & ")");
+      Run (5);
+      Check (Sends = 1 and then Commands = 1 and then Served = 5
+             and then EVC_Core.Failed,
+             "X5: its emergency brake sent once, then silent, served (sends"
+             & Sends'Image & ", commands" & Commands'Image & ")");
+      Power_Up (Good);
+      Run (3);
+      Check (not EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_SB
+             and then Unsigned_16 (EVC_Core.Language) = 0,
+             "X1: the next power cycle: a new on-board (mode "
+             & EVC_Core.Mode'Image & ")");
+      --  a board never installed (its copies never written): System
+      --  Failure at its first power-up, a new on-board at its second
+      Copies := (others => (others => 0));
+      Power_Up (Good);
+      Check (EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_SF,
+             "X1: a board not installed, its first power-up: System "
+             & "Failure (mode " & EVC_Core.Mode'Image & ")");
+      Power_Up (Good);
       Run (3);
       Check (not EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_SB,
-             "X1: no valid kept image after the power was off: a new "
-             & "on-board (mode " & EVC_Core.Mode'Image & ")");
+             "X1: its second power-up: a new on-board (mode "
+             & EVC_Core.Mode'Image & ")");
       --  the installation's empty image at a reset
       Install;
       declare

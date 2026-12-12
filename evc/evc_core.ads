@@ -232,10 +232,13 @@ is
    --  power was off the mark is dropped. Only what was valid when kept
    --  may become valid again, and nothing of an image kept before System
    --  Failure or before a reset with the power on (read as a cold
-   --  movement). The store then holds the image of this power-up (the
-   --  restored data as they are, the mark only when SF or IS), for the
+   --  movement). The order of SH, PS or SM is evaluated (4.11.1.4) only
+   --  from an image without a mark. The store then holds the image of
+   --  this power-up (the restored data as they are, the mark only when
+   --  SF or IS), for the
    --  host to write before the first cycle.
    --  @req 3.6.4.2.2.1, 3.15.8.2, 4.11.1.1, 4.11.1.3, 4.4.5.1.2, 4.6.2 Table
+   --  @req 4.11.1.4
    procedure Power_Up
      (Kind : EVC_Retained.Start_T := EVC_Retained.Power_Was_Off)
      with Global => (Output => (State, EVC_Received.Store,
@@ -742,14 +745,17 @@ is
              and then Room_Carried (Room_Kept'Old)
              and then EVC_Retained.Saved = EVC_Retained.Saved'Old;
 
-   --  The power-up of a reset with the power on whose store holds no
-   --  valid image (EVC_Retained.Give: both copies refused): the store is
-   --  damaged (a board's installation writes an empty image into both
-   --  copies, EVC_Retained.Installation_Image), so the on-board comes up
-   --  in System Failure as a reset with the mark does, nothing kept, the
+   --  The power-up, at a reset with the power on or after the power was
+   --  off, of a store that holds no valid image (EVC_Retained.Give: both
+   --  copies refused): the store is damaged (a board's installation
+   --  writes an empty image into both copies,
+   --  EVC_Retained.Installation_Image), so the on-board comes up in
+   --  System Failure as a reset with the mark does, nothing kept, the
    --  emergency brake commanded and the failure told once, held until
-   --  the power is cut (the user's decision of 2026-12-11; 4.6.2 knows no
-   --  reset: the restrictive side)
+   --  the power is cut; the store then holds an image with nothing kept
+   --  and the mark, which the next power-up after the power was off
+   --  restores as a new on-board (the user's decisions of 2026-12-11 and
+   --  2026-12-12; 4.6.2 knows no reset: the restrictive side)
    --  @req 4.4.5.1.2
    procedure Power_Up_Damaged
      with Global => (Output => (State, EVC_Received.Store,

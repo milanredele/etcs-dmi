@@ -2163,6 +2163,86 @@ package body EVC_Test_Position is
       EVC_Retained.Erase;
    end Scenario_Kept_Power_Up_Image;
 
+   --  No valid kept image at a power-up after the power was off (the
+   --  user's decision of 2026-12-12): System Failure once
+   --  (EVC_Core.Power_Up_Damaged, as at a reset), the store left holding
+   --  a valid image with the mark and nothing of a mission; the next
+   --  power-up from that image drops the mark and is a new on-board,
+   --  output for output the start EVC_Core.Initialise gives over the
+   --  first cycles (the odometer's samples, no cold movement); so is a
+   --  start from the installation's empty image in both copies
+   procedure Scenario_Kept_Damaged_Power_Up is
+      use type EVC_Retained.Copy_T;
+      Img, Inst  : EVC_Retained.Image_T;
+      Copy, Used : EVC_Retained.Copy_T;
+      K          : EVC_Retained.Kept_T;
+      OK         : Boolean;
+
+      --  FNV-1a over the power-up's take and 30 cycles' takes, each take
+      --  closed by its length
+      function Run_Digest return Interfaces.Unsigned_64 is
+         Buffer : EVC_Bytes.Byte_Array (1 .. 4_096);
+         Last   : Natural;
+         H      : Interfaces.Unsigned_64 := 16#CBF2_9CE4_8422_2325#;
+         procedure Mix (B : Interfaces.Unsigned_64) is
+         begin
+            H := (H xor B) * 16#0000_0100_0000_01B3#;
+         end Mix;
+      begin
+         for C in 0 .. 30 loop
+            if C > 0 then
+               Input (Odometer, No_Cold);
+               EVC_Core.Tick (100);
+            end if;
+            EVC_Core.Take_Outputs (Buffer, Last);
+            for N in Buffer'First .. Last loop
+               Mix (Interfaces.Unsigned_64 (Buffer (N)));
+            end loop;
+            Mix (Interfaces.Unsigned_64 (Last) + 16#1_0000#);
+         end loop;
+         return H;
+      end Run_Digest;
+
+      New_Onboard : Interfaces.Unsigned_64;
+   begin
+      EVC_Core.Initialise;
+      New_Onboard := Run_Digest;
+      Check (EVC_Core.Mode = EVC_Modes.M_SB and then not EVC_Core.Failed,
+             "damaged power-up: Initialise, then Stand By (mode "
+             & EVC_Core.Mode'Image & ")");
+      --  both copies refused after the power was off
+      Img := (others => 16#5A#);
+      EVC_Retained.Erase;
+      EVC_Core.Give_Retained (Img, Img, Used);
+      Check (Used = EVC_Retained.None, "damaged power-up: no copy used");
+      EVC_Core.Power_Up_Damaged;
+      Check (EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_SF,
+             "damaged power-up: System Failure (4.4.5.1.2)");
+      EVC_Core.Take_Retained (Img, Copy);
+      EVC_Retained.Decode (Img, K, OK);
+      Check (OK and then EVC_Retained.Valid (Img)
+             and then Marked_SF (K) and then not K.Level_Known
+             and then not K.Position_Valid
+             and then Interfaces."=" (K.Language, 0),
+             "damaged power-up: the store's image valid, marked, nothing "
+             & "of a mission");
+      --  the next power cycle from that image
+      Power_Up_From (Img, Empty, Used);
+      Check (Used = EVC_Retained.First and then not EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_NP,
+             "damaged power-up: the next power-up, the mark dropped");
+      Check (Run_Digest = New_Onboard,
+             "damaged power-up: then a new on-board, its outputs those of "
+             & "Initialise");
+      --  the installation's empty image in both copies
+      EVC_Retained.Installation_Image (Inst);
+      Power_Up_From (Inst, Inst, Used);
+      Check (Used /= EVC_Retained.None and then Run_Digest = New_Onboard,
+             "damaged power-up: a start from the installation's image, "
+             & "the outputs of Initialise");
+      EVC_Retained.Erase;
+   end Scenario_Kept_Damaged_Power_Up;
+
    --  4.6.2 (PDF page 48): SF is left to IS by [1] "The driver isolates
    --  the ERTMS/ETCS on-board equipment" (4.6.3), priority 1, or to NP by
    --  [29]. Of a failed on-board's inputs the isolation request of the

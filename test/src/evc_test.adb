@@ -187,6 +187,7 @@ begin
    Scenario_Kept_Through_Failure;
    Scenario_Kept_Failure_In_IS;
    Scenario_Kept_Power_Up_Image;
+   Scenario_Kept_Damaged_Power_Up;
    Scenario_Isolation_In_Failure;
    Scenario_Kept_Isolation;
    Scenario_Crossing_Direction;
@@ -732,6 +733,7 @@ begin
    Scenario_Radio_Level_Orders;
    Scenario_SH_Order_At_Zero;
    Scenario_SH_Order_Power_Up;
+   Scenario_SH_Order_After_Failure;
    Scenario_L1_Buffer_Old_Layout;
    Scenario_L2_Radio_Data_S3_Gate;
    EVC_Test_Loop.Scenario_Loop_Message;
