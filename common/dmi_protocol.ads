@@ -442,13 +442,17 @@ package DMI_Protocol is
    --  The language the driver selected, kept by the on-board
    --  (EVC_Core.Language, in what it keeps without power; decision of
    --  the user: the DMI's box has no store and comes up in its default,
-   --  DMI 5.5.1.1): code 2 bytes, as MSG_DRIVER_DATA kind 10 carries it
-   --  (ISO 639-1, lower case Latin-1 letters), 0 0 none selected. The
-   --  on-board sends it as it sends MSG_STORED_VALUES: in the first
-   --  cycle, at a change, and again after MSG_DMI_HELLO. The DMI selects
-   --  its texts by it (DMI_Texts); none selected or a code it does not
-   --  hold: it keeps the language it shows. Receiving the language it
-   --  shows changes nothing and sends nothing back. An on-board that
+   --  DMI_Texts.Default_Language): code 2 bytes, as MSG_DRIVER_DATA kind
+   --  10 carries it (ISO 639-1, lower case Latin-1 letters), 0 0 none
+   --  selected. The on-board sends it as it sends MSG_STORED_VALUES: in
+   --  the first cycle, at a change, and again after MSG_DMI_HELLO. The
+   --  DMI selects its texts by it (DMI_Texts); none selected: its
+   --  default language, the one a box comes up in (decision of the user
+   --  of 2026-12-12: the on-board is the one keeper of the language, so
+   --  a new on-board and a DMI that kept running agree); a code it does
+   --  not hold: it keeps the language it shows (the decision covers
+   --  "none" only). Receiving the language it shows, the default with
+   --  none included, changes nothing and sends nothing back. An on-board that
    --  never sends it leaves the DMI at its own language. Decision: a
    --  message of its own, not a fourth form of MSG_STORED_VALUES: a DMI
    --  that does not know it ignores it whole (an unknown type), where an

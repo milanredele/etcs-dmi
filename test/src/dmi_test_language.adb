@@ -558,8 +558,10 @@ package body DMI_Test_Language is
    -- back (no MSG_DRIVER_DATA kind 10: no loop); the Driver ID window of
    -- the Start Up then equals the golden of the German selection made on
    -- the DMI. The same language again: the same picture, nothing sent; a
-   -- code the DMI does not hold, none selected (0 0) and another length:
-   -- the language shown is kept
+   -- code the DMI does not hold and another length: the language shown
+   -- is kept; none selected (0 0): the DMI's default language, the
+   -- Driver ID window then equal to the golden of English, and with the
+   -- default shown nothing changes
    procedure Scenario_Lang_From_Onboard is
       use Ada.Streams;
       use DMI_Protocol;
@@ -619,16 +621,40 @@ package body DMI_Test_Language is
       Check (Lang_Is (TX.German),
              "lang from the on-board: a code the DMI does not hold, "
              & "ignored");
-      DMI_Core.Handle_Message (MSG_LANGUAGE, (0, 0));
-      Check (Lang_Is (TX.German),
-             "lang from the on-board: none selected, the language shown "
-             & "kept");
       DMI_Core.Handle_Message (MSG_LANGUAGE, Wire ("en") & (1 => 0));
       Check (Lang_Is (TX.German),
              "lang from the on-board: another length, ignored");
       DMI_Core.Handle_Message (MSG_LANGUAGE, Wire ("hu"));
       Check (Lang_Is (TX.Hungarian) and then Driver_Data_Queued = 0,
              "lang from the on-board: ""hu"" selects Hungarian");
+      -- none selected (0 0): the DMI's default language, the one a box
+      -- comes up in (decision of the user of 2026-12-12: the on-board
+      -- is the one keeper of the language); the Driver ID window built
+      -- after it in the default
+      Reset;
+      DMI_Core.Handle_Message (MSG_LANGUAGE, Wire ("de"));
+      Drain_Outbox;
+      DMI_Core.Handle_Message (MSG_LANGUAGE, (0, 0));
+      Check (Lang_Is (TX.Default_Language) and then Driver_Data_Queued = 0,
+             "lang from the on-board: none selected, the DMI in German: "
+             & "the DMI's default language, nothing sent back");
+      Win_At_Standstill;
+      Win_Onboard (Data => 0, SOM => 0);
+      Send_Mode_Level (Mode => 1, Level => 0);
+      Win_Onboard (Data => 0, SOM => 2);
+      Step;
+      Check_Frame ("lang_start_up_driver_id_en");
+      Drain_Outbox;
+      DMI_Core.Handle_Message (MSG_LANGUAGE, (0, 0));
+      Check (Lang_Is (TX.Default_Language) and then Driver_Data_Queued = 0,
+             "lang from the on-board: none selected, the default shown: "
+             & "nothing changes, nothing sent");
+      Step;
+      Check_Frame ("lang_start_up_driver_id_en");
+      DMI_Core.Handle_Message (MSG_LANGUAGE, Wire ("xx"));
+      Check (Lang_Is (TX.Default_Language),
+             "lang from the on-board: a code the DMI does not hold, the "
+             & "default kept");
       Lang_English;
       Reset;
    end Scenario_Lang_From_Onboard;

@@ -1806,22 +1806,34 @@ package body DMI_Core is
 
    --  MSG_LANGUAGE: the language the driver selected, kept by the
    --  on-board, selects the texts (DMI 5.5.1.3) as the Language window
-   --  does, without telling the on-board back; none selected (0 0) or a
-   --  code the DMI does not hold: the language shown is kept; the one
-   --  shown already: nothing changes
+   --  does, without telling the on-board back; none selected (0 0): the
+   --  DMI's default language, the one a box comes up in (decision of
+   --  the user of 2026-12-12: the on-board is the one keeper of the
+   --  language); a code the DMI does not hold: the language shown is
+   --  kept; the one shown already: nothing changes
    procedure Apply_Language (Payload : Stream_Element_Array) is
       Code : constant DMI_Texts.Code_T :=
         (Character'Val (Natural (Payload (Payload'First))),
          Character'Val (Natural (Payload (Payload'First + 1))));
+      None : constant DMI_Texts.Code_T := (others => Character'Val (0));
       use type DMI_Texts.Language_T;
+
+      procedure Take (L : DMI_Texts.Language_T) is
+      begin
+         if L /= DMI_Texts.Selected then
+            DMI_Texts.Select_Language (L);
+            DMI_System_Status.Language_Changed;
+         end if;
+      end Take;
    begin
       Note_EVC_Message;
+      if Code = None then
+         Take (DMI_Texts.Default_Language);
+         return;
+      end if;
       for L in DMI_Texts.Language_T loop
          if DMI_Texts.Code (L) = Code then
-            if L /= DMI_Texts.Selected then
-               DMI_Texts.Select_Language (L);
-               DMI_System_Status.Language_Changed;
-            end if;
+            Take (L);
             return;
          end if;
       end loop;
