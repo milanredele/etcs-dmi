@@ -232,10 +232,13 @@ is
    --  power was off the mark is dropped. Only what was valid when kept
    --  may become valid again, and nothing of an image kept before System
    --  Failure or before a reset with the power on (read as a cold
-   --  movement). The store then holds the image of this power-up (the
-   --  restored data as they are, the mark only when SF or IS), for the
+   --  movement). The order of SH, PS or SM is evaluated (4.11.1.4) only
+   --  from an image without a mark. The store then holds the image of
+   --  this power-up (the restored data as they are, the mark only when
+   --  SF or IS), for the
    --  host to write before the first cycle.
    --  @req 3.6.4.2.2.1, 3.15.8.2, 4.11.1.1, 4.11.1.3, 4.4.5.1.2, 4.6.2 Table
+   --  @req 4.11.1.4
    procedure Power_Up
      (Kind : EVC_Retained.Start_T := EVC_Retained.Power_Was_Off)
      with Global => (Output => (State, EVC_Received.Store,

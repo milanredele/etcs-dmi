@@ -15,6 +15,7 @@ with EVC_Modes;              use EVC_Modes;
 with EVC_Movement_Authority;
 with EVC_Position;
 with EVC_Procedures;
+with EVC_Retained;
 with EVC_Ports;              use EVC_Ports;
 with EVC_Radio;
 with EVC_Radio_Authority;
@@ -908,6 +909,80 @@ package body EVC_Test_Levels is
       Cold_Byte := 0;
       Cold_Distance := 0;
    end Scenario_SH_Order_Power_Up;
+
+   --  4.11.1.4 applies when SM, SH or PS "was left to No Power mode": an
+   --  order kept in SH in level 1, then System Failure (the image frozen
+   --  at the last SH cycle, the mark set): the mode left to No Power was
+   --  SF (4.10 column SF), so at the power-up the order is not evaluated:
+   --  the level 1 of before and its table restored invalid (4.11.1.1),
+   --  not the ordered level 0 and table, and nothing revalidated (the
+   --  image read as a cold movement, 4.11.1.3); the same at a reset with
+   --  the power on (SF again) and with the mark of Isolation (failed in
+   --  SH, then isolated) at a reset and after the power was off. Control:
+   --  a reset with the power on of SH without a mark evaluates the order
+   --  as a power-up does (4.11.1.4 b, d), the result left invalid
+   procedure Scenario_SH_Order_After_Failure is
+      T0 : EVC_Levels.Priority_Table_T;
+
+      procedure Keep_In_SH is
+      begin
+         Start_X;
+         EVC_Core.Set_Mode_For_Test (M_SH, L1);
+         Add_Group (Group (10, 100));
+         Carry (Track_N, 0, Order (ETCS_Variables.M_LEVELTR_Level_0, 0));
+         Run_X (15_000);
+         Stand_X (2_000);
+         T0 := EVC_Levels.Table;
+      end Keep_In_SH;
+
+      function Not_Evaluated return Boolean is
+        (EVC_Levels.Level = L1 and then EVC_Levels.Status = Invalid
+         and then EVC_Levels."=" (EVC_Levels.Table, T0)
+         and then not EVC_Levels.Contains (EVC_Levels.Table, L0));
+   begin
+      for Kind in EVC_Retained.Start_T loop
+         Keep_In_SH;
+         Check (EVC_Levels.Level = L1 and then EVC_Levels.Deferred,
+                "levels after failure: in SH the order to level 0 kept "
+                & "(4.4.8.1.5)");
+         EVC_Core.Enter_Failure;
+         EVC_Core.Power_Up (Kind);
+         Check (Not_Evaluated
+                and then EVC_Core.Failed
+                   = EVC_Retained."=" (Kind, EVC_Retained.Reset_With_Power),
+                "levels after failure: SF left to No Power ("
+                & EVC_Retained.Start_T'Image (Kind) & "): the kept order "
+                & "not evaluated, level 1 and its table invalid "
+                & "(4.11.1.4, 4.11.1.1)");
+         Stand_X (500);
+         Check (Not_Evaluated,
+                "levels after failure: the first sample without a cold "
+                & "movement revalidates nothing ("
+                & EVC_Retained.Start_T'Image (Kind) & ", 4.11.1.3)");
+         Keep_In_SH;
+         EVC_Core.Enter_Failure;
+         EVC_Retained.Mark_Isolation;
+         EVC_Core.Power_Up (Kind);
+         Check (Not_Evaluated
+                and then (EVC_Core.Mode = M_IS)
+                   = EVC_Retained."=" (Kind, EVC_Retained.Reset_With_Power),
+                "levels after failure: failed in SH and isolated ("
+                & EVC_Retained.Start_T'Image (Kind) & "): the kept order "
+                & "not evaluated (4.11.1.4)");
+      end loop;
+      Keep_In_SH;
+      EVC_Core.Power_Up (EVC_Retained.Reset_With_Power);
+      Check (EVC_Levels.Level = L0 and then EVC_Levels.Status = Invalid
+             and then EVC_Levels.Contains (EVC_Levels.Table, L0)
+             and then not EVC_Levels.Contains (EVC_Levels.Table, L1),
+             "levels after failure: SH without a mark, a reset with the "
+             & "power on: the kept order evaluated as at a power-up "
+             & "(4.11.1.4 b, d, e)");
+      Stand_X (500);
+      Check (EVC_Levels.Level = L0 and then EVC_Levels.Status = Invalid,
+             "levels after failure: the reset read as a cold movement, "
+             & "level 0 left invalid (4.11.1.4 e, 4.11.1.3)");
+   end Scenario_SH_Order_After_Failure;
 
    --  Level 0 in UN, a train of the cant deficiency category 150 mm and
    --  the passenger category; the group 10 at 50 m announces level 1 at
