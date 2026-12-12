@@ -125,7 +125,10 @@ package body Bench_Board is
    end Read_Image;
 
    --  The copies the PC gave back, when the kept data are carried;
-   --  else none
+   --  else a board without a store: at a power-up after the power was
+   --  off an installed board, the installation's empty image in both
+   --  copies (EVC_Retained.Installation_Image: a new on-board), at a
+   --  reset none (System Failure, Board_Executive X1)
    procedure Restore_Kept (Restored : out Boolean) is
    begin
       Copy_Used := EVC_Retained.None;
@@ -133,6 +136,13 @@ package body Bench_Board is
          EVC_Core.Give_Retained (Copies (1) (1 .. Copy_Length (1)),
                                  Copies (2) (1 .. Copy_Length (2)),
                                  Copy_Used);
+      elsif EVC_Retained."=" (Kind, EVC_Retained.Power_Was_Off) then
+         declare
+            Installed : EVC_Retained.Image_T;
+         begin
+            EVC_Retained.Installation_Image (Installed);
+            EVC_Core.Give_Retained (Installed, Installed, Copy_Used);
+         end;
       end if;
       Restored := Copy_Used /= EVC_Retained.None;
    end Restore_Kept;

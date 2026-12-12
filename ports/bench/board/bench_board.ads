@@ -31,9 +31,11 @@
 --  EVC_Core.Take_Retained and the copy it overwrites (a Kept record),
 --  and at the power-up the copies the PC gave back (Kept_Copy records
 --  before Initialise) go to EVC_Core.Give_Retained, Power_Up following
---  when one was used. Without Carry_Kept the board has no store: a
---  reset the PC orders finds no valid image and comes up in System
---  Failure (Board_Executive X1).
+--  when one was used. Without Carry_Kept the board has no store: its
+--  power-up after the power was off is that of an installed board
+--  holding the installation's empty image (a new on-board), a reset
+--  the PC orders finds no valid image and comes up in System Failure
+--  (Board_Executive X1).
 --
 --  No OS, no file, no socket: the bytes come in by Receive, from any
 --  reader in pieces of any size, and go out by Send, the caller's.

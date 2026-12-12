@@ -58,6 +58,8 @@ package EVC_Test_Position is
    --  The image of the power-up written before the first cycle: a reset
    --  there finds no old mark of System Failure
    procedure Scenario_Kept_Power_Up_Image;
+   --  no valid kept image at a power-up: SF once, then a new on-board
+   procedure Scenario_Kept_Damaged_Power_Up;
    --  4.6.2, 4.6.3 [1]: the driver isolates a failed on-board, SF to IS
    procedure Scenario_Isolation_In_Failure;
    --  4.6.2: Isolation held over a reset with the power on

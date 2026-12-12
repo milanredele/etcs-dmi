@@ -67,8 +67,12 @@
 --  machine), and the CRC-32 of EVC_Config over all of it. The host keeps
 --  two copies and gives both back before the power-up (Give): the valid
 --  one with the newer counter is used (Choose), an image refused is as
---  none, the store then empty (the first power-up's statuses: nothing
---  kept, level and position unknown). The images taken go over the
+--  none, the store then empty: a store damaged, at a reset with the
+--  power on as after the power was off, since a board's installation
+--  writes Installation_Image into both copies
+--  (EVC_Core.Power_Up_Damaged: System Failure once, the store left
+--  holding an image with nothing kept and the mark, a new on-board at
+--  the next power-up). The images taken go over the
 --  copies in turn, the first over the copy not used (Take, Next_Copy),
 --  numbered past both: a write cut leaves the copy in use whole. An
 --  image of another format version is refused (there is no fleet of
@@ -245,7 +249,8 @@ is
    --  The image a board's installation writes into both copies: the
    --  store empty (Kept_T's defaults: nothing saved, no mark), numbered
    --  0, valid by its CRC; with it in the store, no valid image at a
-   --  reset with the power on means a damaged store (Board_Executive)
+   --  start means a damaged store (Board_Executive), so an installed
+   --  board never meets that case undamaged
    procedure Installation_Image (Image : out Image_T)
      with Global => null;
 

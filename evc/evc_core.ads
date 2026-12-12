@@ -745,14 +745,17 @@ is
              and then Room_Carried (Room_Kept'Old)
              and then EVC_Retained.Saved = EVC_Retained.Saved'Old;
 
-   --  The power-up of a reset with the power on whose store holds no
-   --  valid image (EVC_Retained.Give: both copies refused): the store is
-   --  damaged (a board's installation writes an empty image into both
-   --  copies, EVC_Retained.Installation_Image), so the on-board comes up
-   --  in System Failure as a reset with the mark does, nothing kept, the
+   --  The power-up, at a reset with the power on or after the power was
+   --  off, of a store that holds no valid image (EVC_Retained.Give: both
+   --  copies refused): the store is damaged (a board's installation
+   --  writes an empty image into both copies,
+   --  EVC_Retained.Installation_Image), so the on-board comes up in
+   --  System Failure as a reset with the mark does, nothing kept, the
    --  emergency brake commanded and the failure told once, held until
-   --  the power is cut (the user's decision of 2026-12-11; 4.6.2 knows no
-   --  reset: the restrictive side)
+   --  the power is cut; the store then holds an image with nothing kept
+   --  and the mark, which the next power-up after the power was off
+   --  restores as a new on-board (the user's decisions of 2026-12-11 and
+   --  2026-12-12; 4.6.2 knows no reset: the restrictive side)
    --  @req 4.4.5.1.2
    procedure Power_Up_Damaged
      with Global => (Output => (State, EVC_Received.Store,

@@ -339,6 +339,20 @@ is
       Last  : Natural;
       --  3.18.3.7 after the train interface's change (A7)
       TIU_Categories : Boolean;
+      --  the position's part of the postcondition, asserted half way so
+      --  that each half of the steps is proved apart
+      Orientation_0 : constant EVC_Distances.Sense_T :=
+        EVC_Position.Orientation with Ghost;
+      Manoeuvre_0   : constant Boolean :=
+        EVC_Position.Manoeuvre_Orientation with Ghost;
+      Cab_0         : constant EVC_Position.Cab_T :=
+        EVC_Position.Active_Cab with Ghost;
+      LRBG_0        : constant EVC_Location.Anchor_T :=
+        EVC_Position.LRBG with Ghost;
+      Over_0        : constant EVC_Distances.Length_T :=
+        EVC_Position.Doubt_Over with Ghost;
+      Under_0       : constant EVC_Distances.Length_T :=
+        EVC_Position.Doubt_Under with Ghost;
    begin
       Take_Train_Configuration (TIU_Categories);
       --  3.12.3: the text messages of the radio messages, while
@@ -397,6 +411,13 @@ is
       EVC_Loop.Evaluate (Current_Mode);
       Judge_Loop_Message;
       Take_Loop_Version;
+      pragma Assert (EVC_Position.Orientation = Orientation_0
+                     and then EVC_Position.Manoeuvre_Orientation
+                                = Manoeuvre_0
+                     and then EVC_Position.Active_Cab = Cab_0
+                     and then EVC_Position.LRBG = LRBG_0
+                     and then EVC_Position.Doubt_Over = Over_0
+                     and then EVC_Position.Doubt_Under = Under_0);
 
       --  3.4.5.2.3: the packets of the loop message accepted, by the
       --  context of now

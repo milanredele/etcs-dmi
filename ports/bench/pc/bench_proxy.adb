@@ -365,4 +365,17 @@ package body EVC_Core is
       Turn_Bytes := 0;
    end Reset_Transport;
 
+begin
+   --  the bench plays an installed board: before the board's first image
+   --  both copies hold the installation's empty image (a store with no
+   --  valid image at a power-up is damage: System Failure)
+   declare
+      Installed : EVC_Retained.Image_T;
+   begin
+      EVC_Retained.Installation_Image (Installed);
+      for N in Copies'Range loop
+         Copies (N).Data (1 .. Installed'Length) := Byte_Array (Installed);
+         Copies (N).Last := Installed'Length;
+      end loop;
+   end;
 end EVC_Core;

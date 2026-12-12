@@ -101,9 +101,11 @@ package EVC_Core is
    --  The DMI the driver acts on and reads, on the joined bench
    procedure Set_Driver_DMI (D : Bench_Join_PC.DMI_T);
 
-   --  The PC's copies of the kept data (1, 2): as the board's last
-   --  images wrote them, or as a test sets them; given back before
-   --  every Initialise (none while empty)
+   --  The PC's copies of the kept data (1, 2): the installation's
+   --  empty image (EVC_Retained.Installation_Image) until the board's
+   --  first image, then as the board's last images wrote them, or as a
+   --  test sets them; given back before every Initialise (none while
+   --  empty)
    function Kept_Copy (Copy : Positive) return EVC_Bytes.Byte_Array
      with Pre => Copy <= 2;
    procedure Set_Kept_Copy (Copy : Positive; Bytes : EVC_Bytes.Byte_Array)

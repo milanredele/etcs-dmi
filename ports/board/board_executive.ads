@@ -41,13 +41,19 @@
 --     is a power-up for the on-board, the data of 4.10's column NP
 --     restored "invalid", 4.11.1.1, but a reset with the power on of an
 --     on-board whose image holds the mark of System Failure comes up in
---     SF, the mark of Isolation in IS); no valid kept image at a reset
---     with the power on (whatever the mode was, IS included): the store
---     is damaged (a board's installation writes the empty image,
---     EVC_Retained.Installation_Image, into both copies), the on-board
---     comes up in SF (EVC_Core.Power_Up_Damaged, the user's decision of
---     2026-12-11); none after the power was off: Initialise (nothing
---     kept, a new on-board); the state Running. The failure states come
+--     SF, the mark of Isolation in IS); no valid kept image, at a reset
+--     with the power on (whatever the mode was, IS included) as after
+--     the power was off: the store is damaged (a board's installation
+--     writes the empty image, EVC_Retained.Installation_Image, into
+--     both copies, so that an installed board never meets the case
+--     undamaged), the on-board comes up in SF once
+--     (EVC_Core.Power_Up_Damaged: the emergency brake commanded, the
+--     failure told, held until the power is cut; the user's decisions
+--     of 2026-12-11 and 2026-12-12), leaving in the store a valid image
+--     with nothing kept and the mark, which the next power-up after the
+--     power was off restores as a new on-board (the national values at
+--     their defaults, no Virtual Balise Cover, no language); the state
+--     Running. The failure states come
 --     first: a reset whose configuration image is missing or refused is
 --     No_Image or Image_Refused whatever the kept copies hold. Then the
 --     host writes the image of the power-up (EVC_Core.Take_Retained,
@@ -56,8 +62,9 @@
 --     in the first cycle finds the mark of an earlier System Failure
 --     dropped after the power was off (the bench's Bench_Board sends it
 --     as it sends a cycle's; the board's store when it has one, B10017).
---     A board not installed (its copies never written) writes it at its
---     first power-up: a reset before that write comes up in SF.
+--     A board not installed (its copies never written) comes up in SF
+--     at its first power-up and writes the image of it: a new on-board
+--     at the second.
 --  X2 The cycle, when the flag is set: the flag cleared; the inputs of
 --     the transport to EVC_Core.Handle_Input, in their order; Tick with
 --     the time elapsed on the clock since the previous Tick (since Start
