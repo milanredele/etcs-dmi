@@ -644,7 +644,9 @@ package body EVC_Test_Core is
              "failure: the pending outputs dropped but the JRU records, "
              & "the emergency brake record left after them,"
              & Img (Rec_Count) & " records");
-      Input (DMI, Isolate);
+      --  a driver's request other than the isolation (4.6.2 SF to IS [1],
+      --  Scenario_Isolation_In_Failure) and a train input
+      Input (DMI, Frame (EVC_DMI_Port.MSG_DRIVER_ACTION, (1, 0, 0)));
       Input (TIU, (5, 1));
       for I in 1 .. 10 loop
          EVC_Core.Tick (100);

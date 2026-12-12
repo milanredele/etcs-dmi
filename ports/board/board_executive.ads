@@ -41,7 +41,8 @@
 --     is a power-up for the on-board, the data of 4.10's column NP
 --     restored "invalid", 4.11.1.1, but a reset with the power on of an
 --     on-board whose image holds the mark of System Failure comes up in
---     SF); no valid kept image at a reset with the power on: the store
+--     SF, the mark of Isolation in IS); no valid kept image at a reset
+--     with the power on (whatever the mode was, IS included): the store
 --     is damaged (a board's installation writes the empty image,
 --     EVC_Retained.Installation_Image, into both copies), the on-board
 --     comes up in SF (EVC_Core.Power_Up_Damaged, the user's decision of
@@ -81,9 +82,13 @@
 --     watchdog's time and starts the transport anew).
 --  X5 EVC_Core failed by itself (EVC_Core.Failed, the state Running):
 --     the cycle goes on as X2 and X3, the watchdog served, the on-board
---     deciding what it sends: its failure's own records (the emergency
---     brake with the reason "failure") at the next take, then nothing
---     (Tick returns at once); held until the power is cut.
+--     deciding what it takes and sends: its failure's own records (the
+--     emergency brake with the reason "failure") at the next take, then
+--     nothing; of the inputs given it takes the driver's isolation only,
+--     in SF (4.6.2: SF left to IS by [1]), and the next Tick enters IS,
+--     sent once (the TIU command record without a command, 4.4.3.1.1,
+--     the mode to the DMI, the record), failed in IS after it; held
+--     until the power is cut.
 --
 --  Lost with a restart (named, not built; no diagnostics yet): the
 --  reason of the failure (it would be written to the store before the
@@ -94,7 +99,11 @@
 --  damaged). A reset in the very cycle that enters System Failure,
 --  before the host wrote that cycle's image, comes up from the image
 --  before it, without the mark: SF forgotten (accepted by the user on
---  2026-12-11, a named limit).
+--  2026-12-11, a named limit); the same of the cycle that enters
+--  Isolation: IS forgotten. An on-board failed in IS, or isolated out of
+--  SF, comes up from the mark of Isolation as an IS not failed: nothing
+--  leaves IS but the power, and in IS the on-board commands no brake
+--  (4.4.3.1.1).
 --
 --  The period and the bound on overruns are parameters without a
 --  default: the user's, after a measurement on the board.

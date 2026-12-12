@@ -1930,6 +1930,14 @@ procedure EVC_Fuzz is
                EVC_Core.Power_Up (EVC_Retained.Power_Was_Off);
             end if;
             for K in 1 .. Pick (1, 3) loop
+               --  the driver's isolation now and then (4.6.2: SF to IS
+               --  by [1] of a failed on-board, the mark of IS in the next
+               --  image taken)
+               if Chance (30) then
+                  EVC_Core.Handle_Input
+                    (EVC_Ports.DMI,
+                     (EVC_DMI_Port.MSG_DRIVER_ACTION, 3, 0, 0, 0, 20, 0, 0));
+               end if;
                EVC_Core.Tick (100);
                EVC_Core.Take_Outputs (Out_B, O_Last);
             end loop;
@@ -2280,6 +2288,9 @@ begin
                                 Step);
                   end if;
                   Found := Found or else Output (Pos) = Port_T'Pos (TIU);
+                  --  isolated out of SF (4.6.2 [1]): the entry into IS told
+                  --  once, MSG_MODE_LEVEL and the TIU command record
+                  --  without a command in place of the failure's
                   if Output (Pos) /= Port_T'Pos (JRU)
                     and then not
                       (Output (Pos) = Port_T'Pos (TIU)
@@ -2288,8 +2299,17 @@ begin
                        and then Pos + 5 <= O_Last
                        and then (for all K in 1 .. TIU_Output_Length =>
                                    Output (Pos + 2 + K)
-                                   = TIU_Output (TIU_EBC, TIU_Reason_Failure)
-                                       (K)))
+                                   = (if EVC_Core.Mode = EVC_Modes.M_IS
+                                      then TIU_Output (0, 0) (K)
+                                      else TIU_Output
+                                             (TIU_EBC, TIU_Reason_Failure)
+                                             (K))))
+                    and then not
+                      (EVC_Core.Mode = EVC_Modes.M_IS
+                       and then Output (Pos) = Port_T'Pos (DMI)
+                       and then Pos + 3 <= O_Last
+                       and then Output (Pos + 3)
+                                = EVC_DMI_Port.MSG_MODE_LEVEL)
                   then
                      Violation ("Take_Outputs: output after a failure",
                                 Step);

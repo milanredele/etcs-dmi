@@ -550,6 +550,7 @@ is
      (Kind : EVC_Retained.Start_T := EVC_Retained.Power_Was_Off)
    is
       use type EVC_Retained.Start_T;
+      use type EVC_Retained.Mark_T;
       K : EVC_Retained.Kept_T;
    begin
       EVC_Retained.Load (K);
@@ -612,7 +613,8 @@ is
          --  as a cold movement
          declare
             Moved : constant Boolean :=
-              K.Failure or else Kind = EVC_Retained.Reset_With_Power;
+              K.Mark = EVC_Retained.Failure_Mark
+              or else Kind = EVC_Retained.Reset_With_Power;
          begin
             Kept_Valid := (Position => K.Position_Valid and then not Moved,
                            Level    => K.Level_Valid and then not Moved,
@@ -620,8 +622,19 @@ is
                            Moved    => Moved);
          end;
       end if;
+      --  4.6.2: Isolation is left to No Power by [29] only (4.4.3.1.3: no
+      --  transition from IS), so a reset with the power on of an on-board
+      --  marked in IS comes up in IS, its first cycle a cycle in IS (no
+      --  brake command, 4.4.3.1.1; the mode told and recorded); after a
+      --  power-off the mark is dropped (the user's decision of 2026-12-12)
+      if Kind = EVC_Retained.Reset_With_Power
+        and then K.Mark = EVC_Retained.Isolation_Mark
+      then
+         Current_Mode := M_IS;
+      end if;
       --  the image of the power-up, for the host to write before the first
-      --  cycle: the restored data as they are now, invalid, and no mark
+      --  cycle: the restored data as they are now, invalid, and the mark of
+      --  IS when the mode is IS (Save_Retained)
       Save_Retained;
       --  4.6.2: System Failure is left to No Power by [29] (the equipment
       --  NOT powered) or to Isolation only; a reset of the chip with the
@@ -629,7 +642,9 @@ is
       --  emergency brake commanded and the failure's records sent once
       --  (4.4.5.1.2), whatever else was kept, and the mark set again.
       --  After a power-off the mark is dropped.
-      if Kind = EVC_Retained.Reset_With_Power and then K.Failure then
+      if Kind = EVC_Retained.Reset_With_Power
+        and then K.Mark = EVC_Retained.Failure_Mark
+      then
          Current_Mode := M_SF;
          Enter_Failure;
       end if;
@@ -659,8 +674,20 @@ is
    end Configure;
 
    procedure Handle_Input (Port : Port_T; Payload : EVC_Bytes.Byte_Array) is
+      Taken : Boolean;
    begin
+      --  4.6.2: SF is left to IS by [1], the driver's isolation; of a
+      --  failed on-board's inputs that request alone is taken, in SF, and
+      --  counted as accepted; every other input is dropped uncounted
       if Failed_Flag then
+         if Port = DMI and then Current_Mode = M_SF
+           and then Valid_Input (Port, Payload)
+         then
+            EVC_Driver_Requests.Receive_Isolation (Payload, Taken);
+            if Taken then
+               Count (Accepted_Count (Port));
+            end if;
+         end if;
          return;
       end if;
       if not Valid_Input (Port, Payload) then
@@ -758,7 +785,19 @@ is
       --  an authorisation in the train orientation awaits its verdict
       Same      : Boolean;
    begin
+      --  4.6.2: SF is left to IS by [1] (priority 1) or to NP by [29]: the
+      --  one change of a failed on-board, told once; failed in IS after it,
+      --  as an on-board whose failure is found in IS (Enter_Failure)
       if Failed_Flag then
+         if Current_Mode = M_SF
+           and then EVC_Driver_Requests.Isolation_Latched
+         then
+            EVC_Driver_Requests.Take;
+            Current_Mode := M_IS;
+            --  held over a reset with the power on, in place of SF's mark
+            EVC_Retained.Mark_Isolation;
+            Tell_Isolation;
+         end if;
          return;
       end if;
       Cycle_Count := Cycle_Count + 1;

@@ -666,9 +666,12 @@ is
       K.LS_Marker := EVC_LS_Display.Marker_Stored;
       --  4.10 column NP: the language the driver selected, unchanged
       K.Language := Driver_Language;
-      --  saved in the cycles of an on-board not failed (Tick); the mark
-      --  of System Failure is Enter_Failure's (EVC_Retained.Mark_Failure)
-      K.Failure := False;
+      --  saved in the cycles of an on-board not failed (Tick) and at the
+      --  power-up: the mark of Isolation with the mode IS (4.6.2: left by
+      --  [29] only); the mark of System Failure is Enter_Failure's
+      --  (EVC_Retained.Mark_Failure)
+      K.Mark := (if Current_Mode = M_IS then EVC_Retained.Isolation_Mark
+                 else EVC_Retained.No_Mark);
       --  4.11.1.1: what No Power will set invalid, so that no cold
       --  movement may make it valid again
       K.Position_Valid := EVC_Position.Status = EVC_Position.Valid;

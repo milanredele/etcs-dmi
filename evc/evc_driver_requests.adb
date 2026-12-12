@@ -127,6 +127,21 @@ is
       S2_Playing := False;
    end Clear;
 
+   procedure Receive_Isolation (Frame : Byte_Array; Taken : out Boolean) is
+   begin
+      --  MSG_DRIVER_ACTION, its length 3, action Isolate, any argument
+      Taken := Frame'Length = Header_Length + 3
+        and then Frame (Frame'First) = MSG_DRIVER_ACTION
+        and then Get_U32 (Frame, Frame'First + 1) = 3
+        and then Frame (Frame'First + Header_Length)
+                   = Action_T'Pos (Isolate);
+      if Taken then
+         Latched.Selected (Isolate) := True;
+         Latched.Args (Isolate) :=
+           Get_U16 (Frame, Frame'First + Header_Length + 1);
+      end if;
+   end Receive_Isolation;
+
    procedure Take is
    begin
       Now := Latched;

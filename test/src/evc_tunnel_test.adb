@@ -1460,6 +1460,33 @@ procedure Evc_Tunnel_Test is
                 Name & ": restarted as a reset from the installation's empty"
                 & " image: a new on-board (mode" & R.Mode'Image & ")");
       end;
+      --  the mark of Isolation (4.6.2: IS left to NP by [29] only; the
+      --  user's decision of 2026-12-12) in the newer copy: restarted as a
+      --  reset, IS, not failed; as a power-up after the power was off, not
+      declare
+         IS_Mode : constant EVC_Bytes.Byte :=
+           EVC_Modes.Mode_T'Pos (EVC_Modes.M_IS);
+         K       : EVC_Retained.Kept_T;
+         OK      : Boolean;
+         IS_Img  : EVC_Retained.Image_T;
+      begin
+         EVC_Retained.Decode (Copy (Newer), K, OK);
+         K.Mark := EVC_Retained.Isolation_Mark;
+         EVC_Retained.Encode
+           (K, Interfaces."+" (EVC_Retained.Counter_Of (Copy (Newer)), 1),
+            IS_Img);
+         Restart (IS_Img, None, As_Reset => True);
+         Check (OK and then not R.Failed and then R.Mode = IS_Mode
+                and then R.Kept_Used = 1,
+                Name & ": the mark of Isolation, restarted as a reset: IS "
+                & "(mode" & R.Mode'Image & ", failed " & R.Failed'Image
+                & ")");
+         Restart (IS_Img, None, As_Reset => False);
+         Check (not R.Failed and then R.Mode /= IS_Mode
+                and then R.Kept_Used = 1,
+                Name & ": the same as a power-up after the power was off: "
+                & "not IS (mode" & R.Mode'Image & ")");
+      end;
       Put_Line ("  " & Name & ": restarted from the copy" & Newer'Image
                 & ", from the copy" & Older'Image
                 & " when the newer is cut; the kept image"

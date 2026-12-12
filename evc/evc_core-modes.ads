@@ -488,8 +488,8 @@ is
                             else not EVC_Position.LRBG.Valid);
 
    --  9. 4.10 column NP: what is kept over No Power, as it is at the end of
-   --  each cycle and at the power-up (EVC_Retained), without the mark of
-   --  System Failure (Enter_Failure's)
+   --  each cycle and at the power-up (EVC_Retained), with the mark of
+   --  Isolation in IS, without the mark of System Failure (Enter_Failure's)
    --  @req 3.17.2.9, 3.18.2.7, 3.15.9.5
    procedure Save_Retained
      with Global => (Input  => (EVC_Levels.State, EVC_Position.State,
@@ -498,9 +498,13 @@ is
                                 EVC_National_Values.State,
                                 EVC_VBC.State, EVC_Loop.State,
                                 EVC_Origins.State, EVC_LS_Display.State,
-                                Driver_Language),
+                                Driver_Language, Current_Mode),
                      Output => EVC_Retained.State),
           Post => EVC_Retained.Saved
-                  and then not EVC_Retained.Failure_Marked;
+                  and then EVC_Retained."="
+                             (EVC_Retained.Mark,
+                              (if Current_Mode = M_IS
+                               then EVC_Retained.Isolation_Mark
+                               else EVC_Retained.No_Mark));
 
 end EVC_Core.Modes;
