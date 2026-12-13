@@ -709,6 +709,193 @@ is
       end if;
    end Take_Adhesion;
 
+   procedure Need_SSP (P : ETCS_Track_Packets.P27.Packet_T; M : Message_T;
+                       T : Origin_Table_T; N : in out Needs_T)
+   is
+      Scale : constant Natural := Natural (P.Q_SCALE);
+      Ext   : constant Extent_T := SSP_Extent (P);
+      C     : Natural := 0;
+   begin
+      if M.Origin = 0 or else Scale > 2 then
+         return;
+      end if;
+      Need_Cut (N.SSP, M.Sense,
+                Frame (T, At_Offset (M, D (Natural (P.D_STATIC), Scale)),
+                       Estimated_Item));
+      if not Ext.Present then
+         return;
+      end if;
+      for K in 1 .. Natural (P.N_ITER_2) loop
+         pragma Loop_Invariant (C < K);
+         C := C + 1;
+         exit when P.D_STATIC_List (K).V_STATIC = 127;
+      end loop;
+      Need_Add (N.SSP, M.Sense, C + (if Ext.Open then 1 else 0));
+   end Need_SSP;
+
+   procedure Need_Gradients (P : ETCS_Track_Packets.P21.Packet_T;
+                             M : Message_T; T : Origin_Table_T;
+                             N : in out Needs_T)
+   is
+      Scale : constant Natural := Natural (P.Q_SCALE);
+      Ext   : constant Extent_T := Gradient_Extent (P);
+      C     : Natural := 0;
+   begin
+      if M.Origin = 0 or else Scale > 2 then
+         return;
+      end if;
+      Need_Cut (N.Gradients, M.Sense,
+                Frame (T, At_Offset (M, D (Natural (P.D_GRADIENT), Scale)),
+                       Estimated_Item));
+      if not Ext.Present then
+         return;
+      end if;
+      for K in 1 .. Natural (P.N_ITER) loop
+         pragma Loop_Invariant (C < K);
+         C := C + 1;
+         exit when P.D_GRADIENT_List (K).G_A = 255;
+      end loop;
+      Need_Add (N.Gradients, M.Sense, C + (if Ext.Open then 1 else 0));
+   end Need_Gradients;
+
+   procedure Need_ASP (P    : ETCS_Track_Packets.P51.Packet_T;
+                       M    : Message_T;
+                       T    : Origin_Table_T;
+                       Axle : M_AXLELOADCAT_T;
+                       Lower : Boolean;
+                       N    : in out Needs_T)
+   is
+      Scale : constant Natural := Natural (P.Q_SCALE);
+      C     : Natural := 0;
+
+      --  Take_ASP's Match: an element only for a category listed
+      function Listed (Cat : M_AXLELOADCAT_T) return Boolean is
+        (Cat = Axle or else (Lower and then Cat <= Axle));
+   begin
+      if M.Origin = 0 or else Scale > 2 then
+         return;
+      end if;
+      Need_Cut (N.ASP, M.Sense,
+                Frame (T, At_Offset (M, D (Natural (if P.Q_TRACKINIT = 1
+                                                    then P.D_TRACKINIT
+                                                    else P.D_AXLELOAD),
+                                           Scale)),
+                       Estimated_Item));
+      if P.Q_TRACKINIT = 1 then
+         return;
+      end if;
+      if (for some I in 1 .. Natural (P.N_ITER) =>
+            Listed (P.M_AXLELOADCAT_List (I).M_AXLELOADCAT))
+      then
+         C := 1;
+      end if;
+      for K in 1 .. Natural (P.N_ITER_2) loop
+         pragma Loop_Invariant (C <= K);
+         if (for some I in 1 .. Natural (P.D_AXLELOAD_List (K).N_ITER) =>
+               Listed (P.D_AXLELOAD_List (K).M_AXLELOADCAT_List (I)
+                         .M_AXLELOADCAT))
+         then
+            C := C + 1;
+         end if;
+      end loop;
+      Need_Add (N.ASP, M.Sense, C);
+   end Need_ASP;
+
+   procedure Need_PBD (P : ETCS_Track_Packets.P52.Packet_T; M : Message_T;
+                       T : Origin_Table_T; N : in out Needs_T)
+   is
+      Scale : constant Natural := Natural (P.Q_SCALE);
+   begin
+      if M.Origin = 0 or else Scale > 2 then
+         return;
+      end if;
+      Need_Cut (N.PBD, M.Sense,
+                Frame (T, At_Offset (M, D (Natural (if P.Q_TRACKINIT = 1
+                                                    then P.D_TRACKINIT
+                                                    else P.D_PBDSR),
+                                           Scale)),
+                       Estimated_Item));
+      if P.Q_TRACKINIT /= 1 then
+         Need_Add (N.PBD, M.Sense, 1 + Natural (P.N_ITER));
+      end if;
+   end Need_PBD;
+
+   procedure Need_TSR (P : ETCS_Track_Packets.P65.Packet_T; M : Message_T;
+                       N : in out Needs_T)
+   is
+   begin
+      if M.Origin = 0 or else Natural (P.Q_SCALE) > 2 then
+         return;
+      end if;
+      if P.NID_TSR = 255 then
+         Need_Add (N.TSR, M.Sense, 1);
+      elsif N.TSR_Ids (P.NID_TSR) then
+         --  one of the message replaced by another of the message
+         Need_Add (N.TSR, M.Sense, 0);
+      else
+         N.TSR_Ids (P.NID_TSR) := True;
+         Need_Add (N.TSR, M.Sense, 1);
+      end if;
+   end Need_TSR;
+
+   procedure Need_Revoke (P : ETCS_Track_Packets.P66.Packet_T;
+                          N : in out Needs_T)
+   is
+   begin
+      if P.NID_TSR /= 255 then
+         N.TSR_Ids (P.NID_TSR) := True;
+      end if;
+   end Need_Revoke;
+
+   procedure Need_Adhesion (P : ETCS_Track_Packets.P71.Packet_T;
+                            M : Message_T; T : Origin_Table_T;
+                            N : in out Needs_T)
+   is
+      Scale : constant Natural := Natural (P.Q_SCALE);
+   begin
+      if M.Origin = 0 or else Scale > 2 then
+         return;
+      end if;
+      Need_Cut (N.Adhesion, M.Sense,
+                Frame (T, At_Offset (M, D (Natural (P.D_ADHESION), Scale)),
+                       Estimated_Item));
+      Need_Add (N.Adhesion, M.Sense, (if P.M_ADHESION = 0 then 1 else 0));
+   end Need_Adhesion;
+
+   function Fits (N : Needs_T; T : Origin_Table_T; Msg : Natural)
+                  return Boolean
+     with Refined_Global => (SSP_S, Grad_S, ASP_S, TSR_S, Adh_S, PBD_S)
+   is
+      --  the TSRs the message leaves: those of the same sense whose
+      --  identity it neither replaces nor revokes
+      function Kept_TSR return Natural is
+         C : Natural := 0;
+      begin
+         if TSR_S.Sense /= N.TSR.Sense then
+            return 0;
+         end if;
+         for I in 1 .. TSR_S.Count loop
+            pragma Loop_Invariant (C < I);
+            if TSR_S.List (I).Id > 254
+              or else not N.TSR_Ids (ETCS_Variables.NID_TSR_T
+                                       (TSR_S.List (I).Id))
+            then
+               C := C + 1;
+            end if;
+         end loop;
+         return C;
+      end Kept_TSR;
+   begin
+      return Fits (SSP_S, T, N.SSP, Msg)
+        and then Fits (Grad_S, T, N.Gradients, Msg)
+        and then Fits (ASP_S, T, N.ASP, Msg)
+        and then Fits (PBD_S, T, N.PBD, Msg)
+        and then Fits (Adh_S, T, N.Adhesion, Msg)
+        and then (not N.TSR.Taken
+                  or else (N.TSR.Added <= Max_Stored
+                           and then Kept_TSR <= Max_Stored - N.TSR.Added));
+   end Fits;
+
    procedure Take_Suitability (P : ETCS_Track_Packets.P70.Packet_T;
                                M : Message_T;
                                T : Origin_Table_T)

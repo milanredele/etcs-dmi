@@ -512,8 +512,13 @@ is
    --  compared (as EVC_Odometry.Check_Frame), so that its postcondition
    --  is one check: the image read as moved (Kept_Read_As_Moved), the
    --  mode, failed, the mark in the store, an image saved, a fault
-   --  memorised, the failure's room (Room_Kept), no cycle run, the level
-   --  and the train position valid
+   --  memorised, the failure's room (Room_Kept), no cycle run, the level,
+   --  the train position and the RBC contact valid. The table of priority
+   --  of the trackside supported levels has no field: EVC_Levels states
+   --  no status of it apart from the level's (Level_Valid), Clear's
+   --  postcondition does not state it empty, and Restore_Order's does not
+   --  keep Invalid_Kept when it evaluates nothing; its deletion from an
+   --  image read as moved is Modes.Revalidate_Kept's postcondition
    type Power_Up_Outcome_T is record
       Moved          : Boolean := False;
       Mode_Now       : Mode_T := M_NP;
@@ -525,6 +530,7 @@ is
       No_Cycle       : Boolean := False;
       Level_Valid    : Boolean := False;
       Position_Valid : Boolean := False;
+      Contact_Valid  : Boolean := False;
    end record
      with Ghost;
 
@@ -538,9 +544,11 @@ is
        Room           => Room_Kept,
        No_Cycle       => Cycle = 0,
        Level_Valid    => Level_Status = Valid,
-       Position_Valid => EVC_Position.Status = EVC_Position.Valid))
+       Position_Valid => EVC_Position.Status = EVC_Position.Valid,
+       Contact_Valid  => EVC_Radio.Contact.Valid))
      with Ghost, Global => (State, EVC_Retained.State, EVC_Outbox.Room,
-                            EVC_Levels.State, EVC_Position.State);
+                            EVC_Levels.State, EVC_Position.State,
+                            EVC_Radio.State);
 
    --  4.6.2, 4.4.3.1.3, 4.11.1.1, 4.11.1.3: the outcome of Power_Up by
    --  the host's Kind and the mark before it: read as moved at a reset or
@@ -548,7 +556,7 @@ is
    --  in SF, the mark of the mode kept (Isolation's in IS, System
    --  Failure's in SF, none else: a power-off drops it); the power-up's
    --  image saved, no fault memorised, the failure's room kept, no cycle,
-   --  the level and the position not valid
+   --  the level, the position and the RBC contact not valid
    function Power_Up_Expected (Kind   : EVC_Retained.Start_T;
                                Before : EVC_Retained.Mark_T)
                                return Power_Up_Outcome_T is
@@ -565,7 +573,8 @@ is
        Room           => True,
        No_Cycle       => True,
        Level_Valid    => False,
-       Position_Valid => False))
+       Position_Valid => False,
+       Contact_Valid  => False))
      with Ghost, Global => null;
    function Room_Carried (Was : Boolean) return Boolean
      with Ghost, Global => (State, EVC_Outbox.Room),

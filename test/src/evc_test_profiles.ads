@@ -102,5 +102,8 @@ package EVC_Test_Profiles is
    --  is ignored once the min safe rear end has passed its end, a
    --  powerless section once the min safe front end has
    procedure Scenario_Inhibition_End;
+   --  A profile store filled beyond its room: no element dropped
+   --  silently
+   procedure Scenario_Store_Full;
 
 end EVC_Test_Profiles;

@@ -320,6 +320,68 @@ is
       end loop;
    end Take_Platforms;
 
+   --  the cut of a packet at its D_TRACKINIT, or at D_TRACKCOND with
+   --  L_TRACKCOND and N_ITER elements
+   procedure Need_List (N : in out Need_T; M : Message_T;
+                        T : Origin_Table_T; Scale : Natural; At_D : Natural;
+                        Init : Boolean; Iter : Natural)
+     with Pre => Scale <= 2 and then At_D <= 32_767 and then Iter <= 31
+   is
+   begin
+      Need_Cut (N, M.Sense,
+                Frame (T, At_Offset (M, Scaled (At_D, Scale)),
+                       Estimated_Item));
+      if not Init then
+         Need_Add (N, M.Sense, 1 + Iter);
+      end if;
+   end Need_List;
+
+   procedure Need_Conditions (P : ETCS_Track_Packets.P68.Packet_T;
+                              M : Message_T; T : Origin_Table_T;
+                              N : in out Needs_T)
+   is
+   begin
+      if M.Origin = 0 or else Natural (P.Q_SCALE) > 2 then
+         return;
+      end if;
+      Need_List (N.Conditions, M, T, Natural (P.Q_SCALE),
+                 Natural (if P.Q_TRACKINIT = 1 then P.D_TRACKINIT
+                          else P.D_TRACKCOND),
+                 P.Q_TRACKINIT = 1, Natural (P.N_ITER));
+   end Need_Conditions;
+
+   procedure Need_BMM (P : ETCS_Track_Packets.P67.Packet_T; M : Message_T;
+                       T : Origin_Table_T; N : in out Needs_T)
+   is
+   begin
+      if M.Origin = 0 or else Natural (P.Q_SCALE) > 2 then
+         return;
+      end if;
+      Need_List (N.BMM, M, T, Natural (P.Q_SCALE), Natural (P.D_TRACKCOND),
+                 False, Natural (P.N_ITER));
+   end Need_BMM;
+
+   procedure Need_Platforms (P : ETCS_Track_Packets.P69.Packet_T;
+                             M : Message_T; T : Origin_Table_T;
+                             N : in out Needs_T)
+   is
+   begin
+      if M.Origin = 0 or else Natural (P.Q_SCALE) > 2 then
+         return;
+      end if;
+      Need_List (N.Platforms, M, T, Natural (P.Q_SCALE),
+                 Natural (if P.Q_TRACKINIT = 1 then P.D_TRACKINIT
+                          else P.D_TRACKCOND),
+                 P.Q_TRACKINIT = 1, Natural (P.N_ITER));
+   end Need_Platforms;
+
+   function Fits (N : Needs_T; T : Origin_Table_T; Msg : Natural)
+                  return Boolean
+   is (Fits (Cond_S, T, N.Conditions, Msg)
+       and then Fits (BMM_S, T, N.BMM, Msg)
+       and then Fits (Platform_S, T, N.Platforms, Msg))
+     with Refined_Global => (Cond_S, BMM_S, Platform_S);
+
    procedure Take_Current (P : ETCS_Track_Packets.P40.Packet_T;
                            M : Message_T)
    is

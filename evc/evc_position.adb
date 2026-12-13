@@ -2306,6 +2306,26 @@ is
       end if;
    end Receive_Telegram;
 
+   procedure Refuse_Taken (Id : Identity_T; Linked : Boolean) is
+      K : EVC_Linking.Link_Count_T := 0;
+   begin
+      if Linked then
+         Put_Identity_Event (Inconsistent_Linked, Id);
+         if Check_Linking and then Links.Stored and then Links.Count >= 1
+         then
+            K := EVC_Linking.Find (Links, Id, Links.Count);
+         end if;
+      else
+         Put_Identity_Event (Inconsistent_Unlinked, Id);
+      end if;
+      if K /= 0 then
+         Request_Reaction (Links.Links (K).Reaction, Cause_Inconsistent, K);
+      else
+         Request_Reaction (Q_LINKREACTION_Apply_Service_Brake,
+                           Cause_Inconsistent, 0);
+      end if;
+   end Refuse_Taken;
+
    procedure Receive_Refused (H : ETCS_Telegram.Header_T;
                               Stamp : Unsigned_32;
                               Compliant : Boolean := False;

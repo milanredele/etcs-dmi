@@ -334,6 +334,34 @@ is
        X1_Operated => EVC_System_Version.Operated = 1,
        Override_Active => EVC_Procedures.Override_Active));
 
+   --  3.16.1.4: the reactions to the messages of the cycle refused as a
+   --  whole, a profile store having no room for them: a group's by
+   --  EVC_Position (the LRBG kept), a radio message's RBC informed
+   procedure React_To_Refusals is
+   begin
+      --  3.16.1.4: the reaction to a group's message refused as a whole,
+      --  a profile store having no room for it (the LRBG kept)
+      if EVC_Stored_Information.Group_Refused then
+         EVC_Position.Refuse_Taken (EVC_Stored_Information.Refused_Group,
+                                    EVC_Stored_Information.Refused_Linked);
+      end if;
+      --  3.16.3.1.1.2: the RBC of a radio message refused so informed
+      if EVC_Stored_Information.Radio_Refused
+        and then not EVC_Stored_Information.Radio_Refused_RIU
+      then
+         declare
+            use type EVC_Radio.Session_Ref_T;
+            S : constant EVC_Radio.Session_Ref_T :=
+              (if EVC_Stored_Information.Radio_Refused_Accepting
+               then EVC_Radio.Accepting else EVC_Radio.Supervising);
+         begin
+            if S /= EVC_Radio.No_Session then
+               EVC_Sessions.Take_Inconsistent (EVC_Radio.Session_T (S));
+            end if;
+         end;
+      end if;
+   end React_To_Refusals;
+
    procedure Evaluate_Stored_Information is
       Frame : EVC_DMI_Port.Frame_Buffer_T;
       Last  : Natural;
@@ -399,6 +427,8 @@ is
          Context        => Stored_Context,
          Virtual_Last   => SDM_Result.Virtual);
       pragma Assert (EVC_Stored_Information.Supervise_Of (Current_Mode));
+      React_To_Refusals;
+
       --  3.18.3.7 a): after the Train Data entered in the last cycle, or
       --  changed by the train interface (5.17.2.2 A7)
       EVC_Stored_Information.Train_Data_Shortening
