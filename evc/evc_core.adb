@@ -619,8 +619,6 @@ is
          if K.LS_Marker then
             EVC_LS_Display.Take_Marker;
          end if;
-         --  the RBC contact information, to be revalidated
-         EVC_Radio.Restore_Contact (K.RBC);
          --  3.5.6.2: the network memorized, no mobile
          --  registered (EVC_Sessions.Network orders the registration)
          EVC_Radio.Set_Network ((Known      => K.Network.Known,
@@ -628,6 +626,9 @@ is
                                  Registered => False,
                                  Type_Known => K.Network.Type_Known,
                                  Net_Type   => K.Network.Net_Type));
+         --  the RBC contact information, to be revalidated (after the
+         --  network: Set_Network's postcondition does not name the contact)
+         EVC_Radio.Restore_Contact (K.RBC);
          --  4.10 column NP: the language the driver selected, unchanged
          Driver_Language := K.Language;
          Kept_Pending := True;
