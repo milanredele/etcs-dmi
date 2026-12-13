@@ -2616,6 +2616,158 @@ package body EVC_Test_Position is
       EVC_Retained.Erase;
    end Scenario_Kept_Isolation_Moved;
 
+   --  4.4.20.1.10: a safety critical fault in Passive Shunting is
+   --  memorised, PS goes on, the fault handled when PS is left; the
+   --  user's decision of 2026-12-13: an image kept with the fault
+   --  memorised is read after a power cut as after a cold movement, as
+   --  one marked System Failure is (4.11.1.3), and the fault is not kept.
+   --  PS with the position, the level, the table and the RBC contact
+   --  valid, the fault, ten cycles, the image, the power cut, the
+   --  power-up, the first odometer sample without a cold movement: all
+   --  left invalid, the table deleted, no fault memorised. Controls: PS
+   --  without a fault over the same power cut: all valid again
+   --  (4.11.1.1); the fault handled when PS is left by opening a desk:
+   --  System Failure in that cycle. SL and NL (4.4.6.1.6, 4.4.15.1.5) the
+   --  same over the power cut. Decision (the restrictive side, the user's
+   --  confirmation pending): a reset with the power on in any of the
+   --  three with the fault memorised leaves the mode, the fault handled:
+   --  SF, its mark set; control: the reset in PS without a fault, SB
+   procedure Scenario_Kept_PS_Fault is
+      type Mode_List is array (Positive range <>) of EVC_Modes.Mode_T;
+      use type EVC_Retained.Copy_T;
+      use type EVC_Retained.Mark_T;
+      Img        : EVC_Retained.Image_T;
+      Copy, Used : EVC_Retained.Copy_T;
+
+      procedure Signal (S : TIU_Signal_T; On : Boolean) is
+      begin
+         Input (TIU, (Byte (TIU_Signal_T'Pos (S) + 1), Boolean'Pos (On)));
+      end Signal;
+
+      --  Kept_Mission with the RBC contact and a table of priority
+      --  (level 1, then level 0) valid, then M held by the train
+      --  interface (PS: no desk open, 4.6.3 [22], [23]; SL: no desk open,
+      --  sleeping requested; NL: non leading permitted), ten cycles;
+      --  Fault: the fault memorised after the first
+      procedure PS_Mission (Fault : Boolean;
+                            M     : EVC_Modes.Mode_T := EVC_Modes.M_PS) is
+         K : EVC_Retained.Kept_T;
+         T : EVC_Levels.Priority_Table_T;
+      begin
+         Kept_Mission (Img, Copy);
+         EVC_Retained.Load (K);
+         EVC_Radio.Restore_Contact (K.RBC);
+         EVC_Radio.Revalidate_Contact;
+         T.Count := 2;
+         T.List (1).Level := EVC_Modes.L1;
+         T.List (2).Level := EVC_Modes.L0;
+         EVC_Levels.Restore (EVC_Modes.L1, T);
+         EVC_Levels.Revalidate;
+         EVC_Core.Set_Mode_For_Test (M, EVC_Modes.L1);
+         Signal (Cab_A_Active, M = EVC_Modes.M_NL);
+         Signal (Sleeping_Requested, M = EVC_Modes.M_SL);
+         Signal (Non_Leading_Permitted, M = EVC_Modes.M_NL);
+         Cycle;
+         if Fault then
+            EVC_Core.Enter_Failure;
+         end if;
+         for I in 1 .. 10 loop
+            Cycle;
+         end loop;
+         EVC_Retained.Load (K);
+         Check (EVC_Core.Mode = M and then not EVC_Core.Failed
+                and then EVC_Core.Fault_Memorised = Fault
+                and then K.Position_Valid and then K.Level_Valid
+                and then K.RBC.Valid and then K.Table.Count = 2
+                and then (K.Mark /= EVC_Retained.No_Mark) = Fault,
+                "kept PS fault: " & M'Image & ", the image with the "
+                & "position, the level, the table and the contact valid, "
+                & "the mark " & K.Mark'Image & ", mode "
+                & EVC_Core.Mode'Image);
+      end PS_Mission;
+
+      --  The image taken, the store erased, the power-up of Kind, the
+      --  first odometer sample without a cold movement
+      procedure First_Sample
+        (Kind : EVC_Retained.Start_T := EVC_Retained.Power_Was_Off) is
+      begin
+         EVC_Core.Take_Retained (Img, Copy);
+         EVC_Retained.Erase;
+         EVC_Core.Give_Retained (Img, Empty, Used);
+         EVC_Core.Power_Up (Kind);
+         Take;
+         Input (Odometer, No_Cold);
+         Cycle;
+      end First_Sample;
+   begin
+      PS_Mission (Fault => True);
+      First_Sample;
+      Check (Used /= EVC_Retained.None and then Kept_Invalid
+             and then EVC_Levels.Table.Count = 0
+             and then not EVC_Core.Fault_Memorised
+             and then not EVC_Core.Failed,
+             "kept PS fault: the fault memorised in PS, the power cut, no "
+             & "cold movement: the position, the level and the contact left "
+             & "invalid, the table deleted (4.11.1.3), the fault not kept; "
+             & "position " & Pos.Status'Image & ", level "
+             & EVC_Core.Level_Status'Image);
+      --  control: PS without a fault
+      PS_Mission (Fault => False);
+      First_Sample;
+      Check (Used /= EVC_Retained.None and then Pos.Status = Pos.Valid
+             and then EVC_Core.Level_Status = EVC_Modes.Valid
+             and then EVC_Radio.Contact.Valid
+             and then EVC_Levels.Table.Count = 2,
+             "kept PS fault: control, PS without a fault, the power cut, no "
+             & "cold movement: all valid again (4.11.1.1), position "
+             & Pos.Status'Image);
+      --  control: the fault handled when PS is left, no power cut
+      PS_Mission (Fault => True);
+      Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 1));
+      Cycle;
+      Check (EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_SF
+             and then EVC_Retained.Failure_Marked,
+             "kept PS fault: control, a desk opened: PS left, the fault "
+             & "handled, SF and its mark (4.4.20.1.10), mode "
+             & EVC_Core.Mode'Image);
+      --  SL and NL memorise the fault as PS does (4.4.6.1.6, 4.4.15.1.5)
+      for M of Mode_List'(EVC_Modes.M_SL, EVC_Modes.M_NL) loop
+         PS_Mission (Fault => True, M => M);
+         First_Sample;
+         Check (Used /= EVC_Retained.None and then Kept_Invalid
+                and then EVC_Levels.Table.Count = 0
+                and then not EVC_Core.Fault_Memorised
+                and then not EVC_Core.Failed,
+                "kept PS fault: the fault memorised in " & M'Image
+                & ", the power cut, no cold movement: all left invalid, "
+                & "the table deleted (4.11.1.3), the fault not kept; "
+                & "position " & Pos.Status'Image);
+      end loop;
+      --  a reset with the power on leaves the mode that kept the fault:
+      --  handled, System Failure held as SF is (the restrictive side)
+      for M of Mode_List'(EVC_Modes.M_PS, EVC_Modes.M_SL, EVC_Modes.M_NL)
+      loop
+         PS_Mission (Fault => True, M => M);
+         First_Sample (EVC_Retained.Reset_With_Power);
+         Check (EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_SF
+                and then EVC_Retained.Failure_Marked
+                and then not EVC_Core.Fault_Memorised,
+                "kept PS fault: the fault memorised in " & M'Image
+                & ", a reset with the power on: SF, its mark set "
+                & "(4.4.20.1.10, 4.4.5.1.1), mode " & EVC_Core.Mode'Image);
+      end loop;
+      --  control: a reset with the power on in PS without a fault: NP,
+      --  then SB at the first cycle, nothing revalidated
+      PS_Mission (Fault => False);
+      First_Sample (EVC_Retained.Reset_With_Power);
+      Check (Kept_Invalid and then EVC_Levels.Table.Count = 0
+             and then not EVC_Core.Failed
+             and then EVC_Core.Mode = EVC_Modes.M_SB,
+             "kept PS fault: control, a reset in PS without a fault: SB, "
+             & "nothing revalidated, mode " & EVC_Core.Mode'Image);
+      EVC_Retained.Erase;
+   end Scenario_Kept_PS_Fault;
+
 
    --  3.6.3.1.3.1: a group read in SH with the train moving against its
    --  orientation (cab A, the train backing over the group 10 at 100 m)

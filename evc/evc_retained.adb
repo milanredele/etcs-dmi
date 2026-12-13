@@ -54,6 +54,11 @@ is
       Store.Mark := Isolation_Mark;
    end Mark_Isolation;
 
+   procedure Mark_Fault is
+   begin
+      Store.Mark := Fault_Mark;
+   end Mark_Fault;
+
    procedure Load (K : out Kept_T) is
    begin
       K := Store;

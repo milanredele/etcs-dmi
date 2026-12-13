@@ -51,7 +51,10 @@
 --  from IS); EVC_Core.Power_Up honours it at a reset and drops it after
 --  a power-off (Start_T, the host's; for IS the user's decision), and
 --  reads an image with a mark, as any at a reset, as after a cold
---  movement (4.11.1.3: nothing of it revalidated); whether the position
+--  movement (4.11.1.3: nothing of it revalidated); the mark of a fault
+--  memorised in Passive Shunting (Mark_Fault, 4.4.20.1.10), a mark of
+--  the same component that holds no mode, so that such an image is
+--  read so too and the fault is not kept; whether the position
 --  and the level were valid when kept (4.11.1.1: only what No Power set
 --  invalid is revalidated).
 --
@@ -117,10 +120,15 @@ is
    --  System Failure (4.4.5.1.1), or Isolation; held over a reset with
    --  the power on, cleared by a power-up after the power was off (for
    --  Isolation the user's decision of 2026-12-12, not a transition of
-   --  the table). An image with either mark is read at the power-up as
-   --  after a cold movement (EVC_Core.Power_Up). One component of three
-   --  values: the two marks are never both set
-   type Mark_T is (No_Mark, Failure_Mark, Isolation_Mark);
+   --  the table). Fault_Mark: a safety critical fault memorised in
+   --  Passive Shunting (4.4.20.1.10: PS goes on, the fault handled when
+   --  PS is left), not a mode held over a reset; the order of 4.11.1.4
+   --  is still evaluated from it (PS is what was left to No Power) and
+   --  the fault is not kept over No Power (the user's decision of
+   --  2026-12-13). An image with any mark is read at the power-up as
+   --  after a cold movement (EVC_Core.Power_Up). One component of four
+   --  values: the marks are never set together
+   type Mark_T is (No_Mark, Failure_Mark, Isolation_Mark, Fault_Mark);
 
    --  @req 3.5.6.2
    type Kept_T is record
@@ -212,6 +220,13 @@ is
    procedure Mark_Isolation
      with Global => (In_Out => State),
           Post => Saved = Saved'Old and then Isolation_Marked;
+
+   --  A safety critical fault memorised in Passive Shunting
+   --  (4.4.20.1.10): the mark of it, the rest of the store as the last
+   --  cycle left it
+   procedure Mark_Fault
+     with Global => (In_Out => State),
+          Post => Saved = Saved'Old and then Mark = Fault_Mark;
 
    --  The image of the store
 
