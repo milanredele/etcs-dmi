@@ -49477,3 +49477,103 @@ contract, the postcondition split), B10618 and a joined scenario of
 the repeated press.
 
 Next free backlog id: B10636.
+
+### Round 108 opened (2026-12-13)
+
+The user on 2026-12-13, to the report of round 107. On B10596:
+"Isolation mode means physically isolated from the breaks and
+disconnected from train systems - does the specs allow for cutting the
+power too? If that's implementation dependent we can make the best
+effort to display the indication otherwise it's up to the isolating
+system and out of scope for us." Then: "Otherwise agree as
+recommended."; "I've ordered a ESP32-P4-WIFI6-DEV-KIT-B. You can start
+prepping for it."; "It would make sense to finish the performance
+items: look at low hanging fruits in reducing the worst-case
+instruction count and memory usage. What would be the impact of a
+simple -Os compiler flag?"; "Run the next round."
+
+**The power in Isolation: the text leaves it to the implementation.**
+SUBSET-026 4.4.3.1.1: the on-board "shall be physically isolated from
+the brakes and can be isolated from other on-board equipments/systems
+depending on the specific on-board implementation"; 4.4.3 says nothing
+of the power, and 5.3.1.3.1 names "cut off power" and "isolation" as
+two things. 4.7.1.2: the device that selects powered/unpowered is not
+part of the DMI; 4.7.1.3: the device(s) "used to select/indicate
+'ERTMS/ETCS onboard equipment isolated/not isolated' is (are) part of
+the DMI"; 4.7.2 (PDF page 57): the output "ERTMS/ETCS Mode" is X in
+the column IS (shown), though 4.7.2.1.4 calls the inputs and outputs
+of SF and IS not determinable; DMI 8.2.3.1.2.2: the mode IS "shall be
+indicated by any means (e.g. by the isolation device)". So an
+isolating device may or may not take the DMI's power, and by the
+user's rule: **a DMI that runs shows the isolation on its screen, best
+effort** (drawn by the DMI; the byte of MSG_SETTINGS stays for a host
+with a lamp); a DMI without power shows nothing and the indication is
+the isolating device's, out of our scope (B10596, decided).
+
+The other decisions, as recommended: **a Passive Shunting image with a
+memorised fault is read after a power cut as after a cold movement**,
+as an image marked System Failure is, the fault not kept (the power
+cycle ends System Failure too; the price: the driver revalidates the
+position) (B10617); **the DMI of every cab is told the isolation**,
+not the active cab's only (B10636).
+
+**The DMI's board is ordered**: Waveshare's ESP32-P4-WIFI6-DEV-KIT-B
+(B10218; it replaces the Arduino GIGA R1 set as the first board; the
+candidate around the ESP32-S31 is not taken). From the maker's pages,
+fetched on 2026-12-13 (docs.waveshare.com/ESP32-P4-WIFI6-DEV-KIT, the
+product pages of the kit and of the display, the display's wiki): the
+SoC ESP32-P4NRW32X (RISC-V, two cores at 400 MHz, 32 MB of PSRAM in
+the package), 16 MB of NOR flash, a 100 Mbit RJ45, an ESP32-C6 on SDIO
+for the radio (not used by us), a CH343P USB to UART bridge on one
+USB-C port and the chip's own USB on the other, a TF card slot, a
+microphone, a speaker header, MIPI DSI and CSI with two lanes each;
+the kit's display 7-DSI-TOUCH-A: 7 inches, 720 x 1280, portrait, the
+display IC an ILI9881, the touch IC a GT9271 on I2C, the backlight set
+over I2C (device 0x45, register 0x96 on the maker's ESP32-P4-NANO: to
+confirm for this board). Not on the pages and to be read from the
+schematic: the Ethernet PHY and its pins, the codec, the I2C pins, the
+supply of the DSI PHY, the display's reset. The DMI's 640 x 480
+picture on that panel is rotated; 1:1 it leaves wide borders, at 1.5
+it fills the panel's width (720 x 960): the user's to choose with the
+pictures.
+
+**-Os measured** (the coordinator, on master 24e22c0f, the switch -O2
+replaced by -Os in ports/tms570/build.sh, ports/tms570/qemu/setup.sh
+and ports/dmi/dmi_light.gpr; every run equal to its golden). The
+on-board, -O2 then -Os: the objects' code 1 310 488 and 892 731 B (-32
+%), the linked replay 1 016 100 and 741 740 B (-27 %); data and bss
+unchanged (33 458 and 272 293 B); the worst Tick of 4120100_11 723 917
+and 780 329 instructions (+7.8 %), of 3110800_02 688 076 and 747 754,
+of 4080300_18 685 822 and 739 704, the mean +8 %; the bench's worst
+step 782 324 and 871 009 (+11 %); the cycle's estimate
+(ports/tms570/estimate/estimate.sh, the 2-bit model with warm caches)
+3.88 and 4.37 ms for the worst cycle, 1.61 and 1.84 ms for the median
+(+13 and +14 %); the code a worst cycle touches 186.7 and 191.9 KB (no
+smaller: the instruction cache gains nothing); the main stack measured
+in the replays 27 248 and 27 064 B; ports/tms570/stack.sh fails at -Os
+("edge from an unknown node", a name of GCC's the tool does not know).
+The DMI: flash 383 800 and 358 852 B on the Cortex-M7, 429 262 and 386
+100 B on RV32; Render 7 728 240 and 14 139 640 instructions on the
+Cortex-M7, 7 686 783 and 15 684 793 on RV32 (twice). So -Os buys flash
+only (the TMS570LC4357 has 4 MB, the ESP32-P4 board 16 MB) and costs
+time on both boxes: recommended, -O2 kept; the user's to say (B10637).
+
+**The round** (five build packages and the review; at most four at a
+time, one on-board prover at a time). First part, side by side:
+c/moved-contract (the contract that nothing of an image read as moved
+is made valid again, the split of Power_Up's postcondition, the
+Passive Shunting image with a memorised fault: B10616, B10576, B10617;
+the part's only on-board prover), e8/isolation-shown (the isolation
+drawn on the screen, every cab's DMI told, the tests from the state
+without a mode, the second press with both boxes: B10596, B10636,
+B10618), e8/esp32p4-prep (the board's facts from the schematic and the
+chip's manuals, the first program's image, the picture and the touch
+for the panel: B10218, B10317, B10255), e8/dmi-render (the
+instructions of DMI_Core.Render: B10316). Second part, after
+c/moved-contract is merged: c/cycle-cost-2 (the worst cycle's
+instructions and the on-board's memory: B10235, B10355, B10637's tool
+parts; it proves alone). Then the review. Backlog ids: the coordinator
+B10636 to B10639, c/moved-contract B10640 to B10659,
+e8/isolation-shown B10660 to B10679, e8/esp32p4-prep B10680 to B10699,
+e8/dmi-render B10700 to B10719, c/cycle-cost-2 B10720 to B10739, the
+review B10740 to B10759.
