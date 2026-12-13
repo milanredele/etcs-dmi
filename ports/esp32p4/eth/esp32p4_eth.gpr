@@ -1,0 +1,42 @@
+--  The ESP32-P4's Ethernet for the bare board: the EMAC's driver
+--  (ESP32P4_EMAC, ESP32P4_EMAC_Ring) with the network's layers of
+--  ports/net (reused, not copied) and the board's unit of
+--  ports/esp32p4/first (the UART, the watchdogs, the start), the echo
+--  program as main. ports/esp32p4/build.sh echo gives the target and the
+--  runtime on the command line; ports/esp32p4/run.sh echo runs it under
+--  the emulator with a forwarded UDP port.
+
+project ESP32P4_Eth is
+
+   for Languages use ("Ada", "Asm_Cpp");
+   for Source_Dirs use (".", "../first", "../../net");
+   for Excluded_Source_Files use
+     ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb");
+   for Object_Dir use "../../../obj/esp32p4/eth";
+   for Exec_Dir use "../../../obj/esp32p4/eth";
+   for Main use ("esp32p4_echo_main.adb");
+
+   package Builder is
+      for Executable ("esp32p4_echo_main.adb") use "echo";
+   end Builder;
+
+   package Compiler is
+      for Switches ("Ada") use
+        ("-O2", "-gnatwa", "-gnatw.X", "-g",
+         "-ffunction-sections", "-fdata-sections");
+      for Switches ("Asm_Cpp") use ("-g");
+   end Compiler;
+
+   --  the secondary stack of the light runtime: room for the counters'
+   --  line of the echo program (its default is too small for it)
+   package Binder is
+      for Switches ("Ada") use ("-D8k");
+   end Binder;
+
+   package Linker is
+      for Switches ("Ada") use
+        ("-T", ESP32P4_Eth'Project_Dir & "memory.ld",
+         "-Wl,--gc-sections", "-Wl,-Map=echo.map");
+   end Linker;
+
+end ESP32P4_Eth;

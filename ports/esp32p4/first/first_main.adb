@@ -28,7 +28,7 @@ with ESP32P4_Panel;      use ESP32P4_Panel;
 with First_Text;
 
 procedure First_Main is
-   P      : constant Placement_T := (Turn => Clockwise, Scale => Three_Halves);
+   P      : constant Placement_T := Default_Placement;
    Corner : constant Panel_Point_T := To_Panel (P, 0, 0);
    Back   : constant Point_T := To_DMI (P, Corner.X, Corner.Y);
 begin
