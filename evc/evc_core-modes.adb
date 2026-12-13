@@ -671,6 +671,8 @@ is
       --  [29] only); the mark of System Failure is Enter_Failure's
       --  (EVC_Retained.Mark_Failure)
       K.Mark := (if Current_Mode = M_IS then EVC_Retained.Isolation_Mark
+                 elsif Fault_Kept_Mode (Current_Mode) and then Fault_Held
+                 then EVC_Retained.Fault_Mark
                  else EVC_Retained.No_Mark);
       --  4.11.1.1: what No Power will set invalid, so that no cold
       --  movement may make it valid again

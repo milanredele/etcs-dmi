@@ -446,8 +446,9 @@ is
    --  deleted otherwise). Only what was valid when kept (Kept_Valid: No
    --  Power set it invalid, 4.11.1.1); a kept image the detection cannot
    --  vouch for (Kept_Valid.Moved: an image with the mark of System
-   --  Failure or of Isolation, or at a reset with the power on) is read
-   --  as a cold movement (4.11.1.3)
+   --  Failure, of Isolation or of a memorised fault, or at a reset
+   --  with the power on) is read as a cold movement (4.11.1.3): the
+   --  postcondition says that nothing of it becomes valid
    --  @req 4.11.1.1, 4.11.1.3
    procedure Revalidate_Kept
      with Global => (Input  => (EVC_Odometry.State, Kept_Valid),
@@ -463,7 +464,21 @@ is
                   and then EVC_Position.Doubt_Over
                              = EVC_Position.Doubt_Over'Old
                   and then EVC_Position.Doubt_Under
-                             = EVC_Position.Doubt_Under'Old;
+                             = EVC_Position.Doubt_Under'Old
+                  --  4.11.1.3: of an image read as moved nothing is made
+                  --  valid, the table deleted once the detection is known
+                  and then
+                  (if Kept_Valid.Moved
+                   then EVC_Position.Status = EVC_Position.Status'Old
+                        and then EVC_Levels.Status = EVC_Levels.Status'Old
+                        and then EVC_Radio.Contact.Valid
+                                   = EVC_Radio.Contact.Valid'Old
+                        and then
+                        (if Kept_Pending'Old
+                           and then EVC_Odometry."/="
+                                      (EVC_Odometry.Cold,
+                                       EVC_Odometry.Cold_Unknown)
+                         then EVC_Levels.Table.Count = 0));
 
    --  7c. 5.4.3.2 S22, S23, S24 (after E30, E31, E32), 5.4.5.3 a), f), g)
    --  and the table of 5.4.3.3: the start of mission leaves Stand By to
@@ -490,7 +505,9 @@ is
 
    --  9. 4.10 column NP: what is kept over No Power, as it is at the end of
    --  each cycle and at the power-up (EVC_Retained), with the mark of
-   --  Isolation in IS, without the mark of System Failure (Enter_Failure's)
+   --  Isolation in IS, the mark of a fault memorised in SL, NL or PS
+   --  (4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10),
+   --  without the mark of System Failure (Enter_Failure's)
    --  @req 3.17.2.9, 3.18.2.7, 3.15.9.5
    procedure Save_Retained
      with Global => (Input  => (EVC_Levels.State, EVC_Position.State,
@@ -499,13 +516,17 @@ is
                                 EVC_National_Values.State,
                                 EVC_VBC.State, EVC_Loop.State,
                                 EVC_Origins.State, EVC_LS_Display.State,
-                                Driver_Language, Current_Mode),
+                                Driver_Language, Current_Mode,
+                                Fault_Held),
                      Output => EVC_Retained.State),
           Post => EVC_Retained.Saved
                   and then EVC_Retained."="
                              (EVC_Retained.Mark,
                               (if Current_Mode = M_IS
                                then EVC_Retained.Isolation_Mark
+                               elsif Fault_Kept_Mode (Current_Mode)
+                                 and then Fault_Held
+                               then EVC_Retained.Fault_Mark
                                else EVC_Retained.No_Mark));
 
 end EVC_Core.Modes;

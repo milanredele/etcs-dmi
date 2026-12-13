@@ -42,8 +42,10 @@
 --     restored "invalid", 4.11.1.1, but a reset with the power on of an
 --     on-board whose image holds the mark of System Failure comes up in
 --     SF, the mark of Isolation in IS; after the power was off an image
---     with either mark is read as after a cold movement, nothing of it
---     revalidated, 4.11.1.3); no valid kept image, at a reset
+--     with either mark, or with the mark of a fault memorised in
+--     Passive Shunting (4.4.20.1.10, the fault not kept), is read as
+--     after a cold movement, nothing of it revalidated, 4.11.1.3; so is
+--     any image at a reset); no valid kept image, at a reset
 --     with the power on (whatever the mode was, IS included) as after
 --     the power was off: the store is damaged (a board's installation
 --     writes the empty image, EVC_Retained.Installation_Image, into

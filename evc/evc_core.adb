@@ -111,10 +111,6 @@ is
 
    function Failed return Boolean is (Failed_Flag);
 
-   function Kept_Read_As_Moved return Boolean is
-     (Kept_Valid.Moved and then not Kept_Valid.Position
-      and then not Kept_Valid.Level and then not Kept_Valid.Contact);
-
    function Language return EVC_Retained.Language_T is (Driver_Language);
 
    function Commands_Sent return EVC_Bytes.Byte is (TIU_Sent)
@@ -562,8 +558,11 @@ is
       --  store frozen while the train rolled to its stop) and Isolation's
       --  (frozen so before a failure, or an Isolation in which the train
       --  may have been moved: the user's decision of 2026-12-13, whatever
-      --  the way into Isolation), and any image at a reset with the power
-      --  on (a cycle old, the train moving through the reset)
+      --  the way into Isolation), the mark of a fault memorised in Passive
+      --  Shunting (kept by an on-board that held a safety critical fault:
+      --  the user's decision of 2026-12-13, the fault not kept), and any
+      --  image at a reset with the power on (a cycle old, the train moving
+      --  through the reset)
       Moved : Boolean;
    begin
       EVC_Retained.Load (K);
@@ -596,8 +595,10 @@ is
          --  not evaluated, the level and the table restored invalid
          --  (4.11.1.1). Decision: a reset with the power on of SH, PS or
          --  SM evaluates it as a power-up does, the result then read as
-         --  after a cold movement (Moved below)
-         if K.Mark = EVC_Retained.No_Mark then
+         --  after a cold movement (Moved below); so does the mark of a
+         --  fault memorised in PS (4.4.20.1.10: PS went on, it is the mode
+         --  left to No Power)
+         if K.Mark in EVC_Retained.No_Mark | EVC_Retained.Fault_Mark then
             EVC_Levels.Restore_Order (K.Order);
          end if;
          --  the kept data restored in the frame before the first sample:
@@ -656,9 +657,14 @@ is
       --  power on is neither, so the on-board comes up in SF again, the
       --  emergency brake commanded and the failure's records sent once
       --  (4.4.5.1.2), whatever else was kept, and the mark set again.
-      --  After a power-off the mark is dropped.
+      --  After a power-off the mark is dropped. Decision (the restrictive
+      --  side, the user's confirmation pending): a fault memorised in SL,
+      --  NL or PS (4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: handled when the
+      --  mode is left) is handled at a reset, which leaves that mode: SF
+      --  as from System Failure's mark; after a power-off not kept
       if Kind = EVC_Retained.Reset_With_Power
-        and then K.Mark = EVC_Retained.Failure_Mark
+        and then K.Mark in EVC_Retained.Failure_Mark
+                         | EVC_Retained.Fault_Mark
       then
          Current_Mode := M_SF;
          Enter_Failure;
@@ -927,6 +933,10 @@ is
       --  mode is left; in SL and NL the error information to the RBC
       if not Failed_Flag and then Fault_Kept_Mode (Current_Mode) then
          Fault_Held := True;
+         --  the image says so at once (Modes.Save_Retained at the end of
+         --  the next cycles): read as moved after a power cut, the fault
+         --  handled at a reset (Power_Up)
+         EVC_Retained.Mark_Fault;
          Record_Fault;
          EVC_Sessions.Take_Fault (Current_Mode);
          pragma Assert (Room_Carried (K0));

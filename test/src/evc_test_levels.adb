@@ -1063,6 +1063,17 @@ package body EVC_Test_Levels is
                       "levels after failure: PS with a fault memorised "
                       & "left to No Power: the kept order evaluated "
                       & "(4.11.1.4)");
+               --  the image of a fault memorised in PS read as moved (the
+               --  user's decision of 2026-12-13): the order's level 0
+               --  stays invalid
+               First_Sample;
+               Check (EVC_Levels.Level = L0
+                      and then EVC_Levels.Status = Invalid
+                      and then not EVC_Core.Fault_Memorised,
+                      "levels after failure: PS with a fault memorised, the "
+                      & "first sample without a cold movement: level 0 "
+                      & "evaluated, left invalid (4.11.1.3), level "
+                      & EVC_Levels.Status'Image);
             else
                EVC_Core.Power_Up;
                Check (Image_Of (L1, False) and then Not_Evaluated,

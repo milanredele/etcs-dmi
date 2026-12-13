@@ -68,6 +68,9 @@ package EVC_Test_Position is
    procedure Scenario_Kept_Isolation;
    --  An image marked Isolation read as after a cold movement
    procedure Scenario_Kept_Isolation_Moved;
+   --  4.4.20.1.10, 4.11.1.3: a Passive Shunting image with a memorised
+   --  fault read as moved after a power cut, the fault not kept
+   procedure Scenario_Kept_PS_Fault;
    --  3.6.3.1.3.1: a group read in SH against the orientation
    procedure Scenario_Crossing_Direction;
    --  3.6.2.2.2.3: a message of the RBC with NID_LRBG unknown accepted

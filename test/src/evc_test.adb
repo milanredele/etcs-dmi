@@ -192,6 +192,7 @@ begin
    Scenario_Isolation_Repeated;
    Scenario_Kept_Isolation;
    Scenario_Kept_Isolation_Moved;
+   Scenario_Kept_PS_Fault;
    Scenario_Crossing_Direction;
    Scenario_LRBG_Unknown_Accepted;
    Scenario_Stored_Cells;

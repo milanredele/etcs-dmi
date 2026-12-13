@@ -225,6 +225,35 @@ is
                   and then not EVC_Position.LRBG.Valid
                   and then Installed;
 
+   --  4.11.1.3: whether Power_Up reads the kept image as after a cold
+   --  movement, by the host's Kind and the mark the store held before it:
+   --  at a reset with the power on, or an image with a mark
+   function Read_As_Moved (Kind   : EVC_Retained.Start_T;
+                           Before : EVC_Retained.Mark_T) return Boolean is
+     (EVC_Retained."=" (Kind, EVC_Retained.Reset_With_Power)
+      or else EVC_Retained."/=" (Before, EVC_Retained.No_Mark))
+     with Ghost, Global => null;
+
+   --  The mode after Power_Up, by the host's Kind and the mark before it
+   --  (4.6.2: SF left by [29] or [1] only; 4.4.3.1.3: no transition from
+   --  IS): at a reset with the power on the mark of Isolation brings IS
+   --  back, the mark of System Failure SF, and so does the mark of a
+   --  fault memorised in SL, NL or PS (decision, the restrictive side:
+   --  the reset leaves the mode, the fault is handled, 4.4.20.1.10); else
+   --  No Power is left to NP
+   function Mode_After_Power_Up (Kind   : EVC_Retained.Start_T;
+                                 Before : EVC_Retained.Mark_T)
+                                 return Mode_T is
+     (if EVC_Retained."=" (Kind, EVC_Retained.Reset_With_Power)
+        and then EVC_Retained."=" (Before, EVC_Retained.Isolation_Mark)
+      then M_IS
+      elsif EVC_Retained."=" (Kind, EVC_Retained.Reset_With_Power)
+        and then Before in EVC_Retained.Failure_Mark
+                         | EVC_Retained.Fault_Mark
+      then M_SF
+      else M_NP)
+     with Ghost, Global => null;
+
    --  The power-up after a No Power period: as Initialise, but the data
    --  kept over No Power (4.10 column NP, EVC_Retained: the train
    --  position, the level and the table of priority of the trackside
@@ -235,14 +264,20 @@ is
    --  power-up of an on-board is Initialise. Kind, the host's: after a
    --  reset with the power on, the mark of System Failure kept brings
    --  the on-board up in SF (Enter_Failure), the mark of Isolation in IS
-   --  (nothing sent here: the first cycle is a cycle in IS); after the
-   --  power was off the mark is dropped. Only what was valid when kept
-   --  may become valid again, and nothing of an image with a mark (kept
-   --  before System Failure, or marked Isolation whatever the way into
-   --  it: the user's decision of 2026-12-13) or at a reset with the power
-   --  on (Kept_Read_As_Moved: read as a cold movement, 4.11.1.3). The
-   --  order of SH, PS or SM is evaluated (4.11.1.4) only
-   --  from an image without a mark. The store then holds the image of
+   --  (nothing sent here: the first cycle is a cycle in IS), the mark of
+   --  a fault memorised in SL, NL or PS in SF (decision, the restrictive
+   --  side: the reset leaves the mode, so the fault is handled); after
+   --  the power was off the mark is dropped and no fault is kept. Only
+   --  what was valid when kept may become valid again, and nothing of an
+   --  image with a mark (kept before System Failure, marked Isolation
+   --  whatever the way into it, or kept with a memorised fault: the
+   --  user's decisions of 2026-12-13) or at a reset with the power on
+   --  (Kept_Read_As_Moved: read as a cold movement, 4.11.1.3). The order
+   --  of SH, PS or SM is evaluated (4.11.1.4) only from an image without
+   --  a mark or with the mark of a fault (PS was the mode left to No
+   --  Power). The postcondition is one record compared
+   --  (Power_Up_Outcome, Power_Up_Expected). The store then holds the
+   --  image of
    --  this power-up (the restored data as they are, the mark only when
    --  SF or IS), for the
    --  host to write before the first cycle.
@@ -282,29 +317,8 @@ is
           --  power on, dropped after the power was off (the user's
           --  decision); 4.11.1.3: an image with a mark or at a reset read
           --  as after a cold movement
-          Post => Kept_Read_As_Moved
-                    = (EVC_Retained."=" (Kind, EVC_Retained.Reset_With_Power)
-                       or else EVC_Retained."/=" (EVC_Retained.Mark'Old,
-                                                  EVC_Retained.No_Mark))
-                  and then
-                  (if EVC_Retained."=" (Kind, EVC_Retained.Reset_With_Power)
-                     and then EVC_Retained.Isolation_Marked'Old
-                   then Mode = M_IS and then not Failed
-                        and then EVC_Retained.Isolation_Marked
-                   elsif EVC_Retained."=" (Kind,
-                                           EVC_Retained.Reset_With_Power)
-                     and then EVC_Retained.Failure_Marked'Old
-                   then Mode = M_SF and then Failed
-                        and then EVC_Retained.Failure_Marked
-                   else Mode = M_NP and then not Failed
-                        and then EVC_Retained."=" (EVC_Retained.Mark,
-                                                   EVC_Retained.No_Mark))
-                  and then EVC_Retained.Saved
-                  and then not Fault_Memorised
-                  and then Room_Kept
-                  and then Cycle = 0
-                  and then Level_Status /= Valid
-                  and then EVC_Position.Status /= EVC_Position.Valid;
+          Post => Power_Up_Outcome
+                    = Power_Up_Expected (Kind, EVC_Retained.Mark'Old);
 
    --  For a host that keeps the data over No Power (4.10 column NP):
    --  the image of what Power_Up would restore, as the last cycle left
@@ -493,6 +507,66 @@ is
      with Ghost, Global => (State, EVC_Outbox.Room),
           Post => Room_Kept'Result
                   = (if not Failed then EVC_Outbox.Room_Empty);
+
+   --  What Power_Up states of the state it leaves, as one ghost record
+   --  compared (as EVC_Odometry.Check_Frame), so that its postcondition
+   --  is one check: the image read as moved (Kept_Read_As_Moved), the
+   --  mode, failed, the mark in the store, an image saved, a fault
+   --  memorised, the failure's room (Room_Kept), no cycle run, the level
+   --  and the train position valid
+   type Power_Up_Outcome_T is record
+      Moved          : Boolean := False;
+      Mode_Now       : Mode_T := M_NP;
+      Failed_Now     : Boolean := False;
+      Mark           : EVC_Retained.Mark_T := EVC_Retained.No_Mark;
+      Saved          : Boolean := False;
+      Fault          : Boolean := False;
+      Room           : Boolean := False;
+      No_Cycle       : Boolean := False;
+      Level_Valid    : Boolean := False;
+      Position_Valid : Boolean := False;
+   end record
+     with Ghost;
+
+   function Power_Up_Outcome return Power_Up_Outcome_T is
+     ((Moved          => Kept_Read_As_Moved,
+       Mode_Now       => Mode,
+       Failed_Now     => Failed,
+       Mark           => EVC_Retained.Mark,
+       Saved          => EVC_Retained.Saved,
+       Fault          => Fault_Memorised,
+       Room           => Room_Kept,
+       No_Cycle       => Cycle = 0,
+       Level_Valid    => Level_Status = Valid,
+       Position_Valid => EVC_Position.Status = EVC_Position.Valid))
+     with Ghost, Global => (State, EVC_Retained.State, EVC_Outbox.Room,
+                            EVC_Levels.State, EVC_Position.State);
+
+   --  4.6.2, 4.4.3.1.3, 4.11.1.1, 4.11.1.3: the outcome of Power_Up by
+   --  the host's Kind and the mark before it: read as moved at a reset or
+   --  from a mark (Read_As_Moved); the mode by Mode_After_Power_Up, failed
+   --  in SF, the mark of the mode kept (Isolation's in IS, System
+   --  Failure's in SF, none else: a power-off drops it); the power-up's
+   --  image saved, no fault memorised, the failure's room kept, no cycle,
+   --  the level and the position not valid
+   function Power_Up_Expected (Kind   : EVC_Retained.Start_T;
+                               Before : EVC_Retained.Mark_T)
+                               return Power_Up_Outcome_T is
+     ((Moved          => Read_As_Moved (Kind, Before),
+       Mode_Now       => Mode_After_Power_Up (Kind, Before),
+       Failed_Now     => Mode_After_Power_Up (Kind, Before) = M_SF,
+       Mark           =>
+         (case Mode_After_Power_Up (Kind, Before) is
+            when M_IS   => EVC_Retained.Isolation_Mark,
+            when M_SF   => EVC_Retained.Failure_Mark,
+            when others => EVC_Retained.No_Mark),
+       Saved          => True,
+       Fault          => False,
+       Room           => True,
+       No_Cycle       => True,
+       Level_Valid    => False,
+       Position_Valid => False))
+     with Ghost, Global => null;
    function Room_Carried (Was : Boolean) return Boolean
      with Ghost, Global => (State, EVC_Outbox.Room),
           Post => Room_Carried'Result = (if Was then Room_Kept);
@@ -962,7 +1036,8 @@ private
    --  4.11.1.1: of the data kept, what "no cold movement" may make valid
    --  again: the position, the level, the RBC contact that were valid
    --  when kept; Moved, the image read as a cold movement (4.11.1.3: an
-   --  image with the mark of System Failure or of Isolation, or at a
+   --  image with a mark, System Failure's, Isolation's or a memorised
+   --  fault's, or at a
    --  reset with the power on, the detection cannot confirm that the
    --  train stayed where it was kept)
    type Kept_Valid_T is record
@@ -973,6 +1048,13 @@ private
    end record;
    Kept_Valid           : Kept_Valid_T
      with Part_Of => State;
+
+   --  completed here so that the step reading it (Modes.Revalidate_Kept,
+   --  whose postcondition names Kept_Valid.Moved) and the callers of
+   --  Power_Up see what it holds
+   function Kept_Read_As_Moved return Boolean is
+     (Kept_Valid.Moved and then not Kept_Valid.Position
+      and then not Kept_Valid.Level and then not Kept_Valid.Contact);
    --  the language the driver selected (Language)
    Driver_Language      : EVC_Retained.Language_T :=
      EVC_Retained.No_Language
