@@ -11,8 +11,7 @@ package body Display.Screen is
    Width  : constant Natural := General_Parameters.Display_Resolution.Width;
    Height : constant Natural := General_Parameters.Display_Resolution.Height;
 
-   type Buffer_T is array (Natural range 0 .. Width * Height - 1)
-     of General_Parameters.Color;
+   subtype Buffer_T is Row_T (0 .. Width * Height - 1);
 
    Buffer : Buffer_T := (others => General_Parameters.Background_Color);
 
@@ -32,14 +31,41 @@ package body Display.Screen is
       Buffer := (others => The_Color);
    end Fill;
 
+   --  A row of the area at a time, as one slice of the buffer: an empty
+   --  area writes nothing, an area beyond the screen fails its bounds'
+   --  checks before a pixel is written
    procedure Fill_Area (The_Area : Area_T; The_Color : General_Parameters.Color) is
    begin
-      for Y in The_Area.Position.Y .. The_Area.Position.Y + The_Area.Height - 1 loop
-         for X in The_Area.Position.X .. The_Area.Position.X + The_Area.Width - 1 loop
-            Set_Pixel (X, Y, The_Color);
+      if The_Area.Width = 0 or else The_Area.Height = 0 then
+         return;
+      end if;
+      declare
+         First : constant Screen_X_T := The_Area.Position.X;
+         Last  : constant Screen_X_T :=
+           The_Area.Position.X + The_Area.Width - 1;
+      begin
+         for Y in The_Area.Position.Y .. The_Area.Position.Y + The_Area.Height - 1 loop
+            declare
+               Row : constant Natural := Screen_Y_T'(Y) * Width;
+            begin
+               Buffer (Row + First .. Row + Last) := (others => The_Color);
+            end;
          end loop;
-      end loop;
+      end;
    end Fill_Area;
+
+   procedure Put_Row (X : Screen_X_T; Y : Screen_Y_T; Pixels : Row_T) is
+   begin
+      if Pixels'Length = 0 then
+         return;
+      end if;
+      declare
+         Last : constant Screen_X_T := X + Pixels'Length - 1;
+         Row  : constant Natural := Y * Width;
+      begin
+         Buffer (Row + X .. Row + Last) := Pixels;
+      end;
+   end Put_Row;
 
    procedure Write_Raw (Stream : not null access Ada.Streams.Root_Stream_Type'Class) is
       use type Ada.Streams.Stream_Element_Offset;

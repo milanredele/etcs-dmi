@@ -28,6 +28,16 @@ argued from the source.
 
 Usage: stack.py --objdir DIR --rts DIR --objdump PATH [--budget BYTES]
                 [--top N] [--path NAME ...]
+                [--entry NAME ...] [--dynamic NAME=BYTES ...] [--indirect-ok]
+
+--entry replaces the entry points (another program on the same tool, the
+DMI's ports/dmi/stack.sh), --dynamic adds a bound to DYNAMIC, and
+--indirect-ok lists an indirect call of the program's own code instead
+of failing: what it calls is not counted (the report says so);
+--self-once NAME admits a subprogram that calls itself once more; --libgcc
+names the libgcc.a the program links when the runtime has none
+of its own; --dynamic-lower counts a dynamic frame not in DYNAMIC at its static part
+and lists it: the worst case is then a lower bound, and says so.
 """
 
 import argparse
@@ -107,10 +117,13 @@ def read_call_graphs(objdir):
                     name = asm_name(title)
                     where = label.split("\\n")[1] if "\\n" in label else ci
                     if kind != "static":
-                        if name not in DYNAMIC:
+                        if name not in DYNAMIC and UNBOUNDED is not None:
+                            UNBOUNDED.append("%s (%d + ?) %s" % (name, size, where))
+                        elif name not in DYNAMIC:
                             fail("dynamic frame (%s) of %s at %s: bound it in "
                                  "DYNAMIC" % (kind, name, where))
-                        size += DYNAMIC[name]
+                        else:
+                            size += DYNAMIC[name]
                     key = os.path.basename(ci) + ":" + name
                     fn = Function(key, name, size, where)
                     funcs[key] = fn
@@ -224,12 +237,27 @@ def read_runtime(objdump, libs):
     return funcs, by_name
 
 
+# --indirect-ok: the subprograms of the program whose indirect calls were
+# not followed (None: an indirect call fails the tool)
+INDIRECT = None
+# --dynamic-lower: the dynamic frames counted at their static part (None:
+# a dynamic frame not in DYNAMIC fails the tool)
+UNBOUNDED = None
+# --self-once NAME: a runtime subprogram that calls itself at most once
+# more (Float'Decompose normalises a denormal by one call of itself): its
+# frame counted twice, the self call not followed
+SELF_ONCE = []
+
+
 def resolve(fn, by_name, rt_by_name, rt_obj_of):
     for c in fn.calls:
         if isinstance(c, Function):
             fn.callees.append(c)
             continue
         if c == "__indirect_call":
+            if rt_obj_of is None and INDIRECT is not None:
+                INDIRECT.append(fn)
+                continue
             fail("indirect call in %s (%s)" % (fn.name, fn.where))
         cands = by_name.get(c)
         if cands is None:
@@ -248,6 +276,9 @@ def resolve(fn, by_name, rt_by_name, rt_obj_of):
 def depth(fn, stack):
     if fn.depth is not None:
         return fn.depth
+    twice = fn.name in SELF_ONCE and fn in fn.callees
+    if twice:
+        fn.callees = [c for c in fn.callees if c is not fn]
     if fn in stack:
         cyc = stack[stack.index(fn):] + [fn]
         fail("recursion: " + " -> ".join(x.name for x in cyc))
@@ -258,7 +289,7 @@ def depth(fn, stack):
         if d > best:
             best, nxt = d, c
     stack.pop()
-    fn.depth = fn.frame + best
+    fn.depth = fn.frame * (2 if twice else 1) + best
     fn.next = nxt
     return fn.depth
 
@@ -272,6 +303,7 @@ def path_of(fn):
 
 
 def main():
+    global INDIRECT, UNBOUNDED
     ap = argparse.ArgumentParser()
     ap.add_argument("--objdir", required=True)
     ap.add_argument("--rts", required=True)
@@ -281,11 +313,27 @@ def main():
     ap.add_argument("--path", action="append", default=[],
                     help="also print the deepest path from this subprogram "
                          "(assembler name, e.g. evc_sdm__step)")
+    ap.add_argument("--entry", action="append", default=[])
+    ap.add_argument("--dynamic", action="append", default=[])
+    ap.add_argument("--indirect-ok", action="store_true")
+    ap.add_argument("--dynamic-lower", action="store_true")
+    ap.add_argument("--libgcc", help="libgcc.a when the runtime has none")
+    ap.add_argument("--self-once", action="append", default=[])
     args = ap.parse_args()
+    if args.entry:
+        ENTRIES[:] = args.entry
+    for d in args.dynamic:
+        name, _, size = d.partition("=")
+        DYNAMIC[name] = int(size)
+    if args.indirect_ok:
+        INDIRECT = []
+    if args.dynamic_lower:
+        UNBOUNDED = []
+    SELF_ONCE[:] = args.self_once
 
     funcs, by_name = read_call_graphs(args.objdir)
     libs = [os.path.join(args.rts, "adalib", "libgnat.a"),
-            os.path.join(args.rts, "adalib", "libgcc.a")]
+            args.libgcc or os.path.join(args.rts, "adalib", "libgcc.a")]
     rt_funcs, rt_by_name = read_runtime(args.objdump, libs)
 
     for fn in funcs.values():
@@ -364,6 +412,20 @@ def main():
             print("    %7d %7d  %s  %s" % (step.frame, total, step.name,
                                           step.where.split("/")[-1]))
 
+    callers = INDIRECT or []
+    if callers:
+        print("\nIndirect calls not followed (what they call is not counted):")
+        for fn in sorted(set(callers), key=lambda f: f.name):
+            print("  %s  %s" % (fn.name, fn.where.split("/")[-1]))
+    if UNBOUNDED:
+        print("\nDynamic frames counted at their static part (bytes + ?):")
+        for line in sorted(UNBOUNDED):
+            print("  " + line.split("/")[0] + line.split("/")[-1]
+                  if "/" in line else "  " + line)
+        print("\nWorst case: at least %d bytes (a lower bound: %d dynamic "
+              "frames unbounded)" % (worst, len(UNBOUNDED)))
+        print("stack: ok (a lower bound)")
+        return
     print("\nWorst case: %d bytes" % worst)
     if args.budget:
         print("Budget:     %d bytes (margin %d bytes, %.0f %%)"

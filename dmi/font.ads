@@ -59,6 +59,17 @@ package Font is
    -- aggregate is read-only data.
    type Bitmap_T is array (Positive range <>) of Byte_T;
 
+   -- The cell X mod 8 of a byte of a row: Bits (0) the most significant
+   Bits : constant array (0 .. 7) of Byte_T :=
+     (128, 64, 32, 16, 8, 4, 2, 1);
+
+   -- The byte K of the row Y of The_Glyph, 0 based (its cells 8 * K ..
+   -- 8 * K + 7), 0 outside the bitmap, so that drawing stays total; a
+   -- drawing loop reads a glyph's row a byte at a time.
+   function Row_Byte (The_Glyph  : Glyph;
+                      The_Bitmap : Bitmap_T;
+                      K, Y       : Natural) return Byte_T;
+
    -- Cell (X, Y) of The_Glyph, 0 based, False outside the glyph or
    -- outside the bitmap, so that drawing stays total.
    function Cell (The_Glyph  : Glyph;
