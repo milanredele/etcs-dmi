@@ -1,0 +1,103 @@
+--  ETCS DMI
+--  Copyright (C) 2026  Milan Redele
+--
+--  This program is free software: you can redistribute it and/or modify
+--  it under the terms of the GNU General Public License as published by
+--  the Free Software Foundation, either version 3 of the License, or
+--  (at your option) any later version.
+--
+--  This program is distributed in the hope that it will be useful,
+--  but WITHOUT ANY WARRANTY; without even the implied warranty of
+--  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--  GNU General Public License for more details.
+--
+--  You should have received a copy of the GNU General Public License
+--  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+--  The DMI's picture on the kit's panel and the panel's touch back to the
+--  DMI: the DMI's frame (640 x 480, a byte a pixel holding the index of
+--  General_Parameters.Color, row major, as Display.Screen keeps it) shown
+--  on the 7-DSI-TOUCH-A (720 x 1280, portrait) turned by a quarter turn
+--  either way, 1:1 in a border or enlarged by 3:2 to 960 x 720 (the
+--  panel's width filled), centred. One mapping serves both ways: Source
+--  gives, for the centre of a panel pixel, the DMI pixel under it or
+--  "outside"; the picture is drawn with it a panel line at a time
+--  (Panel_Line, RGB888: the 24-bit values of DMI 5.2.1.3.1 kept exactly,
+--  three bytes a pixel), and the touch IC's point, in the panel's pixels,
+--  goes back through it (To_DMI). To_Panel is the forward direction of a
+--  DMI pixel's centre, for the tests and for a cursor.
+--  decision: the border is black, outside the DMI's display area (the
+--  user's to change).
+--  Pure computation: no state, no allocation, nothing raised for any
+--  input (an index above the 12 colours is drawn black).
+
+with Interfaces;
+
+package ESP32P4_Panel is
+
+   DMI_Width    : constant := 640;
+   DMI_Height   : constant := 480;
+   Panel_Width  : constant := 720;
+   Panel_Height : constant := 1280;
+
+   subtype DMI_X is Natural range 0 .. DMI_Width - 1;
+   subtype DMI_Y is Natural range 0 .. DMI_Height - 1;
+   subtype Panel_X is Natural range 0 .. Panel_Width - 1;
+   subtype Panel_Y is Natural range 0 .. Panel_Height - 1;
+
+   type Frame_T is array (0 .. DMI_Width * DMI_Height - 1)
+     of Interfaces.Unsigned_8;
+
+   --  One panel line in RGB888, red first
+   type Line_T is array (0 .. 3 * Panel_Width - 1) of Interfaces.Unsigned_8;
+
+   --  The quarter turn: Clockwise brings the DMI's top edge to the
+   --  panel's right edge, Counter_Clockwise to its left edge
+   type Turn_T is (Clockwise, Counter_Clockwise);
+
+   --  1:1, or every DMI pixel 1.5 panel pixels wide and high
+   type Scale_T is (One_To_One, Three_Halves);
+
+   type Placement_T is record
+      Turn  : Turn_T := Clockwise;
+      Scale : Scale_T := Three_Halves;
+   end record;
+
+   type Point_T is record
+      Inside : Boolean := False;
+      X      : DMI_X := 0;
+      Y      : DMI_Y := 0;
+   end record;
+
+   type Panel_Point_T is record
+      X : Panel_X := 0;
+      Y : Panel_Y := 0;
+   end record;
+
+   --  The DMI picture's extent on the panel: its first column and line
+   --  and its width and height in panel pixels
+   function Left (P : Placement_T) return Panel_X;
+   function Top (P : Placement_T) return Panel_Y;
+   function Width (P : Placement_T) return Positive;
+   function Height (P : Placement_T) return Positive;
+
+   --  The DMI pixel under the centre of the panel pixel (X, Y), or not
+   --  Inside (the border); any integers accepted
+   function Source (P : Placement_T; X, Y : Integer) return Point_T;
+
+   --  The panel pixel under the centre of the DMI pixel (X, Y)
+   function To_Panel (P : Placement_T; X : DMI_X; Y : DMI_Y)
+                      return Panel_Point_T;
+
+   --  A point of the touch IC, in the panel's pixels, to the DMI's
+   --  640 x 480 or "outside" (not Inside): Source itself
+   function To_DMI (P : Placement_T; X, Y : Integer) return Point_T
+     renames Source;
+
+   --  The panel line Y of the picture of Frame
+   procedure Panel_Line (P     : Placement_T;
+                         Frame : Frame_T;
+                         Y     : Panel_Y;
+                         Line  : out Line_T);
+
+end ESP32P4_Panel;

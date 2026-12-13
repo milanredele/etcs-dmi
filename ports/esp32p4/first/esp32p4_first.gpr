@@ -8,7 +8,8 @@
 project ESP32P4_First is
 
    for Languages use ("Ada", "Asm_Cpp");
-   for Source_Dirs use (".");
+   --  the panel's picture and touch, and the DMI's colours they use
+   for Source_Dirs use (".", "../panel", "../../../dmi");
    for Object_Dir use "../../../obj/esp32p4/first";
    for Exec_Dir use "../../../obj/esp32p4/first";
    for Main use ("first_main.adb");

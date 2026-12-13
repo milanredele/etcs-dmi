@@ -179,3 +179,27 @@ about 633 kB, inside configuration 2's 640 KB and configuration 3's
 768 KB) with the SHA-256 computed over the unpacked bytes. (c) needs only
 the documented parts (the L2 split in [TRM] ch. 22); the panel itself
 needs the PSRAM anyway (its 720 x 1280 frame is 2.76 MB in RGB888).
+
+## The panel's picture and touch (ports/esp32p4/panel)
+
+`ESP32P4_Panel` draws the DMI's frame (640 x 480, a byte a pixel, the
+index of `General_Parameters.Color`) on the 720 x 1280 panel a line at a
+time (`Panel_Line`: one line of 2160 B, no second frame beside the
+panel's own), turned a quarter either way, 1:1 in a black border
+(480 x 640 at column 120, line 320) or enlarged by 3:2 (720 x 960 from
+line 160). The colour format is RGB888, red first: DMI 5.2.1.3.1 asks
+the 24-bit values of Table 4 and RGB565 would change them; the DSI host
+takes RGB888 (from memory: [TRM] ch. 44, its byte order in memory, to
+read). The enlarging samples at the panel pixels' centres: a DMI pixel
+becomes 1 or 2 panel pixels across by its parity, so a one-pixel line is
+1 or 2 pixels thick and the fonts' strokes are uneven alike; 5.2.1.2.2
+("this 640 x 480 ratio shall form the basis for all object proportions
+independently of the resolution and of the size") holds for both scales;
+5.2.1.1.1's 180 x 135 mm is not reached by either (the panel's pixel is
+0.121 mm: 1:1 is 58 x 78 mm, 3:2 87 x 116 mm). `To_DMI` is the same
+mapping backwards: a point of the touch IC, taken in the panel's pixels,
+to a DMI pixel or "outside". `GT9271_Report.Parse` reads the touch IC's
+report (the layout of the Linux driver; the data sheet not read).
+`obj/esp32p4_panel_test` (in `test/check.sh`) checks every panel pixel and
+every DMI pixel's centre for both turns and scales; with
+`--pictures FRAME DIR` it writes the frame as the panel shows it.

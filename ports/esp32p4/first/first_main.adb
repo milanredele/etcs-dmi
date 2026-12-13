@@ -19,12 +19,18 @@
 --  second stage bootloader (ports/esp32p4/tools/esp_image.py packs it);
 --  it stops the boot's watchdogs and writes a line on UART0, which the
 --  kit's USB to UART port shows on the PC at 115200 bit/s, the second line
---  only if the elaboration of First_Text ran. Then it waits for ever.
+--  only if the elaboration of First_Text ran, a third from the panel's
+--  mapping (ports/esp32p4/panel, built here for the bare core). Then it
+--  waits for ever.
 
 with ESP32P4_Board;
+with ESP32P4_Panel;      use ESP32P4_Panel;
 with First_Text;
 
 procedure First_Main is
+   P      : constant Placement_T := (Turn => Clockwise, Scale => Three_Halves);
+   Corner : constant Panel_Point_T := To_Panel (P, 0, 0);
+   Back   : constant Point_T := To_DMI (P, Corner.X, Corner.Y);
 begin
    ESP32P4_Board.Stop_Boot_Watchdogs;
    ESP32P4_Board.Put_Line ("etcs-dmi esp32p4: a line from Ada");
@@ -32,6 +38,11 @@ begin
       ESP32P4_Board.Put_Line (First_Text.Greeting);
    else
       ESP32P4_Board.Put_Line ("etcs-dmi esp32p4: no elaboration");
+   end if;
+   if Back.Inside and then Back.X = 0 and then Back.Y = 0 then
+      ESP32P4_Board.Put_Line ("etcs-dmi esp32p4: the panel's mapping holds");
+   else
+      ESP32P4_Board.Put_Line ("etcs-dmi esp32p4: the panel's mapping fails");
    end if;
    ESP32P4_Board.Idle;
 end First_Main;
