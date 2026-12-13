@@ -207,6 +207,17 @@ is
       Conditions, BMM, Platforms : Need_T;
    end record;
 
+   --  The packets of a message per store of this unit that a packet
+   --  cuts and appends to, counted from the index of its packets
+   type Packets_T is record
+      Conditions, BMM, Platforms : Natural := 0;
+   end record;
+
+   --  Every such store has room for the packets K of a message whatever
+   --  they bring (EVC_Profiles.Room_For)
+   function Room_For (K : Packets_T) return Boolean
+     with Global => State;
+
    --  Each as the Take_ of its packet
    procedure Need_Conditions (P : ETCS_Track_Packets.P68.Packet_T;
                               M : Message_T; T : Origin_Table_T;

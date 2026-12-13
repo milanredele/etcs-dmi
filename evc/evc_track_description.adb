@@ -829,23 +829,11 @@ is
       end if;
       if P.NID_TSR = 255 then
          Need_Add (N.TSR, M.Sense, 1);
-      elsif N.TSR_Ids (P.NID_TSR) then
-         --  one of the message replaced by another of the message
-         Need_Add (N.TSR, M.Sense, 0);
       else
-         N.TSR_Ids (P.NID_TSR) := True;
-         Need_Add (N.TSR, M.Sense, 1);
+         N.TSR_New (P.NID_TSR) := True;
+         Need_Add (N.TSR, M.Sense, 0);
       end if;
    end Need_TSR;
-
-   procedure Need_Revoke (P : ETCS_Track_Packets.P66.Packet_T;
-                          N : in out Needs_T)
-   is
-   begin
-      if P.NID_TSR /= 255 then
-         N.TSR_Ids (P.NID_TSR) := True;
-      end if;
-   end Need_Revoke;
 
    procedure Need_Adhesion (P : ETCS_Track_Packets.P71.Packet_T;
                             M : Message_T; T : Origin_Table_T;
@@ -862,12 +850,19 @@ is
       Need_Add (N.Adhesion, M.Sense, (if P.M_ADHESION = 0 then 1 else 0));
    end Need_Adhesion;
 
+   function Room_For (K : Packets_T) return Boolean is
+     (Room_For (SSP_S, K.SSP) and then Room_For (Grad_S, K.Gradients)
+      and then Room_For (ASP_S, K.ASP) and then Room_For (PBD_S, K.PBD)
+      and then Room_For (Adh_S, K.Adhesion, 1)
+      and then Room_For (TSR_S, K.TSR, 1))
+     with Refined_Global => (SSP_S, Grad_S, ASP_S, TSR_S, Adh_S, PBD_S);
+
    function Fits (N : Needs_T; T : Origin_Table_T; Msg : Natural)
                   return Boolean
      with Refined_Global => (SSP_S, Grad_S, ASP_S, TSR_S, Adh_S, PBD_S)
    is
       --  the TSRs the message leaves: those of the same sense whose
-      --  identity it neither replaces nor revokes
+      --  identity it does not replace
       function Kept_TSR return Natural is
          C : Natural := 0;
       begin
@@ -877,7 +872,7 @@ is
          for I in 1 .. TSR_S.Count loop
             pragma Loop_Invariant (C < I);
             if TSR_S.List (I).Id > 254
-              or else not N.TSR_Ids (ETCS_Variables.NID_TSR_T
+              or else not N.TSR_New (ETCS_Variables.NID_TSR_T
                                        (TSR_S.List (I).Id))
             then
                C := C + 1;
@@ -885,6 +880,20 @@ is
          end loop;
          return C;
       end Kept_TSR;
+
+      --  the revocable TSRs the message appends: one per identity of its
+      --  packets 65
+      function New_TSR return Natural is
+         C : Natural := 0;
+      begin
+         for Id in TSR_Ids_T'Range loop
+            pragma Loop_Invariant (C <= Natural (Id));
+            if N.TSR_New (Id) then
+               C := C + 1;
+            end if;
+         end loop;
+         return C;
+      end New_TSR;
    begin
       return Fits (SSP_S, T, N.SSP, Msg)
         and then Fits (Grad_S, T, N.Gradients, Msg)
@@ -893,7 +902,9 @@ is
         and then Fits (Adh_S, T, N.Adhesion, Msg)
         and then (not N.TSR.Taken
                   or else (N.TSR.Added <= Max_Stored
-                           and then Kept_TSR <= Max_Stored - N.TSR.Added));
+                           and then New_TSR <= Max_Stored - N.TSR.Added
+                           and then Kept_TSR
+                                      <= Max_Stored - N.TSR.Added - New_TSR));
    end Fits;
 
    procedure Take_Suitability (P : ETCS_Track_Packets.P70.Packet_T;

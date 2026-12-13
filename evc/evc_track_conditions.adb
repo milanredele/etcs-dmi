@@ -375,6 +375,11 @@ is
                  P.Q_TRACKINIT = 1, Natural (P.N_ITER));
    end Need_Platforms;
 
+   function Room_For (K : Packets_T) return Boolean is
+     (Room_For (Cond_S, K.Conditions) and then Room_For (BMM_S, K.BMM)
+      and then Room_For (Platform_S, K.Platforms))
+     with Refined_Global => (Cond_S, BMM_S, Platform_S);
+
    function Fits (N : Needs_T; T : Origin_Table_T; Msg : Natural)
                   return Boolean
    is (Fits (Cond_S, T, N.Conditions, Msg)

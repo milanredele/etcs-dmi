@@ -55,6 +55,7 @@ pragma Unevaluated_Use_Of_Old (Allow);
 
 with EVC_VBC;
 with ETCS_Bits;
+with ETCS_Variables;
 with ETCS_Catalogue;
 with EVC_System_Version;
 with EVC_Balise_Groups;
@@ -486,6 +487,9 @@ is
      with Global => State;
    function Radio_Refused_RIU return Boolean
      with Global => State;
+   --  its time stamp (T_TRAIN)
+   function Radio_Refused_Stamp return ETCS_Variables.T_TRAIN_T
+     with Global => State;
 
    --  4.4.8.1.8: the list of balise groups for the SH area (packet 49)
    --  sent by radio together with an MA accepted in the last Evaluate
@@ -742,9 +746,12 @@ is
    --  updated; the others kept. The caller releases the sets one by one
    --  in the order received (to level 2 each when it comes before the
    --  oldest radio set). As Evaluate_Released, the snapshot is the next
-   --  cycle's.
+   --  cycle's. Refused: the set refused as a whole, a profile store
+   --  having no room for it (3.16.1.4): nothing of it taken, the group
+   --  it came from in Refused_Group
    procedure Release_Balise_Set (Now_Ms  : Unsigned_64;
-                                 Context : Mode_Context_T)
+                                 Context : Mode_Context_T;
+                                 Refused : out Boolean)
      with Global => (In_Out => (State, EVC_Track_Description.State,
                                 EVC_Movement_Authority.State,
                                 EVC_Track_Conditions.State,
@@ -752,7 +759,7 @@ is
                                 EVC_National_Values.State,
                                 EVC_Levels.State, EVC_Sessions.State,
                                 EVC_LS_Display.State, EVC_Origins.State),
-                     Input  => (EVC_Position.State,
+                     Input  => (EVC_Position.State, EVC_Radio_Info.State,
                                 EVC_Odometry.State, EVC_Train_Data.State)),
           Pre  => Balise_Buffered > 0,
           Post => Balise_Buffered = Balise_Buffered'Old - 1;

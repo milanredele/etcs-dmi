@@ -713,6 +713,7 @@ begin
    Scenario_Text_Braking_Shortened;
    Scenario_PT_Level_0;
    Scenario_LSSMA_Under_Stop;
+   Scenario_Store_Full_Radio;
    Scenario_LSSMA_Held_Under_Stop;
    Scenario_LSSMA_RIU_Under_Stop;
    --  e5/levels: the level transitions to and from level 2

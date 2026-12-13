@@ -4103,6 +4103,60 @@ package body EVC_Test_Profiles is
              & "deleted; TSRs" & Natural'Image (TD.TSR.Count));
       EVC_Track_Description.Clear;
 
+      --  3.11.5.5, 3.11.5.9: a packet 66 is taken after the packets 65 of
+      --  its message, so the TSR it revokes still holds its place when
+      --  they are appended: a full store of 96 revocable TSRs refuses a
+      --  message that revokes one and brings another (else the new one
+      --  would be dropped), and one that brings a TSR and revokes it
+      Start_X;
+      for G in 1 .. 7 loop
+         Add_Group (Group (10 * G, Integer_64 (100 + 20 * G)));
+      end loop;
+      Carry (1, 0, SSP ((1 => (0, 160, False))));
+      for G in 1 .. 5 loop
+         for K in 0 .. 1 loop
+            for I in 1 .. (if G in 1 | 5 then 9 else 10) loop
+               declare
+                  P : T65.Packet_T :=
+                    TSR_At (1_000 + 150 * G + 2 * (10 * K + I));
+               begin
+                  P.NID_TSR :=
+                    ETCS_Variables.NID_TSR_T (20 * (G - 1) + 10 * K + I);
+                  Carry (G, K, P);
+               end;
+            end loop;
+         end loop;
+      end loop;
+      declare
+         Revoke : T66.Packet_T;
+         Again  : T65.Packet_T := TSR_At (2_900);
+      begin
+         Revoke.Q_DIR := 1;
+         Revoke.NID_TSR := 1;
+         Again.NID_TSR := 200;
+         Carry (6, 0, Again);
+         Carry (6, 0, Revoke);
+         Revoke.NID_TSR := 201;
+         Again.NID_TSR := 201;
+         Carry (7, 0, Again);
+         Carry (7, 0, Revoke);
+      end;
+      Check (Encodes_OK, "Store full: the telegrams encoded");
+      Run_X (21_000);
+      Check (TD.TSR.Count = 96 and then TD.Lost = 0,
+             "Store full: 96 revocable TSRs taken; TSRs"
+             & Natural'Image (TD.TSR.Count));
+      Run_X (25_000);
+      Check (TD.TSR.Count = 96 and then TD.Lost = 0
+             and then SI_Seen (SI.Info_Group, No_Room) >= 2,
+             "Store full: a message revoking a TSR and bringing another, "
+             & "and one bringing a TSR and revoking it, refused at their "
+             & "peak, nothing dropped (3.11.5.5, 3.16.1.4); TSRs"
+             & Natural'Image (TD.TSR.Count) & ", lost"
+             & Natural'Image (TD.Lost) & ", refused"
+             & Natural'Image (SI_Seen (SI.Info_Group, No_Room)));
+      EVC_Track_Description.Clear;
+
    end Scenario_Store_Full;
 
 

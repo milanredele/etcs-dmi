@@ -263,13 +263,31 @@ is
 
    --  What a message would leave in the stores of this unit, counted
    --  packet by packet before it is taken (EVC_Profiles.Need_T): the
-   --  TSRs also by the identities it replaces or revokes (3.11.5.9)
+   --  TSRs by the identities of its packets 65 (TSR_New: each replaces
+   --  the one of its identity, 3.11.5.9; N.TSR.Added counts the non
+   --  revocable ones, NID_TSR 255). A packet 66 counts nothing: it is
+   --  taken after every packet 65 of its message (the order of
+   --  EVC_Stored_Information), so the TSRs it revokes, one of the
+   --  message's own too, still hold their place when the message's
+   --  are appended
    type TSR_Ids_T is array (ETCS_Variables.NID_TSR_T range 0 .. 254)
-     of Boolean;
+     of Boolean
+     with Pack;
    type Needs_T is record
       SSP, Gradients, ASP, PBD, Adhesion, TSR : Need_T;
-      TSR_Ids : TSR_Ids_T := (others => False);
+      TSR_New : TSR_Ids_T := (others => False);
    end record;
+
+   --  The packets of a message per store of this unit, counted from the
+   --  index of its packets without a decode
+   type Packets_T is record
+      SSP, Gradients, ASP, PBD, Adhesion, TSR : Natural := 0;
+   end record;
+
+   --  Every store of this unit has room for the packets K of a message
+   --  whatever they bring (EVC_Profiles.Room_For)
+   function Room_For (K : Packets_T) return Boolean
+     with Global => State;
 
    --  Each as the Take_ of its packet: where it cuts its store, what it
    --  appends
@@ -288,8 +306,6 @@ is
                        T : Origin_Table_T; N : in out Needs_T);
    procedure Need_TSR (P : ETCS_Track_Packets.P65.Packet_T; M : Message_T;
                        N : in out Needs_T);
-   procedure Need_Revoke (P : ETCS_Track_Packets.P66.Packet_T;
-                          N : in out Needs_T);
    procedure Need_Adhesion (P : ETCS_Track_Packets.P71.Packet_T;
                             M : Message_T; T : Origin_Table_T;
                             N : in out Needs_T);

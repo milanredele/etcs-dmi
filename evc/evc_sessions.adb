@@ -1208,6 +1208,20 @@ is
       end if;
    end Take_Inconsistent;
 
+   procedure Take_Refused (S : EVC_Radio.Session_T;
+                           T : ETCS_Variables.T_TRAIN_T) is
+   begin
+      Take_Inconsistent (S);
+      for J in 1 .. Ack_N loop
+         pragma Loop_Invariant (Ack_N = Ack_N'Loop_Entry);
+         if EVC_Ports."=" (Acks (J).S, S) and then Acks (J).T = T then
+            Acks (J .. Ack_N - 1) := Acks (J + 1 .. Ack_N);
+            Ack_N := Ack_N - 1;
+            exit;
+         end if;
+      end loop;
+   end Take_Refused;
+
    --  4.8.3.1.1, 4.8.4.2: a session message (8, 39, 40, 41, 43) the
    --  tables reject in the level and the mode (Network.Accepts: the mode
    --  of the last Mode_Changed)

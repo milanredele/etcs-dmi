@@ -198,6 +198,12 @@ package EVC_Test_Authority is
    --  revoked ([5]), taken without a stop and after the revocation; the
    --  toggle off order (A, no [5]) taken under the stop
    procedure Scenario_LSSMA_Under_Stop;
+   --  3.16.1.1, 3.16.1.4, 3.16.3.1.1.2: a radio message 3 whose gradients
+   --  have no room, with an MA shorter than the one held: refused as a
+   --  whole, the MA and the stores unchanged, M_ERROR 3 to the RBC and
+   --  no acknowledgement (3.16.3.5.1); the control, the same message
+   --  with room, taken and acknowledged
+   procedure Scenario_Store_Full_Radio;
    --  4.8.3 [2], [5], 4.8.5.6 b): the RBC's toggle on order held for an
    --  announced level 2 rejected at its release while an emergency stop
    --  is accepted and not revoked; taken without the stop

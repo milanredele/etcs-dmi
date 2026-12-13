@@ -64,7 +64,7 @@ package body EVC_Stored_Information
                                    Proposal_Origin, Proposal_Cover, Stop_Q,
                                    MA_Q, Ignored, Refused_G, Refused_Id,
                                    Refused_Lk, Refused_R, Refused_Acc,
-                                   Refused_RIU,
+                                   Refused_RIU, Refused_T,
 
                                    Group_Country, TAF_L2_New, TAF_L2_Loc,
                                    EOLM_New, EOLM_Got, Former_Length,
@@ -163,6 +163,7 @@ is
    Refused_R       : Boolean := False;
    Refused_Acc     : Boolean := False;
    Refused_RIU     : Boolean := False;
+   Refused_T       : ETCS_Variables.T_TRAIN_T := 0;
 
    --  the track description was deleted by a timer of the MA
    --  or by the contact supervision (A.3.4.1.2 i) in the last Evaluate
@@ -227,6 +228,8 @@ is
    function Radio_Refused return Boolean is (Refused_R);
    function Radio_Refused_Accepting return Boolean is (Refused_Acc);
    function Radio_Refused_RIU return Boolean is (Refused_RIU);
+   function Radio_Refused_Stamp return ETCS_Variables.T_TRAIN_T is
+     (Refused_T);
 
    --  The group G of the cycle by Take_Group; a deletion it asks is the
    --  group's message's (3.8.5.1.5, its rank), else the one asked before
@@ -411,6 +414,7 @@ is
       Refused_R := False;
       Refused_Acc := False;
       Refused_RIU := False;
+      Refused_T := 0;
       Ext := (Count => 0, List => (others => (others => <>)));
       Tun := (others => <>);
       Balise_Buffer.Clear;
@@ -2519,9 +2523,57 @@ is
       end if;
    end Complete_EOLM;
 
-   --  The packets of the kinds that cut and fill a profile store
+   --  The packets of the kinds that cut and fill a profile store (a
+   --  revocation, packet 66, frees its place only after them)
    function Store_Kind (K : Order_Kind_T) return Boolean is
-     (K in K27 | K21 | K51 | K52 | K65 | K66 | K71 | K68 | K67 | K69);
+     (K in K27 | K21 | K51 | K52 | K65 | K71 | K68 | K67 | K69);
+
+   --  The kind of order of a packet that cuts or fills a profile store,
+   --  K41 (no store's) for any other: the counts of a message go over
+   --  its packets once, not once per kind
+   function Store_Order (P : ETCS_Catalogue.Packet_Kind_T)
+                         return Order_Kind_T
+   is
+     (case P is
+         when ETCS_Catalogue.Track_P27 => K27,
+         when ETCS_Catalogue.Track_P21 => K21,
+         when ETCS_Catalogue.Track_P51 => K51,
+         when ETCS_Catalogue.Track_P52 => K52,
+         when ETCS_Catalogue.Track_P65 => K65,
+         when ETCS_Catalogue.Track_P71 => K71,
+         when ETCS_Catalogue.Track_P68 => K68,
+         when ETCS_Catalogue.Track_P67 => K67,
+         when ETCS_Catalogue.Track_P69 => K69,
+         when others                   => K41)
+     with Post => Store_Order'Result = K41
+                  or else (Store_Kind (Store_Order'Result)
+                           and then Kind_Of (Store_Order'Result) = P);
+
+   --  One more packet of the store kind K in the counts D and C
+   procedure Count_Packet (K : Order_Kind_T;
+                           D : in out EVC_Track_Description.Packets_T;
+                           C : in out EVC_Track_Conditions.Packets_T)
+   is
+      procedure Plus (X : in out Natural) is
+      begin
+         if X < Natural'Last then
+            X := X + 1;
+         end if;
+      end Plus;
+   begin
+      case K is
+         when K27    => Plus (D.SSP);
+         when K21    => Plus (D.Gradients);
+         when K51    => Plus (D.ASP);
+         when K52    => Plus (D.PBD);
+         when K65    => Plus (D.TSR);
+         when K71    => Plus (D.Adhesion);
+         when K68    => Plus (C.Conditions);
+         when K67    => Plus (C.BMM);
+         when K69    => Plus (C.Platforms);
+         when others => null;
+      end case;
+   end Count_Packet;
 
    --  What the packet of kind K in R would leave in its store, as its
    --  Take_ would take it (the decoders of Dispatch; a TSR refused by
@@ -2590,15 +2642,6 @@ is
                                  Natural (X.NID_TSR))
                then
                   EVC_Track_Description.Need_TSR (X, M, D);
-               end if;
-            end;
-         when K66 =>
-            declare
-               X : ETCS_Track_Packets.P66.Packet_T;
-            begin
-               ETCS_Track_Packets.P66.Decode (R, X, OK);
-               if OK then
-                  EVC_Track_Description.Need_Revoke (X, D);
                end if;
             end;
          when K71 =>
@@ -2687,9 +2730,12 @@ is
    --  store: its packets that Take_Group would give a store (valid for
    --  the direction, accepted by the filters of 4.8 with the context
    --  Ctx and not kept in the transition buffer), counted after its own
-   --  cuts and replacements (EVC_Profiles.Need_T). Decision: the context
-   --  is the group's before Take_Version_Context; a TSR revoked after
-   --  one of the same identity of the message is counted
+   --  cuts and replacements (EVC_Profiles.Need_T). The context is the
+   --  group's before Take_Version_Context, which may change the X
+   --  operated and with it the rule of the ASP's categories (6.6.2.1.4):
+   --  when a telegram of another X or a packet 2 may change it, the
+   --  lower categories are counted too (the larger count, a message
+   --  never taken beyond the room counted)
    function Group_Fits (Tk       : EVC_Position.Taken_T;
                         M        : Message_T;
                         Infill_M : Message_T;
@@ -2700,21 +2746,54 @@ is
      with Global => (Input => (EVC_Position.State, EVC_Train_Data.State,
                                EVC_Radio_Info.State, EVC_Levels.State,
                                EVC_Track_Description.State,
-                               EVC_Track_Conditions.State))
+                               EVC_Track_Conditions.State,
+                               EVC_System_Version.State))
    is
-      D : EVC_Track_Description.Needs_T;
-      C : EVC_Track_Conditions.Needs_T;
+      D     : EVC_Track_Description.Needs_T;
+      C     : EVC_Track_Conditions.Needs_T;
+      Lower : Boolean := Ctx.ASP_Lower_Categories;
+      DK    : EVC_Track_Description.Packets_T;
+      CK    : EVC_Track_Conditions.Packets_T;
    begin
-      for K in Order_Kind_T loop
+      --  room for every store packet of the message: no decode
+      for J in Tk.First .. Tk.First + Tk.Count - 1 loop
          pragma Loop_Invariant (True);
-         if Store_Kind (K) then
-            for J in Tk.First .. Tk.First + Tk.Count - 1 loop
-               pragma Loop_Invariant (True);
-               for P in 1 .. EVC_Position.Taken_Packet_Count (J) loop
-                  pragma Loop_Invariant (True);
+         for P in 1 .. EVC_Position.Taken_Packet_Count (J) loop
+            pragma Loop_Invariant (True);
+            Count_Packet (Store_Order (EVC_Position.Taken_Entry (J, P).Kind),
+                          DK, CK);
+         end loop;
+      end loop;
+      if EVC_Track_Description.Room_For (DK)
+        and then EVC_Track_Conditions.Room_For (CK)
+      then
+         return True;
+      end if;
+      for J in Tk.First .. Tk.First + Tk.Count - 1 loop
+         pragma Loop_Invariant (True);
+         if EVC_System_Version.Major (EVC_Position.Taken_Version (J))
+              /= EVC_System_Version.Operated
+           or else (for some P in 1 .. EVC_Position.Taken_Packet_Count (J)
+                      => EVC_Position.Taken_Entry (J, P).Kind
+                           = ETCS_Catalogue.Track_P2)
+         then
+            Lower := True;
+         end if;
+      end loop;
+      for J in Tk.First .. Tk.First + Tk.Count - 1 loop
+         pragma Loop_Invariant (True);
+         for P in 1 .. EVC_Position.Taken_Packet_Count (J) loop
+            pragma Loop_Invariant (True);
+            declare
+               E : constant ETCS_Packet_Index.Entry_T :=
+                 EVC_Position.Taken_Entry (J, P);
+               K : constant Order_Kind_T := Store_Order (E.Kind);
+            begin
+               if Store_Kind (K)
+                 and then EVC_Position.Valid_For
+                            (E.Q_DIR, Tk.Group.Orientation, Tk.T)
+               then
                   declare
-                     E   : constant ETCS_Packet_Index.Entry_T :=
-                       EVC_Position.Taken_Entry (J, P);
                      Inf : constant Boolean := Infill_Packet (J, P, Tk);
                      A   : constant EVC_Acceptance.Context_T :=
                        Message_Acceptance (Info_Of (K), Ctx,
@@ -2722,25 +2801,22 @@ is
                                            Inf);
                      R   : Reader_T;
                   begin
-                     if E.Kind = Kind_Of (K)
-                       and then EVC_Position.Valid_For
-                                  (E.Q_DIR, Tk.Group.Orientation, Tk.T)
-                       and then not EVC_Acceptance.Stored (Info_Of (K), A)
+                     if not EVC_Acceptance.Stored (Info_Of (K), A)
                        and then EVC_Acceptance.Accepted (Info_Of (K), A)
                      then
                         EVC_Position.Open_Taken_Packet (J, P, R);
                         Need_Packet
                           (K, R, (if Inf then Infill_M else M), T, A,
-                           Ctx.ASP_Lower_Categories, E.Layout,
+                           Lower, E.Layout,
                            EVC_Position.Taken_Version (J) in 16 .. 17,
                            K = K68 and then Taken_Has
                              (J, ETCS_Catalogue.Track_P206_V1_0),
                            D, C);
                      end if;
                   end;
-               end loop;
-            end loop;
-         end if;
+               end if;
+            end;
+         end loop;
       end loop;
       return EVC_Track_Description.Fits (D, T, M.Msg)
         and then EVC_Track_Conditions.Fits (C, T, M.Msg);
@@ -2919,6 +2995,63 @@ is
       end loop;
    end Take_Groups;
 
+   --  The set S of the balise transition buffer leaves room in every
+   --  profile store: its packets that Take_Balise_Set would give a store
+   --  (accepted with the context A_Own, or A_Infill for its infill
+   --  packets located by Infill_M), counted as Group_Fits counts
+   function Set_Fits (S        : Positive;
+                      T        : Origin_Table_T;
+                      M_Own    : Message_T;
+                      Infill_M : Message_T;
+                      A_Own    : EVC_Acceptance.Context_T;
+                      A_Infill : EVC_Acceptance.Context_T;
+                      Lower    : Boolean;
+                      X1       : Boolean;
+                      With_206 : Boolean) return Boolean
+     with Global => (Input => (EVC_Train_Data.State, EVC_Radio_Info.State,
+                               Balise_Buffer.State,
+                               EVC_Track_Description.State,
+                               EVC_Track_Conditions.State)),
+          Pre => S <= Balise_Buffer.Count
+   is
+      D  : EVC_Track_Description.Needs_T;
+      C  : EVC_Track_Conditions.Needs_T;
+      DK : EVC_Track_Description.Packets_T;
+      CK : EVC_Track_Conditions.Packets_T;
+   begin
+      --  room for every store packet of the set: no decode
+      for P in 1 .. Balise_Buffer.Info (S).Count loop
+         pragma Loop_Invariant (True);
+         Count_Packet (Store_Order (Balise_Buffer.Kind (S, P)), DK, CK);
+      end loop;
+      if EVC_Track_Description.Room_For (DK)
+        and then EVC_Track_Conditions.Room_For (CK)
+      then
+         return True;
+      end if;
+      for P in 1 .. Balise_Buffer.Info (S).Count loop
+         pragma Loop_Invariant (True);
+         declare
+            K   : constant Order_Kind_T :=
+              Store_Order (Balise_Buffer.Kind (S, P));
+            Inf : constant Boolean := Balise_Buffer.Infill (S, P);
+            A   : constant EVC_Acceptance.Context_T :=
+              (if Inf then A_Infill else A_Own);
+            R   : Reader_T;
+         begin
+            if Store_Kind (K) and then EVC_Acceptance.Accepted (Info_Of (K), A)
+            then
+               Balise_Buffer.Open (S, P, R);
+               Need_Packet (K, R, (if Inf then Infill_M else M_Own), T, A,
+                            Lower, Balise_Buffer.Layout (S, P), X1,
+                            K = K68 and then With_206, D, C);
+            end if;
+         end;
+      end loop;
+      return EVC_Track_Description.Fits (D, T, M_Own.Msg)
+        and then EVC_Track_Conditions.Fits (C, T, M_Own.Msg);
+   end Set_Fits;
+
    --  4.8.5.6 b): the set S of the balise transition
    --  buffer judged like a new group message in the level now, its
    --  packets taken in the order of Take_Group; its infill packets
@@ -2937,7 +3070,8 @@ is
                               T      : in out Origin_Table_T;
                               Train  : Train_Frame_T;
                               Ctx    : Mode_Context_T;
-                              Now_Ms : Unsigned_64)
+                              Now_Ms : Unsigned_64;
+                              Fits   : out Boolean)
      with Global => (In_Out => (EVC_Track_Description.State,
                                 EVC_Movement_Authority.State,
                                 EVC_Track_Conditions.State,
@@ -2947,8 +3081,9 @@ is
                                 EVC_LS_Display.State,
                                 Events, Event_N, Cut, Msg_Count,
                                 TAF_L2_New, TAF_L2_Loc, EOLM_New, EOLM_Got,
-                                EVC_Origins.State),
+                                EVC_Origins.State, Refused_Id),
                      Input  => (EVC_Train_Data.State, Balise_Buffer.State,
+                                EVC_Radio_Info.State,
                                 Group_Country, EVC_Position.State)),
           Pre => S <= Balise_Buffer.Count
    is
@@ -2988,6 +3123,15 @@ is
                 Start_Ms => I.Start_Ms);
       Infill_M := M_Own;
       Infill_Origin (Named, M_Own, T, Infill_M.Origin);
+      --  3.16.1.1, 3.16.1.4: refused as a whole when a store has no room
+      --  for what it brings, as the group's message would have been
+      Fits := Set_Fits (S, T, M_Own, Infill_M, A_Own, A_Infill,
+                        Ctx.ASP_Lower_Categories, I.X1, With_206);
+      if not Fits then
+         Refused_Id := I.Group;
+         Record_Event (Info_Group, Change_No_Room, 2);
+         return;
+      end if;
       for K in Order_Kind_T loop
          pragma Loop_Invariant (True);
          for P in 1 .. I.Count loop
@@ -3307,15 +3451,18 @@ is
    --  @req 3.8.5.1, 3.10.2.4, 4.8.2.1 c)
    --  @req 4.8.3.1.1 Table-footnote [3], 4.8.3.1.1 Table-footnote [17]
    --  @req 4.8.3.1.1 Table-footnote [5]
-      --  The radio message I leaves room in every profile store: its
-   --  packets that Take_Radio would give a store (Group_Fits)
-   function Radio_Fits (I     : EVC_Radio_Info.Index_T;
-                        M     : Message_T;
-                        T     : Origin_Table_T;
-                        A     : EVC_Acceptance.Context_T;
-                        Order : Boolean;
-                        Lower : Boolean;
-                        P206  : Boolean) return Boolean
+   --  The radio message I leaves room in every profile store: its
+   --  packets that Take_Radio would give a store (Group_Fits), or of
+   --  its radio infill area information those Take_Radio_Infill would
+   --  (Infill)
+   function Radio_Fits (I      : EVC_Radio_Info.Index_T;
+                        M      : Message_T;
+                        T      : Origin_Table_T;
+                        A      : EVC_Acceptance.Context_T;
+                        Order  : Boolean;
+                        Lower  : Boolean;
+                        P206   : Boolean;
+                        Infill : Boolean) return Boolean
      with Global => (Input => (EVC_Train_Data.State,
                                EVC_Radio_Info.State, EVC_Levels.State,
                                EVC_Track_Description.State,
@@ -3325,32 +3472,42 @@ is
       Sl : constant EVC_Radio_Info.Slot_T := EVC_Radio_Info.Slot (I);
       D  : EVC_Track_Description.Needs_T;
       C  : EVC_Track_Conditions.Needs_T;
+      DK : EVC_Track_Description.Packets_T;
+      CK : EVC_Track_Conditions.Packets_T;
    begin
-      for K in Order_Kind_T loop
+      --  room for every store packet of the message: no decode
+      for P in 1 .. EVC_Radio_Info.Packet_Count (I) loop
          pragma Loop_Invariant (True);
-         if Store_Kind (K) then
-            for P in 1 .. EVC_Radio_Info.Packet_Count (I) loop
-               pragma Loop_Invariant (True);
-               declare
-                  E : constant ETCS_Packet_Index.Entry_T :=
-                    EVC_Radio_Info.Packet_Entry (I, P);
-                  R : Reader_T;
-               begin
-                  if E.Kind = Kind_Of (K)
-                    and then EVC_Position.Valid_For (E.Q_DIR, Sl.G, Sl.T)
-                    and then not (Sl.Level_2_Part
+         Count_Packet (Store_Order (EVC_Radio_Info.Packet_Entry (I, P).Kind),
+                       DK, CK);
+      end loop;
+      if EVC_Track_Description.Room_For (DK)
+        and then EVC_Track_Conditions.Room_For (CK)
+      then
+         return True;
+      end if;
+      for P in 1 .. EVC_Radio_Info.Packet_Count (I) loop
+         pragma Loop_Invariant (True);
+         declare
+            E : constant ETCS_Packet_Index.Entry_T :=
+              EVC_Radio_Info.Packet_Entry (I, P);
+            K : constant Order_Kind_T := Store_Order (E.Kind);
+            R : Reader_T;
+         begin
+            if Store_Kind (K)
+              and then EVC_Position.Valid_For (E.Q_DIR, Sl.G, Sl.T)
+              and then (if Infill then Radio_Infill_Packet (I, P)
+                        else not (Sl.Level_2_Part
                                   and then not EVC_Radio_Acceptance
                                                  .Level_2_Row (E.Kind))
-                    and then not Radio_Not_Taken (E.Kind, A, Order, Sl)
-                  then
-                     EVC_Radio_Info.Open_Packet (I, P, R);
-                     Need_Packet (K, R, M, T, A, Lower, E.Layout,
-                                  Sl.X1_Sender, K = K68 and then P206,
-                                  D, C);
-                  end if;
-               end;
-            end loop;
-         end if;
+                             and then not Radio_Not_Taken
+                                            (E.Kind, A, Order, Sl))
+            then
+               EVC_Radio_Info.Open_Packet (I, P, R);
+               Need_Packet (K, R, M, T, A, Lower, E.Layout,
+                            Sl.X1_Sender, K = K68 and then P206, D, C);
+            end if;
+         end;
       end loop;
       return EVC_Track_Description.Fits (D, T, M.Msg)
         and then EVC_Track_Conditions.Fits (C, T, M.Msg);
@@ -3360,16 +3517,20 @@ is
    --  as a whole when a store has no room for what it brings (Radio_Fits,
    --  with the message number Take_Radio gives it): not taken, the RBC
    --  informed (Radio_Refused); a shortening and a conditional
-   --  emergency stop carry no profile
-   procedure Radio_Room (I    : EVC_Radio_Info.Index_T;
-                         T    : Origin_Table_T;
-                         Ctx  : Mode_Context_T;
-                         Fits : out Boolean)
+   --  emergency stop carry no profile. Infill: the message of a radio
+   --  infill unit (packet 136) located at the origin O, refused the same
+   --  way (an RIU is not informed)
+   procedure Radio_Room (I      : EVC_Radio_Info.Index_T;
+                         T      : Origin_Table_T;
+                         Ctx    : Mode_Context_T;
+                         Infill : Boolean;
+                         O      : EVC_Origins.Count_T;
+                         Fits   : out Boolean)
      with Pre => I <= EVC_Radio_Info.Count
    is
       Sl    : constant EVC_Radio_Info.Slot_T := EVC_Radio_Info.Slot (I);
       M     : constant Message_T :=
-        (Origin   => Sl.Origin, Sense => Sl.S,
+        (Origin   => (if Infill then O else Sl.Origin), Sense => Sl.S,
          Msg      => (if Msg_Count < Natural'Last - 1 then Msg_Count + 1
                       else Msg_Count),
          Start_Ms => Sl.Start_Ms);
@@ -3378,14 +3539,18 @@ is
            EVC_Radio_Info.Packet_Entry (I, P).Kind
              in ETCS_Catalogue.Track_P41 | ETCS_Catalogue.Track_P46);
    begin
-      Fits := Sl.Action in EVC_Radio_Info.Shortening
-                         | EVC_Radio_Info.Conditional_Stop
-        or else Radio_Fits (I, M, T, Acceptance (Ctx, True, False), Order,
-                            Ctx.ASP_Lower_Categories, Radio_Old (I).P206);
+      Fits := (not Infill
+               and then Sl.Action in EVC_Radio_Info.Shortening
+                                   | EVC_Radio_Info.Conditional_Stop)
+        or else Radio_Fits (I, M, T,
+                            Acceptance (Ctx, True, False, Infill => Infill),
+                            Order, Ctx.ASP_Lower_Categories,
+                            Radio_Old (I).P206, Infill);
       if not Fits then
          Refused_R := True;
          Refused_Acc := Sl.From_Accepting;
          Refused_RIU := Sl.From_RIU;
+         Refused_T := Sl.Stamp;
          Record_Event (Info_Group, Change_No_Room, 1);
       end if;
    end Radio_Room;
@@ -3591,9 +3756,12 @@ is
               = ETCS_Catalogue.Track_P136)
       then
          Radio_Infill_Origin (I, T, O);
-         Take_Radio_Infill (I, T, Train, Ctx, Now_Ms, O);
+         Radio_Room (I, T, Ctx, True, O, Fits);
+         if Fits then
+            Take_Radio_Infill (I, T, Train, Ctx, Now_Ms, O);
+         end if;
       else
-         Radio_Room (I, T, Ctx, Fits);
+         Radio_Room (I, T, Ctx, False, 0, Fits);
          if Fits then
             Take_Radio (I, T, Train, Ctx, Now_Ms);
          end if;
@@ -3609,6 +3777,11 @@ is
                                   Now_Ms : Unsigned_64)
    is
    begin
+      --  the refusals of this cycle's messages only: the RBC is informed
+      --  once per message refused (3.16.3.1.1.2)
+      Refused_R := False;
+      Refused_Acc := False;
+      Refused_RIU := False;
       Radio_MA := False;
       Radio_SH := False;
       Radio_SH_N := 0;
@@ -5702,7 +5875,8 @@ is
 
    --  4.8.5.5, 4.8.5.6
    procedure Release_Balise_Set (Now_Ms  : Unsigned_64;
-                                 Context : Mode_Context_T)
+                                 Context : Mode_Context_T;
+                                 Refused : out Boolean)
      with Refined_Global =>
             (In_Out => (EVC_Track_Description.State,
                         EVC_Movement_Authority.State,
@@ -5714,17 +5888,19 @@ is
                         Events, Event_N, Cut, Msg_Count,
                         Balise_Buffer.State,
                         TAF_L2_New, TAF_L2_Loc, EOLM_New, EOLM_Got,
-                                EVC_Origins.State),
+                        EVC_Origins.State, Refused_Id),
              Output => (MA_Board, Profile_Overlap, Covered_Flag,
                         Slippery_Flag),
-             Input  => (EVC_Position.State,
+             Input  => (EVC_Position.State, EVC_Radio_Info.State,
                         EVC_Odometry.State, EVC_Train_Data.State,
                         Group_Country))
    is
       T     : Origin_Table_T := Origin_Table;
       Train : constant Train_Frame_T := Train_Frame;
+      Fits  : Boolean;
    begin
-      Take_Balise_Set (1, T, Train, Context, Now_Ms);
+      Take_Balise_Set (1, T, Train, Context, Now_Ms, Fits);
+      Refused := not Fits;
       Balise_Buffer.Delete_Oldest;
       Build_Mode_Conditions
         (T, Train,
