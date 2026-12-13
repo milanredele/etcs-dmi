@@ -1,0 +1,179 @@
+#!/bin/sh
+# The DMI's board, Waveshare's ESP32-P4 kit, under Espressif's ESP Emulator
+# (esp-emu, installed outside the repository by
+# ports/esp32p4/setup-emulator.sh): the program built by
+# ports/esp32p4/build.sh, packed into the image the chip's ROM starts from
+# flash offset 0x2000, run headless with the chip's own mask ROM (built
+# into the emulator) and a time limit, its lines on UART0 compared with
+# the expected ones.
+#
+#   ports/esp32p4/run.sh          # first: the first program's three lines
+#   ports/esp32p4/run.sh dmi      # the DMI renders planning_fs: the
+#                                 # frame's SHA-256 against the golden
+#   ports/esp32p4/run.sh probe    # what the ROM leaves and checks: prints
+#                                 # the answers, compares nothing
+#   EMU_TIME=60 ports/esp32p4/run.sh dmi   # the time limit of a run (s)
+#
+# The flash given to the emulator is a whole flash image as esptool's
+# merge-bin makes it: erased (0xFF) but for the image at 0x2000 (and, for
+# the DMI, its code at 0x10000, mapped by the program through the MMU).
+# The ROM reads the image's header there: byte 0x2002 the SPI mode and
+# byte 0x2003 the flash's size and clock (it prints "SPI mode:DIO, clock
+# div:2" from them); the bytes 0x0 .. 0x1FFF are erased on a real flash
+# too (esptool writes nothing there). An emulator is not the chip: what it
+# accepts the chip may refuse, so every result here is "under the
+# emulator" and the first hour with the board stays (README.md).
+#
+# Exit status 0 when every expected line came, 1 on a difference or a
+# failure, 77 with a line "esp32p4: SKIPPED: ..." when the emulator, the
+# toolchain or gprbuild is absent: a chain must not read 77 as a pass.
+set -e
+
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+ETCS_TOOLS=${ETCS_TOOLS:-$HOME/.local/share/etcs-dmi}
+EMU_VERSION=1.5.0
+EMU_TIME=${EMU_TIME:-30}
+MODE=${1:-first}
+SKIPPED=77
+PY="python3 -I"
+PACK=$ROOT/ports/esp32p4/tools/esp_image.py
+
+EMU=
+for e in "$ETCS_TOOLS"/esp-emu-$EMU_VERSION/esp-emu-$EMU_VERSION-*/esp-emu; do
+   [ -x "$e" ] && EMU=$e
+done
+if [ -z "$EMU" ]; then
+   echo "esp32p4: SKIPPED: no ESP Emulator $EMU_VERSION (ports/esp32p4/setup-emulator.sh; exit status $SKIPPED)"
+   exit $SKIPPED
+fi
+
+OUT=$ROOT/obj/esp32p4/run
+mkdir -p "$OUT"
+# the emulator's background self-update off: the pinned version is run
+echo '{"autoupdate": false}' > "$OUT/settings.json"
+
+# emulate flash seconds exit-on: run the flash image under the emulator
+# until the line exit-on comes or the time is out; UART0 into $OUT/uart.txt.
+# The emulator always has a network backend (no "none" on macOS); the
+# user-mode one, with no hostfwd rule it listens on no host port, and
+# restrict=yes blocks every connection the chip would start (DNS aside):
+# our programs use no network.
+emulate () {
+   set -- "$1" "$2" "$3"
+   rm -f "$OUT/uart.txt" "$OUT/emu.log"
+   "$EMU" --config "$OUT/settings.json" --chip esp32p4 --firmware "$1" \
+      --console uart0 --net user,net=10.0.2.0/24,restrict=yes \
+      --timeout "${2}s" \
+      ${3:+--exit-on "$3"} --log-file "$OUT/emu.log" \
+      < /dev/null > "$OUT/uart.raw" 2> "$OUT/emu.err" || true
+   tr -d '\r' < "$OUT/uart.raw" > "$OUT/uart.txt"
+}
+
+# build: the first program and the probe (build.sh skips with 77)
+build_first () {
+   B=0
+   sh "$ROOT/ports/esp32p4/build.sh" > "$OUT/build.txt" 2>&1 || B=$?
+   if [ $B -eq $SKIPPED ]; then
+      grep SKIPPED "$OUT/build.txt"
+      exit $SKIPPED
+   elif [ $B -ne 0 ]; then
+      cat "$OUT/build.txt"
+      exit 1
+   fi
+}
+
+# expect lines...: every line in order in the UART's output
+expect () {
+   MISSING=0
+   for line in "$@"; do
+      grep -qxF "$line" "$OUT/uart.txt" || { echo "  missing: $line"; MISSING=1; }
+   done
+   return $MISSING
+}
+
+FIRST=$ROOT/obj/esp32p4/first
+case $MODE in
+   first)
+      build_first
+      $PY "$PACK" --flash "$OUT/first_flash.bin" 0x10000 \
+         "0x2000=$FIRST/first.bin"
+      START=$(date +%s)
+      emulate "$OUT/first_flash.bin" "$EMU_TIME" \
+         "etcs-dmi esp32p4: the panel's mapping holds"
+      END=$(date +%s)
+      if expect "entry 0x4ffaa000" \
+            "etcs-dmi esp32p4: a line from Ada" \
+            "etcs-dmi esp32p4: elaboration ran, the frame is 640 x 480" \
+            "etcs-dmi esp32p4: the panel's mapping holds"; then
+         echo "esp32p4: first: the ROM started the image and the three lines came (esp-emu $EMU_VERSION, $((END - START)) s)"
+         exit 0
+      fi
+      cat "$OUT/uart.txt"
+      echo "esp32p4: first: lines missing (obj/esp32p4/run/uart.txt, emu.log)"
+      exit 1 ;;
+   dmi)
+      PICTURE=${DMI_PICTURE:-planning_fs}
+      case $PICTURE in
+         planning_fs) GOLDEN_NAME=planning_fs ;;
+         driver_id)   GOLDEN_NAME=startup_driver_id ;;
+         *)           GOLDEN_NAME= ;;
+      esac
+      B=0
+      DMI_PICTURE=$PICTURE sh "$ROOT/ports/esp32p4/build.sh" dmi \
+         > "$OUT/build.txt" 2>&1 || B=$?
+      if [ $B -eq $SKIPPED ]; then
+         grep SKIPPED "$OUT/build.txt"
+         exit $SKIPPED
+      elif [ $B -ne 0 ]; then
+         cat "$OUT/build.txt"
+         exit 1
+      fi
+      grep -E '^\.[a-z]+ ' "$OUT/build.txt"
+      DMI=$ROOT/obj/esp32p4/dmi-$PICTURE
+      $PY "$PACK" --flash "$OUT/dmi_flash.bin" 0x100000 \
+         "0x2000=$DMI/dmi.bin" "0x10000=$DMI/dmi.xip"
+      START=$(date +%s)
+      emulate "$OUT/dmi_flash.bin" "$EMU_TIME" "etcs-dmi esp32p4: done"
+      END=$(date +%s)
+      grep '^etcs-dmi\|^esp32p4' "$OUT/uart.txt" || true
+      DIGEST=$(sed -n 's/^etcs-dmi esp32p4: frame sha256 //p' "$OUT/uart.txt")
+      if [ -z "$DIGEST" ]; then
+         cat "$OUT/uart.txt"
+         echo "esp32p4: dmi: no frame digest within $EMU_TIME s (obj/esp32p4/run/uart.txt, emu.log)"
+         exit 1
+      fi
+      if [ -z "$GOLDEN_NAME" ]; then
+         echo "esp32p4: dmi: $PICTURE rendered, frame sha256 $DIGEST (no golden; $((END - START)) s)"
+         exit 0
+      fi
+      GOLDEN=$(cut -d' ' -f1 "$ROOT/test/golden/$GOLDEN_NAME.sha256")
+      if [ "$DIGEST" = "$GOLDEN" ]; then
+         echo "esp32p4: dmi: $PICTURE rendered from flash, frame equal to the golden $GOLDEN_NAME (esp-emu $EMU_VERSION, $((END - START)) s)"
+         exit 0
+      fi
+      echo "esp32p4: dmi: $PICTURE: frame sha256 $DIGEST differs from the golden $GOLDEN_NAME $GOLDEN"
+      exit 1 ;;
+   probe)
+      build_first
+      $PY "$PACK" "$FIRST/probe" "$OUT/probe.bin" > /dev/null
+      printf 'DMI!' > "$OUT/marker.bin"
+      $PY "$PACK" --flash "$OUT/probe_flash.bin" 0x20000 \
+         "0x2000=$OUT/probe.bin" "0x10000=$OUT/marker.bin"
+      emulate "$OUT/probe_flash.bin" "${EMU_TIME}" ""
+      echo "== the probe, $EMU_TIME s, the watchdogs not stopped"
+      cat "$OUT/uart.txt"
+      for KIND in checksum chip address digest; do
+         $PY "$PACK" --bad "$KIND" "$FIRST/first.bin" "$OUT/bad_$KIND.bin"
+         $PY "$PACK" --flash "$OUT/bad_flash.bin" 0x10000 \
+            "0x2000=$OUT/bad_$KIND.bin"
+         emulate "$OUT/bad_flash.bin" 4 ""
+         echo "== a bad $KIND, 4 s"
+         head -12 "$OUT/uart.txt"
+         # an image the emulator refuses before the ROM runs
+         [ -s "$OUT/uart.txt" ] || tail -1 "$OUT/emu.err"
+      done
+      exit 0 ;;
+   *)
+      echo "esp32p4: unknown mode $MODE (first, dmi, probe)"
+      exit 1 ;;
+esac

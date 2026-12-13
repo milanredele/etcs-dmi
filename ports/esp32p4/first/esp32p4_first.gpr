@@ -12,10 +12,11 @@ project ESP32P4_First is
    for Source_Dirs use (".", "../panel", "../../../dmi");
    for Object_Dir use "../../../obj/esp32p4/first";
    for Exec_Dir use "../../../obj/esp32p4/first";
-   for Main use ("first_main.adb");
+   for Main use ("first_main.adb", "probe_main.adb");
 
    package Builder is
       for Executable ("first_main.adb") use "first";
+      for Executable ("probe_main.adb") use "probe";
    end Builder;
 
    package Compiler is

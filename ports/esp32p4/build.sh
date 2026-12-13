@@ -1,13 +1,17 @@
 #!/bin/sh
-# The first program for the DMI's board, Waveshare's ESP32-P4 kit
-# (ports/esp32p4/first), built with the RISC-V cross compiler and the light
-# runtime light-rv32imafc that ports/dmi/setup-toolchain.sh installs, and
-# packed by ports/esp32p4/tools/esp_image.py into the image the chip's ROM
-# loads from flash offset 0x2000. Nothing of it runs on this host (no
-# emulator has the ESP32-P4): the build without a message, the sizes and the
-# image read back are what is checked here.
+# The programs for the DMI's board, Waveshare's ESP32-P4 kit: the first
+# program and its probe (ports/esp32p4/first) or the DMI (ports/esp32p4/dmi),
+# built with the RISC-V cross compiler and the light runtime light-rv32imafc
+# that ports/dmi/setup-toolchain.sh installs, and packed by
+# ports/esp32p4/tools/esp_image.py into the image the chip's ROM loads from
+# flash offset 0x2000 (the DMI's code apart, for flash offset 0x10000). The
+# build without a message, the sizes and the image read back are what is
+# checked here; ports/esp32p4/run.sh runs them under Espressif's ESP
+# Emulator.
 #
-#   ports/esp32p4/build.sh        # obj/esp32p4/first/first.bin
+#   ports/esp32p4/build.sh        # obj/esp32p4/first/first.bin, probe.bin
+#   ports/esp32p4/build.sh dmi    # obj/esp32p4/dmi-planning_fs/dmi.bin and
+#                                 # dmi.xip (DMI_PICTURE as in ports/dmi)
 #
 # Exit status 0 when the image is built and reads back, 1 on a failure or a
 # message of the build, 77 with a line "esp32p4: SKIPPED: ..." when gprbuild,
@@ -40,28 +44,41 @@ if [ -z "$TOOLCHAIN" ] || [ ! -f "$RTS/adalib/a-stream.ali" ]; then
    exit $SKIPPED
 fi
 
-OUT=$ROOT/obj/esp32p4/first
+case ${1:-first} in
+   first) PROJECT=first/esp32p4_first.gpr; EXE=first
+          OUT=$ROOT/obj/esp32p4/first ;;
+   dmi)   PICTURE=${DMI_PICTURE:-planning_fs}
+          PROJECT=dmi/esp32p4_dmi.gpr; EXE=dmi
+          OUT=$ROOT/obj/esp32p4/dmi-$PICTURE ;;
+   *)     echo "esp32p4: unknown program $1 (first, dmi)"; exit 1 ;;
+esac
 mkdir -p "$OUT"
 # the start and the memory map are not in gprbuild's dependencies
-rm -f "$OUT/first" "$OUT/first.bin"
+rm -f "$OUT/$EXE" "$OUT/$EXE.bin" "$OUT/$EXE.xip" "$OUT/probe"
 if ! (cd "$ROOT" && PATH=$TOOLCHAIN/bin:$PATH gprbuild -p -j0 \
-        -P ports/esp32p4/first/esp32p4_first.gpr \
+        -P "ports/esp32p4/$PROJECT" ${PICTURE:+-XDMI_PICTURE="$PICTURE"} \
         --target="$TRIPLET" --RTS="$RTS") > "$OUT/build.log" 2>&1; then
    tail -20 "$OUT/build.log"
-   echo "esp32p4: the build failed (obj/esp32p4/first/build.log)"
+   echo "esp32p4: the build failed ($OUT/build.log)"
    exit 1
 fi
 MSG='\.(ad[bs]|S|ld):[0-9]+:|warning'
 if grep -E "$MSG" "$OUT/build.log" >/dev/null; then
    grep -E "$MSG" "$OUT/build.log" | head -10
-   echo "esp32p4: the build has messages (obj/esp32p4/first/build.log)"
+   echo "esp32p4: the build has messages ($OUT/build.log)"
    exit 1
 fi
 
-"$TOOLCHAIN/bin/$TRIPLET-size" -A "$OUT/first" | \
-   awk '$1 ~ /^\.(text|rodata|data|bss|stack)$/ { printf "%-8s %7d B at 0x%08x\n", $1, $2, $3 }'
-python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/first" "$OUT/first.bin"
-python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" --check "$OUT/first.bin"
+"$TOOLCHAIN/bin/$TRIPLET-size" -A "$OUT/$EXE" | \
+   awk '$1 ~ /^\.(loader|text|rodata|data|bss|stack)$/ { printf "%-8s %7d B at 0x%08x\n", $1, $2, $3 }'
+python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/$EXE" "$OUT/$EXE.bin" \
+   --xip "$OUT/$EXE.xip"
+python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" --check "$OUT/$EXE.bin"
+if [ "$EXE" = dmi ]; then
+   echo "esp32p4: built; to flash: write_flash 0x2000 $OUT/dmi.bin 0x10000 $OUT/dmi.xip"
+   exit 0
+fi
+python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/probe" "$OUT/probe.bin"
 echo "esp32p4: built; to flash, on the bench's PC with the kit's UART port:"
 echo "  esptool.py --chip esp32p4 -p <port> -b 460800 write_flash 0x2000 obj/esp32p4/first/first.bin"
 echo "  then a terminal at 115200 bit/s on the same port, and the RESET key"

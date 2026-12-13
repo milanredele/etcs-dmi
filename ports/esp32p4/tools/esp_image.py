@@ -6,9 +6,17 @@ ESP-IDF's App Image Format page and esp_app_format.h, esptool's Firmware
 Image Format page, read 2026-12-13). Standard library only.
 
   esp_image.py ELF IMAGE [--spi-mode dio] [--flash-size 16MB]
-               [--min-rev N] [--max-rev N]
+               [--min-rev N] [--max-rev N] [--xip FILE]
+               (--xip: the ELF's segments at 0x4001_0000 and above, in the
+               flash's window, go to FILE for flash offset 0x10000, mapped
+               by the program itself; the image holds the others)
   esp_image.py --check IMAGE      # the image read back and verified
   esp_image.py --selftest         # a synthetic ELF packed and checked
+  esp_image.py --flash OUT SIZE OFFSET=FILE...   # a whole flash, 0xFF
+               elsewhere (what the emulator takes as --firmware)
+  esp_image.py --bad KIND IMAGE OUT   # one rule broken: checksum, chip,
+               address or digest (what the ROM checks, asked under the
+               emulator: ports/esp32p4/run.sh probe)
 
 The image: a 24-byte header (magic 0xE9, the segment count, the SPI mode,
 the flash size and frequency nibbles, the entry address, the extended
@@ -32,6 +40,10 @@ CHECKSUM_SEED = 0xEF
 WP_PIN_DISABLED = 0xEE
 HEADER_LENGTH = 24
 L2MEM = (0x4FF00000, 0x4FFC0000)
+# the external flash's window of the cache and the MMU (TRM Table 9.3-1),
+# and where our programs put their code mapped from flash: offset 0x10000
+XIP_WINDOW = (0x40000000, 0x44000000)
+XIP_BASE = 0x40010000
 SPI_MODES = {"qio": 0, "qout": 1, "dio": 2, "dout": 3}
 FLASH_SIZES = {"1MB": 0, "2MB": 1, "4MB": 2, "8MB": 3, "16MB": 4,
                "32MB": 5, "64MB": 6, "128MB": 7}
@@ -127,6 +139,64 @@ def check(image):
     return entry, segments
 
 
+BAD_KINDS = ("checksum", "chip", "address", "digest")
+
+
+def bad_image(image, kind):
+    """A copy of a good image with one rule of the format broken, the
+    SHA-256 recomputed unless the digest is the rule: the checksum byte
+    changed, the chip id of the ESP32-S3 (0x0009), the first segment's
+    load address in the PSRAM's window (0x4800_0000), or the digest
+    changed. For asking the ROM which rule it checks."""
+    bad = bytearray(image)
+    body_end = len(bad) - 32
+    if kind == "checksum":
+        bad[body_end - 1] ^= 0x5A
+    elif kind == "chip":
+        struct.pack_into("<H", bad, 12, 0x0009)
+    elif kind == "address":
+        struct.pack_into("<I", bad, HEADER_LENGTH, 0x48000000)
+    elif kind == "digest":
+        bad[-1] ^= 0x01
+        return bytes(bad)
+    else:
+        raise ImageError("no bad image of kind %s" % kind)
+    bad[body_end:] = hashlib.sha256(bytes(bad[:body_end])).digest()
+    return bytes(bad)
+
+
+def split_xip(segments):
+    """The segments the ROM loads (in L2MEM) and the flash's part that the
+    program maps itself through the MMU, one to one (the address 0x4000_0000
+    + n at flash offset n): the bytes from XIP_BASE to the end of the last
+    segment in the flash's window, erased (0xFF) between segments."""
+    loaded = [s for s in segments if not XIP_WINDOW[0] <= s[0] < XIP_WINDOW[1]]
+    mapped = [s for s in segments if XIP_WINDOW[0] <= s[0] < XIP_WINDOW[1]]
+    if not mapped:
+        return loaded, b""
+    if min(address for address, _ in mapped) < XIP_BASE:
+        raise ImageError("a flash segment below 0x%08x" % XIP_BASE)
+    end = max(address + len(data) for address, data in mapped)
+    if end > XIP_WINDOW[1]:
+        raise ImageError("a flash segment beyond the window")
+    blob = bytearray(b"\xff" * (end - XIP_BASE))
+    for address, data in mapped:
+        blob[address - XIP_BASE:address - XIP_BASE + len(data)] = data
+    return loaded, bytes(blob)
+
+
+def flash_image(size, parts):
+    """A flash of size bytes erased (0xFF) with each (offset, data) of
+    parts written at its offset, as esptool's merge-bin makes it."""
+    flash = bytearray(b"\xff" * size)
+    for offset, data in parts:
+        if offset < 0 or offset + len(data) > size:
+            raise ImageError("0x%x+%d outside a flash of %d B"
+                             % (offset, len(data), size))
+        flash[offset:offset + len(data)] = data
+    return bytes(flash)
+
+
 def synthetic_elf(entry, loads):
     """A minimal ELF: (address, file data, memory size) per PT_LOAD."""
     phoff, phentsize = 52, 32
@@ -199,6 +269,21 @@ def selftest():
         expect(False, "an ARM ELF accepted")
     except ImageError:
         expect(True, "an ARM ELF")
+    for kind in BAD_KINDS:
+        try:
+            check(bad_image(image, kind))
+            expect(kind == "address", "a bad %s accepted" % kind)
+        except ImageError:
+            expect(kind != "address", "a bad %s refused" % kind)
+    loaded, xip = split_xip([(0x4FF00000, b"ab"), (0x40010000, b"cd"),
+                             (0x40010008, b"ef")])
+    expect(loaded == [(0x4FF00000, b"ab")]
+           and xip == b"cd" + b"\xff" * 6 + b"ef", "flash part split")
+    flash = flash_image(0x4000, [(0x2000, image)])
+    expect(len(flash) == 0x4000 and flash[:0x2000] == b"\xff" * 0x2000
+           and flash[0x2000:0x2000 + len(image)] == image
+           and flash[0x2000 + len(image):] == b"\xff" * (
+               0x2000 - len(image)), "flash image")
     for failure in failures:
         print("esp_image selftest: FAILED: %s" % failure)
     print("esp_image selftest: %d checks, %d failed"
@@ -209,6 +294,17 @@ def selftest():
 def main(argv):
     if argv[1:] == ["--selftest"]:
         return selftest()
+    if len(argv) >= 4 and argv[1] == "--flash":
+        parts = []
+        for part in argv[4:]:
+            offset, name = part.split("=", 1)
+            parts.append((int(offset, 0), open(name, "rb").read()))
+        open(argv[2], "wb").write(flash_image(int(argv[3], 0), parts))
+        return 0
+    if len(argv) == 5 and argv[1] == "--bad":
+        open(argv[4], "wb").write(bad_image(open(argv[3], "rb").read(),
+                                            argv[2]))
+        return 0
     if len(argv) == 3 and argv[1] == "--check":
         entry, segments = check(open(argv[2], "rb").read())
         print("entry 0x%08x" % entry)
@@ -220,6 +316,14 @@ def main(argv):
         return 2
     options = dict(zip(argv[3::2], argv[4::2]))
     entry, segments = elf_segments(open(argv[1], "rb").read())
+    segments, xip = split_xip(segments)
+    if xip:
+        if "--xip" not in options:
+            raise ImageError("segments in the flash's window: --xip FILE")
+        open(options["--xip"], "wb").write(xip)
+        print("%s: %d B for flash offset 0x%x, mapped at 0x%08x"
+              % (options["--xip"], len(xip), XIP_BASE - XIP_WINDOW[0],
+                 XIP_BASE))
     image = pack(entry, segments,
                  spi_mode=options.get("--spi-mode", "dio"),
                  flash_size=options.get("--flash-size", "16MB"),

@@ -1,16 +1,19 @@
 /* The memory map of the first program on the ESP32-P4: everything in the
-   low 128 KB of L2MEM (0x4FF0_0000, TRM Table 9.3-1), which the ROM
-   loads from the image's segments (ports/esp32p4/tools/esp_image.py: one
-   segment per loadable part of the ELF). Assumed, the checklist of the
-   first hour: the ROM keeps its own data and stack above it, and none of
-   the four L2 cache configurations (TRM 9.3.2) takes these addresses as
-   cache while the ROM runs. */
+   64 KB of L2MEM at 0x4FFA_A000 (TRM Table 9.3-1), which the ROM loads
+   from the image's segments (ports/esp32p4/tools/esp_image.py: one
+   segment per loadable part of the ELF): below the ROM's own stack
+   (0x4FFB_AFC0 .. 0x4FFB_CFC0) and data (from 0x4FFB_FBB0), where
+   ESP-IDF's bootloader is loaded on the chip's revision 3, and above
+   the L2 cache, which takes the low end of L2MEM, 128 to 512 KB (ESP-IDF's
+   linker scripts, read as documentation: ports/esp32p4/dmi/memory.ld).
+   The emulator loads and runs it at 0x4FF0_0000 as well: it models no
+   cache in L2MEM. */
 
 ENTRY(_start)
 
 MEMORY
 {
-  L2MEM (rwx) : ORIGIN = 0x4FF00000, LENGTH = 128K
+  L2MEM (rwx) : ORIGIN = 0x4FFAA000, LENGTH = 0x4FFBA000 - 0x4FFAA000
 }
 
 _MAIN_STACK_SIZE = 16 * 1024;
