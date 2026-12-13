@@ -288,7 +288,10 @@ index of `General_Parameters.Color`) on the 720 x 1280 panel a line at a
 time (`Panel_Line`: one line of 2160 B, no second frame beside the
 panel's own), turned a quarter either way, 1:1 in a black border
 (480 x 640 at column 120, line 320) or enlarged by 3:2 (720 x 960 from
-line 160). The colour format is RGB888, red first: DMI 5.2.1.3.1 asks
+line 160). **The default is 3:2** (`Default_Placement`, and a
+`Placement_T` left to its defaults), by the user's word of 2026-12-13
+(B10687); 1:1 is kept, selected by `Scale => One_To_One`. The colour
+format is RGB888, red first: DMI 5.2.1.3.1 asks
 the 24-bit values of Table 4 and RGB565 would change them; the DSI host
 takes RGB888 (from memory: [TRM] ch. 44, its byte order in memory, to
 read). The enlarging samples at the panel pixels' centres: a DMI pixel

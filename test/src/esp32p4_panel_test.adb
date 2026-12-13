@@ -271,6 +271,13 @@ begin
    end loop;
    Frame (5 * DMI_Width + 7) := 200;
 
+   --  the default placement is 3:2, and a record left to its defaults
+   --  is that placement; 1:1 stays selectable (checked in the loop)
+   Check (Default_Placement.Scale = Three_Halves,
+          "the default placement enlarges by 3:2");
+   Check (Placement_T'(others => <>) = Default_Placement,
+          "a placement left to its defaults is the default placement");
+
    for Turn in Turn_T loop
       for Scale in Scale_T loop
          Check_Placement ((Turn => Turn, Scale => Scale),

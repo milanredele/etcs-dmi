@@ -63,6 +63,12 @@ package ESP32P4_Panel is
       Scale : Scale_T := Three_Halves;
    end record;
 
+   --  The placement a box takes unless told otherwise: enlarged by 3:2
+   --  (decision: the user's, the width filled; 1:1 in a black border
+   --  stays selectable by Scale => One_To_One); the turn is the box's
+   Default_Placement : constant Placement_T :=
+     (Turn => Clockwise, Scale => Three_Halves);
+
    type Point_T is record
       Inside : Boolean := False;
       X      : DMI_X := 0;
