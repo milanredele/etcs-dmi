@@ -121,13 +121,15 @@ is
    --  the power on, cleared by a power-up after the power was off (for
    --  Isolation the user's decision of 2026-12-12, not a transition of
    --  the table). Fault_Mark: a safety critical fault memorised in
-   --  Passive Shunting (4.4.20.1.10: PS goes on, the fault handled when
-   --  PS is left), not a mode held over a reset; the order of 4.11.1.4
-   --  is still evaluated from it (PS is what was left to No Power) and
-   --  the fault is not kept over No Power (the user's decision of
-   --  2026-12-13). An image with any mark is read at the power-up as
-   --  after a cold movement (EVC_Core.Power_Up). One component of four
-   --  values: the marks are never set together
+   --  Sleeping, Non Leading or Passive Shunting (4.4.6.1.6, 4.4.15.1.5,
+   --  4.4.20.1.10: the mode goes on, the fault handled when it is left),
+   --  not a mode held over a reset; from an image of Passive Shunting the
+   --  order of 4.11.1.4 is still evaluated (PS is what was left to No
+   --  Power); the fault is not kept over No Power (the user's decision of
+   --  2026-12-13, Sleeping and Non Leading as Passive Shunting). An image
+   --  with any mark is read at the power-up as after a cold movement
+   --  (EVC_Core.Power_Up). One component of four values: the marks are
+   --  never set together
    type Mark_T is (No_Mark, Failure_Mark, Isolation_Mark, Fault_Mark);
 
    --  @req 3.5.6.2

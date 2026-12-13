@@ -21,6 +21,7 @@
 pragma Unevaluated_Use_Of_Old (Allow);
 
 with ETCS_Bits;
+with ETCS_Variables;
 with ETCS_Message;
 with ETCS_Message_Catalogue;
 with ETCS_Packet_Index;
@@ -90,6 +91,9 @@ is
       --  4.8.3.1.1: a message of a radio infill unit, its information on
       --  the rows "From RBC: No"
       From_RIU           : Boolean := False;
+      --  the time stamp of the message (T_TRAIN), for its
+      --  acknowledgement withdrawn when it is refused (3.16.3.5.1)
+      Stamp              : ETCS_Variables.T_TRAIN_T := 0;
    end record;
 
    function Count return Count_T

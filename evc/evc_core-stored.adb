@@ -345,7 +345,8 @@ is
          EVC_Position.Refuse_Taken (EVC_Stored_Information.Refused_Group,
                                     EVC_Stored_Information.Refused_Linked);
       end if;
-      --  3.16.3.1.1.2: the RBC of a radio message refused so informed
+      --  3.16.3.1.1.2: the RBC of a radio message refused so informed;
+      --  3.16.3.5.1: its acknowledgement not sent
       if EVC_Stored_Information.Radio_Refused
         and then not EVC_Stored_Information.Radio_Refused_RIU
       then
@@ -356,11 +357,26 @@ is
                then EVC_Radio.Accepting else EVC_Radio.Supervising);
          begin
             if S /= EVC_Radio.No_Session then
-               EVC_Sessions.Take_Inconsistent (EVC_Radio.Session_T (S));
+               EVC_Sessions.Take_Refused
+                 (EVC_Radio.Session_T (S),
+                  EVC_Stored_Information.Radio_Refused_Stamp);
             end if;
          end;
       end if;
    end React_To_Refusals;
+
+   --  3.16.1.4: the reaction to a set of the balise transition buffer
+   --  refused as a whole at its release, a profile store having no room
+   --  for it. Decision: the service brake of a group's refused message
+   --  without its link's reaction (EVC_Position.Refuse_Taken, Linked
+   --  False: the linking of that group was judged at its reception)
+   procedure React_To_Released (Refused : Boolean) is
+   begin
+      if Refused then
+         EVC_Position.Refuse_Taken (EVC_Stored_Information.Refused_Group,
+                                    False);
+      end if;
+   end React_To_Released;
 
    procedure Evaluate_Stored_Information is
       Frame : EVC_DMI_Port.Frame_Buffer_T;
@@ -555,6 +571,7 @@ is
    end Release_Unit_Packets;
 
    procedure Release_Transition_Buffer is
+      Refused   : Boolean;
       First     : Positive;
       M_Status  : ETCS_Message.Status_T;
       S         : RTM_Session_T;
@@ -609,7 +626,8 @@ is
             EVC_Position.Next_Message;
             Release_Unit_Packets (1);
             EVC_Stored_Information.Release_Balise_Set
-              (Unsigned_64 (Clock_Ms), Ctx);
+              (Unsigned_64 (Clock_Ms), Ctx, Refused);
+            React_To_Released (Refused);
             Apply_Cut;
          end loop;
       end if;
@@ -644,7 +662,8 @@ is
          then
             Release_Unit_Packets (1);
             EVC_Stored_Information.Release_Balise_Set
-              (Unsigned_64 (Clock_Ms), Ctx);
+              (Unsigned_64 (Clock_Ms), Ctx, Refused);
+            React_To_Released (Refused);
          else
             First := EVC_Radio_Info.Count + 1;
             Accepting := EVC_Radio_Authority.Released_Accepting;

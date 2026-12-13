@@ -126,7 +126,12 @@ is
 
    --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: the modes of a sleeping, non
    --  leading or Passive Shunting engine, which a safety critical fault
-   --  shall not stop if possible: the fault is memorised there
+   --  shall not stop if possible: the fault is memorised there. A fault
+   --  memorised in Passive Shunting stays memorised when the mode changes
+   --  to Sleeping by [14] (4.6.2: no cell from SL to SF; 4.4.20.1.10
+   --  "handled when PS is left" read with 4.4.6.1.6: SL keeps it too),
+   --  and is handled when the engine leaves the three modes. Decision:
+   --  the user, 2026-12-13
    function Fault_Kept_Mode (M : Mode_T) return Boolean is
      (M in M_SL | M_NL | M_PS)
      with Global => null;

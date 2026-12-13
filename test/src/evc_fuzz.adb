@@ -104,6 +104,7 @@ with EVC_Sessions;
 with EVC_Stored_Information;
 with EVC_Supervision_Input;
 with EVC_Text_Messages;
+with EVC_Track_Conditions;
 with EVC_Track_Description;
 with Interfaces;   use Interfaces;
 
@@ -1170,6 +1171,11 @@ procedure EVC_Fuzz is
       Cat.Track_P71, Cat.Track_P80, Cat.Track_P88, Cat.Track_P141);
 
    E3_Cycles     : Natural := 0;
+   --  the most elements a profile store held in a cycle, and the cycles
+   --  in which an element found no room (none expected: a message that
+   --  would overflow a store is refused before it is taken)
+   E3_Store_Most : Natural := 0;
+   E3_Lost       : Natural := 0;
    E3_Messages   : Natural := 0;
    E3_MAs        : Natural := 0;
    E3_Plannings  : Natural := 0;
@@ -1397,6 +1403,20 @@ procedure EVC_Fuzz is
            EVC_Stored_Information.Current;
       begin
          E3_Cycles := E3_Cycles + 1;
+         E3_Store_Most := Natural'Max
+           (E3_Store_Most, Natural'Max
+              (Natural'Max (EVC_Track_Description.SSP.Count,
+                            EVC_Track_Description.Gradients.Count),
+               Natural'Max (EVC_Track_Description.TSR.Count,
+                            EVC_Track_Conditions.Conditions.Count)));
+         if EVC_Track_Description.Lost > 0
+           or else EVC_Track_Conditions.Conditions.Lost > 0
+           or else EVC_Track_Conditions.Big_Metal_Masses.Lost > 0
+           or else EVC_Track_Conditions.Platforms.Lost > 0
+         then
+            E3_Lost := E3_Lost + 1;
+            Violation ("an element of a profile store dropped", Step);
+         end if;
          if not Sorted (EVC_Stored_Information.MRSP_Steps)
            or else not Below (EVC_Stored_Information.MRSP_Steps,
                               EVC_Stored_Information.MRSP_Sources, 0,
@@ -2531,6 +2551,8 @@ begin
              & "  MSG_TRACK_COND:" & Natural'Image (E3_Conditions)
              & "  PBD sections:" & Natural'Image (E3_PBD)
              & " (checked:" & Natural'Image (E3_PBD_Check) & ")"
+             & "  most in a store:" & Natural'Image (E3_Store_Most)
+             & " (cycles with one dropped:" & Natural'Image (E3_Lost) & ")"
              & "  violations:" & Natural'Image (Violations)
              & "  raised:" & Natural'Image (Raised));
    Put ("stored information, cycles by mode:");

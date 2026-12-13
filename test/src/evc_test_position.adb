@@ -2627,9 +2627,11 @@ package body EVC_Test_Position is
    --  left invalid, the table deleted, no fault memorised. Controls: PS
    --  without a fault over the same power cut: all valid again
    --  (4.11.1.1); the fault handled when PS is left by opening a desk:
-   --  System Failure in that cycle. SL and NL (4.4.6.1.6, 4.4.15.1.5) the
-   --  same over the power cut. Decision (the restrictive side, the user's
-   --  confirmation pending): a reset with the power on in any of the
+   --  System Failure in that cycle; PS left to SL by [14], the fault kept
+   --  (the user's decision of 2026-12-13), handled when SL is left. SL
+   --  and NL (4.4.6.1.6, 4.4.15.1.5) the same over the power cut.
+   --  Decision (the restrictive side, confirmed by the user on
+   --  2026-12-13): a reset with the power on in any of the
    --  three with the fault memorised leaves the mode, the fault handled:
    --  SF, its mark set; control: the reset in PS without a fault, SB
    procedure Scenario_Kept_PS_Fault is
@@ -2729,6 +2731,32 @@ package body EVC_Test_Position is
              and then EVC_Retained.Failure_Marked,
              "kept PS fault: control, a desk opened: PS left, the fault "
              & "handled, SF and its mark (4.4.20.1.10), mode "
+             & EVC_Core.Mode'Image);
+      --  the user's decision of 2026-12-13: a fault memorised in PS stays
+      --  memorised when the mode changes to Sleeping by [14] (4.6.2 has
+      --  no cell from SL to SF), the kept image's mark still the fault's;
+      --  handled when Sleeping is left to a mode that does not keep it
+      PS_Mission (Fault => True);
+      Signal (Sleeping_Requested, True);
+      Cycle;
+      declare
+         K : EVC_Retained.Kept_T;
+      begin
+         EVC_Retained.Load (K);
+         Check (EVC_Core.Mode = EVC_Modes.M_SL
+                and then EVC_Core.Fault_Memorised
+                and then not EVC_Core.Failed
+                and then K.Mark = EVC_Retained.Fault_Mark,
+                "kept PS fault: PS left to SL by [14], the fault still "
+                & "memorised, the mark " & K.Mark'Image
+                & " (4.4.20.1.10, 4.4.6.1.6), mode " & EVC_Core.Mode'Image);
+      end;
+      Signal (Sleeping_Requested, False);
+      Cycle;
+      Check (EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_SF
+             and then EVC_Retained.Failure_Marked,
+             "kept PS fault: SL left to a mode that does not keep the "
+             & "fault: handled, SF and its mark (4.4.6.1.6), mode "
              & EVC_Core.Mode'Image);
       --  SL and NL memorise the fault as PS does (4.4.6.1.6, 4.4.15.1.5)
       for M of Mode_List'(EVC_Modes.M_SL, EVC_Modes.M_NL) loop

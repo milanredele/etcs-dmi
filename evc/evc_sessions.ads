@@ -246,6 +246,17 @@ is
      with Global => (In_Out => State, Input => EVC_Radio.State),
           Post => Has_Released = Has_Released'Old;
 
+   --  1d. 3.16.3.5.1, 3.16.3.1.1.2: the radio message of time stamp T
+   --  received on S found inconsistent after its reception (refused as
+   --  a whole by the stored information, a profile store having no
+   --  room for it): reported as Take_Inconsistent, and the
+   --  acknowledgement it asked for not sent ("unless this message is
+   --  considered as inconsistent")
+   procedure Take_Refused (S : EVC_Radio.Session_T;
+                           T : ETCS_Variables.T_TRAIN_T)
+     with Global => (In_Out => State, Input => EVC_Radio.State),
+          Post => Has_Released = Has_Released'Old;
+
    --  1d. The message of the last Take_Message or Take_Inconsistent was
    --  inconsistent (3.16.3.1.1) and reported: JRU record 13 with its
    --  M_ERROR (7.5.1.64)

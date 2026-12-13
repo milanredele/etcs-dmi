@@ -558,8 +558,9 @@ is
       --  store frozen while the train rolled to its stop) and Isolation's
       --  (frozen so before a failure, or an Isolation in which the train
       --  may have been moved: the user's decision of 2026-12-13, whatever
-      --  the way into Isolation), the mark of a fault memorised in Passive
-      --  Shunting (kept by an on-board that held a safety critical fault:
+      --  the way into Isolation), the mark of a fault memorised in
+      --  Sleeping, Non Leading or Passive Shunting (kept by an on-board
+      --  that held a safety critical fault:
       --  the user's decision of 2026-12-13, the fault not kept), and any
       --  image at a reset with the power on (a cycle old, the train moving
       --  through the reset)
@@ -659,7 +660,7 @@ is
       --  emergency brake commanded and the failure's records sent once
       --  (4.4.5.1.2), whatever else was kept, and the mark set again.
       --  After a power-off the mark is dropped. Decision (the restrictive
-      --  side, the user's confirmation pending): a fault memorised in SL,
+      --  side, confirmed by the user on 2026-12-13): a fault memorised in SL,
       --  NL or PS (4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: handled when the
       --  mode is left) is handled at a reset, which leaves that mode: SF
       --  as from System Failure's mark; after a power-off not kept

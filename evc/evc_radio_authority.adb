@@ -641,6 +641,7 @@ is
       Sl.Old_Level_Coding := EVC_Received.Last_Old_Level_Coding;
       Sl.X1_Sender := EVC_Received.Last_Version in 16 .. 17;
       Sl.From_RIU := From_RIU;
+      Sl.Stamp := Stamp_Of_Last;
       --  3.10.2.4: no MA while an emergency stop is not revoked
       Sl.MA_Allowed := not Any_Stop;
       --  3.10.2.2: the stop location of message 15 from the shifted

@@ -253,6 +253,20 @@ is
                   return Natural
      with Post => Kept'Result <= St.Count;
 
+   --  The elements one packet of a profile appends at most: its first
+   --  element and its iterations (N_ITER, 31 at most), or the elements
+   --  of its iterations and the open end of its profile (3.6.3.2.2 d)
+   Packet_Most : constant := 32;
+
+   --  Packets packets of a message, each appending Most elements at
+   --  most, have room in the store St whatever they cut, replace or
+   --  bring: the count of Need_T is needed only without it (a message
+   --  keeps at most the elements St holds, Kept)
+   function Room_For (St      : Store_T;
+                      Packets : Natural;
+                      Most    : Positive := Packet_Most) return Boolean
+   is (Packets <= (Max_Stored - St.Count) / Most);
+
    --  The message leaves no element of the store without room
    function Fits (St : Store_T; T : Origin_Table_T; N : Need_T; Msg : Natural)
                   return Boolean

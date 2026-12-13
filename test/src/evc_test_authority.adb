@@ -4311,6 +4311,99 @@ package body EVC_Test_Authority is
       return Message_Bytes (W);
    end Toggle;
 
+   procedure Scenario_Store_Full_Radio is
+      MA_0   : EVC_Movement_Authority.MA_T;
+      G_0    : Natural;
+      Count, Error, Acks : Natural := 0;
+
+      --  Message 3 of the group 10: the MA of (150, 100) m (within its
+      --  gradients, 310 m), an SSP and Packets packets 21 of 31 gradients
+      --  each from the group on (a store holds 96)
+      function Message (Packets : Positive) return Byte_Array is
+         W  : Writer_T;
+         V  : ETCS_Message.Value_Array := (others => 0);
+         OK : Boolean;
+         L  : Grad_List (1 .. 32) := (others => (10, 1));
+      begin
+         L (1) := (0, 1);
+         L (32) := (10, End_Mark);
+         V (3) := Unsigned_64 (Stamp);
+         V (4) := 1;
+         V (5) := 123;
+         V (6) := 10;
+         Start_Message (W, MCat.Track_M3, V);
+         T15.Encode (To_P15 (MA_Of ((150, 100))), W, OK);
+         Check (OK, "store full, radio: packet 15 encoded");
+         T27.Encode (SSP ((1 => (0, 100, False))), W, OK);
+         for K in 1 .. Packets loop
+            T21.Encode (Grad (L), W, OK);
+         end loop;
+         Check (OK, "store full, radio: the packets encoded");
+         return Message_Bytes (W);
+      end Message;
+
+      --  Two cycles at standstill, the error reports and the
+      --  acknowledgements (message 146) of each added up
+      procedure Step is
+         C, E : Natural;
+         M    : ETCS_Message.Message_T;
+         St   : ETCS_Message.Status_T;
+         use type ETCS_Message.Status_T;
+      begin
+         for K in 1 .. 2 loop
+            Stand;
+            for N in 1 .. Radio_Outputs loop
+               Decode_Radio_Message (N, M, St);
+               if St = ETCS_Message.Accepted
+                 and then M.Kind = MCat.Train_M146
+               then
+                  Acks := Acks + 1;
+               end if;
+            end loop;
+            Balise_Error_Reports (0, C, E);
+            Count := Count + C;
+            if C > 0 then
+               Error := E;
+            end if;
+         end loop;
+      end Step;
+   begin
+      Start_L2;
+      Run_X (11_000);
+      Give_Radio_Message (1, Radio_MA (10, (1_000, 1_000)));
+      Run_X (12_000);
+      MA_0 := EVC_Movement_Authority.MA;
+      G_0 := EVC_Track_Description.Gradients_Count;
+      Give_Radio_Message (1, Message (4));
+      Step;
+      Check (EVC_Movement_Authority."=" (EVC_Movement_Authority.MA, MA_0)
+             and then EVC_Track_Description.Gradients_Count = G_0
+             and then EVC_Track_Description.Lost = 0,
+             "store full, radio: 124 gradients for a store of 96, the "
+             & "message refused as a whole, its shorter MA not taken "
+             & "(3.16.1.1, 3.16.1.4); gradients"
+             & Natural'Image (EVC_Track_Description.Gradients_Count)
+             & ", before" & Natural'Image (G_0));
+      Check (Count = 1 and then Error = 3 and then Acks = 0,
+             "store full, radio: the RBC informed, packet 4 M_ERROR 3 "
+             & "(3.16.3.1.1.2, 7.5.1.64), the acknowledgement it asked for "
+             & "not sent (3.16.3.5.1); reports" & Natural'Image (Count)
+             & ", M_ERROR" & Natural'Image (Error) & ", acknowledgements"
+             & Natural'Image (Acks));
+      Give_Radio_Message (1, Message (3));
+      Step;
+      Check (not EVC_Movement_Authority."=" (EVC_Movement_Authority.MA, MA_0)
+             and then EVC_Track_Description.Gradients_Count >= 93
+             and then EVC_Track_Description.Lost = 0 and then Count = 1
+             and then Acks = 1,
+             "store full, radio: the control, 93 gradients taken with the "
+             & "shorter MA, no report; gradients"
+             & Natural'Image (EVC_Track_Description.Gradients_Count)
+             & ", reports" & Natural'Image (Count) & ", acknowledgements"
+             & Natural'Image (Acks) & ", MA of message"
+             & Natural'Image (EVC_Movement_Authority.MA.Msg));
+   end Scenario_Store_Full_Radio;
+
    --  Message 3 referring to the group 10 with the MA M, an SSP, a
    --  gradient and a mode profile LS from the group over 1000 m
    function LS_MA (M : T12.Packet_T) return Byte_Array is
