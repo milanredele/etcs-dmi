@@ -31,7 +31,10 @@ with Interfaces;              use Interfaces;
 with System.Storage_Elements; use System.Storage_Elements;
 
 package Mem_Machine
-  with SPARK_Mode => On, Abstract_State => Memory
+  with SPARK_Mode => On, Abstract_State => Memory,
+       --  the machine's memory is there before the program: nothing of
+       --  ours initialises it
+       Initializes => Memory
 is
    --  Snapshot'Old in a branch of a postcondition: Snapshot has no
    --  precondition, its value before the call is always defined
