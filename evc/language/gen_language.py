@@ -1766,13 +1766,15 @@ class Emitter:
         self.params = params or {}
         #  the components of the packet level are local variables
         self.locals = locals_
+        #  but for these, the lists decoded in the packet in place
+        self.inplace = set()
 
     def acc(self, lvl, comp):
         for (l, node), name in self.params.items():
             if l is lvl and node.comp == comp:
                 return name
         if self.locals and lvl is self.p.top:
-            return comp
+            return "P." + comp if comp in self.inplace else comp
         return access(lvl, comp)
 
     def target(self, node):
@@ -2183,8 +2185,14 @@ def gen_packet_body(p):
     L += gen_valid(p)
     # Decode: into local variables, the record assigned once at the end
     # (one aggregate instead of a chain of updates of a large record:
-    # small proof tasks)
+    # small proof tasks); a list of items of the packet level is
+    # decoded in the packet in place, its items cleared first one by one
+    # (a local list, or an aggregate of the whole list, is a copy of up
+    # to 6 KB on the stack), the other components assigned one by one
     dec = Emitter(p, "decode", locals_=True)
+    items = {n.list: n for n in p.all_nodes()
+             if n.kind == "loop" and n.level is p.top and not n.single}
+    dec.inplace = set(items)
     body = []
     dec.emit(p.nodes, body, 6)
     direct = set(n.comp if n.kind == "var" else n.flag
@@ -2209,17 +2217,32 @@ def gen_packet_body(p):
     comps = p.top.components
     width = max(len(c[0]) for c in comps)
     for comp, typ, default, _ in comps:
+        if comp in dec.inplace:
+            continue
         text = "      %s : %s" % (comp.ljust(width), typ)
         if comp not in direct and default is not None:
             text += " := %s" % default
         stmt(L, 0, text + ";")
     L.append("   begin")
+    for comp, _, _, _ in comps:
+        if comp in dec.inplace:
+            n = items[comp]
+            empty = ("Empty_" + n.item_type
+                     if not always_assigned(n.children) else "(others => <>)")
+            L.append("      for I in P.%s'Range loop" % comp)
+            stmt(L, 9, "P.%s (I) := %s;" % (comp, empty))
+            L.append("      end loop;")
     L += body
-    L.append("      P :=")
-    for i, (comp, _, _, _) in enumerate(comps):
-        L.append("        %s%s => %s%s" % (
-            "(" if i == 0 else " ", comp, comp,
-            "," if i < len(comps) - 1 else ");"))
+    if dec.inplace:
+        for comp, _, _, _ in comps:
+            if comp not in dec.inplace:
+                stmt(L, 6, "P.%s := %s;" % (comp, comp))
+    else:
+        L.append("      P :=")
+        for i, (comp, _, _, _) in enumerate(comps):
+            L.append("        %s%s => %s%s" % (
+                "(" if i == 0 else " ", comp, comp,
+                "," if i < len(comps) - 1 else ");"))
     if p.has_length:
         ok = ["Header_OK (R, NID_PACKET, NID, L_PACKET, Start)"]
     else:

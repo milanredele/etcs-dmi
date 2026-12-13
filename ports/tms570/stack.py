@@ -34,7 +34,9 @@ Usage: stack.py --objdir DIR --rts DIR --objdump PATH [--budget BYTES]
 DMI's ports/dmi/stack.sh), --dynamic adds a bound to DYNAMIC, and
 --indirect-ok lists an indirect call of the program's own code instead
 of failing: what it calls is not counted (the report says so);
---self-once NAME admits a subprogram that calls itself once more; --libgcc
+--object PATH names an object linked ahead of the runtime (the target's
+memcpy and memset, ports/tms570/mem): its functions replace the
+runtime's of the same name; --self-once NAME admits a subprogram that calls itself once more; --libgcc
 names the libgcc.a the program links when the runtime has none
 of its own; --dynamic-lower counts a dynamic frame not in DYNAMIC at its static part
 and lists it: the worst case is then a lower bound, and says so.
@@ -91,10 +93,63 @@ class Function:
         self.next = None        # deepest callee
 
 
-def read_call_graphs(objdir):
+SYMTAB = re.compile(r'^([0-9a-f]+) [lgw ][ w]....F (\S+)\s+([0-9a-f]+)\s+(?:\.hidden )?(\S+)$')
+
+
+def symbol_places(objdump, obj):
+    """Section, offset and size of every function symbol of an object."""
+    out = subprocess.run([objdump, "-t", obj], capture_output=True,
+                         text=True, check=True).stdout
+    places = {}
+    for line in out.splitlines():
+        m = SYMTAB.match(line)
+        if m:
+            places[m.group(4)] = (m.group(2), int(m.group(1), 16),
+                                  int(m.group(3), 16))
+    return places
+
+
+def place_aliases(ci, objdump, local, frameless, edges, funcs, by_name):
+    """The frameless nodes of a unit with calls of their own, placed.
+
+    GCC's identical code folding (-Os, -fipa-icf) keeps one body for
+    nested subprograms that compile to the same code and makes the others
+    aliases of it: the call graph shows an alias as a node without a
+    frame ("<built-in>") and one edge to the body it names.  An alias is
+    placed, with no frame of its own and the body as its only callee,
+    when the object's symbol table shows it at the body's section, offset
+    and size: it is the same code.  The nodes that are not such an alias
+    are returned (the caller fails with them)."""
+    sources = {}
+    for src, dst in edges:
+        if src not in local:
+            sources.setdefault(src, []).append(dst)
+    unplaced = []
+    places = None
+    for src, dsts in sorted(sources.items()):
+        name = asm_name(src)
+        target = local.get(dsts[0]) if len(set(dsts)) == 1 else None
+        if src in frameless and target is not None and objdump:
+            if places is None:
+                places = symbol_places(objdump, ci[:-3] + ".o")
+            here, body = places.get(name), places.get(target.name)
+            if here is not None and here == body:
+                key = os.path.basename(ci) + ":" + name
+                fn = Function(key, name, 0, "alias of " + target.name)
+                fn.calls.append(target)
+                funcs[key] = fn
+                local[src] = fn
+                by_name.setdefault(name, []).append(fn)
+                continue
+        unplaced.append(name)
+    return unplaced
+
+
+def read_call_graphs(objdir, objdump=None):
     """The on-board's subprograms from the *.ci files."""
     funcs = {}
     by_name = {}
+    unplaced = []
     cis = sorted(glob.glob(os.path.join(objdir, "*.ci")))
     if not cis:
         fail("no *.ci in %s: build with -fcallgraph-info=su,da" % objdir)
@@ -104,6 +159,7 @@ def read_call_graphs(objdir):
             fail("%s has no call graph of the same build" % obj)
     for ci in cis:
         local = {}
+        frameless = set()
         edges = []
         with open(ci, encoding="utf-8", errors="replace") as f:
             for line in f:
@@ -112,7 +168,8 @@ def read_call_graphs(objdir):
                     title, label = m.group(1), m.group(2)
                     fm = FRAME.search(label)
                     if not fm:
-                        continue        # declared here, defined elsewhere
+                        frameless.add(title)    # defined elsewhere, or an alias
+                        continue
                     size, kind = int(fm.group(1)), fm.group(2)
                     name = asm_name(title)
                     where = label.split("\\n")[1] if "\\n" in label else ci
@@ -133,10 +190,15 @@ def read_call_graphs(objdir):
                 m = EDGE.match(line)
                 if m:
                     edges.append((m.group(1), m.group(2)))
+        unplaced += ["%s in %s" % (n, os.path.basename(ci)) for n in
+                     place_aliases(ci, objdump, local, frameless, edges,
+                                   funcs, by_name)]
         for src, dst in edges:
-            if src not in local:
-                fail("edge from an unknown node %s in %s" % (src, ci))
-            local[src].calls.append(local.get(dst, dst))
+            if src in local and not local[src].where.startswith("alias of "):
+                local[src].calls.append(local.get(dst, dst))
+    if unplaced:
+        fail("edges from nodes without a frame that are not an alias of a "
+             "body of their unit (the frames not placed): " + ", ".join(unplaced))
     return funcs, by_name
 
 
@@ -169,7 +231,8 @@ def read_runtime(objdump, libs):
         for line in out.splitlines():
             m = OBJ.match(line)
             if m:
-                obj = os.path.basename(lib) + "(" + m.group(1) + ")"
+                obj = os.path.basename(lib) + (
+                    "(" + m.group(1) + ")" if m.group(1) != lib else "")
                 cur = None
                 continue
             m = FUNC.match(line)
@@ -224,7 +287,8 @@ def read_runtime(objdump, libs):
         for line in out.splitlines():
             m = OBJ.match(line)
             if m:
-                obj = os.path.basename(lib) + "(" + m.group(1) + ")"
+                obj = os.path.basename(lib) + (
+                    "(" + m.group(1) + ")" if m.group(1) != lib else "")
                 continue
             m = SYM.match(line)
             if m and m.group(2) != "*UND*":
@@ -318,6 +382,9 @@ def main():
     ap.add_argument("--indirect-ok", action="store_true")
     ap.add_argument("--dynamic-lower", action="store_true")
     ap.add_argument("--libgcc", help="libgcc.a when the runtime has none")
+    ap.add_argument("--object", action="append", default=[],
+                    help="an object linked ahead of the runtime: its "
+                    "functions replace the runtime's of the same name")
     ap.add_argument("--self-once", action="append", default=[])
     args = ap.parse_args()
     if args.entry:
@@ -331,10 +398,15 @@ def main():
         UNBOUNDED = []
     SELF_ONCE[:] = args.self_once
 
-    funcs, by_name = read_call_graphs(args.objdir)
+    funcs, by_name = read_call_graphs(args.objdir, args.objdump)
     libs = [os.path.join(args.rts, "adalib", "libgnat.a"),
             args.libgcc or os.path.join(args.rts, "adalib", "libgcc.a")]
     rt_funcs, rt_by_name = read_runtime(args.objdump, libs)
+    if args.object:
+        ob_funcs, ob_by_name = read_runtime(args.objdump, args.object)
+        rt_funcs.update(ob_funcs)
+        rt_by_name.update(ob_by_name)
+        libs = args.object + libs
 
     for fn in funcs.values():
         resolve(fn, by_name, rt_by_name, None)

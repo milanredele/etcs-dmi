@@ -13,7 +13,8 @@ with "../../../etcs_evc.gpr";
 project Evc_Qemu is
 
    for Languages use ("Ada", "Asm_Cpp");
-   for Source_Dirs use ("../../../sim", "../../../common", ".");
+   --  ../mem: memcpy and memset of the target, ahead of the runtime's
+   for Source_Dirs use ("../../../sim", "../../../common", ".", "../mem");
    for Object_Dir use "../../../obj/qemu";
    for Exec_Dir use "../../../obj/qemu";
    --  the bench's scenario (qemu.sh) and the replay of a record of the

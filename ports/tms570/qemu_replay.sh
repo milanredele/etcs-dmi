@@ -34,7 +34,7 @@ if [ ! -x "$ROOT/obj/evc_s076_run" ]; then
 fi
 
 qemu_build
-ELF=$OUT/qemu/qemu_replay
+ELF=$QEMU_BIN/qemu_replay
 FAILED=0
 for SEQ in "$@"; do
    NAME=$(basename "$SEQ" .scn)

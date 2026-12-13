@@ -112,8 +112,10 @@ is
       Q_MPOSITION       : Q_MPOSITION_T;
       M_POSITION        : M_POSITION_V1_0_T;
       N_ITER            : N_ITER_T;
-      Q_NEWCOUNTRY_List : Q_NEWCOUNTRY_Array;
    begin
+      for I in P.Q_NEWCOUNTRY_List'Range loop
+         P.Q_NEWCOUNTRY_List (I) := Empty_Q_NEWCOUNTRY_Item;
+      end loop;
       Decode_Header (R, NID_PACKET, Q_DIR, L_PACKET);
       Read (R, 2, V);
       Q_SCALE := To_Q_SCALE (V);
@@ -135,22 +137,20 @@ is
       Read (R, 5, V);
       N_ITER := To_N_ITER (V);
       for I1 in 1 .. Natural (N_ITER) loop
-         Decode_Q_NEWCOUNTRY_Item (R, Q_NEWCOUNTRY_List (I1));
+         Decode_Q_NEWCOUNTRY_Item (R, P.Q_NEWCOUNTRY_List (I1));
       end loop;
-      P :=
-        (NID_PACKET => NID_PACKET,
-         Q_DIR => Q_DIR,
-         L_PACKET => L_PACKET,
-         Q_SCALE => Q_SCALE,
-         Q_NEWCOUNTRY => Q_NEWCOUNTRY,
-         Has_NID_C => Has_NID_C,
-         NID_C => NID_C,
-         NID_BG => NID_BG,
-         D_POSOFF => D_POSOFF,
-         Q_MPOSITION => Q_MPOSITION,
-         M_POSITION => M_POSITION,
-         N_ITER => N_ITER,
-         Q_NEWCOUNTRY_List => Q_NEWCOUNTRY_List);
+      P.NID_PACKET := NID_PACKET;
+      P.Q_DIR := Q_DIR;
+      P.L_PACKET := L_PACKET;
+      P.Q_SCALE := Q_SCALE;
+      P.Q_NEWCOUNTRY := Q_NEWCOUNTRY;
+      P.Has_NID_C := Has_NID_C;
+      P.NID_C := NID_C;
+      P.NID_BG := NID_BG;
+      P.D_POSOFF := D_POSOFF;
+      P.Q_MPOSITION := Q_MPOSITION;
+      P.M_POSITION := M_POSITION;
+      P.N_ITER := N_ITER;
       OK := Header_OK (R, NID_PACKET, NID, L_PACKET, Start);
    end Decode;
 

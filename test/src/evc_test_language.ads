@@ -32,4 +32,9 @@ package EVC_Test_Language is
    --  6.5.2.3.1.2.1: a packet 67 in a message of an RBC of 2.0 or 2.1
    procedure Scenario_Packet_67_By_Version;
 
+   --  ETCS_Bits.Read reads what the bit-by-bit reading read (SUBSET-026
+   --  7.3.2.10: the most significant bit of a byte first), at every
+   --  position and width of a string, and fails past its end
+   procedure Scenario_Bits_Read_Equal;
+
 end EVC_Test_Language;

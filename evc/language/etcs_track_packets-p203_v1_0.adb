@@ -300,15 +300,21 @@ is
       Has_M_NVKVINT_2   : Boolean := False;
       M_NVKVINT_2       : M_NVKVINT_T := 0;
       N_ITER_2          : N_ITER_T := 0;
-      V_NVKVINT_List    : V_NVKVINT_Array;
       N_ITER_3          : N_ITER_T := 0;
-      Q_NVKVINTSET_List : Q_NVKVINTSET_Array;
       L_NVKRINT         : L_NVKRINT_T := 0;
       M_NVKRINT         : M_NVKRINT_T := 0;
       N_ITER_4          : N_ITER_T := 0;
-      L_NVKRINT_List    : L_NVKRINT_Array;
       M_NVKTINT         : M_NVKTINT_T := 0;
    begin
+      for I in P.V_NVKVINT_List'Range loop
+         P.V_NVKVINT_List (I) := Empty_V_NVKVINT_Item;
+      end loop;
+      for I in P.Q_NVKVINTSET_List'Range loop
+         P.Q_NVKVINTSET_List (I) := Empty_Q_NVKVINTSET_Item;
+      end loop;
+      for I in P.L_NVKRINT_List'Range loop
+         P.L_NVKRINT_List (I) := (others => <>);
+      end loop;
       Decode_Header (R, NID_PACKET, Q_DIR, L_PACKET);
       Read (R, 1, V);
       Q_NVGUIPERM := To_Q_NVGUIPERM (V);
@@ -351,12 +357,12 @@ is
          Read (R, 5, V);
          N_ITER_2 := To_N_ITER (V);
          for I1 in 1 .. Natural (N_ITER_2) loop
-            Decode_V_NVKVINT_Item (R, V_NVKVINT_List (I1), Q_NVKVINTSET);
+            Decode_V_NVKVINT_Item (R, P.V_NVKVINT_List (I1), Q_NVKVINTSET);
          end loop;
          Read (R, 5, V);
          N_ITER_3 := To_N_ITER (V);
          for I1 in 1 .. Natural (N_ITER_3) loop
-            Decode_Q_NVKVINTSET_Item (R, Q_NVKVINTSET_List (I1));
+            Decode_Q_NVKVINTSET_Item (R, P.Q_NVKVINTSET_List (I1));
          end loop;
          Read (R, 5, V);
          L_NVKRINT := To_L_NVKRINT (V);
@@ -365,42 +371,38 @@ is
          Read (R, 5, V);
          N_ITER_4 := To_N_ITER (V);
          for I1 in 1 .. Natural (N_ITER_4) loop
-            Decode_L_NVKRINT_Item (R, L_NVKRINT_List (I1));
+            Decode_L_NVKRINT_Item (R, P.L_NVKRINT_List (I1));
          end loop;
          Read (R, 5, V);
          M_NVKTINT := To_M_NVKTINT (V);
       end if;
-      P :=
-        (NID_PACKET => NID_PACKET,
-         Q_DIR => Q_DIR,
-         L_PACKET => L_PACKET,
-         Q_NVGUIPERM => Q_NVGUIPERM,
-         Q_NVSBFBPERM => Q_NVSBFBPERM,
-         Q_NVINHSMICPERM => Q_NVINHSMICPERM,
-         A_NVMAXREDADH1 => A_NVMAXREDADH1,
-         A_NVMAXREDADH2 => A_NVMAXREDADH2,
-         A_NVMAXREDADH3 => A_NVMAXREDADH3,
-         M_NVAVADH => M_NVAVADH,
-         M_NVEBCL => M_NVEBCL,
-         Q_NVKINT => Q_NVKINT,
-         Has_Q_NVKVINTSET => Has_Q_NVKVINTSET,
-         Q_NVKVINTSET => Q_NVKVINTSET,
-         Has_A_NVP12 => Has_A_NVP12,
-         A_NVP12 => A_NVP12,
-         A_NVP23 => A_NVP23,
-         V_NVKVINT => V_NVKVINT,
-         M_NVKVINT => M_NVKVINT,
-         Has_M_NVKVINT_2 => Has_M_NVKVINT_2,
-         M_NVKVINT_2 => M_NVKVINT_2,
-         N_ITER_2 => N_ITER_2,
-         V_NVKVINT_List => V_NVKVINT_List,
-         N_ITER_3 => N_ITER_3,
-         Q_NVKVINTSET_List => Q_NVKVINTSET_List,
-         L_NVKRINT => L_NVKRINT,
-         M_NVKRINT => M_NVKRINT,
-         N_ITER_4 => N_ITER_4,
-         L_NVKRINT_List => L_NVKRINT_List,
-         M_NVKTINT => M_NVKTINT);
+      P.NID_PACKET := NID_PACKET;
+      P.Q_DIR := Q_DIR;
+      P.L_PACKET := L_PACKET;
+      P.Q_NVGUIPERM := Q_NVGUIPERM;
+      P.Q_NVSBFBPERM := Q_NVSBFBPERM;
+      P.Q_NVINHSMICPERM := Q_NVINHSMICPERM;
+      P.A_NVMAXREDADH1 := A_NVMAXREDADH1;
+      P.A_NVMAXREDADH2 := A_NVMAXREDADH2;
+      P.A_NVMAXREDADH3 := A_NVMAXREDADH3;
+      P.M_NVAVADH := M_NVAVADH;
+      P.M_NVEBCL := M_NVEBCL;
+      P.Q_NVKINT := Q_NVKINT;
+      P.Has_Q_NVKVINTSET := Has_Q_NVKVINTSET;
+      P.Q_NVKVINTSET := Q_NVKVINTSET;
+      P.Has_A_NVP12 := Has_A_NVP12;
+      P.A_NVP12 := A_NVP12;
+      P.A_NVP23 := A_NVP23;
+      P.V_NVKVINT := V_NVKVINT;
+      P.M_NVKVINT := M_NVKVINT;
+      P.Has_M_NVKVINT_2 := Has_M_NVKVINT_2;
+      P.M_NVKVINT_2 := M_NVKVINT_2;
+      P.N_ITER_2 := N_ITER_2;
+      P.N_ITER_3 := N_ITER_3;
+      P.L_NVKRINT := L_NVKRINT;
+      P.M_NVKRINT := M_NVKRINT;
+      P.N_ITER_4 := N_ITER_4;
+      P.M_NVKTINT := M_NVKTINT;
       OK := Header_OK (R, NID_PACKET, NID, L_PACKET, Start);
    end Decode;
 

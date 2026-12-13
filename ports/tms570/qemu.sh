@@ -29,7 +29,7 @@ QEMU_TIME=${QEMU_TIME:-120}
 . "$ROOT/ports/tms570/qemu/setup.sh"
 
 qemu_build
-ELF=$OUT/qemu/qemu_bench
+ELF=$QEMU_BIN/qemu_bench
 
 cd "$OUT/run"
 rm -f frames.bin

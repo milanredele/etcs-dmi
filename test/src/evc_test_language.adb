@@ -2156,4 +2156,59 @@ package body EVC_Test_Language is
       end loop;
    end Scenario_Packet_67_By_Version;
 
+   procedure Scenario_Bits_Read_Equal is
+      Length : constant := 16;
+      Data   : EVC_Bytes.Byte_Array (1 .. Length);
+      Reads  : Natural := 0;
+      Bad    : Natural := 0;
+      Seed   : Unsigned_32 := 16#9E37_79B9#;
+
+      --  bit N of Data, 0 the most significant bit of its first byte
+      function Ref_Bit (N : Natural) return Unsigned_64 is
+        (Unsigned_64 (Shift_Right (Data (1 + N / 8), 7 - N mod 8) and 1));
+   begin
+      for I in Data'Range loop
+         Seed := Seed * 1_664_525 + 1_013_904_223;
+         Data (I) := EVC_Bytes.Byte (Shift_Right (Seed, 24));
+      end loop;
+      for Start in 0 .. 8 * Length - 1 loop
+         for W in 1 .. Natural'Min (64, 8 * Length - Start) loop
+            declare
+               R    : ETCS_Bits.Reader (Length);
+               V    : Unsigned_64;
+               Ref  : Unsigned_64 := 0;
+               Left : Natural := Start;
+            begin
+               ETCS_Bits.Load (R, Data, 8 * Length);
+               while Left > 0 loop
+                  ETCS_Bits.Read (R, Natural'Min (Left, 64), V);
+                  Left := Left - Natural'Min (Left, 64);
+               end loop;
+               ETCS_Bits.Read (R, W, V);
+               for K in 0 .. W - 1 loop
+                  Ref := Shift_Left (Ref, 1) or Ref_Bit (Start + K);
+               end loop;
+               Reads := Reads + 1;
+               if V /= Ref or else ETCS_Bits.Failed (R)
+                 or else ETCS_Bits.Position (R) /= Start + W
+               then
+                  Bad := Bad + 1;
+               end if;
+               --  one bit past the end: failed, 0, the position kept
+               if Start + W = 8 * Length then
+                  ETCS_Bits.Read (R, 1, V);
+                  if V /= 0 or else not ETCS_Bits.Failed (R)
+                    or else ETCS_Bits.Position (R) /= Start + W
+                  then
+                     Bad := Bad + 1;
+                  end if;
+               end if;
+            end;
+         end loop;
+      end loop;
+      Check (Bad = 0, "ETCS_Bits.Read reads what the bit-by-bit reading "
+             & "read (7.3.2.10), fails past the end: differing"
+             & Bad'Image & " of" & Reads'Image);
+   end Scenario_Bits_Read_Equal;
+
 end EVC_Test_Language;

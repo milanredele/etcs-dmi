@@ -163,10 +163,14 @@ is
       V_STATIC      : V_STATIC_T;
       Q_FRONT       : Q_FRONT_T;
       N_ITER        : N_ITER_T;
-      NC_DIFF_List  : NC_DIFF_Array;
       N_ITER_2      : N_ITER_T;
-      D_STATIC_List : D_STATIC_Array;
    begin
+      for I in P.NC_DIFF_List'Range loop
+         P.NC_DIFF_List (I) := (others => <>);
+      end loop;
+      for I in P.D_STATIC_List'Range loop
+         P.D_STATIC_List (I) := Empty_D_STATIC_Item;
+      end loop;
       Decode_Header (R, NID_PACKET, Q_DIR, L_PACKET);
       Read (R, 2, V);
       Q_SCALE := To_Q_SCALE (V);
@@ -179,25 +183,22 @@ is
       Read (R, 5, V);
       N_ITER := To_N_ITER (V);
       for I1 in 1 .. Natural (N_ITER) loop
-         Decode_NC_DIFF_Item (R, NC_DIFF_List (I1));
+         Decode_NC_DIFF_Item (R, P.NC_DIFF_List (I1));
       end loop;
       Read (R, 5, V);
       N_ITER_2 := To_N_ITER (V);
       for I1 in 1 .. Natural (N_ITER_2) loop
-         Decode_D_STATIC_Item (R, D_STATIC_List (I1));
+         Decode_D_STATIC_Item (R, P.D_STATIC_List (I1));
       end loop;
-      P :=
-        (NID_PACKET => NID_PACKET,
-         Q_DIR => Q_DIR,
-         L_PACKET => L_PACKET,
-         Q_SCALE => Q_SCALE,
-         D_STATIC => D_STATIC,
-         V_STATIC => V_STATIC,
-         Q_FRONT => Q_FRONT,
-         N_ITER => N_ITER,
-         NC_DIFF_List => NC_DIFF_List,
-         N_ITER_2 => N_ITER_2,
-         D_STATIC_List => D_STATIC_List);
+      P.NID_PACKET := NID_PACKET;
+      P.Q_DIR := Q_DIR;
+      P.L_PACKET := L_PACKET;
+      P.Q_SCALE := Q_SCALE;
+      P.D_STATIC := D_STATIC;
+      P.V_STATIC := V_STATIC;
+      P.Q_FRONT := Q_FRONT;
+      P.N_ITER := N_ITER;
+      P.N_ITER_2 := N_ITER_2;
       OK := Header_OK (R, NID_PACKET, NID, L_PACKET, Start);
    end Decode;
 

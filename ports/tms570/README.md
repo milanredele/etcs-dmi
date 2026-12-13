@@ -84,8 +84,11 @@ and prints `arm-eabi-size` of every object (and executable) under the
 `tms570` object subdirectory (`obj/evc/tms570/`). `ETCS_PROJECT=<gpr>`
 builds another project the same way. The target switches are those the
 runtime imposes anyway (its `runtime.xml`); they are repeated so the
-command documents the ABI. `-O2` is the target's optimisation level; the
-host build has none.
+command documents the ABI. `-O2` is the target's optimisation level
+(`level.sh`, `ETCS_TMS570_OPT=-Os` builds another into its own object
+directories); the host build has none. `mem/tms570_mem.S` is the target's
+memcpy and memset, linked ahead of the runtime's by the QEMU builds and
+checked there by `qemu/Mem_Check`.
 
 A project with a main links with the runtime's `loram.ld` by default;
 `-XLOADER=FLASH` links for the flash, `-XLOADER=USER` with a linker script

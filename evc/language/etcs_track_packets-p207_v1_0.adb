@@ -154,8 +154,10 @@ is
       Has_NID_CTRACTION  : Boolean := False;
       NID_CTRACTION      : NID_CTRACTION_T := 0;
       N_ITER             : N_ITER_T := 0;
-      D_SUITABILITY_List : D_SUITABILITY_Array;
    begin
+      for I in P.D_SUITABILITY_List'Range loop
+         P.D_SUITABILITY_List (I) := Empty_D_SUITABILITY_Item;
+      end loop;
       Decode_Header (R, NID_PACKET, Q_DIR, L_PACKET);
       Read (R, 2, V);
       Q_SCALE := To_Q_SCALE (V);
@@ -195,30 +197,28 @@ is
          Read (R, 5, V);
          N_ITER := To_N_ITER (V);
          for I1 in 1 .. Natural (N_ITER) loop
-            Decode_D_SUITABILITY_Item (R, D_SUITABILITY_List (I1));
+            Decode_D_SUITABILITY_Item (R, P.D_SUITABILITY_List (I1));
          end loop;
       end if;
-      P :=
-        (NID_PACKET => NID_PACKET,
-         Q_DIR => Q_DIR,
-         L_PACKET => L_PACKET,
-         Q_SCALE => Q_SCALE,
-         Q_TRACKINIT => Q_TRACKINIT,
-         Has_D_TRACKINIT => Has_D_TRACKINIT,
-         D_TRACKINIT => D_TRACKINIT,
-         Has_D_SUITABILITY => Has_D_SUITABILITY,
-         D_SUITABILITY => D_SUITABILITY,
-         Q_SUITABILITY => Q_SUITABILITY,
-         Has_M_LINEGAUGE => Has_M_LINEGAUGE,
-         M_LINEGAUGE => M_LINEGAUGE,
-         Has_M_AXLELOADCAT => Has_M_AXLELOADCAT,
-         M_AXLELOADCAT => M_AXLELOADCAT,
-         Has_M_VOLTAGE => Has_M_VOLTAGE,
-         M_VOLTAGE => M_VOLTAGE,
-         Has_NID_CTRACTION => Has_NID_CTRACTION,
-         NID_CTRACTION => NID_CTRACTION,
-         N_ITER => N_ITER,
-         D_SUITABILITY_List => D_SUITABILITY_List);
+      P.NID_PACKET := NID_PACKET;
+      P.Q_DIR := Q_DIR;
+      P.L_PACKET := L_PACKET;
+      P.Q_SCALE := Q_SCALE;
+      P.Q_TRACKINIT := Q_TRACKINIT;
+      P.Has_D_TRACKINIT := Has_D_TRACKINIT;
+      P.D_TRACKINIT := D_TRACKINIT;
+      P.Has_D_SUITABILITY := Has_D_SUITABILITY;
+      P.D_SUITABILITY := D_SUITABILITY;
+      P.Q_SUITABILITY := Q_SUITABILITY;
+      P.Has_M_LINEGAUGE := Has_M_LINEGAUGE;
+      P.M_LINEGAUGE := M_LINEGAUGE;
+      P.Has_M_AXLELOADCAT := Has_M_AXLELOADCAT;
+      P.M_AXLELOADCAT := M_AXLELOADCAT;
+      P.Has_M_VOLTAGE := Has_M_VOLTAGE;
+      P.M_VOLTAGE := M_VOLTAGE;
+      P.Has_NID_CTRACTION := Has_NID_CTRACTION;
+      P.NID_CTRACTION := NID_CTRACTION;
+      P.N_ITER := N_ITER;
       OK := Header_OK (R, NID_PACKET, NID, L_PACKET, Start);
    end Decode;
 

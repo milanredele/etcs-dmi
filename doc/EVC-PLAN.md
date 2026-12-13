@@ -49637,3 +49637,23 @@ Records: B10316 and B10315 closed, B10700 to B10702 new. Outside my files: `port
 - **Item 3 (inventory, `ports/esp32p4/README.md`).** DSI: modelled for esp_lcd's path, frames to a `--cosim-tcp` consumer (`dsi-view` writes a PNG; 24-bit rows as blue-green-red: our `Panel_Line` writes red first, one of the two to change by TRM ch. 44), no ILI9881C part. Touch: no GT9271/GT911 part, a `--i2c-dev` register file with a preloaded report. Ethernet: a DesignWare GMAC (probed version 0x1037) with an IP101 PHY model (ID 0x0243/0x0C54 at addresses 0 and 1), `--net user` with UDP `hostfwd`. I2S: `--i2s-wav`. PSRAM: plain RAM. New lines B10760 (DSI) to B10764 (PSRAM MMU).
 - **Recommended order of the drivers:** the EMAC with `ports/net` (the link to the on-board, wholly testable here: a datagram from the host's bench), then the DSI host and bridge with the PSRAM's MMU entries (the PNG against `esp32p4_panel_test`), then I2C and the touch, then I2S; the PSRAM's controller and the panel's initialisation wait for the board.
 - **For the user:** the code written from ESP-IDF's sources (B10686, pending): `dmi/esp32p4_dmi_start.S` (the MMU's two registers and the entry's format), the two memory maps (the revision 3 layout), `first/probe_main.adb` (prints the caches' and the PHY's registers); nothing copied. Times: `run.sh` and `run.sh dmi` a second or two each after the build, `run.sh probe` about 30 s; not in `test/check.sh`. Outside `ports/esp32p4/`: `AGENTS.md` (a sentence). Backlog: B10317, B10680, B10686 appended, B10688 closed, B10760 to B10764 new.
+
+### The on-board's worst cycle and memory: the second pass (c/cycle-cost-2) (2026-12-13)
+
+| 4120100_11 (QEMU, -O2) | before | after |
+|---|---|---|
+| worst Tick (cycle 249) | 723 907 | 384 515 |
+| median Tick (cycle 1415) | 225 784 | 135 825 |
+| estimate, 2-bit + warm caches, worst / median | 3.89 / 1.61 ms | 2.90 / 1.40 ms |
+| worst Tick of 3110800_02 / 4080300_18 (replays) | 688 076 / 685 822 | 347 430 / 365 154 |
+| data / bss of the objects | 33 458 / 272 293 B | unchanged |
+| stack (stack.sh) | 27 272 B | 27 168 B |
+| code of the objects / of the linked replay | 1 310 763 / 1 017 164 B | 1 312 135 B / about the same |
+
+- **Tools (B10637).** `ports/tms570/level.sh`: the cross builds' level in one place (`ETCS_TMS570_OPT`, -O2 by default; another level into `obj/evc/tms570-Os`, `obj/qemu/qemu-Os`). `stack.py` places an alias of GCC's identical code folding (the node of -Os it did not know) when the object's symbol table shows it at the body's place, else fails naming it. The -Os stack: 27 128 B. The level stays -O2.
+- **memcpy and memset (B10355).** The light runtime's move a word a loop, and a byte a loop at any unaligned address (most packet records pack at odd offsets): `ports/tms570/mem/tms570_mem.S` (eight words a load and store multiple, the head aligned, two aligned words merged where the offsets differ), checked on the core by `qemu/Mem_Check` before the bench: the worst Tick 723 907 to 430 993, the median to 138 761.
+- **The bits (B10355).** `ETCS_Bits.Read`, `EVC_JRU_Messages.Copy_Bits` a byte's bits at a time, `ETCS_Bits.Load` clears the tail only: to 422 787; `Scenario_Bits_Read_Equal` (every position and width) beside `Scenario_JRU_Bits_Equal`.
+- **The decoders (B10235).** `gen_language.py` decodes a packet's item lists in place, each item cleared by a loop: no 4 to 6 KB local nor its copy; 31 decoders: to 384 515, P27.Decode's frame off the worst stack path.
+- **Memory.** The twenty largest objects: B10723 (bounds of ours, the user's), B10721 (the snapshot twice, 12.4 KB), B10720 (11.4 KB of constants elaborated into RAM), B10722 (a 6 KB packet three times on the stack's worst path). `--gc-sections` leaves no unit of `evc/` unreferenced; two test hooks (`EVC_Config.Set_Radio_For_Test`, `Set_Voltages_For_Test`) are linked only by the replay's main.
+- **Left (B10724):** JRU Put_Bits 47 785, P3's item clears 20 343, ETCS_Bits.Read 22 081, Take_Retained 62 386 a cycle.
+- **Verification.** Outputs equal: `qemu.sh`, the three replays, `evc_test` 18921 checks (one new), the runner 1591 (29) / 889 / 732 unmoved, `gen_language.py --check`; the proof below.

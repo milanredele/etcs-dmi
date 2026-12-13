@@ -34,6 +34,8 @@ BUDGET=${STACK_BUDGET:-32768}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 ETCS_TOOLS=${ETCS_TOOLS:-$HOME/.local/share/etcs-dmi}
 RTS=$ETCS_TOOLS/runtimes/light-tms570lc
+# the level of build.sh (level.sh): ETCS_TMS570_OPT=-Os reads obj/evc/tms570-Os
+. "$ROOT/ports/tms570/level.sh"
 TOOLCHAIN=
 for d in "$ETCS_TOOLS"/gnat_arm_elf_16.1.0_*; do
    [ -x "$d/bin/arm-eabi-objdump" ] && TOOLCHAIN=$d
@@ -44,14 +46,22 @@ if [ -z "$TOOLCHAIN" ]; then
 fi
 
 if [ -z "${STACK_NO_BUILD:-}" ]; then
+   mkdir -p "$ROOT/obj/evc"
    "$ROOT/ports/tms570/build.sh" -cargs -fstack-usage -fcallgraph-info=su,da \
-      > "$ROOT/obj/evc/stack-build.log" 2>&1 \
-      || { cat "$ROOT/obj/evc/stack-build.log" >&2; exit 1; }
-   grep TOTALS "$ROOT/obj/evc/stack-build.log" \
+      > "$ROOT/obj/evc/stack-build$OPT_SUFFIX.log" 2>&1 \
+      || { cat "$ROOT/obj/evc/stack-build$OPT_SUFFIX.log" >&2; exit 1; }
+   grep TOTALS "$ROOT/obj/evc/stack-build$OPT_SUFFIX.log" \
       | sed 's/^/size of the objects (text data bss dec hex): /'
 fi
 
+# the target's memcpy and memset (ports/tms570/mem), linked ahead of
+# the runtime's: measured from their own object
+MEM_O=$ROOT/obj/evc/tms570_mem$OPT_SUFFIX.o
+"$TOOLCHAIN/bin/arm-eabi-gcc" -c -mbig-endian -mbe32 -marm -mcpu=cortex-r5 \
+   -o "$MEM_O" "$ROOT/ports/tms570/mem/tms570_mem.S"
+
 exec python3 "$ROOT/ports/tms570/stack.py" \
-   --objdir "$ROOT/obj/evc/tms570" --rts "$RTS" \
+   --objdir "$ROOT/obj/evc/tms570$OPT_SUFFIX" --rts "$RTS" \
+   --object "$MEM_O" \
    --objdump "$TOOLCHAIN/bin/arm-eabi-objdump" \
    --budget "$BUDGET" --top "${STACK_TOP:-20}" "$@"

@@ -98,7 +98,7 @@ if [ ! -x "$ROOT/obj/evc_s076_run" ]; then
    exit 1
 fi
 qemu_build
-ELF=$OUT/qemu/qemu_replay
+ELF=$QEMU_BIN/qemu_replay
 arm-eabi-objdump -d "$ELF" > "$WORK/replay.dis"
 arm-eabi-objdump -h "$ELF" > "$WORK/sections.txt"
 MARKS=$(python3 "$EST/estimate.py" marks "$WORK/replay.dis")
