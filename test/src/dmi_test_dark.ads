@@ -63,6 +63,17 @@ package DMI_Test_Dark is
    --  The live IS drawn the same way in B7 (hw_mode_is)
    procedure Scenario_Isolation_Dark;
 
+   --  The isolation's end told to a dark DMI (SUBSET-026 4.4.3.1.3:
+   --  IS left by the power only; MSG_DARK_SCREEN's flag): the flagged
+   --  dark screen keeps the isolation shown, the one without the flag
+   --  drops a told IS at once (the plain dark screen, the device's
+   --  indication off); the mode IS lost, the flag alone shows it; the
+   --  two frames of a cycle in either order; a lost refresh changes
+   --  nothing, the next drops it; a flag of another value or length
+   --  ignored; from the failure picture with the isolation, either form
+   --  ends the silence with or without the isolation
+   procedure Scenario_Isolation_Ended;
+
    --  The state without a mode (before the on-board's first), at
    --  standstill with every datum valid: the Settings window opens and
    --  none of its rows is enabled (Table 36: every row names a mode);

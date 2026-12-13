@@ -1411,6 +1411,105 @@ procedure Evc_Tunnel_Test is
       Bench_Join_PC.Stop;
    end Run_Failed_Isolated;
 
+   --  The isolation's end told in every cab (SUBSET-026 4.4.3.1.3: IS is
+   --  left by the power only; the user's decision of 2026-12-13: every
+   --  cab's DMI is told the isolation): an on-board isolated from the
+   --  desk of A (A active, or no cab active), every cab's DMI showing
+   --  it; the board's power cut (1.2 s of silence: both DMIs on their
+   --  failure picture, the isolation kept) and its power-up from the
+   --  kept copies: the on-board in Stand By, no DMI showing the
+   --  isolation after the first cycle (one refresh), the DMI of each cab
+   --  not active dark
+   procedure Run_Isolation_Ended (Cab_Active : Boolean) is
+      use Bench_Join_PC;
+      Name   : constant String :=
+        (if Cab_Active then "isolation ended, A active"
+         else "isolation ended, no cab active");
+      IS_Pos : constant EVC_Bytes.Byte :=
+        EVC_Modes.Mode_T'Pos (EVC_Modes.M_IS);
+      SB_Pos : constant EVC_Bytes.Byte :=
+        EVC_Modes.Mode_T'Pos (EVC_Modes.M_SB);
+      D      : Scn.Digest_T;
+      R      : Bench_Tunnel.Status_Record_T;
+      Key_At : constant := 5;
+      Cut_At : constant := Key_At + 30;
+      Last   : constant := Cut_At + 40;
+      Told, Kept : Boolean := True;
+      Stale  : Natural := 0;
+   begin
+      EVC_Core.Set_Kept_Copy (1, Installed);
+      EVC_Core.Set_Kept_Copy (2, Installed);
+      EVC_Core.Set_Driver_DMI (A);
+      EVC_Core.Reset_Transport;
+      Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
+      Scn.Start (False);
+      if not Cab_Active then
+         Sim_Onboard_Env.Set_Cab (Sim_Vehicle.No_Cab);
+      end if;
+      for K in 1 .. Cut_At loop
+         if K = Key_At then
+            Bench_Join_PC.Desk (A, Key_Down);
+         elsif K = Key_At + 25 then
+            Bench_Join_PC.Desk (A, Key_Up);
+         end if;
+         Scn.Cycle (K, D);
+         exit when EVC_Core.Counts.Lost;
+      end loop;
+      R := EVC_Core.Board_Status;
+      for X in DMI_T loop
+         Told := Told and then DMI_State (X).Isolated;
+      end loop;
+      Check (R.Mode = IS_Pos and then Told
+             and then DMI_State (B).Dark
+             and then DMI_State (A).Dark = not Cab_Active,
+             Name & ": isolated (mode" & R.Mode'Image & "), every cab's"
+             & " DMI shows it (" & Told'Image & ")");
+      --  the power cut: the DMIs' silence
+      Bench_Join_PC.Tick_DMIs (1_200);
+      for X in DMI_T loop
+         Kept := Kept and then DMI_State (X).Isolated
+           and then DMI_State (X).Link_Lost;
+      end loop;
+      Check (Kept, Name & ": the power cut, both DMIs on the failure"
+             & " picture with the isolation kept");
+      Restart_Board (Join_Board, EVC_Core.Kept_Epoch);
+      EVC_Core.Reset_Transport;
+      EVC_Core.Configure (Default_Image);
+      EVC_Core.Initialise;
+      for K in Cut_At + 1 .. Last loop
+         --  the train interface tells the open desk anew after the
+         --  power-up (the bench's vehicle sends the cab on a change only)
+         if Cab_Active and then K = Cut_At + 1 then
+            Sim_Onboard_Env.Set_Cab (Sim_Vehicle.No_Cab);
+         elsif Cab_Active and then K = Cut_At + 2 then
+            Sim_Onboard_Env.Set_Cab (Sim_Vehicle.Cab_A);
+         end if;
+         Scn.Cycle (K, D);
+         exit when EVC_Core.Counts.Lost;
+         if K > Cut_At + 1 then
+            for X in DMI_T loop
+               if DMI_State (X).Isolated then
+                  Stale := Stale + 1;
+               end if;
+            end loop;
+         end if;
+      end loop;
+      R := EVC_Core.Board_Status;
+      Check (R.Mode = SB_Pos and then Stale = 0
+             and then DMI_State (B).Dark
+             and then DMI_State (A).Dark = not Cab_Active
+             and then not DMI_State (A).Link_Lost
+             and then not DMI_State (B).Link_Lost
+             and then not DMI_State (A).Isolated
+             and then not DMI_State (B).Isolated,
+             Name & ": the power-up, the on-board in SB (mode"
+             & R.Mode'Image & "), no DMI shows the isolation after the"
+             & " first cycle (DMI-cycles with it" & Stale'Image & "), B dark"
+             & " (" & DMI_State (B).Dark'Image & "), A dark "
+             & DMI_State (A).Dark'Image);
+      Bench_Join_PC.Stop;
+   end Run_Isolation_Ended;
+
 
    --  The kept data carried to the PC every cycle: a run stopped at a
    --  cycle, the board restarted (a new process: its reset) from the
@@ -1795,6 +1894,8 @@ begin
    Run_Isolation (Closed_Desk => True);
    Run_Failed_Isolated (Desk_Open => True);
    Run_Failed_Isolated (Desk_Open => False);
+   Run_Isolation_Ended (Cab_Active => True);
+   Run_Isolation_Ended (Cab_Active => False);
    Run_Failed;
    Run_Failed_Start;
    Run_Board_Restart;

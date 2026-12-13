@@ -44,9 +44,15 @@
 --  has not failed (EVC_Core.Failed), to the DMI of each cab that is not
 --  active; never to the active cab's DMI, never from a failed on-board
 --  and never in a failure state of the board (no cycle completes
---  there). A DMI without one for General_Parameters.EVC_Link_Timeout_Ms
---  shows its failure picture (DMI_Core), so that System Failure and a
---  dead link are seen in every cab. A DMI whose cab becomes active is
+--  there). It says whether the on-board is isolated (its mode IS after
+--  the cycle: a byte of MSG_DARK_SCREEN, none while it is not), so that
+--  a DMI that was told the isolation drops it at the next refresh once
+--  the on-board's power was cycled (SUBSET-026 4.4.3.1.3: IS is left by
+--  the power only), and shows it from the dark screen alone when the
+--  mode's frame was lost. A DMI without one for
+--  General_Parameters.EVC_Link_Timeout_Ms shows its failure picture
+--  (DMI_Core), so that System Failure and a dead link are seen in every
+--  cab. A DMI whose cab becomes active is
 --  served from the next cycle on; the picture's first message ends its
 --  dark screen and it asks for the whole picture itself (DMI_Core), the
 --  host asks nothing in its place. The start sends nothing to the
