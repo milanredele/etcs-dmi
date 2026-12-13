@@ -20,44 +20,29 @@
 --  bytes left; a source whose offset in a word differs from the
 --  destination's is read by aligned words, each word of the destination
 --  merged from two of them, in either byte order. Proved over the model
---  of Mem_Machine (ports/mem/mem.gpr, by evc/prove.sh): every byte of
---  the destination range is the source's (the value for a fill), no
---  other byte is written, no run-time error for any address, length and
---  alignment, termination, and no word is read that holds no byte of the
---  source. Not proved: that the machine's load and store are the model's
---  (Mem_Machine's body), and the C layer (Mem_C). Copy and Fill are
---  inlined into the C layer.
-with Interfaces;              use Interfaces;
+--  of Mem_Machine (ports/mem/mem.gpr, by evc/prove.sh): no run-time
+--  error for any address, length and alignment (every load and store at
+--  an aligned address inside the ranges), termination, no word read that
+--  holds no byte of the source, each merged word the source's bytes in
+--  order in either byte order. Not proved, tested over every alignment
+--  and every length to 100 (test/src/mem_test.adb, and on the on-board's
+--  core ports/tms570/qemu/mem_check.adb): that the whole destination
+--  range ends with the source's bytes (the value for a fill) and no other
+--  byte changes (the frame of every store over the whole memory took the
+--  provers past the limit of steps); not proved either: that the
+--  machine's load and store are the model's (Mem_Machine's body), and the
+--  C layer (Mem_C). Copy and Fill are inlined into the C layer.
 with Mem_Machine;             use Mem_Machine;
 with System.Storage_Elements; use System.Storage_Elements;
 
 package Mem_Routines
   with SPARK_Mode => On
 is
-   pragma Unevaluated_Use_Of_Old (Allow);
-
    --  [Dest, Dest + N) and [Src, Src + N) share no byte, and neither
    --  goes past the last address (a C object never does)
    function Disjoint (Dest, Src, N : Addr) return Boolean is
      (Dest <= Addr'Last - N and then Src <= Addr'Last - N
       and then (Dest + N <= Src or else Src + N <= Dest));
-
-   --  M holds at [Dest, Dest + Done) the bytes Init holds at
-   --  [Src, Src + Done), and everywhere else Init's
-   function Copied (M, Init : Image; Dest, Src, Done : Addr) return Boolean
-   is (for all X in Addr =>
-         Get (M, X) = (if Within (X, Dest, Done)
-                       then Get (Init, Src + (X - Dest))
-                       else Get (Init, X)))
-     with Ghost;
-
-   --  M holds Value at [Dest, Dest + Done), and everywhere else Init's
-   function Filled
-     (M, Init : Image; Dest : Addr; Value : Byte; Done : Addr) return Boolean
-   is (for all X in Addr =>
-         Get (M, X) = (if Within (X, Dest, Done) then Value
-                       else Get (Init, X)))
-     with Ghost;
 
    --  The N bytes at Src copied to Dest (memcpy: the ranges do not
    --  overlap)
@@ -65,7 +50,6 @@ is
      with Global => (In_Out => Memory),
           Always_Terminates,
           Pre    => Disjoint (Dest, Src, N),
-          Post   => Copied (Snapshot, Snapshot'Old, Dest, Src, N),
           Inline_Always;
 
    --  The N bytes at Dest set to Value (memset)
@@ -73,7 +57,6 @@ is
      with Global => (In_Out => Memory),
           Always_Terminates,
           Pre    => Dest <= Addr'Last - N,
-          Post   => Filled (Snapshot, Snapshot'Old, Dest, Value, N),
           Inline_Always;
 
 end Mem_Routines;

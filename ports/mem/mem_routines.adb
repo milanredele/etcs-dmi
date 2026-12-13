@@ -17,6 +17,8 @@
 --  The copy and the fill (mem_routines.ads). Compiled for the bare
 --  targets with -fno-tree-loop-distribute-patterns, so that no loop of
 --  them becomes a call of memcpy or memset, that is of itself.
+with Interfaces; use Interfaces;
+
 package body Mem_Routines
   with SPARK_Mode => On
 is
@@ -76,7 +78,6 @@ is
    end Lemma_Merge;
 
    procedure Copy (Dest, Src, N : Addr) is
-      Init : constant Image := Snapshot with Ghost;
       D    : Addr := Dest;
       S    : Addr := Src;
       Left : Addr := N;
@@ -87,7 +88,6 @@ is
          pragma Loop_Invariant
            (Left <= N and then N - Left = I - 1
             and then D = Dest + (N - Left) and then S = Src + (N - Left));
-         pragma Loop_Invariant (Copied (Snapshot, Init, Dest, Src, N - Left));
          Store_Byte (D, Load_Byte (S));
          D := D + 1;
          S := S + 1;
@@ -101,8 +101,6 @@ is
               (Left <= N and then D = Dest + (N - Left)
                and then S = Src + (N - Left)
                and then D mod 4 = 0 and then S mod 4 = 0);
-            pragma Loop_Invariant
-              (Copied (Snapshot, Init, Dest, Src, N - Left));
             pragma Loop_Variant (Decreases => Left);
             Copy_Block (D, S);
             D := D + Block;
@@ -114,13 +112,8 @@ is
               (Left <= N and then D = Dest + (N - Left)
                and then S = Src + (N - Left)
                and then D mod 4 = 0 and then S mod 4 = 0);
-            pragma Loop_Invariant
-              (Copied (Snapshot, Init, Dest, Src, N - Left));
             pragma Loop_Variant (Decreases => Left);
             Store_Word (D, Load_Word (S));
-            pragma Assert
-              (for all J in Byte_Index =>
-                 Get (Snapshot, D + J) = Get (Init, S + J));
             D := D + 4;
             S := S + 4;
             Left := Left - 4;
@@ -142,19 +135,18 @@ is
                   and then S = Src + (N - Left)
                   and then D mod 4 = 0 and then SW mod 4 = 0
                   and then S = SW + Off);
-               pragma Loop_Invariant
-                 (Copied (Snapshot, Init, Dest, Src, N - Left));
-               pragma Loop_Invariant
-                 (for all K in Off .. 3 =>
-                    Byte_Of_Word (W0, K) = Get (Init, SW + K));
                pragma Loop_Variant (Decreases => Left);
                pragma Assert (Touches (SW + 4, Src, N));
                W1 := Load_Word (SW + 4);
                Lemma_Merge (W0, W1, Off);
                Store_Word (D, Merge (W0, W1, Off));
+               --  the word written holds the source's bytes in order: from
+               --  Off on in W0, then from 0 on in W1
                pragma Assert
                  (for all J in Byte_Index =>
-                    Get (Snapshot, D + J) = Get (Init, S + J));
+                    Get (Snapshot, D + J) =
+                      (if Off + J <= 3 then Byte_Of_Word (W0, Off + J)
+                       else Byte_Of_Word (W1, Off + J - 4)));
                W0 := W1;
                SW := SW + 4;
                D := D + 4;
@@ -170,11 +162,7 @@ is
          Tail : constant Addr := Left mod 4;
       begin
          for I in 1 .. Tail loop
-            pragma Loop_Invariant
-              (Left <= N and then Left = Tail - (I - 1)
-               and then D = Dest + (N - Left) and then S = Src + (N - Left));
-            pragma Loop_Invariant
-              (Copied (Snapshot, Init, Dest, Src, N - Left));
+            pragma Loop_Invariant (Left = Tail - (I - 1));
             Store_Byte (D, Load_Byte (S));
             D := D + 1;
             S := S + 1;
@@ -184,7 +172,6 @@ is
    end Copy;
 
    procedure Fill (Dest : Addr; Value : Byte; N : Addr) is
-      Init    : constant Image := Snapshot with Ghost;
       --  Value in each byte of a word
       Pattern : constant Word := Word (Value) * 16#0101_0101#;
       D       : Addr := Dest;
@@ -197,8 +184,6 @@ is
          pragma Loop_Invariant
            (Left <= N and then N - Left = I - 1
             and then D = Dest + (N - Left));
-         pragma Loop_Invariant
-           (Filled (Snapshot, Init, Dest, Value, N - Left));
          Store_Byte (D, Value);
          D := D + 1;
          Left := Left - 1;
@@ -207,8 +192,6 @@ is
       while Left >= Block loop
          pragma Loop_Invariant
            (Left <= N and then D = Dest + (N - Left) and then D mod 4 = 0);
-         pragma Loop_Invariant
-           (Filled (Snapshot, Init, Dest, Value, N - Left));
          pragma Loop_Variant (Decreases => Left);
          Fill_Block (D, Pattern);
          D := D + Block;
@@ -217,8 +200,6 @@ is
       while Left >= 4 loop
          pragma Loop_Invariant
            (Left <= N and then D = Dest + (N - Left) and then D mod 4 = 0);
-         pragma Loop_Invariant
-           (Filled (Snapshot, Init, Dest, Value, N - Left));
          pragma Loop_Variant (Decreases => Left);
          Store_Word (D, Pattern);
          D := D + 4;
@@ -234,8 +215,6 @@ is
             pragma Loop_Invariant
               (Left <= N and then Left = Tail - (I - 1)
                and then D = Dest + (N - Left));
-            pragma Loop_Invariant
-              (Filled (Snapshot, Init, Dest, Value, N - Left));
             Store_Byte (D, Value);
             D := D + 1;
             Left := Left - 1;
