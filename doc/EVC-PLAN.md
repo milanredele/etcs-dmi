@@ -49332,3 +49332,30 @@ JC1060F570C: 1024 x 600, an RJ45 at 10/100, a codec), noted on
 B10218; nothing bought.
 
 Next free backlog id: B10575.
+
+### Round 107 opened (2026-12-13)
+
+The user on 2026-12-13, to the report of round 106: "all as
+recommended, run the next round". The decisions, each as recommended:
+an image marked Isolation is read at a power-up as after a cold
+movement, whatever the way into Isolation, as System Failure's mark
+and a reset already are, the price being that the driver revalidates
+the position after any isolation and power cycle (B10556, B10557,
+B10535); the DMI takes the mode Isolation even on its failure picture
+and keeps showing the isolation over the silence, and a failed
+on-board in Isolation answers every further isolation request with the
+mode again, so that a lost message is recovered by pressing the key
+again (B10495, B10555); a DMI shows no mode from its start until the
+on-board tells one (B10575).
+
+The packages, two build agents side by side, one proving the on-board.
+c/isolated-image (the image marked Isolation read as moved, the
+on-board's answer to a repeated isolation request, the gaps of the
+scenario of the level transition order: B10556, B10557, B10535,
+B10558, the on-board's half of B10495) beside e8/dmi-isolated (the
+isolation shown on the failure picture and kept over the silence, no
+mode before the on-board's first: B10495, B10555, B10575), which
+proves nothing of the on-board. Then the blind review. Said with the
+report of round 106: 30 to 35 USD for two build agents and the review.
+
+Next free backlog id: B10636.
