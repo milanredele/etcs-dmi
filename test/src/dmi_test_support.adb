@@ -9,13 +9,18 @@ with DMI_Texts;
 
 package body DMI_Test_Support is
 
-   procedure Reset is
+   procedure Reset_Untold is
    begin
       DMI_Core.Initialise;
       Test_Support.Reset_EVC_Model;
       -- scenarios send EVC messages only when the picture changes
       General_Parameters.EVC_Link_Timeout_Ms := 0;
       Drain_Sounds;
+   end Reset_Untold;
+
+   procedure Reset is
+   begin
+      Reset_Untold;
    end Reset;
 
    ---------------------------------------------------------------------

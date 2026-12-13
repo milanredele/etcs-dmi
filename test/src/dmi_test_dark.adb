@@ -9,9 +9,12 @@ with DMI_Windows;
 with Display.Screen.Files;
 with General_Parameters;
 with Interfaces;      use Interfaces;
+with Supplementary_Driving_Info;
 with Test_Support;    use Test_Support;
 
 package body DMI_Test_Dark is
+
+   package SDI renames Supplementary_Driving_Info;
 
    --  A speed state of V km/h, the on-board in FS
    procedure Speed (V : Unsigned_16) is
@@ -324,5 +327,237 @@ package body DMI_Test_Dark is
       Check (not DMI_Core.EVC_Link_Lost,
              "start: the supervision off (0), no failure picture");
    end Scenario_Silence_From_Start;
+
+   --  The positions of Table 60 on the wire (MSG_MODE_LEVEL)
+   Mode_SB : constant := 1;
+   Mode_FS : constant := 2;
+   Mode_IS : constant := 17;
+
+   --  MSG_MODE_LEVEL of the mode Mode in level 1, nothing else told; a
+   --  Length other than its own is a malformed one
+   procedure Mode_Level
+     (Mode   : Natural;
+      Length : Stream_Element_Offset := Mode_Level_Length)
+   is
+      Payload : Stream_Element_Array (1 .. Length) := (others => 0);
+   begin
+      Payload (1) := Stream_Element (Mode);
+      if Length >= 2 then
+         Payload (2) := 4;
+      end if;
+      for K in 3 .. Stream_Element_Offset'Min (Length, 4) loop
+         Payload (K) := 16#FF#;
+      end loop;
+      if Length >= 9 then
+         Payload (8 .. 9) := (16#FF#, 16#FF#);
+      end if;
+      DMI_Core.Handle_Message (MSG_MODE_LEVEL, Payload);
+   end Mode_Level;
+
+   --  The whole outbox taken as the host takes it (MSG_SETTINGS for the
+   --  UI included): the messages in it, and the isolated byte of the
+   --  last MSG_SETTINGS in it (the indication of the isolation device),
+   --  -1 when it holds none
+   procedure Take_All (Count : out Natural; Isolated : out Integer) is
+      Box  : Stream_Element_Array (1 .. 8192);
+      Last : Stream_Element_Offset;
+      At_F : Stream_Element_Offset := Box'First;
+   begin
+      Count := 0;
+      Isolated := -1;
+      DMI_Core.Take_Outbox (Box, Last);
+      while At_F + Header_Length - 1 <= Last loop
+         Count := Count + 1;
+         if Box (At_F) = Stream_Element (MSG_SETTINGS)
+           and then At_F + Header_Length + 2 <= Last
+         then
+            Isolated := Integer (Box (At_F + Header_Length + 2));
+         end if;
+         At_F := At_F + Header_Length
+           + Stream_Element_Offset (Box (At_F + 1))
+           + 256 * Stream_Element_Offset (Box (At_F + 2));
+      end loop;
+   end Take_All;
+
+   function Shown_Mode return SDI.Mode_T is (SDI.Mode);
+
+   procedure Scenario_Isolation_On_Failure is
+      Bound      : constant Natural := DMI_Test_Support.Shipped_Link_Timeout_Ms;
+      Lost_After : Natural;
+      Count      : Natural;
+      Isolated   : Integer;
+      use type SDI.Mode_T;
+   begin
+      DMI_Test_Support.Reset;
+      General_Parameters.EVC_Link_Timeout_Ms := Bound;
+      Mode_Level (Mode_FS);
+      Speed (40);
+      Step;
+      Drain_Sounds;
+      Drain_Outbox;
+      --  the on-board fails and sends nothing more: the failure picture
+      Lost_After := Steps_To_Lost (40);
+      Check (Lost_After = 19 and then Shown_Mode = SDI.M_SF,
+             "isolation on failure: the failure picture (MO18) after"
+             & Lost_After'Image & " steps");
+      --  the driver isolates by the desk's key: the request leaves
+      Desk (DESK_ISOLATION, 1);
+      for K in 1 .. 41 loop
+         Step;
+      end loop;
+      Desk (DESK_ISOLATION, 0);
+      Check (Queued (MSG_DRIVER_ACTION) = 1,
+             "isolation on failure: the isolation key's request leaves the"
+             & " failure picture");
+      --  what the failure picture drops, IS not yet told: another mode,
+      --  a malformed IS, another message
+      Mode_Level (Mode_FS);
+      Mode_Level (Mode_IS, Mode_Level_Length - 1);
+      Mode_Level (Mode_IS, Mode_Level_Length + 2);
+      DMI_Core.Handle_Message (MSG_SYSTEM_VERSION, (2, 1));
+      Step;
+      Check (Shown_Mode = SDI.M_SF and then DMI_Core.EVC_Link_Lost,
+             "isolation on failure: another mode, a malformed IS, another"
+             & " message dropped, MO18 kept");
+      Check_Frame ("evc_link_lost");
+      Take_All (Count, Isolated);
+      --  the on-board's answer: the mode IS
+      Mode_Level (Mode_IS);
+      Step;
+      Check (Shown_Mode = SDI.M_IS and then DMI_Core.EVC_Link_Lost,
+             "isolation on failure: MSG_MODE_LEVEL IS taken, still the"
+             & " failure picture");
+      Take_All (Count, Isolated);
+      Check (Isolated = 1,
+             "isolation on failure: the isolation device's indication on"
+             & " (MSG_SETTINGS isolated" & Isolated'Image & ")");
+      Check_Frame ("evc_link_lost_isolated");
+      declare
+         Picture : constant String := Display.Screen.Files.Digest;
+      begin
+         for K in 1 .. 200 loop
+            Step;
+         end loop;
+         Check (Shown_Mode = SDI.M_IS and then DMI_Core.EVC_Link_Lost
+                  and then Display.Screen.Files.Digest = Picture,
+                "isolation on failure: kept over ten seconds of silence");
+         Mode_Level (Mode_IS);
+         Step;
+         Take_All (Count, Isolated);
+         Check (Count = 0 and then Shown_Mode = SDI.M_IS
+                  and then Display.Screen.Files.Digest = Picture,
+                "isolation on failure: IS told again, nothing changes,"
+                & " nothing sent (" & Count'Image & " messages)");
+         Mode_Level (Mode_FS);
+         Mode_Level (Mode_IS, Mode_Level_Length - 1);
+         DMI_Core.Handle_Message (MSG_SYSTEM_VERSION, (2, 1));
+         Step;
+         Take_All (Count, Isolated);
+         Check (Count = 0 and then Shown_Mode = SDI.M_IS
+                  and then Display.Screen.Files.Digest = Picture,
+                "isolation on failure: then another mode, a malformed one,"
+                & " another message dropped, the isolation kept");
+      end;
+      --  the link back: as after any lost link, the mode then told
+      Speed (0);
+      Check (not DMI_Core.EVC_Link_Lost
+               and then Queued (MSG_DMI_HELLO) = 1,
+             "isolation on failure: a speed state ends the failure picture,"
+             & " the whole picture asked for");
+      Mode_Level (Mode_FS);
+      Step;
+      Take_All (Count, Isolated);
+      Check (Shown_Mode = SDI.M_FS and then Isolated = 0,
+             "isolation on failure: the mode the on-board then tells (FS)"
+             & " replaces the isolation at once, the indication off"
+             & " (MSG_SETTINGS isolated" & Isolated'Image & ")");
+      General_Parameters.EVC_Link_Timeout_Ms := 0;
+   end Scenario_Isolation_On_Failure;
+
+   procedure Scenario_Isolation_Then_Silence is
+      Bound      : constant Natural := DMI_Test_Support.Shipped_Link_Timeout_Ms;
+      Lost_After : Natural;
+      Count      : Natural;
+      Isolated   : Integer;
+      use type SDI.Mode_T;
+   begin
+      DMI_Test_Support.Reset;
+      General_Parameters.EVC_Link_Timeout_Ms := Bound;
+      Mode_Level (Mode_IS);
+      Speed (0);
+      Step;
+      Take_All (Count, Isolated);
+      Check (Isolated = 1,
+             "isolation then silence: IS told live, the isolation device's"
+             & " indication on (MSG_SETTINGS isolated" & Isolated'Image & ")");
+      Lost_After := Steps_To_Lost (40);
+      Check (Lost_After = 19 and then Shown_Mode = SDI.M_IS,
+             "isolation then silence: the failure picture after"
+             & Lost_After'Image & " steps, the isolation kept");
+      Check_Frame ("evc_link_lost_isolated");
+      for K in 1 .. 200 loop
+         Step;
+      end loop;
+      Take_All (Count, Isolated);
+      Check (Shown_Mode = SDI.M_IS and then DMI_Core.EVC_Link_Lost
+               and then Isolated = -1,
+             "isolation then silence: kept over ten seconds more, the"
+             & " indication left on (no MSG_SETTINGS, got" & Isolated'Image
+             & ")");
+      --  the control: Full Supervision told, then the silence: MO18
+      DMI_Test_Support.Reset;
+      General_Parameters.EVC_Link_Timeout_Ms := Bound;
+      Mode_Level (Mode_FS);
+      Speed (40);
+      Step;
+      Lost_After := Steps_To_Lost (40);
+      Check (Lost_After = 19 and then Shown_Mode = SDI.M_SF,
+             "isolation then silence: control, FS then the silence, MO18");
+      Check_Frame ("evc_link_lost");
+      General_Parameters.EVC_Link_Timeout_Ms := 0;
+   end Scenario_Isolation_Then_Silence;
+
+   procedure Scenario_No_Mode_At_Start is
+      Bound      : constant Natural := DMI_Test_Support.Shipped_Link_Timeout_Ms;
+      Enabled    : Natural := 0;
+      Lost_After : Natural;
+      use type SDI.Mode_T;
+   begin
+      DMI_Test_Support.Reset_Untold;
+      Step;
+      Check (Shown_Mode = SDI.M_NP,
+             "no mode at start: no mode before the on-board tells one");
+      Check_Frame ("start_no_mode");
+      --  the on-board's state at standstill, every datum valid, but no
+      --  mode told: nothing that a mode enables
+      DMI_Test_Support.Win_Onboard;
+      DMI_Test_Support.Win_Open_Main;
+      for K in 1 .. 10 loop
+         if DMI_Test_Support.Win_Enabled (K) then
+            Enabled := Enabled + 1;
+         end if;
+      end loop;
+      DMI_Test_Support.Win_Menu (2);
+      Step;
+      Check (Enabled = 0
+               and then DMI_Test_Support.Win_Top_Is (DMI_Windows.W_Main)
+               and then Queued (MSG_DRIVER_ACTION) = 0,
+             "no mode at start: no button of the Main window enabled ("
+             & Enabled'Image & "), a touch on Driver ID sends nothing");
+      --  the mode told: its symbol and what it enables
+      Mode_Level (Mode_SB);
+      Step;
+      Check (Shown_Mode = SDI.M_SB and then DMI_Test_Support.Win_Enabled (2),
+             "no mode at start: Stand By told, Driver ID enabled");
+      --  the start, then the silence: the failure picture at the bound
+      DMI_Test_Support.Reset_Untold;
+      General_Parameters.EVC_Link_Timeout_Ms := Bound;
+      Lost_After := Steps_To_Lost (40);
+      Check (Lost_After = 20 and then Shown_Mode = SDI.M_SF,
+             "no mode at start: then the silence, the failure picture"
+             & " (MO18) at the bound");
+      Check_Frame ("evc_link_lost");
+      General_Parameters.EVC_Link_Timeout_Ms := 0;
+   end Scenario_No_Mode_At_Start;
 
 end DMI_Test_Dark;

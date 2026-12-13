@@ -32,4 +32,25 @@ package DMI_Test_Dark is
    --  it; the supervision off (0) changes nothing
    procedure Scenario_Silence_From_Start;
 
+   --  The isolation on the failure picture (SUBSET-026 4.4.3.1.2, DMI
+   --  8.2.3.1.2.2): the desk's isolation key leaves it; MSG_MODE_LEVEL IS
+   --  is taken there, that message and that mode only: MO18 gone, the
+   --  isolation device's indication on (MSG_SETTINGS), still the failure
+   --  picture; kept over ten seconds of silence; told again: nothing
+   --  sent; another mode, a malformed one, another message: dropped (MO18
+   --  as before, the isolation kept after it); a speed state: the link
+   --  back as after any lost link, the mode the on-board then tells
+   procedure Scenario_Isolation_On_Failure;
+
+   --  The isolation told while the link lived, then the silence to the
+   --  bound: the failure picture with the isolation kept; the control,
+   --  Full Supervision told then the silence: MO18
+   procedure Scenario_Isolation_Then_Silence;
+
+   --  From its start a DMI shows no mode until the on-board tells one:
+   --  B7 empty, nothing enabled by a mode never told (a touch sends
+   --  nothing), the mode's symbol once told, the failure picture at the
+   --  bound as before
+   procedure Scenario_No_Mode_At_Start;
+
 end DMI_Test_Dark;

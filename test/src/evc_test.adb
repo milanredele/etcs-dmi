@@ -412,6 +412,7 @@ begin
    Procedures.Run;
    Touch.Run;
    Touch.Run_Language;
+   Touch.Run_Isolation;
    --  phase E5: the radio
    Scenario_Radio_Joint;
    Scenario_Radio_Length_Check;

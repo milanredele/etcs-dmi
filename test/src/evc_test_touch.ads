@@ -21,4 +21,10 @@ package Evc_Test_Touch is
    --  The language selected by touch, both boxes powered off and on
    procedure Run_Language;
 
+   --  The on-board fails, the DMI shows its failure picture after the
+   --  silence, the driver isolates by the desk's key: the on-board in IS
+   --  (SUBSET-026 4.6.3 [1]) and the DMI showing the isolation on its
+   --  failure picture (4.4.3.1.2), kept over the silence that follows
+   procedure Run_Isolation;
+
 end Evc_Test_Touch;

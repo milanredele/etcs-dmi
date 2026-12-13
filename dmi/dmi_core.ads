@@ -58,10 +58,18 @@ package DMI_Core is
    -- time is counted from Initialise too, so that a DMI that never heard
    -- the on-board (one started before it, or with a board in a failure
    -- state) shows the failure picture at the bound (decision of the user
-   -- of 2026-12-12; until then the Stand By picture of Initialise). Mode
-   -- SF is shown, the messages of the on-board are dropped until a speed
-   -- state comes; it ends the loss and the DMI asks for the whole picture
-   -- (Request_Picture). decision of the user of 2026-12-10: the DMI
+   -- of 2026-12-12; until then the Stand By picture). Mode SF is shown
+   -- (MO18), the messages of the on-board are dropped until a speed state
+   -- comes; it ends the loss and the DMI asks for the whole picture
+   -- (Request_Picture), the mode shown then being the one the on-board
+   -- tells. The isolation is the exception (decision of the user of
+   -- 2026-12-13, SUBSET-026 4.4.3.1.2): a well formed MSG_MODE_LEVEL whose
+   -- mode is IS is taken on the failure picture (its mode alone), and an
+   -- IS told before the loss is kept at it: B7 empty in place of MO18
+   -- (DMI 8.2.3.1.2 has no symbol of IS) and the isolation device's
+   -- indication on (MSG_SETTINGS, 8.2.3.1.2.2), until a speed state or
+   -- Initialise; nothing else of the picture comes back with it.
+   -- decision of the user of 2026-12-10: the DMI
    -- supervises the age of the speed itself, in every mode; of
    -- 2026-12-11: one clock source, the on-board's, the DMI measures only
    -- the time since the last message (a speed state taken is of age 0;
