@@ -54,7 +54,14 @@ if [ -z "${STACK_NO_BUILD:-}" ]; then
       | sed 's/^/size of the objects (text data bss dec hex): /'
 fi
 
+# the target's memcpy and memset (ports/tms570/mem), linked ahead of
+# the runtime's: measured from their own object
+MEM_O=$ROOT/obj/evc/tms570_mem$OPT_SUFFIX.o
+"$TOOLCHAIN/bin/arm-eabi-gcc" -c -mbig-endian -mbe32 -marm -mcpu=cortex-r5 \
+   -o "$MEM_O" "$ROOT/ports/tms570/mem/tms570_mem.S"
+
 exec python3 "$ROOT/ports/tms570/stack.py" \
    --objdir "$ROOT/obj/evc/tms570$OPT_SUFFIX" --rts "$RTS" \
+   --object "$MEM_O" \
    --objdump "$TOOLCHAIN/bin/arm-eabi-objdump" \
    --budget "$BUDGET" --top "${STACK_TOP:-20}" "$@"

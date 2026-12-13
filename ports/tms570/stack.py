@@ -34,7 +34,9 @@ Usage: stack.py --objdir DIR --rts DIR --objdump PATH [--budget BYTES]
 DMI's ports/dmi/stack.sh), --dynamic adds a bound to DYNAMIC, and
 --indirect-ok lists an indirect call of the program's own code instead
 of failing: what it calls is not counted (the report says so);
---self-once NAME admits a subprogram that calls itself once more; --libgcc
+--object PATH names an object linked ahead of the runtime (the target's
+memcpy and memset, ports/tms570/mem): its functions replace the
+runtime's of the same name; --self-once NAME admits a subprogram that calls itself once more; --libgcc
 names the libgcc.a the program links when the runtime has none
 of its own; --dynamic-lower counts a dynamic frame not in DYNAMIC at its static part
 and lists it: the worst case is then a lower bound, and says so.
@@ -229,7 +231,8 @@ def read_runtime(objdump, libs):
         for line in out.splitlines():
             m = OBJ.match(line)
             if m:
-                obj = os.path.basename(lib) + "(" + m.group(1) + ")"
+                obj = os.path.basename(lib) + (
+                    "(" + m.group(1) + ")" if m.group(1) != lib else "")
                 cur = None
                 continue
             m = FUNC.match(line)
@@ -284,7 +287,8 @@ def read_runtime(objdump, libs):
         for line in out.splitlines():
             m = OBJ.match(line)
             if m:
-                obj = os.path.basename(lib) + "(" + m.group(1) + ")"
+                obj = os.path.basename(lib) + (
+                    "(" + m.group(1) + ")" if m.group(1) != lib else "")
                 continue
             m = SYM.match(line)
             if m and m.group(2) != "*UND*":
@@ -378,6 +382,9 @@ def main():
     ap.add_argument("--indirect-ok", action="store_true")
     ap.add_argument("--dynamic-lower", action="store_true")
     ap.add_argument("--libgcc", help="libgcc.a when the runtime has none")
+    ap.add_argument("--object", action="append", default=[],
+                    help="an object linked ahead of the runtime: its "
+                    "functions replace the runtime's of the same name")
     ap.add_argument("--self-once", action="append", default=[])
     args = ap.parse_args()
     if args.entry:
@@ -395,6 +402,11 @@ def main():
     libs = [os.path.join(args.rts, "adalib", "libgnat.a"),
             args.libgcc or os.path.join(args.rts, "adalib", "libgcc.a")]
     rt_funcs, rt_by_name = read_runtime(args.objdump, libs)
+    if args.object:
+        ob_funcs, ob_by_name = read_runtime(args.objdump, args.object)
+        rt_funcs.update(ob_funcs)
+        rt_by_name.update(ob_by_name)
+        libs = args.object + libs
 
     for fn in funcs.values():
         resolve(fn, by_name, rt_by_name, None)
