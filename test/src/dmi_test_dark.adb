@@ -3,6 +3,8 @@
 
 with Ada.Streams;     use Ada.Streams;
 with DMI_Core;
+with DMI_Planning;
+with DMI_Text_Messages;
 with DMI_Protocol;    use DMI_Protocol;
 with DMI_Test_Support;
 with DMI_Windows;
@@ -668,5 +670,84 @@ package body DMI_Test_Dark is
       Check_Frame ("start_no_mode");
       General_Parameters.EVC_Link_Timeout_Ms := 0;
    end Scenario_Isolation_Dark;
+
+   procedure Scenario_No_Mode_Rows is
+      Enabled : Natural := 0;
+      Count   : Natural;
+      Isolated : Integer;
+      use type SDI.Mode_T;
+   begin
+      DMI_Test_Support.Reset_Untold;
+      Step;
+      --  the Settings window: Table 36, every row names a mode (SB at
+      --  standstill, or SH/FS/AD/SM/LS/SR/OS/NL/UN/TR/PT/SN/RV)
+      DMI_Test_Support.Win_Onboard;
+      DMI_Test_Support.Win_Default;
+      DMI_Test_Support.Press (610, 240);
+      for K in 1 .. 7 loop
+         if DMI_Test_Support.Win_Enabled (K) then
+            Enabled := Enabled + 1;
+         end if;
+      end loop;
+      Check (DMI_Test_Support.Win_Top_Is (DMI_Windows.W_Settings)
+               and then Enabled = 0 and then Shown_Mode = SDI.M_NP,
+             "no mode, Table 36: the Settings window, no row enabled ("
+             & Enabled'Image & ")");
+      DMI_Test_Support.Win_Menu (1);
+      Step;
+      Check (DMI_Test_Support.Win_Top_Is (DMI_Windows.W_Settings)
+               and then Queued (MSG_DRIVER_ACTION) = 0,
+             "no mode, Table 36: a touch on Language opens nothing, sends"
+             & " nothing");
+      DMI_Test_Support.Win_Close;
+      Step;
+      --  the desk's isolation key held 2 s (DMI 5.3.2.6.6, 5.6.1.1;
+      --  SUBSET-026 4.7.2: Isolation X in every mode)
+      Drain_Outbox;
+      Desk (DESK_ISOLATION, 1);
+      for K in 1 .. 41 loop
+         Step;
+      end loop;
+      Desk (DESK_ISOLATION, 0);
+      Check (Queued (MSG_DRIVER_ACTION) = 1 and then Shown_Mode = SDI.M_NP,
+             "no mode, 4.7.2: the isolation key's request leaves, no mode"
+             & " shown until the on-board tells one");
+      Take_All (Count, Isolated);
+      --  a speed state, a text and planning data before the first mode
+      DMI_Test_Support.Reset_Untold;
+      Step;
+      declare
+         No_Mode : constant String := Display.Screen.Files.Digest;
+      begin
+         Send_Speed_State (V_Cur => 40, V_Perm => 100, V_Target => 0,
+                           V_Release => 0, V_Sbi => 115, V_Wsl => 105,
+                           D_Target => 2500, Monitoring => 0,
+                           Dial_Range => 1, Vrelease_Exists => False);
+         Step;
+         --  DMI Table 8 gives the pointer's colour by mode and has no row
+         --  without one; SUBSET-026 4.7.2 gives no train speed in NP.
+         --  The letter is silent on a DMI told a speed and no mode (the
+         --  on-board tells the mode first): what it shows, kept by this
+         --  check, the gap in the backlog
+         Check (Display.Screen.Files.Digest = No_Mode
+                  and then Shown_Mode = SDI.M_NP,
+                "no mode: a speed state before the first mode shows no"
+                & " pointer and no digits, the picture unchanged");
+         --  4.7.2 gives no text in NP; the DMI specification gates no
+         --  text by mode (the on-board decides what it sends): taken,
+         --  the gap in the backlog
+         Send_Text (7, "TEXT");
+         Step;
+         Check (DMI_Text_Messages.Holds (7),
+                "no mode: a text before the first mode is taken (no gate"
+                & " by mode in the DMI)");
+         --  DMI 8.3.1.1: planning in FS, AD, SM, or OS with the toggle on
+         Send_Planning (MA_Dist => 2000, Ceiling => 100);
+         Step;
+         Check (not DMI_Planning.Displayed,
+                "no mode, DMI 8.3.1.1: planning data before the first mode"
+                & " not shown");
+      end;
+   end Scenario_No_Mode_Rows;
 
 end DMI_Test_Dark;
