@@ -308,6 +308,47 @@ report (the layout of the Linux driver; the data sheet not read).
 every DMI pixel's centre for both turns and scales; with
 `--pictures FRAME DIR` it writes the frame as the panel shows it.
 
+## The Ethernet (ports/esp32p4/eth)
+
+A driver of our own, from [TRM] alone (no file of ESP-IDF read for it,
+nothing carried over): `ESP32P4_EMAC_Ring` is the logic (the descriptors'
+words of 57.4.3, chained and of 32 bytes, eight receive and four transmit
+descriptors of 1536 B, a frame's length checked before any index, DES0
+written last), pure and tested on the host by `obj/esp32p4_emac_ring_test`
+(in `test/check.sh`); `ESP32P4_EMAC` the registers, each named with its
+section; `esp32p4_echo_main.adb` (`build.sh echo`, `run.sh echo`) brings
+them up with `Net_Box` of `ports/net` and echoes UDP. Polled, no interrupt.
+The rings and buffers (18.8 kB) are variables in L2MEM at 0x4FF4_0000
+(`eth/memory.ld`), the code (19.6 kB) loaded by the ROM at 0x4FFA_A000.
+
+| Step | What the driver does | Source | Under the emulator | Only the board |
+|---|---|---|---|---|
+| EMAC bus clock | HP_SYS_CLKRST_SOC_CLK_CTRL1_REG (0x500E_6018) EMAC_SYS_CLK_EN [13] | [TRM] Register 12.7 p. 1101 | written, not checked (no model needs it) | that the MAC answers after it |
+| RMII | HP_SYSTEM_GMAC_CTRL0_REG (0x500E_514C) SYS_PHY_INTF_SEL [4:2] = 4 | Register 22.67, 57.5.1 | written | the interface |
+| RMII clocks | PERI_CLK_CTRL00 (0x500E_6030): PAD_EMAC_REF_CLK_EN [24] = 0 (the clock comes in), RMII_CLK_SRC_SEL [26:25] = 0, RMII_CLK_EN [27], RX_CLK_SRC_SEL [28] = 0, RX_CLK_EN [29]; PERI_CLK_CTRL01 (0x500E_6034): RX_CLK_DIV_NUM [7:0], TX_CLK_SRC_SEL [8] = 0, TX_CLK_EN [9], TX_CLK_DIV_NUM [17:10] (1 for 100 Mbit/s, 19 for 10: the divisor as DIV_NUM + 1, from memory); LP_CLKRST_HP_CLK_CTRL_REG (0x5011_1040) HP_PAD_EMAC_TXRX_CLK_EN [15] | Registers 12.13, 12.14 p. 1115-1117, 12.68 p. 1195 (bit positions read from the drawings) | written | **the reference clock's source**: the PHY's 50 MHz into GPIO50 by the schematic, the PLL_F50M left as the ROM leaves it (its enable not written); the divisors' formula |
+| Pins | IO MUX function 3 (GMAC) on GPIO28 RXDV, 29 RXD0, 30 RXD1, 34 TXD0, 35 TXD1, 49 TXEN, 50 RMII_CLK (IO_MUX_GPIOn_REG, 0x500E_1004 + 4 n: MCU_SEL [14:12], FUN_IE [9]); MDC GPIO31 by the matrix's output signal 108, MDIO GPIO52 by output 109 (its enable the peripheral's) and input 107 | Table 11.14-1, Registers 11.29, 11.30, 11.43, the signal table of 11 | written | the pads; **GPIO35 is TXD1 and the BOOT strap**: the PHY must not hold it low at a reset; **the PHY's reset**: GPIO51 by the schematic, R92 and R96 not fitted (no line: the PHY leaves its reset by its own power-on) |
+| MDIO | EMACMIIADDR_REG: MIIDEV [15:11], MIIREG [10:6], MIICSRCLK 0 (an 80 MHz APB / 42; at 40 MHz slower still), MIIBUSY polled with a bound | 57.4.4.3, Register 57.18 | the IP101's identifier 0x0243 0x0C54 at address 1, the link up at 100 full | the address 1 by the straps, the line |
+| Start | DMABUSMODE SW_RST, then ALT_DESC_SIZE and a burst of 8; the rings' bases; EMACADDR0 (byte 0 in the low register's bits 7:0, from memory); EMACFF 0 (unicast and broadcast); EMACCONFIG 10/100, speed and duplex from the partner's abilities, **the FCS not stripped**; DMAOPERATION_MODE ST, SR; EMACTX, EMACRX | 57.5.2 to 57.5.4, Registers 57.1, 57.7, 57.16, 57.17, 57.29, 57.30 | the frames to our MAC received, the answer to our ARP request among them; whether the model filters by EMACADDR0 is not shown, so the byte order is not either | the station address's byte order (a frame to another MAC must not come); store and forward is not a field of DMAOPERATION_MODE in [TRM] (bits 21, 25 not described): the threshold modes are used |
+| Frames | transmit: TDES0 OWN, FS, LS, TCH, the poll demand; receive: RDES0 polled, FL less the FCS, the descriptor given back, the poll demand | 57.4.3 | **FL includes the FCS whatever EMACCRC_STRIP says, and frames under 60 B come unpadded**: so the FCS is never stripped (the chip's FL then counts it too) and a short frame is padded to 60 and counted | the FCS and the runts on a real line |
+| DMA memory | the descriptors and buffers by their linked (cached) address | [TRM] 9.3: L2MEM cached at 0x4FF0_0000, not at 0x8FF0_0000 | no cache modelled | **the cache**: written back and invalidated around the DMA, or the uncached alias for the CPU's side; a fence before DES0 |
+
+`run.sh echo` (3 to 5 s after the build) starts the emulator with
+`--net user,net=10.0.2.0/24,restrict=yes,hostfwd=udp:127.0.0.1:15000-:5000`:
+**it opens one UDP port on the host, 127.0.0.1:15000 (the loopback only;
+`ESP_ECHO_PORT` to change it), for as long as that emulator runs (stopped
+when the datagrams are done, `EMU_TIME_ECHO`, 120 s, at most)**; the host's
+side, `tools/udp_echo.py`, sends from 127.0.0.1:5001 and nothing else. The
+program sends a first datagram (its ARP request teaches the emulator's
+network the chip's MAC), then echoes. **Under the emulator:** one datagram,
+a hundred in a row (0.05 s), 1046 B (two link frames of `DMI_Link` at
+their largest) and 1472 B (the largest of `ports/net`) echoed equal; 1473 B
+(a frame of 1515 B) dropped by the driver and counted. Two deviations of
+the emulator's network, handled in the echo program only and named there:
+its UDP checksum is 0 (allowed by RFC 768, refused by `Net_Box`: the
+program writes it in), and its NAT gives the host's datagrams a source port
+of its own (40000: the program takes it from the first datagram refused
+for its port).
+
 ## What the ESP Emulator gives of the rest of the box
 
 From [EE]'s guides and, where marked, a probe of ours; a driver of ours

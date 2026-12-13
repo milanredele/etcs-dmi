@@ -12,6 +12,8 @@
 #                                 # frame's SHA-256 against the golden
 #   ports/esp32p4/run.sh probe    # what the ROM leaves and checks: prints
 #                                 # the answers, compares nothing
+#   ports/esp32p4/run.sh echo     # the EMAC's driver and ports/net: UDP
+#                                 # datagrams from the host echoed back
 #   EMU_TIME=60 ports/esp32p4/run.sh dmi   # the time limit of a run (s)
 #
 # The flash given to the emulator is a whole flash image as esptool's
@@ -23,6 +25,14 @@
 # too (esptool writes nothing there). An emulator is not the chip: what it
 # accepts the chip may refuse, so every result here is "under the
 # emulator" and the first hour with the board stays (README.md).
+#
+# The echo mode opens one port on the host, for as long as that emulator
+# runs and no longer (EMU_TIME at most; it is stopped when the datagrams
+# are done): the emulator's user network forwards UDP from 127.0.0.1 port
+# ESP_ECHO_PORT (15000 by default; the loopback only, never 0.0.0.0) to
+# the chip's 10.0.2.2 port 5000, and the host's datagrams leave from
+# 127.0.0.1 port 5001 (tools/udp_echo.py); restrict=yes keeps every
+# connection the chip would start from the host's network.
 #
 # Exit status 0 when every expected line came, 1 on a difference or a
 # failure, 77 with a line "esp32p4: SKIPPED: ..." when the emulator, the
@@ -173,7 +183,57 @@ case $MODE in
          [ -s "$OUT/uart.txt" ] || tail -1 "$OUT/emu.err"
       done
       exit 0 ;;
+   echo)
+      ECHO_PORT=${ESP_ECHO_PORT:-15000}
+      ECHO_TIME=${EMU_TIME_ECHO:-120}
+      B=0
+      sh "$ROOT/ports/esp32p4/build.sh" echo > "$OUT/build.txt" 2>&1 || B=$?
+      if [ $B -eq $SKIPPED ]; then
+         grep SKIPPED "$OUT/build.txt"
+         exit $SKIPPED
+      elif [ $B -ne 0 ]; then
+         cat "$OUT/build.txt"
+         exit 1
+      fi
+      $PY "$PACK" --flash "$OUT/echo_flash.bin" 0x10000 \
+         "0x2000=$ROOT/obj/esp32p4/eth/echo.bin"
+      rm -f "$OUT/uart.raw" "$OUT/emu.log"
+      START=$(date +%s)
+      "$EMU" --config "$OUT/settings.json" --chip esp32p4 \
+         --firmware "$OUT/echo_flash.bin" --console uart0 \
+         --net "user,net=10.0.2.0/24,restrict=yes,hostfwd=udp:127.0.0.1:$ECHO_PORT-:5000" \
+         --timeout "${ECHO_TIME}s" --log-file "$OUT/emu.log" \
+         < /dev/null > "$OUT/uart.raw" 2> "$OUT/emu.err" &
+      EMU_PID=$!
+      READY=0
+      for i in $(seq 1 100); do
+         if grep -q 'eth: ready' "$OUT/uart.raw" 2>/dev/null; then
+            READY=1
+            break
+         fi
+         kill -0 $EMU_PID 2>/dev/null || break
+         sleep 0.1
+      done
+      R=1
+      if [ $READY -eq 1 ]; then
+         R=0
+         $PY "$ROOT/ports/esp32p4/tools/udp_echo.py" "$ECHO_PORT" \
+            > "$OUT/echo.txt" 2>&1 || R=$?
+      fi
+      kill $EMU_PID 2>/dev/null || true
+      wait $EMU_PID 2>/dev/null || true
+      END=$(date +%s)
+      tr -d '\r' < "$OUT/uart.raw" > "$OUT/uart.txt"
+      grep '^etcs-dmi' "$OUT/uart.txt" || true
+      [ -f "$OUT/echo.txt" ] && cat "$OUT/echo.txt"
+      if [ $READY -eq 1 ] && [ $R -eq 0 ]; then
+         echo "esp32p4: echo: UDP over the EMAC's driver and ports/net echoed: one, a hundred, 1046 and 1472 bytes equal, 1473 dropped (esp-emu $EMU_VERSION, $((END - START)) s)"
+         exit 0
+      fi
+      [ $READY -eq 1 ] || { cat "$OUT/uart.txt"; tail -5 "$OUT/emu.err"; }
+      echo "esp32p4: echo: failed (obj/esp32p4/run/uart.txt, echo.txt, emu.log)"
+      exit 1 ;;
    *)
-      echo "esp32p4: unknown mode $MODE (first, dmi, probe)"
+      echo "esp32p4: unknown mode $MODE (first, dmi, probe, echo)"
       exit 1 ;;
 esac

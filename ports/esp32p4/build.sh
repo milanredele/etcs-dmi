@@ -12,6 +12,8 @@
 #   ports/esp32p4/build.sh        # obj/esp32p4/first/first.bin, probe.bin
 #   ports/esp32p4/build.sh dmi    # obj/esp32p4/dmi-planning_fs/dmi.bin and
 #                                 # dmi.xip (DMI_PICTURE as in ports/dmi)
+#   ports/esp32p4/build.sh echo   # obj/esp32p4/eth/echo.bin: the EMAC's
+#                                 # driver and ports/net echoing UDP
 #
 # Exit status 0 when the image is built and reads back, 1 on a failure or a
 # message of the build, 77 with a line "esp32p4: SKIPPED: ..." when gprbuild,
@@ -50,7 +52,9 @@ case ${1:-first} in
    dmi)   PICTURE=${DMI_PICTURE:-planning_fs}
           PROJECT=dmi/esp32p4_dmi.gpr; EXE=dmi
           OUT=$ROOT/obj/esp32p4/dmi-$PICTURE ;;
-   *)     echo "esp32p4: unknown program $1 (first, dmi)"; exit 1 ;;
+   echo)  PROJECT=eth/esp32p4_eth.gpr; EXE=echo
+          OUT=$ROOT/obj/esp32p4/eth ;;
+   *)     echo "esp32p4: unknown program $1 (first, dmi, echo)"; exit 1 ;;
 esac
 mkdir -p "$OUT"
 # the start and the memory map are not in gprbuild's dependencies
@@ -71,11 +75,18 @@ fi
 
 "$TOOLCHAIN/bin/$TRIPLET-size" -A "$OUT/$EXE" | \
    awk '$1 ~ /^\.(loader|text|rodata|data|bss|stack)$/ { printf "%-8s %7d B at 0x%08x\n", $1, $2, $3 }'
-python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/$EXE" "$OUT/$EXE.bin" \
-   --xip "$OUT/$EXE.xip"
+if [ "$EXE" = echo ]; then
+   python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/$EXE" "$OUT/$EXE.bin"
+else
+   python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/$EXE" "$OUT/$EXE.bin" \
+      --xip "$OUT/$EXE.xip"
+fi
 python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" --check "$OUT/$EXE.bin"
 if [ "$EXE" = dmi ]; then
    echo "esp32p4: built; to flash: write_flash 0x2000 $OUT/dmi.bin 0x10000 $OUT/dmi.xip"
+   exit 0
+elif [ "$EXE" = echo ]; then
+   echo "esp32p4: built; to flash: write_flash 0x2000 $OUT/echo.bin"
    exit 0
 fi
 python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/probe" "$OUT/probe.bin"

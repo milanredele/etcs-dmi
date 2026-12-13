@@ -130,9 +130,16 @@ package body ESP32P4_Board is
           External_Name => "__gnat_last_chance_handler", No_Return;
 
    procedure Last_Chance (Msg : System.Address; Line : Integer) is
-      pragma Unreferenced (Msg, Line);
+      --  the source file's name, a C string, at most 64 characters
+      Name : String (1 .. 64)
+        with Import, Address => Msg;
+      Last : Natural := 0;
    begin
-      Put_Line ("esp32p4: last chance handler");
+      while Last < Name'Last and then Name (Last + 1) /= ASCII.NUL loop
+         Last := Last + 1;
+      end loop;
+      Put_Line ("esp32p4: last chance handler: " & Name (1 .. Last) & ":"
+                & Image (Interfaces.Unsigned_64 (abs Line)));
       Idle;
    end Last_Chance;
 

@@ -149,6 +149,7 @@ start net_frames 1 python3 test/tools/net_frames.py
 # picture and touch
 start esp_image 1 python3 -I ports/esp32p4/tools/esp_image.py --selftest
 start esp32p4_panel_test 1 ./obj/esp32p4_panel_test
+start esp32p4_emac_ring_test 1 ./obj/esp32p4_emac_ring_test
 wait
 
 # Every result in the order above; a failing check shows its last lines
