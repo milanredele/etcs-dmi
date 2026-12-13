@@ -4,18 +4,29 @@
 --  (DMI_ARCH=riscv, light-rv32imafc), both runtimes with Ada.Streams
 --  added by ports/dmi/setup-toolchain.sh. The target and the runtime are
 --  given by run.sh on the command line; the start and the memory map are
---  the architecture's directory, since neither runtime has a start.
+--  the architecture's directory, since neither runtime has a start. The
+--  picture (DMI_PICTURE, a directory of pictures/) chooses the messages
+--  the program sends (DMI_Light_Choice); a picture other than planning_fs
+--  has its objects in a directory of its own.
 
 project DMI_Light is
 
    type Arch_T is ("arm", "riscv");
    Arch : Arch_T := external ("DMI_ARCH", "arm");
+   type Picture_T is ("planning_fs", "driver_id", "messages_full");
+   Picture : Picture_T := external ("DMI_PICTURE", "planning_fs");
+   Out_Dir := "../../obj/dmi_light/" & Arch;
+   case Picture is
+      when "planning_fs" => null;
+      when others => Out_Dir := Out_Dir & "-" & Picture;
+   end case;
 
    for Languages use ("Ada", "Asm_Cpp");
-   for Source_Dirs use ("../../dmi", "../../common", ".", Arch);
+   for Source_Dirs use
+     ("../../dmi", "../../common", ".", Arch, "pictures/" & Picture);
    for Excluded_Source_Dirs use ("../../common/link_proof");
-   for Object_Dir use "../../obj/dmi_light/" & Arch;
-   for Exec_Dir use "../../obj/dmi_light/" & Arch;
+   for Object_Dir use Out_Dir;
+   for Exec_Dir use Out_Dir;
    for Main use ("dmi_light_main.adb");
 
    package Builder is

@@ -11,6 +11,18 @@
 #   ports/dmi/run.sh              # both architectures
 #   ports/dmi/run.sh arm          # one of arm, riscv
 #   QEMU_TIME=60 ports/dmi/run.sh # the time limit of a run (s)
+#   DMI_PICTURE=driver_id ports/dmi/run.sh   # another picture (pictures/)
+#   DMI_PROFILE=1 ports/dmi/run.sh           # and the profile of Render
+#
+# The picture driver_id (the Driver ID window and its keyboard in Stand
+# By) is compared with the golden startup_driver_id; messages_full has no
+# golden: its frame's digest is printed. With
+# DMI_PROFILE=1 the run is made under the QEMU plugin profile/pc_count.c
+# (built with the C compiler beside QEMU's plugin header), which counts
+# the instructions per address from the entry of DMI_Core.Render to its
+# return; profile/profile.py prints them per subprogram, and the callers
+# of GCC's software floating point, into obj/dmi_light/<arch>/run/
+# profile.txt (its first lines are printed).
 #
 # Per architecture it prints the sizes (flash: code, constants and the
 # initial values of the variables; RAM: the variables, the frame and the
@@ -27,7 +39,15 @@ set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 ETCS_TOOLS=${ETCS_TOOLS:-$HOME/.local/share/etcs-dmi}
 QEMU_TIME=${QEMU_TIME:-60}
-GOLDEN=$ROOT/test/golden/planning_fs.sha256
+PICTURE=${DMI_PICTURE:-planning_fs}
+case $PICTURE in
+   planning_fs) GOLDEN_NAME=planning_fs ;;
+   driver_id)   GOLDEN_NAME=startup_driver_id ;;
+   *)           GOLDEN_NAME= ;;
+esac
+GOLDEN=$ROOT/test/golden/$GOLDEN_NAME.sha256
+SUFFIX=
+[ "$PICTURE" != planning_fs ] && SUFFIX=-$PICTURE
 SKIPPED=77
 
 # gprbuild: the one on PATH, else the one Alire installed for the host
@@ -77,12 +97,12 @@ for ARCH in ${*:-arm riscv}; do
       continue
    fi
 
-   OUT=$ROOT/obj/dmi_light/$ARCH
+   OUT=$ROOT/obj/dmi_light/$ARCH$SUFFIX
    mkdir -p "$OUT/run"
    # the start and the memory map are not in gprbuild's dependencies
    rm -f "$OUT/dmi_light"
    if ! (cd "$ROOT" && PATH=$TOOLCHAIN/bin:$PATH gprbuild -p -j0 \
-           -P ports/dmi/dmi_light.gpr -XDMI_ARCH="$ARCH" \
+           -P ports/dmi/dmi_light.gpr -XDMI_ARCH="$ARCH" -XDMI_PICTURE="$PICTURE" \
            --target="$TRIPLET" --RTS="$RTS") > "$OUT/build.log" 2>&1; then
       tail -20 "$OUT/build.log"
       echo "dmi-light: $ARCH: the build failed (obj/dmi_light/$ARCH/build.log)"
@@ -112,11 +132,29 @@ for ARCH in ${*:-arm riscv}; do
       awk '$4 !~ /^__(stack_|global_pointer)/' | head -20 | \
       awk '{ printf "  %8d %s %s\n", $2 + 0, $3, $4 }'
 
+   PLUGIN=
+   if [ -n "$DMI_PROFILE" ]; then
+      QINC=$(cd "$(dirname "$QEMU")/../include" && pwd)
+      SO=$ROOT/obj/dmi_light/pc_count.so
+      UNDEF=
+      [ "$(uname)" = Darwin ] && UNDEF="-undefined dynamic_lookup"
+      # shellcheck disable=SC2046,SC2086
+      if ! ${CC:-cc} -O2 -Wall -Wextra -shared -fPIC $UNDEF -I"$QINC" \
+            $(pkg-config --cflags glib-2.0) -o "$SO" \
+            "$ROOT/ports/dmi/profile/pc_count.c"; then
+         echo "dmi-light: the profile's plugin did not build"
+         exit 1
+      fi
+      set -- $(python3 "$ROOT/ports/dmi/profile/profile.py" \
+                  "$TOOLCHAIN/bin/$TRIPLET-objdump" "$ELF" --marks)
+      PLUGIN="-plugin $SO,start=$1,stop=$2,out=$OUT/run/pc_count.txt"
+   fi
+
    cd "$OUT/run"
    rm -f frame.bin
    # shellcheck disable=SC2086
    "$QEMU" $MACHINE -nographic -monitor none -serial none -icount shift=0 \
-      -semihosting-config enable=on,target=native \
+      -semihosting-config enable=on,target=native $PLUGIN \
       -kernel "$ELF" > run.log 2>&1 &
    QP=$!
    N=0
@@ -150,16 +188,27 @@ for ARCH in ${*:-arm riscv}; do
          f = 2000000 / spin
          printf "instructions: Tick %d, Render %d (%.3f a count of the counter)\n", tick * f, render * f, f
          printf "main stack: %d B used\n", stack }' "$OUT/run/run.log"
-   if python3 - "$OUT/run/frame.bin" "$GOLDEN" <<'EOF'
+   if [ -n "$DMI_PROFILE" ]; then
+      python3 "$ROOT/ports/dmi/profile/profile.py" \
+         "$TOOLCHAIN/bin/$TRIPLET-objdump" "$ELF" "$OUT/run/pc_count.txt" \
+         > "$OUT/run/profile.txt"
+      head -30 "$OUT/run/profile.txt"
+      grep -A20 '^software' "$OUT/run/profile.txt"
+   fi
+   if [ -z "$GOLDEN_NAME" ]; then
+      echo "frame: $PICTURE, sha256 $(shasum -a 256 "$OUT/run/frame.bin" | cut -d' ' -f1)"
+      continue
+   fi
+   if python3 - "$OUT/run/frame.bin" "$GOLDEN" "$GOLDEN_NAME" <<'EOF'
 import hashlib, sys
 frame = open(sys.argv[1], "rb").read()
 golden = open(sys.argv[2]).read().split()[0]
 digest = hashlib.sha256(frame).hexdigest()
 if digest == golden:
-    print("frame: equal to the golden planning_fs (%s)" % digest)
+    print("frame: equal to the golden %s (%s)" % (sys.argv[3], digest))
     sys.exit(0)
-print("frame: differs from the golden planning_fs: %s, %d bytes, golden %s"
-      % (digest, len(frame), golden))
+print("frame: differs from the golden %s: %s, %d bytes, golden %s"
+      % (sys.argv[3], digest, len(frame), golden))
 host = sys.argv[2].replace(".sha256", ".actual")
 try:
     other = open(host, "rb").read()
