@@ -85,20 +85,20 @@ is
       Q_DIR             : Q_DIR_T;
       L_PACKET          : L_PACKET_T;
       N_ITER            : N_ITER_T;
-      Q_NEWCOUNTRY_List : Q_NEWCOUNTRY_Array;
    begin
+      for I in P.Q_NEWCOUNTRY_List'Range loop
+         P.Q_NEWCOUNTRY_List (I) := Empty_Q_NEWCOUNTRY_Item;
+      end loop;
       Decode_Header (R, NID_PACKET, Q_DIR, L_PACKET);
       Read (R, 5, V);
       N_ITER := To_N_ITER (V);
       for I1 in 1 .. Natural (N_ITER) loop
-         Decode_Q_NEWCOUNTRY_Item (R, Q_NEWCOUNTRY_List (I1));
+         Decode_Q_NEWCOUNTRY_Item (R, P.Q_NEWCOUNTRY_List (I1));
       end loop;
-      P :=
-        (NID_PACKET => NID_PACKET,
-         Q_DIR => Q_DIR,
-         L_PACKET => L_PACKET,
-         N_ITER => N_ITER,
-         Q_NEWCOUNTRY_List => Q_NEWCOUNTRY_List);
+      P.NID_PACKET := NID_PACKET;
+      P.Q_DIR := Q_DIR;
+      P.L_PACKET := L_PACKET;
+      P.N_ITER := N_ITER;
       OK := Header_OK (R, NID_PACKET, NID, L_PACKET, Start);
    end Decode;
 

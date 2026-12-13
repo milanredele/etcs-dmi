@@ -93,8 +93,10 @@ is
       M_AIRTIGHT     : M_AIRTIGHT_T;
       N_AXLE         : N_AXLE_T;
       N_ITER         : N_ITER_T;
-      M_VOLTAGE_List : M_VOLTAGE_Array;
    begin
+      for I in P.M_VOLTAGE_List'Range loop
+         P.M_VOLTAGE_List (I) := Empty_M_VOLTAGE_Item;
+      end loop;
       Decode_Header (R, NID_PACKET, L_PACKET);
       Read (R, 4, V);
       NC_CDTRAIN := To_NC_CDTRAIN (V);
@@ -113,20 +115,18 @@ is
       Read (R, 5, V);
       N_ITER := To_N_ITER (V);
       for I1 in 1 .. Natural (N_ITER) loop
-         Decode_M_VOLTAGE_Item (R, M_VOLTAGE_List (I1));
+         Decode_M_VOLTAGE_Item (R, P.M_VOLTAGE_List (I1));
       end loop;
-      P :=
-        (NID_PACKET => NID_PACKET,
-         L_PACKET => L_PACKET,
-         NC_CDTRAIN => NC_CDTRAIN,
-         NC_TRAIN => NC_TRAIN,
-         V_MAXTRAIN => V_MAXTRAIN,
-         M_LOADINGGAUGE => M_LOADINGGAUGE,
-         M_AXLELOADCAT => M_AXLELOADCAT,
-         M_AIRTIGHT => M_AIRTIGHT,
-         N_AXLE => N_AXLE,
-         N_ITER => N_ITER,
-         M_VOLTAGE_List => M_VOLTAGE_List);
+      P.NID_PACKET := NID_PACKET;
+      P.L_PACKET := L_PACKET;
+      P.NC_CDTRAIN := NC_CDTRAIN;
+      P.NC_TRAIN := NC_TRAIN;
+      P.V_MAXTRAIN := V_MAXTRAIN;
+      P.M_LOADINGGAUGE := M_LOADINGGAUGE;
+      P.M_AXLELOADCAT := M_AXLELOADCAT;
+      P.M_AIRTIGHT := M_AIRTIGHT;
+      P.N_AXLE := N_AXLE;
+      P.N_ITER := N_ITER;
       OK := Header_OK (R, NID_PACKET, NID, L_PACKET, Start);
    end Decode;
 

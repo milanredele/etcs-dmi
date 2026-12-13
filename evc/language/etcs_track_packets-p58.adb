@@ -75,8 +75,10 @@ is
       D_CYCLOC   : D_CYCLOC_T;
       M_LOC      : M_LOC_T;
       N_ITER     : N_ITER_T;
-      D_LOC_List : D_LOC_Array;
    begin
+      for I in P.D_LOC_List'Range loop
+         P.D_LOC_List (I) := (others => <>);
+      end loop;
       Decode_Header (R, NID_PACKET, Q_DIR, L_PACKET);
       Read (R, 2, V);
       Q_SCALE := To_Q_SCALE (V);
@@ -89,18 +91,16 @@ is
       Read (R, 5, V);
       N_ITER := To_N_ITER (V);
       for I1 in 1 .. Natural (N_ITER) loop
-         Decode_D_LOC_Item (R, D_LOC_List (I1));
+         Decode_D_LOC_Item (R, P.D_LOC_List (I1));
       end loop;
-      P :=
-        (NID_PACKET => NID_PACKET,
-         Q_DIR => Q_DIR,
-         L_PACKET => L_PACKET,
-         Q_SCALE => Q_SCALE,
-         T_CYCLOC => T_CYCLOC,
-         D_CYCLOC => D_CYCLOC,
-         M_LOC => M_LOC,
-         N_ITER => N_ITER,
-         D_LOC_List => D_LOC_List);
+      P.NID_PACKET := NID_PACKET;
+      P.Q_DIR := Q_DIR;
+      P.L_PACKET := L_PACKET;
+      P.Q_SCALE := Q_SCALE;
+      P.T_CYCLOC := T_CYCLOC;
+      P.D_CYCLOC := D_CYCLOC;
+      P.M_LOC := M_LOC;
+      P.N_ITER := N_ITER;
       OK := Header_OK (R, NID_PACKET, NID, L_PACKET, Start);
    end Decode;
 

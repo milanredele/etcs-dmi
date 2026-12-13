@@ -168,10 +168,14 @@ is
       L_AXLELOAD      : L_AXLELOAD_T := 0;
       Q_FRONT         : Q_FRONT_T := 0;
       N_ITER          : N_ITER_T := 0;
-      M_AXLELOAD_List : M_AXLELOAD_Array;
       N_ITER_2        : N_ITER_T := 0;
-      D_AXLELOAD_List : D_AXLELOAD_Array;
    begin
+      for I in P.M_AXLELOAD_List'Range loop
+         P.M_AXLELOAD_List (I) := (others => <>);
+      end loop;
+      for I in P.D_AXLELOAD_List'Range loop
+         P.D_AXLELOAD_List (I) := Empty_D_AXLELOAD_Item;
+      end loop;
       Decode_Header (R, NID_PACKET, Q_DIR, L_PACKET);
       Read (R, 2, V);
       Q_SCALE := To_Q_SCALE (V);
@@ -188,28 +192,25 @@ is
          Read (R, 5, V);
          N_ITER := To_N_ITER (V);
          for I1 in 1 .. Natural (N_ITER) loop
-            Decode_M_AXLELOAD_Item (R, M_AXLELOAD_List (I1));
+            Decode_M_AXLELOAD_Item (R, P.M_AXLELOAD_List (I1));
          end loop;
          Read (R, 5, V);
          N_ITER_2 := To_N_ITER (V);
          for I1 in 1 .. Natural (N_ITER_2) loop
-            Decode_D_AXLELOAD_Item (R, D_AXLELOAD_List (I1));
+            Decode_D_AXLELOAD_Item (R, P.D_AXLELOAD_List (I1));
          end loop;
       end if;
-      P :=
-        (NID_PACKET => NID_PACKET,
-         Q_DIR => Q_DIR,
-         L_PACKET => L_PACKET,
-         Q_SCALE => Q_SCALE,
-         Q_TRACKINIT => Q_TRACKINIT,
-         Has_D_AXLELOAD => Has_D_AXLELOAD,
-         D_AXLELOAD => D_AXLELOAD,
-         L_AXLELOAD => L_AXLELOAD,
-         Q_FRONT => Q_FRONT,
-         N_ITER => N_ITER,
-         M_AXLELOAD_List => M_AXLELOAD_List,
-         N_ITER_2 => N_ITER_2,
-         D_AXLELOAD_List => D_AXLELOAD_List);
+      P.NID_PACKET := NID_PACKET;
+      P.Q_DIR := Q_DIR;
+      P.L_PACKET := L_PACKET;
+      P.Q_SCALE := Q_SCALE;
+      P.Q_TRACKINIT := Q_TRACKINIT;
+      P.Has_D_AXLELOAD := Has_D_AXLELOAD;
+      P.D_AXLELOAD := D_AXLELOAD;
+      P.L_AXLELOAD := L_AXLELOAD;
+      P.Q_FRONT := Q_FRONT;
+      P.N_ITER := N_ITER;
+      P.N_ITER_2 := N_ITER_2;
       OK := Header_OK (R, NID_PACKET, NID, L_PACKET, Start);
    end Decode;
 

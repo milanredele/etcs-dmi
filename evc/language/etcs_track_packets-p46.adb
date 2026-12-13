@@ -102,8 +102,10 @@ is
       Has_NID_NTC    : Boolean;
       NID_NTC        : NID_NTC_T := 0;
       N_ITER         : N_ITER_T;
-      M_LEVELTR_List : M_LEVELTR_Array;
    begin
+      for I in P.M_LEVELTR_List'Range loop
+         P.M_LEVELTR_List (I) := Empty_M_LEVELTR_Item;
+      end loop;
       Decode_Header (R, NID_PACKET, Q_DIR, L_PACKET);
       Read (R, 3, V);
       M_LEVELTR := To_M_LEVELTR (V);
@@ -115,17 +117,15 @@ is
       Read (R, 5, V);
       N_ITER := To_N_ITER (V);
       for I1 in 1 .. Natural (N_ITER) loop
-         Decode_M_LEVELTR_Item (R, M_LEVELTR_List (I1));
+         Decode_M_LEVELTR_Item (R, P.M_LEVELTR_List (I1));
       end loop;
-      P :=
-        (NID_PACKET => NID_PACKET,
-         Q_DIR => Q_DIR,
-         L_PACKET => L_PACKET,
-         M_LEVELTR => M_LEVELTR,
-         Has_NID_NTC => Has_NID_NTC,
-         NID_NTC => NID_NTC,
-         N_ITER => N_ITER,
-         M_LEVELTR_List => M_LEVELTR_List);
+      P.NID_PACKET := NID_PACKET;
+      P.Q_DIR := Q_DIR;
+      P.L_PACKET := L_PACKET;
+      P.M_LEVELTR := M_LEVELTR;
+      P.Has_NID_NTC := Has_NID_NTC;
+      P.NID_NTC := NID_NTC;
+      P.N_ITER := N_ITER;
       OK := Header_OK (R, NID_PACKET, NID, L_PACKET, Start);
    end Decode;
 

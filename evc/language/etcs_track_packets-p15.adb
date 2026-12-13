@@ -114,7 +114,6 @@ is
       V_EMA                 : V_EMA_T;
       T_EMA                 : T_EMA_T;
       N_ITER                : N_ITER_T;
-      L_SECTION_List        : L_SECTION_Array;
       L_ENDSECTION          : L_ENDSECTION_T;
       Q_SECTIONTIMER        : Q_SECTIONTIMER_T;
       Has_T_SECTIONTIMER    : Boolean;
@@ -135,6 +134,9 @@ is
       D_OL                  : D_OL_T := 0;
       V_RELEASEOL           : V_RELEASEOL_T := 0;
    begin
+      for I in P.L_SECTION_List'Range loop
+         P.L_SECTION_List (I) := Empty_L_SECTION_Item;
+      end loop;
       Decode_Header (R, NID_PACKET, Q_DIR, L_PACKET);
       Read (R, 2, V);
       Q_SCALE := To_Q_SCALE (V);
@@ -145,7 +147,7 @@ is
       Read (R, 5, V);
       N_ITER := To_N_ITER (V);
       for I1 in 1 .. Natural (N_ITER) loop
-         Decode_L_SECTION_Item (R, L_SECTION_List (I1));
+         Decode_L_SECTION_Item (R, P.L_SECTION_List (I1));
       end loop;
       Read (R, 15, V);
       L_ENDSECTION := To_L_ENDSECTION (V);
@@ -189,34 +191,32 @@ is
          Read (R, 7, V);
          V_RELEASEOL := To_V_RELEASEOL (V);
       end if;
-      P :=
-        (NID_PACKET => NID_PACKET,
-         Q_DIR => Q_DIR,
-         L_PACKET => L_PACKET,
-         Q_SCALE => Q_SCALE,
-         V_EMA => V_EMA,
-         T_EMA => T_EMA,
-         N_ITER => N_ITER,
-         L_SECTION_List => L_SECTION_List,
-         L_ENDSECTION => L_ENDSECTION,
-         Q_SECTIONTIMER => Q_SECTIONTIMER,
-         Has_T_SECTIONTIMER => Has_T_SECTIONTIMER,
-         T_SECTIONTIMER => T_SECTIONTIMER,
-         D_SECTIONTIMERSTOPLOC => D_SECTIONTIMERSTOPLOC,
-         Q_ENDTIMER => Q_ENDTIMER,
-         Has_T_ENDTIMER => Has_T_ENDTIMER,
-         T_ENDTIMER => T_ENDTIMER,
-         D_ENDTIMERSTARTLOC => D_ENDTIMERSTARTLOC,
-         Q_DANGERPOINT => Q_DANGERPOINT,
-         Has_D_DP => Has_D_DP,
-         D_DP => D_DP,
-         V_RELEASEDP => V_RELEASEDP,
-         Q_OVERLAP => Q_OVERLAP,
-         Has_D_STARTOL => Has_D_STARTOL,
-         D_STARTOL => D_STARTOL,
-         T_OL => T_OL,
-         D_OL => D_OL,
-         V_RELEASEOL => V_RELEASEOL);
+      P.NID_PACKET := NID_PACKET;
+      P.Q_DIR := Q_DIR;
+      P.L_PACKET := L_PACKET;
+      P.Q_SCALE := Q_SCALE;
+      P.V_EMA := V_EMA;
+      P.T_EMA := T_EMA;
+      P.N_ITER := N_ITER;
+      P.L_ENDSECTION := L_ENDSECTION;
+      P.Q_SECTIONTIMER := Q_SECTIONTIMER;
+      P.Has_T_SECTIONTIMER := Has_T_SECTIONTIMER;
+      P.T_SECTIONTIMER := T_SECTIONTIMER;
+      P.D_SECTIONTIMERSTOPLOC := D_SECTIONTIMERSTOPLOC;
+      P.Q_ENDTIMER := Q_ENDTIMER;
+      P.Has_T_ENDTIMER := Has_T_ENDTIMER;
+      P.T_ENDTIMER := T_ENDTIMER;
+      P.D_ENDTIMERSTARTLOC := D_ENDTIMERSTARTLOC;
+      P.Q_DANGERPOINT := Q_DANGERPOINT;
+      P.Has_D_DP := Has_D_DP;
+      P.D_DP := D_DP;
+      P.V_RELEASEDP := V_RELEASEDP;
+      P.Q_OVERLAP := Q_OVERLAP;
+      P.Has_D_STARTOL := Has_D_STARTOL;
+      P.D_STARTOL := D_STARTOL;
+      P.T_OL := T_OL;
+      P.D_OL := D_OL;
+      P.V_RELEASEOL := V_RELEASEOL;
       OK := Header_OK (R, NID_PACKET, NID, L_PACKET, Start);
    end Decode;
 

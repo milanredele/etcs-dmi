@@ -105,8 +105,10 @@ is
       D_PBDSR         : D_PBDSR_T := 0;
       L_PBDSR         : L_PBDSR_T := 0;
       N_ITER          : N_ITER_T := 0;
-      D_PBD_List      : D_PBD_Array;
    begin
+      for I in P.D_PBD_List'Range loop
+         P.D_PBD_List (I) := (others => <>);
+      end loop;
       Decode_Header (R, NID_PACKET, Q_DIR, L_PACKET);
       Read (R, 2, V);
       Q_SCALE := To_Q_SCALE (V);
@@ -134,26 +136,24 @@ is
          Read (R, 5, V);
          N_ITER := To_N_ITER (V);
          for I1 in 1 .. Natural (N_ITER) loop
-            Decode_D_PBD_Item (R, D_PBD_List (I1));
+            Decode_D_PBD_Item (R, P.D_PBD_List (I1));
          end loop;
       end if;
-      P :=
-        (NID_PACKET => NID_PACKET,
-         Q_DIR => Q_DIR,
-         L_PACKET => L_PACKET,
-         Q_SCALE => Q_SCALE,
-         Q_TRACKINIT => Q_TRACKINIT,
-         Has_D_TRACKINIT => Has_D_TRACKINIT,
-         D_TRACKINIT => D_TRACKINIT,
-         Has_D_PBD => Has_D_PBD,
-         D_PBD => D_PBD,
-         Q_GDIR => Q_GDIR,
-         G_PBDSR => G_PBDSR,
-         Q_PBDSR => Q_PBDSR,
-         D_PBDSR => D_PBDSR,
-         L_PBDSR => L_PBDSR,
-         N_ITER => N_ITER,
-         D_PBD_List => D_PBD_List);
+      P.NID_PACKET := NID_PACKET;
+      P.Q_DIR := Q_DIR;
+      P.L_PACKET := L_PACKET;
+      P.Q_SCALE := Q_SCALE;
+      P.Q_TRACKINIT := Q_TRACKINIT;
+      P.Has_D_TRACKINIT := Has_D_TRACKINIT;
+      P.D_TRACKINIT := D_TRACKINIT;
+      P.Has_D_PBD := Has_D_PBD;
+      P.D_PBD := D_PBD;
+      P.Q_GDIR := Q_GDIR;
+      P.G_PBDSR := G_PBDSR;
+      P.Q_PBDSR := Q_PBDSR;
+      P.D_PBDSR := D_PBDSR;
+      P.L_PBDSR := L_PBDSR;
+      P.N_ITER := N_ITER;
       OK := Header_OK (R, NID_PACKET, NID, L_PACKET, Start);
    end Decode;
 

@@ -74,8 +74,10 @@ is
       D_TRACKCOND      : D_TRACKCOND_T;
       L_TRACKCOND      : L_TRACKCOND_T;
       N_ITER           : N_ITER_T;
-      D_TRACKCOND_List : D_TRACKCOND_Array;
    begin
+      for I in P.D_TRACKCOND_List'Range loop
+         P.D_TRACKCOND_List (I) := (others => <>);
+      end loop;
       Decode_Header (R, NID_PACKET, Q_DIR, L_PACKET);
       Read (R, 2, V);
       Q_SCALE := To_Q_SCALE (V);
@@ -86,17 +88,15 @@ is
       Read (R, 5, V);
       N_ITER := To_N_ITER (V);
       for I1 in 1 .. Natural (N_ITER) loop
-         Decode_D_TRACKCOND_Item (R, D_TRACKCOND_List (I1));
+         Decode_D_TRACKCOND_Item (R, P.D_TRACKCOND_List (I1));
       end loop;
-      P :=
-        (NID_PACKET => NID_PACKET,
-         Q_DIR => Q_DIR,
-         L_PACKET => L_PACKET,
-         Q_SCALE => Q_SCALE,
-         D_TRACKCOND => D_TRACKCOND,
-         L_TRACKCOND => L_TRACKCOND,
-         N_ITER => N_ITER,
-         D_TRACKCOND_List => D_TRACKCOND_List);
+      P.NID_PACKET := NID_PACKET;
+      P.Q_DIR := Q_DIR;
+      P.L_PACKET := L_PACKET;
+      P.Q_SCALE := Q_SCALE;
+      P.D_TRACKCOND := D_TRACKCOND;
+      P.L_TRACKCOND := L_TRACKCOND;
+      P.N_ITER := N_ITER;
       OK := Header_OK (R, NID_PACKET, NID, L_PACKET, Start);
    end Decode;
 
