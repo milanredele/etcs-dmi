@@ -434,8 +434,8 @@ package body DMI_Core is
          Name : constant DMI_Radio_Data.Name_T :=
            (if Selected then DMI_Radio_Data.GSMR_Network
             else (Length => 0, Text => (others => ' ')));
-         Payload : Stream_Element_Array
-           (1 .. 2 + Stream_Element_Offset (Name.Length));
+         --  of a static size (the longest name), sent to its length
+         Payload : Stream_Element_Array (1 .. 2 + DMI_Radio_Data.Max_Name);
          Offset : Stream_Element_Offset := Payload'First;
       begin
          Put_U8 (Payload, Offset, 4);
@@ -444,7 +444,7 @@ package body DMI_Core is
             Put_U8 (Payload, Offset,
                     Unsigned_8 (Wide_Character'Pos (Name.Text (I)) mod 256));
          end loop;
-         Queue_Message (MSG_DRIVER_DATA, Payload);
+         Queue_Message (MSG_DRIVER_DATA, Payload (1 .. Offset - 1));
       end Send_GSMR_Network_Msg;
 
       --  MSG_DRIVER_DATA kind 5: the RBC contact information

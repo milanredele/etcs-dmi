@@ -1385,13 +1385,14 @@ package body DMI_Data_Entry is
             when Technical_Range | Technical_Resolution
                | Failed_Technical_Cross => RED,
             when Operational_Range | Failed_Operational_Cross => YELLOW);
-      Data_Text : constant Wide_String :=
-        (case Check is
-            when No_Check => Val,
-            when Technical_Range | Technical_Resolution
-               | Operational_Range => "++++",
-            when Failed_Technical_Cross
-               | Failed_Operational_Cross => "????");
+      --  the data value, or the type of its inconsistency, drawn where
+      --  it is (no copy of a string of a length known at run time)
+      procedure Put_Data (Data_Text : Wide_String) is
+      begin
+         Draw.Draw_String
+           (Pen_X => 204 + 5, Pen_Y => Y,
+            The_String => Data_Text, The_Size => 12, The_Color => Data_Ink);
+      end Put_Data;
       --  a check outcome is not a data value and is not grouped
       Blocks : constant DMI_Data_Format.Grouped_T :=
         (if Check = No_Check and then Group
@@ -1403,9 +1404,15 @@ package body DMI_Data_Entry is
          The_String => Label, The_Size => 12, The_Color => Ink,
          The_Alignment => Draw.Right);
       if Blocks.Count = 0 then
-         Draw.Draw_String
-           (Pen_X => 204 + 5, Pen_Y => Y,
-            The_String => Data_Text, The_Size => 12, The_Color => Data_Ink);
+         case Check is
+            when No_Check =>
+               Put_Data (Val);
+            when Technical_Range | Technical_Resolution
+               | Operational_Range =>
+               Put_Data ("++++");
+            when Failed_Technical_Cross | Failed_Operational_Cross =>
+               Put_Data ("????");
+         end case;
          Line := Line + 1;
       else
          for Row in 1 .. Blocks.Count loop

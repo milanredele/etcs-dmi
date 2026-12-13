@@ -101,9 +101,16 @@ package body Display.E_Area is
                              Pressed  : Boolean;
                              Enabled_Symbol  : Symbol.T;
                              Disabled_Symbol : Symbol.T) is
-         -- 5.3.2.7.7: NA15/NA16 replace NA13/NA14 while disabled
-         Sym : constant Symbol.T :=
-           (if Enabled then Enabled_Symbol else Disabled_Symbol);
+         --  the symbol centred in the button, drawn where it is (no copy
+         --  of a Symbol.T on the stack)
+         procedure Put (Sym : Symbol.T) is
+         begin
+            E_Buffer.Draw_Symbol
+              (Sym,
+               The_Area.Position
+                 + ((The_Area.Width - Sym.Width) / 2,
+                    (The_Area.Height - Sym.Height) / 2));
+         end Put;
       begin
          -- 5.3.2.5.2/.3: an enabled button is lifted unless pressed;
          -- 5.3.2.5.5 a: a disabled button is shown as an enabled one with
@@ -111,11 +118,12 @@ package body Display.E_Area is
          if not (Enabled and then Pressed) then
             E_Buffer.Draw_Button_Frame (The_Area);
          end if;
-         E_Buffer.Draw_Symbol
-           (Sym,
-            The_Area.Position
-              + ((The_Area.Width - Sym.Width) / 2,
-                 (The_Area.Height - Sym.Height) / 2));
+         -- 5.3.2.7.7: NA15/NA16 replace NA13/NA14 while disabled
+         if Enabled then
+            Put (Enabled_Symbol);
+         else
+            Put (Disabled_Symbol);
+         end if;
       end Draw_Button;
 
       Ack_Shown : constant Boolean := Ack_Pending;

@@ -155,14 +155,14 @@ package body DMI_Data_View is
    function Num_Value (N : Natural) return Value_T is
       -- 5.1.4.1: no leading zeros
       Img    : constant Wide_String := DMI_Image.Image (N);
-      Digits_Only : constant Wide_String := Img (2 .. Img'Last);
+      --  the digits after the image's sign place, read in place
+      First  : constant Natural := Img'First + 1;
       Result : Value_T;
    begin
       Result.Valid := True;
-      Result.Length := Natural'Min (Digits_Only'Length, Max_Value_Len);
+      Result.Length := Natural'Min (Img'Last - First + 1, Max_Value_Len);
       Result.Text (1 .. Result.Length) :=
-        Digits_Only (Digits_Only'First
-                       .. Digits_Only'First + Result.Length - 1);
+        Img (First .. First + Result.Length - 1);
       return Result;
    end Num_Value;
 

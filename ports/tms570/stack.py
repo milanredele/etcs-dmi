@@ -484,11 +484,29 @@ def main():
             print("    %7d %7d  %s  %s" % (step.frame, total, step.name,
                                           step.where.split("/")[-1]))
 
-    callers = INDIRECT or []
-    if callers:
+    # an indirect call in a subprogram no entry point reaches (a host's
+    # own entry point, as the hosted DMI's streams) costs the program's
+    # stack nothing; one that is reached is not followed, and the worst
+    # case is then a lower bound
+    callers = sorted(set(INDIRECT or []), key=lambda f: f.name)
+    reached = [fn for fn in callers if fn.key in reach]
+    if [fn for fn in callers if fn.key not in reach]:
+        print("\nIndirect calls in subprograms no entry point reaches (not "
+              "part of the worst case):")
+        for fn in callers:
+            if fn.key not in reach:
+                print("  %s  %s" % (fn.name, fn.where.split("/")[-1]))
+    if reached:
         print("\nIndirect calls not followed (what they call is not counted):")
-        for fn in sorted(set(callers), key=lambda f: f.name):
+        for fn in reached:
             print("  %s  %s" % (fn.name, fn.where.split("/")[-1]))
+        print("\nWorst case: at least %d bytes (a lower bound: %d indirect "
+              "calls reached)" % (worst, len(reached)))
+        if args.budget:
+            fail("a lower bound is no bound: the budget of %d cannot be "
+                 "verified" % args.budget)
+        print("stack: ok (a lower bound)")
+        return
     if UNBOUNDED:
         print("\nDynamic frames counted at their static part (bytes + ?):")
         for line in sorted(UNBOUNDED):
@@ -496,6 +514,9 @@ def main():
                   if "/" in line else "  " + line)
         print("\nWorst case: at least %d bytes (a lower bound: %d dynamic "
               "frames unbounded)" % (worst, len(UNBOUNDED)))
+        if args.budget:
+            fail("a lower bound is no bound: the budget of %d cannot be "
+                 "verified" % args.budget)
         print("stack: ok (a lower bound)")
         return
     print("\nWorst case: %d bytes" % worst)

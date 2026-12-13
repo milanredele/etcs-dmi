@@ -570,12 +570,20 @@ package body DMI_Planning is
       procedure Draw_Button (The_Area : Area_T;
                              Enabled  : Boolean;
                              Enabled_Symbol, Disabled_Symbol : Symbol.T) is
-         Sym : constant Symbol.T :=
-           (if Enabled then Enabled_Symbol else Disabled_Symbol);
+         --  the symbol centred in the button, drawn where it is (no copy
+         --  of a Symbol.T on the stack)
+         procedure Put (Sym : Symbol.T) is
+         begin
+            D_Buffer.Draw_Symbol
+              (Sym, The_Area.Position + ((The_Area.Width - Sym.Width) / 2,
+                                         (The_Area.Height - Sym.Height) / 2));
+         end Put;
       begin
-         D_Buffer.Draw_Symbol
-           (Sym, The_Area.Position + ((The_Area.Width - Sym.Width) / 2,
-                                      (The_Area.Height - Sym.Height) / 2));
+         if Enabled then
+            Put (Enabled_Symbol);
+         else
+            Put (Disabled_Symbol);
+         end if;
       end Draw_Button;
    begin
       Draw_Button (D9_Area, Can_Zoom_In, Symbol.NA_03, Symbol.NA_05);
