@@ -74,6 +74,7 @@ begin
    DMI_Test_Dark.Scenario_Silence_From_Start;
    DMI_Test_Dark.Scenario_Isolation_On_Failure;
    DMI_Test_Dark.Scenario_Isolation_Then_Silence;
+   DMI_Test_Dark.Scenario_No_Mode_At_Start;
    DMI_Test_Robustness.Scenario_Failure_Sounds;
    DMI_Test_Robustness.Scenario_EVC_Link_Wrong_Length;
    DMI_Test_Robustness.Scenario_Link_Reassembler;

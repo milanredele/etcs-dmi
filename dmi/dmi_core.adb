@@ -671,7 +671,10 @@ package body DMI_Core is
       DMI_VBC.Reset;
       DMI_Windows.Close_All;
       TTI_Was_Displayed := False;
-      SDI.Mode := SDI.M_SB;
+      -- no mode until the on-board tells one: NP, which has no symbol in
+      -- B7 (8.2.3.1.2) and enables nothing (decision of the user of
+      -- 2026-12-13)
+      SDI.Mode := SDI.No_Mode;
       SDI.Acknowledgment_Mode := (Valid => False);
       SDI.Override := False;
       SDI.Level := SDI.Unknown;

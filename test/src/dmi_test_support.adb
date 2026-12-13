@@ -1,7 +1,9 @@
 --  ETCS DMI
 --  Body of DMI_Test_Support (see dmi_test_support.ads).
 
+with Ada.Streams;
 with DMI_Core;
+with DMI_Protocol;
 with DMI_Data_Entry;
 with DMI_Driver_Data;
 with DMI_System_Status;
@@ -19,8 +21,13 @@ package body DMI_Test_Support is
    end Reset_Untold;
 
    procedure Reset is
+      --  MSG_MODE_LEVEL: Stand By, level unknown, nothing else told
+      Stand_By : constant Ada.Streams.Stream_Element_Array
+        (1 .. DMI_Protocol.Mode_Level_Length) :=
+        (1, 0, 16#FF#, 16#FF#, 0, 0, 0, 16#FF#, 16#FF#);
    begin
       Reset_Untold;
+      DMI_Core.Handle_Message (DMI_Protocol.MSG_MODE_LEVEL, Stand_By);
    end Reset;
 
    ---------------------------------------------------------------------

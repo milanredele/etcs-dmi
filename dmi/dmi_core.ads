@@ -58,7 +58,7 @@ package DMI_Core is
    -- time is counted from Initialise too, so that a DMI that never heard
    -- the on-board (one started before it, or with a board in a failure
    -- state) shows the failure picture at the bound (decision of the user
-   -- of 2026-12-12; until then the Stand By picture). Mode SF is shown
+   -- of 2026-12-12; until then no mode, B7 empty). Mode SF is shown
    -- (MO18), the messages of the on-board are dropped until a speed state
    -- comes; it ends the loss and the DMI asks for the whole picture
    -- (Request_Picture), the mode shown then being the one the on-board

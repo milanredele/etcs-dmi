@@ -68,6 +68,10 @@ package DMI_Protocol is
    --  name_len above Mode_Level_Name_Max, ignore the message as a whole.
    --  The definition of the abbreviation belongs to the National System
    --  (8.2.3.2.9); NTC itself is out of scope, so the DMI only shows it.
+   --  Until the first one a DMI shows no mode (B7 empty). On the DMI's
+   --  failure picture of a lost link (DMI_Core.EVC_Link_Lost) the
+   --  message is dropped unless its mode is IS: then that mode alone is
+   --  taken and kept until a speed state ends the loss.
    Mode_Level_Length   : constant := 9;
    Mode_Level_Name_Max : constant := 10;
 
@@ -943,7 +947,9 @@ package DMI_Protocol is
    --   volume u8 0 .. 10 (General_Parameters.Loudspeaker_Volume),
    --   isolated u8 1 while the mode is IS, else 0: the indication of the
    --     isolation device (DMI 8.2.3.1.2.2, SUBSET-026 4.7.1.3), a lamp
-   --     of the desk isolation key.
+   --     of the desk isolation key; on the failure picture of a lost link
+   --     too (B7 has no symbol of IS): it is the only sign of the
+   --     isolation there.
    --  0 is the lowest level of the device and 10 its highest. The range
    --  is the device's (5.2.2.3, 5.2.3.3), but level 0 is never dark or
    --  mute: the display must stay readable and the sounds must still
