@@ -65,10 +65,12 @@ package DMI_Core is
    -- tells. The isolation is the exception (decision of the user of
    -- 2026-12-13, SUBSET-026 4.4.3.1.2): a well formed MSG_MODE_LEVEL whose
    -- mode is IS is taken on the failure picture (its mode alone), and an
-   -- IS told before the loss is kept at it: B7 empty in place of MO18
-   -- (DMI 8.2.3.1.2 has no symbol of IS) and the isolation device's
-   -- indication on (MSG_SETTINGS, 8.2.3.1.2.2), until a speed state or
-   -- Initialise; nothing else of the picture comes back with it.
+   -- IS told before the loss is kept at it: the isolation drawn in B7 in
+   -- place of MO18 (DMI 8.2.3.1.2 has no symbol of IS; the form is
+   -- Display.B_Area.Draw_Isolation's) and the isolation device's
+   -- indication on (MSG_SETTINGS, 8.2.3.1.2.2), until another mode is
+   -- told after a speed state, or Initialise; nothing else of the
+   -- picture comes back with it.
    -- decision of the user of 2026-12-10: the DMI
    -- supervises the age of the speed itself, in every mode; of
    -- 2026-12-11: one clock source, the on-board's, the DMI measures only
@@ -78,7 +80,10 @@ package DMI_Core is
 
    -- The DMI shows the dark screen of a cab that is not active
    -- (DMI_Protocol.MSG_DARK_SCREEN), until a message of the picture, or
-   -- until EVC_Link_Timeout_Ms without a dark screen (the failure picture)
+   -- until EVC_Link_Timeout_Ms without a dark screen (the failure picture);
+   -- a MSG_MODE_LEVEL whose mode is IS does not end it: the mode taken
+   -- and the isolation drawn on the dark screen (B7), kept over the dark
+   -- screens that follow (decision of the user of 2026-12-13)
    function Dark_Screen return Boolean;
 
    -- The on-board is asked for the whole picture (MSG_DMI_HELLO): what it

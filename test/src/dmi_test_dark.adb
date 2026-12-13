@@ -560,4 +560,113 @@ package body DMI_Test_Dark is
       General_Parameters.EVC_Link_Timeout_Ms := 0;
    end Scenario_No_Mode_At_Start;
 
+   procedure Scenario_Isolation_Dark is
+      Bound      : constant Natural := DMI_Test_Support.Shipped_Link_Timeout_Ms;
+      Lit        : Natural;
+      Lost_After : Natural;
+      Count      : Natural;
+      Isolated   : Integer;
+      use type SDI.Mode_T;
+   begin
+      --  the pictures the isolation must not be mistaken for
+      DMI_Test_Support.Reset_Untold;
+      Step;
+      declare
+         No_Mode : constant String := Display.Screen.Files.Digest;
+      begin
+         DMI_Test_Support.Reset;
+         General_Parameters.EVC_Link_Timeout_Ms := Bound;
+         Mode_Level (Mode_FS);
+         Speed (40);
+         Step;
+         Lost_After := Steps_To_Lost (40);
+         declare
+            Failure : constant String := Display.Screen.Files.Digest;
+         begin
+            --  the cab not active: dark, then told the isolation
+            Speed (0);
+            Dark;
+            Step;
+            declare
+               Dark_Only : constant String := Display.Screen.Files.Digest;
+            begin
+               Take_All (Count, Isolated);
+               Mode_Level (Mode_IS);
+               Step;
+               Take_All (Count, Isolated);
+               Check (DMI_Core.Dark_Screen
+                        and then not DMI_Core.EVC_Link_Lost
+                        and then Shown_Mode = SDI.M_IS and then Isolated = 1,
+                      "isolation dark: MSG_MODE_LEVEL IS taken on the dark"
+                      & " screen, still dark, the isolation device's"
+                      & " indication on (MSG_SETTINGS isolated"
+                      & Isolated'Image & ")");
+               Check_Frame ("dark_isolated");
+               Check (Display.Screen.Files.Digest /= Dark_Only
+                        and then Display.Screen.Files.Digest /= Failure
+                        and then Display.Screen.Files.Digest /= No_Mode,
+                      "isolation dark: the picture unlike the dark screen,"
+                      & " the failure picture (MO18) and the start without"
+                      & " a mode");
+            end;
+         end;
+      end;
+      declare
+         Picture : constant String := Display.Screen.Files.Digest;
+      begin
+         --  ten dark screens, a cycle of 100 ms
+         Refreshed (20, Lit);
+         Check (Lit = 0 and then Shown_Mode = SDI.M_IS
+                  and then Display.Screen.Files.Digest = Picture,
+                "isolation dark: kept over ten dark screens (steps lit"
+                & Lit'Image & ")");
+         --  a touch and the Settings key: nothing; the isolation key, as
+         --  on any dark screen, still taken
+         Pointer_Down (580, 60);
+         Pointer_Up (580, 60);
+         Desk (DESK_SETTINGS, 1);
+         Desk (DESK_SETTINGS, 0);
+         Desk (DESK_ISOLATION, 1);
+         Refreshed (41, Lit);
+         Desk (DESK_ISOLATION, 0);
+         Check (Queued (MSG_DRIVER_ACTION) = 1
+                  and then not DMI_Windows.Is_Open and then Lit = 0
+                  and then Display.Screen.Files.Digest = Picture,
+                "isolation dark: no touch, no Settings key taken; the"
+                & " isolation key's request leaves; still dark with the"
+                & " isolation");
+         --  a malformed IS on the dark screen is not taken as one
+         Dark;
+         Mode_Level (Mode_IS, Mode_Level_Length - 1);
+         Check (not DMI_Core.Dark_Screen,
+                "isolation dark: a malformed IS taken as a message of the"
+                & " picture, as before");
+      end;
+      --  again dark and isolated, then the silence
+      Dark;
+      Mode_Level (Mode_IS);
+      Step;
+      Lost_After := Steps_To_Lost (40);
+      Check (Lost_After = 19 and then Shown_Mode = SDI.M_IS
+               and then not DMI_Core.Dark_Screen,
+             "isolation dark: the silence, the failure picture after"
+             & Lost_After'Image & " steps with the isolation kept");
+      Check_Frame ("evc_link_lost_isolated");
+      for K in 1 .. 200 loop
+         Step;
+      end loop;
+      Check (Shown_Mode = SDI.M_IS and then DMI_Core.EVC_Link_Lost,
+             "isolation dark: kept over ten seconds more of silence");
+      --  the DMI's restart: no mode, the indication off
+      Take_All (Count, Isolated);
+      DMI_Test_Support.Reset_Untold;
+      Step;
+      Take_All (Count, Isolated);
+      Check (Shown_Mode = SDI.M_NP and then Isolated = 0,
+             "isolation dark: gone after the DMI's restart (MSG_SETTINGS"
+             & " isolated" & Isolated'Image & ")");
+      Check_Frame ("start_no_mode");
+      General_Parameters.EVC_Link_Timeout_Ms := 0;
+   end Scenario_Isolation_Dark;
+
 end DMI_Test_Dark;

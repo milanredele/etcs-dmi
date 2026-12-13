@@ -18,6 +18,7 @@ pragma Ada_2012;
 with Display.B_Area.Speed_Dial;
 with DMI_ATO;
 with DMI_Status;
+with Font;
 with Supplementary_Driving_Info;
 with Symbol;
 
@@ -126,6 +127,26 @@ package body Display.B_Area is
          Get_Sub_Area_With_Relative_Position (B7).Position + (1, 2));
    end Draw_Failure;
 
+   -- The form of the indication of IS (Draw_Isolation): the text, its
+   -- size, weight and colour, centred in B7 with its baseline Baseline
+   -- pixels below B7's top
+   Isolation_Text     : constant Wide_String := "IS";
+   Isolation_Size     : constant Font.Size_T := 18;
+   Isolation_Bold     : constant Boolean := True;
+   Isolation_Colour   : constant General_Parameters.Color :=
+     General_Parameters.GREY;
+   Isolation_Baseline : constant := 25;
+
+   procedure Draw_Isolation is
+      B7_Area : constant Area_T := Get_Sub_Area_With_Relative_Position (B7);
+   begin
+      B_Buffer.Draw_String
+        (B7_Area.Position.X + B7_Area.Width / 2,
+         B7_Area.Position.Y + Isolation_Baseline,
+         Isolation_Text, Isolation_Size, Isolation_Colour,
+         B_Buffer.Center, Isolation_Bold);
+   end Draw_Isolation;
+
    procedure Draw_B7 is
       Position : constant Position_T := Get_Sub_Area_With_Relative_Position (B7).Position + (1, 2);
       procedure DS (The_Symbol : Symbol.T; The_Position : Position_T := Position) renames B_Buffer.Draw_Symbol;
@@ -149,12 +170,10 @@ package body Display.B_Area is
          when M_SN => DS (Symbol.MO_19);
          when M_IS =>
             -- 8.2.3.1.2 has no symbol for IS; 8.2.3.1.2.2: the mode IS
-            -- is indicated by any means, e.g. by the isolation device.
-            -- The means to isolate is the desk isolation key of the DMI
-            -- unit (5.6.1.1, MSG_DESK_INPUT input 2) and its indication
-            -- is the 'isolated' flag of MSG_SETTINGS (DMI_Core); B7
-            -- stays empty.
-            null;
+            -- is indicated by any means: drawn here (Draw_Isolation),
+            -- and the 'isolated' flag of MSG_SETTINGS (DMI_Core) for a
+            -- lamp of the desk isolation key (5.6.1.1)
+            Draw_Isolation;
          when M_NP | M_SL =>
             -- no symbol in 8.2.3.1.2 either
             null;

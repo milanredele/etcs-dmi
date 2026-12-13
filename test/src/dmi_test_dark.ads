@@ -53,4 +53,14 @@ package DMI_Test_Dark is
    --  bound as before
    procedure Scenario_No_Mode_At_Start;
 
+   --  A dark DMI told the mode IS (every cab's DMI is told the
+   --  isolation, the user's decision of 2026-12-13): still dark, the
+   --  isolation drawn in B7 (a picture unlike the dark screen, the
+   --  failure picture with MO18 and the start without a mode), the
+   --  isolation device's indication on; kept over ten dark screens and
+   --  over the silence (the failure picture with the isolation); no
+   --  touch taken but the isolation key; gone after the DMI's restart.
+   --  The live IS drawn the same way in B7 (hw_mode_is)
+   procedure Scenario_Isolation_Dark;
+
 end DMI_Test_Dark;
