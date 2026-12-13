@@ -1,0 +1,108 @@
+with Interfaces;               use Interfaces;
+with System;
+with System.Machine_Code;
+
+package body ESP32P4_Board is
+
+   --  TRM Table 9.3-2: the peripherals' base addresses
+   UART0_Base : constant := 16#500C_A000#;
+   TIMG0_Base : constant := 16#500C_2000#;
+   LP_WDT_Base : constant := 16#5011_6000#;
+
+   --  The key that opens a watchdog's registers (TRM 19.2.2.3)
+   WDT_Key : constant Unsigned_32 := 16#50D8_3AA1#;
+
+   --  UART_FIFO_REG: a byte written is queued for sending (the manual
+   --  names the field read-only; Espressif's own driver writes it so)
+   UART0_FIFO : Unsigned_32
+     with Import, Volatile, Address => System'To_Address (UART0_Base);
+
+   --  UART_STATUS_REG: UART_TXFIFO_CNT in bits 23:16
+   UART0_Status : Unsigned_32
+     with Import, Volatile,
+          Address => System'To_Address (UART0_Base + 16#1C#);
+
+   --  TIMG_WDTCONFIG0_REG and TIMG_WDTWPROTECT_REG of timer group 0
+   MWDT0_Config0 : Unsigned_32
+     with Import, Volatile,
+          Address => System'To_Address (TIMG0_Base + 16#48#);
+   MWDT0_Protect : Unsigned_32
+     with Import, Volatile,
+          Address => System'To_Address (TIMG0_Base + 16#64#);
+
+   --  RTC_WDT_CONFIG0_REG, RTC_WDT_WPROTECT_REG, RTC_WDT_SWD_CONFIG_REG,
+   --  RTC_WDT_SWD_WPROTECT_REG of the LP watchdog
+   RWDT_Config0 : Unsigned_32
+     with Import, Volatile, Address => System'To_Address (LP_WDT_Base);
+   RWDT_Protect : Unsigned_32
+     with Import, Volatile,
+          Address => System'To_Address (LP_WDT_Base + 16#18#);
+   SWD_Config : Unsigned_32
+     with Import, Volatile,
+          Address => System'To_Address (LP_WDT_Base + 16#1C#);
+   SWD_Protect : Unsigned_32
+     with Import, Volatile,
+          Address => System'To_Address (LP_WDT_Base + 16#20#);
+
+   WDT_Enable          : constant Unsigned_32 := 2**31;
+   MWDT_Flashboot      : constant Unsigned_32 := 2**14;
+   MWDT_Conf_Update    : constant Unsigned_32 := 2**22;
+   RWDT_Flashboot      : constant Unsigned_32 := 2**12;
+   SWD_Auto_Feed       : constant Unsigned_32 := 2**18;
+
+   --  A margin below the 128 bytes of the transmit FIFO (its depth from
+   --  memory, not from the manual)
+   FIFO_Room : constant Unsigned_32 := 120;
+
+   procedure Stop_Boot_Watchdogs is
+   begin
+      MWDT0_Protect := WDT_Key;
+      MWDT0_Config0 := MWDT0_Config0
+                         and not (WDT_Enable or MWDT_Flashboot);
+      MWDT0_Config0 := MWDT0_Config0 or MWDT_Conf_Update;
+      MWDT0_Protect := 0;
+
+      RWDT_Protect := WDT_Key;
+      RWDT_Config0 := RWDT_Config0 and not (WDT_Enable or RWDT_Flashboot);
+      RWDT_Protect := 0;
+
+      SWD_Protect := WDT_Key;
+      SWD_Config := SWD_Config or SWD_Auto_Feed;
+      SWD_Protect := 0;
+   end Stop_Boot_Watchdogs;
+
+   procedure Put (Text : String) is
+   begin
+      for C of Text loop
+         while Shift_Right (UART0_Status, 16) mod 2**8 >= FIFO_Room loop
+            null;
+         end loop;
+         UART0_FIFO := Character'Pos (C);
+      end loop;
+   end Put;
+
+   procedure Put_Line (Text : String) is
+   begin
+      Put (Text & ASCII.CR & ASCII.LF);
+   end Put_Line;
+
+   procedure Idle is
+   begin
+      loop
+         System.Machine_Code.Asm ("wfi", Volatile => True);
+      end loop;
+   end Idle;
+
+   --  The runtime's last chance handler (an exception with no handler)
+   procedure Last_Chance (Msg : System.Address; Line : Integer)
+     with Export, Convention => C,
+          External_Name => "__gnat_last_chance_handler", No_Return;
+
+   procedure Last_Chance (Msg : System.Address; Line : Integer) is
+      pragma Unreferenced (Msg, Line);
+   begin
+      Put_Line ("esp32p4: last chance handler");
+      Idle;
+   end Last_Chance;
+
+end ESP32P4_Board;

@@ -1,0 +1,36 @@
+--  The first program for the DMI's board, Waveshare's ESP32-P4 kit, on
+--  the light runtime light-rv32imafc (with Ada.Streams, from
+--  ports/dmi/setup-toolchain.sh; this program needs none of it): a start
+--  and a memory map of ours, a line on UART0. ports/esp32p4/build.sh
+--  gives the target and the runtime on the command line and packs the ELF
+--  into the image the ROM starts from flash.
+
+project ESP32P4_First is
+
+   for Languages use ("Ada", "Asm_Cpp");
+   --  the panel's picture and touch, and the DMI's colours they use
+   for Source_Dirs use (".", "../panel", "../../../dmi");
+   for Object_Dir use "../../../obj/esp32p4/first";
+   for Exec_Dir use "../../../obj/esp32p4/first";
+   for Main use ("first_main.adb");
+
+   package Builder is
+      for Executable ("first_main.adb") use "first";
+   end Builder;
+
+   package Compiler is
+      for Switches ("Ada") use
+        --  -gnatw.X: the runtime has no exception propagation (as
+        --  ports/dmi/dmi_light.gpr)
+        ("-O2", "-gnatwa", "-gnatw.X", "-g",
+         "-ffunction-sections", "-fdata-sections");
+      for Switches ("Asm_Cpp") use ("-g");
+   end Compiler;
+
+   package Linker is
+      for Switches ("Ada") use
+        ("-T", ESP32P4_First'Project_Dir & "memory.ld",
+         "-Wl,--gc-sections", "-Wl,-Map=first.map");
+   end Linker;
+
+end ESP32P4_First;
