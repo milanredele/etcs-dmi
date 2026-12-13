@@ -2313,14 +2313,94 @@ package body EVC_Test_Position is
              & JRU_Count (1)'Image);
       Quiet := True;
       for I in 1 .. 5 loop
-         Input (DMI, Isolate);
          Step (1000);
          Quiet := Quiet and then Out_Last = 0
                   and then EVC_Core.Mode = EVC_Modes.M_IS;
       end loop;
       Check (Quiet and then EVC_Core.Failed,
-             "isolation in failure: then IS, nothing sent (4.4.3.1.3)");
-      --  a failure found in IS: IS whatever the driver sends
+             "isolation in failure: then IS, nothing sent without a "
+             & "request (4.4.3.1.3)");
+      --  a failure found in IS, no request: IS, silent
+      Kept_Mission (Img, Copy);
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_IS, EVC_Modes.L1);
+      Cycle;
+      EVC_Core.Enter_Failure;
+      Take;
+      Step (1000);
+      Check (Out_Last = 0 and then EVC_Core.Mode = EVC_Modes.M_IS
+             and then EVC_Core.Failed,
+             "isolation in failure: failed in IS without a request: "
+             & "nothing sent");
+      EVC_Retained.Erase;
+   end Scenario_Isolation_In_Failure;
+
+   --  4.4.3.1.2 (PDF page 11): a clear indication to the driver that the
+   --  on-board is isolated; the user's decision of 2026-12-13: a failed
+   --  on-board in IS answers every further isolation request with the
+   --  mode again, so that a message lost on its way is recovered by
+   --  pressing the key again. The next cycle sends the DMI the one
+   --  MSG_MODE_LEVEL IS and nothing else on any port (no mode change: no
+   --  juridical record; no TIU record, no emergency brake, 4.4.3.1.1),
+   --  one a cycle however many requests came; another driver's action or
+   --  a malformed frame: nothing; a failure found in IS, then the
+   --  request: the frame. Controls: no request, nothing (in SF and in a
+   --  failed IS: Scenario_Isolation_In_Failure)
+   procedure Scenario_Isolation_Repeated is
+      Img      : EVC_Retained.Image_T;
+      Copy     : EVC_Retained.Copy_T;
+      Accepted : Natural;
+      IS_Code  : constant := 17;
+
+      --  the last take: the one MSG_MODE_LEVEL IS, nothing else
+      function Told_Again return Boolean is
+        (Rec_Count = 1 and then Count_Port (DMI) = 1
+         and then DMI_Mode_Byte = IS_Code
+         and then EVC_Core.Mode = EVC_Modes.M_IS
+         and then EVC_Core.Failed
+         and then not EVC_Core.Isolation_Requested);
+   begin
+      Kept_Mission (Img, Copy);
+      EVC_Core.Enter_Failure;
+      Take;
+      Input (DMI, Isolate);
+      Step (1000);
+      Check (EVC_Core.Mode = EVC_Modes.M_IS and then Count_Port (DMI) = 1,
+             "isolation repeated: SF, the isolation, IS told");
+      Accepted := EVC_Core.Accepted (DMI);
+      Input (DMI, Isolate);
+      Check (EVC_Core.Isolation_Requested
+             and then EVC_Core.Accepted (DMI) = Accepted + 1,
+             "isolation repeated: the request of a failed on-board in IS "
+             & "taken and counted");
+      Step (1000);
+      Check (Told_Again,
+             "isolation repeated: the mode IS told again in the next "
+             & "cycle, nothing else on any port (4.4.3.1.2), records"
+             & Rec_Count'Image & ", DMI" & Count_Port (DMI)'Image);
+      Step (1000);
+      Check (Out_Last = 0,
+             "isolation repeated: then silent again");
+      Input (DMI, Isolate);
+      Input (DMI, Isolate);
+      Step (1000);
+      Check (Told_Again,
+             "isolation repeated: two requests before one cycle, one "
+             & "frame, records" & Rec_Count'Image);
+      --  another driver's action, a language, a malformed isolation
+      Accepted := EVC_Core.Accepted (DMI);
+      Input (DMI, Frame (EVC_DMI_Port.MSG_DRIVER_ACTION, (1, 0, 0)));
+      Input (DMI, Frame (EVC_DMI_Port.MSG_DRIVER_DATA,
+                         EVC_Bytes.Byte_Array'(10, Character'Pos ('d'),
+                                               Character'Pos ('e'))));
+      Input (DMI, Frame (EVC_DMI_Port.MSG_DRIVER_ACTION,
+                         (20, 0, 0, 0)));
+      Step (1000);
+      Check (Out_Last = 0 and then not EVC_Core.Isolation_Requested
+             and then EVC_Core.Accepted (DMI) = Accepted
+             and then EVC_Core.Language = EVC_Retained.No_Language,
+             "isolation repeated: another action, a language, a malformed "
+             & "isolation: nothing taken, nothing sent");
+      --  a failure found in IS, then the request
       Kept_Mission (Img, Copy);
       EVC_Core.Set_Mode_For_Test (EVC_Modes.M_IS, EVC_Modes.L1);
       Cycle;
@@ -2328,12 +2408,11 @@ package body EVC_Test_Position is
       Take;
       Input (DMI, Isolate);
       Step (1000);
-      Check (Out_Last = 0 and then EVC_Core.Mode = EVC_Modes.M_IS
-             and then EVC_Core.Failed,
-             "isolation in failure: failed in IS, the request changes "
-             & "nothing");
+      Check (Told_Again,
+             "isolation repeated: failed in IS, the request: the mode IS "
+             & "told, nothing else, records" & Rec_Count'Image);
       EVC_Retained.Erase;
-   end Scenario_Isolation_In_Failure;
+   end Scenario_Isolation_Repeated;
 
    --  4.6.2 (PDF page 48): IS is left to NP by [29] "NOT powered" only;
    --  4.4.3.1.3: no transition from IS. The user's decision of 2026-12-12:
@@ -2412,6 +2491,130 @@ package body EVC_Test_Position is
              & EVC_Core.Mode'Image);
       EVC_Retained.Erase;
    end Scenario_Kept_Isolation;
+
+   --  4.11.1.1, 4.11.1.3 (PDF page 89), 3.15.8.1.1; the user's decision
+   --  of 2026-12-13: an image marked Isolation is read at a power-up as
+   --  after a cold movement, whatever the way into Isolation (the image
+   --  frozen at the last cycle before a failure while the train rolled
+   --  to its stop, or an Isolation in which the train may have been
+   --  moved). At the first odometer sample after the power-up, without a
+   --  cold movement: the position, the level and the RBC contact left
+   --  invalid, the table of priority of the trackside supported levels
+   --  deleted. Cases: a failure at speed, then the driver's isolation;
+   --  the driver's isolation from a running mode at speed. Controls: no
+   --  failure, no isolation: all valid again; the mark of Isolation at a
+   --  reset with the power on: IS, nothing revalidated; System Failure's
+   --  mark after the power was off: nothing revalidated
+   procedure Scenario_Kept_Isolation_Moved is
+      use type EVC_Retained.Copy_T;
+      Img        : EVC_Retained.Image_T;
+      Copy, Used : EVC_Retained.Copy_T;
+
+      --  Kept_Mission with the RBC contact and a table of priority
+      --  (level 1, then level 0) live and valid, one cycle: every image
+      --  taken after it holds them
+      procedure Valid_Mission is
+         K : EVC_Retained.Kept_T;
+         T : EVC_Levels.Priority_Table_T;
+      begin
+         Kept_Mission (Img, Copy);
+         EVC_Retained.Load (K);
+         EVC_Radio.Restore_Contact (K.RBC);
+         EVC_Radio.Revalidate_Contact;
+         T.Count := 2;
+         T.List (1).Level := EVC_Modes.L1;
+         T.List (2).Level := EVC_Modes.L0;
+         EVC_Levels.Restore (EVC_Modes.L1, T);
+         EVC_Levels.Revalidate;
+         Cycle;
+         EVC_Retained.Load (K);
+         Check (K.Position_Valid and then K.Level_Valid
+                and then K.RBC.Valid and then K.Table.Count = 2,
+                "kept isolation moved: the mission's image holds the "
+                & "position, the level, the table and the contact valid");
+      end Valid_Mission;
+
+      --  The image taken, the store erased, the power-up of Kind, the
+      --  first odometer sample without a cold movement
+      procedure First_Sample
+        (Kind : EVC_Retained.Start_T := EVC_Retained.Power_Was_Off) is
+      begin
+         EVC_Core.Take_Retained (Img, Copy);
+         EVC_Retained.Erase;
+         EVC_Core.Give_Retained (Img, Empty, Used);
+         EVC_Core.Power_Up (Kind);
+         Take;
+         Input (Odometer, No_Cold);
+         Cycle;
+      end First_Sample;
+
+      function All_Invalid return Boolean is
+        (Used /= EVC_Retained.None and then Kept_Invalid
+         and then EVC_Levels.Table.Count = 0);
+
+      function All_Valid return Boolean is
+        (Used /= EVC_Retained.None and then Pos.Status = Pos.Valid
+         and then EVC_Core.Level_Status = EVC_Modes.Valid
+         and then EVC_Radio.Contact.Valid
+         and then EVC_Levels.Table.Count = 2);
+   begin
+      --  a failure at speed, the train rolling 400 m to its stop, the
+      --  driver's isolation, a cycle, the power cut
+      Valid_Mission;
+      EVC_Core.Enter_Failure;
+      Run_To (60_000);
+      Input (DMI, Isolate);
+      Cycle;
+      Check (EVC_Core.Mode = EVC_Modes.M_IS and then EVC_Core.Failed,
+             "kept isolation moved: failed, then isolated");
+      First_Sample;
+      Check (All_Invalid and then EVC_Core.Mode = EVC_Modes.M_SB,
+             "kept isolation moved: isolated out of SF, the power cut, no "
+             & "cold movement: the position, the level and the contact "
+             & "left invalid, the table deleted (4.11.1.3), position "
+             & Pos.Status'Image & ", level "
+             & EVC_Core.Level_Status'Image);
+      --  the driver's isolation at speed from a running mode
+      Valid_Mission;
+      Run_To (40_000);
+      Input (DMI, Isolate);
+      Cycle;
+      Run_To (60_000);
+      Check (EVC_Core.Mode = EVC_Modes.M_IS and then not EVC_Core.Failed,
+             "kept isolation moved: isolated at speed");
+      First_Sample;
+      Check (All_Invalid,
+             "kept isolation moved: isolated from a running mode, the "
+             & "power cut, no cold movement: left invalid, the table "
+             & "deleted (4.11.1.3), position " & Pos.Status'Image
+             & ", level " & EVC_Core.Level_Status'Image);
+      --  control: no failure, no isolation: valid again (4.11.1.1)
+      Valid_Mission;
+      First_Sample;
+      Check (All_Valid,
+             "kept isolation moved: control, no mark, no cold movement: "
+             & "the position, the level, the table and the contact valid "
+             & "again (4.11.1.1), position " & Pos.Status'Image);
+      --  control: the mark of Isolation at a reset with the power on
+      Valid_Mission;
+      Input (DMI, Isolate);
+      Cycle;
+      First_Sample (EVC_Retained.Reset_With_Power);
+      Check (EVC_Core.Mode = EVC_Modes.M_IS and then not EVC_Core.Failed
+             and then All_Invalid,
+             "kept isolation moved: control, the mark of Isolation at a "
+             & "reset: IS, nothing revalidated, mode "
+             & EVC_Core.Mode'Image);
+      --  control: System Failure's mark after the power was off
+      Valid_Mission;
+      EVC_Core.Enter_Failure;
+      Run_To (60_000);
+      First_Sample;
+      Check (All_Invalid and then not EVC_Core.Failed,
+             "kept isolation moved: control, System Failure's mark, the "
+             & "power cut: nothing revalidated (4.11.1.3)");
+      EVC_Retained.Erase;
+   end Scenario_Kept_Isolation_Moved;
 
 
    --  3.6.3.1.3.1: a group read in SH with the train moving against its

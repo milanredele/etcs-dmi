@@ -189,7 +189,9 @@ begin
    Scenario_Kept_Power_Up_Image;
    Scenario_Kept_Damaged_Power_Up;
    Scenario_Isolation_In_Failure;
+   Scenario_Isolation_Repeated;
    Scenario_Kept_Isolation;
+   Scenario_Kept_Isolation_Moved;
    Scenario_Crossing_Direction;
    Scenario_LRBG_Unknown_Accepted;
    Scenario_Stored_Cells;

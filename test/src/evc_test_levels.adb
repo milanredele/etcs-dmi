@@ -922,18 +922,48 @@ package body EVC_Test_Levels is
    --  a reset with the power on of SH without a mark evaluates the order
    --  as a power-up does (4.11.1.4 b, d), the result left invalid
    procedure Scenario_SH_Order_After_Failure is
+      type Mode_List is array (Positive range <>) of Mode_T;
       T0 : EVC_Levels.Priority_Table_T;
 
-      procedure Keep_In_SH is
+      procedure Keep_In_SH (M : Mode_T := M_SH) is
       begin
          Start_X;
-         EVC_Core.Set_Mode_For_Test (M_SH, L1);
+         EVC_Core.Set_Mode_For_Test (M, L1);
+         if M = M_PS then
+            --  4.6.3 [22], [23]: Passive Shunting held with no desk open
+            Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_A_Active) + 1), 0));
+            Input (TIU, (Byte (TIU_Signal_T'Pos (Cab_B_Active) + 1), 0));
+         end if;
          Add_Group (Group (10, 100));
          Carry (Track_N, 0, Order (ETCS_Variables.M_LEVELTR_Level_0, 0));
          Run_X (15_000);
          Stand_X (2_000);
          T0 := EVC_Levels.Table;
       end Keep_In_SH;
+
+      --  the first odometer sample after the power-up: standing, the
+      --  cold movement detection available, no cold movement
+      --  (3.15.8.1.1)
+      procedure First_Sample is
+      begin
+         Cold_Byte := 1;
+         Cold_Distance := 100;
+         Stand_X (500);
+         Cold_Byte := 0;
+         Cold_Distance := 0;
+      end First_Sample;
+
+      --  what the power-up gives besides its state: its image (written
+      --  by the host before the first cycle) holds the level and the
+      --  table restored, not those of an evaluation overwritten after it
+      function Image_Of (L : Level_T; Ordered : Boolean) return Boolean is
+         K : EVC_Retained.Kept_T;
+      begin
+         EVC_Retained.Load (K);
+         return K.Saved and then K.Level_Known and then K.Level = L
+           and then not K.Level_Valid
+           and then EVC_Levels.Contains (K.Table, L0) = Ordered;
+      end Image_Of;
 
       function Not_Evaluated return Boolean is
         (EVC_Levels.Level = L1 and then EVC_Levels.Status = Invalid
@@ -947,6 +977,10 @@ package body EVC_Test_Levels is
                 & "(4.4.8.1.5)");
          EVC_Core.Enter_Failure;
          EVC_Core.Power_Up (Kind);
+         Check (Image_Of (L1, False),
+                "levels after failure: SF left to No Power ("
+                & EVC_Retained.Start_T'Image (Kind) & "): the power-up's "
+                & "image holds level 1 and its table, not the order's");
          Check (Not_Evaluated
                 and then EVC_Core.Failed
                    = EVC_Retained."=" (Kind, EVC_Retained.Reset_With_Power),
@@ -954,7 +988,7 @@ package body EVC_Test_Levels is
                 & EVC_Retained.Start_T'Image (Kind) & "): the kept order "
                 & "not evaluated, level 1 and its table invalid "
                 & "(4.11.1.4, 4.11.1.1)");
-         Stand_X (500);
+         First_Sample;
          Check (Not_Evaluated,
                 "levels after failure: the first sample without a cold "
                 & "movement revalidates nothing ("
@@ -963,25 +997,86 @@ package body EVC_Test_Levels is
          EVC_Core.Enter_Failure;
          EVC_Retained.Mark_Isolation;
          EVC_Core.Power_Up (Kind);
+         Check (Image_Of (L1, False),
+                "levels after failure: failed in SH and isolated ("
+                & EVC_Retained.Start_T'Image (Kind) & "): the power-up's "
+                & "image holds level 1 and its table, not the order's");
          Check (Not_Evaluated
                 and then (EVC_Core.Mode = M_IS)
                    = EVC_Retained."=" (Kind, EVC_Retained.Reset_With_Power),
                 "levels after failure: failed in SH and isolated ("
                 & EVC_Retained.Start_T'Image (Kind) & "): the kept order "
                 & "not evaluated (4.11.1.4)");
+         First_Sample;
+         Check (Not_Evaluated,
+                "levels after failure: failed in SH and isolated, the "
+                & "first sample without a cold movement revalidates "
+                & "nothing (" & EVC_Retained.Start_T'Image (Kind)
+                & ", 4.11.1.3), level " & EVC_Levels.Status'Image);
       end loop;
       Keep_In_SH;
       EVC_Core.Power_Up (EVC_Retained.Reset_With_Power);
+      Check (Image_Of (L0, True),
+             "levels after failure: SH without a mark, a reset: the "
+             & "power-up's image holds the order's level 0 and table");
       Check (EVC_Levels.Level = L0 and then EVC_Levels.Status = Invalid
              and then EVC_Levels.Contains (EVC_Levels.Table, L0)
              and then not EVC_Levels.Contains (EVC_Levels.Table, L1),
              "levels after failure: SH without a mark, a reset with the "
              & "power on: the kept order evaluated as at a power-up "
              & "(4.11.1.4 b, d, e)");
-      Stand_X (500);
+      First_Sample;
       Check (EVC_Levels.Level = L0 and then EVC_Levels.Status = Invalid,
              "levels after failure: the reset read as a cold movement, "
              & "level 0 left invalid (4.11.1.4 e, 4.11.1.3)");
+      --  Passive Shunting and Supervised Manoeuvre, the other two modes of
+      --  4.11.1.4: left to No Power, the order evaluated; after a
+      --  failure, not
+      for M of Mode_List'(M_PS, M_SM) loop
+         begin
+            Keep_In_SH (M);
+            Check (EVC_Core.Mode = M and then EVC_Levels.Level = L1
+                   and then EVC_Levels.Deferred,
+                   "levels after failure: in " & M'Image & " the order to "
+                   & "level 0 kept, mode " & EVC_Core.Mode'Image);
+            EVC_Core.Power_Up;
+            Check (Image_Of (L0, True) and then EVC_Levels.Level = L0
+                   and then EVC_Levels.Contains (EVC_Levels.Table, L0),
+                   "levels after failure: " & M'Image & " left to No "
+                   & "Power: the kept order evaluated (4.11.1.4 b, d)");
+            First_Sample;
+            Check (EVC_Levels.Level = L0 and then EVC_Levels.Valid,
+                   "levels after failure: " & M'Image & " left to No "
+                   & "Power, no cold movement: level 0 valid (4.11.1.4 e)");
+            Keep_In_SH (M);
+            EVC_Core.Enter_Failure;
+            if M = M_PS then
+               --  4.4.20.1.10: in PS the fault is memorised, PS goes on
+               --  and its image has no mark: PS is what is left to No
+               --  Power, so the order is evaluated (4.11.1.4)
+               Check (EVC_Core.Mode = M_PS and then not EVC_Core.Failed
+                      and then EVC_Core.Fault_Memorised,
+                      "levels after failure: in PS the fault memorised, "
+                      & "PS kept (4.4.20.1.10), mode " & EVC_Core.Mode'Image);
+               EVC_Core.Power_Up;
+               Check (Image_Of (L0, True) and then EVC_Levels.Level = L0,
+                      "levels after failure: PS with a fault memorised "
+                      & "left to No Power: the kept order evaluated "
+                      & "(4.11.1.4)");
+            else
+               EVC_Core.Power_Up;
+               Check (Image_Of (L1, False) and then Not_Evaluated,
+                      "levels after failure: failed in " & M'Image
+                      & ", the power cut: the kept order not evaluated "
+                      & "(4.11.1.4)");
+               First_Sample;
+               Check (Not_Evaluated,
+                      "levels after failure: failed in " & M'Image
+                      & ", the first sample revalidates nothing "
+                      & "(4.11.1.3)");
+            end if;
+         end;
+      end loop;
    end Scenario_SH_Order_After_Failure;
 
    --  Level 0 in UN, a train of the cant deficiency category 150 mm and

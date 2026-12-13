@@ -111,6 +111,10 @@ is
 
    function Failed return Boolean is (Failed_Flag);
 
+   function Kept_Read_As_Moved return Boolean is
+     (Kept_Valid.Moved and then not Kept_Valid.Position
+      and then not Kept_Valid.Level and then not Kept_Valid.Contact);
+
    function Language return EVC_Retained.Language_T is (Driver_Language);
 
    function Commands_Sent return EVC_Bytes.Byte is (TIU_Sent)
@@ -551,9 +555,20 @@ is
    is
       use type EVC_Retained.Start_T;
       use type EVC_Retained.Mark_T;
-      K : EVC_Retained.Kept_T;
+      K     : EVC_Retained.Kept_T;
+      --  4.11.1.3: an image the cold movement detection cannot vouch for
+      --  is not the position of 3.15.8.1.1 it judges against: read as a
+      --  cold movement. So an image with a mark: System Failure's (the
+      --  store frozen while the train rolled to its stop) and Isolation's
+      --  (frozen so before a failure, or an Isolation in which the train
+      --  may have been moved: the user's decision of 2026-12-13, whatever
+      --  the way into Isolation), and any image at a reset with the power
+      --  on (a cycle old, the train moving through the reset)
+      Moved : Boolean;
    begin
       EVC_Retained.Load (K);
+      Moved := K.Mark /= EVC_Retained.No_Mark
+        or else Kind = EVC_Retained.Reset_With_Power;
       Start;
       --  4.10 column NP: none selected until the driver selects one or
       --  Power_Up restores it
@@ -561,7 +576,7 @@ is
       Failed_From := M_NP;
       Failed_Commands := 0;
       Failed_Room_Free := True;
-      Kept_Valid := (others => False);
+      Kept_Valid := (Moved => Moved, others => False);
       --  3.17.2.9, 3.17.2.9.1: the version operated before No Power, or
       --  the highest supported one when it is lost
       EVC_System_Version.Restore (K.Saved and then K.Version_Known,
@@ -615,28 +630,18 @@ is
          --  4.10 column NP: the language the driver selected, unchanged
          Driver_Language := K.Language;
          Kept_Pending := True;
-         --  4.11.1.1: what No Power set invalid, valid when kept; 4.11.1.3:
-         --  an image kept before System Failure (the store frozen while
-         --  the train rolled to its stop) or before a reset with the power
-         --  on (a cycle old, the train moving through the reset) is not
-         --  the position of 3.15.8.1.1 the detection judges against: read
-         --  as a cold movement
-         declare
-            Moved : constant Boolean :=
-              K.Mark = EVC_Retained.Failure_Mark
-              or else Kind = EVC_Retained.Reset_With_Power;
-         begin
-            Kept_Valid := (Position => K.Position_Valid and then not Moved,
-                           Level    => K.Level_Valid and then not Moved,
-                           Contact  => K.RBC.Valid and then not Moved,
-                           Moved    => Moved);
-         end;
+         --  4.11.1.1: what No Power set invalid, valid when kept
+         Kept_Valid := (Position => K.Position_Valid and then not Moved,
+                        Level    => K.Level_Valid and then not Moved,
+                        Contact  => K.RBC.Valid and then not Moved,
+                        Moved    => Moved);
       end if;
-      --  4.6.2: Isolation is left to No Power by [29] only (4.4.3.1.3: no
-      --  transition from IS), so a reset with the power on of an on-board
+      --  4.4.3.1.3: no transition from IS is specified (4.6.2 has no cell
+      --  in the column IS), so a reset with the power on of an on-board
       --  marked in IS comes up in IS, its first cycle a cycle in IS (no
-      --  brake command, 4.4.3.1.1; the mode told and recorded); after a
-      --  power-off the mark is dropped (the user's decision of 2026-12-12)
+      --  brake command, 4.4.3.1.1; the mode told and recorded); a
+      --  power-off clears the mark (the user's decision of 2026-12-12,
+      --  not a transition of the table)
       if Kind = EVC_Retained.Reset_With_Power
         and then K.Mark = EVC_Retained.Isolation_Mark
       then
@@ -687,10 +692,12 @@ is
       Taken : Boolean;
    begin
       --  4.6.2: SF is left to IS by [1], the driver's isolation; of a
-      --  failed on-board's inputs that request alone is taken, in SF, and
-      --  counted as accepted; every other input is dropped uncounted
+      --  failed on-board's inputs that request alone is taken, in SF or
+      --  in IS (4.4.3.1.2: in IS the mode told again, the user's decision
+      --  of 2026-12-13), and counted as accepted; every other input is
+      --  dropped uncounted
       if Failed_Flag then
-         if Port = DMI and then Current_Mode = M_SF
+         if Port = DMI and then Current_Mode in M_SF | M_IS
            and then Valid_Input (Port, Payload)
          then
             EVC_Driver_Requests.Receive_Isolation (Payload, Taken);
@@ -807,6 +814,13 @@ is
             --  held over a reset with the power on, in place of SF's mark
             EVC_Retained.Mark_Isolation;
             Tell_Isolation;
+         elsif Current_Mode = M_IS
+           and then EVC_Driver_Requests.Isolation_Latched
+         then
+            --  4.4.3.1.2: the isolation requested again, the mode told
+            --  again (the user's decision of 2026-12-13), once a cycle
+            EVC_Driver_Requests.Take;
+            Tell_Isolation_Again;
          end if;
          return;
       end if;

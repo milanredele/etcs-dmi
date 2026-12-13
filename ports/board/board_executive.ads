@@ -41,7 +41,9 @@
 --     is a power-up for the on-board, the data of 4.10's column NP
 --     restored "invalid", 4.11.1.1, but a reset with the power on of an
 --     on-board whose image holds the mark of System Failure comes up in
---     SF, the mark of Isolation in IS); no valid kept image, at a reset
+--     SF, the mark of Isolation in IS; after the power was off an image
+--     with either mark is read as after a cold movement, nothing of it
+--     revalidated, 4.11.1.3); no valid kept image, at a reset
 --     with the power on (whatever the mode was, IS included) as after
 --     the power was off: the store is damaged (a board's installation
 --     writes the empty image, EVC_Retained.Installation_Image, into
@@ -94,8 +96,10 @@
 --     nothing; of the inputs given it takes the driver's isolation only,
 --     in SF (4.6.2: SF left to IS by [1]), and the next Tick enters IS,
 --     sent once (the TIU command record without a command, 4.4.3.1.1,
---     the mode to the DMI, the record), failed in IS after it; held
---     until the power is cut.
+--     the mode to the DMI, the record), failed in IS after it; in IS
+--     every further isolation taken has the next Tick send the mode to
+--     the DMI again, that one record (4.4.3.1.2, the user's decision of
+--     2026-12-13); held until the power is cut.
 --
 --  Lost with a restart (named, not built; no diagnostics yet): the
 --  reason of the failure (it would be written to the store before the

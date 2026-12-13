@@ -481,7 +481,8 @@ is
    --  brake commands it changes, the mode to the DMI (4.4.3.1.2: the
    --  indication of the isolation), the TIU command record without any
    --  command (4.4.3.1.1: isolated from the brakes); the failed on-board
-   --  runs no cycle after it, so nothing is repeated
+   --  runs no cycle after it: only a further isolation request has the
+   --  mode told again (Tell_Isolation_Again)
    --  @req 4.4.3.1.2
    procedure Tell_Isolation
      with Global => (Input  => (Current_Mode, Clock_Ms,
@@ -496,6 +497,20 @@ is
           Post => Reported_Mode = M_IS and then TIU_Sent = 0
                   and then TIU_Reasons_Sent = 0
                   and then EVC_Outbox.Holds_TIU_Command (TIU_Output (0, 0));
+
+   --  A failed on-board in IS that took a further isolation request
+   --  (EVC_Core.Tick; the user's decision of 2026-12-13: a message lost
+   --  on its way is recovered by pressing the key again): the mode IS to
+   --  the DMI again (4.4.3.1.2), with the level and its status as
+   --  Tell_Isolation sends them, and nothing else: no mode changes, so
+   --  no juridical record; the train interface keeps its record without
+   --  a command (4.4.3.1.1)
+   --  @req 4.4.3.1.2
+   procedure Tell_Isolation_Again
+     with Global => (Input  => (Current_Mode, EVC_Levels.State),
+                     In_Out => EVC_Outbox.Queue),
+          Pre  => Current_Mode = M_IS,
+          Post => EVC_Outbox.Used >= EVC_Outbox.Used'Old;
 
    --  8. Produce the outputs of the cycle, port by port in this order
    --  (the goldens are their byte stream)

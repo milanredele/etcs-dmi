@@ -47,11 +47,13 @@
 --  (Save with the mode IS, Mark_Isolation when a failed on-board is
 --  isolated), one of the two at most (Mark_T), so that a reset of the
 --  chip with the power on leaves neither mode (4.6.2: SF is left to NP
---  by [29] "NOT powered" or to IS by [1] only, IS to NP by [29] only);
---  EVC_Core.Power_Up honours it at a reset and drops it after a
---  power-off (Start_T, the
---  host's); whether the position and the level were valid when kept
---  (4.11.1.1: only what No Power set invalid is revalidated).
+--  by [29] "NOT powered" or to IS by [1] only; 4.4.3.1.3: no transition
+--  from IS); EVC_Core.Power_Up honours it at a reset and drops it after
+--  a power-off (Start_T, the host's; for IS the user's decision), and
+--  reads an image with a mark, as any at a reset, as after a cold
+--  movement (4.11.1.3: nothing of it revalidated); whether the position
+--  and the level were valid when kept (4.11.1.1: only what No Power set
+--  invalid is revalidated).
 --
 --  The store is written at the end of every cycle and at the power-up
 --  (Save, EVC_Core), so that it holds the data of the last cycle before
@@ -108,12 +110,16 @@ is
    --  cause on the board, the PC on the bench)
    type Start_T is (Power_Was_Off, Reset_With_Power);
 
-   --  The mark of a mode that only a power-off leaves (4.6.2, PDF page
-   --  48: System Failure is left to NP by [29] "NOT powered" or to IS by
-   --  [1], Isolation to NP by [29] only): the on-board entered System
-   --  Failure (4.4.5.1.1), or Isolation; held over a reset with the power
-   --  on, cleared by a power-up after the power was off. One component
-   --  of three values: the two marks are never both set
+   --  The mark of a mode that a reset with the power on does not leave
+   --  (4.6.2, PDF page 48: System Failure is left to NP by [29] "NOT
+   --  powered" or to IS by [1]; 4.4.3.1.3: no transition from Isolation
+   --  is specified, the table has no cell from IS): the on-board entered
+   --  System Failure (4.4.5.1.1), or Isolation; held over a reset with
+   --  the power on, cleared by a power-up after the power was off (for
+   --  Isolation the user's decision of 2026-12-12, not a transition of
+   --  the table). An image with either mark is read at the power-up as
+   --  after a cold movement (EVC_Core.Power_Up). One component of three
+   --  values: the two marks are never both set
    type Mark_T is (No_Mark, Failure_Mark, Isolation_Mark);
 
    --  @req 3.5.6.2

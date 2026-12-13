@@ -445,8 +445,9 @@ is
    --  no cold movement, the RBC contact and the EOLM too (EVC_Loop:
    --  deleted otherwise). Only what was valid when kept (Kept_Valid: No
    --  Power set it invalid, 4.11.1.1); a kept image the detection cannot
-   --  vouch for (Kept_Valid.Moved: kept before System Failure or before a
-   --  reset with the power on) is read as a cold movement (4.11.1.3)
+   --  vouch for (Kept_Valid.Moved: an image with the mark of System
+   --  Failure or of Isolation, or at a reset with the power on) is read
+   --  as a cold movement (4.11.1.3)
    --  @req 4.11.1.1, 4.11.1.3
    procedure Revalidate_Kept
      with Global => (Input  => (EVC_Odometry.State, Kept_Valid),
