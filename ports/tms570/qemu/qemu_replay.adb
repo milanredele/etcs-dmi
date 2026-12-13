@@ -22,6 +22,8 @@ with EVC_Config;
 with EVC_Core;
 with EVC_Ports;
 with EVC_Retained;
+with Mem_C;
+pragma Unreferenced (Mem_C);  --  linked in place of the runtime's
 with Qemu_Host;
 
 procedure Qemu_Replay is

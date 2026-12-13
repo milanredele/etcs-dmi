@@ -23,7 +23,7 @@ project DMI_Light is
 
    for Languages use ("Ada", "Asm_Cpp");
    for Source_Dirs use
-     ("../../dmi", "../../common", ".", Arch, "pictures/" & Picture);
+     ("../../dmi", "../../common", ".", Arch, "pictures/" & Picture, "../mem");
    for Excluded_Source_Dirs use ("../../common/link_proof");
    for Object_Dir use Out_Dir;
    for Exec_Dir use Out_Dir;
@@ -40,11 +40,12 @@ project DMI_Light is
         --  project does the same); the host build checks with -gnatwa
         ("-O2", "-gnatwa", "-gnatw.X", "-g",
          "-ffunction-sections", "-fdata-sections");
-      --  memset itself: no loop of it turned into a call of memset, its
-      --  loop of words unrolled (a store and a step of the address a word)
-      for Switches ("dmi_memset.adb") use
+      --  memcpy and memset themselves (ports/mem, Mem_C): no loop of them
+      --  turned into a call of memcpy or memset, the word loops unrolled,
+      --  no run-time check (their absence is proved: ports/mem/mem.gpr)
+      for Switches ("mem_c.adb") use
         Compiler'Switches ("Ada")
-        & ("-fno-tree-loop-distribute-patterns", "-funroll-loops");
+        & ("-fno-tree-loop-distribute-patterns", "-funroll-loops", "-gnatp");
       for Switches ("Asm_Cpp") use ("-g");
    end Compiler;
 

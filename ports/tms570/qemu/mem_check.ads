@@ -1,4 +1,4 @@
---  The target's memcpy and memset (ports/tms570/mem) checked on the
+--  The target's memcpy and memset (ports/mem, Mem_C) checked on the
 --  core that runs them, before the bench's scenario (qemu_bench.adb)
 
 package Mem_Check is

@@ -29,8 +29,8 @@ with Ada.Streams;   use Ada.Streams;
 with DMI_Core;
 with DMI_Light_Choice;
 with DMI_Light_Pictures;
-with DMI_Memset;
-pragma Unreferenced (DMI_Memset);  --  linked in place of the runtime's memset
+with Mem_C;
+pragma Unreferenced (Mem_C);  --  memcpy and memset, ahead of the runtime's
 with DMI_Sounds;
 with Display.Screen;
 with ESP32P4_Board;   use ESP32P4_Board;
