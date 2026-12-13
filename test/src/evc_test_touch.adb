@@ -89,13 +89,21 @@ package body Evc_Test_Touch is
    --  which would close every window (not a defect: the DMI is right
    --  to do that on a silent link; it is this harness's job not to
    --  create one).
+   --  The wire loses the on-board's next frames to the DMI (all of one
+   --  cycle, once: Lose_Next set, the bytes lost in Lost_Bytes)
+   Lose_Next  : Boolean := False;
+   Lost_Bytes : Natural := 0;
+
    procedure Cycle is
       Frames : Stream_Element_Array (1 .. 16_384);
       Last   : Stream_Element_Offset;
    begin
       Env.Step (100);
       Env.Take_DMI (Frames, Last);
-      if Last >= Frames'First then
+      if Last >= Frames'First and then Lose_Next then
+         Lose_Next := False;
+         Lost_Bytes := Natural (Last - Frames'First + 1);
+      elsif Last >= Frames'First then
          From_Onboard.Feed (Frames (Frames'First .. Last));
       end if;
       DMI_Core.Tick (50);
@@ -450,6 +458,52 @@ package body Evc_Test_Touch is
       Check (SDI.Mode = SDI.M_IS and then DMI_Core.EVC_Link_Lost,
              "isolation joined: the isolation shown after ten seconds more"
              & " of silence");
+
+      --  the on-board's answer lost on the wire, once: the DMI stays on
+      --  MO18; the key again: the on-board answers again (a failed
+      --  on-board in IS answers every isolation request with the mode,
+      --  the user's decision of 2026-12-13) and the DMI shows it
+      DMI_Core.Initialise;
+      Env.Reset;
+      Env.Set_Desk (0, Auto => True);
+      for I in 1 .. 10 loop
+         Cycle;
+      end loop;
+      EVC_Core.Enter_Failure;
+      for I in 1 .. 15 loop
+         Cycle;
+      end loop;
+      Lost_Bytes := 0;
+      Lose_Next := True;
+      for Press in 1 .. 2 loop
+         DMI_Core.Handle_Message
+           (MSG_DESK_INPUT, (Stream_Element (DESK_ISOLATION), 1));
+         for I in 1 .. 21 loop
+            Cycle;
+         end loop;
+         DMI_Core.Handle_Message
+           (MSG_DESK_INPUT, (Stream_Element (DESK_ISOLATION), 0));
+         for I in 1 .. 3 loop
+            Cycle;
+         end loop;
+         if Press = 1 then
+            Check (EVC_Core.Mode = EVC_Modes.M_IS and then not Lose_Next
+                     and then Lost_Bytes > 0
+                     and then SDI.Mode = SDI.M_SF
+                     and then DMI_Core.EVC_Link_Lost,
+                   "isolation joined, answer lost: the on-board in IS, its"
+                   & " answer lost (" & Lost_Bytes'Image & " bytes), the"
+                   & " DMI still on the failure's symbol (MO18)");
+         end if;
+      end loop;
+      Check (SDI.Mode = SDI.M_IS and then DMI_Core.EVC_Link_Lost,
+             "isolation joined, answer lost: the key again, the isolation"
+             & " shown on the failure picture");
+      for I in 1 .. 100 loop
+         Cycle;
+      end loop;
+      Check (SDI.Mode = SDI.M_IS and then DMI_Core.EVC_Link_Lost,
+             "isolation joined, answer lost: still shown ten seconds more");
    end Run_Isolation;
 
 end Evc_Test_Touch;

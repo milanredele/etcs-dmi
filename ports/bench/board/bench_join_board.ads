@@ -16,7 +16,16 @@
 --  active cab only; the on-board tells which cab, EVC_Position.Active_
 --  Cab of its last cycle, the host reading no desk input of its own):
 --  the DMI records of a cycle go to the link end of the active cab's
---  DMI, none with no cab active; a protocol frame from a DMI is given to
+--  DMI, none with no cab active, except MSG_MODE_LEVEL whose mode is IS,
+--  which goes to the DMI of every cab, whichever is active and when none
+--  is (the user's decision of 2026-12-13: every cab's DMI is told the
+--  isolation; the first telling, a failed on-board's answer to a
+--  repeated request, and the mode an on-board in IS that has not failed
+--  tells every cycle): a dark DMI keeps its dark screen and shows the
+--  isolation (DMI_Core), a DMI on its failure picture shows it there.
+--  What a dark DMI sends on (its MSG_SETTINGS with the isolated byte) is
+--  dropped as any frame of a cab not active. A protocol frame from a
+--  DMI is given to
 --  the on-board when its cab is the active one, and the driver's
 --  isolation (MSG_DRIVER_ACTION 20) whatever the cab (SUBSET-026
 --  4.4.7.1.4, 4.4.13.1.6: with the desk closed no interaction with the

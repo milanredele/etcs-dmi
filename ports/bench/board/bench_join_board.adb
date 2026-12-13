@@ -189,10 +189,28 @@ package body Bench_Join_Board is
       end case;
    end Send_To_DMI;
 
-   --  A DMI record of the cycle to the DMI of the active cab
+   --  MSG_MODE_LEVEL (16#02#) whose mode, the first byte after the
+   --  frame's head of five, is IS (the protocol's position of the mode
+   --  Isolation, Supplementary_Driving_Info.Mode_T'Pos (M_IS))
+   Mode_Level : constant := 16#02#;
+   Mode_IS    : constant := 17;
+
+   function Tells_Isolation (Data : EVC_Bytes.Byte_Array) return Boolean is
+     (Data'Length > 5
+      and then Data (Data'First) = Mode_Level
+      and then Data (Data'First + 5) = Mode_IS);
+
+   --  A DMI record of the cycle to the DMI of the active cab; the mode
+   --  IS to the DMI of every cab, whichever is active and when none is
+   --  (the user's decision of 2026-12-13: every cab's DMI is told the
+   --  isolation; SUBSET-026 4.4.3.1.2, 4.4.7.1.4)
    procedure DMI_Out (Data : EVC_Bytes.Byte_Array) is
    begin
-      if EVC_Position.Active_Cab = EVC_Position.No_Cab then
+      if Tells_Isolation (Data) then
+         for Cab in EVC_Position.Cab_A .. EVC_Position.Cab_B loop
+            Send_To_DMI (Cab, To_Stream (Data));
+         end loop;
+      elsif EVC_Position.Active_Cab = EVC_Position.No_Cab then
          Count (C.Not_Served);
       else
          Send_To_DMI (EVC_Position.Active_Cab, To_Stream (Data));

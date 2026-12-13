@@ -776,10 +776,18 @@ package body DMI_Core is
    function Dark_Screen return Boolean is (Dark);
 
    -- MSG_DARK_SCREEN taken: the picture of the cab forgotten, the failure
-   -- picture of a silence ended; the silence counted from it
+   -- picture of a silence ended; the silence counted from it; the mode
+   -- IS kept and shown (nothing leaves IS but the power, SUBSET-026
+   -- 4.4.3.1.3; the user's decision of 2026-12-13: every cab's DMI shows
+   -- the isolation)
    procedure Enter_Dark is
+      use type SDI.Mode_T;
+      Isolated : constant Boolean := SDI.Mode = SDI.M_IS;
    begin
       Reset_State;
+      if Isolated then
+         SDI.Mode := SDI.M_IS;
+      end if;
       Dark := True;
       Link_Lost := False;
       Speed_Age_Ms := 0;
@@ -1061,17 +1069,21 @@ package body DMI_Core is
                    = Stream_Element_Offset (Mode_Level_Length + 1 + Name_Len);
    end Mode_Level_Length_OK;
 
-   -- MSG_MODE_LEVEL whose mode is IS, taken on the failure picture: the
-   -- mode alone, nothing else of the message; the picture stays the
-   -- failure picture, B7 empty in place of MO18 (8.2.3.1.2 has no
-   -- symbol of IS) and the isolation device's indication on
-   -- (MSG_SETTINGS, 8.2.3.1.2.2); decision of the user of 2026-12-13
+   -- A well formed MSG_MODE_LEVEL whose mode is IS
+   function Isolation_Told (Payload : Stream_Element_Array) return Boolean
+   is (Mode_Level_Length_OK (Payload)
+       and then Payload (Payload'First)
+                  = Stream_Element (SDI.Mode_T'Pos (SDI.M_IS)));
+
+   -- MSG_MODE_LEVEL whose mode is IS, taken on the failure picture or on
+   -- the dark screen: the mode alone, nothing else of the message; the
+   -- picture stays what it was, the isolation drawn in B7 in place of
+   -- MO18 or on the dark (Display.B_Area.Draw_Isolation) and the
+   -- isolation device's indication on (MSG_SETTINGS, 8.2.3.1.2.2);
+   -- decisions of the user of 2026-12-13
    procedure Take_Isolation_While_Lost (Payload : Stream_Element_Array) is
    begin
-      if Mode_Level_Length_OK (Payload)
-        and then Payload (Payload'First)
-                   = Stream_Element (SDI.Mode_T'Pos (SDI.M_IS))
-      then
+      if Isolation_Told (Payload) then
          Note_EVC_Message;
          SDI.Mode := SDI.M_IS;
       end if;
@@ -1990,7 +2002,9 @@ package body DMI_Core is
 
       -- the dark screen of a cab not active (MSG_DARK_SCREEN): no touch,
       -- no desk key but isolation (SUBSET-026 4.4.7.1.4, 4.4.13.1.6), a
-      -- message of the picture ends it
+      -- message of the picture ends it but MSG_MODE_LEVEL IS, which every
+      -- cab's DMI is told (the user's decision of 2026-12-13): the mode
+      -- alone taken, the screen kept dark with the isolation shown
       if The_Type = MSG_DARK_SCREEN then
          if Payload'Length = Dark_Screen_Length then
             if not Dark then
@@ -2007,6 +2021,10 @@ package body DMI_Core is
                               or else Payload (Payload'First)
                                         /= DESK_ISOLATION))
          then
+            return;
+         elsif The_Type = MSG_MODE_LEVEL and then Isolation_Told (Payload)
+         then
+            Take_Isolation_While_Lost (Payload);
             return;
          elsif The_Type in MSG_SPEED_STATE .. MSG_TRAIN_TYPES then
             Leave_Dark;
@@ -2349,6 +2367,7 @@ package body DMI_Core is
    ------------
 
    procedure Render is
+      use type SDI.Mode_T;
    begin
       if Has_Failed then
          Display.Screen.Fill (General_Parameters.Background_Color);
@@ -2356,9 +2375,13 @@ package body DMI_Core is
          return;
       end if;
 
-      -- the cab not active: the whole screen dark
+      -- the cab not active: the whole screen dark, the isolation shown
+      -- while the DMI holds the mode IS (Display.B_Area.Draw_Isolation)
       if Dark then
          Display.Screen.Fill (General_Parameters.BLACK);
+         if SDI.Mode = SDI.M_IS then
+            Display.B_Area.Draw_Isolation;
+         end if;
          return;
       end if;
 
