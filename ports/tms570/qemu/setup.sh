@@ -8,6 +8,9 @@
 ETCS_TOOLS=${ETCS_TOOLS:-$HOME/.local/share/etcs-dmi}
 RTS=$ETCS_TOOLS/runtimes/light-tms570lc
 SKIPPED=77
+# the level (level.sh): another than -O2 builds into obj/qemu/qemu-Os
+# and writes its runs under obj/qemu-Os
+. "$ROOT/ports/tms570/level.sh"
 
 # QEMU_SYSTEM_ARM names the emulator; else qemu-system-arm on PATH or
 # Homebrew's
@@ -44,7 +47,9 @@ export PATH
 # the switches of build.sh, to the letter
 TARGET_FLAGS="-mbig-endian -mbe32 -marm -mcpu=cortex-r5 -mfpu=vfpv3-d16 -mfloat-abi=hard"
 
-OUT=$ROOT/obj/qemu
+OUT=$ROOT/obj/qemu$OPT_SUFFIX
+# the mains (evc_qemu.gpr's Exec_Dir and the subdirectory of the level)
+QEMU_BIN=$ROOT/obj/qemu/qemu$OPT_SUFFIX
 mkdir -p "$OUT/run"
 
 # Build both mains; on a failure or a message of the compilers or of the
@@ -52,8 +57,8 @@ mkdir -p "$OUT/run"
 qemu_build() {
    # shellcheck disable=SC2086
    if ! (cd "$ROOT" && gprbuild -p -j0 -P ports/tms570/qemu/evc_qemu.gpr \
-         --target=arm-eabi --RTS="$RTS" --subdirs=qemu -XLOADER=USER \
-         -cargs $TARGET_FLAGS -O2 -ffunction-sections -fdata-sections \
+         --target=arm-eabi --RTS="$RTS" --subdirs="qemu$OPT_SUFFIX" -XLOADER=USER \
+         -cargs $TARGET_FLAGS $OPT_FLAG -ffunction-sections -fdata-sections \
          -largs $TARGET_FLAGS -Wl,--gc-sections) > "$OUT/build.log" 2>&1; then
       tail -20 "$OUT/build.log"
       echo "qemu: the build failed (obj/qemu/build.log)"
