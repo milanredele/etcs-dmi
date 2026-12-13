@@ -3,7 +3,8 @@
 --  the on-board compiled for the target, under QEMU's Cortex-R5F
 --  (ports/tms570/qemu.sh): the on-board in the bench's environment of
 --  sim/ (Sim_Onboard_Env), the automatic driver, the driver's start of
---  mission a step a cycle. The DMI frames of every cycle go to the file
+--  mission a step a cycle, after the check of the target's memcpy and
+--  memset (Mem_Check). The DMI frames of every cycle go to the file
 --  frames.bin on the PC's side as one record (the cycle, u16, and the
 --  length, u32, both big endian, then the bytes): qemu.sh hashes the
 --  bytes and compares them with the golden. Then one line: the train,
@@ -13,6 +14,7 @@
 
 with Ada.Streams;   use Ada.Streams;
 with Interfaces;    use Interfaces;
+with Mem_Check;
 with Qemu_Host;
 with Sim_Onboard_Env;
 
@@ -35,6 +37,10 @@ procedure Qemu_Bench is
    function Byte (V : Unsigned_32; Shift : Natural) return Stream_Element
    is (Stream_Element (Shift_Right (V, Shift) and 16#FF#));
 begin
+   if Mem_Check.Errors /= 0 then
+      Host.Put_Line ("qemu_bench: memcpy or memset wrong (Mem_Check)");
+      Host.Finish (1);
+   end if;
    Host.Create ("frames.bin", OK);
    if not OK then
       Host.Put_Line ("qemu_bench: frames.bin not created");

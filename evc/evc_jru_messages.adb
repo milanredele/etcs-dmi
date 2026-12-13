@@ -188,15 +188,38 @@ is
       Start : constant Natural := Pos;
       Done  : Natural := 0;
    begin
+      --  the bits up to a byte of Dst by Get_Bits and Put_Bits, then a
+      --  whole byte of Dst at a time from the two bytes of Src it spans
+      --  (0 beyond Src's end, as Get_Bits reads), the rest as the first
       while Done < Bits loop
          pragma Loop_Invariant (Done < Bits and then Pos = Start + Done);
          pragma Loop_Variant (Increases => Done);
-         declare
-            N : constant Width_T := Natural'Min (64, Bits - Done);
-         begin
-            Put_Bits (Dst, Pos, Get_Bits (Src, From + Done, N), N);
-            Done := Done + N;
-         end;
+         if Pos mod 8 = 0 and then Bits - Done >= 8 then
+            declare
+               S  : constant Natural := From + Done;
+               I  : constant Natural := S / 8;
+               Hi : constant Unsigned_16 :=
+                 (if I < Src'Length then Unsigned_16 (Src (Src'First + I))
+                  else 0);
+               Lo : constant Unsigned_16 :=
+                 (if I < Src'Length - 1
+                  then Unsigned_16 (Src (Src'First + I + 1)) else 0);
+            begin
+               pragma Assert (Pos / 8 < Dst'Length);
+               Dst (Dst'First + Pos / 8) :=
+                 Byte (Shift_Right (Hi * 256 + Lo, 8 - S mod 8) and 16#FF#);
+               Pos := Pos + 8;
+               Done := Done + 8;
+            end;
+         else
+            declare
+               N : constant Width_T :=
+                 Natural'Min (8 - Pos mod 8, Bits - Done);
+            begin
+               Put_Bits (Dst, Pos, Get_Bits (Src, From + Done, N), N);
+               Done := Done + N;
+            end;
+         end if;
       end loop;
    end Copy_Bits;
 
