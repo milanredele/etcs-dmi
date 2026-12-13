@@ -1333,8 +1333,83 @@ procedure Evc_Tunnel_Test is
              & Mode_Before'Image & "; isolations handed"
              & Board_State.Isolations'Image & "); the touch on that DMI"
              & " dropped (dropped" & Board_State.Dropped_A'Image & ")");
+      --  every cab's DMI told the isolation (the user's decision of
+      --  2026-12-13), no cab active: both dark, both showing it
+      Check (DMI_State (A).Isolated and then DMI_State (B).Isolated
+             and then DMI_State (A).Dark and then DMI_State (B).Dark,
+             Name & ": the DMIs of A and B dark, both showing the isolation"
+             & " (A " & DMI_State (A).Isolated'Image & ", B "
+             & DMI_State (B).Isolated'Image & ")");
       Bench_Join_PC.Stop;
    end Run_Isolation;
+
+   --  A failed on-board isolated from the cab A (SUBSET-026 4.6.3 [1],
+   --  4.4.3.1.2; every cab's DMI told the isolation, the user's decision
+   --  of 2026-12-13): both DMIs on their failure picture after the
+   --  silence, the isolation key held 2.5 s on the DMI of A, then both
+   --  DMIs show the isolation on their failure picture, kept ten seconds
+   --  more; with A active (Desk_Open) and with no cab active
+   procedure Run_Failed_Isolated (Desk_Open : Boolean) is
+      use Bench_Join_PC;
+      Name    : constant String :=
+        (if Desk_Open then "failed then isolated, A active"
+         else "failed then isolated, no cab active");
+      D       : Scn.Digest_T;
+      R       : Bench_Tunnel.Status_Record_T;
+      Fail_At : constant := 10;
+      Key_At  : constant := Fail_At + 15;
+      Shown   : array (DMI_T) of Boolean := (others => False);
+      Before  : array (DMI_T) of Boolean := (others => True);
+      Kept    : Boolean := True;
+   begin
+      EVC_Core.Set_Kept_Copy (1, Installed);
+      EVC_Core.Set_Kept_Copy (2, Installed);
+      EVC_Core.Set_Driver_DMI (A);
+      EVC_Core.Reset_Transport;
+      Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
+      Scn.Start (False);
+      if not Desk_Open then
+         Sim_Onboard_Env.Set_Cab (Sim_Vehicle.No_Cab);
+      end if;
+      for K in 1 .. Key_At + 130 loop
+         if K = Fail_At then
+            EVC_Core.Enter_Failure;
+         elsif K = Key_At then
+            Bench_Join_PC.Desk (A, Key_Down);
+         elsif K = Key_At + 25 then
+            Bench_Join_PC.Desk (A, Key_Up);
+         end if;
+         Scn.Cycle (K, D);
+         exit when EVC_Core.Counts.Lost;
+         if K = Key_At - 1 then
+            for X in DMI_T loop
+               Before (X) := DMI_State (X).Isolated
+                 or else not DMI_State (X).Link_Lost;
+            end loop;
+         elsif K = Key_At + 30 then
+            for X in DMI_T loop
+               Shown (X) := DMI_State (X).Isolated
+                 and then DMI_State (X).Link_Lost;
+            end loop;
+         elsif K > Key_At + 30 then
+            for X in DMI_T loop
+               Kept := Kept and then DMI_State (X).Isolated
+                 and then DMI_State (X).Link_Lost;
+            end loop;
+         end if;
+      end loop;
+      R := EVC_Core.Board_Status;
+      Check (not Before (A) and then not Before (B),
+             Name & ": both DMIs on the failure picture (MO18), no"
+             & " isolation shown, before the key");
+      Check (R.Failed and then R.Mode = EVC_Modes.Mode_T'Pos (EVC_Modes.M_IS)
+             and then Shown (A) and then Shown (B) and then Kept,
+             Name & ": the isolation shown on the failure picture of both"
+             & " DMIs (A " & Shown (A)'Image & ", B " & Shown (B)'Image
+             & "), kept ten seconds more (" & Kept'Image & "; mode"
+             & R.Mode'Image & ")");
+      Bench_Join_PC.Stop;
+   end Run_Failed_Isolated;
 
 
    --  The kept data carried to the PC every cycle: a run stopped at a
@@ -1718,6 +1793,8 @@ begin
    Run_Two_Cabs;
    Run_Isolation (Closed_Desk => False);
    Run_Isolation (Closed_Desk => True);
+   Run_Failed_Isolated (Desk_Open => True);
+   Run_Failed_Isolated (Desk_Open => False);
    Run_Failed;
    Run_Failed_Start;
    Run_Board_Restart;

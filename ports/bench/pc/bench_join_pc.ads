@@ -77,6 +77,9 @@ package Bench_Join_PC is
       Sent : Natural := 0;
       --  the dark screen shown (DMI_Core.Dark_Screen)
       Dark : Boolean := False;
+      --  the isolation shown (the DMI holds the mode IS: drawn in B7 on
+      --  the picture, the failure picture or the dark screen)
+      Isolated : Boolean := False;
       --  protocol frames taken since Start
       Shown : Natural := 0;
    end record;

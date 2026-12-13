@@ -21,11 +21,13 @@
 --  desk (DMI_Core.Handle_Message). A Sync is answered with the state
 --  (u32 each: started, the link lost (the failure picture by silence),
 --  the link end's frames accepted, restarts, lost, stale, foreign,
---  corrupted, the datagrams sent, the dark screen shown). Host only.
+--  corrupted, the datagrams sent, the dark screen shown, the isolation
+--  shown: the mode IS held). Host only.
 
 with Ada.Command_Line;
 with Ada.Streams;  use Ada.Streams;
 with DMI_Core;
+with Supplementary_Driving_Info;
 with DMI_Link_End;
 with DMI_Link_Frame;
 with DMI_Protocol;
@@ -156,12 +158,15 @@ procedure Evc_Join_DMI is
    procedure Answer_Sync is
       C : constant DMI_Link_Frame.Counters_T := Link.Counters;
       use Join_Net;
+      use type Supplementary_Driving_Info.Mode_T;
    begin
       Write (Sync, U32 (Boolean'Pos (Link.Started))
              & U32 (Boolean'Pos (DMI_Core.EVC_Link_Lost))
              & U32 (C.Accepted) & U32 (C.Restarts) & U32 (C.Lost)
              & U32 (C.Stale) & U32 (C.Foreign) & U32 (C.Corrupted)
-             & U32 (Sent) & U32 (Boolean'Pos (DMI_Core.Dark_Screen)));
+             & U32 (Sent) & U32 (Boolean'Pos (DMI_Core.Dark_Screen))
+             & U32 (Boolean'Pos (Supplementary_Driving_Info.Mode
+                                 = Supplementary_Driving_Info.M_IS)));
    end Answer_Sync;
 
 begin

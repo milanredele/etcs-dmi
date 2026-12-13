@@ -212,7 +212,7 @@ package body Bench_Join_PC is
                   Lost_A => U32_At (Data, 53),
                   Stale_A => U32_At (Data, 57),
                   Corrupted_A => U32_At (Data, 61));
-            elsif C /= Board_C and then Length >= 40 then
+            elsif C /= Board_C and then Length >= 44 then
                declare
                   D : constant DMI_T := (if C = A_C then A else B);
                begin
@@ -226,6 +226,7 @@ package body Bench_Join_PC is
                      Corrupted => U32_At (Data, 29),
                      Sent => U32_At (Data, 33),
                      Dark => U32_At (Data, 37) /= 0,
+                     Isolated => U32_At (Data, 41) /= 0,
                      Shown => States (D).Shown);
                end;
             end if;
