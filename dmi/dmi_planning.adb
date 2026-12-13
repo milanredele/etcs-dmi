@@ -102,11 +102,20 @@ package body DMI_Planning is
       Y_From : constant Integer := Integer'Max (Y, Top_Y);
       Y_To   : constant Integer := Integer'Min (Y + H - 1, Bottom_Y);
    begin
-      for Row in Y_From .. Y_To loop
-         for Col in X .. X + W - 1 loop
-            D_Buffer.Set_Pixel (Col, Row, Color);
-         end loop;
-      end loop;
+      if W = 0 or else Y_From > Y_To then
+         return;
+      end if;
+      --  the corners in the area's bounds, as a pixel of D_Buffer is;
+      --  then the rows filled as slices
+      declare
+         Left   : constant D_Buffer.Area_Width_T := X;
+         Right  : constant D_Buffer.Area_Width_T := X + W - 1;
+         Top    : constant D_Buffer.Area_Height_T := Y_From;
+         Bottom : constant D_Buffer.Area_Height_T := Y_To;
+      begin
+         D_Buffer.Fill_Area (((Left, Top), Right - Left + 1, Bottom - Top + 1),
+                             Color);
+      end;
    end Fill_Rect;
 
    -- 8.3.4.2, 8.3.5.2, 8.3.6.2, 8.3.7.2: every object is displayed

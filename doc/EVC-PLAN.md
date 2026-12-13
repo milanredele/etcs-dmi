@@ -49577,3 +49577,24 @@ B10636 to B10639, c/moved-contract B10640 to B10659,
 e8/isolation-shown B10660 to B10679, e8/esp32p4-prep B10680 to B10699,
 e8/dmi-render B10700 to B10719, c/cycle-cost-2 B10720 to B10739, the
 review B10740 to B10759.
+
+### The DMI's Render: where the instructions go, the first cuts (e8/dmi-render) (2026-12-13)
+
+**The profile** (B10316): `DMI_PROFILE=1 ports/dmi/run.sh` runs under a QEMU plugin of ours (`ports/dmi/profile/pc_count.c`) that counts the instructions per address from `DMI_Core.Render`'s entry to its return; `profile/profile.py` gives them per subprogram and names the callers of GCC's software arithmetic. `DMI_PICTURE` chooses the picture (`DMI_Light_Pictures`): `planning_fs` (golden `planning_fs`), `driver_id` (the Driver ID window and its keyboard, golden `startup_driver_id`), `messages_full` (five first-group texts over the planning area, no golden: its digest is printed). planning_fs on RV32 before: `Display.Screen.Fill_Area` 32 % (a cell at a time; its nine calls cover the whole screen), `Display.Screen.Set_Pixel` 22 % and the D area's `Set_Pixel` 12 % (the planning area's rectangles a cell at a time), the dial's ring sector test 8 %, `Font.Cell` 7 % (a glyph a cell at a time, 54 instructions a cell).
+
+**Premises that fell.** The brief's "something under Render computes in double precision": no software floating point runs under Render in any of the three pictures. `__muldf3`, `__adddf3` and `__subdf3` are linked by the runtime: `__fixunssfdi` and `__floatundisf` (single to 64-bit integer and back) are written with doubles in libgcc and called by `Float'Scaling` (under `logf`, the A3 bar's logarithm) and by the reduction of large arguments of `sinf`/`cosf`; the dial computes in single precision on the FPU. The other three claims held (the whole screen filled every cycle, fills through a checked `Set_Pixel` per cell, glyphs bit by bit). Found: the light runtime's `memset` writes words only to an aligned destination and every byte otherwise, and a row of the screen mostly starts at an unaligned column.
+
+**The cuts** (each measured on both cores, every frame equal: `run.sh` against `planning_fs` and `startup_driver_id`, `messages_full` the same digest, `dmi_test` 2529 checks with no golden moved): rows filled as slices (`Display.Screen.Fill_Area`, `DMI_Planning.Fill_Rect`, the horizontal lines of `Draw_Frame` and `Draw_Button_Frame`); a glyph's row read a byte at a time (`Font.Row_Byte`, `Font.Cell` written through it); a symbol's rows copied (`Display.Screen.Put_Row`); the bare cores' `memset` (`ports/dmi/dmi_memset`: the head's bytes, then words, unrolled). Tried and dropped: the ring sector's cells written as runs (the cost is the test of each cell, not its write: +28 000).
+
+| Render (instructions) | RV32 before | RV32 after | Cortex-M7 before | Cortex-M7 after |
+|---|---|---|---|---|
+| planning_fs | 7 686 783 | 2 484 178 | 7 728 200 | 2 637 320 |
+| driver_id | 5 785 509 | 1 597 938 | 5 803 280 | 1 434 800 |
+| messages_full | 8 144 529 | 2 652 961 | 8 243 080 | 2 810 360 |
+| flash / RAM (B) | 430 238 / 358 272 | 431 032 / 358 272 | 384 664 / 358 272 | 385 208 / 358 272 |
+
+planning_fs step by step on RV32: the row fill 5 932 992, the planning rectangles 3 693 202, the glyph bytes and the frames' lines and the symbols' rows 2 877 760, the memset 2 484 178. (The "before" flash is the trial program with its pictures, 976 B above master's.) At 400 MHz and one instruction a cycle the Render of planning_fs is some 6 ms of the 50 ms cycle, the caches and the PSRAM not modelled.
+
+**What is left** (planning_fs on RV32): the dial's ring sector 0.86 million (B10700: a bisection per row needs the pseudo-angle monotonic under rounding, shown over every range and speed, else not taken); `memset` 0.48 million (the whole screen every cycle); single cells (glyphs, vertical lines, the dial's ticks) about 0.46 million. **For the decisions after the board is measured**: a changed-region Render (B10216) would save the fills and every area that did not change: with only the speed moving, what is left is the B area (the dial's ring sector, disc and pointer, about 1.2 million), half of today's; a second buffer saves no instruction (it is against tearing). A packed frame of 4 bits (B10255) halves the memset (about -0.24 million) but makes each single cell a read, a mask and a write (about +0.1 million): nearly even in instructions, 153 600 B of RAM saved.
+
+Records: B10316 closed, B10700 new. Outside my files: none.

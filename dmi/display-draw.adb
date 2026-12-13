@@ -59,12 +59,18 @@ package body Display.Draw is
                         The_Bitmap : Font.Bitmap_T;
                         The_Color  : General_Parameters.Color;
                         The_Clip   : Clip_T := Whole_Screen) is
+      use type Font.Byte_T;
       Top  : constant Integer := Pen_Y - The_Glyph.Top;
       Left : constant Integer := Pen_X + The_Glyph.Left;
+      Row  : Font.Byte_T := 0;
    begin
+      --  a row of the glyph read a byte at a time (Font.Cell's cells)
       for J in 0 .. The_Glyph.Height - 1 loop
          for I in 0 .. The_Glyph.Width - 1 loop
-            if Font.Cell (The_Glyph, The_Bitmap, I, J) then
+            if I mod 8 = 0 then
+               Row := Font.Row_Byte (The_Glyph, The_Bitmap, I / 8, J);
+            end if;
+            if (Row and Font.Bits (I mod 8)) /= 0 then
                Put_Pixel (Left + I, Top + J, The_Color, The_Clip);
             end if;
          end loop;
@@ -330,11 +336,12 @@ package body Display.Draw is
                           The_Position : Position_T) is
       Pos : Positive range The_Symbol.Bitmap'First .. The_Symbol.Bitmap'Last + 1 := The_Symbol.Bitmap'First;
    begin
+      --  the bitmap holds the rows from the bottom up, a row at a time
       for J in reverse 0 .. The_Symbol.Height - 1 loop
-         for I in 0 .. The_Symbol.Width - 1 loop
-            Set_Pixel (The_Position.X + I, The_Position.Y + J, The_Symbol.Bitmap (Pos));
-            Pos := Pos + 1;
-         end loop;
+         Screen.Put_Row
+           (The_Position.X, The_Position.Y + J,
+            Screen.Row_T (The_Symbol.Bitmap (Pos .. Pos + The_Symbol.Width - 1)));
+         Pos := Pos + The_Symbol.Width;
       end loop;
    end Draw_Symbol;
 
@@ -369,15 +376,13 @@ package body Display.Draw is
       if The_Area.Width < 2 or else The_Area.Height < 2 then
          return;
       end if;
-      for X in Left .. Right - 1 loop
-         Set_Pixel (X, Top, General_Parameters.BLACK);
-      end loop;
+      Screen.Fill_Area (((Left, Top), Right - Left, 1),
+                        General_Parameters.BLACK);
       for Y in Top .. Bottom - 1 loop
          Set_Pixel (Left, Y, General_Parameters.BLACK);
       end loop;
-      for X in Left .. Right loop
-         Set_Pixel (X, Bottom, General_Parameters.SHADOW);
-      end loop;
+      Screen.Fill_Area (((Left, Bottom), Right - Left + 1, 1),
+                        General_Parameters.SHADOW);
       for Y in Top .. Bottom loop
          Set_Pixel (Right, Y, General_Parameters.SHADOW);
       end loop;
@@ -425,15 +430,11 @@ package body Display.Draw is
          Bottom : constant Natural :=
            The_Area.Position.Y + The_Area.Height - 1 - I;
       begin
-         for X in Left .. Right - 1 loop
-            Set_Pixel (X, Top, Light);
-         end loop;
+         Screen.Fill_Area (((Left, Top), Right - Left, 1), Light);
          for Y in Top .. Bottom - 1 loop
             Set_Pixel (Left, Y, Light);
          end loop;
-         for X in Left .. Right loop
-            Set_Pixel (X, Bottom, Dark);
-         end loop;
+         Screen.Fill_Area (((Left, Bottom), Right - Left + 1, 1), Dark);
          for Y in Top .. Bottom loop
             Set_Pixel (Right, Y, Dark);
          end loop;

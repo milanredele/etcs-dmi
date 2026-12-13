@@ -40,6 +40,11 @@ project DMI_Light is
         --  project does the same); the host build checks with -gnatwa
         ("-O2", "-gnatwa", "-gnatw.X", "-g",
          "-ffunction-sections", "-fdata-sections");
+      --  memset itself: no loop of it turned into a call of memset, its
+      --  loop of words unrolled (a store and a step of the address a word)
+      for Switches ("dmi_memset.adb") use
+        Compiler'Switches ("Ada")
+        & ("-fno-tree-loop-distribute-patterns", "-funroll-loops");
       for Switches ("Asm_Cpp") use ("-g");
    end Compiler;
 

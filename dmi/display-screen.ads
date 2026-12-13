@@ -24,6 +24,13 @@ package Display.Screen is
 
    procedure Fill_Area (The_Area : Area_T; The_Color : General_Parameters.Color);
 
+   --  A row of cells, as the buffer holds them
+   type Row_T is array (Natural range <>) of General_Parameters.Color;
+
+   --  The cells of Pixels written from (X, Y) to the right, as Set_Pixel
+   --  writes each of them
+   procedure Put_Row (X : Screen_X_T; Y : Screen_Y_T; Pixels : Row_T);
+
    -- Send the whole screen as one MSG_FRAME to the stream
    procedure Write (Stream : not null access Ada.Streams.Root_Stream_Type'Class);
 
