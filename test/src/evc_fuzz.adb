@@ -797,6 +797,10 @@ procedure EVC_Fuzz is
    Snapshot_Set : Boolean := False;
    Snapshots    : Natural := 0;
    Supervised   : Natural := 0;
+   --  The failed cycles since the last take that had an isolation request
+   --  taken before them (SF to IS, or IS told again): each may send the
+   --  DMI one MSG_MODE_LEVEL, no other cycle of a failed on-board any
+   Mode_Frames_Allowed : Natural := 0;
    --  The installation configuration of the random snapshots: an
    --  on-board's changes only at a power-up, so it is drawn with every
    --  snapshot and taken only into the first one after the core's
@@ -2183,6 +2187,11 @@ begin
                               when 2      => Natural'Last,
                               when 3      => Pick (0, Natural'Last),
                               when others => 100);
+            if Failed and then Isolation
+              and then EVC_Core.Mode = M_IS
+            then
+               Mode_Frames_Allowed := Mode_Frames_Allowed + 1;
+            end if;
             if not Failed and then EVC_Core.Failed then
                --  4.4.6.1.6, 4.4.15.1.5, 4.4.20.1.10: the memorised fault
                --  handled in the cycle the mode is left: SF, or IS
@@ -2312,9 +2321,24 @@ begin
                      Violation ("Take_Outputs: output after a failure",
                                 Step);
                   end if;
+                  --  4.4.3.1.2: the mode told to the DMI once per cycle
+                  --  that took an isolation request, never else
+                  if Output (Pos) = Port_T'Pos (DMI) then
+                     if Mode_Frames_Allowed = 0 then
+                        Violation ("Take_Outputs: a DMI frame of a failed "
+                                   & "on-board without an isolation "
+                                   & "request", Step);
+                     else
+                        Mode_Frames_Allowed := Mode_Frames_Allowed - 1;
+                     end if;
+                  end if;
                   Pos := Pos + 3 + Natural (Output (Pos + 1))
                          + 256 * Natural (Output (Pos + 2));
                end loop;
+            end if;
+            --  a take into a short buffer leaves records for the next one
+            if EVC_Outbox.Used = 0 then
+               Mode_Frames_Allowed := 0;
             end if;
          exception
             when E : others =>

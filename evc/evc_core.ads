@@ -109,6 +109,13 @@ is
    function Failed return Boolean
      with Global => State;
 
+   --  4.11.1.3: the data kept over No Power read as after a cold movement
+   --  (Power_Up): nothing of them is made valid by the cold movement
+   --  detection, the table of priority of the trackside supported levels
+   --  is deleted at the first odometer sample (Modes.Revalidate_Kept)
+   function Kept_Read_As_Moved return Boolean
+     with Ghost, Global => State;
+
    --  4.10 column NP (unchanged): the language used to display
    --  information to the driver, the last the driver selected
    --  (MSG_DRIVER_DATA kind 10), kept over No Power (EVC_Retained);
@@ -230,9 +237,11 @@ is
    --  the on-board up in SF (Enter_Failure), the mark of Isolation in IS
    --  (nothing sent here: the first cycle is a cycle in IS); after the
    --  power was off the mark is dropped. Only what was valid when kept
-   --  may become valid again, and nothing of an image kept before System
-   --  Failure or before a reset with the power on (read as a cold
-   --  movement). The order of SH, PS or SM is evaluated (4.11.1.4) only
+   --  may become valid again, and nothing of an image with a mark (kept
+   --  before System Failure, or marked Isolation whatever the way into
+   --  it: the user's decision of 2026-12-13) or at a reset with the power
+   --  on (Kept_Read_As_Moved: read as a cold movement, 4.11.1.3). The
+   --  order of SH, PS or SM is evaluated (4.11.1.4) only
    --  from an image without a mark. The store then holds the image of
    --  this power-up (the restored data as they are, the mark only when
    --  SF or IS), for the
@@ -268,10 +277,17 @@ is
                      Input  => EVC_Config.State,
                      In_Out => (EVC_Outbox.Queue, EVC_Outbox.Command,
                                 EVC_Outbox.Room, EVC_Retained.State)),
-          --  4.6.2: SF left by [29] or [1] only, IS by [29] only: the mark
-          --  of either honoured at a reset with the power on, dropped
-          --  after the power was off
-          Post => (if EVC_Retained."=" (Kind, EVC_Retained.Reset_With_Power)
+          --  4.6.2: SF left by [29] or [1] only; 4.4.3.1.3: no transition
+          --  from IS: the mark of either honoured at a reset with the
+          --  power on, dropped after the power was off (the user's
+          --  decision); 4.11.1.3: an image with a mark or at a reset read
+          --  as after a cold movement
+          Post => Kept_Read_As_Moved
+                    = (EVC_Retained."=" (Kind, EVC_Retained.Reset_With_Power)
+                       or else EVC_Retained."/=" (EVC_Retained.Mark'Old,
+                                                  EVC_Retained.No_Mark))
+                  and then
+                  (if EVC_Retained."=" (Kind, EVC_Retained.Reset_With_Power)
                      and then EVC_Retained.Isolation_Marked'Old
                    then Mode = M_IS and then not Failed
                         and then EVC_Retained.Isolation_Marked
@@ -374,8 +390,9 @@ is
    --  One input on a port. It is checked against the documented shape
    --  (EVC_Ports) and ignored when it does not match; otherwise it is
    --  latched for the next cycle. Nothing changes the mode here. A failed
-   --  on-board takes the driver's isolation in SF only (4.6.2: SF left to
-   --  IS by [1], at the next Tick), counted; every other input dropped
+   --  on-board takes the driver's isolation in SF (4.6.2: SF left to IS
+   --  by [1], at the next Tick) and in IS (the mode told again at the
+   --  next Tick, 4.4.3.1.2), counted; every other input dropped
    --  uncounted.
    procedure Handle_Input (Port : Port_T; Payload : EVC_Bytes.Byte_Array)
      with Global => (In_Out   => (State, EVC_Driver_Requests.State),
@@ -530,7 +547,8 @@ is
    --  enters the failure as Enter_Failure does in that mode. The cycle of
    --  a failed on-board makes one change only: SF to IS when the driver's
    --  isolation was taken (Handle_Input), told once
-   --  (Outputs.Tell_Isolation)
+   --  (Outputs.Tell_Isolation); in IS a further isolation taken is
+   --  answered by the mode to the DMI alone (Outputs.Tell_Isolation_Again)
    --  @req 3.6.1.5, 3.6.4.1.5, 3.6.4.1.5 a), 3.6.4.1.5 b), 4.4.19.1.4.6
    --  @req 3.14.1.2, 4.4.5.1.2, 4.6.2 Table
    procedure Tick (Dt_Ms : Natural)
@@ -576,6 +594,18 @@ is
                               and then EVC_Retained.Isolation_Marked
                               and then EVC_Outbox.Holds_TIU_Command
                                          (EVC_Ports.TIU_Output (0, 0))
+                         --  4.4.3.1.2: in IS the request answered by the
+                         --  mode to the DMI (Outputs.Tell_Isolation_Again),
+                         --  nothing else moving
+                         elsif Mode'Old = M_IS and then Isolation_Requested'Old
+                         then Mode = M_IS
+                              and then not Isolation_Requested
+                              and then EVC_Outbox.Used >= EVC_Outbox.Used'Old
+                              and then EVC_Outbox.TIU_Command_Held
+                                         = EVC_Outbox.TIU_Command_Held'Old
+                              and then EVC_Bytes."="
+                                         (EVC_Outbox.TIU_Command,
+                                          EVC_Outbox.TIU_Command'Old)
                          else Mode = Mode'Old
                               and then EVC_Outbox.Used = EVC_Outbox.Used'Old
                               --  the record Enter_Failure left stays until
@@ -931,9 +961,10 @@ private
      with Part_Of => State;
    --  4.11.1.1: of the data kept, what "no cold movement" may make valid
    --  again: the position, the level, the RBC contact that were valid
-   --  when kept; Moved, the image read as a cold movement (4.11.1.3: kept
-   --  before System Failure or before a reset with the power on, the
-   --  detection cannot confirm that the train stayed where it was kept)
+   --  when kept; Moved, the image read as a cold movement (4.11.1.3: an
+   --  image with the mark of System Failure or of Isolation, or at a
+   --  reset with the power on, the detection cannot confirm that the
+   --  train stayed where it was kept)
    type Kept_Valid_T is record
       Position : Boolean := False;
       Level    : Boolean := False;

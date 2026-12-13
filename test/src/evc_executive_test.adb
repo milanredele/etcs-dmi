@@ -110,6 +110,8 @@ procedure Evc_Executive_Test is
    Isolate_Now : Boolean := False;   -- the driver's isolation, once
    Inputs_Left : Natural := 0;
    Sends, Commands : Natural := 0;
+   --  the records of the takes, and those of them on the DMI port
+   Records, DMI_Records : Natural := 0;
    Since_Start : Natural := 0;   -- sends since the last Start
    --  The first take after a Start, and that of the first power-up
    First_Take, Start_Take : EVC_Bytes.Byte_Array (1 .. 4_096) :=
@@ -324,6 +326,10 @@ procedure Evc_Executive_Test is
       Since_Start := Since_Start + 1;
       while Pos + 2 <= Data'Last loop
          Length := Natural (Data (Pos + 1)) + 256 * Natural (Data (Pos + 2));
+         Records := Records + 1;
+         if Data (Pos) = EVC_Ports.Port_T'Pos (EVC_Ports.DMI) then
+            DMI_Records := DMI_Records + 1;
+         end if;
          if Data (Pos) = EVC_Ports.Port_T'Pos (EVC_Ports.TIU)
            and then Length = EVC_Ports.TIU_Output_Length
          then
@@ -412,6 +418,8 @@ procedure Evc_Executive_Test is
    begin
       Sends := 0;
       Commands := 0;
+      Records := 0;
+      DMI_Records := 0;
       Served := 0;
       Late_Served := 0;
       Out_Of_Order := 0;
@@ -669,6 +677,19 @@ procedure Evc_Executive_Test is
       Check (Sends = 0 and then Served = 10 and then Resets = 0
              and then EVC_Core.Mode = EVC_Modes.M_IS,
              "X5: then IS, nothing sent, served every cycle");
+      --  4.4.3.1.2, the user's decision of 2026-12-13: the isolation
+      --  requested again, the mode told again, the one DMI record
+      Isolate_Now := True;
+      Run (1);
+      Check (EVC_Core.Failed and then EVC_Core.Mode = EVC_Modes.M_IS
+             and then Sends = 1 and then Records = 1 and then DMI_Records = 1
+             and then Commands = 0 and then Served = 1,
+             "X5: the isolation requested again through the transport: "
+             & "the mode told again, one DMI record, nothing else (records"
+             & Records'Image & ", DMI" & DMI_Records'Image & ")");
+      Run (3);
+      Check (Sends = 0 and then Served = 3 and then Resets = 0,
+             "X5: then silent again, served every cycle");
    end Isolated_In_Failure;
 
    --  X1 with the mark of Isolation: a hang in IS, the kept image

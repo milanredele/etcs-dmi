@@ -62,8 +62,12 @@ package EVC_Test_Position is
    procedure Scenario_Kept_Damaged_Power_Up;
    --  4.6.2, 4.6.3 [1]: the driver isolates a failed on-board, SF to IS
    procedure Scenario_Isolation_In_Failure;
+   --  4.4.3.1.2: a failed on-board in IS answers a repeated isolation
+   procedure Scenario_Isolation_Repeated;
    --  4.6.2: Isolation held over a reset with the power on
    procedure Scenario_Kept_Isolation;
+   --  An image marked Isolation read as after a cold movement
+   procedure Scenario_Kept_Isolation_Moved;
    --  3.6.3.1.3.1: a group read in SH against the orientation
    procedure Scenario_Crossing_Direction;
    --  3.6.2.2.2.3: a message of the RBC with NID_LRBG unknown accepted

@@ -1173,6 +1173,12 @@ is
       TIU_Reasons_Sent := 0;
    end Tell_Isolation;
 
+   procedure Tell_Isolation_Again is
+   begin
+      EVC_Outbox.Put (DMI, Mode_Level_Frame (Current_Mode, EVC_Levels.Status,
+                                             EVC_Levels.Level));
+   end Tell_Isolation_Again;
+
    procedure Produce_Outputs is
       --  the brake demands of the procedures and of the text
       --  messages (MSG_STATUS and the TIU output)
