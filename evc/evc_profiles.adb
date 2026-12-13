@@ -80,6 +80,51 @@ is
       end loop;
    end Cut_Beyond;
 
+   procedure Need_Cut (N : in out Need_T; S : Sense_T; X : Dist_T) is
+   begin
+      if not N.Taken then
+         N.Sense := S;
+      end if;
+      N.Taken := True;
+      if not N.Cut or else A (N.Sense, X) < A (N.Sense, N.X) then
+         N.X := X;
+      end if;
+      N.Cut := True;
+   end Need_Cut;
+
+   procedure Need_Add (N : in out Need_T; S : Sense_T; K : Natural) is
+   begin
+      if not N.Taken then
+         N.Sense := S;
+      end if;
+      N.Taken := True;
+      N.Added := (if Natural'Last - N.Added < K then Natural'Last
+                  else N.Added + K);
+   end Need_Add;
+
+   --  As Cut_Beyond at the nearest cut: an element of an earlier message
+   --  that starts at or beyond it goes
+   function Kept (St : Store_T; T : Origin_Table_T; N : Need_T; Msg : Natural)
+                  return Natural
+   is
+      C : Natural := 0;
+   begin
+      if St.Sense /= N.Sense then
+         return 0;
+      end if;
+      for I in 1 .. St.Count loop
+         pragma Loop_Invariant (C < I);
+         if not N.Cut
+           or else St.List (I).Msg >= Msg
+           or else A (St.Sense, Frame (T, St.List (I).Start, Estimated_Item))
+                     < A (St.Sense, N.X)
+         then
+            C := C + 1;
+         end if;
+      end loop;
+      return C;
+   end Kept;
+
    procedure Cut_Behind (St   : in out Store_T;
                          T    : Origin_Table_T;
                          Rear : Dist_T;

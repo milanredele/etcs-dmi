@@ -226,6 +226,40 @@ is
                          Before_Msg : Natural)
      with Post => St.Sense = St.Sense'Old and then St.Count <= St.Count'Old;
 
+   --  What a message would leave in a store, counted before any of its
+   --  packets is taken: the sense of its distances (a store of the other
+   --  sense is emptied first), the nearest frame position from which
+   --  its packets cut the store (Cut_Beyond: the elements of earlier
+   --  messages that start there or beyond go) and the elements its
+   --  packets append
+   type Need_T is record
+      Taken : Boolean := False;
+      Sense : Sense_T := Plus;
+      Cut   : Boolean := False;
+      X     : Dist_T := 0;
+      Added : Natural := 0;
+   end record;
+
+   --  A packet of the sense S cuts the store from X
+   procedure Need_Cut (N : in out Need_T; S : Sense_T; X : Dist_T)
+     with Post => N.Taken and then N.Cut and then N.Added = N.Added'Old;
+
+   --  A packet of the sense S appends K elements
+   procedure Need_Add (N : in out Need_T; S : Sense_T; K : Natural)
+     with Post => N.Taken and then N.Added >= N.Added'Old;
+
+   --  The elements of St that the message of number Msg leaves
+   function Kept (St : Store_T; T : Origin_Table_T; N : Need_T; Msg : Natural)
+                  return Natural
+     with Post => Kept'Result <= St.Count;
+
+   --  The message leaves no element of the store without room
+   function Fits (St : Store_T; T : Origin_Table_T; N : Need_T; Msg : Natural)
+                  return Boolean
+   is (not N.Taken
+       or else (N.Added <= Max_Stored
+                and then Kept (St, T, N, Msg) <= Max_Stored - N.Added));
+
    --  The elements whose end (the "min" item, and the train length when
    --  the rear end counts) is more than Keep behind the frame position
    --  Rear are deleted (A.3.1: 300 m in rear of the min safe rear end)

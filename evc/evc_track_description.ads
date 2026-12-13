@@ -261,6 +261,45 @@ is
    function Lost return Natural
      with Global => State;
 
+   --  What a message would leave in the stores of this unit, counted
+   --  packet by packet before it is taken (EVC_Profiles.Need_T): the
+   --  TSRs also by the identities it replaces or revokes (3.11.5.9)
+   type TSR_Ids_T is array (ETCS_Variables.NID_TSR_T range 0 .. 254)
+     of Boolean;
+   type Needs_T is record
+      SSP, Gradients, ASP, PBD, Adhesion, TSR : Need_T;
+      TSR_Ids : TSR_Ids_T := (others => False);
+   end record;
+
+   --  Each as the Take_ of its packet: where it cuts its store, what it
+   --  appends
+   procedure Need_SSP (P : ETCS_Track_Packets.P27.Packet_T; M : Message_T;
+                       T : Origin_Table_T; N : in out Needs_T);
+   procedure Need_Gradients (P : ETCS_Track_Packets.P21.Packet_T;
+                             M : Message_T; T : Origin_Table_T;
+                             N : in out Needs_T);
+   procedure Need_ASP (P    : ETCS_Track_Packets.P51.Packet_T;
+                       M    : Message_T;
+                       T    : Origin_Table_T;
+                       Axle : M_AXLELOADCAT_T;
+                       Lower : Boolean;
+                       N    : in out Needs_T);
+   procedure Need_PBD (P : ETCS_Track_Packets.P52.Packet_T; M : Message_T;
+                       T : Origin_Table_T; N : in out Needs_T);
+   procedure Need_TSR (P : ETCS_Track_Packets.P65.Packet_T; M : Message_T;
+                       N : in out Needs_T);
+   procedure Need_Revoke (P : ETCS_Track_Packets.P66.Packet_T;
+                          N : in out Needs_T);
+   procedure Need_Adhesion (P : ETCS_Track_Packets.P71.Packet_T;
+                            M : Message_T; T : Origin_Table_T;
+                            N : in out Needs_T);
+
+   --  The message Msg of the needs N leaves no element of these stores
+   --  without room
+   function Fits (N : Needs_T; T : Origin_Table_T; Msg : Natural)
+                  return Boolean
+     with Global => State;
+
    --  Reception: packets of a group message M (M.Origin /= 0)
 
    procedure Clear

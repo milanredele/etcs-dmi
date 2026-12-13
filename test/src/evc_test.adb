@@ -216,6 +216,7 @@ begin
    Scenario_Gradient_Zero_Length;
    Scenario_SSP_Replacement;
    Scenario_TSR;
+   Scenario_Store_Full;
    Scenario_MA;
    Scenario_Section_Timer;
    Scenario_Section_Timer_Stopped;

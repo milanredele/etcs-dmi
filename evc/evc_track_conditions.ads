@@ -199,6 +199,30 @@ is
                            M : Message_T)
      with Global => (In_Out => State);
 
+   --  What a message would leave in the stores of this unit that its
+   --  packets cut and append to, counted before it is taken
+   --  (EVC_Profiles.Need_T); the traction system and the current
+   --  consumption replace their store with one element
+   type Needs_T is record
+      Conditions, BMM, Platforms : Need_T;
+   end record;
+
+   --  Each as the Take_ of its packet
+   procedure Need_Conditions (P : ETCS_Track_Packets.P68.Packet_T;
+                              M : Message_T; T : Origin_Table_T;
+                              N : in out Needs_T);
+   procedure Need_BMM (P : ETCS_Track_Packets.P67.Packet_T; M : Message_T;
+                       T : Origin_Table_T; N : in out Needs_T);
+   procedure Need_Platforms (P : ETCS_Track_Packets.P69.Packet_T;
+                             M : Message_T; T : Origin_Table_T;
+                             N : in out Needs_T);
+
+   --  The message Msg of the needs N leaves no element of these stores
+   --  without room
+   function Fits (N : Needs_T; T : Origin_Table_T; Msg : Natural)
+                  return Boolean
+     with Global => State;
+
    --  A.3.4.1.3 [1], [10]: the track conditions are reset beyond X
    procedure Delete_Beyond (T          : Origin_Table_T;
                             X          : Dist_T;

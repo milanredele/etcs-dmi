@@ -10,6 +10,8 @@ with ETCS_Track_Packets.P51;
 with ETCS_Track_Packets.P65;
 with ETCS_Track_Packets.P66;
 with ETCS_Track_Packets.P67;
+with ETCS_Track_Packets.P21;
+with ETCS_Track_Packets.P27;
 with ETCS_Track_Packets.P68;
 with ETCS_Track_Packets.P70;
 with ETCS_Track_Packets.P71;
@@ -62,6 +64,8 @@ package body EVC_Test_Profiles is
    package T66 renames ETCS_Track_Packets.P66;
    package T67 renames ETCS_Track_Packets.P67;
    package T68 renames ETCS_Track_Packets.P68;
+   package T21 renames ETCS_Track_Packets.P21;
+   package T27 renames ETCS_Track_Packets.P27;
    package T70 renames ETCS_Track_Packets.P70;
    package T71 renames ETCS_Track_Packets.P71;
    package T80 renames ETCS_Track_Packets.P80;
@@ -3904,6 +3908,202 @@ package body EVC_Test_Profiles is
       Kind (9, SIn.Powerless_Section, False);
       EVC_Track_Conditions.Clear;
    end Scenario_Inhibition_End;
+
+   --  The user's rule: restrictive information is never dropped
+   --  silently. Five groups bring 100 TSRs ahead of the train, four more
+   --  than a store holds (SUBSET-040 4.3.2.1 e: 30 memorised at least)
+   procedure Scenario_Store_Full is
+      No_Room : constant Natural := SI.Change_No_Room;
+
+      function TSR_At (D_M : Natural) return T65.Packet_T is
+         P : T65.Packet_T;
+      begin
+         P.Q_DIR := 1;
+         P.Q_SCALE := 1;
+         P.NID_TSR := 255;
+         P.D_TSR := ETCS_Variables.D_TSR_T (D_M);
+         P.L_TSR := 1;
+         P.Q_FRONT := 1;
+         P.V_TSR := 8;
+         return P;
+      end TSR_At;
+
+      --  N gradients of 10 m from D_M on, the profile ended
+      function Grads (D_M : Natural; N : Positive) return T21.Packet_T is
+         L : Grad_List (1 .. N + 1) := (others => (10, 1));
+      begin
+         L (1) := (D_M, 1);
+         L (N + 1) := (10, End_Mark);
+         return Grad (L);
+      end Grads;
+
+      --  N speed restrictions of 10 m from D_M on, the profile ended
+      function Speeds (D_M : Natural; N : Positive) return T27.Packet_T is
+         L : Profile_List (1 .. N + 1) := (others => (10, 100, False));
+      begin
+         L (1) := (D_M, 100, False);
+         L (N + 1) := (10, End_Mark, False);
+         return SSP (L);
+      end Speeds;
+
+      --  1 + N track conditions (non stopping areas) of 5 m, 10 m apart
+      function Conditions (D_M : Natural; N : Natural) return T68.Packet_T
+      is
+         P : T68.Packet_T;
+      begin
+         P.Q_DIR := 1;
+         P.Q_SCALE := 1;
+         P.Q_TRACKINIT := 0;
+         P.Has_D_TRACKCOND := True;
+         P.D_TRACKCOND := ETCS_Variables.D_TRACKCOND_T (D_M);
+         P.L_TRACKCOND := 5;
+         P.M_TRACKCOND := 0;
+         P.N_ITER := ETCS_Variables.N_ITER_T (N);
+         for K in 1 .. N loop
+            P.D_TRACKCOND_List (K).D_TRACKCOND := 10;
+            P.D_TRACKCOND_List (K).L_TRACKCOND := 5;
+            P.D_TRACKCOND_List (K).M_TRACKCOND := 0;
+         end loop;
+         return P;
+      end Conditions;
+
+      MA_0     : MAu.MA_T;
+      Base     : Natural;
+      Brake_0  : Natural;
+      Brake_Error : Natural renames
+        SS_Seen (EVC_DMI_Port.SS_Balise_Read_Error_Brake);
+   begin
+      --  gradients: four groups of 24, one after the other from the first
+      --  group on, fill the store; a fifth beyond is refused; a sixth whose
+      --  profile starts at its own group cuts the elements beyond it and
+      --  is taken (its own cut counted, 3.7.3.1 b)
+      Start_X;
+      Base := TD.Gradients.Count;
+      for G in 1 .. 6 loop
+         Add_Group (Group (10 * G, Integer_64 (100 + 20 * G)));
+      end loop;
+      for G in 1 .. 4 loop
+         Carry (G, 0, Grads (220 * G - 220,
+                             (if G = 4 then 24 - Base else 24)));
+      end loop;
+      Carry (5, 0, Grads (3_000, 24));
+      Carry (1, 1, SSP ((1 => (0, 160, False))));
+      Check (Encodes_OK, "Store full: the telegrams encoded");
+      Run_X (21_000);
+      Check (TD.Gradients.Count = 96 and then TD.Lost = 0
+             and then SI_Seen (SI.Info_Group, No_Room) = 1,
+             "Store full: gradients, the store filled, the message beyond "
+             & "refused (3.16.1.4); gradients"
+             & Natural'Image (TD.Gradients.Count) & ", base"
+             & Natural'Image (Base) & " " & Mode_T'Image (EVC_Core.Mode)
+             & Boolean'Image (Encodes_OK));
+      Carry (6, 0, Grads (0, 24));
+      Check (Encodes_OK, "Store full: the telegrams encoded");
+      Run_X (23_000);
+      Check (TD.Gradients.Count < 96 and then TD.Gradients.Count >= 24
+             and then TD.Lost = 0
+             and then SI_Seen (SI.Info_Group, No_Room) = 1,
+             "Store full: gradients, a message that would overflow before "
+             & "its own cut and fits after it taken (3.7.3.1 b); gradients"
+             & Natural'Image (TD.Gradients.Count));
+      EVC_Track_Description.Clear;
+
+      --  the static speed profile: five groups of 20 and 16 (packet 27,
+      --  SUBSET-040 4.3.2.1 d: 31 iterations) fill it, a sixth is refused
+      Start_X;
+      Base := TD.SSP.Count;
+      for G in 1 .. 6 loop
+         Add_Group (Group (10 * G, Integer_64 (100 + 20 * G)));
+      end loop;
+      for G in 1 .. 5 loop
+         Carry (G, 0, Speeds (180 * G - 180, (if G = 5 then 16 - Base
+                                              else 20)));
+      end loop;
+      Carry (6, 0, Speeds (1_000, 10));
+      Check (Encodes_OK, "Store full: the telegrams encoded");
+      Run_X (23_000);
+      Check (TD.SSP.Count = 96 and then TD.Lost = 0
+             and then SI_Seen (SI.Info_Group, No_Room) = 1,
+             "Store full: the SSP filled, the message beyond refused; SSP"
+             & Natural'Image (TD.SSP.Count) & ", base" & Natural'Image (Base)
+             & Boolean'Image (Encodes_OK));
+      EVC_Track_Description.Clear;
+
+      --  the track conditions: seven packets 68 of 15 (SUBSET-040
+      --  4.3.2.1 l: 19 iterations at most); the seventh refused
+      Start_X;
+      for G in 1 .. 7 loop
+         Add_Group (Group (10 * G, Integer_64 (100 + 20 * G)));
+         Carry (G, 0, Conditions (400 + 150 * G, 14));
+      end loop;
+      Carry (1, 1, SSP ((1 => (0, 160, False))));
+      Check (Encodes_OK, "Store full: the telegrams encoded");
+      Run_X (25_000);
+      Check (TCo.Conditions.Count = 90 and then TCo.Conditions.Lost = 0
+             and then SI_Seen (SI.Info_Group, No_Room) = 1,
+             "Store full: track conditions, the seventh packet refused; "
+             & "conditions" & Natural'Image (TCo.Conditions.Count));
+      EVC_Track_Conditions.Clear;
+
+      --  TSRs: the store filled to its last place by five groups (18,
+      --  20, 20, 20, 18), the first group's near the track's start
+      Start_X;
+      for G in 1 .. 6 loop
+         Add_Group (Group (10 * G, Integer_64 (100 + 20 * G)));
+      end loop;
+      Add_Group (Group (70, 1_400));
+      Carry (1, 0, SSP ((1 => (0, 160, False))));
+      for G in 1 .. 5 loop
+         for K in 0 .. 1 loop
+            for I in 1 .. (if G in 1 | 5 then 9 else 10) loop
+               Carry (G, K, TSR_At ((if G = 1 then 20 else 1_000 + 150 * G)
+                                    + 2 * (10 * K + I)));
+            end loop;
+         end loop;
+      end loop;
+      Check (Encodes_OK, "Store full: the telegrams encoded");
+      Run_X (21_000);
+      Check (TD.TSR.Count = 96 and then TD.Lost = 0
+             and then SI_Seen (SI.Info_Group, No_Room) = 0,
+             "Store full: a store filled to its last place, every TSR taken "
+             & "(SUBSET-040 4.3.2.1 e); TSRs" & Natural'Image (TD.TSR.Count));
+      --  one more TSR, with an MA shorter than the one held: the message
+      --  refused as a whole, the reaction of an inconsistent linked group
+      --  whose linking is not checked: the service brake, Balise read
+      --  error (3.16.1.1, 3.16.1.4, 3.16.2.4.4)
+      MA_0 := MAu.MA;
+      Brake_0 := Brake_Error;
+      Carry (6, 0, TSR_At (1_900));
+      Carry (6, 1, MA_Of ((1 => 30)));
+      Check (Encodes_OK, "Store full: the telegrams encoded");
+      Run_X (23_000);
+      Check (TD.TSR.Count = 96 and then TD.Lost = 0
+             and then SI_Seen (SI.Info_Group, No_Room) = 1,
+             "Store full: a group's message without room refused as a "
+             & "whole, nothing dropped (3.16.1.4); TSRs"
+             & Natural'Image (TD.TSR.Count) & ", lost"
+             & Natural'Image (TD.Lost));
+      Check (MAu."=" (MAu.MA, MA_0),
+             "Store full: the shorter MA of the refused message not taken");
+      Check (Brake_Error > Brake_0,
+             "Store full: the service brake and Balise read error of a "
+             & "message refused (3.16.2.4.4, 3.16.2.4.4.3)");
+      --  the elements passed deleted (A.3.1): room again
+      Check (Encodes_OK, "Store full: the telegrams encoded");
+      Run_X (130_000);
+      Check (TD.TSR.Count = 78,
+             "Store full: the TSRs passed deleted (A.3.1); TSRs"
+             & Natural'Image (TD.TSR.Count));
+      Carry (7, 0, TSR_At (100));
+      Check (Encodes_OK, "Store full: the telegrams encoded");
+      Run_X (145_000);
+      Check (TD.TSR.Count = 79 and then TD.Lost = 0
+             and then SI_Seen (SI.Info_Group, No_Room) = 1,
+             "Store full: a TSR taken again once the passed ones are "
+             & "deleted; TSRs" & Natural'Image (TD.TSR.Count));
+      EVC_Track_Description.Clear;
+
+   end Scenario_Store_Full;
 
 
 end EVC_Test_Profiles;
