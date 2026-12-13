@@ -88,7 +88,12 @@ command documents the ABI. `-O2` is the target's optimisation level
 (`level.sh`, `ETCS_TMS570_OPT=-Os` builds another into its own object
 directories); the host build has none. `mem/tms570_mem.S` is the target's
 memcpy and memset, linked ahead of the runtime's by the QEMU builds and
-checked there by `qemu/Mem_Check`.
+checked there by `qemu/Mem_Check`; `ETCS_MEM=ada` links the proved Ada
+unit of `ports/mem` (`Mem_C`, the DMI's bare cores' routines) in its
+place, the reference the assembly is measured against (doc/EVC-PLAN.md
+§22, "The memory routines in Ada"): the assembly stays the target's
+default while its worst cycle is more than a tenth cheaper, and the
+board's own link must take the same directory as `qemu/evc_qemu.gpr`.
 
 A project with a main links with the runtime's `loram.ld` by default;
 `-XLOADER=FLASH` links for the flash, `-XLOADER=USER` with a linker script

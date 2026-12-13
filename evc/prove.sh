@@ -153,9 +153,9 @@ unit_file() {
       *.adb | *.ads) echo "$1"; return ;;
    esac
    stem=$(echo "$1" | tr 'A-Z.' 'a-z-')
-   if [ -n "$(find evc common ports/net -name "$stem.adb" | head -1)" ]; then
+   if [ -n "$(find evc common ports/net ports/mem -name "$stem.adb" | head -1)" ]; then
       echo "$stem.adb"
-   elif [ -n "$(find evc common ports/net -name "$stem.ads" | head -1)" ]; then
+   elif [ -n "$(find evc common ports/net ports/mem -name "$stem.ads" | head -1)" ]; then
       echo "$stem.ads"
    else
       echo "$1"
@@ -163,14 +163,16 @@ unit_file() {
 }
 # The link between the boxes (common/dmi_link*, etcs_link.gpr) and the
 # network's layers (ports/net, ports/net/net.gpr: Ethernet II, ARP,
-# IPv4, UDP, Net_Box) are proved beside the on-board, with the same
-# switches and limits, each counted apart; a -u of a unit of the link or
-# of the network proves that project alone, a -u of the on-board's or a
-# --limit-subp the on-board's alone.
+# IPv4, UDP, Net_Box) and the memory routines of the bare targets
+# (ports/mem, ports/mem/mem.gpr) are proved beside the on-board, with the
+# same switches and limits, each counted apart; a -u of a unit of the
+# link, of the network or of the memory routines proves that project
+# alone, a -u of the on-board's or a --limit-subp the on-board's alone.
 after_u=
 u_evc=
 u_link=
 u_net=
+u_mem=
 for arg do
    shift
    case $arg in
@@ -181,6 +183,7 @@ for arg do
             case $arg in
                dmi_link*) u_link=1 ;;
                net_*) u_net=1 ;;
+               mem_*) u_mem=1 ;;
                *) u_evc=1 ;;
             esac
          fi ;;
@@ -188,12 +191,13 @@ for arg do
    set -- "$@" "$arg"
 done
 
-mkdir -p obj/evc obj/link obj/net
+mkdir -p obj/evc obj/link obj/net obj/mem
 log=obj/evc/prove.log
 gpr=etcs_evc.gpr
 summary=obj/evc/gnatprove/gnatprove.out
 link_summary=obj/link/gnatprove/gnatprove.out
 net_summary=obj/net/gnatprove/gnatprove.out
+mem_summary=obj/mem/gnatprove/gnatprove.out
 status=0
 
 # gnatprove keeps only the last of several --limit-subp switches: each one
@@ -231,17 +235,17 @@ prove_once() {
 }
 
 : > "$log"
-rm -f "$log.sum" "$log.link" "$log.net"
+rm -f "$log.sum" "$log.link" "$log.net" "$log.mem"
 if [ -z "$limits" ]; then
-   if [ -z "$u_link$u_net" ] || [ -n "$u_evc" ]; then
-      if [ -n "$u_link$u_net" ]; then
+   if [ -z "$u_link$u_net$u_mem" ] || [ -n "$u_evc" ]; then
+      if [ -n "$u_link$u_net$u_mem" ]; then
          echo "prove.sh: -u of the on-board and of the link: the on-board's units only" >> "$log"
       fi
       prove_once "$@"
    else
       rm -f "$summary"
    fi
-   if [ -z "$u_evc$u_net" ]; then
+   if [ -z "$u_evc$u_net$u_mem" ]; then
       echo "prove.sh: the link (etcs_link.gpr)" >> "$log"
       gpr=etcs_link.gpr
       evc_summary=$summary
@@ -251,7 +255,7 @@ if [ -z "$limits" ]; then
       gpr=etcs_evc.gpr
       [ -f "$link_summary" ] && cp "$link_summary" "$log.link"
    fi
-   if [ -z "$u_evc$u_link" ]; then
+   if [ -z "$u_evc$u_link$u_mem" ]; then
       echo "prove.sh: the network (ports/net/net.gpr)" >> "$log"
       gpr=ports/net/net.gpr
       evc_summary=$summary
@@ -260,6 +264,16 @@ if [ -z "$limits" ]; then
       summary=$evc_summary
       gpr=etcs_evc.gpr
       [ -f "$net_summary" ] && cp "$net_summary" "$log.net"
+   fi
+   if [ -z "$u_evc$u_link$u_net" ]; then
+      echo "prove.sh: the memory routines (ports/mem/mem.gpr)" >> "$log"
+      gpr=ports/mem/mem.gpr
+      evc_summary=$summary
+      summary=$mem_summary
+      prove_once "$@"
+      summary=$evc_summary
+      gpr=etcs_evc.gpr
+      [ -f "$mem_summary" ] && cp "$mem_summary" "$log.mem"
    fi
 else
    for subp in $limits; do
@@ -278,9 +292,10 @@ if [ -n "$limits" ] && [ -f "$log.sum" ]; then
 elif [ -f "$summary" ]; then
    sed -n '/^Summary of SPARK analysis/,/^Total/p' "$summary"
 fi
-if [ -f "$log.link" ] || [ -f "$log.net" ]; then
+if [ -f "$log.link" ] || [ -f "$log.net" ] || [ -f "$log.mem" ]; then
    link_total=
    net_total=
+   mem_total=
    if [ -f "$log.link" ]; then
       echo "The link (etcs_link.gpr):"
       sed -n '/^Summary of SPARK analysis/,/^Total/p' "$log.link"
@@ -293,11 +308,17 @@ if [ -f "$log.link" ] || [ -f "$log.net" ]; then
       net_total=$(awk '/^Total/ { print $2; exit }' "$log.net")
       rm -f "$log.net"
    fi
+   if [ -f "$log.mem" ]; then
+      echo "The memory routines (ports/mem/mem.gpr):"
+      sed -n '/^Summary of SPARK analysis/,/^Total/p' "$log.mem"
+      mem_total=$(awk '/^Total/ { print $2; exit }' "$log.mem")
+      rm -f "$log.mem"
+   fi
    evc_total=
-   if [ -f "$summary" ] && [ -z "$u_link$u_net" ]; then
+   if [ -f "$summary" ] && [ -z "$u_link$u_net$u_mem" ]; then
       evc_total=$(awk '/^Total/ { print $2; exit }' "$summary")
    fi
-   echo "prove.sh: checks: the on-board ${evc_total:-not run}, the link ${link_total:-not run}, the network ${net_total:-not run}"
+   echo "prove.sh: checks: the on-board ${evc_total:-not run}, the link ${link_total:-not run}, the network ${net_total:-not run}, the memory routines ${mem_total:-not run}"
 fi
 
 max_steps=${ETCS_PROOF_MAX_STEPS:-60000}

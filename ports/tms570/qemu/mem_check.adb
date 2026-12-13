@@ -5,6 +5,8 @@
 --  them untouched, the result the destination.
 
 with Interfaces; use Interfaces;
+with Mem_C;
+pragma Unreferenced (Mem_C);  --  linked in place of the runtime's
 with System;     use System;
 
 package body Mem_Check is

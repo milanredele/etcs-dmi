@@ -83,6 +83,9 @@ silent_build obj/link -c -s -j0 -p -q -P etcs_link.gpr
 # the network layers between the boxes with the on-board's switches and
 # restrictions (their test, obj/net_test, is built above)
 silent_build obj/net -s -j0 -p -q -P ports/net/net.gpr
+# the memory routines of the bare targets with the on-board's switches
+# and restrictions (their test, obj/mem_test, is built above)
+silent_build obj/mem -s -j0 -p -q -P ports/mem/mem.gpr
 
 # The checks are independent programs on one core each: they run side by
 # side, every one into its own file, and are reported in this order when
@@ -149,6 +152,8 @@ start net_frames 1 python3 test/tools/net_frames.py
 # picture and touch
 start esp_image 1 python3 -I ports/esp32p4/tools/esp_image.py --selftest
 start esp32p4_panel_test 1 ./obj/esp32p4_panel_test
+# the memory routines of the bare targets: every alignment and length
+start mem_test 1 ./obj/mem_test
 wait
 
 # Every result in the order above; a failing check shows its last lines

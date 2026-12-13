@@ -13,8 +13,18 @@ with "../../../etcs_evc.gpr";
 project Evc_Qemu is
 
    for Languages use ("Ada", "Asm_Cpp");
-   --  ../mem: memcpy and memset of the target, ahead of the runtime's
-   for Source_Dirs use ("../../../sim", "../../../common", ".", "../mem");
+   --  memcpy and memset of the target (the unit Mem_C), ahead of the
+   --  runtime's: ETCS_MEM=asm (the default) the assembly of
+   --  ports/tms570/mem, ETCS_MEM=ada the proved Ada unit of ports/mem
+   --  (the reference the assembly is measured against)
+   type Mem_T is ("asm", "ada");
+   Mem : Mem_T := external ("ETCS_MEM", "asm");
+   Mem_Dir := "../mem";
+   case Mem is
+      when "asm" => null;
+      when "ada" => Mem_Dir := "../../mem";
+   end case;
+   for Source_Dirs use ("../../../sim", "../../../common", ".", Mem_Dir);
    for Object_Dir use "../../../obj/qemu";
    for Exec_Dir use "../../../obj/qemu";
    --  the bench's scenario (qemu.sh) and the replay of a record of the
@@ -23,6 +33,13 @@ project Evc_Qemu is
 
    package Compiler is
       for Switches ("Ada") use ("-gnatwa", "-gnatw.X", "-g");
+      --  memcpy and memset themselves: no loop of them turned into a
+      --  call of memcpy or memset, the word loops unrolled; no run-time
+      --  check (the absence of run-time errors is proved: ports/mem)
+      for Switches ("mem_routines.adb") use
+        Compiler'Switches ("Ada")
+        & ("-fno-tree-loop-distribute-patterns", "-funroll-loops", "-gnatp");
+      for Switches ("mem_c.adb") use Compiler'Switches ("mem_routines.adb");
    end Compiler;
 
    --  evc/restrictions.adc binds the on-board's units, not the

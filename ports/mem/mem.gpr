@@ -1,0 +1,42 @@
+--  The memory routines of the bare targets (Mem_Machine, Mem_Routines,
+--  Mem_C), compiled alone with the on-board's switches and restrictions
+--  for their proof (evc/prove.sh proves this project after the network's
+--  and counts it apart) and their check on the host (test/check.sh): no
+--  main program, the objects only. The bare targets compile the same
+--  sources in their own projects (ports/tms570/qemu/evc_qemu.gpr,
+--  ports/dmi/dmi_light.gpr, ports/esp32p4/dmi/esp32p4_dmi.gpr) with
+--  -fno-tree-loop-distribute-patterns; etcsdmi.gpr builds them for
+--  their host test, obj/mem_test.
+project Mem is
+
+   for Source_Dirs use (".");
+   for Object_Dir use "../../obj/mem";
+
+   --  the on-board's switches, restrictions and proof switches, written
+   --  out as ports/net/net.gpr does
+   package Builder is
+      for Switches ("ada") use ("-g", "-s", "-j0");
+   end Builder;
+
+   package Compiler is
+      for Switches ("ada") use
+        ("-gnatVa", "-gnatwa", "-g", "-gnatw.X", "-gnaty3", "-gnatya",
+         "-gnatyA", "-gnatyB", "-gnatyb", "-gnatyc", "-gnatye", "-gnatyf",
+         "-gnatyh", "-gnatyi", "-gnatyI", "-gnatyk", "-gnatyl", "-gnatym",
+         "-gnatyn", "-gnatyO", "-gnatyp", "-gnatyr", "-gnatyS", "-gnatyt",
+         "-gnatyu", "-gnatyx", "-gnatW8",
+         "-fno-tree-loop-distribute-patterns");
+      for Local_Configuration_Pragmas use "../../evc/restrictions.adc";
+   end Compiler;
+
+   package Prove is
+      for Proof_Switches ("Ada") use
+        ("--mode=all", "--level=2", "--prover=cvc5,z3",
+         "--steps=100000", "--timeout=60", "--checks-as-errors=on",
+         "--warnings=continue",
+         "--memcached-server=file:"
+         & external ("ETCS_PROOF_CACHE",
+                     external ("HOME") & "/.local/share/etcs-dmi/proof-cache"));
+   end Prove;
+
+end Mem;
