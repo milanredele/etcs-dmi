@@ -49389,3 +49389,91 @@ Readings first (4.11.1 on PDF page 89 rendered, 3.15.8.1.1, 4.10 columns NP, SF 
 **Item 3, no mode shown before the on-board tells one (five parts: four agree, one disagree in part).** (a) Agree: of the readers shaped as an exclusion, `speed_dial.adb:507` (`not in FS | AD`) returns without drawing; `:607` (`/= SM`) sits inside the case of SM, OS and SR; `dmi_core.adb:1455` (`/= AD`) sits behind `TTI_Displayed`, which is true only in FS, AD, SM, OS and SR; the cases end in `others => null` or `False`; the pointer gives NP `Not_Applicable`; every row of `dmi_conditions` is a positive list. NP is drawn, enabled, sounded or sent nowhere. (b) Agree: `Valid_Mode` accepts 0, so a told NP shows as "no mode" and runs the change hooks. The on-board never tells NP while it runs (`Tick`'s post `Mode /= M_NP`), and a damaged frame is the link's to refuse. (c) Agree: every row of Tables 33 and 36 names a mode; 4.7.2 gives no train speed in the column NP (blank; SB "A", SF and IS NA), which supports neither pointer nor digits; the desk's isolation key has no mode gate (`dmi_core.adb`, `DESK_ISOLATION`), so isolation stays possible. (d) Agree: the first mode told runs the hooks of `Apply_Mode_Level`; `Enter_Dark` resets to no mode; `Enter_Link_Lost` sets SF or keeps IS, never NP. (e) Disagree in part: `Scenario_No_Mode_At_Start` is red for a button that takes a touch (ten `Win_Enabled` and `Win_Top_Is (W_Main)` after Driver ID). The rendered `start_no_mode` shows the dial, no pointer, no digits, B7 empty and the buttons of area F; the equal golden proves only that the two frames are the same. Since `DMI_Test_Support.Reset` tells Stand By before every scenario, this one scenario is the suite's only run from no mode, and it checks the Main window only. The Settings rows, the isolation key and the messages before the first mode are not exercised from there, and "no other golden moved" cannot see a change of that state (B10618).
 
 **Counts.** Seventeen parts: 14 agree, 2 disagree in part (1 b, 3 e), 1 undecided (1 f). Lines B10616 to B10618. My calls: bind the reader of the moved flag by a contract (B10616); the user decides what a PS image with a memorised fault keeps over a power cut (B10617); give the no-mode state its own scenarios (B10618). Nothing seen in the round needs fixing before E8 goes on.
+
+### Integration of round 107 (2026-12-13)
+
+Merged in this order: e8/dmi-isolated (eb8e745b), c/isolated-image
+(1fdea2f9), e8/review-107 (ec711112); the two build packages side by
+side, one of them proving the on-board, the full chain run on master
+after the second merge. Three agents, 32.7 USD against 30 to 35 said
+with the report of round 106: c/isolated-image 14.4, e8/dmi-isolated
+10.5, the review 7.8; no package over its budget. **The proof's slot:
+no package waited for another.** Premises of my briefs that fell: the
+DMI specification has no symbol of Isolation (8.2.3.1.2 lists the
+symbols of B7, 8.2.3.1.2.2 leaves the indication to "any means"), so
+"the symbol of IS in place of MO18" could not be built as written;
+the postcondition of `EVC_Core.Tick` for a failed cycle did not hold
+as it stood for the repeated answer (a third case, asked for before it
+was written); `EVC_Levels.Restore_Order` emits no level event to
+check (the power-up's image is checked instead). Both packages asked
+before building on the fallen premise. After the second merge B10495
+and B10555 were set done and B10576 filed (the proof's wide checks at
+6 of 6 since `Power_Up`'s postcondition became one).
+
+**The chain on eb0ffdb0** (all steps exit 0): the runner 1591 passed
+(29 with a correction) / 889 failed / 732 blocked, 0 regressions, 0
+untriaged, no sequence moved, the re-recorded baseline byte for byte
+the committed one; `test/check.sh` exit 0: `dmi_test` 2529 checks
+(2505 before the round), `evc_test` 18889 (18842), both 0 failures,
+the fuzzers raised 0, `evc_efs_test` 518, `evc_tunnel_test` 117
+checks, `evc_executive_test` 405 (397), `net_test` 103; `evc/prove.sh`
+exit 0: the on-board 19126 checks (19117), the link 262, the network
+335, none unproved, the margin 47726 of 100000 steps, 6 checks of 16
+VCs or more of 6; the cross build; the stack 27272 of 32768 B
+(unchanged); `qemu.sh` equal to the golden, `qemu_replay.sh` equal for
+4120100_11 (Tick's worst 723 917 instructions), 3110800_02 (688 076)
+and 4080300_18 (685 822); the wasm build and both smokes 0 failures;
+`ports/dmi/run.sh`: the frame equal to the host's golden on the
+Cortex-M7 and on RV32IMAFC. No golden moved; two new ones of the DMI.
+After the review's merge (records only): `evc_test` 18889, the matrix,
+the backlog and the runner as before.
+
+**What stands.** The on-board: every kept image that carries a mark,
+System Failure's or Isolation's, whatever the way into Isolation, and
+every image read at a reset with the power on, is read as after a cold
+movement: nothing of it is revalidated (the valid wrong position of
+round 106 closed); a failed on-board in Isolation answers a repeated
+isolation request with the one mode frame, nothing else, at most one a
+cycle; the scenario of the kept order checks the power-up's image and
+holds Supervised Manoeuvre and Passive Shunting. The DMI: on its
+failure picture it takes the mode Isolation and that alone, and keeps
+it over the silence in either order (told before or after the link was
+lost): the failure's symbol gone from B7 and the isolation device's
+indication on (the isolated byte of MSG_SETTINGS), until a speed state
+or its own restart; from its start it shows no mode, and nothing a
+mode enables, until the on-board tells one.
+
+**The review** (e8/review-107): seventeen parts, 14 agree, 2 disagree
+in part, 1 undecided; the item of the isolation shown to the driver
+agreed whole. What it found: the property "nothing of an image read as
+moved is made valid again" is stated by no contract, the postcondition
+of `Power_Up` giving the value of a flag and `Revalidate_Kept`'s
+naming no status, so one scenario holds it (B10616); **a Passive
+Shunting that memorised a fault and is then left to No Power keeps an
+image without a mark: the order is evaluated, by the letter of
+4.11.1.4, and the first sample without a cold movement revalidates the
+position, the level and the contact of an on-board that held a safety
+critical fault, the fault itself dropped; the text is silent** (B10617,
+undecided, the user's); since the test reset tells Stand By before
+every scenario, the state without a mode is run by one scenario, which
+checks the Main window and B7 only (B10618). Notes without a line: the
+repeated press is run with both boxes nowhere; after an on-board's
+power cycle the isolation stays shown for one round trip.
+
+**For the user.** Decisions: how a DMI box shows the isolation
+(B10596: the indication leaves the DMI as a byte for a lamp that the
+bench page and the hub's client have and the bare-board DMI has not;
+on the screen alone an isolated on-board and a DMI that never heard
+one are the same picture; recommended: an indication drawn on the
+screen, its form shown before it is built, the byte kept for a host
+with a lamp); a Passive Shunting image with a memorised fault over a
+power cut (B10617; recommended: read as after a cold movement, as an
+image marked System Failure is, the fault not kept: the power cycle is
+what ends System Failure too); whether the DMI of the cab that is not
+active is told the isolation of a failed on-board as well (named by
+e8/dmi-isolated: it keeps the failure's symbol; recommended: both
+cabs told). To build without a decision: B10616 with B10576 (the
+contract, the postcondition split), B10618 and a joined scenario of
+the repeated press.
+
+Next free backlog id: B10636.
