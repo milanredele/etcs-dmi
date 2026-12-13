@@ -122,6 +122,60 @@ only); [C] https://components.espressif.com/components/waveshare/esp_lcd_ili9881
 
 ## The first program (ports/esp32p4/first)
 
-See its header and `build.sh`. Every assumption it makes of the chip is
-in the list "The first hour with the board" of the plan
-(doc/EVC-PLAN.md, e8/esp32p4-prep) and in the backlog.
+`ports/esp32p4/build.sh` builds it with the RISC-V GNAT 16.1.0 and the
+light runtime `light-rv32imafc` of `ports/dmi/setup-toolchain.sh` (the
+multilib rv32imafc/ilp32f is a subset of the HP cores' RV32IMAFC + Zc +
+Zb: it fits; the Zc, Zb and custom extensions stay unused) and packs it
+with `ports/esp32p4/tools/esp_image.py` (`--selftest` in
+`test/check.sh`). Stage 1, "a line from Ada": 1890 B of code, 252 B of
+constants, 32 B of variables, 704 B of `.bss` and a 16 KB stack, all in
+the low 128 KB of L2MEM; an image of 2256 B, two segments, entry
+0x4FF0_0000. It stops the boot's watchdogs, prints
+`etcs-dmi esp32p4: a line from Ada` and, from a line computed by an
+elaboration, `... elaboration ran, the frame is 640 x 480`.
+
+The flashing (the user's, on the bench's PC; the kit's "UART" USB-C port):
+`pip install esptool` (Espressif's, GPL-2.0), then
+`esptool.py --chip esp32p4 -p <port> write_flash 0x2000 obj/esp32p4/first/first.bin`
+(the CH343P's DTR and RTS enter the download mode by themselves, else
+hold BOOT while pressing RESET), then a terminal at 115200 bit/s.
+Without esptool: a serial loader of ours speaking the ROM's protocol
+(SLIP frames, the commands SYNC, FLASH_BEGIN, FLASH_DATA, FLASH_END, by
+esptool's "Serial Protocol" page: not read here), or `load_ram` replaced
+likewise; a tool of the bench, never in the program.
+
+**The first hour with the board**, every assumption of the program with
+its source, in the order to check:
+1. the chip's revision (`esptool.py chip_id`: v3.x by [DS] Table 1-1);
+   the image's revision range 0 .. 65535 is accepted by the ROM (what the
+   ROM checks: not found);
+2. the ROM loads segments into 0x4FF0_0000 .. 0x4FF1_FFFF and jumps in
+   machine mode with the interrupts off (the ROM's own L2MEM and the L2
+   cache's place while it runs: not found; ESP-IDF's bootloader sits
+   higher in L2MEM: from memory);
+3. the checksum over the segments' data only, the SHA-256 checked or
+   ignored (an image refused prints the ROM's reason on UART0);
+4. UART0 left by the ROM at 115200 bit/s on GPIO37 (from memory, [W]);
+   a write to UART_FIFO_REG sends the byte (the manual names the field
+   read-only; ESP-IDF's driver writes it: from memory); the TX FIFO 128 B
+   deep (from memory);
+5. the three watchdogs stopped by the bits above (MWDT0, RWDT, the super
+   watchdog's automatic feed): the program then idles without a reset
+   (a reset every second or so means one is not);
+6. the FPU on by mstatus.FS (the code uses no floating point yet).
+
+**Stage 2** (planned, not built): `DMI_Core` renders the reference
+picture of `ports/dmi/dmi_light_main.adb` and the program prints the
+frame's SHA-256 for a comparison with `test/golden/planning_fs.sha256`.
+On RV32 the DMI needs 428 326 B of code and constants and 358 264 B of RAM
+(the frame 307 200 B; `ports/dmi/run.sh riscv`): 786 590 B, more than the
+768 KB of L2MEM even with the L2 cache at 0 KB (configuration 3), before
+the ROM's share. Three ways: (a) the code in flash through the cache and
+the MMU (registers not documented: ESP-IDF's `mmu_ll.h`, `cache_ll.h`);
+(b) the frame in PSRAM (the MSPI controller not documented: ESP-IDF's
+`esp_psram`); (c) neither: the frame packed to 4 bits a pixel by a body of
+`Display.Screen` for this target (B10255's first half; 153 600 B less:
+about 633 kB, inside configuration 2's 640 KB and configuration 3's
+768 KB) with the SHA-256 computed over the unpacked bytes. (c) needs only
+the documented parts (the L2 split in [TRM] ch. 22); the panel itself
+needs the PSRAM anyway (its 720 x 1280 frame is 2.76 MB in RGB888).

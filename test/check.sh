@@ -145,6 +145,8 @@ start evc_executive_test 1 ./obj/evc_executive_test
 # python3's own build of them
 start net_test 1 ./obj/net_test
 start net_frames 1 python3 test/tools/net_frames.py
+# the DMI's ESP32-P4 board: the packer of the ROM's image
+start esp_image 1 python3 -I ports/esp32p4/tools/esp_image.py --selftest
 wait
 
 # Every result in the order above; a failing check shows its last lines
