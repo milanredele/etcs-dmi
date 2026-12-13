@@ -352,17 +352,20 @@ package body DMI_Core is
 
       procedure Send_Text_Data (Kind : Unsigned_8;
                                 Value : Text_Value_T) is
+         --  of a static size (the longest text value), sent to its length
+         Length  : constant Natural :=
+           Natural'Min (Value.Length, Value.Text'Length);
          Payload : Stream_Element_Array
-           (1 .. 2 + Stream_Element_Offset (Value.Length));
+           (1 .. 2 + DMI_Driver_Data.Max_Field_Len);
          Offset : Stream_Element_Offset := Payload'First;
       begin
          Put_U8 (Payload, Offset, Kind);
-         Put_U8 (Payload, Offset, Unsigned_8 (Value.Length));
-         for I in 1 .. Value.Length loop
+         Put_U8 (Payload, Offset, Unsigned_8 (Length));
+         for I in 1 .. Length loop
             Put_U8 (Payload, Offset,
                     Unsigned_8 (Wide_Character'Pos (Value.Text (I)) mod 256));
          end loop;
-         Queue_Message (MSG_DRIVER_DATA, Payload);
+         Queue_Message (MSG_DRIVER_DATA, Payload (1 .. Offset - 1));
       end Send_Text_Data;
 
       procedure Send_Numeric_Data (Kind : Unsigned_8; A, B, C : Natural;
@@ -431,8 +434,8 @@ package body DMI_Core is
          Name : constant DMI_Radio_Data.Name_T :=
            (if Selected then DMI_Radio_Data.GSMR_Network
             else (Length => 0, Text => (others => ' ')));
-         Payload : Stream_Element_Array
-           (1 .. 2 + Stream_Element_Offset (Name.Length));
+         --  of a static size (the longest name), sent to its length
+         Payload : Stream_Element_Array (1 .. 2 + DMI_Radio_Data.Max_Name);
          Offset : Stream_Element_Offset := Payload'First;
       begin
          Put_U8 (Payload, Offset, 4);
@@ -441,7 +444,7 @@ package body DMI_Core is
             Put_U8 (Payload, Offset,
                     Unsigned_8 (Wide_Character'Pos (Name.Text (I)) mod 256));
          end loop;
-         Queue_Message (MSG_DRIVER_DATA, Payload);
+         Queue_Message (MSG_DRIVER_DATA, Payload (1 .. Offset - 1));
       end Send_GSMR_Network_Msg;
 
       --  MSG_DRIVER_DATA kind 5: the RBC contact information
@@ -777,12 +780,12 @@ package body DMI_Core is
 
    -- MSG_DARK_SCREEN taken: the picture of the cab forgotten, the failure
    -- picture of a silence ended; the silence counted from it; the mode
-   -- IS kept and shown (nothing leaves IS but the power, SUBSET-026
-   -- 4.4.3.1.3; the user's decision of 2026-12-13: every cab's DMI shows
-   -- the isolation)
-   procedure Enter_Dark is
-      use type SDI.Mode_T;
-      Isolated : constant Boolean := SDI.Mode = SDI.M_IS;
+   -- IS shown while the dark screen says the on-board is isolated
+   -- (Isolated; every cab's DMI shows the isolation, the user's decision
+   -- of 2026-12-13), a told IS dropped while it says it is not (IS is
+   -- left by the power only, SUBSET-026 4.4.3.1.3: the on-board's power
+   -- was cycled)
+   procedure Enter_Dark (Isolated : Boolean) is
    begin
       Reset_State;
       if Isolated then
@@ -2004,14 +2007,27 @@ package body DMI_Core is
       -- no desk key but isolation (SUBSET-026 4.4.7.1.4, 4.4.13.1.6), a
       -- message of the picture ends it but MSG_MODE_LEVEL IS, which every
       -- cab's DMI is told (the user's decision of 2026-12-13): the mode
-      -- alone taken, the screen kept dark with the isolation shown
+      -- alone taken, the screen kept dark with the isolation shown; the
+      -- dark screen itself says whether the on-board is isolated (its
+      -- flag), and a told IS is dropped by one without the flag
       if The_Type = MSG_DARK_SCREEN then
-         if Payload'Length = Dark_Screen_Length then
-            if not Dark then
-               Enter_Dark;
-            end if;
-            --  refreshed: its silence counted from now
-            Speed_Age_Ms := 0;
+         if Payload'Length = Dark_Screen_Length
+           or else (Payload'Length = Dark_Screen_Isolated_Length
+                    and then Payload (Payload'First) = Dark_Screen_Isolated)
+         then
+            declare
+               Isolated : constant Boolean :=
+                 Payload'Length = Dark_Screen_Isolated_Length;
+            begin
+               if not Dark then
+                  Enter_Dark (Isolated);
+               end if;
+               --  refreshed: its silence counted from now, the
+               --  isolation as it says (a dark screen holds no other
+               --  mode than IS)
+               Speed_Age_Ms := 0;
+               SDI.Mode := (if Isolated then SDI.M_IS else SDI.No_Mode);
+            end;
          end if;
          return;
       elsif Dark then

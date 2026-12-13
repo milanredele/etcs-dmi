@@ -446,9 +446,24 @@ package DMI_Protocol is
    --  (EVC_Core.Failed), to the DMI of every cab that is not active (the
    --  active one EVC_Position.Active_Cab, none before the first cycle),
    --  never to the active cab's DMI and never from a failed on-board.
-   --  No payload (Dark_Screen_Length); a receiver ignores any other
-   --  length.
-   Dark_Screen_Length : constant := 0;
+   --  Whether the on-board is isolated (the mode IS, SUBSET-026
+   --  4.4.3.1; every cab's DMI shows the isolation, the user's decision
+   --  of 2026-12-13): no payload (Dark_Screen_Length) while it is not,
+   --  one byte Dark_Screen_Isolated (Dark_Screen_Isolated_Length) while
+   --  it is; a receiver ignores any other length or value. The DMI
+   --  shows the isolation on its dark screen from the one form and
+   --  drops a told IS on the other, so the isolation's end (the power
+   --  cycled) is seen in every cab at the next refresh, whatever was
+   --  lost before; the dark screen follows the cycle's records, so the
+   --  mode IS told in the cycle and the dark screen after it agree.
+   --  Decision: the flag is a byte present only while isolated, so that
+   --  a receiver that knows the empty form alone stays right: it keeps
+   --  the dark screen while the on-board is not isolated, and while it
+   --  is it ignores the flagged form and shows, after the silence, its
+   --  failure picture with the isolation it was told.
+   Dark_Screen_Length          : constant := 0;
+   Dark_Screen_Isolated_Length : constant := 1;
+   Dark_Screen_Isolated        : constant := 1;
 
    MSG_LANGUAGE : constant Msg_Type_T := 16#14#;
    --  The language the driver selected, kept by the on-board

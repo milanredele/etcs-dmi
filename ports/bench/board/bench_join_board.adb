@@ -8,6 +8,7 @@ with Bench_Tunnel;
 with DMI_Link_End;
 with DMI_Link_Frame;
 with EVC_Core;
+with EVC_Modes;
 with EVC_Position;
 with Net_UDP;
 
@@ -217,12 +218,20 @@ package body Bench_Join_Board is
       end if;
    end DMI_Out;
 
-   --  MSG_DARK_SCREEN without a payload
-   Dark : constant Stream_Element_Array := (16#13#, 0, 0, 0, 0);
+   --  MSG_DARK_SCREEN without a payload (the on-board not isolated), and
+   --  with the flag DMI_Protocol.Dark_Screen_Isolated (it is)
+   Dark          : constant Stream_Element_Array := (16#13#, 0, 0, 0, 0);
+   Dark_Isolated : constant Stream_Element_Array :=
+     (16#13#, 1, 0, 0, 0, 1);
 
+   --  The dark screen to the DMI of a cab, saying whether the on-board
+   --  is isolated (its mode after the cycle: the mode IS told in the
+   --  cycle's records and this frame after them agree)
    procedure Send_Dark (Cab : EVC_Position.Cab_T) is
+      use type EVC_Modes.Mode_T;
    begin
-      Send_To_DMI (Cab, Dark);
+      Send_To_DMI (Cab, (if EVC_Core.Mode = EVC_Modes.M_IS
+                         then Dark_Isolated else Dark));
       if Cab = EVC_Position.Cab_A then
          Count (C.Dark_A);
       elsif Cab = EVC_Position.Cab_B then

@@ -63,20 +63,29 @@ package body DMI_Test_Dark is
 
    None : constant Stream_Element_Array (1 .. 0) := (others => 0);
 
-   --  The dark screen as the on-board's host sends it every cycle
-   procedure Dark is
+   --  The dark screen as the on-board's host sends it every cycle, with
+   --  the flag of an isolated on-board when Isolated
+   procedure Dark (Isolated : Boolean := False) is
    begin
-      DMI_Core.Handle_Message (MSG_DARK_SCREEN, None);
+      if Isolated then
+         DMI_Core.Handle_Message (MSG_DARK_SCREEN,
+                                  (1 => Dark_Screen_Isolated));
+      else
+         DMI_Core.Handle_Message (MSG_DARK_SCREEN, None);
+      end if;
    end Dark;
 
    --  N steps of 50 ms, the dark screen every second step (a cycle of
-   --  100 ms); Lit: the steps after which the screen was not dark
-   procedure Refreshed (N : Natural; Lit : out Natural) is
+   --  100 ms), flagged isolated when Isolated; Lit: the steps after
+   --  which the screen was not dark
+   procedure Refreshed (N        : Natural;
+                        Lit      : out Natural;
+                        Isolated : Boolean := False) is
    begin
       Lit := 0;
       for K in 1 .. N loop
          if K mod 2 = 0 then
-            Dark;
+            Dark (Isolated);
          end if;
          Step;
          if not DMI_Core.Dark_Screen or else DMI_Core.EVC_Link_Lost then
@@ -616,8 +625,8 @@ package body DMI_Test_Dark is
       declare
          Picture : constant String := Display.Screen.Files.Digest;
       begin
-         --  ten dark screens, a cycle of 100 ms
-         Refreshed (20, Lit);
+         --  ten dark screens of an isolated on-board, a cycle of 100 ms
+         Refreshed (20, Lit, Isolated => True);
          Check (Lit = 0 and then Shown_Mode = SDI.M_IS
                   and then Display.Screen.Files.Digest = Picture,
                 "isolation dark: kept over ten dark screens (steps lit"
@@ -629,7 +638,7 @@ package body DMI_Test_Dark is
          Desk (DESK_SETTINGS, 1);
          Desk (DESK_SETTINGS, 0);
          Desk (DESK_ISOLATION, 1);
-         Refreshed (41, Lit);
+         Refreshed (41, Lit, Isolated => True);
          Desk (DESK_ISOLATION, 0);
          Check (Queued (MSG_DRIVER_ACTION) = 1
                   and then not DMI_Windows.Is_Open and then Lit = 0
@@ -670,6 +679,112 @@ package body DMI_Test_Dark is
       Check_Frame ("start_no_mode");
       General_Parameters.EVC_Link_Timeout_Ms := 0;
    end Scenario_Isolation_Dark;
+
+   procedure Scenario_Isolation_Ended is
+      Bound    : constant Natural := DMI_Test_Support.Shipped_Link_Timeout_Ms;
+      Lit      : Natural;
+      Count    : Natural;
+      Isolated : Integer;
+      use type SDI.Mode_T;
+   begin
+      DMI_Test_Support.Reset;
+      General_Parameters.EVC_Link_Timeout_Ms := Bound;
+      Mode_Level (Mode_FS);
+      Speed (0);
+      Dark;
+      Step;
+      declare
+         Dark_Only : constant String := Display.Screen.Files.Digest;
+      begin
+         --  the mode IS told, then the flagged dark screen
+         Mode_Level (Mode_IS);
+         Dark (Isolated => True);
+         Step;
+         declare
+            Dark_IS : constant String := Display.Screen.Files.Digest;
+         begin
+            Check (DMI_Core.Dark_Screen and then Shown_Mode = SDI.M_IS
+                     and then Dark_IS /= Dark_Only,
+                   "isolation ended: the flagged dark screen keeps the"
+                   & " isolation shown on the dark screen");
+            Check_Frame ("dark_isolated");
+            Take_All (Count, Isolated);
+            --  the power cycled: the dark screen without the flag
+            Refreshed (2, Lit);
+            Take_All (Count, Isolated);
+            Check (Lit = 0 and then Shown_Mode = SDI.No_Mode
+                     and then Isolated = 0
+                     and then Display.Screen.Files.Digest = Dark_Only,
+                   "isolation ended: the dark screen without the flag drops"
+                   & " the told IS at once, the screen the plain dark one,"
+                   & " the device's indication off (MSG_SETTINGS isolated"
+                   & Isolated'Image & ")");
+            --  the lost frame: the mode IS lost, the flag alone tells it;
+            --  the order of the two frames within a cycle either way
+            Refreshed (2, Lit, Isolated => True);
+            Check (Lit = 0 and then Shown_Mode = SDI.M_IS
+                     and then Display.Screen.Files.Digest = Dark_IS,
+                   "isolation ended: the mode IS lost, the flagged dark"
+                   & " screen alone shows the isolation");
+            Dark (Isolated => True);
+            Mode_Level (Mode_IS);
+            Step;
+            Check (DMI_Core.Dark_Screen and then Shown_Mode = SDI.M_IS,
+                   "isolation ended: the flagged dark screen before the"
+                   & " mode IS, the isolation shown");
+            --  a dark screen without the flag lost: the isolation kept
+            --  over the missing refresh, dropped by the next one
+            Step;
+            Step;
+            Check (DMI_Core.Dark_Screen and then Shown_Mode = SDI.M_IS,
+                   "isolation ended: a refresh lost, nothing changed");
+            Dark;
+            Step;
+            Check (Shown_Mode = SDI.No_Mode
+                     and then Display.Screen.Files.Digest = Dark_Only,
+                   "isolation ended: the next refresh without the flag"
+                   & " drops it");
+            --  malformed dark screens: ignored, nothing changed
+            DMI_Core.Handle_Message (MSG_DARK_SCREEN, (1 => 0));
+            DMI_Core.Handle_Message (MSG_DARK_SCREEN, (1 => 2));
+            DMI_Core.Handle_Message (MSG_DARK_SCREEN,
+                                     (1 => Dark_Screen_Isolated, 2 => 0));
+            Step;
+            Check (DMI_Core.Dark_Screen and then Shown_Mode = SDI.No_Mode,
+                   "isolation ended: a flag of another value or length"
+                   & " ignored");
+            --  from the failure picture with the isolation (the
+            --  silence of the power cut): the dark screen without the
+            --  flag ends both, the flagged one keeps the isolation
+            Mode_Level (Mode_IS);
+            Dark (Isolated => True);
+            Step;
+            Lit := Steps_To_Lost (40);
+            Check (DMI_Core.EVC_Link_Lost and then Shown_Mode = SDI.M_IS,
+                   "isolation ended: the silence, the failure picture with"
+                   & " the isolation kept");
+            Dark;
+            Step;
+            Check (DMI_Core.Dark_Screen and then not DMI_Core.EVC_Link_Lost
+                     and then Shown_Mode = SDI.No_Mode
+                     and then Display.Screen.Files.Digest = Dark_Only,
+                   "isolation ended: from the failure picture, the dark"
+                   & " screen without the flag, dark without the isolation");
+            Mode_Level (Mode_IS);
+            Dark (Isolated => True);
+            Step;
+            Lit := Steps_To_Lost (40);
+            Dark (Isolated => True);
+            Step;
+            Check (DMI_Core.Dark_Screen and then not DMI_Core.EVC_Link_Lost
+                     and then Shown_Mode = SDI.M_IS
+                     and then Display.Screen.Files.Digest = Dark_IS,
+                   "isolation ended: control, from the failure picture the"
+                   & " flagged dark screen, dark with the isolation");
+         end;
+      end;
+      General_Parameters.EVC_Link_Timeout_Ms := 0;
+   end Scenario_Isolation_Ended;
 
    procedure Scenario_No_Mode_Rows is
       Enabled : Natural := 0;
