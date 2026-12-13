@@ -51,7 +51,13 @@ package Supplementary_Driving_Info is
          end case;
       end record;
    
-   Mode                : Mode_T := M_SB;
+   -- The mode shown when the on-board has told none (the DMI's start, a
+   -- dark screen): No Power, the one mode the on-board never tells while
+   -- it runs; no symbol in B7 (DMI 8.2.3.1.2) and no condition of the
+   -- DMI names it, so nothing is enabled by it
+   No_Mode : constant Mode_T := M_NP;
+
+   Mode                : Mode_T := No_Mode;
    Acknowledgment_Mode : Optional_Acknowledgement_Mode_T;
    Override            : Boolean := False;
    

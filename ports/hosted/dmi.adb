@@ -18,7 +18,8 @@
 --  consumes protocol v2 messages and streams the rendered screen back,
 --  each protocol frame as one frame of the link (DMI_Link_Frame) both
 --  ways: the DMI of cab A. Started alone, before any on-board is on
---  the hub, it shows the failure picture after
+--  the hub, it shows no mode (B7 empty) until an on-board tells one, and
+--  the failure picture after
 --  General_Parameters.EVC_Link_Timeout_Ms (a second): the DMI counts
 --  the silence from its own start (DMI_Core.EVC_Link_Lost); the
 --  on-board's first speed state ends it.

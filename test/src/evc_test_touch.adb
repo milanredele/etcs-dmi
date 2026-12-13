@@ -16,6 +16,7 @@ with DMI_Texts;
 with DMI_Windows;
 with EVC_Bytes;
 with EVC_Core;
+with EVC_Modes;
 with EVC_Retained;
 with EVC_Track;
 with Sim_Onboard_Env;
@@ -401,5 +402,54 @@ package body Evc_Test_Touch is
              & "selected: the DMI's default again");
       DMI_Texts.Select_Language (DMI_Texts.Default_Language);
    end Run_Language;
+
+   procedure Run_Isolation is
+      use type EVC_Modes.Mode_T;
+      Lost_Cycles : Natural := 0;
+   begin
+      DMI_Core.Initialise;
+      Env.Set_Track_Preset (EVC_Track.Default);
+      Env.Reset;
+      Env.Set_Desk (0, Auto => True);
+      for I in 1 .. 10 loop
+         Cycle;
+      end loop;
+      Check (not DMI_Core.EVC_Link_Lost and then SDI.Mode = SDI.M_SB,
+             "isolation joined: the DMI shows the on-board's Stand By");
+      --  the on-board fails: nothing more to the DMI
+      EVC_Core.Enter_Failure;
+      while not DMI_Core.EVC_Link_Lost and then Lost_Cycles < 30 loop
+         Cycle;
+         Lost_Cycles := Lost_Cycles + 1;
+      end loop;
+      for I in 1 .. 5 loop
+         Cycle;
+      end loop;
+      Check (EVC_Core.Failed and then DMI_Core.EVC_Link_Lost
+             and then SDI.Mode = SDI.M_SF and then Lost_Cycles = 9,
+             "isolation joined: the failure picture (MO18) after"
+             & Lost_Cycles'Image & " cycles of silence, held 500 ms more");
+      --  the desk's isolation key held for 2 s (DMI 5.3.2.6.6)
+      DMI_Core.Handle_Message
+        (MSG_DESK_INPUT, (Stream_Element (DESK_ISOLATION), 1));
+      for I in 1 .. 21 loop
+         Cycle;
+      end loop;
+      DMI_Core.Handle_Message
+        (MSG_DESK_INPUT, (Stream_Element (DESK_ISOLATION), 0));
+      for I in 1 .. 3 loop
+         Cycle;
+      end loop;
+      Check (EVC_Core.Mode = EVC_Modes.M_IS
+             and then SDI.Mode = SDI.M_IS and then DMI_Core.EVC_Link_Lost,
+             "isolation joined: the on-board in IS, the DMI showing the"
+             & " isolation on its failure picture");
+      for I in 1 .. 100 loop
+         Cycle;
+      end loop;
+      Check (SDI.Mode = SDI.M_IS and then DMI_Core.EVC_Link_Lost,
+             "isolation joined: the isolation shown after ten seconds more"
+             & " of silence");
+   end Run_Isolation;
 
 end Evc_Test_Touch;

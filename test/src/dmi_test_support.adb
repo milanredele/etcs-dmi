@@ -1,7 +1,9 @@
 --  ETCS DMI
 --  Body of DMI_Test_Support (see dmi_test_support.ads).
 
+with Ada.Streams;
 with DMI_Core;
+with DMI_Protocol;
 with DMI_Data_Entry;
 with DMI_Driver_Data;
 with DMI_System_Status;
@@ -9,13 +11,23 @@ with DMI_Texts;
 
 package body DMI_Test_Support is
 
-   procedure Reset is
+   procedure Reset_Untold is
    begin
       DMI_Core.Initialise;
       Test_Support.Reset_EVC_Model;
       -- scenarios send EVC messages only when the picture changes
       General_Parameters.EVC_Link_Timeout_Ms := 0;
       Drain_Sounds;
+   end Reset_Untold;
+
+   procedure Reset is
+      --  MSG_MODE_LEVEL: Stand By, level unknown, nothing else told
+      Stand_By : constant Ada.Streams.Stream_Element_Array
+        (1 .. DMI_Protocol.Mode_Level_Length) :=
+        (1, 0, 16#FF#, 16#FF#, 0, 0, 0, 16#FF#, 16#FF#);
+   begin
+      Reset_Untold;
+      DMI_Core.Handle_Message (DMI_Protocol.MSG_MODE_LEVEL, Stand_By);
    end Reset;
 
    ---------------------------------------------------------------------

@@ -671,7 +671,10 @@ package body DMI_Core is
       DMI_VBC.Reset;
       DMI_Windows.Close_All;
       TTI_Was_Displayed := False;
-      SDI.Mode := SDI.M_SB;
+      -- no mode until the on-board tells one: NP, which has no symbol in
+      -- B7 (8.2.3.1.2) and enables nothing (decision of the user of
+      -- 2026-12-13)
+      SDI.Mode := SDI.No_Mode;
       SDI.Acknowledgment_Mode := (Valid => False);
       SDI.Override := False;
       SDI.Level := SDI.Unknown;
@@ -726,10 +729,16 @@ package body DMI_Core is
    -- Link supervision --
    ---------------------
 
+   -- The failure picture of a lost link: the state of the picture
+   -- forgotten, MO18 in B7 (8.2.3.1.2), or the isolation kept when the
+   -- on-board told it (SUBSET-026 4.4.3.1.2: nothing leaves IS but the
+   -- power; decision of the user of 2026-12-13)
    procedure Enter_Link_Lost is
+      use type SDI.Mode_T;
+      Isolated : constant Boolean := SDI.Mode = SDI.M_IS;
    begin
       Reset_State;
-      SDI.Mode := SDI.M_SF; -- 8.2.3.1.2: MO18 in B7
+      SDI.Mode := (if Isolated then SDI.M_IS else SDI.M_SF);
       Link_Lost := True;
    end Enter_Link_Lost;
 
@@ -1051,6 +1060,22 @@ package body DMI_Core is
         and then Payload'Length
                    = Stream_Element_Offset (Mode_Level_Length + 1 + Name_Len);
    end Mode_Level_Length_OK;
+
+   -- MSG_MODE_LEVEL whose mode is IS, taken on the failure picture: the
+   -- mode alone, nothing else of the message; the picture stays the
+   -- failure picture, B7 empty in place of MO18 (8.2.3.1.2 has no
+   -- symbol of IS) and the isolation device's indication on
+   -- (MSG_SETTINGS, 8.2.3.1.2.2); decision of the user of 2026-12-13
+   procedure Take_Isolation_While_Lost (Payload : Stream_Element_Array) is
+   begin
+      if Mode_Level_Length_OK (Payload)
+        and then Payload (Payload'First)
+                   = Stream_Element (SDI.Mode_T'Pos (SDI.M_IS))
+      then
+         Note_EVC_Message;
+         SDI.Mode := SDI.M_IS;
+      end if;
+   end Take_Isolation_While_Lost;
 
    --  MSG_VBC_LIST: the VBCs stored on-board, by their set code. The
    --  whole message is checked before anything is taken
@@ -1993,11 +2018,15 @@ package body DMI_Core is
       -- checked, in the branch or in the Apply procedure that checks them
       -- while the speed is too old (EVC_Link_Lost) the failure picture
       -- stays whatever else the on-board sends: only a fresh speed state
-      -- ends it; the driver's touches and the desk are the DMI's own
+      -- ends it; the driver's touches and the desk are the DMI's own; the
+      -- mode IS alone is taken there
       if Link_Lost
         and then The_Type not in MSG_SPEED_STATE | MSG_POINTER
                                  | MSG_DESK_INPUT
       then
+         if The_Type = MSG_MODE_LEVEL then
+            Take_Isolation_While_Lost (Payload);
+         end if;
          return;
       end if;
 

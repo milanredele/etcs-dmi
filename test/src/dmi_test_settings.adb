@@ -1262,7 +1262,8 @@ package body DMI_Test_Settings is
       Send_Mode_Level (Mode => 1, Level => 4);
       Step;
       Expect_Settings (1, 5, 5, 0, "the indication goes out");
-      -- the link loss shows SF: no longer IS
+      -- the link loss keeps IS: nothing leaves it but the power
+      -- (SUBSET-026 4.4.3.1.2; decision of the user of 2026-12-13)
       Send_Mode_Level (Mode => 17, Level => 4);
       Step;
       Expect_Settings (1, 5, 5, 1, "hw: IS again");
@@ -1271,7 +1272,9 @@ package body DMI_Test_Settings is
          Step;
       end loop;
       Check (DMI_Core.EVC_Link_Lost, "hw: the link is lost");
-      Expect_Settings (1, 5, 5, 0, "SF is shown instead of IS");
+      Expect_Settings (0, 0, 0, 0,
+                       "the isolation device stays lit on the failure"
+                       & " picture");
       General_Parameters.EVC_Link_Timeout_Ms := 0;
 
       -- a DMI reset forgets a key held down

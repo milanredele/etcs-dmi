@@ -18,7 +18,13 @@ package DMI_Test_Support is
    Shipped_Link_Timeout_Ms : constant Natural :=
      General_Parameters.EVC_Link_Timeout_Ms;
 
+   --  The DMI started anew (DMI_Core.Initialise), the on-board's model
+   --  reset, the supervision off; then the on-board tells Stand By, as
+   --  the scenarios that start from the picture of Stand By assume
    procedure Reset;
+
+   --  Reset without the mode told: the DMI's own start, no mode shown
+   procedure Reset_Untold;
 
    procedure Press (X, Y : Natural);
 
