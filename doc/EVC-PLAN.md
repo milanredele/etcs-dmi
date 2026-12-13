@@ -49756,3 +49756,55 @@ documentation, or the SDK underneath; the licences allow both); B10687
 (the picture 1:1 or 3:2 on the panel; 3:2 recommended); a stack budget
 of 32 KiB for the DMI (B10701, B10702); the bounds that size the
 on-board's RAM (B10723). Next free backlog id: B10800.
+
+### Round 109 opened (2026-12-13)
+
+The user on 2026-12-13, to the report of round 108 and the two answers
+after it (the profile stores, the memory routines): "all as
+recommended. memory routines: there are certainly properties which
+still could be proven. Also look into the impact of word aligning the
+packet record components. run the next round"; before it: "The profile
+stores: add B10800 to the next round and also look into what does the
+specs say about the reqired storage. We can also look into a
+compression if needed - if that significantly improves cache
+performance or simplifies memory use."
+
+**Decided, each as recommended.** The isolation's indication stays the
+letters IS in area B7 (B10596's form). A fault memorised in Sleeping
+and in Non Leading follows the rule of Passive Shunting, and a reset
+with the power on while a fault is memorised gives System Failure,
+held (B10640: confirmed). A fault memorised in Passive Shunting stays
+memorised when the mode changes to Sleeping by [14]: to be named in
+the code and tested (B10781). The compiler's level stays -O2 on both
+boxes (B10637). The DMI's board gets drivers of our own, Espressif's
+SDK sources read as documentation, an attribution note where something
+is carried over closely; the SDK is not linked (B10686). The picture
+on the panel is enlarged by 3:2 (B10687). The DMI's stack budget is 32
+KiB, as the on-board's. A DMI told a speed or a text before any mode
+stays as it is (B10660). The memory routines of the bare targets
+become one unit in Ada for both boxes, with what can be proved of it
+proved, measured against the assembly, which stays only if the
+difference matters (B10801). The profile stores: what a full store
+does first (B10800), then a bound per store from SUBSET-040 4.3.2.1's
+"minimum memorised on board", a compression only if a measurement
+shows that it pays (B10723); the impact of word aligning the
+components of the packet records measured (B10724).
+
+**The round** (five build packages and the review; at most four at a
+time, one prover of the on-board at a time). First part:
+c/kernel-fixes (the full store's reaction, the contact and the table
+in Power_Up's record, the fault carried from Passive Shunting into
+Sleeping, the headings: B10800, B10780, B10781, B10783; the part's
+prover of the on-board), c/mem-ada (memcpy and memset in Ada for every
+bare target, a project of its own for its proof: B10801),
+e8/isolation-ended (the letters IS left on a dark screen after the
+on-board's power cycle, the DMI's stack against its budget: B10782,
+B10701, B10702), e8/esp32p4-eth (the Ethernet driver of the DMI's
+board under the emulator, with ports/net; the panel at 3:2: B10762,
+B10687). Second part, after c/kernel-fixes is merged: c/stores (a
+bound per store, the element's size and the data cache measured, the
+packet records' alignment measured: B10723, B10724; it proves alone).
+Then the review. Backlog ids: the coordinator B10802 to B10809,
+c/kernel-fixes B10810 to B10829, c/mem-ada B10830 to B10849,
+e8/isolation-ended B10850 to B10869, e8/esp32p4-eth B10870 to B10889,
+c/stores B10890 to B10909, the review B10910 to B10929.
