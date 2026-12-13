@@ -41,8 +41,8 @@ is
    begin
       R.Position := 0;
       if Data'Length <= R.Size and then Holds (Data, Bits) then
-         R.Bytes := (others => 0);
          R.Bytes (1 .. Data'Length) := Data;
+         R.Bytes (Data'Length + 1 .. R.Size) := (others => 0);
          R.Limit := Bits;
          R.Failed := False;
       else
@@ -63,11 +63,34 @@ is
          R.Failed := True;
          return;
       end if;
-      for I in 1 .. Bits loop
-         Value :=
-           Shift_Left (Value, 1) or Bit_At (R.Bytes, R.Position + I - 1);
-         pragma Loop_Invariant (Shift_Right (Value, I) = 0);
-      end loop;
+      --  as many bits at a time as the byte at the bit At holds
+      declare
+         At_Bit : Natural := R.Position;
+         Done   : Natural := 0;
+      begin
+         while Done < Bits loop
+            pragma Loop_Invariant (At_Bit = R.Position + Done
+                                   and then Done < Bits);
+            pragma Loop_Variant (Increases => Done);
+            declare
+               Off   : constant Natural := At_Bit mod 8;
+               N     : constant Positive := Natural'Min (Bits - Done, 8 - Off);
+               Chunk : constant Unsigned_64 :=
+                 Unsigned_64 (Shift_Right (R.Bytes (1 + At_Bit / 8),
+                                           8 - Off - N))
+                 and Shift_Right (16#FF#, 8 - N);
+            begin
+               Value := Shift_Left (Value, N) or Chunk;
+               At_Bit := At_Bit + N;
+               Done := Done + N;
+            end;
+         end loop;
+      end;
+      --  the Bits bits read: the mask changes nothing, it tells the
+      --  proof what the chunks' widths give (Fits)
+      if Bits < 64 then
+         Value := Value and (Shift_Left (1, Bits) - 1);
+      end if;
       R.Position := R.Position + Bits;
    end Read;
 
