@@ -1,0 +1,52 @@
+--  The DMI (dmi/ and common/) on the ESP32-P4, the second stage of the
+--  board's first program: the light runtime light-rv32imafc (with
+--  Ada.Streams, from ports/dmi/setup-toolchain.sh), the pictures and the
+--  memset of ports/dmi (reused, not copied), the UART and the watchdogs
+--  of ports/esp32p4/first, a start and a memory map of its own (the code
+--  executed in place from flash). ports/esp32p4/run.sh dmi gives the
+--  target and the runtime on the command line, packs the ELF and runs it
+--  under the emulator; DMI_PICTURE chooses the picture as in ports/dmi.
+
+project ESP32P4_DMI is
+
+   type Picture_T is ("planning_fs", "driver_id", "messages_full");
+   Picture : Picture_T := external ("DMI_PICTURE", "planning_fs");
+
+   for Languages use ("Ada", "Asm_Cpp");
+   for Source_Dirs use
+     (".", "../first", "../../../dmi", "../../../common", "../../dmi",
+      "../../dmi/pictures/" & Picture);
+   --  of ../first only the board's unit; of ../../dmi only the pictures
+   --  and memset (its main and semihosting host are QEMU's)
+   for Excluded_Source_Files use
+     ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
+      "start.S", "dmi_light_main.adb", "target_host.ads", "target_host.adb");
+   for Excluded_Source_Dirs use ("../../../common/link_proof");
+   for Object_Dir use "../../../obj/esp32p4/dmi-" & Picture;
+   for Exec_Dir use "../../../obj/esp32p4/dmi-" & Picture;
+   for Main use ("esp32p4_dmi_main.adb");
+
+   package Builder is
+      for Executable ("esp32p4_dmi_main.adb") use "dmi";
+   end Builder;
+
+   package Compiler is
+      for Switches ("Ada") use
+        --  -gnatw.X: the runtime has no exception propagation (as
+        --  ports/dmi/dmi_light.gpr)
+        ("-O2", "-gnatwa", "-gnatw.X", "-g",
+         "-ffunction-sections", "-fdata-sections");
+      --  memset itself, as ports/dmi/dmi_light.gpr compiles it
+      for Switches ("dmi_memset.adb") use
+        Compiler'Switches ("Ada")
+        & ("-fno-tree-loop-distribute-patterns", "-funroll-loops");
+      for Switches ("Asm_Cpp") use ("-g");
+   end Compiler;
+
+   package Linker is
+      for Switches ("Ada") use
+        ("-T", ESP32P4_DMI'Project_Dir & "memory.ld",
+         "-Wl,--gc-sections", "-Wl,-Map=dmi.map");
+   end Linker;
+
+end ESP32P4_DMI;

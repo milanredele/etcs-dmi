@@ -24,6 +24,8 @@
 --  number of Put and Put_Line, then Idle. Also the runtime's last chance
 --  handler: a line, then Idle.
 
+with Interfaces;
+
 package ESP32P4_Board is
 
    --  Clear the flash boot protection of MWDT0 and RWDT and disable both
@@ -36,6 +38,16 @@ package ESP32P4_Board is
 
    --  Text, then CR LF
    procedure Put_Line (Text : String);
+
+   --  Value as 0x and eight hexadecimal digits
+   function Hex (Value : Interfaces.Unsigned_32) return String;
+
+   --  The decimal digits of Value
+   function Image (Value : Interfaces.Unsigned_64) return String;
+
+   --  The stack pointer the ROM jumped to the entry with (saved by the
+   --  start, ports/esp32p4/first/start.S)
+   function ROM_Stack_Pointer return Interfaces.Unsigned_32;
 
    --  Wait for an interrupt, for ever (none is enabled)
    procedure Idle with No_Return;

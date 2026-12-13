@@ -20,7 +20,24 @@ and its FAQ; [D] https://www.waveshare.com/wiki/7-DSI-TOUCH-A;
 `components/bootloader_support/include/esp_app_format.h` (Apache-2.0);
 [L] Linux `drivers/input/touchscreen/goodix.c` (GPL-2.0, read for facts
 only); [C] https://components.espressif.com/components/waveshare/esp_lcd_ili9881c;
-[Q] https://github.com/espressif/esp-toolchain-docs (qemu/README.md).
+[Q] https://github.com/espressif/esp-toolchain-docs (qemu/README.md);
+[EE] Espressif's ESP Emulator, release v1.5.0 (https://github.com/espressif/esp-emulator,
+Apache-2.0; its guides FEATURES.md, CLI.md, NETWORKING.md,
+HOST-INTERFACES.md, PARTS.md of that tag, read 2026-12-13);
+[IDF] ESP-IDF's sources (Apache-2.0) read as documentation, by file and
+constant where used: `components/soc/esp32p4/include/soc/ext_mem_defs.h`,
+`components/soc/esp32p4/register/soc/spi_mem_c_reg.h`,
+`components/hal/esp32p4/include/hal/mmu_ll.h` and `cache_ll.h` (v5.5.1),
+`components/soc/esp32p4/register/hw_ver3/soc/reg_base.h`,
+`components/esp_system/ld/esp32p4/memory.ld.in`,
+`components/bootloader/subproject/main/ld/esp32p4/bootloader.memory.ld.in`
+(master of 2026-12-13).
+
+"Under the emulator" marks what a program of ours saw under [EE]
+(`ports/esp32p4/run.sh`, `run.sh probe`): the chip's own mask ROM runs
+there, but a few ROM functions are the emulator's, peripherals are
+models, and what it accepts the chip may refuse; each such fact stays on
+the first hour's list until the board shows it.
 
 ## The board
 
@@ -52,8 +69,18 @@ only); [C] https://components.espressif.com/components/waveshare/esp_lcd_ili9881
   0x4FC0_0000; L2MEM 768 KB at 0x4FF0_0000 .. 0x4FFB_FFFF (also
   0x8FF0_0000 without the cache), shared with the L2 cache in four
   configurations: 256 KB RAM + 512 KB cache, 512 + 256, 640 + 128, 768 + 0
-  (p. 908; Figure 9.3-2 p. 909 gives no addresses: which end the cache
-  takes is not found); external flash through the cache and the MMU at
+  (p. 908; Figure 9.3-2 p. 909 gives no addresses; [IDF] `memory.ld.in`
+  for revision 3: the cache takes the **low** end, the program's RAM
+  starting at 0x4FF0_0000 + the cache's size, 128, 256 or 512 KB by
+  ESP-IDF's configuration; the size the ROM leaves: not found, the
+  emulator models no cache in L2MEM); the ROM's own share ([IDF]
+  `bootloader.memory.ld.in`, revision 3): download-mode buffers from
+  0x4FFA_96B8, its stack 0x4FFB_AFC0 .. 0x4FFB_CFC0 (under the emulator
+  its pointer at the reset 0x4FFB_CFC0 and at the jump to our entry
+  0x4FFB_CDF0), CPU1's stack to 0x4FFB_EFC0, its data from 0x4FFB_FBB0
+  to the end; ESP-IDF's bootloader is loaded at 0x4FFA_96B8 ..
+  0x4FFB_CFC0, our programs' loaded parts at 0x4FFA_A000 .. 0x4FFB_A000;
+  external flash through the cache and the MMU at
   0x4000_0000 .. 0x43FF_FFFF (64 MB, 64 KB pages), external RAM (the
   PSRAM) at 0x4800_0000 .. 0x4BFF_FFFF, both also uncached at
   0x8000_0000 and 0x8800_0000 "slower ... commonly used for debugging"
@@ -62,10 +89,27 @@ only); [C] https://components.espressif.com/components/waveshare/esp_lcd_ili9881
   MMU's entries and the cache must be set; the PSRAM's controller
   (SPI0/1, MSPI) must be brought up first (its clock and calibration
   exist in [TRM] ch. 12; its registers: not documented, below).
+- **The flash MMU** ([IDF], not in [TRM]): an entry per 64 KB page,
+  entry n for 0x4000_0000 + n x 64 KB, written as the index into
+  SPI_MEM_C_MMU_ITEM_INDEX_REG (0x5008_C380) then the content into
+  SPI_MEM_C_MMU_ITEM_CONTENT_REG (0x5008_C37C): the flash page number
+  (mask 0x7FF) or SOC_MMU_FLASH_VALID (bit 12). Under the emulator every
+  entry reads 0 after the ROM, one entry written maps the page at once
+  (the word at flash 0x10000 read at 0x4001_0000), and the uncached alias
+  0x8001_0000 is a bus fault. The caches' registers (DR_REG_CACHE_BASE
+  0x3FF1_0000: CACHE_L2_CACHE_CACHESIZE_CONF_REG 0x278, CTRL 0x270,
+  CACHE_L1_ICACHE_CTRL_REG 0x0) all read 0x0004447F under the emulator:
+  not modelled. ESP-IDF enables and invalidates the caches through ROM
+  functions (`Cache_Enable_L2_Cache` 0x4FC0_0504, `Cache_Invalidate_All`
+  0x4FC0_0404, `esp32p4.rom.ld`), not by registers.
 - **The clocks after the ROM**: not found ([TRM] ch. 12 documents the
-  clock tree; what the ROM leaves set is not said). The ROM runs from the
-  40 MHz crystal (from memory); UART0 at 115200 bit/s after the ROM
-  (from memory; [W] FAQ uses 115200 for the ROM's chip information).
+  clock tree; what the ROM leaves set is not said). Under the emulator:
+  UART0's UART_CLKDIV_SYNC_REG (0x14) reads 0x0030_015B, a divisor of
+  347 + 3/16, which is 115 211 bit/s from the 40 MHz crystal (115 200
+  within 0.01 %); CONF0 0x0004_001C (8 data bits, no parity, one stop
+  bit by the manual's fields, from memory); mcycle and minstret count
+  alike (2 000 004 for a loop of 2 000 000 instructions): the emulator
+  gives no cycle time, so a count is instructions, not time.
 - **The watchdogs at a SPI boot** ([TRM] 19.2.2.4 p. 1557): MWDT0 (TIMG0
   at 0x500C_2000) and RWDT (LP WDT at 0x5011_6000) are enabled by the
   hardware; TIMG_WDT_FLASHBOOT_MOD_EN (bit 14 of TIMG_WDTCONFIG0_REG,
@@ -75,11 +119,20 @@ only); [C] https://components.espressif.com/components/waveshare/esp_lcd_ili9881
   enables bit 31, TIMG's CONF_UPDATE_EN bit 22). The super watchdog
   (19.3, p. 1557) resets the chip after slightly less than a second
   unless fed: RTC_WDT_SWD_AUTO_FEED_EN bit 18 of RTC_WDT_SWD_CONFIG_REG
-  (0x1C, p. 1564), its key in 0x20.
+  (0x1C, p. 1564), its key in 0x20. Under the emulator the ROM leaves
+  TIMG_WDTCONFIG0 and RTC_WDT_CONFIG0 at 0 (no flash boot protection)
+  and RTC_WDT_SWD_CONFIG at 0x0008_0000, and a program that stops none
+  of them ran 40 s (over 100 million instructions) without a reset: the
+  emulator does not model the protection the manual describes, so the
+  stop stays unproven until the board.
+- **The interrupts at the entry**: the ROM jumps in machine mode with
+  mstatus.MIE set (under the emulator, mstatus 0x8000_6009 after our
+  FS was set): the start clears it first.
 - **UART0** at 0x500C_A000 ([TRM] Table 9.3-2 p. 915): UART_FIFO_REG
   0x00 (a byte written is sent), UART_STATUS_REG 0x1C with
   UART_TXFIFO_CNT in bits 23:16 (p. 2770); the FIFO's depth: 128 bytes
-  from memory.
+  from memory. A byte written to UART_FIFO_REG (the field the manual
+  calls read-only) is sent: under the emulator, every line of ours.
 - **The ROM's boot from flash** ([ST], [IF], [EF], [H]): CPU0 runs the
   ROM, CPU1 is held in reset; in SPI boot the ROM reads an image at flash
   offset **0x2000** (the second stage bootloader's place) and loads its
@@ -97,7 +150,20 @@ only); [C] https://components.espressif.com/components/waveshare/esp_lcd_ili9881
   the ROM checks of it (the magic, the chip id, the revision range, the
   checksum, the hash; the load addresses' ranges): not found on the pages
   read. esptool writes the SPI mode and size bytes of an image at 0x2000
-  on flashing and then recomputes its digest [EF].
+  on flashing and then recomputes its digest [EF]. **Under the emulator**
+  (`run.sh probe`, the packer's `--bad` images): the ROM prints "SPI
+  mode:DIO, clock div:2" from bytes 0x2002 and 0x2003, a "load:" line
+  per segment and "entry 0x..."; a wrong checksum is refused ("Checksum
+  failure. Calculated 0xb1 stored 0xeb", "ets_main.c 372", no start:
+  the computed value is ours, so the checksum is over the segments' data
+  only); a wrong SHA-256 is reported ("SHA-256 comparison failed ...
+  Attempting to boot anyway...") and the image started all the same
+  (no secure boot); a segment's address is not checked (one loaded to
+  0x4800_0000, the PSRAM's window before the PSRAM is up: loaded, the
+  digest then computed over what reads back there differs, started,
+  "Guru Meditation Error ... Illegal instruction"); a wrong chip id is
+  refused by the emulator itself before the ROM runs ("Firmware chip_id
+  mismatch"), so the ROM's answer is not seen.
 - **The ROM's serial download**: joint download boot (GPIO35 low at the
   reset: the BOOT key, or the CH343P's DTR/RTS) speaks Espressif's serial
   protocol on UART0 (and on the USB Serial/JTAG port); the tool that
@@ -105,8 +171,12 @@ only); [C] https://components.espressif.com/components/waveshare/esp_lcd_ili9881
   writes the flash (`write_flash 0x2000 image.bin`) or loads an image
   into L2MEM and runs it (`load_ram image.bin`, [DS] 3.1 says the mode
   allows it).
-- **QEMU**: Espressif's QEMU fork lists ESP32, ESP32-S3 and ESP32-C3, not
-  the ESP32-P4 [Q]: nothing of the board runs on this host.
+- **Emulators**: Espressif's QEMU fork lists ESP32, ESP32-S3 and
+  ESP32-C3, not the ESP32-P4 [Q]; Espressif's **ESP Emulator** [EE] has
+  `--chip esp32p4` (revision 3, the mask ROM "esp32p4-eco5-20250430"
+  built in): `ports/esp32p4/setup-emulator.sh` installs the pinned
+  release outside the repository, `ports/esp32p4/run.sh` runs our
+  programs on it (exit 77 without it).
 
 ## What the manual documents for the DMI's box
 
@@ -127,12 +197,28 @@ light runtime `light-rv32imafc` of `ports/dmi/setup-toolchain.sh` (the
 multilib rv32imafc/ilp32f is a subset of the HP cores' RV32IMAFC + Zc +
 Zb: it fits; the Zc, Zb and custom extensions stay unused) and packs it
 with `ports/esp32p4/tools/esp_image.py` (`--selftest` in
-`test/check.sh`). Stage 1, "a line from Ada": 1890 B of code, 252 B of
+`test/check.sh`). Stage 1, "a line from Ada": about 3 kB of code and
 constants, 32 B of variables, 704 B of `.bss` and a 16 KB stack, all in
-the low 128 KB of L2MEM; an image of 2256 B, two segments, entry
-0x4FF0_0000. It stops the boot's watchdogs, prints
-`etcs-dmi esp32p4: a line from Ada` and, from a line computed by an
-elaboration, `... elaboration ran, the frame is 640 x 480`.
+the 64 KB of L2MEM at 0x4FFA_A000 (where the ROM loads ESP-IDF's
+bootloader: above the L2 cache, below the ROM's stack; the emulator
+runs it at 0x4FF0_0000 too, having no cache there); an image of 2896 B,
+two segments, entry 0x4FFA_A000. It stops the boot's watchdogs, prints
+`etcs-dmi esp32p4: a line from Ada`, from a line computed by an
+elaboration `... elaboration ran, the frame is 640 x 480`, and the
+panel's mapping's line. `probe` (the same project's second main) prints
+what the ROM leaves (the answers above "under the emulator").
+
+**Under the ESP Emulator** (`ports/esp32p4/run.sh`, after
+`ports/esp32p4/setup-emulator.sh`; exit 0, 1, or 77 with
+"esp32p4: SKIPPED: ..." without the emulator, gprbuild or the RISC-V
+toolchain): the flash given to the emulator is a whole flash image as
+esptool's merge-bin makes it (`esp_image.py --flash`), erased but for
+the image at 0x2000 (and the DMI's code at 0x10000); the emulator reads
+the image's header itself (it refuses another chip id) and the ROM reads
+0x2002 and 0x2003 (mode, size and clock); 0x0 .. 0x1FFF is erased on a
+real flash too. `run.sh` (the first program, about a second),
+`run.sh dmi` (stage 2, a second or two), `run.sh probe` (the ROM's
+answers and four bad images, about 30 s).
 
 The flashing (the user's, on the bench's PC; the kit's "UART" USB-C port):
 `pip install esptool` (Espressif's, GPL-2.0), then
@@ -146,39 +232,54 @@ likewise; a tool of the bench, never in the program.
 
 **The first hour with the board**, every assumption of the program with
 its source, in the order to check:
-1. the chip's revision (`esptool.py chip_id`: v3.x by [DS] Table 1-1);
-   the image's revision range 0 .. 65535 is accepted by the ROM (what the
-   ROM checks: not found);
-2. the ROM loads segments into 0x4FF0_0000 .. 0x4FF1_FFFF and jumps in
-   machine mode with the interrupts off (the ROM's own L2MEM and the L2
-   cache's place while it runs: not found; ESP-IDF's bootloader sits
-   higher in L2MEM: from memory);
-3. the checksum over the segments' data only, the SHA-256 checked or
-   ignored (an image refused prints the ROM's reason on UART0);
-4. UART0 left by the ROM at 115200 bit/s on GPIO37 (from memory, [W]);
-   a write to UART_FIFO_REG sends the byte (the manual names the field
-   read-only; ESP-IDF's driver writes it: from memory); the TX FIFO 128 B
-   deep (from memory);
-5. the three watchdogs stopped by the bits above (MWDT0, RWDT, the super
-   watchdog's automatic feed): the program then idles without a reset
-   (a reset every second or so means one is not);
-6. the FPU on by mstatus.FS (the code uses no floating point yet).
+1. the chip's revision (`esptool.py chip_id`: v3.x by [DS] Table 1-1;
+   the emulator's ROM is eco5's); the image's revision range 0 .. 65535
+   accepted by the ROM (under the emulator: yes);
+2. the ROM loads segments into 0x4FFA_A000 .. 0x4FFB_9FFF and jumps in
+   machine mode (under the emulator: yes, with mstatus.MIE set, which
+   the start clears); the L2 cache's size the ROM leaves (CACHE_L2_CACHE_
+   CACHESIZE_CONF_REG, 0x3FF1_0278: `probe` prints it; not modelled);
+3. a wrong checksum refused, a wrong SHA-256 reported and started anyway
+   (under the emulator; the checksum's 0xb1 for the first program);
+4. UART0 left at 115200 bit/s from the crystal on GPIO37 (under the
+   emulator: the divisor 347 + 3/16); a write to UART_FIFO_REG sends the
+   byte (under the emulator: yes); the TX FIFO 128 B deep (from memory);
+5. the three watchdogs stopped by the bits above: the program then idles
+   without a reset; `probe` stops none and must be reset within seconds
+   if the manual's flash boot protection is on (under the emulator: the
+   watchdogs read 0 and no reset in 40 s: not modelled, the board decides);
+6. the FPU on by mstatus.FS (the DMI's code uses single precision);
+7. the flash MMU entries as written by the DMI's start and the code run
+   from flash with the caches as the ROM leaves them (under the emulator:
+   yes; the emulator models no cache, so "the caches are on after the
+   ROM" is the board's to show: else `Cache_Enable_L2_Cache` of the ROM).
 
-**Stage 2** (planned, not built): `DMI_Core` renders the reference
-picture of `ports/dmi/dmi_light_main.adb` and the program prints the
-frame's SHA-256 for a comparison with `test/golden/planning_fs.sha256`.
-On RV32 the DMI needs 428 326 B of code and constants and 358 264 B of RAM
-(the frame 307 200 B; `ports/dmi/run.sh riscv`): 786 590 B, more than the
-768 KB of L2MEM even with the L2 cache at 0 KB (configuration 3), before
-the ROM's share. Three ways: (a) the code in flash through the cache and
-the MMU (registers not documented: ESP-IDF's `mmu_ll.h`, `cache_ll.h`);
-(b) the frame in PSRAM (the MSPI controller not documented: ESP-IDF's
-`esp_psram`); (c) neither: the frame packed to 4 bits a pixel by a body of
-`Display.Screen` for this target (B10255's first half; 153 600 B less:
-about 633 kB, inside configuration 2's 640 KB and configuration 3's
-768 KB) with the SHA-256 computed over the unpacked bytes. (c) needs only
-the documented parts (the L2 split in [TRM] ch. 22); the panel itself
-needs the PSRAM anyway (its 720 x 1280 frame is 2.76 MB in RGB888).
+**Stage 2, the DMI on the chip (built, `ports/esp32p4/dmi`; B10688):**
+`DMI_Core` renders the reference pictures of `ports/dmi/pictures`
+(`dmi_light_pictures.*`, `dmi_memset.*` and the pictures reused as a
+source directory) and the program prints the frame's SHA-256 (ours,
+`ESP32P4_SHA256`) on UART0; `run.sh dmi` compares it with
+`test/golden/planning_fs.sha256` (`DMI_PICTURE=driver_id` with
+`startup_driver_id`; `messages_full` has no golden). The arrangement is
+the box's: **the code and the constants executed in place from flash**
+(171 380 B of code and 261 304 B of constants at 0x4001_0000, flash
+offset 0x10000, mapped one to one by `esp32p4_dmi_start.S`: seven MMU
+entries, two registers of [IDF], above), the start and the variables'
+initial values (1 216 B) loaded by the ROM at 0x4FFA_A000, the variables
+and the frame (324 464 B) and a 32 KB stack at 0x4FF4_0000 .. 0x4FF9_7370
+(above a 256 KB L2 cache; 128 KB more if the cache is set to 128 KB). Why:
+the flash path is what a product needs anyway (the code grows, the L2MEM
+does not; the PSRAM is for the panel's 2.76 MB frame), it needs two
+registers of the SDK and no PSRAM controller (whose bring-up is the
+largest undocumented part, B10682), and it keeps `Display.Screen`
+unchanged (the 4-bit frame of B10255 needs a body of `dmi/`). Under the
+emulator, all three pictures equal: `planning_fs`, `driver_id` against
+`startup_driver_id`, `messages_full` 4718fa37...fd94c; Render 2 484 187,
+1 597 941 and 2 652 971 instructions (minstret, the same code as QEMU's
+RV32 run in `ports/dmi` within the 9 or 10 instructions of the counter
+reads): instructions, not time, as mcycle counts the same; the time of a
+Render on the chip (the flash through the cache, 400 MHz) is the board's
+to measure.
 
 ## The panel's picture and touch (ports/esp32p4/panel)
 
@@ -203,3 +304,17 @@ report (the layout of the Linux driver; the data sheet not read).
 `obj/esp32p4_panel_test` (in `test/check.sh`) checks every panel pixel and
 every DMI pixel's centre for both turns and scales; with
 `--pictures FRAME DIR` it writes the frame as the panel shows it.
+
+## What the ESP Emulator gives of the rest of the box
+
+From [EE]'s guides and, where marked, a probe of ours; a driver of ours
+written from [TRM] can be tested against these models, the board alone
+shows the panel, the PHY's line and the sound.
+
+| Part | Under the emulator | A driver of ours tested there | Only the board |
+|---|---|---|---|
+| MIPI DSI | the DSI host, bridge and DPI video stream are modelled for `esp_lcd`'s path; the frames go to a consumer on `--cosim-tcp` (`tools/cosim-tcp.py PORT dsi-view --out dsi.png` of the emulator's source repository, Python, not in the release archive): the panel's commands as sent (reads answered with zeros) and the frame buffer's rows that changed, in RGB565 little-endian or **three bytes blue-green-red** for 24 bits; no panel part (no ILI9881C: the commands are not interpreted, sleep and display-off not applied); no flag writes a frame | the DSI host and bridge set up from [TRM] ch. 44, the frame buffer's format and byte order (our `Panel_Line` writes red first: one of the two is to change, by ch. 44), the PNG compared with `esp32p4_panel_test --pictures` | the D-PHY's PLL and lanes, the ILI9881C's initialisation and timings, the backlight over I2C |
+| Touch | no GT9271 or GT911 part; `--i2c-dev 0:0x5d,width=2,reg=0x814e=0x81,...` puts a register file at an address (16-bit registers, preloaded values, writes stored); an EEPROM at 0x50 is always there | the I2C master on GPIO7/8 ([TRM] ch. 48), the polling and `GT9271_Report.Parse` against a preloaded report (one still touch: a register file does not change by itself; a `.wasm` part or a `--cosim-tcp` program would) | the address (0x14 or 0x5D), the configured resolution, real touches |
+| Ethernet | the EMAC is a Synopsys DesignWare GMAC at 0x5009_8000 ([EE] NETWORKING.md); **probed: version 0x1037, and the MII registers 2 and 3 read 0x0243, 0x0C54 at PHY addresses 0 and 1 (IP101's identifier)**; `--net user` (NAT, the host at 10.0.2.1 of `net=10.0.2.0/24`, `hostfwd=udp::HOST-:GUEST` toward the chip; TAP on Linux, vmnet on macOS for a real segment); PTP and jumbo frames not modelled | the EMAC and its DMA, the MDIO, ARP and UDP of `ports/net` below `Net_Box`: a datagram of the host's bench to the emulated DMI and back, the link to the on-board on the host | the RMII clock from the PHY into GPIO50, the line, the PHY's straps |
+| I2S, codec | I2S standard, TDM and PDM at the firmware's rate; `--i2s-wav FILE` records what a unit sends; the ES8311 only as a `--i2c-dev` register file | the I2S unit ([TRM] ch. 51) and the sound's samples (B10217's player) checked in the WAV | the ES8311's registers, the amplifier's enable (GPIO53), the sound |
+| PSRAM | "backed as zero-init RAM" ([EE]); `--psram-size 32M` | the PSRAM's MMU entries (SPI_MEM_S_MMU_*, [IDF]) for the panel's frame | the MSPI controller's bring-up and calibration (B10682): not shown by a model that needs none |

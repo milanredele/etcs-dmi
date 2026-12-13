@@ -86,6 +86,37 @@ package body ESP32P4_Board is
       Put (Text & ASCII.CR & ASCII.LF);
    end Put_Line;
 
+   function Hex (Value : Unsigned_32) return String is
+      Digits_Of : constant String := "0123456789abcdef";
+      S : String (1 .. 10) := "0x00000000";
+      V : Unsigned_32 := Value;
+   begin
+      for I in reverse 3 .. 10 loop
+         S (I) := Digits_Of (Natural (V mod 16) + 1);
+         V := V / 16;
+      end loop;
+      return S;
+   end Hex;
+
+   function Image (Value : Unsigned_64) return String is
+      S : String (1 .. 20);
+      F : Natural := S'Last + 1;
+      V : Unsigned_64 := Value;
+   begin
+      loop
+         F := F - 1;
+         S (F) := Character'Val (Character'Pos ('0') + Natural (V mod 10));
+         V := V / 10;
+         exit when V = 0;
+      end loop;
+      return S (F .. S'Last);
+   end Image;
+
+   ROM_SP : Unsigned_32
+     with Import, Volatile, External_Name => "esp32p4_rom_sp";
+
+   function ROM_Stack_Pointer return Unsigned_32 is (ROM_SP);
+
    procedure Idle is
    begin
       loop
