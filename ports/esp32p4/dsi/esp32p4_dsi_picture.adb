@@ -14,9 +14,8 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-with System.Storage_Elements; use System.Storage_Elements;
+with ESP32P4_Display;
 with ESP32P4_DSI_Timing;
-with ESP32P4_VDMA;
 with ESP32P4_Panel;      use ESP32P4_Panel;
 
 package body ESP32P4_DSI_Picture is
@@ -31,18 +30,7 @@ package body ESP32P4_DSI_Picture is
               ESP32P4_DSI_Timing.Pattern_Index (X, Y);
          end loop;
       end loop;
-      for Y in Panel_Y loop
-         declare
-            Line : Line_T
-              with Import, Volatile,
-                   Address => To_Address (Integer_Address
-                     (ESP32P4_VDMA.PSRAM_Base + Y * Line_T'Length));
-            Made : Line_T;
-         begin
-            Panel_Line (Default_Placement, DMI_Frame, Y, Made);
-            Line := Made;
-         end;
-      end loop;
+      ESP32P4_Display.Draw (DMI_Frame);
    end Fill;
 
 end ESP32P4_DSI_Picture;

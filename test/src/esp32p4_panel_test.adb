@@ -19,14 +19,18 @@
 --  picture's extent, every panel pixel's source (each DMI pixel shown
 --  1, 2 or 4 times when enlarged, once at 1:1, the border outside), every
 --  DMI pixel's centre back through the touch's inverse, every panel line
---  drawn against the frame's colours, a one-pixel line's thickness, and
---  the GT9271's report on its documented layout.
+--  drawn against the frame's colours, a one-pixel line's thickness, the
+--  whole picture against a second derivation that owes nothing to
+--  ESP32P4_Panel (Naive_Differences: the frame turned, scaled in floating
+--  point, coloured by Table 4 written out), and the GT9271's report on
+--  its documented layout.
 --    obj/esp32p4_panel_test                          # the checks
 --    obj/esp32p4_panel_test --pictures FRAME DIR     # also two PPM files
 --  With --pictures it writes the frame FRAME (640 x 480, a byte a pixel,
 --  as `DUMP=1 obj/dmi_test` leaves test/golden/<name>.actual) as the
 --  panel shows it, turned clockwise, 1:1 and 3:2, to DIR/panel_1to1.ppm
---  and DIR/panel_3to2.ppm.
+--  and DIR/panel_3to2.ppm, after checking the default placement's
+--  picture of FRAME against the second derivation (one check more).
 
 with Ada.Command_Line;
 with Ada.Directories;
@@ -223,6 +227,69 @@ procedure ESP32P4_Panel_Test is
       Check (R.Ready and R.Count = 0, "GT9271: ready, no point");
    end Check_Report;
 
+   --  The panel's picture of Frame derived a second way, owing nothing to
+   --  ESP32P4_Panel but the placement's two names: the frame turned first
+   --  into a picture of its own (Clockwise: the DMI's top row becomes the
+   --  right column), that picture scaled by a real factor (1.0 or 1.5)
+   --  and centred, each panel pixel's centre divided back by the factor in
+   --  floating point and truncated, the colour from Table 4 of DMI
+   --  5.2.1.3.1 written out (an index above it black), blue first. The
+   --  number of panel pixels where Panel_Line's picture differs.
+   function Naive_Differences (P : Placement_T) return Natural is
+      type Table_T is array (0 .. 11, 0 .. 2) of Unsigned_8;
+      --  Table 4, Nr 1 to 12, red, green, blue
+      Table : constant Table_T :=
+        ((255, 255, 255), (0, 0, 0), (195, 195, 195), (150, 150, 150),
+         (85, 85, 85), (3, 17, 34), (8, 24, 57), (223, 223, 0),
+         (234, 145, 0), (191, 0, 2), (33, 49, 74), (41, 74, 107));
+      Turned_W : constant := 480;
+      Turned_H : constant := 640;
+      Factor   : constant Float :=
+        (if P.Scale = Three_Halves then 1.5 else 1.0);
+      Shown_W  : constant Integer := Integer (Float (Turned_W) * Factor);
+      Shown_H  : constant Integer := Integer (Float (Turned_H) * Factor);
+      Off_X    : constant Integer := (720 - Shown_W) / 2;
+      Off_Y    : constant Integer := (1280 - Shown_H) / 2;
+      Made     : Line_T;
+      N        : Natural := 0;
+      Index    : Unsigned_8;
+      C, R     : Integer;
+      FX, FY   : Float;
+      Want     : array (0 .. 2) of Unsigned_8;
+   begin
+      for PY in 0 .. 1279 loop
+         Panel_Line (P, Frame, PY, Made);
+         for PX in 0 .. 719 loop
+            FX := (Float (PX) + 0.5 - Float (Off_X)) / Factor;
+            FY := (Float (PY) + 0.5 - Float (Off_Y)) / Factor;
+            Want := (0, 0, 0);
+            if FX >= 0.0 and then FX < Float (Turned_W)
+              and then FY >= 0.0 and then FY < Float (Turned_H)
+            then
+               C := Integer (Float'Floor (FX));
+               R := Integer (Float'Floor (FY));
+               --  the turned picture's column C, row R in the DMI's frame
+               if P.Turn = Clockwise then
+                  Index := Frame (640 * (479 - C) + R);
+               else
+                  Index := Frame (640 * C + (639 - R));
+               end if;
+               if Index <= 11 then
+                  Want := (Table (Integer (Index), 2),
+                           Table (Integer (Index), 1),
+                           Table (Integer (Index), 0));
+               end if;
+            end if;
+            if Made (3 * PX) /= Want (0) or else Made (3 * PX + 1) /= Want (1)
+              or else Made (3 * PX + 2) /= Want (2)
+            then
+               N := N + 1;
+            end if;
+         end loop;
+      end loop;
+      return N;
+   end Naive_Differences;
+
    procedure Write_Pictures (Frame_File, Dir : String) is
       use Ada.Streams;
       use Ada.Streams.Stream_IO;
@@ -236,6 +303,13 @@ procedure ESP32P4_Panel_Test is
       for I in Raw'Range loop
          Frame (Natural (I) - 1) := Unsigned_8 (Raw (I));
       end loop;
+      declare
+         N : constant Natural := Naive_Differences (Default_Placement);
+      begin
+         Check (Last = Raw'Last and then N = 0,
+                Frame_File & ": the naive derivation of the default "
+                & "placement differs at" & N'Image & " panel pixels");
+      end;
       for Scale in Scale_T loop
          declare
             Name : constant String :=
@@ -283,6 +357,13 @@ begin
       for Scale in Scale_T loop
          Check_Placement ((Turn => Turn, Scale => Scale),
                           Turn_T'Image (Turn) & " " & Scale_T'Image (Scale));
+         declare
+            N : constant Natural := Naive_Differences ((Turn, Scale));
+         begin
+            Check (N = 0, Turn_T'Image (Turn) & " " & Scale_T'Image (Scale)
+                   & ": the naive derivation differs at" & N'Image
+                   & " panel pixels");
+         end;
       end loop;
    end loop;
 

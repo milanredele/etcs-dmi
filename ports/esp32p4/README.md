@@ -502,16 +502,73 @@ short writes as their two data bytes, the long ones as their payload; a
 byte, to the test picture (`Pattern_Index`, twelve colours in bands)
 drawn on the host through `Panel_Line` (`esp32p4_dsi_test --frame`):
 the byte order of a row, the PSRAM's MMU entries, the VDMA's block and
-the bridge's timing are as the model reads them. **Not built**: the
-DMI's reference picture `planning_fs` rendered on the chip into that
-frame (the program of `ports/esp32p4/dmi` with its code in flash and the
-frame's 2.76 MB in the PSRAM together: B11011). **The board's**
+the bridge's timing are as the model reads them. The DMI's own picture
+on that frame is the program of `ports/esp32p4/picture` (below); the
+bring-up, the drawing and the stream are `ESP32P4_Display`, shared by
+both programs. **The board's**
 (B10680): the LDO VO3, the D-PHY's timing and lanes, the PLL's lock on
 the chip, the clocks' divisors (DIV_NUM + 1 from memory), the panel's
 answers and whether the default sequence and timings are the
 7-DSI-TOUCH-A's, the PSRAM's controller (B10764), the VDMA's permissions
 (PMS_DMA, 7.7.1, as the ROM leaves them), the cache over the frame, the
 backlight over I2C, the colours on the glass.
+
+## The DMI's picture on the panel (ports/esp32p4/picture)
+
+`ESP32P4_Picture_Main` joins the two programs: the DMI renders
+`planning_fs` as `ports/esp32p4/dmi`'s program does (its start, its
+SHA-256 and its memory map: the code and the constants from flash at
+0x4001_0000, the variables and the DMI's frame, 332 144 B of `.bss`, and
+the 32 KB stack in L2MEM from 0x4FF4_0000), prints the DMI frame's
+digest, brings the panel up and sends its sequence (`ESP32P4_Display`),
+draws the DMI's frame into the panel's frame in the PSRAM
+(`ESP32P4_Display.Draw`: every panel line by `ESP32P4_Panel.Panel_Line`,
+3:2, turned clockwise) and streams it through the VDMA. Its project is a
+list of the other programs' directories with their mains excluded, and
+the memory map is `ports/esp32p4/dmi`'s: no file of its own but the main.
+
+`run.sh picture` (3 s after the builds; the co-simulation bus on
+127.0.0.1:15002, `ESP_DSI_PORT`, as the dsi mode's): the DMI's digest
+equal to `test/golden/planning_fs.sha256`; the 203 commands as in the
+dsi mode; **the 720 x 1280 frame the co-simulated panel received equal,
+byte for byte, to the host's picture of the golden frame**: the host's
+DMI frame is `test/golden/planning_fs.actual` (`DUMP=1 obj/dmi_test`,
+checked against the golden digest), its panel picture
+`obj/esp32p4_panel_test --pictures` (`panel_3to2.ppm`), and that test
+first checks the picture against a second derivation that owes nothing
+to `ESP32P4_Panel` (`Naive_Differences`: the frame turned, scaled by a
+real factor and sampled at the panel pixels' centres in floating point,
+coloured by Table 4 of DMI 5.2.1.3.1 written out; equal at every pixel
+for both turns and both scales, and for the golden frame). The sampling
+is done in the turned picture: a centre on the border of two DMI pixels
+(every third panel pixel across) takes the one after it in the turned
+picture's order, which for the clockwise turn is the DMI's line above.
+
+**The numbers under the emulator** (minstret, instructions, not time):
+the Render 2 235 025 (QEMU's RV32 run: 2 235 017, the counter reads
+apart); the refill of the panel's frame (921 600 pixels, `Draw`)
+23 665 543, ten Renders, about 26 instructions a pixel (62 319 633
+when `Panel_Line` asked `Source` for every pixel and wrote the PSRAM
+through a volatile copy of the line: now the panel line's DMI column is
+computed once, the pixels across it by `Shrink`, the line written in
+place). At 400 MHz and one instruction a cycle that is 59 ms, more than
+the 50 ms cycle, before the PSRAM's and the cache's own time (the
+board's, B10680): a refill after every Render does not fit the cycle.
+Within reach without a new design (B10216): the DMI line of each panel
+column in a table of 720 (the same for every panel line), the 12
+colours as words, the line written as words (a few instructions a
+pixel); and only the panel lines of the DMI's changed columns redrawn,
+since a DMI column is one or two panel lines (Render gives no changed
+region today: a comparison with the last frame, or the region from
+`Display`).
+
+What each program is still for: `dmi` renders the three reference
+pictures from flash without the display (`DMI_PICTURE`) and counts the
+Render apart; `dsi` streams the test picture of every colour in bands;
+`picture` is the two joined for `planning_fs`. The `dmi` program's
+picture `planning_fs` is in `picture`'s; its directory holds the start,
+the SHA-256 and the memory map that `link` and `picture` use, so the
+directory stays whatever becomes of its main.
 
 ## What the ESP Emulator gives of the rest of the box
 

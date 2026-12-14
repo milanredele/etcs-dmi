@@ -18,6 +18,9 @@
 #                                 # D-PHY up, the panel's commands received
 #                                 # by a co-simulated panel (tools/dsi_panel.py),
 #                                 # a test picture's frame from the PSRAM
+#   ports/esp32p4/run.sh picture  # the DMI's planning_fs on the panel's
+#                                 # frame: the frame the co-simulated panel
+#                                 # received against the host's picture
 #   EMU_TIME=60 ports/esp32p4/run.sh dmi   # the time limit of a run (s)
 #
 # The flash given to the emulator is a whole flash image as esptool's
@@ -290,6 +293,89 @@ case $MODE in
       diff "$OUT/dsi_expected.txt" "$OUT/dsi/commands.txt" | head -5 || true
       echo "esp32p4: dsi: failed (obj/esp32p4/run/uart.txt, dsi_panel.txt, dsi/commands.txt, emu.log)"
       exit 1 ;;
+   picture)
+      # the DMI's planning_fs on the panel's frame: the DMI frame's digest
+      # against the golden, the frame the co-simulated panel received
+      # against the host's picture of the golden frame (the host's DMI
+      # frame by DUMP=1 obj/dmi_test, checked against the golden digest;
+      # its panel picture by obj/esp32p4_panel_test --pictures, which
+      # checks it against a second derivation first); the co-simulation
+      # bus on 127.0.0.1 only, as the dsi mode's
+      DSI_PORT=${ESP_DSI_PORT:-15002}
+      DSI_TIME=${EMU_TIME_DSI:-60}
+      for H in esp32p4_dsi_test esp32p4_panel_test dmi_test; do
+         if [ ! -x "$ROOT/obj/$H" ]; then
+            echo "esp32p4: picture: no obj/$H (the host's build: gprbuild -P etcsdmi.gpr, or test/check.sh)"
+            exit 1
+         fi
+      done
+      B=0
+      sh "$ROOT/ports/esp32p4/build.sh" picture > "$OUT/build.txt" 2>&1 || B=$?
+      if [ $B -eq $SKIPPED ]; then
+         grep SKIPPED "$OUT/build.txt"
+         exit $SKIPPED
+      elif [ $B -ne 0 ]; then
+         cat "$OUT/build.txt"
+         exit 1
+      fi
+      grep -E '^\.[a-z]+ ' "$OUT/build.txt"
+      PIC=$ROOT/obj/esp32p4/picture
+      $PY "$PACK" --flash "$OUT/picture_flash.bin" 0x100000 \
+         "0x2000=$PIC/picture.bin" "0x10000=$PIC/picture.xip"
+      GOLDEN=$(cut -d' ' -f1 "$ROOT/test/golden/planning_fs.sha256")
+      FRAME=$ROOT/test/golden/planning_fs.actual
+      HAVE=
+      [ -f "$FRAME" ] && HAVE=$(shasum -a 256 "$FRAME" | cut -d' ' -f1)
+      if [ "$HAVE" != "$GOLDEN" ]; then
+         (cd "$ROOT" && DUMP=1 obj/dmi_test > "$OUT/dmi_dump.txt" 2>&1) || true
+         HAVE=$(shasum -a 256 "$FRAME" | cut -d' ' -f1)
+      fi
+      if [ "$HAVE" != "$GOLDEN" ]; then
+         echo "esp32p4: picture: the host's frame $FRAME is not the golden planning_fs"
+         exit 1
+      fi
+      rm -rf "$OUT/picture_host"
+      mkdir -p "$OUT/picture_host"
+      if ! "$ROOT/obj/esp32p4_panel_test" --pictures "$FRAME" \
+            "$OUT/picture_host" > "$OUT/panel_test.txt" 2>&1; then
+         cat "$OUT/panel_test.txt"
+         echo "esp32p4: picture: the host's panel picture failed its checks"
+         exit 1
+      fi
+      "$ROOT/obj/esp32p4_dsi_test" --commands > "$OUT/dsi_expected.txt"
+      rm -rf "$OUT/uart.raw" "$OUT/emu.log" "$OUT/picture"
+      START=$(date +%s)
+      "$EMU" --config "$OUT/settings.json" --chip esp32p4 \
+         --firmware "$OUT/picture_flash.bin" --console uart0 \
+         --net user,net=10.0.2.0/24,restrict=yes \
+         --cosim-tcp "127.0.0.1:$DSI_PORT" \
+         --timeout "${DSI_TIME}s" --log-file "$OUT/emu.log" \
+         < /dev/null > "$OUT/uart.raw" 2> "$OUT/emu.err" &
+      EMU_PID=$!
+      R=0
+      $PY "$ROOT/ports/esp32p4/tools/dsi_panel.py" "$DSI_PORT" "$OUT/picture" \
+         --frame --time "$DSI_TIME" > "$OUT/dsi_panel.txt" 2>&1 || R=$?
+      kill $EMU_PID 2>/dev/null || true
+      wait $EMU_PID 2>/dev/null || true
+      END=$(date +%s)
+      tr -d '\r' < "$OUT/uart.raw" > "$OUT/uart.txt"
+      grep -a -E '^(etcs-dmi|dsi:|picture:)' "$OUT/uart.txt" || true
+      cat "$OUT/dsi_panel.txt"
+      N=$(wc -l < "$OUT/dsi_expected.txt" | tr -d ' ')
+      DIGEST=$(sed -n 's/^picture: frame sha256 //p' "$OUT/uart.txt")
+      if [ $R -eq 0 ] && [ "$DIGEST" = "$GOLDEN" ] \
+         && expect "dsi: host OK, phy status 0x000001fd" \
+            "dsi: commands sent $N, bytes 415, OK" \
+            "dsi: video started, vdma status 0x00000000" \
+         && cmp -s "$OUT/dsi_expected.txt" "$OUT/picture/commands.txt" \
+         && cmp -s "$OUT/picture_host/panel_3to2.ppm" "$OUT/picture/frame.ppm"; then
+         echo "esp32p4: picture: planning_fs rendered from flash (frame equal to the golden), drawn into the panel's frame in the PSRAM and streamed; the 720 x 1280 frame the co-simulated panel received equal to the host's picture of the golden frame, enlarged 3:2 and turned (esp-emu $EMU_VERSION, $((END - START)) s)"
+         exit 0
+      fi
+      [ "$DIGEST" = "$GOLDEN" ] || echo "  the DMI's frame: ${DIGEST:-none}, the golden planning_fs $GOLDEN"
+      cmp "$OUT/picture_host/panel_3to2.ppm" "$OUT/picture/frame.ppm" || true
+      echo "esp32p4: picture: failed (obj/esp32p4/run/uart.txt, dsi_panel.txt, picture/, emu.log)"
+      exit 1 ;;
    link)
       LINK_PORT=${ESP_LINK_PORT:-15001}
       LINK_TIME=${EMU_TIME_LINK:-120}
@@ -377,6 +463,6 @@ case $MODE in
       echo "esp32p4: link: failed (obj/esp32p4/run/uart.txt, link.txt, emu.log)"
       exit 1 ;;
    *)
-      echo "esp32p4: unknown mode $MODE (first, dmi, probe, echo, link)"
+      echo "esp32p4: unknown mode $MODE (first, dmi, probe, echo, link, dsi, picture)"
       exit 1 ;;
 esac

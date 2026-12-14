@@ -14,19 +14,12 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
---  The display program's DMI frame (640 x 480 colour indices, in .bss in
---  L2MEM) and the panel's frame (720 x 1280 x 3 bytes in the PSRAM at
---  0x4800_0000, ESP32P4_VDMA.Map_PSRAM), each line written by
---  ESP32P4_Panel.Panel_Line with the default placement (3:2, turned
---  clockwise): Fill draws ESP32P4_DSI_Timing.Pattern_Index into the DMI
---  frame and the whole panel's frame from it.
-
-with ESP32P4_Panel;
+--  The display program's test picture: a DMI frame of its own (640 x 480
+--  colour indices, in .bss in L2MEM) filled with
+--  ESP32P4_DSI_Timing.Pattern_Index, every colour in bands, and the
+--  panel's frame in the PSRAM drawn from it by ESP32P4_Display.Draw.
 
 package ESP32P4_DSI_Picture is
-
-   Frame_Bytes : constant :=
-     3 * ESP32P4_Panel.Panel_Width * ESP32P4_Panel.Panel_Height;
 
    procedure Fill;
 

@@ -76,22 +76,35 @@ package body ESP32P4_Panel is
                          Frame : Frame_T;
                          Y     : Panel_Y;
                          Line  : out Line_T) is
-      S   : Point_T;
+      --  Source's mapping taken apart: the panel line is one line of the
+      --  turned picture (TV, a DMI column clockwise), so only the offset
+      --  across (TU) changes along it
+      L   : constant Panel_X := Left (P);
+      V   : constant Integer := Y - Top (P);
+      TV  : Natural range 0 .. Turned_Height - 1;
+      TU  : Natural range 0 .. Turned_Width - 1;
       Pix : Unsigned_8;
-      C   : RGB := (0, 0, 0);
+      C   : RGB;
    begin
-      for X in Panel_X loop
-         S := Source (P, X, Y);
-         C := (0, 0, 0);
-         if S.Inside then
-            Pix := Frame (S.Y * DMI_Width + S.X);
-            if Pix <= Color'Pos (Color'Last) then
-               C := RGB_Colors (Color'Val (Pix));
-            end if;
+      Line := (others => 0);
+      if V < 0 or else V >= Height (P) then
+         return;
+      end if;
+      TV := Shrink (P, V);
+      for U in 0 .. Width (P) - 1 loop
+         TU := Shrink (P, U);
+         case P.Turn is
+            when Clockwise =>
+               Pix := Frame ((DMI_Height - 1 - TU) * DMI_Width + TV);
+            when Counter_Clockwise =>
+               Pix := Frame (TU * DMI_Width + DMI_Width - 1 - TV);
+         end case;
+         if Pix <= Color'Pos (Color'Last) then
+            C := RGB_Colors (Color'Val (Pix));
+            Line (3 * (L + U))     := Unsigned_8 (C.B);
+            Line (3 * (L + U) + 1) := Unsigned_8 (C.G);
+            Line (3 * (L + U) + 2) := Unsigned_8 (C.R);
          end if;
-         Line (3 * X)     := Unsigned_8 (C.B);
-         Line (3 * X + 1) := Unsigned_8 (C.G);
-         Line (3 * X + 2) := Unsigned_8 (C.R);
       end loop;
    end Panel_Line;
 
