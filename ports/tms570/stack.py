@@ -35,7 +35,7 @@ DMI's ports/dmi/stack.sh), --dynamic adds a bound to DYNAMIC, and
 --indirect-ok lists an indirect call of the program's own code instead
 of failing: what it calls is not counted (the report says so);
 --object PATH names an object linked ahead of the runtime (the target's
-memcpy and memset, ports/tms570/mem): its functions replace the
+memcpy and memset, Mem_C of ports/mem): its functions replace the
 runtime's of the same name; --self-once NAME admits a subprogram that calls itself once more; --libgcc
 names the libgcc.a the program links when the runtime has none
 of its own; --dynamic-lower counts a dynamic frame not in DYNAMIC at its static part

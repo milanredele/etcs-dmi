@@ -54,11 +54,17 @@ if [ -z "${STACK_NO_BUILD:-}" ]; then
       | sed 's/^/size of the objects (text data bss dec hex): /'
 fi
 
-# the target's memcpy and memset (ports/tms570/mem), linked ahead of
-# the runtime's: measured from their own object
-MEM_O=$ROOT/obj/evc/tms570_mem$OPT_SUFFIX.o
-"$TOOLCHAIN/bin/arm-eabi-gcc" -c -mbig-endian -mbe32 -marm -mcpu=cortex-r5 \
-   -o "$MEM_O" "$ROOT/ports/tms570/mem/tms570_mem.S"
+# the target's memcpy and memset (Mem_C of ports/mem, the unit the
+# QEMU builds link ahead of the runtime's), compiled with the switches
+# of qemu/evc_qemu.gpr and build.sh: measured from their own object
+MEM_DIR=$ROOT/obj/evc/mem$OPT_SUFFIX
+MEM_O=$MEM_DIR/mem_c.o
+mkdir -p "$MEM_DIR"
+(cd "$MEM_DIR" && "$TOOLCHAIN/bin/arm-eabi-gcc" -c --RTS="$RTS" \
+   -mbig-endian -mbe32 -marm -mcpu=cortex-r5 -mfpu=vfpv3-d16 \
+   -mfloat-abi=hard "$OPT_FLAG" -ffunction-sections -fdata-sections \
+   -gnatp -fno-tree-loop-distribute-patterns -funroll-loops \
+   -I"$ROOT/ports/mem" "$ROOT/ports/mem/mem_c.adb")
 
 exec python3 "$ROOT/ports/tms570/stack.py" \
    --objdir "$ROOT/obj/evc/tms570$OPT_SUFFIX" --rts "$RTS" \

@@ -13,18 +13,11 @@ with "../../../etcs_evc.gpr";
 project Evc_Qemu is
 
    for Languages use ("Ada", "Asm_Cpp");
-   --  memcpy and memset of the target (the unit Mem_C), ahead of the
-   --  runtime's: ETCS_MEM=asm (the default) the assembly of
-   --  ports/tms570/mem, ETCS_MEM=ada the proved Ada unit of ports/mem
-   --  (the reference the assembly is measured against)
-   type Mem_T is ("asm", "ada");
-   Mem : Mem_T := external ("ETCS_MEM", "asm");
-   Mem_Dir := "../mem";
-   case Mem is
-      when "asm" => null;
-      when "ada" => Mem_Dir := "../../mem";
-   end case;
-   for Source_Dirs use ("../../../sim", "../../../common", ".", Mem_Dir);
+   --  memcpy and memset of the target: the proved Ada unit Mem_C of
+   --  ports/mem, ahead of the runtime's (the mains with it); the link's
+   --  map of each main names the object they come from, and
+   --  qemu/setup.sh fails the build when it is not mem_c.o
+   for Source_Dirs use ("../../../sim", "../../../common", ".", "../../mem");
    for Object_Dir use "../../../obj/qemu";
    for Exec_Dir use "../../../obj/qemu";
    --  the bench's scenario (qemu.sh) and the replay of a record of the
@@ -51,11 +44,14 @@ project Evc_Qemu is
    end Binder;
 
    package Linker is
-      for Switches ("Ada") use
-        ("-T", Evc_Qemu'Project_Dir & "qemu.ld",
-         "-Wl,--be8", "-Wl,-Map=qemu_bench.map",
-         --  one RAM holds code and data on this machine (qemu.ld)
-         "-Wl,--no-warn-rwx-segments");
+      Common := ("-T", Evc_Qemu'Project_Dir & "qemu.ld", "-Wl,--be8",
+                 --  one RAM holds code and data on this machine (qemu.ld)
+                 "-Wl,--no-warn-rwx-segments");
+      --  a map per main, in the directory of the mains
+      for Switches ("qemu_bench.adb") use
+        Common & ("-Wl,-Map=qemu_bench.map");
+      for Switches ("qemu_replay.adb") use
+        Common & ("-Wl,-Map=qemu_replay.map");
    end Linker;
 
 end Evc_Qemu;

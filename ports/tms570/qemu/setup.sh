@@ -47,21 +47,9 @@ export PATH
 # the switches of build.sh, to the letter
 TARGET_FLAGS="-mbig-endian -mbe32 -marm -mcpu=cortex-r5 -mfpu=vfpv3-d16 -mfloat-abi=hard"
 
-# The memory routines linked (evc_qemu.gpr's ETCS_MEM: asm, the default,
-# or ada): each in object directories of its own, as a level is. In one
-# directory gprbuild keeps the other routine's objects of the unit of
-# the same name and the link takes the runtime's memcpy and memset: the
-# outputs stay equal and only the instruction counts are wrong.
-case "${ETCS_MEM:-asm}" in
-   asm) MEM_SUFFIX= ;;
-   ada) MEM_SUFFIX=-ada ;;
-   *) echo "ETCS_MEM: ${ETCS_MEM} is not asm or ada" >&2
-      exit 1 ;;
-esac
-SUFFIX=$OPT_SUFFIX$MEM_SUFFIX
+SUFFIX=$OPT_SUFFIX
 OUT=$ROOT/obj/qemu$SUFFIX
-# the mains (evc_qemu.gpr's Exec_Dir and the subdirectory of the level
-# and of the routines)
+# the mains (evc_qemu.gpr's Exec_Dir and the subdirectory of the level)
 QEMU_BIN=$ROOT/obj/qemu/qemu$SUFFIX
 mkdir -p "$OUT/run"
 
@@ -85,6 +73,18 @@ qemu_build() {
       echo "qemu: the build has messages (obj/qemu/build.log)"
       exit 1
    fi
+   # memcpy and memset of each main are Mem_C's (ports/mem), never the
+   # runtime's (s-memcop.o, s-memset.o): a stale object of the unit
+   # Mem_C links the runtime's, whose outputs are equal and whose
+   # instruction counts are wrong
+   for m in qemu_bench qemu_replay; do
+      MAP=$QEMU_BIN/$m.map
+      if [ "$(grep -A1 -E '^ \.text\.(memcpy|memset)' "$MAP" | grep -c 'mem_c\.o')" -ne 2 ] \
+         || grep -E 's-mem(cop|set)\.o' "$MAP" >/dev/null; then
+         echo "qemu: $m does not link memcpy and memset of Mem_C ($MAP)"
+         exit 1
+      fi
+   done
 }
 
 # Run the program $1 under the emulator in the current directory, at
