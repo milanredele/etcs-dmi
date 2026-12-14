@@ -89,9 +89,9 @@ package body ESP32P4_Panel is
                C := RGB_Colors (Color'Val (Pix));
             end if;
          end if;
-         Line (3 * X)     := Unsigned_8 (C.R);
+         Line (3 * X)     := Unsigned_8 (C.B);
          Line (3 * X + 1) := Unsigned_8 (C.G);
-         Line (3 * X + 2) := Unsigned_8 (C.B);
+         Line (3 * X + 2) := Unsigned_8 (C.R);
       end loop;
    end Panel_Line;
 

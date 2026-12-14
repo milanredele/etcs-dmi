@@ -19,7 +19,8 @@ project Etcsdmi is
       "ports/bench", "ports/bench/board",
       "ports/board", "ports/net",
       "ports/esp32p4/panel", "ports/esp32p4/eth",
-      "ports/mem");
+      "ports/mem",
+      "ports/esp32p4/dsi");
    case Build is
       when "fast"  => for Object_Dir use "obj";
       when "debug" => for Object_Dir use "obj/debug";
@@ -33,7 +34,8 @@ project Etcsdmi is
                  "evc_join_board.adb", "evc_join_dmi.adb",
                  "esp32p4_panel_test.adb", "esp32p4_emac_ring_test.adb",
                  "mem_test.adb",
-                 "esp32p4_link_host.adb");
+                 "esp32p4_link_host.adb",
+                 "esp32p4_dsi_test.adb");
 
    package Ide is
       for Vcs_Kind use "git";

@@ -1,0 +1,52 @@
+--  ETCS DMI
+--  Copyright (C) 2026  Milan Redele
+--
+--  This program is free software: you can redistribute it and/or modify
+--  it under the terms of the GNU General Public License as published by
+--  the Free Software Foundation, either version 3 of the License, or
+--  (at your option) any later version.
+--
+--  This program is distributed in the hope that it will be useful,
+--  but WITHOUT ANY WARRANTY; without even the implied warranty of
+--  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--  GNU General Public License for more details.
+--
+--  You should have received a copy of the GNU General Public License
+--  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+--  The panel's frame in the ESP32-P4's PSRAM and its way to the DSI
+--  bridge, for the bare board, polled. Map_PSRAM writes the PSRAM's MMU
+--  entries that place the first pages of the PSRAM at 0x4800_0000 (the
+--  manual version 1.0 describes the MMU in 9.3.3 without registers: the
+--  registers SPI_MEM_S_MMU_ITEM_INDEX / CONTENT at 0x5008_E380 / 37C,
+--  by analogy with the flash's SPI_MEM_C pair of ESP-IDF's
+--  spi_mem_c_reg.h at the PSRAM's MSPI base 0x5008_E000 of reg_base.h,
+--  and the entry's bits SOC_MMU_PSRAM_VALID (11) and SOC_MMU_ACCESS_PSRAM
+--  (10) of ESP-IDF's ext_mem_defs.h, Apache-2.0, read as documentation).
+--  The PSRAM's controller is not brought up: the emulator needs none, the
+--  board does. Start_Frame gives a frame to the VDMA (chapter 7, the
+--  DesignWare AXI DMA at 0x5008_1000, 7.7.4: one contiguous block, from
+--  memory to the bridge's input at 0x5010_5000 by the hardware
+--  handshake 0 of Table 7.4-1, the VDMA the flow controller); the
+--  channel stops after the block (7.5.4.1), so a frame is given again
+--  after each Block_Done. The fields' places of the channel's registers
+--  are the manual's lists (Registers 7.3 to 7.14) put on the DesignWare
+--  layout (from memory).
+
+with Interfaces; use Interfaces;
+
+package ESP32P4_VDMA is
+
+   PSRAM_Base : constant := 16#4800_0000#;
+
+   procedure Map_PSRAM (Bytes : Natural);
+
+   procedure Start_Frame (Source : Unsigned_32; Bytes : Natural;
+                          Started : out Boolean);
+
+   function Block_Done return Boolean;
+
+   --  DMAC_CHn_STATUS0_REG of the channel (Register 7.x, 0x130 + n)
+   function Channel_Status return Unsigned_32;
+
+end ESP32P4_VDMA;

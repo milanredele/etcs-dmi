@@ -17,6 +17,8 @@
 #   ports/esp32p4/build.sh link   # obj/esp32p4/link/link.bin and link.xip:
 #                                 # the DMI's box with its link to the
 #                                 # on-board over the EMAC (ports/esp32p4/link)
+#   ports/esp32p4/build.sh dsi    # obj/esp32p4/dsi/dsi.bin: the display's
+#                                 # driver and the panel's start (ports/esp32p4/dsi)
 #
 # Exit status 0 when the image is built and reads back, 1 on a failure or a
 # message of the build, 77 with a line "esp32p4: SKIPPED: ..." when gprbuild,
@@ -59,7 +61,9 @@ case ${1:-first} in
           OUT=$ROOT/obj/esp32p4/eth ;;
    link)  PROJECT=link/esp32p4_link.gpr; EXE=link
           OUT=$ROOT/obj/esp32p4/link ;;
-   *)     echo "esp32p4: unknown program $1 (first, dmi, echo, link)"; exit 1 ;;
+   dsi)   PROJECT=dsi/esp32p4_dsi.gpr; EXE=dsi
+          OUT=$ROOT/obj/esp32p4/dsi ;;
+   *)     echo "esp32p4: unknown program $1 (first, dmi, echo, link, dsi)"; exit 1 ;;
 esac
 mkdir -p "$OUT"
 # the start and the memory map are not in gprbuild's dependencies
@@ -80,7 +84,7 @@ fi
 
 "$TOOLCHAIN/bin/$TRIPLET-size" -A "$OUT/$EXE" | \
    awk '$1 ~ /^\.(loader|text|rodata|data|bss|stack)$/ { printf "%-8s %7d B at 0x%08x\n", $1, $2, $3 }'
-if [ "$EXE" = echo ]; then
+if [ "$EXE" = echo ] || [ "$EXE" = dsi ]; then
    python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/$EXE" "$OUT/$EXE.bin"
 else
    python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/$EXE" "$OUT/$EXE.bin" \
@@ -90,8 +94,8 @@ python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" --check "$OUT/$EXE.bin"
 if [ "$EXE" = dmi ] || [ "$EXE" = link ]; then
    echo "esp32p4: built; to flash: write_flash 0x2000 $OUT/$EXE.bin 0x10000 $OUT/$EXE.xip"
    exit 0
-elif [ "$EXE" = echo ]; then
-   echo "esp32p4: built; to flash: write_flash 0x2000 $OUT/echo.bin"
+elif [ "$EXE" = echo ] || [ "$EXE" = dsi ]; then
+   echo "esp32p4: built; to flash: write_flash 0x2000 $OUT/$EXE.bin"
    exit 0
 fi
 python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/probe" "$OUT/probe.bin"
