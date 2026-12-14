@@ -8,8 +8,8 @@
 project ESP32P4_First is
 
    for Languages use ("Ada", "Asm_Cpp");
-   --  the panel's picture and touch, the DMI's colours they use, memcpy
-   --  and memset of ports/mem
+   --  the panel's picture and touch, the DMI's colours they use, memcpy,
+   --  memmove and memset of ports/mem
    for Source_Dirs use (".", "../panel", "../../../dmi", "../../mem");
    for Object_Dir use "../../../obj/esp32p4/first";
    for Exec_Dir use "../../../obj/esp32p4/first";
@@ -26,7 +26,7 @@ project ESP32P4_First is
         --  ports/dmi/dmi_light.gpr)
         ("-O2", "-gnatwa", "-gnatw.X", "-g",
          "-ffunction-sections", "-fdata-sections");
-      --  memcpy and memset, as ports/dmi/dmi_light.gpr compiles them
+      --  memcpy, memmove and memset, as ports/dmi/dmi_light.gpr compiles them
       for Switches ("mem_c.adb") use
         Compiler'Switches ("Ada")
         & ("-fno-tree-loop-distribute-patterns", "-funroll-loops", "-gnatp");

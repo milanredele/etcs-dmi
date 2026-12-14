@@ -268,8 +268,8 @@ its source, in the order to check:
 
 **Stage 2, the DMI on the chip (built, `ports/esp32p4/dmi`; B10688):**
 `DMI_Core` renders the reference pictures of `ports/dmi/pictures`
-(`dmi_light_pictures.*`, `dmi_memset.*` and the pictures reused as a
-source directory) and the program prints the frame's SHA-256 (ours,
+(`dmi_light_pictures.*` and the pictures reused as a source directory,
+memcpy, memmove and memset from `ports/mem`) and the program prints the frame's SHA-256 (ours,
 `ESP32P4_SHA256`) on UART0; `run.sh dmi` compares it with
 `test/golden/planning_fs.sha256` (`DMI_PICTURE=driver_id` with
 `startup_driver_id`; `messages_full` has no golden). The arrangement is
@@ -361,8 +361,8 @@ of its own (40000: the program takes it from the first datagram refused
 for its port). Both are in `ESP32P4_Emu_Net` (used by the echo and the
 DMI's box, checked against `Net_Box` by `obj/esp32p4_emac_ring_test`);
 `Net_Box` stays strict (the user's decision of 2026-12-14). All the
-board's programs link memcpy and memset of `ports/mem` (`Mem_C`; memmove
-stays the runtime's).
+board's programs link memcpy, memmove and memset of `ports/mem`
+(`Mem_C`).
 
 ## The DMI's box with its link to the on-board (ports/esp32p4/link)
 

@@ -240,8 +240,13 @@ def read_runtime(objdump, libs):
                 cur = None
                 continue
             m = FUNC.match(line)
+            if m and m.group(1).startswith(".L"):
+                # a local label inside the function (RISC-V objects keep
+                # them as symbols): the function goes on
+                continue
             if m:
                 name = m.group(1)
+                auipc = None
                 cur = Function(obj + ":" + name, name, 0, obj)
                 cur.indirect = False
                 cur.dynamic = False
@@ -253,7 +258,9 @@ def read_runtime(objdump, libs):
                 continue
             m = RELOC.match(line)
             if m:
-                cur.calls.append(m.group(2))
+                # a jump to a local label of the function is no call
+                if not m.group(2).startswith(".L"):
+                    cur.calls.append(m.group(2))
                 pending_bl = None
                 continue
             if pending_bl:
@@ -284,9 +291,27 @@ def read_runtime(objdump, libs):
                 # a call by a register other than the "auipc ra" of a
                 # call's relocation (RISC-V)
                 cur.indirect = True
-            elif op == "jal" and re.search(r'<([^>+]+)>$', args):
+            elif op == "jal" and re.search(r'<([^>+.][^>+]*)>$', args):
                 t = re.search(r'<([^>+]+)>$', args)
                 pending_bl = t.group(1)
+            elif op == "auipc":
+                # the first half of a call or tail call (its relocation
+                # names the callee) or of an address
+                auipc = args.split(",")[0]
+            elif op == "jr":
+                # "jr ra" returns; "jr t1" after "auipc t1" with a call's
+                # relocation is a tail call already counted; a jump by any
+                # other register is an indirect (tail) call
+                r = re.match(r'(\w+)', args)
+                if r and r.group(1) != "ra" and r.group(1) != auipc:
+                    cur.indirect = True
+            elif op == "j":
+                # a direct tail call inside the object carries no
+                # relocation: "j 0 <name>" (a jump inside the function
+                # names a local label or the function's own address)
+                t = re.search(r'<([^>+]+)>$', args)
+                if t and not t.group(1).startswith(".L") and t.group(1) != cur.name:
+                    pending_bl = t.group(1)
             elif op.startswith("blx") and re.match(r'r\d|ip|lr', args):
                 cur.indirect = True
             elif op == "bl":
@@ -329,6 +354,12 @@ UNBOUNDED = None
 # more (Float'Decompose normalises a denormal by one call of itself): its
 # frame counted twice, the self call not followed
 SELF_ONCE = []
+# --outside NAME: a function the analysed libraries do not hold (putchar
+# of the C library under the runtime's own last-chance handler, which the
+# programs replace by theirs): a call to it is listed, not followed, and
+# the worst case is a lower bound
+OUTSIDE = []
+OUTSIDE_CALLS = []
 
 
 def resolve(fn, by_name, rt_by_name, rt_obj_of):
@@ -347,6 +378,10 @@ def resolve(fn, by_name, rt_by_name, rt_obj_of):
             if cands and len(cands) > 1 and rt_obj_of:
                 same = [x for x in cands if x.where == rt_obj_of(fn)]
                 cands = same or cands
+        if not cands and c in OUTSIDE:
+            # --outside: not followed, the worst case a lower bound
+            OUTSIDE_CALLS.append("%s -> %s" % (fn.name, c))
+            continue
         if not cands:
             fail("call from %s (%s) to %s, defined nowhere" % (fn.name, fn.where, c))
         if len(cands) > 1:
@@ -398,6 +433,9 @@ def main():
     ap.add_argument("--entry", action="append", default=[])
     ap.add_argument("--dynamic", action="append", default=[])
     ap.add_argument("--indirect-ok", action="store_true")
+    ap.add_argument("--outside", action="append", default=[],
+                    help="a function no library read holds: listed, not "
+                    "followed, the worst case a lower bound")
     ap.add_argument("--dynamic-lower", action="store_true")
     ap.add_argument("--libgcc", help="libgcc.a when the runtime has none")
     ap.add_argument("--object", action="append", default=[],
@@ -415,6 +453,7 @@ def main():
     if args.dynamic_lower:
         UNBOUNDED = []
     SELF_ONCE[:] = args.self_once
+    OUTSIDE[:] = args.outside
 
     funcs, by_name = read_call_graphs(args.objdir, args.objdump)
     libs = [os.path.join(args.rts, "adalib", "libgnat.a"),
@@ -506,6 +545,17 @@ def main():
     # own entry point, as the hosted DMI's streams) costs the program's
     # stack nothing; one that is reached is not followed, and the worst
     # case is then a lower bound
+    if OUTSIDE_CALLS:
+        print("\nCalls to functions outside the libraries read (--outside, "
+              "not followed):")
+        for c in sorted(set(OUTSIDE_CALLS)):
+            print("  " + c)
+        print("\nWorst case: at least %d bytes (a lower bound)" % worst)
+        if args.budget:
+            fail("a lower bound is no bound: the budget of %d cannot be "
+                 "verified" % args.budget)
+        print("stack: ok (a lower bound)")
+        return
     callers = sorted(set(INDIRECT or []), key=lambda f: f.name)
     reached = [fn for fn in callers if fn.key in reach]
     if [fn for fn in callers if fn.key not in reach]:
