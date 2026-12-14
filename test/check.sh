@@ -156,6 +156,9 @@ start esp32p4_emac_ring_test 1 ./obj/esp32p4_emac_ring_test
 start esp32p4_dsi_test 1 ./obj/esp32p4_dsi_test
 # the memory routines of the bare targets: every alignment and length
 start mem_test 1 ./obj/mem_test
+# the website's documentation: every chapter converts, every link and demo
+# exists, the tables of site/js/generated/ are today's (its self-test too)
+start site_docs 1 python3 test/tools/site_docs.py --check
 wait
 
 # Every result in the order above; a failing check shows its last lines

@@ -1,0 +1,144 @@
+/* The site's look: a railway cab display's, sober. The dark scheme takes
+   the DMI's own background (DARK_BLUE, 3 17 34: dmi/general_parameters.ads,
+   DMI 5.2.1.3) and its accents (ORANGE, YELLOW, GREY); the light one the
+   same accents on paper. No animation beyond the demos. */
+
+:root {
+  --bg: #f6f7f9;
+  --fg: #14202e;
+  --muted: #4d5966;
+  --panel: #e6eaef;
+  --line: #c3c9d1;
+  --link: #21496b;
+  --accent: #b86e00;
+  --focus: #dfdf00;
+  --code-bg: #e9edf2;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: rgb(3, 17, 34);         /* DARK_BLUE */
+    --fg: rgb(225, 228, 232);
+    --muted: rgb(150, 150, 150);  /* MEDIUM_GREY */
+    --panel: rgb(8, 24, 57);      /* SHADOW */
+    --line: rgb(33, 49, 74);      /* PASP_DARK */
+    --link: rgb(160, 196, 232);
+    --accent: rgb(234, 145, 0);   /* ORANGE */
+    --focus: rgb(223, 223, 0);    /* YELLOW */
+    --code-bg: rgb(8, 24, 57);
+  }
+}
+
+* { box-sizing: border-box; }
+
+html { background: var(--bg); color: var(--fg); }
+
+body {
+  margin: 0;
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+a { color: var(--link); }
+a:focus-visible, button:focus-visible, select:focus-visible, [tabindex]:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 1rem; top: 1rem; background: var(--panel); padding: .5rem 1rem; z-index: 1; }
+
+header.site, footer.site {
+  border-color: var(--line);
+  border-style: solid;
+  border-width: 0 0 1px;
+  padding: .75rem 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1.5rem;
+  align-items: baseline;
+}
+footer.site { border-width: 1px 0 0; color: var(--muted); font-size: .9rem; display: block; }
+header.site .name { font-weight: 700; text-decoration: none; color: var(--fg); }
+header.site nav a { margin-right: 1rem; }
+
+main { max-width: 46rem; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+main.wide { max-width: 72rem; }
+
+.doc-layout { display: grid; grid-template-columns: 15rem minmax(0, 46rem); gap: 2rem;
+              max-width: 66rem; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+.doc-layout > main { padding: 0; margin: 0; max-width: none; }
+nav.chapters ol { padding-left: 1.25rem; margin: 0; }
+nav.chapters li.planned { color: var(--muted); }
+nav.chapters [aria-current="page"] { font-weight: 700; }
+nav.toc { border-left: 3px solid var(--line); padding-left: 1rem; margin: 1rem 0 2rem; }
+nav.toc h2 { font-size: 1rem; margin: 0 0 .25rem; }
+nav.toc ul { list-style: none; padding: 0; margin: 0; }
+nav.toc li.sub { padding-left: 1rem; }
+
+@media (max-width: 52rem) {
+  .doc-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+h1, h2, h3, h4 { line-height: 1.25; }
+h1 { font-size: 1.9rem; }
+h2 { font-size: 1.4rem; margin-top: 2.2rem; }
+h3 { font-size: 1.15rem; }
+h1 .anchor, h2 .anchor, h3 .anchor, h4 .anchor {
+  font-weight: 400; color: var(--muted); text-decoration: none; opacity: 0;
+}
+h1:hover .anchor, h2:hover .anchor, h3:hover .anchor, h4:hover .anchor,
+.anchor:focus { opacity: 1; }
+
+code { font: .9em/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+       background: var(--code-bg); padding: .05em .25em; border-radius: 3px; }
+pre { background: var(--code-bg); padding: .75rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+
+blockquote { margin: 1rem 0; padding: .1rem 1rem; border-left: 4px solid var(--accent);
+             background: var(--panel); }
+
+.table { overflow-x: auto; }
+table { border-collapse: collapse; margin: 1rem 0; }
+th, td { border-bottom: 1px solid var(--line); padding: .3rem .6rem; text-align: left;
+         vertical-align: top; }
+
+img { max-width: 100%; height: auto; }
+
+table.status th { font-weight: 400; }
+table.status td:nth-child(2) { font-weight: 700; text-align: right; white-space: nowrap; }
+table.status td:nth-child(3) { color: var(--muted); font-size: .9rem; }
+
+.links { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem;
+         padding: 0; list-style: none; }
+.links li { border: 1px solid var(--line); border-radius: 4px; padding: .6rem .8rem;
+            background: var(--panel); }
+.links a { font-weight: 700; }
+
+/* the demos */
+figure.demo { margin: 1.5rem 0; padding: .75rem; border: 1px solid var(--line);
+              border-radius: 4px; background: var(--panel); }
+figure.demo figcaption { color: var(--muted); font-size: .9rem; margin-top: .5rem; }
+.demo-note { margin: 0; color: var(--muted); }
+.demo-failed { color: var(--accent); }
+.demo-row { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-start; }
+canvas.dmi-screen { image-rendering: pixelated; image-rendering: crisp-edges; display: block;
+                    touch-action: none; max-width: none; }
+canvas.strip { width: 100%; max-width: 640px; height: auto; display: block; }
+.demo-controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.demo-controls button, .demo-controls select {
+  font: inherit; font-size: .9rem; padding: .25rem .7rem; color: var(--fg);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 3px;
+}
+.demo-readout { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9rem; }
+.frames { max-height: 22rem; overflow-y: auto; font-size: .8rem; margin-top: .5rem;
+          border-top: 1px solid var(--line); width: 100%; }
+.frames div { padding: .1rem 0; border-bottom: 1px solid var(--line); }
+.frames div span { color: var(--muted); }
+.frames div.to-onboard span { color: var(--accent); }
+.frames code { background: none; white-space: pre-wrap; word-break: break-all; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ETCS DMI and on-board in Ada</title>
+    <meta name="description" content="An open-source ETCS Driver Machine Interface and on-board computer in Ada and SPARK, running live in the browser.">
+    <link rel="stylesheet" href="{{root}}style.css">
+    <script type="module" src="{{root}}js/demo.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to the content</a>
+    <header class="site">
+      <a class="name" href="{{root}}index.html">ETCS DMI</a>
+      <nav aria-label="Site">
+        <a href="{{root}}docs/index.html">Documentation</a>
+        <a href="{{root}}test/wasm/">Test bench</a>
+        <a href="{{github}}">Repository</a>
+      </nav>
+    </header>
+    <main id="content" class="wide">
+      <h1>A train's cab display and its on-board computer, in Ada</h1>
+      <p>
+        The DMI is the screen in a train's cab that tells the driver how fast
+        the train may go, where it has to brake and what lies ahead; this
+        project implements it in Ada 2012 for small embedded hardware, after
+        the DMI specification of the European Union Agency for Railways
+        (ERA_ERTMS_015560 v4.0.0).
+        Beside it the repository holds an ETCS on-board computer after
+        SUBSET-026 v4.0.0, written in SPARK and checked by proof, for a
+        TMS570 board.
+        What runs below is that same Ada code compiled to WebAssembly: the
+        DMI and the on-board on a simulated line, an automatic driver at
+        the desk.
+      </p>
+
+      <!-- demo: mission preset=default size=small -->
+
+      <h2>Where to go</h2>
+      <ul class="links">
+        <li><a href="{{root}}test/wasm/">The test bench</a><br>the DMI, the on-board and the track in full, with a desk, a touch screen and a wire that loses frames on demand</li>
+        <li><a href="{{root}}docs/index.html">The documentation</a><br>for developers: how the code is laid out, how it is tested, with live demos</li>
+        <li><a href="{{github}}">The repository</a><br>the Ada sources, the tests, the specifications' coverage</li>
+        <li><a href="{{github}}/blob/master/doc/EVC-PLAN.md">The plan</a><br>how the on-board is built, phase by phase, and what is left</li>
+      </ul>
+
+      <h2>Status</h2>
+      <p>Counted from the repository when this site was built (commit {{commit}} of {{date}}); each line names the file it comes from and the date of its last change.</p>
+      {{status}}
+    </main>
+    <footer class="site">
+      <p>
+        This is a personal, open-source implementation after the public
+        specifications (ERA_ERTMS_015560, SUBSET-026). It is not a
+        certified product and is not fit for use on a train.
+        Licence: <a href="{{github}}/blob/master/LICENSE">GNU General Public License, version 3</a>.
+        Built from commit {{commit}} of {{date}}.
+      </p>
+    </footer>
+  </body>
+</html>
