@@ -116,6 +116,11 @@ for ARCH in ${*:-arm riscv}; do
       STATUS=1
       continue
    fi
+   # memcpy, memmove and memset are Mem_C's (ports/mem), never the runtime's
+   if ! sh "$ROOT/ports/mem/check_map.sh" "$OUT/dmi_light.map" "dmi-light: $ARCH"; then
+      STATUS=1
+      continue
+   fi
    ELF=$OUT/dmi_light
 
    echo "== $ARCH ($TRIPLET, $(basename "$RTS"), $QEMU $MACHINE)"

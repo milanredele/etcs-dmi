@@ -86,6 +86,8 @@ if grep -E "$MSG" "$OUT/build.log" >/dev/null; then
    echo "esp32p4: the build has messages ($OUT/build.log)"
    exit 1
 fi
+# memcpy, memmove and memset are Mem_C's (ports/mem), never the runtime's
+sh "$ROOT/ports/mem/check_map.sh" "$OUT/$EXE.map" "esp32p4: $EXE" || exit 1
 
 "$TOOLCHAIN/bin/$TRIPLET-size" -A "$OUT/$EXE" | \
    awk '$1 ~ /^\.(loader|text|rodata|data|bss|stack)$/ { printf "%-8s %7d B at 0x%08x\n", $1, $2, $3 }'
