@@ -16,8 +16,10 @@ is
    Refused   : Natural := 0;
    Pending   : Boolean := False;
    Last      : Status_T := Accepted;
-   --  the gamma train of the image loaded (No_Gamma for a lambda train)
-   Gam       : Gamma_T := No_Gamma;
+   --  the gamma train of the image loaded (No_Gamma for a lambda train;
+   --  its defaults are No_Gamma's: no initial value, so that it is not
+   --  a second copy of No_Gamma in the flash)
+   Gam       : Gamma_T;
    --  the Train Data sets of the image loaded (none before version 5)
    Sets_In   : Train_Set_Table_T := No_Train_Sets;
 

@@ -600,7 +600,35 @@ is
       Extra             : Train_Data_Extra_T := (others => <>);
    end record;
 
-   No_Gamma : constant Gamma_T := (others => <>);
+   --  The gamma models of no train, every component its default: named
+   --  with static values down to the steps, so that the constant is in
+   --  the flash, not built in RAM by the elaboration (evc_test checks it
+   --  equal to the defaults)
+   No_Gamma : constant Gamma_T :=
+     (A_Brake_Emergency | A_Brake_Service | A_Brake_Normal =>
+        (Count => 0, Steps => (others => (Speed => 0, Decel => 0))),
+      T_Brake_Emergency | T_Brake_Service => 0,
+      Extra =>
+        (T_Brake_Emergency_React | T_Brake_Service_React => 0,
+         Kdry_Rst => (others => (others => 1_000)),
+         Kwet_Rst => (others => 1_000),
+         Kn_Plus | Kn_Minus =>
+           (Count => 0, Steps => (others => (Speed => 0, Decel => 0))),
+         Normal_Service_G | Normal_Service_P =>
+           (others =>
+              (Count => 0, Steps => (others => (Speed => 0, Decel => 0)))),
+         A_SB01 | A_SB12 => 0,
+         M_Rotating_Nom => 0,
+         By_Combination => False,
+         A_Emergency_Combination | A_Service_Combination =>
+           (others =>
+              (Count => 0, Steps => (others => (Speed => 0, Decel => 0)))),
+         T_Emergency_Combination | T_Service_Combination =>
+           (others => (React => 0, Build_Up => 0)),
+         Rst_By_Combination => False,
+         Rst_Combination =>
+           (others => (Kdry => (others => (others => 1_000)),
+                       Kwet => (others => 1_000)))));
 
    --  The outcome of a decoding (and of a load: Refused_In_Service is
    --  EVC_Core's, an image offered while the on-board runs)

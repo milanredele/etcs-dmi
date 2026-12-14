@@ -320,6 +320,7 @@ begin
    Scenario_Config_Lambda_GUI;
    Scenario_Config_Kn_Steps;
    Scenario_Config_CRC_Table;
+   Scenario_Config_No_Gamma;
    EVC_Test_Core.Scenario_Local_Time;
    Scenario_JRU_Format;
    Scenario_JRU_On_Board;
