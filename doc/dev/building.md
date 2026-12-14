@@ -123,7 +123,8 @@ run the command to see yours.
 | Command | Took |
 |---------|------|
 | `test/check.sh` from an empty `obj/` | about 3 min 40 s |
-| `test/check.sh` after a change of one on-board unit | about 2 min 45 s (the checks themselves are most of it: the SUBSET-076 runner and the fuzzers) |
+| `test/check.sh` after a change of one on-board unit | about 2 min 45 s (the on-board and everything that depends on it compiled again) |
+| `test/check.sh` with nothing to compile | about 70 s (the checks alone, side by side: the longest of them sets the time) |
 | `test/wasm/build.sh` (native toolchain, the host's build done) | about 20 s |
 | `evc/prove.sh`, the full proof with an empty cache | about twelve minutes (the project's estimate, not measured here) |
 
