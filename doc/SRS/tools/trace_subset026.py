@@ -498,11 +498,47 @@ def default_status(phase):
     return ("deferred", "E7") if phase == "E7" else ("todo", "")
 
 
+# The lines whose note holds a comma outside quotes (a note written by
+# hand): (line, clause) each, filled by read_csv, an error of --check
+UNQUOTED = []
+
+
 def read_csv(path):
+    """The rows of the matrix. A note is the last column: the fields a
+    comma outside quotes split off it (csv's rest, key None) are joined
+    back into it, so that the regeneration keeps a note written by hand
+    whole and quotes it; such a line is recorded in UNQUOTED."""
     if not path.exists():
         return None
+    UNQUOTED.clear()
     with path.open(newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+        rows = list(csv.DictReader(f))
+    for n, r in enumerate(rows, 2):
+        rest = r.pop(None, None)
+        if rest:
+            r["note"] = ",".join([r.get("note") or ""] + rest)
+            UNQUOTED.append((n, r.get("clause")))
+    return rows
+
+
+def selftest():
+    """The case of a note written by hand with a comma outside quotes:
+    read whole, written quoted, read back equal and no longer flagged."""
+    import tempfile
+    head = ",".join(COLUMNS)
+    line = "3.1.1,3,x,,,,,E3,done,EVC_X.Y (A, B: c); evc_test S"
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "m.csv"
+        p.write_text(head + "\n" + line + "\n", encoding="utf-8")
+        rows = read_csv(p)
+        assert rows[0]["note"] == "EVC_X.Y (A, B: c); evc_test S", rows
+        assert UNQUOTED == [(2, "3.1.1")], UNQUOTED
+        write_csv(p, rows)
+        text = p.read_text(encoding="utf-8")
+        assert text.endswith(',"EVC_X.Y (A, B: c); evc_test S"\n'), text
+        again = read_csv(p)
+        assert again == rows and UNQUOTED == [], (again, UNQUOTED)
+    return True
 
 
 def write_csv(path, rows):
@@ -667,6 +703,9 @@ def check(rows, existing):
     if existing and list(existing[0].keys()) != list(COLUMNS):
         errors.append(f"columns are {list(existing[0].keys())}, "
                       f"expected {list(COLUMNS)}")
+    for n, c in UNQUOTED:
+        errors.append(f"line {n}: {c}: the note holds a comma outside "
+                      f"quotes; run the tool without an option to quote it")
     for n, r in enumerate(existing, 2):
         st, note = r.get("status", ""), (r.get("note") or "").strip()
         if st not in STATUSES:
@@ -802,6 +841,9 @@ def main():
     ap.add_argument("-v", "--verbose", action="store_true",
                     help="also list the repairs made to the markdown")
     args = ap.parse_args()
+    if args.check:
+        # the reading of a note written by hand, before the file's
+        selftest()
 
     if args.summary:
         existing = read_csv(args.csv)
