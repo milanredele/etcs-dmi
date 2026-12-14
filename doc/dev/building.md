@@ -54,7 +54,7 @@ for reasons of licence and size: the ERTMSFormalSpecs model
 (`../ERTMSFormalSpecs` or `$EFS_CHECKOUT`) and the converted SUBSET-076
 sequences (`../etcs-subset076` or `$S076_CHECKOUT`). Without them their
 checks run what the repository holds and say so (the
-[testing](index.md#chapters) chapter has the details).
+[testing](testing.md) chapter has the details).
 
 ## The project files
 
