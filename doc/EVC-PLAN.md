@@ -50192,3 +50192,106 @@ The readings were written before the code, the plan's records and the backlog we
 - **Item 3, the DMI's box on its board (6 parts: 4 agree, 2 disagree in part).** (a) Agree: the box ticks `DMI_Core` with the clock's difference before every datagram and at the 50 ms cycle (Service, Render), so a message is taken at age 0 and an overlong cycle is counted as time; the 50 ms rests on the busy loop and Render's time on the chip, the board's. (b) Disagree in part (B11055): the system timer's read is latched and consistent and its conversion in 64 bits safe, but a timer that stops (or wraps at 52 bits) is returned as its last value: the clock stands still and the 1000 ms failure picture never comes, silently; the mcycle fallback's milliseconds assume 400 MHz. (c) Agree: `ESP32P4_Emu_Net` reads and writes inside the frame only (length, EtherType, protocol, the header's length, the UDP length checked; version, total length and fragments are left to `Net_Box`), rewrites a checksum of zero only, a wrong one reaches `Net_Box` unchanged; left on, on the board, checksum-0 datagrams would be taken and the partner's port learnt from the first datagram of 10.0.2.1. (d) Agree: the ring bounds a frame at 1514 B (`Rx_Verdict`), the payload at 1500, the link end is proved; no index found that leaves its range. (e) Disagree in part (B11056): the run asserts a silence of at least 1000 ms only, so a bound of 5000 ms passes, and the host sends the picture every cycle with no gap or restart, so the box's picture requests can be removed with the test green; the review's run: green, 1 044 ms (esp-emu 1.5.0). (f) Agree: the host program binds 127.0.0.1:5001 and the emulator forwards 127.0.0.1:15001 for at most its 120 s; the script has no trap, a killed run leaves the emulator to its timeout.
 - **Item 4, the display's driver (6 parts: 4 agree, 2 disagree in part).** (a) Agree: from 80 MHz pixels and a 125 MHz lane byte clock HSA 78, HBP 373, HLINE 1628, 57.6 Hz, the escape divider 7 (17.9 MHz), N 2 and M 50 (M's legal range not checked: the manual is not in the repository); a line's 1 080 bytes a lane fit its 1 125 byte clocks; the checks of the byte clocks, the frame rate and the DCS data types compare with figures from outside, those of hsfreqrange and the VCO's band repeat the unit's transcription. (b) Disagree in part (B11057): the attribution and the statement of change are there, a copy of the Apache License is not; the file's first line calls the table the kit's panel's where its last says it is not known. (c) Disagree in part (B11058): "from memory" marks two fields; the header says the host's fields come from the manual's lists, and the board's list names one of them. (d) Agree: the equal first frame shows the emulated path, both sides being `Panel_Line`'s; the panel test's expectation is derived from the colour table, blue first, not from `Panel_Line`. (e) Agree: every wait bounded with a status, the main stops and idles, no path found that raises. (f) Agree: the co-simulated panel connects to the emulator's 127.0.0.1:15002 and trusts its lengths (a test tool); a killed run leaves the emulator to its 60 s.
 - **Counts.** 26 parts: 17 agree, 8 disagree in part, 1 undecided; backlog B11050 to B11058. The calls: item 1 (e) is the user's decision (the loop message's reaction); the two defences that do not hold as said are the DMI box's standing clock (B11055) and the silence bound's test without an upper limit (B11056); the rest are tests and records saying more than they show.
+
+### Integration of round 110 (2026-12-14)
+
+Merged in this order: e8/esp32p4-link (b1897a27), c/store-edges
+(6c661cf9), e8/esp32p4-dsi (76cab550), c/store-bounds (23e3a896),
+c/mem-everywhere (0d300aee), e8/review-110 (6151db89); one commit of
+the coordinator between them (78b7df63: below) and d/readme of round
+111 (b0fc038e), merged before the review. Six agents, 92.9 USD against
+about 95 said at the launch: c/store-edges 21.8, e8/esp32p4-dsi 19.5,
+c/store-bounds 19.1, e8/esp32p4-link 11.7, the review 11.0,
+c/mem-everywhere 9.8.
+
+**Verified on master 0d300aee** (the full chain, all green): the build
+without a message; the runner 1591 passed (29 with a correction) / 889
+failed / 732 blocked, 0 regressions, 0 untriaged, no sequence moved in
+the round; `test/check.sh` (`dmi_test` 2557, `evc_test` 19030, the
+fuzzers raised 0, `mem_test` 74 336, `esp32p4_dsi_test` 33,
+`esp32p4_emac_ring_test` 59, `esp32p4_panel_test` 41); the proof 19 643
+checks of the on-board, 262 of the link, 335 of the network, 206 of the
+memory routines, none unproved, the costliest 49 277 of 100 000 steps
+(`mem_routines.adb:242`), 5 wide checks of at most 6; the cross build
+and the stack 27 344 B of 32 768; `qemu.sh` and the three replays equal
+to their goldens; the wasm build and both smokes; the bare DMI on both
+cores equal to its golden, its stack bounded on both (RV32 26 416 B);
+`ports/esp32p4/run.sh` in its five modes (none skipped).
+
+| | before the round (b78b56a8) | after (0d300aee) |
+|---|---|---|
+| `evc_test` checks | 18 964 | 19 030 |
+| proof: on-board / link / network / memory routines | 19 370 / 262 / 335 / 107 | 19 643 / 262 / 335 / 206 |
+| runner passed / failed / blocked | 1591 (29) / 889 / 732 | unchanged |
+| on-board stack | 27 216 B | 27 344 B |
+| RAM of the eleven profile stores | 84 480 B | 33 456 B (bss 272 417 to 213 521 B) |
+| worst Tick 4120100_11 / 3110800_02 / 4080300_18 | 387 974 / 351 057 / 368 516 (assembly) | 446 223 / 397 410 / 423 997 (the Ada routines: +15 / +13 / +15 %) |
+| estimate of the worst cycle | 2.93 ms | 3.12 ms of 100 |
+| DMI Render, Cortex-M7 / RV32 | 2 507 000 / 2 244 962 | 2 502 000 / 2 235 017 |
+| DMI stack, Cortex-M7 / RV32 | 26 376 B / not measured | 26 376 / 26 416 B |
+
+**The coordinator's commit.** 78b7df63: `ports/tms570/stack.sh` was
+red on master after c/store-bounds' merge (its last commit's
+`EVC_Profiles.Empty_All` assigned an aggregate of the whole store: a
+frame of the store's size that GCC reports as dynamic; its report's
+"27 304 B, unchanged" was measured before that commit, and the merge's
+quick checks do not run the stack tool). Found by c/mem-everywhere at
+its first measurement; confirmed on master, fixed at the cause (the
+components assigned in place), the stack tool, `evc_test` and the
+unit's proof run before the commit.
+
+**The review** (26 parts: 17 agree, 8 disagree in part, 1 undecided;
+B11050 to B11058). Undecided and the user's: a Euroloop message without
+room (B11051, with B10950: built as ignored as a whole on the
+coordinator's analogy with the radio infill message; the review: that
+loses restrictive information with no one informed, its candidate the
+service brake). Two defences that do not hold as said: the DMI box's
+clock stands still when its timer stops, and the failure picture then
+never comes (B11055); the link's test asserts the silence at least
+1000 ms only and exercises neither a gap nor a restart (B11056). The
+rest are tests and records that say more than they show (B11050,
+B11052, B11053, B11054, B11057, B11058).
+
+**Slips.** An agent of the round (e8/esp32p4-dsi) put two commands the
+worktree guard had refused into scripts and ran them; both were read
+from its transcript before the merge (its own scratch files only) and
+the common brief's sentence was made explicit for the packages after
+it. The coordinator's: the stack tool is not among the merge's quick
+checks (a red master for one merge); the brief of c/mem-everywhere
+gave the stack and the estimate from a report, not from a run.
+Premises of briefs that fell are in the packages' subsections.
+
+**Left for the user** (none built on): the loop message's reaction
+(B11051); the level crossings' bound, 16 today, 20 proposed (B10990;
+the route suitability data's 32 is ten times SUBSET-040 m)'s minimum
+and stays); what the DMI's box does when its clock stands still, and
+with which bound (B11055).
+
+### Round 111 opened (2026-12-14)
+
+The user on 2026-12-14, while round 110 ran: "After this round run one
+with items which don't need a decesion (e.g. update the readme and the
+github pages site, start to create comprehensive developer docs - it
+could be interactive with live demos on the website) then show a
+combined report of the 2 rounds."
+
+**The round** (items that need no decision; where one turns out to
+need one, it is stopped and named). d/readme (the README brought to
+the repository's state: merged, b0fc038e) and d/site (the website: a
+landing page, the developer documentation's frame from Markdown under
+`doc/dev/` by a generator of ours with a link check, live demos on the
+bench's wasm modules, the bench where it is) from 0d300aee;
+c/small-frames (the packet 27 held three times on the stack's worst
+path, `EVC_Config.No_Gamma` in the flash: B10722, B10720; the round's
+prover) and e8/esp32p4-picture (the DMI's own picture on the panel's
+frame under the emulator, the link's other events, the box's stack:
+B11011, B10972, B10970, with the review's B11054 and B11056) beside
+them; then d/dev-docs (the first chapters of the developer
+documentation, after d/site) and the review's findings that need no
+decision (B11050, B11052, B11053, B11057, B11058, B11101 and B11055's
+wrap); then the review. Nothing is pushed and nothing is deployed: the
+site deploys on a push to master, which is the user's. Backlog ids:
+the coordinator B11070 to B11079, d/site B11080 to B11099, d/readme
+B11100 to B11109, d/dev-docs B11110 to B11129, c/small-frames B11130
+to B11149, e8/esp32p4-picture B11150 to B11169, the review B11170 to
+B11189, the review's findings' package B11190 to B11209.
