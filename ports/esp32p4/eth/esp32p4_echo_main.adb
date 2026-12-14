@@ -31,6 +31,8 @@ with System.Machine_Code;
 with ESP32P4_Board;  use ESP32P4_Board;
 with ESP32P4_EMAC;
 with ESP32P4_EMAC_Ring;
+with Mem_C;
+pragma Unreferenced (Mem_C);  --  memcpy and memset, ahead of the runtime's
 with Net_Box;
 with Net_Ethernet;
 with Net_Wire;       use Net_Wire;

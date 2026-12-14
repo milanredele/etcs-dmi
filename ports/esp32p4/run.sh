@@ -227,7 +227,7 @@ case $MODE in
       grep '^etcs-dmi' "$OUT/uart.txt" || true
       [ -f "$OUT/echo.txt" ] && cat "$OUT/echo.txt"
       if [ $READY -eq 1 ] && [ $R -eq 0 ]; then
-         echo "esp32p4: echo: UDP over the EMAC's driver and ports/net echoed: one, a hundred, 1046 and 1472 bytes equal, 1473 dropped (esp-emu $EMU_VERSION, $((END - START)) s)"
+         echo "esp32p4: echo: UDP over the EMAC's driver and ports/net echoed: one, a hundred, 1046 and 1472 bytes equal, 1473 dropped and counted rx_long 1 (esp-emu $EMU_VERSION, $((END - START)) s)"
          exit 0
       fi
       [ $READY -eq 1 ] || { cat "$OUT/uart.txt"; tail -5 "$OUT/emu.err"; }

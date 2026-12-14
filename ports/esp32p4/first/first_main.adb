@@ -26,6 +26,8 @@
 with ESP32P4_Board;
 with ESP32P4_Panel;      use ESP32P4_Panel;
 with First_Text;
+with Mem_C;
+pragma Unreferenced (Mem_C);  --  memcpy and memset, ahead of the runtime's
 
 procedure First_Main is
    P      : constant Placement_T := Default_Placement;

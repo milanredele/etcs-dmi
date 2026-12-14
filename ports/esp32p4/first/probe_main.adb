@@ -25,6 +25,8 @@
 --  the manual's (ports/esp32p4/README.md), as in ESP32P4_Board.
 
 with ESP32P4_Board;   use ESP32P4_Board;
+with Mem_C;
+pragma Unreferenced (Mem_C);  --  memcpy and memset, ahead of the runtime's
 with Interfaces;      use Interfaces;
 with System.Machine_Code;
 with System.Storage_Elements;
