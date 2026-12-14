@@ -50119,3 +50119,28 @@ the review B11050 to B11069.
 - **Item 4 (B10890, in part).** Traction and current proved (`EVC_Profiles.Append_Room`, Pre `Count < Max_Stored`, after the store is emptied); the other stores keep `Lost` and the tests of item 3 (the coordinator's word): the Need_/Take_ binding goes through `Cut_Beyond`'s count (its Post `Count <= Count'Old`, not `Kept`), the decoders, the filters of 4.8 and Dispatch's order by kind.
 - **The decisions' words**: the four paths' headings say "decision: the user, 2026-12-14" (`EVC_Position.Refuse_Taken`, `EVC_Stored_Information.Group_Refused`, `EVC_Core.Stored.React_To_Released`; the matrix row 3.16.1.4).
 - Outside the units: none. Backlog: B10921, B10922, B10923 closed; B10890 appended; B10950.
+
+### A bound per profile store, the empty store out of RAM, a store cleared by its count (c/store-bounds) (2026-12-14)
+
+- **Numbers.** `evc_test` 19030 checks, 0 failures (19040 with item 0; the edge scenario's platforms take 10 encode checks fewer at the capacity 10); runner unmoved 1591 (29) / 889 / 732, 0 untriaged, no sequence moved; `qemu.sh` and the three replays equal to their goldens; the worst Tick of 4120100_11 391 479 instructions (391 272), of 3110800_02 344 038 (354 678: -3.0 %), of 4080300_18 372 022 (371 812); the estimate (warm) of 4120100_11 2.94 ms (2.95), of 3110800_02 2.84 ms (3.14); `stack.sh` 27 304 B (unchanged: the room check's frame, `Needs_T`, does not depend on the capacities). The full `evc/prove.sh`: the on-board 19 640 checks (19 406), the link 262, the network 335, the memory routines 107, none unproved, margin 45 769 of 100 000 steps, wide 5 of 6.
+- **Premises.** Held: the loop message wrote the stores without a room check (red on master: 32 route suitability data, a loop message with one more of another type, `Lost` 1); no reader goes beyond a store's count. Fell: a packet 67 in a loop message is not taken at all (the scenario's first trial, so the route suitability store served); a clear by the count reads the store, so the two units' `Clear`, Output down to `EVC_Core.Initialise` and `Power_Up` (tried In_Out: refused by flow at `EVC_Core`), write every element (`EVC_Profiles.Empty_All`): they run at the power-up only; the full aggregate in its place (`St := (Capacity => .., List => (others => No_Stored), ..)`) cost a memcpy per element (3110800_02's worst Tick 377 339 at cycle 2146).
+- **Item 0 (B10950, done).** `EVC_Stored_Information.Loop_Fits` counts the held loop message's store packets as `Take_Loop_Message` dispatches them (infill by the next main signal's group, the others by `Loop_Other_Origin`); without room the message is ignored as a whole, no brake, no report (decision: the coordinator's by the radio infill message's analogy, the user's confirmation pending; the alternative: the service brake of a refused balise group, 3.16.2). `EVC_Test_EOLM.Scenario_Loop_Room` and its control. The SR distances of the loop went to `Take_Loop_SRs` (the size rule).
+- **Item 1 (B10891, done).** `EVC_Profiles.Store_T (Capacity)`, `List (1 .. Capacity)`, `Dynamic_Predicate => Count <= Capacity`; a constrained subtype per store (`SSP_Store_T` ...) for its variable and its accessor, so no result of unknown size and no secondary stack; `Append`, `Append_Room`, `Room_For`, `Fits` on `St.Capacity`. Chosen against a generic per bound (eleven instances proved eleven times, eleven accessor types) and one type with a capacity component beside the count (the list still of the largest capacity: no RAM saved). The edge scenario (`Scenario_Store_Full`, its `Edge`) at each store's capacity.
+
+| Store | Rule (SUBSET-040 4.3.2.1) | Bound | Bytes before / after | Highest count seen (runner; evc_test outside the edges) |
+|---|---|---|---|---|
+| SSP | d) 50 | 100 | 7 696 / 8 016 | 31; 6 |
+| Gradients | f) 50 | 100 | 7 696 / 8 016 | 6; 4 (93 in `Scenario_Store_Full_Radio`'s control) |
+| ASP | o) 30 | 60 | 7 696 / 4 816 | 2; 2 |
+| TSR | e) 30 | 40 | 7 696 / 3 216 | 3; 3 |
+| Adhesion | q) 10 | 20 | 7 696 / 1 616 | 2; 1 |
+| PBD | s) 16 | 32 | 7 696 / 2 576 | 2; 6 |
+| Track conditions | l) 20 | 40 | 7 696 / 3 216 | 4; 2 |
+| Traction, current | j) 1, u) 1 | 2 each | 15 392 / 352 | 1; 1 |
+| Big metal masses, platforms | k) 5, t) 5 | 10 each | 15 392 / 1 632 | 3, 2; 1, 1 |
+| `Empty_Store` | | | 7 696 / 0 | |
+
+  The objects (`build.sh`): text 1 343 275 / 1 354 441 B, data 33 460 / 33 460, bss 272 417 / 213 521 (`evc_track_description.o` 48 992 / 31 072, `evc_track_conditions.o` 38 480 / 5 200, `evc_profiles.o` 7 816 / 120). The level crossings (`Max_LX` 16, v) 10) and the route suitability data (`Max_Suitability` 32, m) one list of each kind) keep their bounds: B10990 proposes `Max_LX` 20.
+- **Item 2 (B10720, in part).** `Empty_Store` gone with item 1; `EVC_Config.No_Gamma` (3 712 B) left by name.
+- **Item 3 (B10911, done).** `EVC_Profiles.Empty` writes Sense, Count and Lost (every clear in a cycle: `Delete`, `Reset`, `Orient`, traction and current); `EVC_Track_Conditions.Reset` no longer writes the default element beyond the kept conditions.
+- Outside the units: none (`test/src/evc_test_eolm.ad?`, `evc_test_profiles.adb`, `evc_test_pbd.adb`, `evc_test_version.adb`, `evc_test.adb` (one call)). `evc_fuzz`: raised 0 with its coverage (`test/check.sh` green); whether its stored information phase fills a store under the capacities was not measured.
