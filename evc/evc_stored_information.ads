@@ -664,7 +664,8 @@ is
                                 EVC_Position.State),
                      Input  => (EVC_Odometry.State,
                                 EVC_Train_Data.State,
-                                EVC_Received.Store, EVC_Loop.State)),
+                                EVC_Received.Store, EVC_Loop.State,
+                                EVC_Radio_Info.State)),
           Post => Built = Built'Old
                   and then EVC_Position.LRBG = EVC_Position.LRBG'Old
                   and then EVC_Position.Orientation

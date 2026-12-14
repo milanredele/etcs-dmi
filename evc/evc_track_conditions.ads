@@ -98,13 +98,33 @@ is
    Horn_Time_Ms     : constant := 4_000;   -- A.3.1
    After_End_Ms     : constant := 5_000;   -- A.3.1
 
+   --  The capacity of each store, SUBSET-040 4.3.2.1's minimum memorised
+   --  on board, twice (the user's decision of 2026-12-14): l) 20 track
+   --  conditions (the passed ones kept over a reverse movement, A.3.5.1)
+   Condition_Capacity : constant := 40;
+   --  j) 1 change of traction system: the one kept until passed and the
+   --  next
+   Traction_Capacity  : constant := 2;
+   --  k) 5 big metal masses
+   BMM_Capacity       : constant := 10;
+   --  t) 5 station platforms
+   Platform_Capacity  : constant := 10;
+   --  u) 1 change of allowed current consumption
+   Current_Capacity   : constant := 2;
+
+   subtype Condition_Store_T is Store_T (Condition_Capacity);
+   subtype Traction_Store_T is Store_T (Traction_Capacity);
+   subtype BMM_Store_T is Store_T (BMM_Capacity);
+   subtype Platform_Store_T is Store_T (Platform_Capacity);
+   subtype Current_Store_T is Store_T (Current_Capacity);
+
    --  Value: M_TRACKCOND; Id: the number of the condition on the DMI
-   function Conditions return Store_T
+   function Conditions return Condition_Store_T
      with Global => State;
    --  Value: M_VOLTAGE * 1024 + NID_CTRACTION, at Start
-   function Traction_Changes return Store_T
+   function Traction_Changes return Traction_Store_T
      with Global => State;
-   function Big_Metal_Masses return Store_T
+   function Big_Metal_Masses return BMM_Store_T
      with Global => State;
    --  Its sense, count and element I without its copy (the result of a
    --  function returning a Store_T, near 7 KB, is built on the stack of
@@ -117,7 +137,7 @@ is
           Post => BMM_Count'Result = Big_Metal_Masses.Count;
    function BMM_Item (I : Positive) return Stored_T
      with Global => State,
-          Pre  => I <= Max_Stored,
+          Pre  => I <= BMM_Capacity,
           Post => BMM_Item'Result = Big_Metal_Masses.List (I);
 
    --  3.15.7.5, 3.12.1.3 9th bullet: a big metal mass applies at the
@@ -137,9 +157,9 @@ is
    --  the station platforms
    --  (packet 69; Value: M_PLATFORM * 4 + Q_PLATFORM) and the changes of
    --  allowed current consumption (packet 40; Value: M_CURRENT, at Start)
-   function Platforms return Store_T
+   function Platforms return Platform_Store_T
      with Global => State;
-   function Current_Changes return Store_T
+   function Current_Changes return Current_Store_T
      with Global => State;
 
    --  3.5.4.4, 3.5.7.5 Table 2 [7], 3.12.1.2.1.5:

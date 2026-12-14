@@ -1302,7 +1302,7 @@ package body EVC_Test_Version is
    procedure Scenario_Version_SSP is
       use type EVC_Profiles.Store_T;
       use type EVC_Supervision_Input.Speed_Profile_T;
-      S1, S3 : EVC_Profiles.Store_T;
+      S1, S3 : EVC_Track_Description.SSP_Store_T;
       M1, M3 : EVC_Supervision_Input.Speed_Profile_T;
    begin
       SSP_Run (False, True, S3, M3);
@@ -2450,7 +2450,7 @@ package body EVC_Test_Version is
 
    procedure Scenario_Version_Traction is
       use type EVC_Profiles.Store_T;
-      S3, S1 : EVC_Profiles.Store_T;
+      S3, S1 : EVC_Track_Conditions.Traction_Store_T;
       MA3, MA1 : Boolean;
    begin
       Traction_Run (16#30#, -1, False, 1, 12, S3, MA3);
@@ -2993,7 +2993,7 @@ package body EVC_Test_Version is
 
    procedure Scenario_Version_Track_Conditions is
       use type EVC_Profiles.Store_T;
-      S3, S1 : EVC_Profiles.Store_T;
+      S3, S1 : EVC_Track_Conditions.Condition_Store_T;
       MA3, MA1 : Boolean;
    begin
       Condition_Run (16#30#, 0, 0, -1, -1, S3, MA3);
@@ -3378,7 +3378,7 @@ package body EVC_Test_Version is
    procedure Scenario_Version_ASP_X1 is
       use type EVC_Profiles.Store_T;
       use type ETCS_Variables.M_AXLELOADCAT_T;
-      S3, S1 : EVC_Profiles.Store_T;
+      S3, S1 : EVC_Track_Description.ASP_Store_T;
       Codes  : constant array (1 .. 12) of ETCS_Variables.M_AXLELOAD_T :=
         (32, 33, 34, 35, 36, 37, 40, 41, 45, 46, 80, 126);
       Cats   : constant array (1 .. 12) of ETCS_Variables.M_AXLELOADCAT_T :=

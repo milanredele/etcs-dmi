@@ -10,23 +10,23 @@ package body EVC_Track_Conditions
                                    Platform_S, Current_S, Hole_S))
 is
 
-   Cond_S     : Store_T := Empty_Store;
-   Traction_S : Store_T := Empty_Store;
-   BMM_S      : Store_T := Empty_Store;
+   Cond_S     : Condition_Store_T;
+   Traction_S : Traction_Store_T;
+   BMM_S      : BMM_Store_T;
    --  the number of the next condition on the DMI (1 .. 127; the
    --  changes of traction system take 128 .. 255)
    Serial     : Natural range 1 .. 127 := 1;
    --  packets 69 and 40
-   Platform_S : Store_T := Empty_Store;
-   Current_S  : Store_T := Empty_Store;
+   Platform_S : Platform_Store_T;
+   Current_S  : Current_Store_T;
    --  Overlaps_Radio_Hole at the last Evaluate
    Hole_S     : Boolean := False;
 
-   function Conditions return Store_T is (Cond_S)
+   function Conditions return Condition_Store_T is (Cond_S)
      with Refined_Global => Cond_S;
-   function Traction_Changes return Store_T is (Traction_S)
+   function Traction_Changes return Traction_Store_T is (Traction_S)
      with Refined_Global => Traction_S;
-   function Big_Metal_Masses return Store_T is (BMM_S)
+   function Big_Metal_Masses return BMM_Store_T is (BMM_S)
      with Refined_Global => BMM_S;
    function BMM_Sense return Sense_T is (BMM_S.Sense)
      with Refined_Global => BMM_S;
@@ -65,9 +65,9 @@ is
                           Frame (T, BMM_S.List (I).Finish,
                                  Estimated_Item))))
      with Refined_Global => BMM_S;
-   function Platforms return Store_T is (Platform_S)
+   function Platforms return Platform_Store_T is (Platform_S)
      with Refined_Global => Platform_S;
-   function Current_Changes return Store_T is (Current_S)
+   function Current_Changes return Current_Store_T is (Current_S)
      with Refined_Global => Current_S;
 
    --  3.5.4.4, 3.12.1.2.1.5: the estimated front end in [start, end) of a
@@ -90,34 +90,33 @@ is
 
    procedure Clear is
    begin
-      Cond_S := Empty_Store;
-      Traction_S := Empty_Store;
-      BMM_S := Empty_Store;
+      Empty_All (Cond_S);
+      Empty_All (Traction_S);
+      Empty_All (BMM_S);
       Serial := 1;
-      Platform_S := Empty_Store;
-      Current_S := Empty_Store;
+      Empty_All (Platform_S);
+      Empty_All (Current_S);
       Hole_S := False;
    end Clear;
 
    procedure Reset (Rest, Horn, BMM : Boolean) is
    begin
       if BMM then
-         BMM_S := Empty_Store;
+         Empty (BMM_S);
       end if;
       if Rest then
-         Traction_S := Empty_Store;
+         Empty (Traction_S);
          --  the station platforms and the changes of allowed current
          --  consumption (5.18, 5.20)
-         Platform_S := Empty_Store;
-         Current_S := Empty_Store;
+         Empty (Platform_S);
+         Empty (Current_S);
       end if;
       if Rest and then Horn then
-         Cond_S := Empty_Store;
+         Empty (Cond_S);
       elsif Rest or else Horn then
          --  keep the conditions of the other group, in place: the kept
-         --  ones to the front in their order, the rest of the list back
-         --  to the default element, as a new store holds it (a second
-         --  store, near 7 KB, is not built on the stack)
+         --  ones to the front in their order (a second store is not
+         --  built on the stack)
          declare
             N : constant Natural := Cond_S.Count;
             K : Natural := 0;
@@ -129,10 +128,6 @@ is
                   Cond_S.List (K) := Cond_S.List (I);
                end if;
             end loop;
-            for I in K + 1 .. Max_Stored loop
-               pragma Loop_Invariant (K <= N);
-               Cond_S.List (I) := No_Stored;
-            end loop;
             Cond_S.Count := K;
          end;
       end if;
@@ -143,7 +138,7 @@ is
    is
    begin
       if St.Sense /= S then
-         St := Empty_Store;
+         Empty (St);
          St.Sense := S;
       end if;
    end Orient;
@@ -218,7 +213,7 @@ is
          return;
       end if;
       --  3.7.3.1 e): all the stored ones
-      Traction_S := Empty_Store;
+      Empty (Traction_S);
       Traction_S.Sense := M.Sense;
       At_D := Scaled (Natural (P.D_TRACTION), Scale);
       --  the store emptied: room for its one value
@@ -398,7 +393,7 @@ is
          return;
       end if;
       --  3.7.3.1 p): all the stored ones
-      Current_S := Empty_Store;
+      Empty (Current_S);
       Current_S.Sense := M.Sense;
       At_D := Scaled (Natural (P.D_CURRENT), Scale);
       --  the store emptied: room for its one value

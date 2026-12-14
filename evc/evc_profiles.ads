@@ -184,36 +184,50 @@ is
       Service  : Boolean := False;
    end record;
 
-   Max_Stored : constant := 96;
+   --  The largest capacity of a store (the SSP's and the gradients')
+   Max_Capacity : constant := 100;
+   subtype Capacity_T is Positive range 1 .. Max_Capacity;
 
-   type Stored_Array is array (1 .. Max_Stored) of Stored_T;
+   type Stored_Array is array (Positive range <>) of Stored_T;
    No_Stored : constant Stored_T := (others => <>);
 
-   type Store_T is record
+   --  A store of Capacity elements, each store with its own (the units
+   --  that keep a store name its rule of SUBSET-040 4.3.2.1); its
+   --  elements in use are List (1 .. Count)
+   type Store_T (Capacity : Capacity_T) is record
       --  the sense of the distances of the store: the train orientation
       --  when its information was received
       Sense : Sense_T := Plus;
-      Count : Natural range 0 .. Max_Stored := 0;
-      List  : Stored_Array := (others => No_Stored);
+      Count : Natural range 0 .. Max_Capacity := 0;
+      List  : Stored_Array (1 .. Capacity) := (others => No_Stored);
       --  elements that found no room
       Lost  : Natural := 0;
-   end record;
+   end record
+     with Dynamic_Predicate => Store_T.Count <= Store_T.Capacity;
 
-   Empty_Store : constant Store_T :=
-     (Sense => Plus, Count => 0, List => (others => (others => <>)),
-      Lost => 0);
+   --  The store emptied, of the sense Plus, nothing lost: its count, not
+   --  its elements (no reader goes beyond the count)
+   procedure Empty (St : in out Store_T)
+     with Post => St.Count = 0 and then St.Lost = 0
+                  and then St.Sense = Plus;
+
+   --  The same with every element written: for a clear whose contract
+   --  writes the store as a whole (Global Output: the power-up)
+   procedure Empty_All (St : out Store_T)
+     with Post => St.Count = 0 and then St.Lost = 0
+                  and then St.Sense = Plus;
 
    --  One more element at the end
    procedure Append (St : in out Store_T; E : Stored_T)
      with Post => St.Sense = St.Sense'Old
-                  and then (if St.Count'Old < Max_Stored
+                  and then (if St.Count'Old < St.Capacity
                             then St.Count = St.Count'Old + 1
                             else St.Count = St.Count'Old);
 
    --  One more element at the end of a store that has room for it:
    --  nothing lost
    procedure Append_Room (St : in out Store_T; E : Stored_T)
-     with Pre  => St.Count < Max_Stored,
+     with Pre  => St.Count < St.Capacity,
           Post => St.Sense = St.Sense'Old
                   and then St.Count = St.Count'Old + 1
                   and then St.Lost = St.Lost'Old;
@@ -273,14 +287,14 @@ is
    function Room_For (St      : Store_T;
                       Packets : Natural;
                       Most    : Positive := Packet_Most) return Boolean
-   is (Packets <= (Max_Stored - St.Count) / Most);
+   is (Packets <= (St.Capacity - St.Count) / Most);
 
    --  The message leaves no element of the store without room
    function Fits (St : Store_T; T : Origin_Table_T; N : Need_T; Msg : Natural)
                   return Boolean
    is (not N.Taken
-       or else (N.Added <= Max_Stored
-                and then Kept (St, T, N, Msg) <= Max_Stored - N.Added));
+       or else (N.Added <= St.Capacity
+                and then Kept (St, T, N, Msg) <= St.Capacity - N.Added));
 
    --  The elements whose end (the "min" item, and the train length when
    --  the rear end counts) is more than Keep behind the frame position

@@ -110,22 +110,48 @@ is
    --  is deleted
    Keep_In_Rear : constant Length_T := 30_000;
 
-   function SSP return Store_T
+   --  The capacity of each store, SUBSET-040 4.3.2.1's minimum memorised
+   --  on board, twice where the stored information of an older message
+   --  is kept beside a new one until passed (the user's decision of
+   --  2026-12-14): d) 50 locations with a change of the SSP, one element
+   --  a section from a change
+   SSP_Capacity      : constant := 100;
+   --  f) 50 changes of gradient
+   Gradient_Capacity : constant := 100;
+   --  o) 30 segments of the axle load speed profile, the values of p)
+   --  folded to the train's category
+   ASP_Capacity      : constant := 60;
+   --  e) 30 temporary speed restrictions, and the ten packets 65 a
+   --  message may append before its packets 66 revoke
+   TSR_Capacity      : constant := 40;
+   --  q) 10 adhesion profiles (the default not stored)
+   Adhesion_Capacity : constant := 20;
+   --  s) 16 speed restrictions to ensure a permitted braking distance
+   PBD_Capacity      : constant := 32;
+
+   subtype SSP_Store_T is Store_T (SSP_Capacity);
+   subtype Gradient_Store_T is Store_T (Gradient_Capacity);
+   subtype ASP_Store_T is Store_T (ASP_Capacity);
+   subtype TSR_Store_T is Store_T (TSR_Capacity);
+   subtype Adhesion_Store_T is Store_T (Adhesion_Capacity);
+   subtype PBD_Store_T is Store_T (PBD_Capacity);
+
+   function SSP return SSP_Store_T
      with Global => State;
-   function Gradients return Store_T
+   function Gradients return Gradient_Store_T
      with Global => State;
-   function ASP return Store_T
+   function ASP return ASP_Store_T
      with Global => State;
    --  Id: NID_TSR
-   function TSR return Store_T
+   function TSR return TSR_Store_T
      with Global => State;
    --  Value 0: a slippery rail area
-   function Adhesion_Store return Store_T
+   function Adhesion_Store return Adhesion_Store_T
      with Global => State;
    --  The sections of the speed restriction to ensure a permitted braking
    --  distance: Value V_PBD (cm/s) once Noted, Id the permitted braking
    --  distance (cm), Gradient, Service
-   function PBD return Store_T
+   function PBD return PBD_Store_T
      with Global => State;
 
    --  The counts of three stores, without their copy: the result of a
