@@ -51,6 +51,12 @@ jobs:
       - name: Fuzz the wasm DMI (no message, touch or tick may trap it)
         run: node test/wasm/fuzz.js 60000 1
 
+      - name: Check the documentation (subset, links, demos, generated tables)
+        run: python3 test/tools/site_docs.py --check
+
+      - name: Assemble the site and run its demos headless
+        run: node test/wasm/site_smoke.js
+
       - name: Assemble the site
         run: test/wasm/site.sh _site
 

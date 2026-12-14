@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{title}} - ETCS DMI documentation</title>
+    <link rel="stylesheet" href="{{root}}style.css">
+    <script type="module" src="{{root}}js/demo.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to the content</a>
+    <header class="site">
+      <a class="name" href="{{root}}index.html">ETCS DMI</a>
+      <nav aria-label="Site">
+        <a href="{{root}}docs/index.html">Documentation</a>
+        <a href="{{root}}test/wasm/">Test bench</a>
+        <a href="{{github}}">Repository</a>
+      </nav>
+    </header>
+    <div class="doc-layout">
+      <nav class="chapters" aria-label="Chapters">
+        {{nav}}
+        {{toc}}
+      </nav>
+      <main id="content">
+        {{content}}
+        <p class="edit"><a href="{{edit}}">This page's source on GitHub</a></p>
+      </main>
+    </div>
+    <footer class="site">
+      <p>
+        This is a personal, open-source implementation after the public
+        specifications (ERA_ERTMS_015560, SUBSET-026). It is not a
+        certified product and is not fit for use on a train.
+        Licence: <a href="{{github}}/blob/master/LICENSE">GNU General Public License, version 3</a>.
+        Built from commit {{commit}} of {{date}}.
+      </p>
+    </footer>
+  </body>
+</html>

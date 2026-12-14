@@ -1,9 +1,13 @@
 #!/bin/sh
-# Assemble the static site of the browser test bench (GitHub Pages):
+# Assemble the project's website (GitHub Pages):
 #   test/wasm/site.sh <output directory>
-# The repository layout is kept so that the page finds the sounds under
-# doc/ exactly as it does when the repository itself is served; the site
-# root redirects to the page. Build the modules first (build.sh).
+# The browser test bench where it has always been, test/wasm/ of the site,
+# with the repository's layout kept so that the page finds the sounds under
+# doc/ exactly as it does when the repository itself is served; the
+# modules once, there (the demos of the other pages load these copies);
+# then test/tools/site_docs.py writes the landing page at the root, the
+# style and the scripts of site/, and the developer documentation of
+# doc/dev/ under docs/. Build the modules first (build.sh).
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=${1:?usage: site.sh <output directory>}
@@ -18,16 +22,5 @@ mkdir -p "$OUT/test/wasm" "$OUT/$SOUNDS"
 cp "$ROOT/test/wasm/index.html" "$ROOT/test/wasm/dmi.wasm" "$ROOT/test/wasm/evc.wasm" \
    "$ROOT/test/wasm/onboard.wasm" "$ROOT/test/wasm/onboard.cfg" "$OUT/test/wasm/"
 cp "$ROOT/$SOUNDS"/*.wav "$OUT/$SOUNDS/"
-cat > "$OUT/index.html" <<'HTML'
-<!DOCTYPE html>
-<html>
-  <head>
-    <meta charset="utf-8">
-    <title>ETCS DMI</title>
-    <meta http-equiv="refresh" content="0; url=test/wasm/">
-    <link rel="canonical" href="test/wasm/">
-  </head>
-  <body><a href="test/wasm/">ETCS DMI test bench</a></body>
-</html>
-HTML
+python3 "$ROOT/test/tools/site_docs.py" "$OUT"
 du -sh "$OUT"
