@@ -22,9 +22,13 @@ brakes, and tells the DMI what to show. Its specification is
 SUBSET-026 v4.0.0, under [doc/SRS/SUBSET-026_v400/](../SRS/SUBSET-026_v400/README.md).
 Its code is [evc/](../../evc/).
 
-Between the two runs **one wire protocol**, declared in one package that
-both build, [common/dmi_protocol.ads](../../common/dmi_protocol.ads): a
-message is a type byte, a length of four bytes and the payload. Between
+Between the two runs **one wire protocol**, declared in
+[common/dmi_protocol.ads](../../common/dmi_protocol.ads): a message is a
+type byte, a length of four bytes and the payload. The DMI, the
+simulators and the hosts build that package. The on-board does not: it
+works on Ada.Streams and is not SPARK, so the on-board frames its few
+messages itself in [EVC_DMI_Port](../../evc/evc_dmi_port.ads), whose
+constants `evc_test` checks against those of `DMI_Protocol`. Between
 two separate boxes every message is carried in a frame of the link
 ([common/dmi_link_frame.ads](../../common/dmi_link_frame.ads)) with a
 sequence number, the on-board's time and a CRC; the

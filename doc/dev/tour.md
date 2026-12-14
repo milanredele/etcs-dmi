@@ -4,14 +4,16 @@ The repository holds two programs in Ada that talk over one wire: the
 **DMI**, the driver's display ([dmi/](../../dmi/)), and the **on-board**,
 the ETCS computer that supervises the train ([evc/](../../evc/)). The
 messages between them are declared in one Ada package,
-[common/dmi_protocol.ads](../../common/dmi_protocol.ads). For the
+[common/dmi_protocol.ads](../../common/dmi_protocol.ads) (the on-board,
+whose units are all SPARK, repeats the few it sends in
+[evc/evc_dmi_port.ads](../../evc/evc_dmi_port.ads)). For the
 browser both are compiled to WebAssembly ([test/wasm/](../../test/wasm/)),
 which is what the demos of these pages run.
 
 ## The DMI's picture
 
 The DMI draws its whole screen, 640 by 480 pixels, into a frame buffer of
-colour indices ([dmi/display-frame_buffer.ads](../../dmi/display-frame_buffer.ads));
+colour indices ([dmi/display-screen.ads](../../dmi/display-screen.ads));
 the page only copies it to a canvas. Its entry points are those of
 [DMI_Core](../../dmi/dmi_core.ads): a message in, a tick of time, a
 render. On the website the next demo shows the DMI told Full Supervision in
@@ -56,6 +58,20 @@ site's generator ([test/tools/site_docs.py](../../test/tools/site_docs.py))
 reads out of the Ada specification.
 
 <!-- demo: frames -->
+
+## Try it
+
+1. `gprbuild -P etcsdmi.gpr`, then `obj/dmi_test`: the DMI's pictures
+   compared with their goldens; the last line is
+   `checks: <n>  failures: 0`.
+2. `test/wasm/build.sh`, then `test/wasm/site.sh obj/site`: the three
+   WebAssembly modules and this site, assembled under `obj/site`.
+3. `python3 -m http.server -d obj/site --bind 127.0.0.1 8000` and open
+   `http://127.0.0.1:8000/docs/tour.html`: this page with its demos
+   running; stop the server with Ctrl-C.
+4. `node test/wasm/site_smoke.js`: the same demos run headless and
+   checked against the goldens; one `pass:` line per check, and the
+   last line `failures: 0`.
 
 ## Where next
 
