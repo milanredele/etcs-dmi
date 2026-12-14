@@ -47,9 +47,22 @@ export PATH
 # the switches of build.sh, to the letter
 TARGET_FLAGS="-mbig-endian -mbe32 -marm -mcpu=cortex-r5 -mfpu=vfpv3-d16 -mfloat-abi=hard"
 
-OUT=$ROOT/obj/qemu$OPT_SUFFIX
-# the mains (evc_qemu.gpr's Exec_Dir and the subdirectory of the level)
-QEMU_BIN=$ROOT/obj/qemu/qemu$OPT_SUFFIX
+# The memory routines linked (evc_qemu.gpr's ETCS_MEM: asm, the default,
+# or ada): each in object directories of its own, as a level is. In one
+# directory gprbuild keeps the other routine's objects of the unit of
+# the same name and the link takes the runtime's memcpy and memset: the
+# outputs stay equal and only the instruction counts are wrong.
+case "${ETCS_MEM:-asm}" in
+   asm) MEM_SUFFIX= ;;
+   ada) MEM_SUFFIX=-ada ;;
+   *) echo "ETCS_MEM: ${ETCS_MEM} is not asm or ada" >&2
+      exit 1 ;;
+esac
+SUFFIX=$OPT_SUFFIX$MEM_SUFFIX
+OUT=$ROOT/obj/qemu$SUFFIX
+# the mains (evc_qemu.gpr's Exec_Dir and the subdirectory of the level
+# and of the routines)
+QEMU_BIN=$ROOT/obj/qemu/qemu$SUFFIX
 mkdir -p "$OUT/run"
 
 # Build both mains; on a failure or a message of the compilers or of the
@@ -57,7 +70,7 @@ mkdir -p "$OUT/run"
 qemu_build() {
    # shellcheck disable=SC2086
    if ! (cd "$ROOT" && gprbuild -p -j0 -P ports/tms570/qemu/evc_qemu.gpr \
-         --target=arm-eabi --RTS="$RTS" --subdirs="qemu$OPT_SUFFIX" -XLOADER=USER \
+         --target=arm-eabi --RTS="$RTS" --subdirs="qemu$SUFFIX" -XLOADER=USER \
          -cargs $TARGET_FLAGS $OPT_FLAG -ffunction-sections -fdata-sections \
          -largs $TARGET_FLAGS -Wl,--gc-sections) > "$OUT/build.log" 2>&1; then
       tail -20 "$OUT/build.log"
