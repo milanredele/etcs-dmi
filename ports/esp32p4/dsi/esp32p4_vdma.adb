@@ -80,7 +80,10 @@ package body ESP32P4_VDMA is
       then
          return;
       end if;
-      --  7.3: the controller and its interrupts' status on
+      --  Every place below is from memory (the DesignWare AXI DMA's
+      --  layout; the manual lists the fields without widths), each to
+      --  check on the board. 7.3: the controller and its interrupts'
+      --  status on (DMAC_EN [0], INT_EN [1])
       Set (DMAC_CFG0, 3);
       Set (INTCLEAR0, 16#FFFF_FFFF#);
       --  7.13: one contiguous block at both ends (MULTBLK_TYPE 0)
@@ -104,7 +107,7 @@ package body ESP32P4_VDMA is
       --  7.12: the block's done status (IOC_BLKTFR, bit 26 of the high
       --  word)
       Set (CTL1, 16#0400_0000#);
-      --  7.4: CH1_EN with its write enable
+      --  7.4: CH1_EN [0] with its write enable [8]
       Set (DMAC_CHEN0, 16#101#);
       Started := True;
    end Start_Frame;

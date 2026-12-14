@@ -34,8 +34,10 @@
 --  (DR_REG_DSI_BRG_BASE, 0x500A_0800: the table gives the host's window
 --  only), the fields' places of the bridge from ESP-IDF's
 --  mipi_dsi_bridge_struct.h (Apache-2.0, read as documentation), those of
---  the host from the manual's lists of fields in the order of their
---  bits. Not written, the board's: the LDO VO3 that feeds the D-PHY
+--  the host put from memory on the DesignWare layout (the manual lists
+--  its fields in the order of their bits, without widths: each place is
+--  marked where it is written, and on the board's list in README.md).
+--  Not written, the board's: the LDO VO3 that feeds the D-PHY
 --  (VDD_MIPI_DPHY, 2.5 V: the PMU's registers, not read), the panel's
 --  reset and backlight (over I2C on this kit).
 
