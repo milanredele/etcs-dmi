@@ -233,7 +233,84 @@ case $MODE in
       [ $READY -eq 1 ] || { cat "$OUT/uart.txt"; tail -5 "$OUT/emu.err"; }
       echo "esp32p4: echo: failed (obj/esp32p4/run/uart.txt, echo.txt, emu.log)"
       exit 1 ;;
+   link)
+      LINK_PORT=${ESP_LINK_PORT:-15001}
+      LINK_TIME=${EMU_TIME_LINK:-120}
+      HOST=$ROOT/obj/esp32p4_link_host
+      if [ ! -x "$HOST" ]; then
+         echo "esp32p4: link: no $HOST (the host's build: gprbuild -P etcsdmi.gpr, or test/check.sh)"
+         exit 1
+      fi
+      B=0
+      sh "$ROOT/ports/esp32p4/build.sh" link > "$OUT/build.txt" 2>&1 || B=$?
+      if [ $B -eq $SKIPPED ]; then
+         grep SKIPPED "$OUT/build.txt"
+         exit $SKIPPED
+      elif [ $B -ne 0 ]; then
+         cat "$OUT/build.txt"
+         exit 1
+      fi
+      LINK=$ROOT/obj/esp32p4/link
+      $PY "$PACK" --flash "$OUT/link_flash.bin" 0x100000 \
+         "0x2000=$LINK/link.bin" "0x10000=$LINK/link.xip"
+      rm -f "$OUT/uart.raw" "$OUT/emu.log" "$OUT/link.txt"
+      START=$(date +%s)
+      "$EMU" --config "$OUT/settings.json" --chip esp32p4 \
+         --firmware "$OUT/link_flash.bin" --console uart0 \
+         --net "user,net=10.0.2.0/24,restrict=yes,hostfwd=udp:127.0.0.1:$LINK_PORT-:5000" \
+         --timeout "${LINK_TIME}s" --log-file "$OUT/emu.log" \
+         < /dev/null > "$OUT/uart.raw" 2> "$OUT/emu.err" &
+      EMU_PID=$!
+      READY=0
+      for i in $(seq 1 100); do
+         if grep -q 'link: ready' "$OUT/uart.raw" 2>/dev/null; then
+            READY=1
+            break
+         fi
+         kill -0 $EMU_PID 2>/dev/null || break
+         sleep 0.1
+      done
+      R=1
+      LOST=
+      if [ $READY -eq 1 ]; then
+         R=0
+         "$HOST" "$LINK_PORT" > "$OUT/link.txt" 2>&1 || R=$?
+         # the on-board silent from here: the box's own bound ends the
+         # picture (the first cycle with the link lost after the last
+         # cycle with it up), 30 s at most
+         for i in $(seq 1 300); do
+            LOST=$(tr -d '\r' < "$OUT/uart.raw" | awk '
+               /link: cycle .*the link up/ { up = $0; lost = ""; next }
+               /link: cycle .*the link lost/ { if (up != "" && lost == "") lost = $0 }
+               END { print lost }')
+            [ -n "$LOST" ] && break
+            kill -0 $EMU_PID 2>/dev/null || break
+            sleep 0.1
+         done
+      fi
+      kill $EMU_PID 2>/dev/null || true
+      wait $EMU_PID 2>/dev/null || true
+      END=$(date +%s)
+      tr -d '\r' < "$OUT/uart.raw" > "$OUT/uart.txt"
+      grep '^etcs-dmi' "$OUT/uart.txt" | cut -c1-200 || true
+      [ -f "$OUT/link.txt" ] && cat "$OUT/link.txt"
+      UP=$(awk '/link: cycle .*the link up/ { up = $0 } END { print up }' "$OUT/uart.txt")
+      PICTURE=${UP##*frame sha256 }
+      FAILURE=${LOST##*frame sha256 }
+      G_PICTURE=$(cut -d' ' -f1 "$ROOT/test/golden/planning_fs.sha256")
+      G_FAILURE=$(cut -d' ' -f1 "$ROOT/test/golden/evc_link_lost.sha256")
+      F=0
+      [ $READY -eq 1 ] || { cat "$OUT/uart.txt"; tail -5 "$OUT/emu.err"; F=1; }
+      [ $R -eq 0 ] || { echo "  the host's checks failed"; F=1; }
+      [ -n "$UP" ] && [ "$PICTURE" = "$G_PICTURE" ] || { echo "  the picture: ${PICTURE:-none}, the golden planning_fs $G_PICTURE"; F=1; }
+      [ -n "$LOST" ] && [ "$FAILURE" = "$G_FAILURE" ] || { echo "  after the silence: ${FAILURE:-none}, the golden evc_link_lost $G_FAILURE"; F=1; }
+      if [ $F -eq 0 ]; then
+         echo "esp32p4: link: the DMI's box took the picture over its own Ethernet and DMI_Link, frame equal to planning_fs, its frames valid on the host, the failure picture after the on-board's silence equal to evc_link_lost (esp-emu $EMU_VERSION, $((END - START)) s)"
+         exit 0
+      fi
+      echo "esp32p4: link: failed (obj/esp32p4/run/uart.txt, link.txt, emu.log)"
+      exit 1 ;;
    *)
-      echo "esp32p4: unknown mode $MODE (first, dmi, probe, echo)"
+      echo "esp32p4: unknown mode $MODE (first, dmi, probe, echo, link)"
       exit 1 ;;
 esac

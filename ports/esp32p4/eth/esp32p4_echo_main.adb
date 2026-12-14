@@ -31,6 +31,7 @@ with System.Machine_Code;
 with ESP32P4_Board;  use ESP32P4_Board;
 with ESP32P4_EMAC;
 with ESP32P4_EMAC_Ring;
+with ESP32P4_Emu_Net;
 with Mem_C;
 pragma Unreferenced (Mem_C);  --  memcpy and memset, ahead of the runtime's
 with Net_Box;
@@ -107,56 +108,13 @@ procedure ESP32P4_Echo_Main is
    function Img (C : Unsigned_32) return String is (Image (Unsigned_64 (C)));
 
    --  The emulator's user network sends UDP over IPv4 with the checksum 0
-   --  ("none", which RFC 768 allows); Net_Box refuses such a datagram
-   --  (decision of ports/net: the boxes' partners always send one). Under
-   --  the emulator only, the echo program writes the checksum into such
-   --  a frame before Net_Box reads it, every bound checked; counted.
+   --  and gives the host's datagrams its NAT's source port
+   --  (ESP32P4_Emu_Net): under the emulator only, the echo program writes
+   --  the checksum in and learns the partner's port; counted.
    Fill_Checksums : constant Boolean := True;
    Filled         : Unsigned_32 := 0;
-
-   procedure Fill_UDP_Checksum (F : in out Net_Ethernet.Frame_T;
-                                N : Natural) is
-      IHL, U, U_Len : Natural;
-      Sum : Unsigned_32 := 0;
-   begin
-      if N < 42 or else N > F'Last
-        or else F (13) /= 16#08# or else F (14) /= 16#00#
-        or else F (24) /= 17
-      then
-         return;
-      end if;
-      IHL := Natural (F (15) and 16#0F#) * 4;
-      U := 15 + IHL;                         -- the UDP header's first
-      if IHL < 20 or else U + 7 > N then
-         return;
-      end if;
-      U_Len := Natural (F (U + 4)) * 256 + Natural (F (U + 5));
-      if U_Len < 8 or else U + U_Len - 1 > N
-        or else F (U + 6) /= 0 or else F (U + 7) /= 0
-      then
-         return;
-      end if;
-      --  the pseudo-header: the addresses, the protocol, the length
-      for I in 0 .. 3 loop
-         Sum := Sum + Unsigned_32 (F (27 + 2 * I)) * 256
-                    + Unsigned_32 (F (28 + 2 * I));
-      end loop;
-      Sum := Sum + 17 + Unsigned_32 (U_Len);
-      for I in 0 .. U_Len - 1 loop
-         Sum := Sum + (if I mod 2 = 0 then Unsigned_32 (F (U + I)) * 256
-                       else Unsigned_32 (F (U + I)));
-      end loop;
-      while Sum > 16#FFFF# loop
-         Sum := (Sum and 16#FFFF#) + Shift_Right (Sum, 16);
-      end loop;
-      Sum := (not Sum) and 16#FFFF#;
-      if Sum = 0 then
-         Sum := 16#FFFF#;
-      end if;
-      F (U + 6) := Unsigned_8 (Shift_Right (Sum, 8));
-      F (U + 7) := Unsigned_8 (Sum and 16#FF#);
-      Filled := Filled + 1;
-   end Fill_UDP_Checksum;
+   Port           : Unsigned_16;
+   Port_Found     : Boolean;
 
    --  The counters as one line
    function Stats return String is
@@ -262,7 +220,7 @@ begin
             In_Frame (I) := Raw (I - 1);
          end loop;
          if Fill_Checksums then
-            Fill_UDP_Checksum (In_Frame, Length);
+            ESP32P4_Emu_Net.Fill_UDP_Checksum (In_Frame, Length, Filled);
          end if;
          Net_Box.Receive (Box, In_Frame (1 .. Length), Now, Got_Data, From,
                           Payload, P_Length);
@@ -273,15 +231,15 @@ begin
          --  the box started again with it and the frame read again
          if Fill_Checksums and then not Got_Data and then not Learnt
            and then Net_Box."<" (0, Net_Box.Counters (Box).UDP_Port)
-           and then Length >= 42 and then In_Frame (24) = 17
-           and then In_Frame (27 .. 30) = (10, 0, 2, 1)
          then
+            ESP32P4_Emu_Net.Source_Port
+              (In_Frame, Length, (10, 0, 2, 1), Port, Port_Found);
+         else
+            Port_Found := False;
+         end if;
+         if Port_Found then
             Learnt := True;
-            Config.Partners (1).Port :=
-              Unsigned_16 (In_Frame (15 + Natural (In_Frame (15) and 15) * 4))
-              * 256
-              + Unsigned_16 (In_Frame (16 + Natural (In_Frame (15) and 15)
-                                         * 4));
+            Config.Partners (1).Port := Port;
             Put_Line ("etcs-dmi esp32p4 eth: the partner's port is "
                       & Img (Unsigned_32 (Config.Partners (1).Port)));
             Net_Box.Start (Box, Config);

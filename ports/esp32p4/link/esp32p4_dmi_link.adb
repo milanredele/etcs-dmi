@@ -1,0 +1,346 @@
+--  ETCS DMI
+--  Copyright (C) 2026  Milan Redele
+--
+--  This program is free software: you can redistribute it and/or modify
+--  it under the terms of the GNU General Public License as published by
+--  the Free Software Foundation, either version 3 of the License, or
+--  (at your option) any later version.
+--
+--  This program is distributed in the hope that it will be useful,
+--  but WITHOUT ANY WARRANTY; without even the implied warranty of
+--  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--  GNU General Public License for more details.
+--
+--  You should have received a copy of the GNU General Public License
+--  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+--  The addresses are those of the ESP Emulator's user network
+--  (ports/esp32p4/run.sh link): the box 10.0.2.2 port 5000, the on-board
+--  the gateway 10.0.2.1 port 5001 (the host's 127.0.0.1 behind it), its
+--  MAC asked by ARP. On a train they are the installation's (static MAC
+--  addresses, the user's decision of 2026-12-11).
+
+with Ada.Streams;     use Ada.Streams;
+with DMI_Core;
+with DMI_Link_End;
+with DMI_Link_Frame;
+with DMI_Protocol;
+with DMI_Sounds;
+with Display.Screen;
+with ESP32P4_Board;   use ESP32P4_Board;
+with ESP32P4_Clock;
+with ESP32P4_EMAC;
+with ESP32P4_EMAC_Ring;
+with ESP32P4_Emu_Net;
+with ESP32P4_SHA256;
+with Interfaces;      use Interfaces;
+with Net_Box;
+with Net_Ethernet;
+with Net_Wire;        use Net_Wire;
+
+package body ESP32P4_DMI_Link is
+
+   --  The emulator's network deviates from the segment's rules
+   --  (ESP32P4_Emu_Net, B10872): under the emulator only, the checksum
+   --  is written into its datagrams, the on-board's port is learnt from
+   --  the first datagram refused for its port, and a first datagram (one
+   --  byte 0, an empty link frame) teaches the emulator the box's MAC
+   Emulated_Network : constant Boolean := True;
+
+   Cycle_Ms : constant := 50;
+
+   --  At most this many frames are read from the EMAC between two looks
+   --  at the clock (the receive ring holds eight)
+   Frames_Per_Look : constant := 16;
+
+   Own_MAC : constant ESP32P4_EMAC.MAC_T := (16#02#, 0, 0, 0, 0, 16#02#);
+   Config  : Net_Box.Config_T :=
+     (MAC      => (16#02#, 0, 0, 0, 0, 16#02#),
+      IP       => 16#0A00_0202#,
+      Port     => 5000,
+      Partners => (1 => (IP => 16#0A00_0201#, Port => 5001,
+                         Static => False, MAC => Zero_MAC),
+                   others => <>),
+      Count    => 1,
+      others   => <>);
+
+   Box         : Net_Box.Box_T;
+   Raw         : ESP32P4_EMAC_Ring.Buffer_T;
+   Out_Raw     : ESP32P4_EMAC_Ring.Buffer_T := (others => 0);
+   In_Frame    : Net_Ethernet.Frame_T := (others => 0);
+   Out_Frame   : Net_Ethernet.Frame_T := (others => 0);
+   Payload     : Octets (1 .. Net_Box.Max_Payload) := (others => 0);
+   Out_Payload : Octets (1 .. Net_Box.Max_Payload) := (others => 0);
+   Datagram    : Stream_Element_Array (1 .. Net_Box.Max_Payload) :=
+     (others => 0);
+   Link_Out    : Stream_Element_Array (1 .. Net_Box.Max_Payload) :=
+     (others => 0);
+   Outbox      : Stream_Element_Array (1 .. DMI_Core.Outbox_Size) :=
+     (others => 0);
+
+   Learnt       : Boolean := False;
+   Filled       : Unsigned_32 := 0;
+   Taken        : Unsigned_32 := 0;  -- messages handed on in the cycle
+   Messages     : Unsigned_32 := 0;  -- messages handed on in all
+   Datagrams_In : Unsigned_32 := 0;
+   Datagrams    : Unsigned_32 := 0;  -- datagrams sent to the on-board
+   Frames_Sent  : Unsigned_32 := 0;  -- protocol frames among them
+   Requests     : Unsigned_32 := 0;  -- Missed and Restarted
+   Now_Ms       : Unsigned_64 := 0;
+
+   function Img (C : Unsigned_32) return String is (Image (Unsigned_64 (C)));
+
+   function Net_Now return Net_Box.Time_T is
+     (Net_Box.Time_T (Now_Ms mod 2**32));
+
+   --  A protocol frame the link end took, to DMI_Core
+   procedure Handle (Frame : Stream_Element_Array; Sent_Ms : Unsigned_64) is
+      pragma Unreferenced (Sent_Ms);
+   begin
+      if Frame'Length >= DMI_Protocol.Header_Length then
+         DMI_Core.Handle_Message
+           (DMI_Protocol.Msg_Type_T (Frame (Frame'First)),
+            Frame (Frame'First + DMI_Protocol.Header_Length .. Frame'Last));
+         Taken := Taken + 1;
+         Messages := Messages + 1;
+      end if;
+   end Handle;
+
+   procedure Missed (Lost : Positive) is
+      pragma Unreferenced (Lost);
+   begin
+      Requests := Requests + 1;
+      DMI_Core.Request_Picture;
+   end Missed;
+
+   procedure Restarted is
+   begin
+      Requests := Requests + 1;
+      DMI_Core.Request_Picture;
+   end Restarted;
+
+   package Link is new DMI_Link_End
+     (DMI => 1, Role => DMI_Link_Frame.Follower, Capacity => 4_096,
+      Handle => Handle, Missed => Missed, Restarted => Restarted);
+
+   --  A frame of Net_Box to the EMAC
+   procedure Transmit (N : Natural) is
+      Sent : Boolean;
+   begin
+      for I in 1 .. N loop
+         Out_Raw (I - 1) := Out_Frame (I);
+      end loop;
+      ESP32P4_EMAC.Send (Out_Raw, N, Sent);
+   end Transmit;
+
+   --  What Net_Box has to send by itself (ARP, a datagram held for it)
+   procedure Flush is
+      N : Natural;
+   begin
+      loop
+         Net_Box.Take_Frame (Box, Out_Frame, N);
+         exit when N = 0;
+         Transmit (N);
+      end loop;
+   end Flush;
+
+   --  Link_Out (1 .. N) as one datagram to the on-board
+   procedure Send_Datagram (N : Stream_Element_Offset) is
+      L : Natural;
+   begin
+      for I in 1 .. N loop
+         Out_Payload (Natural (I)) := Octet (Link_Out (I));
+      end loop;
+      Net_Box.Send (Box, 1, Out_Payload (1 .. Natural (N)), Net_Now,
+                    Out_Frame, L);
+      if L > 0 then
+         Transmit (L);
+      end if;
+      Datagrams := Datagrams + 1;
+   end Send_Datagram;
+
+   --  DMI_Core's outbox, a link frame per protocol frame, as many to a
+   --  datagram as fit; nothing goes before the link end took a frame
+   procedure Service is
+      Last, Frame_Last, Sent_Last : Stream_Element_Offset;
+      First : Stream_Element_Offset := Outbox'First;
+      Pos   : Stream_Element_Offset := Link_Out'First;
+      H     : constant := DMI_Protocol.Header_Length;
+   begin
+      DMI_Core.Take_Outbox (Outbox, Last, With_Sounds => False);
+      while Last - First + 1 >= H loop
+         Frame_Last := First + H - 1
+           + Stream_Element_Offset (Outbox (First + 1))
+           + 256 * Stream_Element_Offset (Outbox (First + 2));
+         exit when Frame_Last > Last
+           or else Outbox (First + 3) /= 0 or else Outbox (First + 4) /= 0;
+         Link.Send (Outbox (First .. Frame_Last),
+                    Link_Out (Pos .. Link_Out'Last), Sent_Last);
+         if Sent_Last < Pos and then Pos > Link_Out'First then
+            --  the datagram is full: sent, the frame into the next
+            Send_Datagram (Pos - 1);
+            Pos := Link_Out'First;
+            Link.Send (Outbox (First .. Frame_Last), Link_Out, Sent_Last);
+         end if;
+         if Sent_Last >= Pos then
+            Pos := Sent_Last + 1;
+            Frames_Sent := Frames_Sent + 1;
+         end if;
+         First := Frame_Last + 1;
+      end loop;
+      if Pos > Link_Out'First then
+         Send_Datagram (Pos - 1);
+      end if;
+      Flush;
+   end Service;
+
+   --  Every frame the EMAC has, at most Frames_Per_Look
+   procedure Receive_All is
+      Length   : Natural;
+      Got      : Boolean;
+      Got_Data : Boolean;
+      From     : Net_Box.Partner_Index;
+      P_Length : Net_Box.Payload_Length_T;
+      Port     : Unsigned_16;
+      Found    : Boolean;
+   begin
+      for Count in 1 .. Frames_Per_Look loop
+         ESP32P4_EMAC.Receive (Raw, Length, Got);
+         exit when not Got;
+         for I in 1 .. Length loop
+            In_Frame (I) := Raw (I - 1);
+         end loop;
+         if Emulated_Network then
+            ESP32P4_Emu_Net.Fill_UDP_Checksum (In_Frame, Length, Filled);
+         end if;
+         Net_Box.Receive (Box, In_Frame (1 .. Length), Net_Now, Got_Data,
+                          From, Payload, P_Length);
+         if Emulated_Network and then not Got_Data and then not Learnt
+           and then Net_Box."<" (0, Net_Box.Counters (Box).UDP_Port)
+         then
+            ESP32P4_Emu_Net.Source_Port
+              (In_Frame, Length, (10, 0, 2, 1), Port, Found);
+            if Found then
+               Learnt := True;
+               Config.Partners (1).Port := Port;
+               Put_Line ("etcs-dmi esp32p4 link: the on-board's port is "
+                         & Img (Unsigned_32 (Port)));
+               Net_Box.Start (Box, Config);
+               Net_Box.Receive (Box, In_Frame (1 .. Length), Net_Now,
+                                Got_Data, From, Payload, P_Length);
+            end if;
+         end if;
+         if Got_Data then
+            Datagrams_In := Datagrams_In + 1;
+            for I in 1 .. P_Length loop
+               Datagram (Stream_Element_Offset (I)) :=
+                 Stream_Element (Payload (I));
+            end loop;
+            Link.Receive_Datagram
+              (Datagram (1 .. Stream_Element_Offset (P_Length)));
+         end if;
+      end loop;
+      Flush;
+   end Receive_All;
+
+   function Stats return String is
+      C : constant DMI_Link_Frame.Counters_T := Link.Counters;
+      R : constant ESP32P4_EMAC_Ring.Counters_T := ESP32P4_EMAC.Counters;
+   begin
+      return "stats messages " & Img (Messages)
+        & " datagrams_in " & Img (Datagrams_In)
+        & " accepted " & Img (Unsigned_32 (C.Accepted))
+        & " corrupted " & Img (Unsigned_32 (C.Corrupted))
+        & " malformed " & Img (Unsigned_32 (C.Malformed))
+        & " foreign " & Img (Unsigned_32 (C.Foreign))
+        & " stale " & Img (Unsigned_32 (C.Stale))
+        & " lost " & Img (Unsigned_32 (C.Lost))
+        & " restarts " & Img (Unsigned_32 (C.Restarts))
+        & " requests " & Img (Requests)
+        & " frames_sent " & Img (Frames_Sent)
+        & " datagrams_out " & Img (Datagrams)
+        & " sums_filled " & Img (Filled)
+        & " rx " & Img (Unsigned_32 (R.Rx_Frames))
+        & " rx_long " & Img (Unsigned_32 (R.Rx_Too_Long))
+        & " tx " & Img (Unsigned_32 (R.Tx_Frames))
+        & " box_taken " & Img (Unsigned_32 (Net_Box.Counters (Box).Taken));
+   end Stats;
+
+   procedure Start_Ethernet is
+      PHY  : ESP32P4_EMAC.PHY_Address;
+      Id_1 : Unsigned_16;
+      Id_2 : Unsigned_16;
+      Found : Boolean;
+      Link_State : ESP32P4_EMAC.Link_T;
+      OK   : Boolean;
+   begin
+      ESP32P4_EMAC.Start_Clocks_And_Pins;
+      ESP32P4_EMAC.Find_PHY (PHY, Id_1, Id_2, Found);
+      Link_State := ESP32P4_EMAC.Link (PHY);
+      Put_Line ("etcs-dmi esp32p4 link: phy "
+                & (if Found then "found" else "not found") & " at "
+                & Img (PHY) & ", id " & Hex (Unsigned_32 (Id_1)) & " "
+                & Hex (Unsigned_32 (Id_2)) & ", link "
+                & (if Link_State.Up then "up" else "down")
+                & (if Link_State.Fast then " 100" else " 10")
+                & (if Link_State.Full then " full" else " half"));
+      ESP32P4_EMAC.Start (Own_MAC, Link_State, OK);
+      if not OK then
+         Put_Line ("etcs-dmi esp32p4 link: the DMA's reset did not end");
+         Idle;
+      end if;
+      Net_Box.Start (Box, Config);
+   end Start_Ethernet;
+
+   procedure Run is
+      Last_Tick : Unsigned_64;
+      Cycles    : Unsigned_32 := 0;
+      Was_Lost  : Boolean;
+      Sound     : DMI_Sounds.Sound_T;
+   begin
+      Stop_Boot_Watchdogs;
+      ESP32P4_Clock.Start;
+      Put_Line ("etcs-dmi esp32p4 link: the DMI's code runs from flash");
+      DMI_Core.Initialise;
+      Start_Ethernet;
+      if Emulated_Network then
+         Link_Out (1) := 0;
+         Send_Datagram (1);
+         Flush;
+      end if;
+      Put_Line ("etcs-dmi esp32p4 link: ready, 10.0.2.2 port 5000, the "
+                & "on-board 10.0.2.1 port 5001");
+      Last_Tick := ESP32P4_Clock.Milliseconds;
+      Was_Lost := DMI_Core.EVC_Link_Lost;
+      loop
+         Now_Ms := ESP32P4_Clock.Milliseconds;
+         Receive_All;
+         if Now_Ms - Last_Tick >= Cycle_Ms then
+            DMI_Core.Tick
+              (Natural (Unsigned_64'Min (Now_Ms - Last_Tick, 600_000)));
+            Last_Tick := Now_Ms;
+            Service;
+            --  no sound device yet: the sounds' queue emptied
+            while DMI_Sounds.Pop (Sound) loop
+               null;
+            end loop;
+            DMI_Core.Render;
+            Cycles := Cycles + 1;
+            if Taken > 0 or else DMI_Core.EVC_Link_Lost /= Was_Lost then
+               Was_Lost := DMI_Core.EVC_Link_Lost;
+               Put_Line ("etcs-dmi esp32p4 link: cycle " & Img (Cycles)
+                         & " at " & Image (Now_Ms) & " ms, "
+                         & Img (Taken) & " messages, the link "
+                         & (if Was_Lost then "lost" else "up")
+                         & ", frame sha256 "
+                         & ESP32P4_SHA256.Digest
+                             (Display.Screen.Frame_Address,
+                              Display.Screen.Frame_Size));
+               Put_Line ("etcs-dmi esp32p4 link: " & Stats);
+               Taken := 0;
+            end if;
+         end if;
+      end loop;
+   end Run;
+
+end ESP32P4_DMI_Link;

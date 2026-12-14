@@ -1,0 +1,54 @@
+--  The DMI's box on the ESP32-P4 with its link to the on-board over its
+--  own Ethernet: the DMI (dmi/ and common/, DMI_Link_End among them) on
+--  the light runtime light-rv32imafc, the EMAC's driver and the
+--  emulator's adaptations (ports/esp32p4/eth), the network's layers of
+--  ports/net, memcpy and memset of ports/mem, the board's unit of
+--  ports/esp32p4/first, the start, the SHA-256 and the memory map of
+--  ports/esp32p4/dmi (the code executed in place from flash; the EMAC's
+--  rings and buffers in .bss beside the frame). ports/esp32p4/build.sh
+--  link gives the target and the runtime on the command line;
+--  ports/esp32p4/run.sh link runs it under the emulator.
+
+project ESP32P4_Link is
+
+   for Languages use ("Ada", "Asm_Cpp");
+   for Source_Dirs use
+     (".", "../dmi", "../eth", "../first", "../../../dmi",
+      "../../../common", "../../net", "../../mem");
+   for Excluded_Source_Files use
+     ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
+      "start.S", "esp32p4_dmi_main.adb", "esp32p4_echo_main.adb");
+   for Object_Dir use "../../../obj/esp32p4/link";
+   for Exec_Dir use "../../../obj/esp32p4/link";
+   for Main use ("esp32p4_link_main.adb");
+
+   package Builder is
+      for Executable ("esp32p4_link_main.adb") use "link";
+   end Builder;
+
+   package Compiler is
+      for Switches ("Ada") use
+        --  -gnatw.X: the runtime has no exception propagation (as
+        --  ports/dmi/dmi_light.gpr)
+        ("-O2", "-gnatwa", "-gnatw.X", "-g",
+         "-ffunction-sections", "-fdata-sections");
+      --  memcpy and memset, as ports/dmi/dmi_light.gpr compiles them
+      for Switches ("mem_c.adb") use
+        Compiler'Switches ("Ada")
+        & ("-fno-tree-loop-distribute-patterns", "-funroll-loops", "-gnatp");
+      for Switches ("Asm_Cpp") use ("-g");
+   end Compiler;
+
+   --  the secondary stack of the light runtime: room for the counters'
+   --  line (its default is too small for it, as the echo's)
+   package Binder is
+      for Switches ("Ada") use ("-D8k");
+   end Binder;
+
+   package Linker is
+      for Switches ("Ada") use
+        ("-T", ESP32P4_Link'Project_Dir & "../dmi/memory.ld",
+         "-Wl,--gc-sections", "-Wl,-Map=link.map");
+   end Linker;
+
+end ESP32P4_Link;

@@ -32,7 +32,8 @@ project Etcsdmi is
                  "evc_executive_test.adb", "net_test.adb",
                  "evc_join_board.adb", "evc_join_dmi.adb",
                  "esp32p4_panel_test.adb", "esp32p4_emac_ring_test.adb",
-                 "mem_test.adb");
+                 "mem_test.adb",
+                 "esp32p4_link_host.adb");
 
    package Ide is
       for Vcs_Kind use "git";
