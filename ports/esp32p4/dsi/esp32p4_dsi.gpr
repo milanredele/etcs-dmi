@@ -1,0 +1,49 @@
+--  The ESP32-P4's display for the bare board: the DSI host, bridge and
+--  D-PHY (ESP32P4_DSI, ESP32P4_DSI_Timing), the panel's initialisation
+--  (ILI9881C_Init), the board's unit of ports/esp32p4/first (the UART,
+--  the watchdogs, the start), the box's clock of ports/esp32p4/link,
+--  memcpy and memset of ports/mem, the display's program as main.
+--  ports/esp32p4/build.sh dsi gives the target and the runtime on the
+--  command line; ports/esp32p4/run.sh dsi runs it under the emulator with
+--  a co-simulated panel.
+
+project ESP32P4_DSI is
+
+   for Languages use ("Ada", "Asm_Cpp");
+   for Source_Dirs use (".", "../first", "../link", "../../mem");
+   for Excluded_Source_Files use
+     ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
+      "esp32p4_link_main.adb", "esp32p4_dmi_link.ads",
+      "esp32p4_dmi_link.adb");
+   for Object_Dir use "../../../obj/esp32p4/dsi";
+   for Exec_Dir use "../../../obj/esp32p4/dsi";
+   for Main use ("esp32p4_dsi_main.adb");
+
+   package Builder is
+      for Executable ("esp32p4_dsi_main.adb") use "dsi";
+   end Builder;
+
+   package Compiler is
+      for Switches ("Ada") use
+        ("-O2", "-gnatwa", "-gnatw.X", "-g",
+         "-ffunction-sections", "-fdata-sections");
+      --  memcpy and memset of ports/mem, as ports/dmi/dmi_light.gpr
+      --  compiles them: no loop of theirs turned into a call of themselves
+      for Switches ("mem_c.adb") use
+        Compiler'Switches ("Ada")
+        & ("-fno-tree-loop-distribute-patterns", "-funroll-loops", "-gnatp");
+      for Switches ("Asm_Cpp") use ("-g");
+   end Compiler;
+
+   --  the secondary stack of the light runtime: room for the lines
+   package Binder is
+      for Switches ("Ada") use ("-D8k");
+   end Binder;
+
+   package Linker is
+      for Switches ("Ada") use
+        ("-T", ESP32P4_DSI'Project_Dir & "../eth/memory.ld",
+         "-Wl,--gc-sections", "-Wl,-Map=dsi.map");
+   end Linker;
+
+end ESP32P4_DSI;

@@ -14,6 +14,9 @@
 #                                 # the answers, compares nothing
 #   ports/esp32p4/run.sh echo     # the EMAC's driver and ports/net: UDP
 #                                 # datagrams from the host echoed back
+#   ports/esp32p4/run.sh dsi      # the display's driver: the host and the
+#                                 # D-PHY up, the panel's commands received
+#                                 # by a co-simulated panel (tools/dsi_panel.py)
 #   EMU_TIME=60 ports/esp32p4/run.sh dmi   # the time limit of a run (s)
 #
 # The flash given to the emulator is a whole flash image as esptool's
@@ -232,6 +235,56 @@ case $MODE in
       fi
       [ $READY -eq 1 ] || { cat "$OUT/uart.txt"; tail -5 "$OUT/emu.err"; }
       echo "esp32p4: echo: failed (obj/esp32p4/run/uart.txt, echo.txt, emu.log)"
+      exit 1 ;;
+   dsi)
+      # the co-simulation bus on 127.0.0.1 only, for as long as that
+      # emulator runs; our panel (tools/dsi_panel.py) is its one consumer
+      DSI_PORT=${ESP_DSI_PORT:-15002}
+      DSI_TIME=${EMU_TIME_DSI:-60}
+      HOST=$ROOT/obj/esp32p4_dsi_test
+      if [ ! -x "$HOST" ]; then
+         echo "esp32p4: dsi: no $HOST (the host's build: gprbuild -P etcsdmi.gpr, or test/check.sh)"
+         exit 1
+      fi
+      B=0
+      sh "$ROOT/ports/esp32p4/build.sh" dsi > "$OUT/build.txt" 2>&1 || B=$?
+      if [ $B -eq $SKIPPED ]; then
+         grep SKIPPED "$OUT/build.txt"
+         exit $SKIPPED
+      elif [ $B -ne 0 ]; then
+         cat "$OUT/build.txt"
+         exit 1
+      fi
+      $PY "$PACK" --flash "$OUT/dsi_flash.bin" 0x10000 \
+         "0x2000=$ROOT/obj/esp32p4/dsi/dsi.bin"
+      "$HOST" --commands > "$OUT/dsi_expected.txt"
+      rm -rf "$OUT/uart.raw" "$OUT/emu.log" "$OUT/dsi"
+      START=$(date +%s)
+      "$EMU" --config "$OUT/settings.json" --chip esp32p4 \
+         --firmware "$OUT/dsi_flash.bin" --console uart0 \
+         --net user,net=10.0.2.0/24,restrict=yes \
+         --cosim-tcp "127.0.0.1:$DSI_PORT" \
+         --timeout "${DSI_TIME}s" --log-file "$OUT/emu.log" \
+         < /dev/null > "$OUT/uart.raw" 2> "$OUT/emu.err" &
+      EMU_PID=$!
+      R=0
+      $PY "$ROOT/ports/esp32p4/tools/dsi_panel.py" "$DSI_PORT" "$OUT/dsi" \
+         --time "$DSI_TIME" > "$OUT/dsi_panel.txt" 2>&1 || R=$?
+      kill $EMU_PID 2>/dev/null || true
+      wait $EMU_PID 2>/dev/null || true
+      END=$(date +%s)
+      tr -d '\r' < "$OUT/uart.raw" > "$OUT/uart.txt"
+      grep -a -E '^(etcs-dmi|dsi:)' "$OUT/uart.txt" || true
+      cat "$OUT/dsi_panel.txt"
+      N=$(wc -l < "$OUT/dsi_expected.txt" | tr -d ' ')
+      if [ $R -eq 0 ] && expect "dsi: host OK, phy status 0x000001fd" \
+            "dsi: commands sent $N, bytes 415, OK" \
+         && cmp -s "$OUT/dsi_expected.txt" "$OUT/dsi/commands.txt"; then
+         echo "esp32p4: dsi: the host and the D-PHY up (PLL locked, lanes in stop state), the panel's $N commands received by the co-simulated panel equal to the sequence (esp-emu $EMU_VERSION, $((END - START)) s)"
+         exit 0
+      fi
+      diff "$OUT/dsi_expected.txt" "$OUT/dsi/commands.txt" | head -5 || true
+      echo "esp32p4: dsi: failed (obj/esp32p4/run/uart.txt, dsi_panel.txt, dsi/commands.txt, emu.log)"
       exit 1 ;;
    link)
       LINK_PORT=${ESP_LINK_PORT:-15001}
