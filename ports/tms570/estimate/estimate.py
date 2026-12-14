@@ -9,6 +9,11 @@ with the memory system from the chip's data sheet (TI SPNS195C).
   estimate.py cycle --dis D --sections S --trace T [--warm T0] [--label L]
       the estimate of one traced call (T), the cache warmed by an earlier
       one (T0)
+  estimate.py objects --sections S --syms N --trace T [--warm T0]
+                      [--group NAME=REGEX ...] [--shrink REGEX:FACTOR]
+      the data of one traced call per object of the image (N: the
+      output of nm -S -n): lines touched, accesses, misses; a group's
+      sums; the caches' cycles with the objects of REGEX scaled by FACTOR
   estimate.py counts <file.counts> ...
       per sequence: the calls of Tick, the median, the histogram, and the
       inputs, outputs and kept image around each cycle
@@ -19,6 +24,7 @@ Every number taken from a document is a constant below with its table;
 every number of ours is named ASSUMED. Python's standard library only.
 """
 import argparse
+import bisect
 import collections
 import random
 import re
@@ -1050,6 +1056,111 @@ def cmd_selftest(a):
     return 0 if same else 1
 
 
+def load_symbols(path):
+    """the data objects of `nm -S -n` (with a size): [(start, end, name)]
+    by address"""
+    syms = []
+    with open(path) as f:
+        for line in f:
+            p = line.split()
+            if len(p) == 4 and p[2] in 'bBdDrR':
+                start = int(p[0], 16)
+                syms.append((start, start + int(p[1], 16), p[3]))
+    syms.sort()
+    return syms
+
+
+def object_at(syms, starts, addr):
+    i = bisect.bisect_right(starts, addr) - 1
+    if i >= 0 and addr < syms[i][1]:
+        return syms[i][2]
+    return None
+
+
+def shrink(trace, syms, pattern, factor):
+    """the trace with every address inside an object whose name matches
+    pattern moved towards the object's start by factor (0.5: each element
+    of the object at half its size, its fields in the same order, every
+    access kept): a model of a smaller element, not a layout"""
+    rx = re.compile(pattern)
+    chosen = [(s, e) for s, e, n in syms if rx.search(n)]
+    starts = [s for s, _ in chosen]
+    out = []
+    for pc, mem in trace:
+        moved = []
+        for st, size, addr in mem:
+            i = bisect.bisect_right(starts, addr) - 1
+            if i >= 0 and addr < chosen[i][1]:
+                addr = chosen[i][0] + int((addr - chosen[i][0]) * factor)
+            moved.append((st, size, addr))
+        out.append((pc, moved))
+    return out, len(chosen)
+
+
+def cmd_objects(a):
+    """the data lines of a traced call per object of the linked image (its
+    symbols), with the data cache's misses (warm, one seed) attributed to
+    the object of the access that missed"""
+    flash = load_sections(a.sections)
+    syms = load_symbols(a.syms)
+    starts = [s for s, _, _ in syms]
+    size = {n: e - s for s, e, n in syms}
+    trace = read_trace(a.trace)
+    warm = read_trace(a.warm) if a.warm else None
+    lines = collections.defaultdict(set)
+    accesses = collections.Counter()
+    misses = collections.Counter()
+    dc = Cache(100)
+    for _, mem in warm or ():
+        for st, _, addr in mem:
+            dc.access(addr, st)
+    dc.misses = 0
+    for _, mem in trace:
+        for st, _, addr in mem:
+            name = object_at(syms, starts, addr)
+            if name is None:
+                name = '(flash, no symbol)' if any(lo <= addr < hi for lo, hi in flash) \
+                    else '(RAM, no symbol: the stack)'
+            lines[name].add(addr // LINE)
+            accesses[name] += 1
+            before = dc.misses
+            dc.access(addr, st)
+            if dc.misses != before:
+                misses[name] += 1
+    all_lines = sum(len(v) for v in lines.values())
+    all_misses = sum(misses.values())
+    print(f'## {a.label or a.trace}: data by object ({len(lines)} objects, {all_lines} lines, '
+          f'{all_lines * LINE} B; {all_misses} data misses {"warm" if warm else "cold"}, seed 0)')
+    print('| object | size B | lines touched | B touched | accesses | misses |')
+    print('|---|---|---|---|---|---|')
+    for name in sorted(lines, key=lambda n: -len(lines[n]))[:a.top]:
+        print(f'| {name} | {size.get(name, "-")} | {len(lines[name])} | {len(lines[name]) * LINE} | '
+              f'{accesses[name]} | {misses[name]} |')
+    for g in a.group or ():
+        gname, pattern = g.split('=', 1)
+        rx = re.compile(pattern)
+        linked = [n for _, _, n in syms if rx.search(n)]
+        names = [n for n in lines if rx.search(n)]
+        gl = sum(len(lines[n]) for n in names)
+        gm = sum(misses[n] for n in names)
+        ga = sum(accesses[n] for n in names)
+        gs = sum(size.get(n, 0) for n in linked)
+        print(f'group {gname} ({len(linked)} objects linked, {gs} B; {len(names)} touched): '
+              f'{gl} lines of {all_lines} ({100 * gl / max(all_lines, 1):.1f} %), '
+              f'{ga} accesses, {gm} misses of {all_misses} ({100 * gm / max(all_misses, 1):.1f} %)')
+    if a.shrink:
+        pattern, factor = a.shrink.rsplit(':', 1)
+        t2, n = shrink(trace, syms, pattern, float(factor))
+        w2 = shrink(warm, syms, pattern, float(factor))[0] if warm else None
+        kind = 'warm' if warm else 'cold'
+        c1, m1 = memory(None, trace, flash, warm)[kind]
+        c2, m2 = memory(None, t2, flash, w2)[kind]
+        print(f'shrink {pattern} by {factor} ({n} objects): misses {kind} code {m1[0]} -> {m2[0]}, '
+              f'data RAM {m1[1]} -> {m2[1]}, data flash {m1[2]} -> {m2[2]}, dirty evictions '
+              f'{m1[3]} -> {m2[3]}; {sp(c1)} -> {sp(c2)} cycles of the caches '
+              f'({ms(c1 - c2):.3f} ms saved at {CPU_HZ // 1_000_000} MHz)')
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = p.add_subparsers(dest='cmd', required=True)
@@ -1063,6 +1174,15 @@ def main():
         s.add_argument('--warm')
         s.add_argument('--label')
         s.add_argument('--top', type=int, default=10)
+    o = sub.add_parser('objects')
+    o.add_argument('--sections', required=True)
+    o.add_argument('--trace', required=True)
+    o.add_argument('--syms', required=True)
+    o.add_argument('--warm')
+    o.add_argument('--label')
+    o.add_argument('--top', type=int, default=12)
+    o.add_argument('--group', action='append')
+    o.add_argument('--shrink')
     k = sub.add_parser('counts')
     k.add_argument('files', nargs='+')
     t = sub.add_parser('selftest')
@@ -1070,7 +1190,7 @@ def main():
     t.add_argument('--trace', required=True)
     t.add_argument('--iterations', type=int, required=True)
     a = p.parse_args()
-    {'marks': cmd_marks, 'cycle': cmd_cycle, 'counts': cmd_counts,
+    {'marks': cmd_marks, 'cycle': cmd_cycle, 'objects': cmd_objects, 'counts': cmd_counts,
      'selftest': cmd_selftest}[a.cmd](a)
 
 

@@ -15,7 +15,10 @@
 # replay's return addresses, from the disassembly); a second run writes
 # the instruction streams of the worst Tick, the median one and the
 # cycle before each (which warms the caches); estimate.py prints the
-# counts and an estimate per traced cycle. The files stay in
+# counts and an estimate per traced cycle, then the data of the worst
+# and the median cycle per object of the linked image (its symbols: the
+# lines touched, the accesses, the misses; the profile stores as a group
+# and at half their elements' size). The files stay in
 # obj/qemu/estimate/<sequence>/. Exits 0, 1 on a failure, 77 with a line
 # "estimate: SKIPPED: ..." without the emulator, the cross toolchain, a
 # C compiler or QEMU's plugin header.
@@ -101,6 +104,9 @@ qemu_build
 ELF=$QEMU_BIN/qemu_replay
 arm-eabi-objdump -d "$ELF" > "$WORK/replay.dis"
 arm-eabi-objdump -h "$ELF" > "$WORK/sections.txt"
+arm-eabi-nm -S -n "$ELF" > "$WORK/symbols.txt"
+# the stores of EVC_Profiles.Store_T (lx_s and suit_s are of other types)
+STORES='^evc_(track_(description|conditions)__(ssp|grad|asp|tsr|adh|pbd|cond|traction|current|bmm|platform)_s|profiles__empty_store)$'
 MARKS=$(python3 "$EST/estimate.py" marks "$WORK/replay.dis")
 
 for SEQ in "$@"; do
@@ -139,5 +145,17 @@ for SEQ in "$@"; do
    python3 "$EST/estimate.py" cycle --dis "$WORK/replay.dis" --top 5 \
       --sections "$WORK/sections.txt" --trace "$DIR/trace.retained.$W.bin" \
       --label "$NAME Take_Retained after cycle $W"
+   # the data lines and misses of the same two cycles per object of the
+   # image, the profile stores (EVC_Track_Description, EVC_Track_Conditions
+   # and Empty_Store) as a group, and their elements at half the size
+   for C in "$W" "$M"; do
+      WARM=
+      [ -f "$DIR/trace.tick.$((C - 1)).bin" ] && WARM="--warm $DIR/trace.tick.$((C - 1)).bin"
+      # shellcheck disable=SC2086
+      python3 "$EST/estimate.py" objects --sections "$WORK/sections.txt" \
+         --syms "$WORK/symbols.txt" --trace "$DIR/trace.tick.$C.bin" $WARM \
+         --label "$NAME cycle $C" --group "profile stores=$STORES" \
+         --group 'the stack=no symbol: the stack' --shrink "$STORES:0.5"
+   done
    cd "$ROOT"
 done

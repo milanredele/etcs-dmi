@@ -49879,3 +49879,28 @@ c/stores B10890 to B10909, the review B10910 to B10929.
   Together 84 480 B (and `Empty_Store` 7 680 B) against 33 280 B. The build (a type per bound, `Empty_Store`, B10720) left by name (B10891): the numbers are the user's first.
 - **Item 3 (B10781, B10783), done.** Probed: `Fault_Kept_Mode` keeps a fault from PS into SL by [14], handled when SL is left: named in its heading (decision: the user, 2026-12-13); `Scenario_Kept_PS_Fault`: PS, the fault, SL, the fault and `Fault_Mark` kept, the sleeping request removed: SF. The headings of `Mark_T` and `Moved` name SL, NL or PS; B10640's records say confirmed.
 - **Outside the units:** none (`test/src/evc_test_authority.ad?`, `evc_test_position.adb`, `evc_test_profiles.adb`, `evc_test.adb` (one call), `evc_fuzz.adb`).
+
+### The packet records' alignment and the stores' elements against the cache: measured (c/layout) (2026-12-13)
+
+| QEMU -icount, -O2; asm / Ada routines | master | (a) every record on a word | (b) lists and large items on a word |
+|---|---|---|---|
+| worst Tick 4120100_11 | 387 974 / 443 561 | 367 670 (-5.2 %) / 427 362 | 371 954 (-4.1 %) / 431 104 |
+| worst Tick 3110800_02 / 4080300_18 (asm) | 351 057 / 368 516 | 339 893 / 348 175 | 354 305 / 352 473 |
+| memcpy / memset, cycle 249 (asm) | 53 336 / 16 202 | 37 240 / 16 023 | 36 992 / 15 996 |
+| estimate worst / median (asm, warm) | 2.93 / 1.40 ms | 2.85 / 1.40 ms | 2.87 / 1.40 ms |
+| packet records together; P3; P27 | 34 898; 4 438; 6 152 B | 44 136; 4 604; 8 204 B | 35 028; 4 532; 6 152 B |
+| stack (stack.sh) / data / bss | 27 216 / 33 471 / 272 337 | **33 352** / 33 471 / 272 605 | 27 216 / 33 471 / 272 341 |
+
+- **Item 1 (B10724), reverted by the rule** (a twentieth off the worst Tick and the stack's margin kept): (a) passes the twentieth but its stack is over the budget (P27's 6-byte items padded to 8, the packet three times on the worst path, B10722); (b) keeps the stack but gains 4.1 %. `gen_language.py` and `evc/language/` as on master; outputs equal in every variant (`qemu.sh`, the three replays, both routines; `evc_test` 18964 checks, 0 failures). The Ada routines stay 14 to 19 % above the assembly, aligned or not (B10830): the premise that the gap is mostly unaligned copies fell.
+- **Item 2 (B10723): measured, nothing built.** `Stored_T` 80 B (73 of values; `Location_T` 16 with 4 of padding); eleven stores and `Empty_Store`, 92 352 B. `estimate.py objects` (new, called by `estimate.sh`): the lines touched, accesses and data misses per object of the image's symbols, a group's sums, and a group scaled (`--shrink`, the model of a smaller element).
+
+| cycle (warm) | data lines | stores' lines / misses | stack | SDM_Work | snapshots | half element saves |
+|---|---|---|---|---|---|---|
+| 4120100_11 249 (worst) | 5 033 | 16 / 32 of 6 672 | 841 | 751 | 776 | 0.000 ms |
+| 4120100_11 1415 (median) | 4 240 | 11 / 21 of 5 035 | 831 | 751 | 776 | 0.000 ms |
+| 3110800_02 2503 (worst, 3.12 ms) | 7 740 | 2 892 / 3 498 of 10 495 | 841 | 752 | 776 | 0.090 ms |
+| 4080300_18 299 (worst) | 5 017 | 16 / 34 of 6 597 | 841 | 751 | 776 | 0.002 ms |
+
+- **Recommendation: no compression; the user's test is not met** (at most 0.09 ms, 2.9 %, in a cycle that clears every store by eleven copies of `Empty_Store`, nothing measurable in any other; 46 KB of RAM that the bounds per store, B10891, give more of untouched). A half element needs a 12-byte `Location_T` and a variant or side arrays for the track conditions' and the PBD's fields, with the contracts of `EVC_Profiles` over them. What pays instead: a store cleared by its count (B10911: the stores' accesses gone would save 0.187 ms of 3110800_02's cycle 2503), the bounds (B10891), the element's components ordered by size (64 B, no packing).
+- **Premises.** Held: P3's 4 123-byte list at byte 249; 147 KB of data RAM in the worst cycle; no attribution in the tool. Fell: the Ada routines' gap mostly unaligned copies (above); "twelve stores" (eleven and `Empty_Store`). Found: switching `ETCS_MEM` in one object directory links the runtime's memcpy (B10910: 659 220 instead of 443 561, still equal).
+- Outside the units: none. Backlog: B10724 closed, B10723 and B10830 appended, B10910, B10911.
