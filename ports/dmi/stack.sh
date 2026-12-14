@@ -38,11 +38,17 @@
 # today: a handler's frame comes on top when one is). On RV32 the
 # runtime's disassembly is read with its local labels inside their
 # function, "jr" by a register and "j" to a function (ports/tms570/
-# stack.py): the runtime's last-chance handler, which the analysis takes
-# in place of the program's own, then reaches putchar and __gnat_exit,
-# which no library read holds (--outside): the RV32 figure is a lower
-# bound and the budget's check fails until the program's own handler is
-# counted.
+# stack.py), on the Cortex-M7 its Thumb instructions. The program's own
+# last-chance handler (Target_Host's, ESP32P4_Board's: no secondary
+# stack, no frame of dynamic size) and the start it calls are read from
+# their objects in place of the runtime's handler (--object).
+#
+# The board's programs (ports/esp32p4: DMI_STACK_ARCH="esp32p4-dmi
+# esp32p4-link esp32p4-picture", not in the default) are measured whole
+# from the binder's main, their own units and the board unit included,
+# against the 32 KB their memory maps give the stack (nothing guards
+# its bottom); beside each the secondary stack of the binder's -D8k
+# (picture, link) or the runtime's default (dmi), a static area.
 set -e
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -60,7 +66,7 @@ measure() {
       arm) RTS=$ETCS_TOOLS/runtimes/light-cortex-m7df
            TRIPLET=arm-eabi; CRATE=gnat_arm_elf
            LIBGCC=lib/gcc/arm-eabi/16.1.0/thumb/v7e-m+dp/hard/libgcc.a ;;
-      riscv) OUTSIDE="--outside putchar --outside __gnat_exit"
+      riscv|esp32p4-dmi|esp32p4-link|esp32p4-picture)
            RTS=$ETCS_TOOLS/runtimes/light-rv32imafc
            TRIPLET=riscv64-elf; CRATE=gnat_riscv64_elf
            LIBGCC=lib/gcc/riscv64-elf/16.1.0/rv32imafc/ilp32f/libgcc.a ;;
@@ -75,17 +81,43 @@ measure() {
       echo "dmi-stack: $1: SKIPPED: no cross toolchain or runtime (ports/dmi/setup-toolchain.sh)"
       return 77
    fi
-   OUT=$ROOT/obj/dmi_light/$1
+   # the trial program of ports/dmi: the DMI's entry points, the
+   # program's own units left out but its last-chance handler and the
+   # start it calls (read from their disassembly, linked ahead of the
+   # runtime); a program of the board: everything from its main (the
+   # binder's, called once by the start), its units included, the
+   # board unit's handler read as the one linked
+   case $1 in
+      esp32p4-*)
+         PROG=${1#esp32p4-}
+         PROJECT=ports/esp32p4/$PROG/esp32p4_$PROG.gpr
+         XARGS=-XDMI_PICTURE=planning_fs
+         OUT=$ROOT/obj/esp32p4/$PROG
+         [ "$PROG" = dmi ] && OUT=$ROOT/obj/esp32p4/dmi-planning_fs
+         START=$OUT/esp32p4_dmi_start.o
+         SKIP=none
+         ENTRIES="--entry main"
+         OBJECTS="--object $OUT/esp32p4_board.o --object $START" ;;
+      *)
+         PROJECT=ports/dmi/dmi_light.gpr
+         XARGS=-XDMI_ARCH=$1
+         OUT=$ROOT/obj/dmi_light/$1
+         SKIP=trial
+         ENTRIES="--entry dmi_core__initialise --entry dmi_core__handle_message"
+         ENTRIES="$ENTRIES --entry dmi_core__tick --entry dmi_core__render"
+         ENTRIES="$ENTRIES --entry dmi_core__take_outbox"
+         OBJECTS="--object $OUT/target_host.o --object $OUT/start.o" ;;
+   esac
    STACK=$ROOT/obj/dmi_light/stack-$1
    if [ -z "${STACK_NO_BUILD:-}" ]; then
       mkdir -p "$OUT"
       if ! (cd "$ROOT" && PATH=$TOOLCHAIN/bin:$PATH gprbuild -f -p -j0 \
-              -P ports/dmi/dmi_light.gpr -XDMI_ARCH="$1" \
+              -P "$PROJECT" "$XARGS" \
               --target="$TRIPLET" --RTS="$RTS" \
               -cargs:Ada -fstack-usage -fcallgraph-info=su,da) \
             > "$OUT/stack-build.log" 2>&1; then
          tail -20 "$OUT/stack-build.log"
-         echo "dmi-stack: the build failed (obj/dmi_light/$1/stack-build.log)"
+         echo "dmi-stack: the build failed ($OUT/stack-build.log)"
          return 1
       fi
    fi
@@ -96,7 +128,8 @@ measure() {
    mkdir -p "$STACK"
    for ci in "$OUT"/*.ci; do
       case $(basename "$ci") in
-         dmi_light_*|b__dmi_light_main.ci|target_host.ci) continue ;;
+         dmi_light_*|b__dmi_light_main.ci|target_host.ci)
+            [ "$SKIP" = trial ] && continue ;;
       esac
       cp "$ci" "${ci%.ci}.o" "$STACK/"
    done
@@ -107,14 +140,16 @@ measure() {
       --objdump "$TOOLCHAIN/bin/$TRIPLET-objdump" \
       --libgcc "$TOOLCHAIN/$LIBGCC" \
       --budget "${STACK_BUDGET:-32768}" --top "${STACK_TOP:-20}" --indirect-ok \
-      $DYNAMIC $OUTSIDE \
+      $OBJECTS $DYNAMIC \
       --self-once system__fat_flt__attr_float__decompose \
-      --entry dmi_core__initialise --entry dmi_core__handle_message \
-      --entry dmi_core__tick --entry dmi_core__render \
-      --entry dmi_core__take_outbox $EXTRA || return $?
+      $ENTRIES $EXTRA || return $?
    SS=$(sed -n 's/.*Runtime_Default_Sec_Stack_Size : constant Size_Type := \([0-9]*\);.*/\1/p' \
         "$RTS/gnat/s-parame.ads")
-   echo "dmi-stack: $1: beside it the secondary stack, ${SS:-?} B (the binder's one, the runtime's default), and no interrupt frame (none enabled)"
+   SS_NOTE="${SS:-?} B (the binder's one, the runtime's default)"
+   if grep -q '"-D8k"' "$ROOT/$PROJECT"; then
+      SS_NOTE="8192 B (the binder's one, -D8k of the project)"
+   fi
+   echo "dmi-stack: $1: beside it the secondary stack, $SS_NOTE, and no interrupt frame (none enabled)"
 }
 
 # The frames GCC reports as dynamic, each with its bound (bytes above the
@@ -141,6 +176,18 @@ DYNAMIC="--dynamic display__e_area__draw=32"
 DYNAMIC="$DYNAMIC --dynamic display__g_area__draw=160"
 DYNAMIC="$DYNAMIC --dynamic dmi_core__handle_message=0"
 DYNAMIC="$DYNAMIC --dynamic dmi_data_entry__render=192"
+# - DMI_Light_Pictures.Send_Text (the board's programs dmi and picture,
+#   which count the pictures' unit): the message of Text_Header_Length 6
+#   and the longest text it is given, 21 characters ("Trackside
+#   malfunction"): 27 B, 32 aligned to 16.
+DYNAMIC="$DYNAMIC --dynamic dmi_light_pictures__send_text=32"
+# - ESP32P4_Picture_Main: the six lines it puts, built by concatenation
+#   (the images and the digest come on the secondary stack): 49, 86 (the
+#   digest's 64 characters), 50, 66 (Status_T'Image at most 17), 62 and
+#   44 characters, 357 B; each line's result and one intermediate never
+#   freed, three allocations a line aligned to 16: 714 + 288 = 1002,
+#   1024 taken.
+DYNAMIC="$DYNAMIC --dynamic _ada_esp32p4_picture_main=1024"
 
 # The budget: 32 KiB (the user's decision of 2026-12-13), the tool
 # fails above it and prints the margin, for each core; the script fails

@@ -84,7 +84,8 @@ package body Target_Host is
    end Image;
 
    procedure Finish (Status : Natural) is
-      H : aliased constant Unsigned_32 := Unsigned_32 (Handle);
+      --  'Mod: no range check (the last chance handler calls Finish)
+      H : aliased constant Unsigned_32 := Unsigned_32'Mod (Handle);
       Ignore : Integer_32;
    begin
       if Handle /= -1 then
@@ -107,11 +108,38 @@ package body Target_Host is
 
    function Stack_Used return Natural is (Natural (Target_Stack_Used));
 
+   --  The line is built in a buffer of fixed size, the digits put one by
+   --  one: no secondary stack (a failed check of the secondary stack
+   --  itself comes here) and no frame of dynamic size, so that the stack
+   --  tool bounds the handler. Its checks are suppressed: a failed one
+   --  would call the handler again.
    procedure Last_Chance (Msg : System.Address; Line : Integer) is
       pragma Unreferenced (Msg);
+      pragma Suppress (All_Checks);
+      Head   : constant String := "last chance handler, line";
+      Text   : aliased String (1 .. Head'Length + 12);
+      Digit  : String (1 .. 10);
+      Count  : Natural := 0;
+      Last   : Natural := Head'Length;
+      Rest   : Unsigned_32 :=
+        (if Line < 0 then -Unsigned_32'Mod (Line) else Unsigned_32'Mod (Line));
+      Ignore : Integer_32;
    begin
-      Put_Line ("last chance handler, line"
-                & Image (Unsigned_64 (abs Line)));
+      Text (1 .. Head'Length) := Head;
+      loop
+         Count := Count + 1;
+         Digit (Count) :=
+           Character'Val (Character'Pos ('0') + Natural (Rest mod 10));
+         Rest := Rest / 10;
+         exit when Rest = 0;
+      end loop;
+      for I in reverse 1 .. Count loop
+         Last := Last + 1;
+         Text (Last) := Digit (I);
+      end loop;
+      Text (Last + 1) := ASCII.LF;
+      Text (Last + 2) := ASCII.NUL;
+      Ignore := Semihost (SYS_WRITE0, Text'Address);
       Finish (3);
    end Last_Chance;
 

@@ -81,9 +81,12 @@ package body ESP32P4_Board is
       end loop;
    end Put;
 
+   --  The text and the line's end put apart: no frame of dynamic size
    procedure Put_Line (Text : String) is
+      CR_LF : constant String := (ASCII.CR, ASCII.LF);
    begin
-      Put (Text & ASCII.CR & ASCII.LF);
+      Put (Text);
+      Put (CR_LF);
    end Put_Line;
 
    function Hex (Value : Unsigned_32) return String is
@@ -129,17 +132,38 @@ package body ESP32P4_Board is
      with Export, Convention => C,
           External_Name => "__gnat_last_chance_handler", No_Return;
 
+   --  The line is put in pieces and the number's digits from a buffer of
+   --  fixed size: no secondary stack (a failed check of the secondary
+   --  stack itself comes here) and no frame of dynamic size, so that the
+   --  stack tool bounds the handler. Its checks are suppressed: a failed
+   --  one would call the handler again.
    procedure Last_Chance (Msg : System.Address; Line : Integer) is
+      pragma Suppress (All_Checks);
       --  the source file's name, a C string, at most 64 characters
       Name : String (1 .. 64)
         with Import, Address => Msg;
-      Last : Natural := 0;
+      Last  : Natural := 0;
+      Digit : String (1 .. 10);
+      First : Natural := Digit'Last + 1;
+      Rest  : Unsigned_32 :=
+        (if Line < 0 then -Unsigned_32'Mod (Line) else Unsigned_32'Mod (Line));
+      CR_LF : constant String := (ASCII.CR, ASCII.LF);
    begin
       while Last < Name'Last and then Name (Last + 1) /= ASCII.NUL loop
          Last := Last + 1;
       end loop;
-      Put_Line ("esp32p4: last chance handler: " & Name (1 .. Last) & ":"
-                & Image (Interfaces.Unsigned_64 (abs Line)));
+      loop
+         First := First - 1;
+         Digit (First) :=
+           Character'Val (Character'Pos ('0') + Natural (Rest mod 10));
+         Rest := Rest / 10;
+         exit when Rest = 0;
+      end loop;
+      Put ("esp32p4: last chance handler: ");
+      Put (Name (1 .. Last));
+      Put (":");
+      Put (Digit (First .. Digit'Last));
+      Put (CR_LF);
       Idle;
    end Last_Chance;
 
