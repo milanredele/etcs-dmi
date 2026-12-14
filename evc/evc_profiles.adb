@@ -36,8 +36,12 @@ is
 
    procedure Empty_All (St : out Store_T) is
    begin
-      St := (Capacity => St.Capacity, Sense => Plus, Count => 0,
-             List => (others => No_Stored), Lost => 0);
+      --  component by component: an aggregate of the whole store is
+      --  built on the stack first, a frame of the store's size
+      St.Sense := Plus;
+      St.Count := 0;
+      St.List := (others => No_Stored);
+      St.Lost := 0;
    end Empty_All;
 
    procedure Append (St : in out Store_T; E : Stored_T) is
