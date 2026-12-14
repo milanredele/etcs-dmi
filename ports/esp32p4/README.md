@@ -347,7 +347,47 @@ the emulator's network, handled in the echo program only and named there:
 its UDP checksum is 0 (allowed by RFC 768, refused by `Net_Box`: the
 program writes it in), and its NAT gives the host's datagrams a source port
 of its own (40000: the program takes it from the first datagram refused
-for its port).
+for its port). Both are in `ESP32P4_Emu_Net` (used by the echo and the
+DMI's box, checked against `Net_Box` by `obj/esp32p4_emac_ring_test`);
+`Net_Box` stays strict (the user's decision of 2026-12-14). All the
+board's programs link memcpy and memset of `ports/mem` (`Mem_C`; memmove
+stays the runtime's).
+
+## The DMI's box with its link to the on-board (ports/esp32p4/link)
+
+`ESP32P4_DMI_Link` is the DMI's box: `DMI_Core` with its code in flash
+(the start and the memory map of `ports/esp32p4/dmi`), the follower's
+end of `DMI_Link` (`DMI_Link_End`, the cab A's DMI) and one `Net_Box` on
+the EMAC's driver; the rules of the joined bench's DMI box
+(`test/src/evc_join_dmi.adb`, a host main: its glue is written again
+here, the units under it are the same). The picture program of
+`ports/esp32p4/dmi` stays as it is: the render path from flash with no
+network, `run.sh dmi`.
+
+| Part | What the box does | Source | Under the emulator | Only the board |
+|---|---|---|---|---|
+| Datagram in | `ESP32P4_EMAC.Receive`, `Net_Box.Receive`, `Link.Receive_Datagram`; every protocol frame taken to `DMI_Core.Handle_Message`; Missed and Restarted to `Request_Picture` | `common/dmi_link_end.ads`, `dmi/dmi_core.ads` | the picture `planning_fs` from the host's link frames, equal to the golden | the line, the PHY |
+| Time | `ESP32P4_Clock`: the system timer's unit 0 (0x500E_2000: CONF bits 31 and 30, OP bit 30 to latch and 29 valid, VALUE_HI 0x40 (20 bits), LO 0x44), 16 MHz from the crystal; mcycle / 400 000 if it does not move at the start | [IDF] `reg_base.h`, `systimer_reg.h`, `esp_hw_support/port/esp32p4/systimer.c` (master of 2026-12-14); [TRM]'s chapter not read | modelled, and it follows the host's time, not the instructions (1 853 ms of it against 75 M instructions; mcycle counts instructions); the box prints its source | the counter at 16 MHz with the bits written |
+| Cycle | `DMI_Core.Tick` before every datagram and at the end of a 50 ms cycle (a message is of age 0 when taken); `Take_Outbox` (sounds apart) framed by the link end, as many frames to a datagram as fit; `Render`; the frame's SHA-256 printed after a cycle that took messages or lost or regained the link | | a digest about 700 ms, a Render about 50 ms of the host's time | the cycle's time |
+| Silence | none of the box's own: `DMI_Core` counts it (1000 ms, `General_Parameters.EVC_Link_Timeout_Ms`) | | the failure picture equal to `evc_link_lost` after 1 045 ms (two runs) | the bound on the panel |
+| Memory | the EMAC's rings and the link's buffers in `.bss` beside the frame: 361 608 B from 0x4FF4_0000, the 32 KB stack to 0x4FFA_0490 | `ports/esp32p4/dmi/memory.ld` | ran | the stack's bound (B10970) |
+
+`run.sh link` (2 to 12 s after the builds; the host's program
+`obj/esp32p4_link_host` from `etcsdmi.gpr`) starts the emulator with
+`hostfwd=udp:127.0.0.1:15001-:5000` (`ESP_LINK_PORT`): **it opens one
+UDP port on the host, 127.0.0.1:15001, the loopback only, for as long as
+that emulator runs (`EMU_TIME_LINK`, 120 s at most; stopped when the
+silence's picture came, 30 s after the host's program at most)**; the
+host's program binds 127.0.0.1:5001 for its own run (about 2 s) and
+sends nothing elsewhere. It sends the four messages of `planning_fs` in
+three cycles 100 ms apart as link frames (`DMI_Link_End`, the source's
+end), checks the box's frames (taken by the source's rule, none
+corrupted, malformed, foreign or stale, no gap, every echo a time it
+sent, `MSG_DMI_HELLO` among them: the DMI sends no version or status of
+its own) and falls silent; `run.sh` compares the box's last digest with
+the link up against `planning_fs`, the first with the link lost after it
+against `evc_link_lost`, and the silence the box measured with its
+1000 ms. Exit 0, 1, or 77.
 
 ## What the ESP Emulator gives of the rest of the box
 
