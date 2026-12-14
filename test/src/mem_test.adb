@@ -22,7 +22,9 @@
 --  over), for Copy and for Fill with three values: the bytes of the
 --  destination range are the expected ones, computed here, every other
 --  byte of the destination's buffer (guards before and after) and of the
---  source's untouched. The host is little-endian: the big-endian merge is
+--  source's untouched; Move over every offset of the source, every
+--  distance from -40 to 40 and every length to 100 in one buffer,
+--  against a byte-wise model. The host is little-endian: the big-endian merge is
 --  covered by the proof (the byte order unknown to the prover) and by
 --  ports/tms570/qemu/mem_check.adb on the on-board's emulated core.
 --  Exits 1 on a failure.
@@ -46,6 +48,14 @@ procedure Mem_Test is
      (16#00#, 16#3C#, 16#FF#);
 
    Src, Dst : Buffer;
+
+   --  Move's buffer: the source at Move_Base + 0 .. 7, the destination
+   --  40 bytes below to 40 above, 100 bytes long at most
+   type Move_Buffer is array (0 .. 255) of Unsigned_8
+     with Alignment => 8;
+   Move_Base : constant := 64;
+   Mov       : Move_Buffer;
+
    Checks   : Natural := 0;
    Failures : Natural := 0;
 
@@ -107,6 +117,35 @@ begin
                         (if I - Guard - D_Off in 0 .. N - 1 then Value
                          else Outside)),
                    "fill " & Image (D_Off, 0, N) & Value'Image);
+         end loop;
+      end loop;
+   end loop;
+   --  Move in one buffer: every offset of the source in a double word,
+   --  every distance of the destination from -40 to 40 bytes (overlap
+   --  below, above, none, the same address) and every length to 100,
+   --  against the byte-wise model: the destination range holds the
+   --  source's bytes as they were before the call, every other byte of
+   --  the buffer its own
+   for S_Off in 0 .. 7 loop
+      for Dist in -40 .. 40 loop
+         for N in 0 .. Max_Length loop
+            declare
+               S : constant Natural := Move_Base + S_Off;
+               D : constant Natural := S + Dist;
+            begin
+               for I in Move_Buffer'Range loop
+                  Mov (I) := Pattern (I);
+               end loop;
+               Mem_Routines.Move
+                 (To_Integer (Mov (D)'Address), To_Integer (Mov (S)'Address),
+                  Integer_Address (N));
+               Check ((for all I in Move_Buffer'Range =>
+                         Mov (I) =
+                           (if I - D in 0 .. N - 1 then Pattern (I - D + S)
+                            else Pattern (I))),
+                      "move s" & S_Off'Image & " dist" & Dist'Image
+                      & " n" & N'Image);
+            end;
          end loop;
       end loop;
    end loop;

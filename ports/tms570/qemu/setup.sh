@@ -73,15 +73,15 @@ qemu_build() {
       echo "qemu: the build has messages (obj/qemu/build.log)"
       exit 1
    fi
-   # memcpy and memset of each main are Mem_C's (ports/mem), never the
-   # runtime's (s-memcop.o, s-memset.o): a stale object of the unit
-   # Mem_C links the runtime's, whose outputs are equal and whose
-   # instruction counts are wrong
+   # memcpy, memmove and memset of each main are Mem_C's (ports/mem),
+   # never the runtime's (s-memcop.o, s-memmov.o, s-memset.o): a stale
+   # object of the unit Mem_C links the runtime's, whose outputs are
+   # equal and whose instruction counts are wrong
    for m in qemu_bench qemu_replay; do
       MAP=$QEMU_BIN/$m.map
-      if [ "$(grep -A1 -E '^ \.text\.(memcpy|memset)' "$MAP" | grep -c 'mem_c\.o')" -ne 2 ] \
-         || grep -E 's-mem(cop|set)\.o' "$MAP" >/dev/null; then
-         echo "qemu: $m does not link memcpy and memset of Mem_C ($MAP)"
+      if [ "$(grep -A1 -E '^ \.text\.(memcpy|memmove|memset)' "$MAP" | grep -c 'mem_c\.o')" -ne 3 ] \
+         || grep -E 's-mem(cop|mov|set)\.o' "$MAP" >/dev/null; then
+         echo "qemu: $m does not link memcpy, memmove and memset of Mem_C ($MAP)"
          exit 1
       fi
    done

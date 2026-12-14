@@ -52,6 +52,18 @@ is
           Pre    => Disjoint (Dest, Src, N),
           Inline_Always;
 
+   --  The N bytes at Src copied to Dest, the two ranges allowed to
+   --  overlap (memmove): Copy when they do not; else forward when the
+   --  destination is below the source (each word stored over source
+   --  bytes already loaded), backward from the ends when it is above;
+   --  the blocks only where the distance between the two is a block or
+   --  more
+   procedure Move (Dest, Src, N : Addr)
+     with Global => (In_Out => Memory),
+          Always_Terminates,
+          Pre    => Dest <= Addr'Last - N and then Src <= Addr'Last - N,
+          Inline_Always;
+
    --  The N bytes at Dest set to Value (memset)
    procedure Fill (Dest : Addr; Value : Byte; N : Addr)
      with Global => (In_Out => Memory),
