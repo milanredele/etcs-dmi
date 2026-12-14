@@ -61,10 +61,23 @@ package body ESP32P4_Clock is
    Use_Timer : Boolean := False;
    Origin    : Unsigned_64 := 0;
 
-   Last_Value : Unsigned_64 := 0;
+   --  The unit's counter is 52 bits wide (its high register's 20 bits)
+   Counter_Mask : constant Unsigned_64 := 2**52 - 1;
 
-   --  The unit's value latched and read; the last value read when it is
-   --  not latched within a bounded wait or reads lower (never backwards)
+   Last_Raw  : Unsigned_64 := 0;
+   Count     : Unsigned_64 := 0;
+   Read_Once : Boolean := False;
+
+   --  The ticks from the read Last to the read Now of the 52-bit counter:
+   --  their difference modulo its width, so that a wrap is time that
+   --  passed (Now below Last), not a clock that stands
+   function Ticks_Between (Last, Now : Unsigned_64) return Unsigned_64 is
+     ((Now - Last) and Counter_Mask);
+
+   --  The ticks counted since the first read: each latched read adds its
+   --  difference to the one before; when the value is not latched within
+   --  a bounded wait the count stays as it was (a standing timer is not
+   --  detected here)
    function Timer return Unsigned_64 is
       V : Unsigned_64;
    begin
@@ -73,13 +86,15 @@ package body ESP32P4_Clock is
          if (Op and Valid) /= 0 then
             V := Shift_Left (Unsigned_64 (Hi and 16#000F_FFFF#), 32)
               or Unsigned_64 (Lo);
-            if V > Last_Value then
-               Last_Value := V;
+            if Read_Once then
+               Count := Count + Ticks_Between (Last_Raw, V);
             end if;
+            Last_Raw := V;
+            Read_Once := True;
             exit;
          end if;
       end loop;
-      return Last_Value;
+      return Count;
    end Timer;
 
    function Cycles return Unsigned_64 is
