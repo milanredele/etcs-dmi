@@ -14,8 +14,10 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
---  The copy and the fill of memory of the bare targets (memcpy and
---  memset under their C names: Mem_C), written as they run: the bytes up
+--  The copy, the move (memmove: the ranges may overlap; Copy's words in
+--  either direction) and the fill of memory of the bare targets (memcpy,
+--  memmove and memset under their C names: Mem_C), written as they run:
+--  the bytes up
 --  to the destination's word boundary, blocks of eight words, words, the
 --  bytes left; a source whose offset in a word differs from the
 --  destination's is read by aligned words, each word of the destination
@@ -50,6 +52,18 @@ is
      with Global => (In_Out => Memory),
           Always_Terminates,
           Pre    => Disjoint (Dest, Src, N),
+          Inline_Always;
+
+   --  The N bytes at Src copied to Dest, the two ranges allowed to
+   --  overlap (memmove): Copy when they do not; else forward when the
+   --  destination is below the source (each word stored over source
+   --  bytes already loaded), backward from the ends when it is above;
+   --  the blocks only where the distance between the two is a block or
+   --  more
+   procedure Move (Dest, Src, N : Addr)
+     with Global => (In_Out => Memory),
+          Always_Terminates,
+          Pre    => Dest <= Addr'Last - N and then Src <= Addr'Last - N,
           Inline_Always;
 
    --  The N bytes at Dest set to Value (memset)

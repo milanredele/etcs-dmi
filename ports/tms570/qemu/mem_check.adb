@@ -2,7 +2,10 @@
 --  each) and every length up to 80 bytes, for memcpy and memset: the
 --  bytes written are the expected ones, computed (not copied, so that
 --  the check does not use the routine it checks), the bytes around
---  them untouched, the result the destination.
+--  them untouched, the result the destination; memmove in one buffer
+--  over every offset of the source in a word, every distance of the
+--  destination from -40 to 40 bytes and every length up to 80, against
+--  the bytes the buffer held before.
 
 with Interfaces; use Interfaces;
 with Mem_C;
@@ -30,7 +33,17 @@ package body Mem_Check is
    function Pattern (I : Natural) return Unsigned_8 is
      (Unsigned_8 ((I * 7 + 3) mod 256));
 
+   function Memmove (Dst, Src : Address; N : Unsigned_32) return Address
+     with Import, Convention => C, External_Name => "memmove";
+
+   --  memmove's buffer: the source at Move_Base + 0 .. 3, the
+   --  destination 40 bytes below to 40 above
+   type Move_Buffer is array (0 .. 191) of Unsigned_8
+     with Alignment => 4, Volatile_Components;
+   Move_Base : constant := 48;
+
    function Errors return Natural is
+      Mov      : Move_Buffer;
       Src, Dst : Buffer;
       Bad      : Natural := 0;
       R        : Address;
@@ -72,6 +85,33 @@ package body Mem_Check is
                then
                   Bad := Bad + 1;
                end if;
+            end loop;
+         end loop;
+      end loop;
+      for S_Off in 0 .. 3 loop
+         for Dist in -40 .. 40 loop
+            for N in 0 .. Max_Length loop
+               declare
+                  S : constant Natural := Move_Base + S_Off;
+                  D : constant Natural := S + Dist;
+               begin
+                  for I in Mov'Range loop
+                     Mov (I) := Pattern (I);
+                  end loop;
+                  R := Memmove (Mov (D)'Address, Mov (S)'Address,
+                                Unsigned_32 (N));
+                  if R /= Mov (D)'Address then
+                     Bad := Bad + 1;
+                  end if;
+                  for I in Mov'Range loop
+                     if Mov (I) /= (if I - D in 0 .. N - 1
+                                    then Pattern (I - D + S)
+                                    else Pattern (I))
+                     then
+                        Bad := Bad + 1;
+                     end if;
+                  end loop;
+               end;
             end loop;
          end loop;
       end loop;

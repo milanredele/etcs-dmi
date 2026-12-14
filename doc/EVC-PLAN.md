@@ -50153,3 +50153,24 @@ the review B11050 to B11069.
 - **Item 2 (B10720, in part).** `Empty_Store` gone with item 1; `EVC_Config.No_Gamma` (3 712 B) left by name.
 - **Item 3 (B10911, done).** `EVC_Profiles.Empty` writes Sense, Count and Lost (every clear in a cycle: `Delete`, `Reset`, `Orient`, traction and current); `EVC_Track_Conditions.Reset` no longer writes the default element beyond the kept conditions.
 - Outside the units: none (`test/src/evc_test_eolm.ad?`, `evc_test_profiles.adb`, `evc_test_pbd.adb`, `evc_test_version.adb`, `evc_test.adb` (one call)). `evc_fuzz`: raised 0 with its coverage (`test/check.sh` green); whether its stored information phase fills a store under the capacities was not measured.
+
+### The Ada memory routines on both boxes, memmove, the DMI's stack on RV32 (c/mem-everywhere) (2026-12-14)
+
+- **Premises.** Fell: "master's stack 27 304 B": `ports/tms570/stack.sh` failed on 23e3a896 (`EVC_Profiles.Empty_All`'s dynamic frame; fixed by the coordinator, 78b7df63, taken). Held: the on-board calls memmove in a cycle (20 calls, 3 334 instructions in the worst cycle of 4120100_11; 3 in the median); the DMI's Render 3 calls. Held: the estimate before 2.95 ms warm (2.93 cold).
+- **Item 1 (B10830, B10924, done).** `ports/tms570/qemu/evc_qemu.gpr` takes `ports/mem` only: `ETCS_MEM`, `ports/tms570/mem/` (the assembly, in git's history) and the per-routine object directories of `setup.sh` gone; a link map per main (`qemu_bench.map`, `qemu_replay.map`) and `setup.sh` fails the build when either does not take memcpy, memmove and memset from `mem_c.o` or names the runtime's `s-memcop.o`, `s-memmov.o`, `s-memset.o` (B10910's trap caught at the link). `Mem_Check` runs the big-endian merge in every `qemu.sh`. `stack.sh` compiles `Mem_C` for the target and reads its frames (memcpy 96 B, memset 20 B). The board's own link (no main in `build.sh` yet) takes the directory `evc_qemu.gpr` takes (`ports/tms570/README.md`).
+- **Item 2 (B10940, done).** `Mem_Routines.Move`: `Copy` when the ranges are disjoint, else `Move_Up` (forward, the destination below) or `Move_Down` (from the ends, above), blocks only at a distance of 32 or more, `Copy`'s merged words in either direction; `memmove` in `Mem_C`. **Proved** (`evc/prove.sh -u mem_routines`: 190 checks, none unproved, the largest 49 277 steps, `Move_Up`'s `Touches`): no run-time error for any address, length and overlap, termination, every load and store aligned and inside its range, no word loaded without a byte of the source, each merged word the source's bytes in order in both byte orders; the destination's content not proved, as for `Copy`. **Tested**: `obj/mem_test` 74 336 checks (8 888 + every source offset 0 to 7, distance -40 to 40, length 0 to 100 against a byte-wise model); mutation: the backward merge's words swapped, 19 138 fail; blocks at a distance of 4 pass on the host (its 32-byte move loads all before storing) and fail the proof (`Copy_Block`'s precondition); `Mem_Check` on the big-endian core (offsets 0 to 3, every distance, lengths to 80).
+- **Item 3 (B10925, done).** `ports/dmi/stack.sh` measures both cores (`DMI_STACK_ARCH`, default `arm riscv`), each against 32 768 B; `ports/tms570/stack.py` reads a RISC-V runtime (`addi sp,sp,-N`, `jalr` by a register indirect, `R_RISCV_CALL*`; the ARM reading unchanged). Beside each figure the secondary stack, 512 B (one, the runtime's default the binder takes), and no interrupt frame (none enabled). The board's own program `ports/esp32p4/dmi` (same units and runtime) not measured apart.
+- **Item 4 (memset's head and tail on RV32): left**, not started (the bound).
+- **Numbers** (before: 23e3a896 with the assembly and the runtime's memmove; after: the head):
+
+| | before | after |
+|---|---|---|
+| worst Tick 4120100_11 / 3110800_02 / 4080300_18 (replays equal) | 391 479 / 344 038 / 372 022 | 446 223 / 397 410 / 423 997 (+14.0 / +15.5 / +14.0 %) |
+| memcpy / memset in 4120100_11 cycle 249 | 53 379 / 16 229 | 87 987 / 37 268 |
+| estimate of that cycle, (c) 2-bit warm / cold | 2.95 / 2.93 ms | 3.12 / 3.10 ms (Ada memmove not re-estimated) |
+| on-board stack (`stack.sh`) | 27 304 B | 27 344 B |
+| DMI Render Cortex-M7 / RV32 (frames equal) | 2 507 000 / 2 244 962 | 2 502 000 / 2 235 017 (memmove 38 682 to 28 737) |
+| DMI stack Cortex-M7 / RV32 (bound) | 26 376 / - | 26 376 / 26 416 B |
+| proof: on-board / link / network / memory routines | 19 640 / 262 / 335 / 107 | 19 643 (78b7df63) / 262 / 335 / 206, none unproved, no warning, margin 49 277 of 100 000 steps, wide 5 of 6 |
+
+- `qemu.sh` equal (Step worst 466 045 to 518 692); `ports/esp32p4/run.sh` first, `dmi`, `echo`, `link`, `dsi` green (none skipped). Outside the units: `ports/tms570/README.md`, `ports/tms570/stack.py` (the RISC-V reading), `AGENTS.md` (one sentence). Not updated: the header comments of the five ESP32-P4 projects still say "memcpy and memset of ports/mem" (they link memmove too).

@@ -33,6 +33,15 @@ is
       return Dest;
    end Memcpy;
 
+   function Memmove (Dest, Src : Address; N : Integer_Address) return Address
+   is
+   begin
+      --  neither range goes past the last address (C objects; Move's
+      --  precondition)
+      Mem_Routines.Move (To_Integer (Dest), To_Integer (Src), N);
+      return Dest;
+   end Memmove;
+
    function Memset
      (Dest : Address; Value : Integer; N : Integer_Address) return Address
    is
