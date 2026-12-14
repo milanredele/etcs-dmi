@@ -203,7 +203,10 @@ def read_call_graphs(objdir, objdump=None):
 
 
 INSN = re.compile(r'^\s+[0-9a-f]+:\s+[0-9a-f]{8}\s+(\S+)\s*(.*)$')
-RELOC = re.compile(r'^\s+[0-9a-f]+: (R_ARM_(?:CALL|JUMP24|THM_CALL|THM_JUMP24|PC24))\s+(\S+)')
+# RISC-V (an objdump named riscv*): the compressed instructions too
+INSN_RV = re.compile(r'^\s+[0-9a-f]+:\s+(?:[0-9a-f]{8}|[0-9a-f]{4})\s+(\S+)\s*(.*)$')
+RELOC = re.compile(r'^\s+[0-9a-f]+: (R_ARM_(?:CALL|JUMP24|THM_CALL|THM_JUMP24|PC24)'
+                   r'|R_RISCV_(?:CALL_PLT|CALL|JAL))\s+(\S+)')
 FUNC = re.compile(r'^[0-9a-f]+ <([^>]+)>:$')
 OBJ = re.compile(r'^(\S+\.o):\s+file format')
 SYM = re.compile(r'^([0-9a-f]{8}) [lgw ][ w]....F (\S+)\s+[0-9a-f]{8}\s+(?:\.hidden )?(\S+)$')
@@ -222,6 +225,7 @@ def read_runtime(objdump, libs):
     """Functions of the runtime libraries from their disassembly."""
     funcs = {}
     by_name = {}
+    insn = INSN_RV if "riscv" in os.path.basename(objdump) else INSN
     for lib in libs:
         out = subprocess.run([objdump, "-dr", lib], capture_output=True,
                              text=True, check=True).stdout
@@ -255,7 +259,7 @@ def read_runtime(objdump, libs):
             if pending_bl:
                 cur.calls.append(pending_bl)
                 pending_bl = None
-            m = INSN.match(line)
+            m = insn.match(line)
             if not m:
                 continue
             op, args = m.group(1), m.group(2)
@@ -269,6 +273,20 @@ def read_runtime(objdump, libs):
                     cur.frame += int(imm.group(1))
                 else:
                     cur.dynamic = True
+            elif op == "addi" and args.startswith("sp,sp,"):
+                # RISC-V: the frame is allocated by one "addi sp,sp,-N"
+                imm = re.match(r'sp,sp,-(\d+)', args)
+                if imm:
+                    cur.frame += int(imm.group(1))
+            elif op in ("sub", "add") and args.startswith("sp,sp,"):
+                cur.dynamic = True
+            elif op == "jalr" and not (args.startswith("ra") or "(ra)" in args):
+                # a call by a register other than the "auipc ra" of a
+                # call's relocation (RISC-V)
+                cur.indirect = True
+            elif op == "jal" and re.search(r'<([^>+]+)>$', args):
+                t = re.search(r'<([^>+]+)>$', args)
+                pending_bl = t.group(1)
             elif op.startswith("blx") and re.match(r'r\d|ip|lr', args):
                 cur.indirect = True
             elif op == "bl":

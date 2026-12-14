@@ -14,8 +14,10 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
---  The copy and the fill of memory of the bare targets (memcpy and
---  memset under their C names: Mem_C), written as they run: the bytes up
+--  The copy, the move (memmove: the ranges may overlap; Copy's words in
+--  either direction) and the fill of memory of the bare targets (memcpy,
+--  memmove and memset under their C names: Mem_C), written as they run:
+--  the bytes up
 --  to the destination's word boundary, blocks of eight words, words, the
 --  bytes left; a source whose offset in a word differs from the
 --  destination's is read by aligned words, each word of the destination
