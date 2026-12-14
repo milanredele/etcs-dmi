@@ -83,12 +83,12 @@ is
 
    procedure Clear is
    begin
-      Empty (SSP_S);
-      Empty (Grad_S);
-      Empty (ASP_S);
-      Empty (TSR_S);
-      Empty (Adh_S);
-      Empty (PBD_S);
+      Empty_All (SSP_S);
+      Empty_All (Grad_S);
+      Empty_All (ASP_S);
+      Empty_All (TSR_S);
+      Empty_All (Adh_S);
+      Empty_All (PBD_S);
       Grad_Default_Known := False;
       Grad_Default := 0;
       LX_S := (others => No_LX);

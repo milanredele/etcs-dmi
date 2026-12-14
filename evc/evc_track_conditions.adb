@@ -90,12 +90,12 @@ is
 
    procedure Clear is
    begin
-      Empty (Cond_S);
-      Empty (Traction_S);
-      Empty (BMM_S);
+      Empty_All (Cond_S);
+      Empty_All (Traction_S);
+      Empty_All (BMM_S);
       Serial := 1;
-      Empty (Platform_S);
-      Empty (Current_S);
+      Empty_All (Platform_S);
+      Empty_All (Current_S);
       Hole_S := False;
    end Clear;
 

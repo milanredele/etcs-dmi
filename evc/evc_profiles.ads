@@ -211,6 +211,12 @@ is
      with Post => St.Count = 0 and then St.Lost = 0
                   and then St.Sense = Plus;
 
+   --  The same with every element written: for a clear whose contract
+   --  writes the store as a whole (Global Output: the power-up)
+   procedure Empty_All (St : out Store_T)
+     with Post => St.Count = 0 and then St.Lost = 0
+                  and then St.Sense = Plus;
+
    --  One more element at the end
    procedure Append (St : in out Store_T; E : Stored_T)
      with Post => St.Sense = St.Sense'Old

@@ -318,11 +318,11 @@ is
    --  Power-up: nothing stored (the Train Data: the default train)
    procedure Clear
      with Global => (Output => (State, EVC_Origins.State,
+                                EVC_Track_Description.State,
                                 EVC_Movement_Authority.State,
+                                EVC_Track_Conditions.State,
                                 EVC_National_Values.State,
-                                EVC_Train_Data.State),
-                     In_Out => (EVC_Track_Description.State,
-                                EVC_Track_Conditions.State)),
+                                EVC_Train_Data.State)),
           Post => not Current.MA.Present and then not Current.Supervise
                   and then Event_Count = 0 and then not Track_Cond_Due
                   and then not Planning_Due;

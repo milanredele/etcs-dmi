@@ -34,6 +34,12 @@ is
       St.Lost := 0;
    end Empty;
 
+   procedure Empty_All (St : out Store_T) is
+   begin
+      St := (Capacity => St.Capacity, Sense => Plus, Count => 0,
+             List => (others => No_Stored), Lost => 0);
+   end Empty_All;
+
    procedure Append (St : in out Store_T; E : Stored_T) is
    begin
       if St.Count = St.Capacity then
