@@ -19,7 +19,7 @@ written and how it uses a demo: [site/README.md](../../site/README.md).
 3. [Architecture](architecture.md): the two products, the wire, the shape of both cores
 4. [The DMI](dmi.md): one frame from a message to pixels
 5. [The on-board](onboard.md): one cycle from the ports to the outputs
-6. The protocol - the DMI-on-board protocol and the link under it
+6. [The protocol](protocol.md): the DMI-on-board protocol and the link under it
 7. Testing - the goldens, the runners, the fuzzers, the sequences
 8. Proof - what is SPARK and what is proved
 9. Targets - the boards, the emulators, the stack

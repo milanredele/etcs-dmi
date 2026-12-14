@@ -32,7 +32,7 @@ constants `evc_test` checks against those of `DMI_Protocol`. Between
 two separate boxes every message is carried in a frame of the link
 ([common/dmi_link_frame.ads](../../common/dmi_link_frame.ads)) with a
 sequence number, the on-board's time and a CRC; the
-[protocol](index.md#chapters) chapter has the details. The two cores
+[protocol](protocol.md) chapter has the details. The two cores
 never see the link: they take and give the plain messages.
 
 ## The tree
