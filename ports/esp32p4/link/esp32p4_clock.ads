@@ -31,4 +31,11 @@ package ESP32P4_Clock is
    --  Milliseconds since Start, never decreasing
    function Milliseconds return Unsigned_64;
 
+   --  The count's source: "systimer", or "mcycle" where the system timer
+   --  did not move at Start
+   function Source return String;
+
+   --  The HP core's cycle counter (mcycle), to compare with Milliseconds
+   function Core_Cycles return Unsigned_64;
+
 end ESP32P4_Clock;

@@ -304,8 +304,17 @@ case $MODE in
       [ $R -eq 0 ] || { echo "  the host's checks failed"; F=1; }
       [ -n "$UP" ] && [ "$PICTURE" = "$G_PICTURE" ] || { echo "  the picture: ${PICTURE:-none}, the golden planning_fs $G_PICTURE"; F=1; }
       [ -n "$LOST" ] && [ "$FAILURE" = "$G_FAILURE" ] || { echo "  after the silence: ${FAILURE:-none}, the golden evc_link_lost $G_FAILURE"; F=1; }
+      # the silence the box measured (the system timer's ms: under the
+      # emulator the host's time) from its last message taken to the
+      # cycle that showed the failure picture: never below the DMI's
+      # 1000 ms (General_Parameters.EVC_Link_Timeout_Ms); above it by up
+      # to a cycle, which the emulator's speed makes long
+      AT_MS=$(echo "$LOST" | sed -n 's/.* at \([0-9]*\) ms (mcycle.*/\1/p')
+      LAST_MS=$(echo "$LOST" | sed -n 's/.*the last at \([0-9]*\) ms.*/\1/p')
+      SILENCE=$(( ${AT_MS:-0} - ${LAST_MS:-0} ))
+      [ -n "$AT_MS" ] && [ -n "$LAST_MS" ] && [ $SILENCE -ge 1000 ] || { echo "  the silence measured: $SILENCE ms, below the DMI's 1000 ms"; F=1; }
       if [ $F -eq 0 ]; then
-         echo "esp32p4: link: the DMI's box took the picture over its own Ethernet and DMI_Link, frame equal to planning_fs, its frames valid on the host, the failure picture after the on-board's silence equal to evc_link_lost (esp-emu $EMU_VERSION, $((END - START)) s)"
+         echo "esp32p4: link: the DMI's box took the picture over its own Ethernet and DMI_Link, frame equal to planning_fs, its frames valid on the host, the failure picture after $SILENCE ms of the on-board's silence (bound 1000) equal to evc_link_lost (esp-emu $EMU_VERSION, $((END - START)) s)"
          exit 0
       fi
       echo "esp32p4: link: failed (obj/esp32p4/run/uart.txt, link.txt, emu.log)"

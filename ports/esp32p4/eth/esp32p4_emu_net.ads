@@ -15,8 +15,9 @@
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 --  The two deviations of the ESP Emulator's user network from the
---  segment Net_Box is made for (B10872: Net_Box stays strict, the
---  emulator's programs adapt), for the board's programs that run under
+--  segment Net_Box is made for (decision of the user, 2026-12-14:
+--  Net_Box stays strict, the emulator's programs adapt), for the board's
+--  programs that run under
 --  it (the echo, the DMI's link): its UDP datagrams over IPv4 carry the
 --  checksum 0 ("none", which RFC 768 allows and Net_Box refuses), and its
 --  NAT gives the host's datagrams a source port of its own, not the host

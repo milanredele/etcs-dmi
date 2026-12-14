@@ -41,7 +41,7 @@ with Net_Wire;        use Net_Wire;
 package body ESP32P4_DMI_Link is
 
    --  The emulator's network deviates from the segment's rules
-   --  (ESP32P4_Emu_Net, B10872): under the emulator only, the checksum
+   --  (ESP32P4_Emu_Net): under the emulator only, the checksum
    --  is written into its datagrams, the on-board's port is learnt from
    --  the first datagram refused for its port, and a first datagram (one
    --  byte 0, an empty link frame) teaches the emulator the box's MAC
@@ -87,6 +87,21 @@ package body ESP32P4_DMI_Link is
    Frames_Sent  : Unsigned_32 := 0;  -- protocol frames among them
    Requests     : Unsigned_32 := 0;  -- Missed and Restarted
    Now_Ms       : Unsigned_64 := 0;
+   Last_Tick    : Unsigned_64 := 0;  -- DMI_Core's time, the clock's ms
+   Last_Message : Unsigned_64 := 0;  -- the clock's ms of the last taken
+
+   --  DMI_Core's time brought to the clock's: before a datagram is
+   --  handed on (a message taken is of age 0 when it is taken, not aged
+   --  by the part of the cycle before it came) and at a cycle's end
+   procedure Advance is
+   begin
+      Now_Ms := ESP32P4_Clock.Milliseconds;
+      if Now_Ms > Last_Tick then
+         DMI_Core.Tick
+           (Natural (Unsigned_64'Min (Now_Ms - Last_Tick, 600_000)));
+         Last_Tick := Now_Ms;
+      end if;
+   end Advance;
 
    function Img (C : Unsigned_32) return String is (Image (Unsigned_64 (C)));
 
@@ -203,6 +218,7 @@ package body ESP32P4_DMI_Link is
       P_Length : Net_Box.Payload_Length_T;
       Port     : Unsigned_16;
       Found    : Boolean;
+      Before   : Unsigned_32;
    begin
       for Count in 1 .. Frames_Per_Look loop
          ESP32P4_EMAC.Receive (Raw, Length, Got);
@@ -236,8 +252,13 @@ package body ESP32P4_DMI_Link is
                Datagram (Stream_Element_Offset (I)) :=
                  Stream_Element (Payload (I));
             end loop;
+            Before := Messages;
+            Advance;
             Link.Receive_Datagram
               (Datagram (1 .. Stream_Element_Offset (P_Length)));
+            if Messages /= Before then
+               Last_Message := Now_Ms;
+            end if;
          end if;
       end loop;
       Flush;
@@ -293,7 +314,7 @@ package body ESP32P4_DMI_Link is
    end Start_Ethernet;
 
    procedure Run is
-      Last_Tick : Unsigned_64;
+      Cycle_Start : Unsigned_64;
       Cycles    : Unsigned_32 := 0;
       Was_Lost  : Boolean;
       Sound     : DMI_Sounds.Sound_T;
@@ -309,16 +330,18 @@ package body ESP32P4_DMI_Link is
          Flush;
       end if;
       Put_Line ("etcs-dmi esp32p4 link: ready, 10.0.2.2 port 5000, the "
-                & "on-board 10.0.2.1 port 5001");
+                & "on-board 10.0.2.1 port 5001, the clock "
+                & ESP32P4_Clock.Source & " at "
+                & Image (ESP32P4_Clock.Milliseconds) & " ms, mcycle "
+                & Image (ESP32P4_Clock.Core_Cycles));
       Last_Tick := ESP32P4_Clock.Milliseconds;
+      Cycle_Start := Last_Tick;
       Was_Lost := DMI_Core.EVC_Link_Lost;
       loop
-         Now_Ms := ESP32P4_Clock.Milliseconds;
          Receive_All;
-         if Now_Ms - Last_Tick >= Cycle_Ms then
-            DMI_Core.Tick
-              (Natural (Unsigned_64'Min (Now_Ms - Last_Tick, 600_000)));
-            Last_Tick := Now_Ms;
+         if ESP32P4_Clock.Milliseconds - Cycle_Start >= Cycle_Ms then
+            Advance;
+            Cycle_Start := Now_Ms;
             Service;
             --  no sound device yet: the sounds' queue emptied
             while DMI_Sounds.Pop (Sound) loop
@@ -329,8 +352,10 @@ package body ESP32P4_DMI_Link is
             if Taken > 0 or else DMI_Core.EVC_Link_Lost /= Was_Lost then
                Was_Lost := DMI_Core.EVC_Link_Lost;
                Put_Line ("etcs-dmi esp32p4 link: cycle " & Img (Cycles)
-                         & " at " & Image (Now_Ms) & " ms, "
-                         & Img (Taken) & " messages, the link "
+                         & " at " & Image (Now_Ms) & " ms (mcycle "
+                         & Image (ESP32P4_Clock.Core_Cycles) & "), "
+                         & Img (Taken) & " messages, the last at "
+                         & Image (Last_Message) & " ms, the link "
                          & (if Was_Lost then "lost" else "up")
                          & ", frame sha256 "
                          & ESP32P4_SHA256.Digest
