@@ -108,6 +108,34 @@ expect () {
    return $MISSING
 }
 
+# host_picture NAME DIR: the host's panel picture of the golden frame NAME
+# as DIR/panel_3to2.ppm: the frame test/golden/NAME.actual (DUMP=1
+# obj/dmi_test writes it) checked against test/golden/NAME.sha256, then
+# obj/esp32p4_panel_test --pictures, which checks its picture against a
+# second derivation first; 1 when either fails
+host_picture () {
+   G=$(cut -d' ' -f1 "$ROOT/test/golden/$1.sha256")
+   F=$ROOT/test/golden/$1.actual
+   HAVE=
+   [ -f "$F" ] && HAVE=$(shasum -a 256 "$F" | cut -d' ' -f1)
+   if [ "$HAVE" != "$G" ]; then
+      (cd "$ROOT" && DUMP=1 obj/dmi_test > "$OUT/dmi_dump.txt" 2>&1) || true
+      HAVE=$(shasum -a 256 "$F" | cut -d' ' -f1)
+   fi
+   if [ "$HAVE" != "$G" ]; then
+      echo "esp32p4: the host's frame $F is not the golden $1"
+      return 1
+   fi
+   rm -rf "$2"
+   mkdir -p "$2"
+   if ! "$ROOT/obj/esp32p4_panel_test" --pictures "$F" "$2" \
+         > "$2/panel_test.txt" 2>&1; then
+      cat "$2/panel_test.txt"
+      echo "esp32p4: the host's panel picture of $1 failed its checks"
+      return 1
+   fi
+}
+
 FIRST=$ROOT/obj/esp32p4/first
 case $MODE in
    first)
@@ -323,25 +351,7 @@ case $MODE in
       $PY "$PACK" --flash "$OUT/picture_flash.bin" 0x100000 \
          "0x2000=$PIC/picture.bin" "0x10000=$PIC/picture.xip"
       GOLDEN=$(cut -d' ' -f1 "$ROOT/test/golden/planning_fs.sha256")
-      FRAME=$ROOT/test/golden/planning_fs.actual
-      HAVE=
-      [ -f "$FRAME" ] && HAVE=$(shasum -a 256 "$FRAME" | cut -d' ' -f1)
-      if [ "$HAVE" != "$GOLDEN" ]; then
-         (cd "$ROOT" && DUMP=1 obj/dmi_test > "$OUT/dmi_dump.txt" 2>&1) || true
-         HAVE=$(shasum -a 256 "$FRAME" | cut -d' ' -f1)
-      fi
-      if [ "$HAVE" != "$GOLDEN" ]; then
-         echo "esp32p4: picture: the host's frame $FRAME is not the golden planning_fs"
-         exit 1
-      fi
-      rm -rf "$OUT/picture_host"
-      mkdir -p "$OUT/picture_host"
-      if ! "$ROOT/obj/esp32p4_panel_test" --pictures "$FRAME" \
-            "$OUT/picture_host" > "$OUT/panel_test.txt" 2>&1; then
-         cat "$OUT/panel_test.txt"
-         echo "esp32p4: picture: the host's panel picture failed its checks"
-         exit 1
-      fi
+      host_picture planning_fs "$OUT/picture_host" || exit 1
       "$ROOT/obj/esp32p4_dsi_test" --commands > "$OUT/dsi_expected.txt"
       rm -rf "$OUT/uart.raw" "$OUT/emu.log" "$OUT/picture"
       START=$(date +%s)
@@ -414,22 +424,18 @@ case $MODE in
          sleep 0.1
       done
       R=1
-      LOST=
+      R2=1
       if [ $READY -eq 1 ]; then
+         # the picture, the silence, the on-board back, a datagram lost
+         # (esp32p4_link_host events, epoch 7, about 10 s), then at once a
+         # restarted on-board (epoch 8, 2.5 s): the box asks for the
+         # picture after each of the last three
          R=0
-         "$HOST" "$LINK_PORT" > "$OUT/link.txt" 2>&1 || R=$?
-         # the on-board silent from here: the box's own bound ends the
-         # picture (the first cycle with the link lost after the last
-         # cycle with it up), 30 s at most
-         for i in $(seq 1 300); do
-            LOST=$(tr -d '\r' < "$OUT/uart.raw" | awk '
-               /link: cycle .*the link up/ { up = $0; lost = ""; next }
-               /link: cycle .*the link lost/ { if (up != "" && lost == "") lost = $0 }
-               END { print lost }')
-            [ -n "$LOST" ] && break
-            kill -0 $EMU_PID 2>/dev/null || break
-            sleep 0.1
-         done
+         "$HOST" "$LINK_PORT" 5001 3 7 events > "$OUT/link.txt" 2>&1 || R=$?
+         R2=0
+         "$HOST" "$LINK_PORT" 5001 3 8 restart > "$OUT/link_restart.txt" 2>&1 || R2=$?
+         # the box's last cycles printed
+         sleep 2
       fi
       kill $EMU_PID 2>/dev/null || true
       wait $EMU_PID 2>/dev/null || true
@@ -437,30 +443,50 @@ case $MODE in
       tr -d '\r' < "$OUT/uart.raw" > "$OUT/uart.txt"
       grep '^etcs-dmi' "$OUT/uart.txt" | cut -c1-200 || true
       [ -f "$OUT/link.txt" ] && cat "$OUT/link.txt"
-      UP=$(awk '/link: cycle .*the link up/ { up = $0 } END { print up }' "$OUT/uart.txt")
+      [ -f "$OUT/link_restart.txt" ] && cat "$OUT/link_restart.txt"
+      # the last cycle with the link up before the first with it lost,
+      # that first lost one, and the last cycle with the link up after it
+      # (the picture back, after the gap and the restart)
+      UP=$(awk '/link: cycle .*the link up/ { if (lost == "") up = $0 }
+         /link: cycle .*the link lost/ { if (up != "" && lost == "") lost = $0 }
+         END { print up }' "$OUT/uart.txt")
+      LOST=$(awk '/link: cycle .*the link up/ { up = $0 }
+         /link: cycle .*the link lost/ { if (up != "" && lost == "") lost = $0 }
+         END { print lost }' "$OUT/uart.txt")
+      BACK=$(awk '/link: cycle .*the link lost/ { lost = 1 }
+         /link: cycle .*the link up/ { if (lost) back = $0 }
+         END { print back }' "$OUT/uart.txt")
       PICTURE=${UP##*frame sha256 }
       FAILURE=${LOST##*frame sha256 }
+      RETURNED=${BACK##*frame sha256 }
       G_PICTURE=$(cut -d' ' -f1 "$ROOT/test/golden/planning_fs.sha256")
       G_FAILURE=$(cut -d' ' -f1 "$ROOT/test/golden/evc_link_lost.sha256")
       F=0
       [ $READY -eq 1 ] || { cat "$OUT/uart.txt"; tail -5 "$OUT/emu.err"; F=1; }
       [ $R -eq 0 ] || { echo "  the host's checks failed"; F=1; }
+      [ $R2 -eq 0 ] || { echo "  the restarted host's checks failed"; F=1; }
       [ -n "$UP" ] && [ "$PICTURE" = "$G_PICTURE" ] || { echo "  the picture: ${PICTURE:-none}, the golden planning_fs $G_PICTURE"; F=1; }
       [ -n "$LOST" ] && [ "$FAILURE" = "$G_FAILURE" ] || { echo "  after the silence: ${FAILURE:-none}, the golden evc_link_lost $G_FAILURE"; F=1; }
+      [ -n "$BACK" ] && [ "$RETURNED" = "$G_PICTURE" ] || { echo "  the picture back: ${RETURNED:-none}, the golden planning_fs $G_PICTURE"; F=1; }
       # the silence the box measured (the system timer's ms: under the
       # emulator the host's time) from its last message taken to the
       # cycle that showed the failure picture: never below the DMI's
-      # 1000 ms (General_Parameters.EVC_Link_Timeout_Ms); above it by up
-      # to a cycle, which the emulator's speed makes long
+      # 1000 ms (General_Parameters.EVC_Link_Timeout_Ms) and not above
+      # SILENCE_MAX: the bound and one cycle of the box, which the
+      # emulator stretches to about 750 ms when that cycle printed a
+      # digest (a test's tolerance for the host's time on a loaded
+      # machine, not a property of the DMI: on the board a cycle more at
+      # most, B10680)
+      SILENCE_MAX=2000
       AT_MS=$(echo "$LOST" | sed -n 's/.* at \([0-9]*\) ms (mcycle.*/\1/p')
       LAST_MS=$(echo "$LOST" | sed -n 's/.*the last at \([0-9]*\) ms.*/\1/p')
       SILENCE=$(( ${AT_MS:-0} - ${LAST_MS:-0} ))
-      [ -n "$AT_MS" ] && [ -n "$LAST_MS" ] && [ $SILENCE -ge 1000 ] || { echo "  the silence measured: $SILENCE ms, below the DMI's 1000 ms"; F=1; }
+      [ -n "$AT_MS" ] && [ -n "$LAST_MS" ] && [ $SILENCE -ge 1000 ] && [ $SILENCE -le $SILENCE_MAX ] || { echo "  the silence measured: $SILENCE ms, outside the DMI's 1000 ms to $SILENCE_MAX"; F=1; }
       if [ $F -eq 0 ]; then
-         echo "esp32p4: link: the DMI's box took the picture over its own Ethernet and DMI_Link, frame equal to planning_fs, its frames valid on the host, the failure picture after $SILENCE ms of the on-board's silence (bound 1000) equal to evc_link_lost (esp-emu $EMU_VERSION, $((END - START)) s)"
+         echo "esp32p4: link: the DMI's box took the picture over its own Ethernet and DMI_Link, frame equal to planning_fs, its frames valid on the host, the failure picture after $SILENCE ms of the on-board's silence (1000 to $SILENCE_MAX) equal to evc_link_lost, the picture back after it, the box asking for the picture at the on-board's return, after a lost datagram and at a restart (esp-emu $EMU_VERSION, $((END - START)) s)"
          exit 0
       fi
-      echo "esp32p4: link: failed (obj/esp32p4/run/uart.txt, link.txt, emu.log)"
+      echo "esp32p4: link: failed (obj/esp32p4/run/uart.txt, link.txt, link_restart.txt, emu.log)"
       exit 1 ;;
    *)
       echo "esp32p4: unknown mode $MODE (first, dmi, probe, echo, link, dsi, picture)"

@@ -23,16 +23,23 @@
 --  through the emulator's forwarded port on the host's loopback, and the
 --  box's own frames taken back and checked.
 --
---    esp32p4_link_host PORT [SOURCE_PORT [CYCLES]]
+--    esp32p4_link_host PORT [SOURCE_PORT [CYCLES [EPOCH [EVENTS]]]]
 --
 --  Sends from 127.0.0.1:SOURCE_PORT (5001 by default, the on-board's port
 --  the box is configured with) to 127.0.0.1:PORT, binds nothing else and
---  sends nothing elsewhere. CYCLES (3 by default) cycles 100 ms apart,
---  each the four messages in one datagram, as an on-board sends them
---  every cycle (a DMI that timed out before the first one drops the
---  mode until a speed state comes: the second cycle's mode builds the
---  picture); then 1.5 s of listening, then silence (the box's silence
---  bound is run.sh's to watch). Checked: datagrams came; every link frame
+--  sends nothing elsewhere (the loopback only). The link's epoch is EPOCH
+--  (7 by default). EVENTS "start" (the default): CYCLES (3 by default)
+--  cycles 100 ms apart, each the four messages in one datagram, as an
+--  on-board sends them every cycle (a DMI that timed out before the first
+--  one drops the mode until a speed state comes: the second cycle's mode
+--  builds the picture); then 1.5 s of listening, then silence (the box's
+--  silence bound is run.sh's to watch). "events": the same, then 1.5 s
+--  more of silence, then the on-board back (cycles 200 ms apart for
+--  2.5 s: the box asks for the picture), then one datagram dropped (the
+--  box sees a gap and asks for the picture), 2.5 s of cycles more.
+--  "restart": a restarted on-board (run with a newer EPOCH): 2.5 s of
+--  cycles, the box asks for the picture. Checked: datagrams came; every
+--  link frame
 --  taken by the source's rule (the epoch sent, an echo not later than the
 --  time sent, (echo, sequence) newer than the last) with none corrupted,
 --  malformed, foreign, stale or lost; every echo is a time this program
@@ -57,12 +64,17 @@ procedure ESP32P4_Link_Host is
      (if Argument_Count >= 2 then Port_Type'Value (Argument (2)) else 5001);
    Cycles   : constant Positive :=
      (if Argument_Count >= 3 then Positive'Value (Argument (3)) else 3);
+   Epoch    : constant Unsigned_32 :=
+     (if Argument_Count >= 4 then Unsigned_32'Value (Argument (4)) else 7);
+   Events   : constant String :=
+     (if Argument_Count >= 5 then Argument (5) else "start");
 
    Start    : constant Time := Clock;
    Failures : Natural := 0;
 
    Types    : array (Msg_Type_T) of Natural := (others => 0);
-   Times    : array (1 .. Cycles) of Unsigned_64 := (others => 0);
+   Times    : array (1 .. 1_000) of Unsigned_64 := (others => 0);
+   N_Times  : Natural := 0;
    Echo_Bad : Natural := 0;
    Echoes   : Natural := 0;
    Last_Echo : Unsigned_64 := 0;
@@ -80,7 +92,7 @@ procedure ESP32P4_Link_Host is
       end if;
       Echoes := Echoes + 1;
       Last_Echo := Sent_Ms;
-      if not (for some T of Times => T = Sent_Ms) then
+      if not (for some T of Times (1 .. N_Times) => T = Sent_Ms) then
          Echo_Bad := Echo_Bad + 1;
       end if;
    end Handle;
@@ -213,6 +225,51 @@ procedure ESP32P4_Link_Host is
       end loop;
    end Listen;
 
+   --  One cycle of the on-board: the picture's four messages as link
+   --  frames in one datagram, at the time now; with Drop the frames are
+   --  made (the sequence advances) and the datagram is not sent
+   procedure Send_Cycle (Drop : Boolean; Quiet : Boolean) is
+      T    : constant Unsigned_64 := Ms;
+      Pos  : Stream_Element_Offset := Link_Out'First;
+      F    : Stream_Element_Offset := Out_Frames'First;
+      L, Sent_Last : Stream_Element_Offset;
+   begin
+      if N_Times < Times'Last then
+         N_Times := N_Times + 1;
+      end if;
+      Times (N_Times) := T;
+      Link.Set_Time (T);
+      while F <= Out_Last loop
+         L := F + Header_Length - 1
+           + Stream_Element_Offset (Out_Frames (F + 1))
+           + 256 * Stream_Element_Offset (Out_Frames (F + 2));
+         Link.Send (Out_Frames (F .. L), Link_Out (Pos .. Link_Out'Last),
+                    Sent_Last);
+         Pos := Sent_Last + 1;
+         F := L + 1;
+      end loop;
+      if not Drop then
+         Send_Socket (Socket, Link_Out (Link_Out'First .. Pos - 1), Last,
+                      To => Box);
+      end if;
+      if not Quiet then
+         Put_Line ("esp32p4_link_host: cycle" & N_Times'Image & " at"
+                   & T'Image & " ms: the picture's four messages in"
+                   & Stream_Element_Offset'Image (Pos - 1) & " B"
+                   & (if Drop then ", dropped" else ""));
+      end if;
+   end Send_Cycle;
+
+   --  Cycles of Period ms for For_Ms, listening between them
+   procedure Run_Cycles (For_Ms, Period : Unsigned_64; Quiet : Boolean) is
+      Until_Ms : constant Unsigned_64 := Ms + For_Ms;
+   begin
+      while Ms < Until_Ms loop
+         Send_Cycle (Drop => False, Quiet => Quiet);
+         Listen (Times (N_Times) + Period);
+      end loop;
+   end Run_Cycles;
+
 begin
    Create_Socket (Socket, Family_Inet, Socket_Datagram);
    Own.Addr := Inet_Addr ("127.0.0.1");
@@ -222,35 +279,49 @@ begin
    Box.Addr := Inet_Addr ("127.0.0.1");
    Box.Port := Box_Port;
 
-   Link.Start_Sender (Epoch => 7);
+   Link.Start_Sender (Epoch => Epoch);
    Put_Picture;
-   for C in 1 .. Cycles loop
+   if Events = "restart" then
+      --  a restarted on-board: a newer epoch than the box took last, the
+      --  picture every cycle; the box asks for the picture (Restarted)
+      Put_Line ("esp32p4_link_host: restarted in epoch" & Epoch'Image);
+      Run_Cycles (2_500, 200, Quiet => False);
+      Report (Types (MSG_DMI_HELLO) > 0,
+              "restart: the box asked for the picture (MSG_DMI_HELLO"
+              & Types (MSG_DMI_HELLO)'Image & ")");
+   else
+      for C in 1 .. Cycles loop
+         Send_Cycle (Drop => False, Quiet => False);
+         Listen (Times (N_Times) + 100);
+      end loop;
+      Listen (Ms + 1_500);
+   end if;
+   if Events = "events" then
       declare
-         T    : constant Unsigned_64 := Ms;
-         Pos  : Stream_Element_Offset := Link_Out'First;
-         F    : Stream_Element_Offset := Out_Frames'First;
-         L, Sent_Last : Stream_Element_Offset;
+         Asked : Natural;
       begin
-         Times (C) := T;
-         Link.Set_Time (T);
-         while F <= Out_Last loop
-            L := F + Header_Length - 1
-              + Stream_Element_Offset (Out_Frames (F + 1))
-              + 256 * Stream_Element_Offset (Out_Frames (F + 2));
-            Link.Send (Out_Frames (F .. L), Link_Out (Pos .. Link_Out'Last),
-                       Sent_Last);
-            Pos := Sent_Last + 1;
-            F := L + 1;
-         end loop;
-         Send_Socket (Socket, Link_Out (Link_Out'First .. Pos - 1), Last,
-                      To => Box);
-         Put_Line ("esp32p4_link_host: cycle" & C'Image & " at" & T'Image
-                   & " ms: the picture's four messages in"
-                   & Stream_Element_Offset'Image (Pos - 1) & " B");
-         Listen (T + 100);
+         --  silent 3 s in all: the box shows the lost link's picture
+         Listen (Ms + 1_500);
+         --  back after the silence: the speed state ends the loss and the
+         --  box asks for the picture (DMI_Core.Note_Speed_State)
+         Put_Line ("esp32p4_link_host: back at" & Ms'Image & " ms");
+         Asked := Types (MSG_DMI_HELLO);
+         Run_Cycles (2_500, 200, Quiet => True);
+         Report (Types (MSG_DMI_HELLO) > Asked,
+                 "back after the silence: the box asked for the picture ("
+                 & Natural'Image (Types (MSG_DMI_HELLO) - Asked) & ")");
+         --  a datagram lost: its link frames made and not sent, the next
+         --  one's sequence beyond; the box asks for the picture (Missed)
+         Put_Line ("esp32p4_link_host: a datagram dropped at" & Ms'Image
+                   & " ms");
+         Asked := Types (MSG_DMI_HELLO);
+         Send_Cycle (Drop => True, Quiet => False);
+         Run_Cycles (2_500, 200, Quiet => True);
+         Report (Types (MSG_DMI_HELLO) > Asked,
+                 "a gap: the box asked for the picture ("
+                 & Natural'Image (Types (MSG_DMI_HELLO) - Asked) & ")");
       end;
-   end loop;
-   Listen (Ms + 1_500);
+   end if;
    Close_Socket (Socket);
 
    declare
@@ -273,7 +344,7 @@ begin
       Report (Echoes > 0 and then Echo_Bad = 0,
               "every echo a time sent:" & Echo_Bad'Image & " not, the last"
               & Last_Echo'Image & " ms (sent:" & Times (1)'Image & " .."
-              & Times (Cycles)'Image & ")");
+              & Times (N_Times)'Image & ")");
       Report (Types (MSG_DMI_HELLO) > 0,
               "the DMI asked for the whole picture (MSG_DMI_HELLO"
               & Types (MSG_DMI_HELLO)'Image & ")");

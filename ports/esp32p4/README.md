@@ -379,7 +379,7 @@ network, `run.sh dmi`.
 |---|---|---|---|---|
 | Datagram in | `ESP32P4_EMAC.Receive`, `Net_Box.Receive`, `Link.Receive_Datagram`; every protocol frame taken to `DMI_Core.Handle_Message`; Missed and Restarted to `Request_Picture` | `common/dmi_link_end.ads`, `dmi/dmi_core.ads` | the picture `planning_fs` from the host's link frames, equal to the golden | the line, the PHY |
 | Time | `ESP32P4_Clock`: the system timer's unit 0 (0x500E_2000: CONF bits 31 and 30, OP bit 30 to latch and 29 valid, VALUE_HI 0x40 (20 bits), LO 0x44), 16 MHz from the crystal; mcycle / 400 000 if it does not move at the start | [IDF] `reg_base.h`, `systimer_reg.h`, `esp_hw_support/port/esp32p4/systimer.c` (master of 2026-12-14); [TRM]'s chapter not read | modelled, and it follows the host's time, not the instructions (1 853 ms of it against 75 M instructions; mcycle counts instructions); the box prints its source | the counter at 16 MHz with the bits written |
-| Cycle | `DMI_Core.Tick` before every datagram and at the end of a 50 ms cycle (a message is of age 0 when taken); `Take_Outbox` (sounds apart) framed by the link end, as many frames to a datagram as fit; `Render`; the frame's SHA-256 printed after a cycle that took messages or lost or regained the link | | a digest about 700 ms, a Render about 50 ms of the host's time | the cycle's time |
+| Cycle | `DMI_Core.Tick` before every datagram and at the end of a 50 ms cycle (a message is of age 0 when taken); `Take_Outbox` (sounds apart) framed by the link end, as many frames to a datagram as fit; `Render`; the frame's SHA-256 printed after a cycle that lost or regained the link, or took messages a second after the last print | | a digest about 700 ms, a Render about 50 ms of the host's time | the cycle's time |
 | Silence | none of the box's own: `DMI_Core` counts it (1000 ms, `General_Parameters.EVC_Link_Timeout_Ms`) | | the failure picture equal to `evc_link_lost` after 1 045 ms (two runs) | the bound on the panel |
 | Memory | the EMAC's rings and the link's buffers in `.bss` beside the frame: 361 608 B from 0x4FF4_0000, the 32 KB stack to 0x4FFA_0490 | `ports/esp32p4/dmi/memory.ld` | ran | the stack's bound (B10970) |
 
@@ -389,16 +389,35 @@ network, `run.sh dmi`.
 UDP port on the host, 127.0.0.1:15001, the loopback only, for as long as
 that emulator runs (`EMU_TIME_LINK`, 120 s at most; stopped when the
 silence's picture came, 30 s after the host's program at most)**; the
-host's program binds 127.0.0.1:5001 for its own run (about 2 s) and
-sends nothing elsewhere. It sends the four messages of `planning_fs` in
-three cycles 100 ms apart as link frames (`DMI_Link_End`, the source's
-end), checks the box's frames (taken by the source's rule, none
+host's program binds 127.0.0.1:5001 for each of its two runs (about
+10 s and 2.5 s) and sends nothing elsewhere. It sends the four messages
+of `planning_fs` in three cycles 100 ms apart as link frames
+(`DMI_Link_End`, the source's end), falls silent for 3 s, comes back
+(cycles 200 ms apart: the speed state ends the box's loss and the box
+asks for the picture, `MSG_DMI_HELLO`), drops one datagram (its frames
+made, not sent: the box's link end counts a gap, `Missed`, and the box
+asks again), and in a second run starts again in a newer epoch (the
+box's `Restarted`: asked again); each request is checked in its window,
+and the box's frames throughout (taken by the source's rule, none
 corrupted, malformed, foreign or stale, no gap, every echo a time it
-sent, `MSG_DMI_HELLO` among them: the DMI sends no version or status of
-its own) and falls silent; `run.sh` compares the box's last digest with
-the link up against `planning_fs`, the first with the link lost after it
-against `evc_link_lost`, and the silence the box measured with its
-1000 ms. Exit 0, 1, or 77.
+sent: the DMI sends no version or status of its own). `run.sh` compares
+the box's last digest with the link up before the silence against
+`planning_fs`, the first with the link lost against `evc_link_lost`, the
+last with the link up after it against `planning_fs` (the picture
+back), and the silence the box measured with 1000 to 2000 ms (the upper
+end a tolerance of the test for the emulator's long cycles, measured
+1044 to 1155 ms). With the requests of `Missed` and `Restarted` removed
+the run is red at the gap's and the restart's checks (tried). A DMI
+outbox larger than a datagram (the split in `Service`) is not reached:
+`DMI_Core.Outbox_Size` is 1024 B and the DMI queues a few small frames a
+cycle; it stays untested here. The box keeps DMI_Core's outbox until
+its link end took a frame (a follower sends nothing before), so the
+request `DMI_Core.Initialise` queues goes out with the first frame
+(0.10 s after the host's start, where it was dropped before and the
+request of `Restarted`, held by the one-a-second rule, came 1.48 s
+after it); a digest (700 ms of the emulator) is printed when the link
+is lost or back and at most once a second while messages come. Exit 0,
+1, or 77.
 
 ## The display (ports/esp32p4/dsi)
 

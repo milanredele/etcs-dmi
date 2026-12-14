@@ -32,8 +32,9 @@ package ESP32P4_DMI_Link is
    --  (Net_Box, the link end, DMI_Core.Handle_Message); at the cycle's
    --  end DMI_Core.Tick with the time since the last, DMI_Core's outbox
    --  framed by the link end into datagrams to the on-board, Render. A
-   --  cycle that took messages or saw the link to the on-board lost or
-   --  back prints the frame's SHA-256 and the counters on UART0.
+   --  cycle that saw the link to the on-board lost or back, or took
+   --  messages a second after the last such line, prints the frame's
+   --  SHA-256 and the counters on UART0.
    procedure Run with No_Return;
 
 end ESP32P4_DMI_Link;
