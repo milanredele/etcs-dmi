@@ -205,8 +205,9 @@ is
    end record
      with Dynamic_Predicate => Store_T.Count <= Store_T.Capacity;
 
-   --  The store emptied, of the sense Plus, nothing lost
-   procedure Empty (St : out Store_T)
+   --  The store emptied, of the sense Plus, nothing lost: its count, not
+   --  its elements (no reader goes beyond the count)
+   procedure Empty (St : in out Store_T)
      with Post => St.Count = 0 and then St.Lost = 0
                   and then St.Sense = Plus;
 

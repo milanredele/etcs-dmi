@@ -181,7 +181,7 @@ is
      with Global => State;
 
    procedure Clear
-     with Global => (Output => State),
+     with Global => (In_Out => State),
           Post => Conditions.Count = 0 and then Traction_Changes.Count = 0
                   and then Big_Metal_Masses.Count = 0
                   and then Platforms.Count = 0

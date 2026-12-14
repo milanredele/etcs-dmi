@@ -115,9 +115,8 @@ is
          Empty (Cond_S);
       elsif Rest or else Horn then
          --  keep the conditions of the other group, in place: the kept
-         --  ones to the front in their order, the rest of the list back
-         --  to the default element, as a new store holds it (a second
-         --  store, near 7 KB, is not built on the stack)
+         --  ones to the front in their order (a second store is not
+         --  built on the stack)
          declare
             N : constant Natural := Cond_S.Count;
             K : Natural := 0;
@@ -128,10 +127,6 @@ is
                   K := K + 1;
                   Cond_S.List (K) := Cond_S.List (I);
                end if;
-            end loop;
-            for I in K + 1 .. Cond_S.Capacity loop
-               pragma Loop_Invariant (K <= N);
-               Cond_S.List (I) := No_Stored;
             end loop;
             Cond_S.Count := K;
          end;

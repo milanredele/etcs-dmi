@@ -362,7 +362,7 @@ is
    --  Reception: packets of a group message M (M.Origin /= 0)
 
    procedure Clear
-     with Global => (Output => State),
+     with Global => (In_Out => State),
           Post => SSP.Count = 0 and then Gradients.Count = 0
                   and then ASP.Count = 0 and then TSR.Count = 0
                   and then PBD.Count = 0
