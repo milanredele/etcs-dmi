@@ -268,8 +268,8 @@ its source, in the order to check:
 
 **Stage 2, the DMI on the chip (built, `ports/esp32p4/dmi`; B10688):**
 `DMI_Core` renders the reference pictures of `ports/dmi/pictures`
-(`dmi_light_pictures.*`, `dmi_memset.*` and the pictures reused as a
-source directory) and the program prints the frame's SHA-256 (ours,
+(`dmi_light_pictures.*` and the pictures reused as a source directory,
+memcpy, memmove and memset from `ports/mem`) and the program prints the frame's SHA-256 (ours,
 `ESP32P4_SHA256`) on UART0; `run.sh dmi` compares it with
 `test/golden/planning_fs.sha256` (`DMI_PICTURE=driver_id` with
 `startup_driver_id`; `messages_full` has no golden). The arrangement is
@@ -361,8 +361,8 @@ of its own (40000: the program takes it from the first datagram refused
 for its port). Both are in `ESP32P4_Emu_Net` (used by the echo and the
 DMI's box, checked against `Net_Box` by `obj/esp32p4_emac_ring_test`);
 `Net_Box` stays strict (the user's decision of 2026-12-14). All the
-board's programs link memcpy and memset of `ports/mem` (`Mem_C`; memmove
-stays the runtime's).
+board's programs link memcpy, memmove and memset of `ports/mem`
+(`Mem_C`).
 
 ## The DMI's box with its link to the on-board (ports/esp32p4/link)
 
@@ -379,7 +379,7 @@ network, `run.sh dmi`.
 |---|---|---|---|---|
 | Datagram in | `ESP32P4_EMAC.Receive`, `Net_Box.Receive`, `Link.Receive_Datagram`; every protocol frame taken to `DMI_Core.Handle_Message`; Missed and Restarted to `Request_Picture` | `common/dmi_link_end.ads`, `dmi/dmi_core.ads` | the picture `planning_fs` from the host's link frames, equal to the golden | the line, the PHY |
 | Time | `ESP32P4_Clock`: the system timer's unit 0 (0x500E_2000: CONF bits 31 and 30, OP bit 30 to latch and 29 valid, VALUE_HI 0x40 (20 bits), LO 0x44), 16 MHz from the crystal; mcycle / 400 000 if it does not move at the start | [IDF] `reg_base.h`, `systimer_reg.h`, `esp_hw_support/port/esp32p4/systimer.c` (master of 2026-12-14); [TRM]'s chapter not read | modelled, and it follows the host's time, not the instructions (1 853 ms of it against 75 M instructions; mcycle counts instructions); the box prints its source | the counter at 16 MHz with the bits written |
-| Cycle | `DMI_Core.Tick` before every datagram and at the end of a 50 ms cycle (a message is of age 0 when taken); `Take_Outbox` (sounds apart) framed by the link end, as many frames to a datagram as fit; `Render`; the frame's SHA-256 printed after a cycle that took messages or lost or regained the link | | a digest about 700 ms, a Render about 50 ms of the host's time | the cycle's time |
+| Cycle | `DMI_Core.Tick` before every datagram and at the end of a 50 ms cycle (a message is of age 0 when taken); `Take_Outbox` (sounds apart) framed by the link end, as many frames to a datagram as fit; `Render`; the frame's SHA-256 printed after a cycle that lost or regained the link, or took messages a second after the last print | | a digest about 700 ms, a Render about 50 ms of the host's time | the cycle's time |
 | Silence | none of the box's own: `DMI_Core` counts it (1000 ms, `General_Parameters.EVC_Link_Timeout_Ms`) | | the failure picture equal to `evc_link_lost` after 1 045 ms (two runs) | the bound on the panel |
 | Memory | the EMAC's rings and the link's buffers in `.bss` beside the frame: 361 608 B from 0x4FF4_0000, the 32 KB stack to 0x4FFA_0490 | `ports/esp32p4/dmi/memory.ld` | ran | the stack's bound (B10970) |
 
@@ -389,16 +389,35 @@ network, `run.sh dmi`.
 UDP port on the host, 127.0.0.1:15001, the loopback only, for as long as
 that emulator runs (`EMU_TIME_LINK`, 120 s at most; stopped when the
 silence's picture came, 30 s after the host's program at most)**; the
-host's program binds 127.0.0.1:5001 for its own run (about 2 s) and
-sends nothing elsewhere. It sends the four messages of `planning_fs` in
-three cycles 100 ms apart as link frames (`DMI_Link_End`, the source's
-end), checks the box's frames (taken by the source's rule, none
+host's program binds 127.0.0.1:5001 for each of its two runs (about
+10 s and 2.5 s) and sends nothing elsewhere. It sends the four messages
+of `planning_fs` in three cycles 100 ms apart as link frames
+(`DMI_Link_End`, the source's end), falls silent for 3 s, comes back
+(cycles 200 ms apart: the speed state ends the box's loss and the box
+asks for the picture, `MSG_DMI_HELLO`), drops one datagram (its frames
+made, not sent: the box's link end counts a gap, `Missed`, and the box
+asks again), and in a second run starts again in a newer epoch (the
+box's `Restarted`: asked again); each request is checked in its window,
+and the box's frames throughout (taken by the source's rule, none
 corrupted, malformed, foreign or stale, no gap, every echo a time it
-sent, `MSG_DMI_HELLO` among them: the DMI sends no version or status of
-its own) and falls silent; `run.sh` compares the box's last digest with
-the link up against `planning_fs`, the first with the link lost after it
-against `evc_link_lost`, and the silence the box measured with its
-1000 ms. Exit 0, 1, or 77.
+sent: the DMI sends no version or status of its own). `run.sh` compares
+the box's last digest with the link up before the silence against
+`planning_fs`, the first with the link lost against `evc_link_lost`, the
+last with the link up after it against `planning_fs` (the picture
+back), and the silence the box measured with 1000 to 2000 ms (the upper
+end a tolerance of the test for the emulator's long cycles, measured
+1044 to 1155 ms). With the requests of `Missed` and `Restarted` removed
+the run is red at the gap's and the restart's checks (tried). A DMI
+outbox larger than a datagram (the split in `Service`) is not reached:
+`DMI_Core.Outbox_Size` is 1024 B and the DMI queues a few small frames a
+cycle; it stays untested here. The box keeps DMI_Core's outbox until
+its link end took a frame (a follower sends nothing before), so the
+request `DMI_Core.Initialise` queues goes out with the first frame
+(0.10 s after the host's start, where it was dropped before and the
+request of `Restarted`, held by the one-a-second rule, came 1.48 s
+after it); a digest (700 ms of the emulator) is printed when the link
+is lost or back and at most once a second while messages come. Exit 0,
+1, or 77.
 
 ## The display (ports/esp32p4/dsi)
 
@@ -502,16 +521,73 @@ short writes as their two data bytes, the long ones as their payload; a
 byte, to the test picture (`Pattern_Index`, twelve colours in bands)
 drawn on the host through `Panel_Line` (`esp32p4_dsi_test --frame`):
 the byte order of a row, the PSRAM's MMU entries, the VDMA's block and
-the bridge's timing are as the model reads them. **Not built**: the
-DMI's reference picture `planning_fs` rendered on the chip into that
-frame (the program of `ports/esp32p4/dmi` with its code in flash and the
-frame's 2.76 MB in the PSRAM together: B11011). **The board's**
+the bridge's timing are as the model reads them. The DMI's own picture
+on that frame is the program of `ports/esp32p4/picture` (below); the
+bring-up, the drawing and the stream are `ESP32P4_Display`, shared by
+both programs. **The board's**
 (B10680): the LDO VO3, the D-PHY's timing and lanes, the PLL's lock on
 the chip, the clocks' divisors (DIV_NUM + 1 from memory), the panel's
 answers and whether the default sequence and timings are the
 7-DSI-TOUCH-A's, the PSRAM's controller (B10764), the VDMA's permissions
 (PMS_DMA, 7.7.1, as the ROM leaves them), the cache over the frame, the
 backlight over I2C, the colours on the glass.
+
+## The DMI's picture on the panel (ports/esp32p4/picture)
+
+`ESP32P4_Picture_Main` joins the two programs: the DMI renders
+`planning_fs` as `ports/esp32p4/dmi`'s program does (its start, its
+SHA-256 and its memory map: the code and the constants from flash at
+0x4001_0000, the variables and the DMI's frame, 332 144 B of `.bss`, and
+the 32 KB stack in L2MEM from 0x4FF4_0000), prints the DMI frame's
+digest, brings the panel up and sends its sequence (`ESP32P4_Display`),
+draws the DMI's frame into the panel's frame in the PSRAM
+(`ESP32P4_Display.Draw`: every panel line by `ESP32P4_Panel.Panel_Line`,
+3:2, turned clockwise) and streams it through the VDMA. Its project is a
+list of the other programs' directories with their mains excluded, and
+the memory map is `ports/esp32p4/dmi`'s: no file of its own but the main.
+
+`run.sh picture` (3 s after the builds; the co-simulation bus on
+127.0.0.1:15002, `ESP_DSI_PORT`, as the dsi mode's): the DMI's digest
+equal to `test/golden/planning_fs.sha256`; the 203 commands as in the
+dsi mode; **the 720 x 1280 frame the co-simulated panel received equal,
+byte for byte, to the host's picture of the golden frame**: the host's
+DMI frame is `test/golden/planning_fs.actual` (`DUMP=1 obj/dmi_test`,
+checked against the golden digest), its panel picture
+`obj/esp32p4_panel_test --pictures` (`panel_3to2.ppm`), and that test
+first checks the picture against a second derivation that owes nothing
+to `ESP32P4_Panel` (`Naive_Differences`: the frame turned, scaled by a
+real factor and sampled at the panel pixels' centres in floating point,
+coloured by Table 4 of DMI 5.2.1.3.1 written out; equal at every pixel
+for both turns and both scales, and for the golden frame). The sampling
+is done in the turned picture: a centre on the border of two DMI pixels
+(every third panel pixel across) takes the one after it in the turned
+picture's order, which for the clockwise turn is the DMI's line above.
+
+**The numbers under the emulator** (minstret, instructions, not time):
+the Render 2 235 025 (QEMU's RV32 run: 2 235 017, the counter reads
+apart); the refill of the panel's frame (921 600 pixels, `Draw`)
+23 665 543, ten Renders, about 26 instructions a pixel (62 319 633
+when `Panel_Line` asked `Source` for every pixel and wrote the PSRAM
+through a volatile copy of the line: now the panel line's DMI column is
+computed once, the pixels across it by `Shrink`, the line written in
+place). At 400 MHz and one instruction a cycle that is 59 ms, more than
+the 50 ms cycle, before the PSRAM's and the cache's own time (the
+board's, B10680): a refill after every Render does not fit the cycle.
+Within reach without a new design (B10216): the DMI line of each panel
+column in a table of 720 (the same for every panel line), the 12
+colours as words, the line written as words (a few instructions a
+pixel); and only the panel lines of the DMI's changed columns redrawn,
+since a DMI column is one or two panel lines (Render gives no changed
+region today: a comparison with the last frame, or the region from
+`Display`).
+
+What each program is still for: `dmi` renders the three reference
+pictures from flash without the display (`DMI_PICTURE`) and counts the
+Render apart; `dsi` streams the test picture of every colour in bands;
+`picture` is the two joined for `planning_fs`. The `dmi` program's
+picture `planning_fs` is in `picture`'s; its directory holds the start,
+the SHA-256 and the memory map that `link` and `picture` use, so the
+directory stays whatever becomes of its main.
 
 ## What the ESP Emulator gives of the rest of the box
 

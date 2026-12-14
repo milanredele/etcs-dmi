@@ -2,7 +2,7 @@
 --  own Ethernet: the DMI (dmi/ and common/, DMI_Link_End among them) on
 --  the light runtime light-rv32imafc, the EMAC's driver and the
 --  emulator's adaptations (ports/esp32p4/eth), the network's layers of
---  ports/net, memcpy and memset of ports/mem, the board's unit of
+--  ports/net, memcpy, memmove and memset of ports/mem, the board's unit of
 --  ports/esp32p4/first, the start, the SHA-256 and the memory map of
 --  ports/esp32p4/dmi (the code executed in place from flash; the EMAC's
 --  rings and buffers in .bss beside the frame). ports/esp32p4/build.sh
@@ -32,7 +32,7 @@ project ESP32P4_Link is
         --  ports/dmi/dmi_light.gpr)
         ("-O2", "-gnatwa", "-gnatw.X", "-g",
          "-ffunction-sections", "-fdata-sections");
-      --  memcpy and memset, as ports/dmi/dmi_light.gpr compiles them
+      --  memcpy, memmove and memset, as ports/dmi/dmi_light.gpr compiles them
       for Switches ("mem_c.adb") use
         Compiler'Switches ("Ada")
         & ("-fno-tree-loop-distribute-patterns", "-funroll-loops", "-gnatp");

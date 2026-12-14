@@ -35,7 +35,14 @@
 # each figure: the light runtime's secondary stack, one of the size the
 # binder gives (the runtime's default, Runtime_Default_Sec_Stack_Size),
 # and no interrupt frame (no interrupt is enabled by the DMI's programs
-# today: a handler's frame comes on top when one is).
+# today: a handler's frame comes on top when one is). On RV32 the
+# runtime's disassembly is read with its local labels inside their
+# function, "jr" by a register and "j" to a function (ports/tms570/
+# stack.py): the runtime's last-chance handler, which the analysis takes
+# in place of the program's own, then reaches putchar and __gnat_exit,
+# which no library read holds (--outside): the RV32 figure is a lower
+# bound and the budget's check fails until the program's own handler is
+# counted.
 set -e
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -53,7 +60,8 @@ measure() {
       arm) RTS=$ETCS_TOOLS/runtimes/light-cortex-m7df
            TRIPLET=arm-eabi; CRATE=gnat_arm_elf
            LIBGCC=lib/gcc/arm-eabi/16.1.0/thumb/v7e-m+dp/hard/libgcc.a ;;
-      riscv) RTS=$ETCS_TOOLS/runtimes/light-rv32imafc
+      riscv) OUTSIDE="--outside putchar --outside __gnat_exit"
+           RTS=$ETCS_TOOLS/runtimes/light-rv32imafc
            TRIPLET=riscv64-elf; CRATE=gnat_riscv64_elf
            LIBGCC=lib/gcc/riscv64-elf/16.1.0/rv32imafc/ilp32f/libgcc.a ;;
       *) echo "dmi-stack: unknown architecture $1 (arm, riscv)"
@@ -99,7 +107,7 @@ measure() {
       --objdump "$TOOLCHAIN/bin/$TRIPLET-objdump" \
       --libgcc "$TOOLCHAIN/$LIBGCC" \
       --budget "${STACK_BUDGET:-32768}" --top "${STACK_TOP:-20}" --indirect-ok \
-      $DYNAMIC \
+      $DYNAMIC $OUTSIDE \
       --self-once system__fat_flt__attr_float__decompose \
       --entry dmi_core__initialise --entry dmi_core__handle_message \
       --entry dmi_core__tick --entry dmi_core__render \

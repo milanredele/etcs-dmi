@@ -2,7 +2,7 @@
 --  D-PHY (ESP32P4_DSI, ESP32P4_DSI_Timing), the panel's initialisation
 --  (ILI9881C_Init), the board's unit of ports/esp32p4/first (the UART,
 --  the watchdogs, the start), the box's clock of ports/esp32p4/link,
---  memcpy and memset of ports/mem, the display's program as main.
+--  memcpy, memmove and memset of ports/mem, the display's program as main.
 --  ports/esp32p4/build.sh dsi gives the target and the runtime on the
 --  command line; ports/esp32p4/run.sh dsi runs it under the emulator with
 --  a co-simulated panel.
@@ -28,7 +28,7 @@ project ESP32P4_DSI is
       for Switches ("Ada") use
         ("-O2", "-gnatwa", "-gnatw.X", "-g",
          "-ffunction-sections", "-fdata-sections");
-      --  memcpy and memset of ports/mem, as ports/dmi/dmi_light.gpr
+      --  memcpy, memmove and memset of ports/mem, as ports/dmi/dmi_light.gpr
       --  compiles them: no loop of theirs turned into a call of themselves
       for Switches ("mem_c.adb") use
         Compiler'Switches ("Ada")

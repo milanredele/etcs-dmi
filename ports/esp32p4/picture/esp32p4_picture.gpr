@@ -1,0 +1,62 @@
+--  The DMI's picture on the ESP32-P4 kit's panel: the DMI (dmi/ and
+--  common/) rendering planning_fs as ports/esp32p4/dmi does (its start,
+--  SHA-256 and memory map: the code executed in place from flash, the
+--  variables and the DMI's frame in L2MEM), drawn into the panel's frame in
+--  the PSRAM and streamed by the display's driver of ports/esp32p4/dsi
+--  (ESP32P4_Display, ESP32P4_Panel of ports/esp32p4/panel, the box's clock
+--  of ports/esp32p4/link for the panel's delays), the board's unit of
+--  ports/esp32p4/first, memcpy, memmove and memset of ports/mem.
+--  ports/esp32p4/build.sh picture gives the target and the runtime on the
+--  command line; ports/esp32p4/run.sh picture runs it under the emulator
+--  with a co-simulated panel.
+
+project ESP32P4_Picture is
+
+   for Languages use ("Ada", "Asm_Cpp");
+   for Source_Dirs use
+     (".", "../dmi", "../dsi", "../first", "../link", "../panel",
+      "../../../dmi", "../../../common", "../../dmi",
+      "../../dmi/pictures/planning_fs", "../../mem");
+   --  of the other programs' directories only their units: no main, no
+   --  second start, no test picture, nothing of the network
+   for Excluded_Source_Files use
+     ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
+      "start.S", "esp32p4_dmi_main.adb", "esp32p4_dsi_main.adb",
+      "esp32p4_dsi_picture.ads", "esp32p4_dsi_picture.adb",
+      "esp32p4_link_main.adb", "esp32p4_dmi_link.ads",
+      "esp32p4_dmi_link.adb", "dmi_light_main.adb", "target_host.ads",
+      "target_host.adb");
+   for Excluded_Source_Dirs use ("../../../common/link_proof");
+   for Object_Dir use "../../../obj/esp32p4/picture";
+   for Exec_Dir use "../../../obj/esp32p4/picture";
+   for Main use ("esp32p4_picture_main.adb");
+
+   package Builder is
+      for Executable ("esp32p4_picture_main.adb") use "picture";
+   end Builder;
+
+   package Compiler is
+      for Switches ("Ada") use
+        --  -gnatw.X: the runtime has no exception propagation (as
+        --  ports/dmi/dmi_light.gpr)
+        ("-O2", "-gnatwa", "-gnatw.X", "-g",
+         "-ffunction-sections", "-fdata-sections");
+      --  the memory routines, as ports/dmi/dmi_light.gpr compiles them
+      for Switches ("mem_c.adb") use
+        Compiler'Switches ("Ada")
+        & ("-fno-tree-loop-distribute-patterns", "-funroll-loops", "-gnatp");
+      for Switches ("Asm_Cpp") use ("-g");
+   end Compiler;
+
+   --  the secondary stack of the light runtime: room for the lines
+   package Binder is
+      for Switches ("Ada") use ("-D8k");
+   end Binder;
+
+   package Linker is
+      for Switches ("Ada") use
+        ("-T", ESP32P4_Picture'Project_Dir & "../dmi/memory.ld",
+         "-Wl,--gc-sections", "-Wl,-Map=picture.map");
+   end Linker;
+
+end ESP32P4_Picture;

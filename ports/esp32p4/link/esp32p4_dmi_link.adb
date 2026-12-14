@@ -175,13 +175,19 @@ package body ESP32P4_DMI_Link is
    end Send_Datagram;
 
    --  DMI_Core's outbox, a link frame per protocol frame, as many to a
-   --  datagram as fit; nothing goes before the link end took a frame
+   --  datagram as fit; the outbox stays in DMI_Core until the link end
+   --  took a frame (a follower sends nothing before: the picture request
+   --  DMI_Core.Initialise queues goes out at the first frame, not lost)
    procedure Service is
       Last, Frame_Last, Sent_Last : Stream_Element_Offset;
       First : Stream_Element_Offset := Outbox'First;
       Pos   : Stream_Element_Offset := Link_Out'First;
       H     : constant := DMI_Protocol.Header_Length;
    begin
+      if Link.Counters.Accepted = 0 then
+         Flush;
+         return;
+      end if;
       DMI_Core.Take_Outbox (Outbox, Last, With_Sounds => False);
       while Last - First + 1 >= H loop
          Frame_Last := First + H - 1
@@ -313,8 +319,14 @@ package body ESP32P4_DMI_Link is
       Net_Box.Start (Box, Config);
    end Start_Ethernet;
 
+   --  A digest of the frame costs the emulator about 700 ms of the host's
+   --  time: printed when the link is lost or back, and while messages
+   --  come at most once in this many ms of the clock
+   Print_Ms : constant := 1_000;
+
    procedure Run is
       Cycle_Start : Unsigned_64;
+      Last_Print  : Unsigned_64 := 0;
       Cycles    : Unsigned_32 := 0;
       Was_Lost  : Boolean;
       Sound     : DMI_Sounds.Sound_T;
@@ -349,8 +361,11 @@ package body ESP32P4_DMI_Link is
             end loop;
             DMI_Core.Render;
             Cycles := Cycles + 1;
-            if Taken > 0 or else DMI_Core.EVC_Link_Lost /= Was_Lost then
+            if DMI_Core.EVC_Link_Lost /= Was_Lost
+              or else (Taken > 0 and then Now_Ms - Last_Print >= Print_Ms)
+            then
                Was_Lost := DMI_Core.EVC_Link_Lost;
+               Last_Print := Now_Ms;
                Put_Line ("etcs-dmi esp32p4 link: cycle " & Img (Cycles)
                          & " at " & Image (Now_Ms) & " ms (mcycle "
                          & Image (ESP32P4_Clock.Core_Cycles) & "), "

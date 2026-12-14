@@ -18,6 +18,9 @@
 #                                 # D-PHY up, the panel's commands received
 #                                 # by a co-simulated panel (tools/dsi_panel.py),
 #                                 # a test picture's frame from the PSRAM
+#   ports/esp32p4/run.sh picture  # the DMI's planning_fs on the panel's
+#                                 # frame: the frame the co-simulated panel
+#                                 # received against the host's picture
 #   EMU_TIME=60 ports/esp32p4/run.sh dmi   # the time limit of a run (s)
 #
 # The flash given to the emulator is a whole flash image as esptool's
@@ -103,6 +106,34 @@ expect () {
       grep -qxF "$line" "$OUT/uart.txt" || { echo "  missing: $line"; MISSING=1; }
    done
    return $MISSING
+}
+
+# host_picture NAME DIR: the host's panel picture of the golden frame NAME
+# as DIR/panel_3to2.ppm: the frame test/golden/NAME.actual (DUMP=1
+# obj/dmi_test writes it) checked against test/golden/NAME.sha256, then
+# obj/esp32p4_panel_test --pictures, which checks its picture against a
+# second derivation first; 1 when either fails
+host_picture () {
+   G=$(cut -d' ' -f1 "$ROOT/test/golden/$1.sha256")
+   F=$ROOT/test/golden/$1.actual
+   HAVE=
+   [ -f "$F" ] && HAVE=$(shasum -a 256 "$F" | cut -d' ' -f1)
+   if [ "$HAVE" != "$G" ]; then
+      (cd "$ROOT" && DUMP=1 obj/dmi_test > "$OUT/dmi_dump.txt" 2>&1) || true
+      HAVE=$(shasum -a 256 "$F" | cut -d' ' -f1)
+   fi
+   if [ "$HAVE" != "$G" ]; then
+      echo "esp32p4: the host's frame $F is not the golden $1"
+      return 1
+   fi
+   rm -rf "$2"
+   mkdir -p "$2"
+   if ! "$ROOT/obj/esp32p4_panel_test" --pictures "$F" "$2" \
+         > "$2/panel_test.txt" 2>&1; then
+      cat "$2/panel_test.txt"
+      echo "esp32p4: the host's panel picture of $1 failed its checks"
+      return 1
+   fi
 }
 
 FIRST=$ROOT/obj/esp32p4/first
@@ -290,6 +321,71 @@ case $MODE in
       diff "$OUT/dsi_expected.txt" "$OUT/dsi/commands.txt" | head -5 || true
       echo "esp32p4: dsi: failed (obj/esp32p4/run/uart.txt, dsi_panel.txt, dsi/commands.txt, emu.log)"
       exit 1 ;;
+   picture)
+      # the DMI's planning_fs on the panel's frame: the DMI frame's digest
+      # against the golden, the frame the co-simulated panel received
+      # against the host's picture of the golden frame (the host's DMI
+      # frame by DUMP=1 obj/dmi_test, checked against the golden digest;
+      # its panel picture by obj/esp32p4_panel_test --pictures, which
+      # checks it against a second derivation first); the co-simulation
+      # bus on 127.0.0.1 only, as the dsi mode's
+      DSI_PORT=${ESP_DSI_PORT:-15002}
+      DSI_TIME=${EMU_TIME_DSI:-60}
+      for H in esp32p4_dsi_test esp32p4_panel_test dmi_test; do
+         if [ ! -x "$ROOT/obj/$H" ]; then
+            echo "esp32p4: picture: no obj/$H (the host's build: gprbuild -P etcsdmi.gpr, or test/check.sh)"
+            exit 1
+         fi
+      done
+      B=0
+      sh "$ROOT/ports/esp32p4/build.sh" picture > "$OUT/build.txt" 2>&1 || B=$?
+      if [ $B -eq $SKIPPED ]; then
+         grep SKIPPED "$OUT/build.txt"
+         exit $SKIPPED
+      elif [ $B -ne 0 ]; then
+         cat "$OUT/build.txt"
+         exit 1
+      fi
+      grep -E '^\.[a-z]+ ' "$OUT/build.txt"
+      PIC=$ROOT/obj/esp32p4/picture
+      $PY "$PACK" --flash "$OUT/picture_flash.bin" 0x100000 \
+         "0x2000=$PIC/picture.bin" "0x10000=$PIC/picture.xip"
+      GOLDEN=$(cut -d' ' -f1 "$ROOT/test/golden/planning_fs.sha256")
+      host_picture planning_fs "$OUT/picture_host" || exit 1
+      "$ROOT/obj/esp32p4_dsi_test" --commands > "$OUT/dsi_expected.txt"
+      rm -rf "$OUT/uart.raw" "$OUT/emu.log" "$OUT/picture"
+      START=$(date +%s)
+      "$EMU" --config "$OUT/settings.json" --chip esp32p4 \
+         --firmware "$OUT/picture_flash.bin" --console uart0 \
+         --net user,net=10.0.2.0/24,restrict=yes \
+         --cosim-tcp "127.0.0.1:$DSI_PORT" \
+         --timeout "${DSI_TIME}s" --log-file "$OUT/emu.log" \
+         < /dev/null > "$OUT/uart.raw" 2> "$OUT/emu.err" &
+      EMU_PID=$!
+      R=0
+      $PY "$ROOT/ports/esp32p4/tools/dsi_panel.py" "$DSI_PORT" "$OUT/picture" \
+         --frame --time "$DSI_TIME" > "$OUT/dsi_panel.txt" 2>&1 || R=$?
+      kill $EMU_PID 2>/dev/null || true
+      wait $EMU_PID 2>/dev/null || true
+      END=$(date +%s)
+      tr -d '\r' < "$OUT/uart.raw" > "$OUT/uart.txt"
+      grep -a -E '^(etcs-dmi|dsi:|picture:)' "$OUT/uart.txt" || true
+      cat "$OUT/dsi_panel.txt"
+      N=$(wc -l < "$OUT/dsi_expected.txt" | tr -d ' ')
+      DIGEST=$(sed -n 's/^picture: frame sha256 //p' "$OUT/uart.txt")
+      if [ $R -eq 0 ] && [ "$DIGEST" = "$GOLDEN" ] \
+         && expect "dsi: host OK, phy status 0x000001fd" \
+            "dsi: commands sent $N, bytes 415, OK" \
+            "dsi: video started, vdma status 0x00000000" \
+         && cmp -s "$OUT/dsi_expected.txt" "$OUT/picture/commands.txt" \
+         && cmp -s "$OUT/picture_host/panel_3to2.ppm" "$OUT/picture/frame.ppm"; then
+         echo "esp32p4: picture: planning_fs rendered from flash (frame equal to the golden), drawn into the panel's frame in the PSRAM and streamed; the 720 x 1280 frame the co-simulated panel received equal to the host's picture of the golden frame, enlarged 3:2 and turned (esp-emu $EMU_VERSION, $((END - START)) s)"
+         exit 0
+      fi
+      [ "$DIGEST" = "$GOLDEN" ] || echo "  the DMI's frame: ${DIGEST:-none}, the golden planning_fs $GOLDEN"
+      cmp "$OUT/picture_host/panel_3to2.ppm" "$OUT/picture/frame.ppm" || true
+      echo "esp32p4: picture: failed (obj/esp32p4/run/uart.txt, dsi_panel.txt, picture/, emu.log)"
+      exit 1 ;;
    link)
       LINK_PORT=${ESP_LINK_PORT:-15001}
       LINK_TIME=${EMU_TIME_LINK:-120}
@@ -328,22 +424,18 @@ case $MODE in
          sleep 0.1
       done
       R=1
-      LOST=
+      R2=1
       if [ $READY -eq 1 ]; then
+         # the picture, the silence, the on-board back, a datagram lost
+         # (esp32p4_link_host events, epoch 7, about 10 s), then at once a
+         # restarted on-board (epoch 8, 2.5 s): the box asks for the
+         # picture after each of the last three
          R=0
-         "$HOST" "$LINK_PORT" > "$OUT/link.txt" 2>&1 || R=$?
-         # the on-board silent from here: the box's own bound ends the
-         # picture (the first cycle with the link lost after the last
-         # cycle with it up), 30 s at most
-         for i in $(seq 1 300); do
-            LOST=$(tr -d '\r' < "$OUT/uart.raw" | awk '
-               /link: cycle .*the link up/ { up = $0; lost = ""; next }
-               /link: cycle .*the link lost/ { if (up != "" && lost == "") lost = $0 }
-               END { print lost }')
-            [ -n "$LOST" ] && break
-            kill -0 $EMU_PID 2>/dev/null || break
-            sleep 0.1
-         done
+         "$HOST" "$LINK_PORT" 5001 3 7 events > "$OUT/link.txt" 2>&1 || R=$?
+         R2=0
+         "$HOST" "$LINK_PORT" 5001 3 8 restart > "$OUT/link_restart.txt" 2>&1 || R2=$?
+         # the box's last cycles printed
+         sleep 2
       fi
       kill $EMU_PID 2>/dev/null || true
       wait $EMU_PID 2>/dev/null || true
@@ -351,32 +443,52 @@ case $MODE in
       tr -d '\r' < "$OUT/uart.raw" > "$OUT/uart.txt"
       grep '^etcs-dmi' "$OUT/uart.txt" | cut -c1-200 || true
       [ -f "$OUT/link.txt" ] && cat "$OUT/link.txt"
-      UP=$(awk '/link: cycle .*the link up/ { up = $0 } END { print up }' "$OUT/uart.txt")
+      [ -f "$OUT/link_restart.txt" ] && cat "$OUT/link_restart.txt"
+      # the last cycle with the link up before the first with it lost,
+      # that first lost one, and the last cycle with the link up after it
+      # (the picture back, after the gap and the restart)
+      UP=$(awk '/link: cycle .*the link up/ { if (lost == "") up = $0 }
+         /link: cycle .*the link lost/ { if (up != "" && lost == "") lost = $0 }
+         END { print up }' "$OUT/uart.txt")
+      LOST=$(awk '/link: cycle .*the link up/ { up = $0 }
+         /link: cycle .*the link lost/ { if (up != "" && lost == "") lost = $0 }
+         END { print lost }' "$OUT/uart.txt")
+      BACK=$(awk '/link: cycle .*the link lost/ { lost = 1 }
+         /link: cycle .*the link up/ { if (lost) back = $0 }
+         END { print back }' "$OUT/uart.txt")
       PICTURE=${UP##*frame sha256 }
       FAILURE=${LOST##*frame sha256 }
+      RETURNED=${BACK##*frame sha256 }
       G_PICTURE=$(cut -d' ' -f1 "$ROOT/test/golden/planning_fs.sha256")
       G_FAILURE=$(cut -d' ' -f1 "$ROOT/test/golden/evc_link_lost.sha256")
       F=0
       [ $READY -eq 1 ] || { cat "$OUT/uart.txt"; tail -5 "$OUT/emu.err"; F=1; }
       [ $R -eq 0 ] || { echo "  the host's checks failed"; F=1; }
+      [ $R2 -eq 0 ] || { echo "  the restarted host's checks failed"; F=1; }
       [ -n "$UP" ] && [ "$PICTURE" = "$G_PICTURE" ] || { echo "  the picture: ${PICTURE:-none}, the golden planning_fs $G_PICTURE"; F=1; }
       [ -n "$LOST" ] && [ "$FAILURE" = "$G_FAILURE" ] || { echo "  after the silence: ${FAILURE:-none}, the golden evc_link_lost $G_FAILURE"; F=1; }
+      [ -n "$BACK" ] && [ "$RETURNED" = "$G_PICTURE" ] || { echo "  the picture back: ${RETURNED:-none}, the golden planning_fs $G_PICTURE"; F=1; }
       # the silence the box measured (the system timer's ms: under the
       # emulator the host's time) from its last message taken to the
       # cycle that showed the failure picture: never below the DMI's
-      # 1000 ms (General_Parameters.EVC_Link_Timeout_Ms); above it by up
-      # to a cycle, which the emulator's speed makes long
+      # 1000 ms (General_Parameters.EVC_Link_Timeout_Ms) and not above
+      # SILENCE_MAX: the bound and one cycle of the box, which the
+      # emulator stretches to about 750 ms when that cycle printed a
+      # digest (a test's tolerance for the host's time on a loaded
+      # machine, not a property of the DMI: on the board a cycle more at
+      # most, B10680)
+      SILENCE_MAX=2000
       AT_MS=$(echo "$LOST" | sed -n 's/.* at \([0-9]*\) ms (mcycle.*/\1/p')
       LAST_MS=$(echo "$LOST" | sed -n 's/.*the last at \([0-9]*\) ms.*/\1/p')
       SILENCE=$(( ${AT_MS:-0} - ${LAST_MS:-0} ))
-      [ -n "$AT_MS" ] && [ -n "$LAST_MS" ] && [ $SILENCE -ge 1000 ] || { echo "  the silence measured: $SILENCE ms, below the DMI's 1000 ms"; F=1; }
+      [ -n "$AT_MS" ] && [ -n "$LAST_MS" ] && [ $SILENCE -ge 1000 ] && [ $SILENCE -le $SILENCE_MAX ] || { echo "  the silence measured: $SILENCE ms, outside the DMI's 1000 ms to $SILENCE_MAX"; F=1; }
       if [ $F -eq 0 ]; then
-         echo "esp32p4: link: the DMI's box took the picture over its own Ethernet and DMI_Link, frame equal to planning_fs, its frames valid on the host, the failure picture after $SILENCE ms of the on-board's silence (bound 1000) equal to evc_link_lost (esp-emu $EMU_VERSION, $((END - START)) s)"
+         echo "esp32p4: link: the DMI's box took the picture over its own Ethernet and DMI_Link, frame equal to planning_fs, its frames valid on the host, the failure picture after $SILENCE ms of the on-board's silence (1000 to $SILENCE_MAX) equal to evc_link_lost, the picture back after it, the box asking for the picture at the on-board's return, after a lost datagram and at a restart (esp-emu $EMU_VERSION, $((END - START)) s)"
          exit 0
       fi
-      echo "esp32p4: link: failed (obj/esp32p4/run/uart.txt, link.txt, emu.log)"
+      echo "esp32p4: link: failed (obj/esp32p4/run/uart.txt, link.txt, link_restart.txt, emu.log)"
       exit 1 ;;
    *)
-      echo "esp32p4: unknown mode $MODE (first, dmi, probe, echo, link)"
+      echo "esp32p4: unknown mode $MODE (first, dmi, probe, echo, link, dsi, picture)"
       exit 1 ;;
 esac
