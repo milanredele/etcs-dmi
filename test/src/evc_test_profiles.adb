@@ -18,6 +18,9 @@ with ETCS_Track_Packets.P71;
 with ETCS_Track_Packets.P74;
 with ETCS_Track_Packets.P80;
 with ETCS_Track_Packets.P88;
+with ETCS_Track_Packets.P40;
+with ETCS_Track_Packets.P52;
+with ETCS_Track_Packets.P69;
 with ETCS_Variables;
 with EVC_Braking;
 with EVC_Core;
@@ -70,6 +73,9 @@ package body EVC_Test_Profiles is
    package T71 renames ETCS_Track_Packets.P71;
    package T80 renames ETCS_Track_Packets.P80;
    package T88 renames ETCS_Track_Packets.P88;
+   package T40 renames ETCS_Track_Packets.P40;
+   package T52 renames ETCS_Track_Packets.P52;
+   package T69 renames ETCS_Track_Packets.P69;
    package T141 renames ETCS_Track_Packets.P141;
 
    use type EVC_Distances.Cm_T;
@@ -3967,6 +3973,336 @@ package body EVC_Test_Profiles is
          return P;
       end Conditions;
 
+      --  a protected level crossing of identity Id, 10 m long, at D_M
+      function LX_At (Id : Natural; D_M : Natural) return T88.Packet_T is
+         P : T88.Packet_T;
+      begin
+         P.Q_DIR := 1;
+         P.Q_SCALE := 1;
+         P.NID_LX := ETCS_Variables.NID_LX_T (Id);
+         P.D_LX := ETCS_Variables.D_LX_T (D_M);
+         P.L_LX := 10;
+         P.Q_LXSTATUS := 0;
+         return P;
+      end LX_At;
+
+      function LX_Count return Natural is
+         C : Natural := 0;
+      begin
+         for I in 1 .. EVC_Track_Description.Max_LX loop
+            if TD.LX_Item (I).Used then
+               C := C + 1;
+            end if;
+         end loop;
+         return C;
+      end LX_Count;
+
+      --  1 + N loading gauges (every gauge accepted), 10 m apart
+      function Gauges (D_M : Natural; N : Natural) return T70.Packet_T is
+         P : T70.Packet_T;
+      begin
+         P.Q_DIR := 1;
+         P.Q_SCALE := 1;
+         P.Has_D_SUITABILITY := True;
+         P.D_SUITABILITY := ETCS_Variables.D_SUITABILITY_T (D_M);
+         P.Q_SUITABILITY := 0;
+         P.Has_M_LINEGAUGE := True;
+         P.M_LINEGAUGE := 16#0F#;
+         P.N_ITER := ETCS_Variables.N_ITER_T (N);
+         for K in 1 .. N loop
+            P.D_SUITABILITY_List (K).D_SUITABILITY := 10;
+            P.D_SUITABILITY_List (K).Q_SUITABILITY := 0;
+            P.D_SUITABILITY_List (K).Has_M_LINEGAUGE := True;
+            P.D_SUITABILITY_List (K).M_LINEGAUGE := 16#0F#;
+         end loop;
+         return P;
+      end Gauges;
+
+      --  The elements lost of every store
+      function All_Lost return Natural is
+        (TD.Lost + TCo.Conditions.Lost + TCo.Big_Metal_Masses.Lost
+         + TCo.Platforms.Lost + TCo.Traction_Changes.Lost
+         + TCo.Current_Changes.Lost);
+
+      --  A store at its edge: one group of eight balises brings exactly
+      --  Capacity elements (taken, the store full, nothing lost), then
+      --  one more (the message refused, the store unchanged): Make (D_M,
+      --  N) is a packet of 1 + N elements (of one if the packet has no
+      --  iteration) from D_M on, Per its elements at most, Per_Tel the
+      --  packets a telegram holds
+      generic
+         type Packet_T is private;
+         with function Make (D_M : Natural; N : Natural) return Packet_T;
+         with function Count return Natural;
+         Per     : Positive;
+         Per_Tel : Positive;
+         with procedure Carry (G : Positive; K : Natural; P : Packet_T)
+           is <>;
+      procedure Edge (Name : String; Capacity : Natural);
+
+      procedure Edge (Name : String; Capacity : Natural) is
+         procedure Run_Case (Extra : Natural) is
+            Packets : constant Natural := (Capacity + Per - 1) / Per;
+            Per_G   : constant Positive := 2 * Per_Tel;
+            Groups  : constant Natural := (Packets + Per_G - 1) / Per_G;
+            Left    : Natural := Capacity;
+            Before  : Natural;
+
+            --  the groups 15 m apart; the packets' elements one after the
+            --  other from 1100 m on, so that no message cuts an earlier one
+            function At_G (G : Positive) return Natural is (110 + 15 * (G - 1));
+            function From (P : Natural; G : Positive) return Natural is
+              (1_100 + P * (10 * Per + 50) - At_G (G));
+         begin
+            Start_X;
+            for G in 1 .. Groups + Extra loop
+               Add_Group (Group (10 * G, Integer_64 (At_G (G))));
+            end loop;
+            Before := SI_Seen (SI.Info_Group, No_Room);
+            for P in 0 .. Packets - 1 loop
+               declare
+                  N : constant Positive := Natural'Min (Left, Per);
+                  G : constant Positive := P / Per_G + 1;
+               begin
+                  Carry (G, (P mod Per_G) / Per_Tel, Make (From (P, G), N - 1));
+                  Left := Left - N;
+               end;
+            end loop;
+            if Extra > 0 then
+               Carry (Groups + 1, 0, Make (From (Packets, Groups + 1), 0));
+            end if;
+            Check (Encodes_OK, "Store edge: " & Name & ", encoded");
+            Run_X (23_000);
+            if Extra = 0 then
+               Check (Count = Capacity and then All_Lost = 0
+                      and then SI_Seen (SI.Info_Group, No_Room) = Before,
+                      "Store edge: " & Name & ", messages of exactly the "
+                      & "store's capacity taken, the store full, nothing lost"
+                      & "; count" & Natural'Image (Count) & " of"
+                      & Natural'Image (Capacity));
+            else
+               Check (Count = Capacity and then All_Lost = 0
+                      and then SI_Seen (SI.Info_Group, No_Room) = Before + 1,
+                      "Store edge: " & Name & ", one element more refused "
+                      & "with its message, the store unchanged (3.16.1.4); "
+                      & "count" & Natural'Image (Count) & ", lost"
+                      & Natural'Image (All_Lost));
+            end if;
+            EVC_Track_Description.Clear;
+            EVC_Track_Conditions.Clear;
+         end Run_Case;
+      begin
+         Run_Case (0);
+         Run_Case (1);
+      end Edge;
+
+      --  axle load speed profile segments of the train's category
+      function ASP_Make (D_M : Natural; N : Natural) return T51.Packet_T is
+         P   : T51.Packet_T;
+         Cat : constant ETCS_Variables.M_AXLELOADCAT_T :=
+           EVC_Train_Data.Categories.Axle_Load;
+      begin
+         P.Q_DIR := 1;
+         P.Q_SCALE := 1;
+         P.Q_TRACKINIT := 0;
+         P.Has_D_AXLELOAD := True;
+         P.D_AXLELOAD := ETCS_Variables.D_AXLELOAD_T (D_M);
+         P.L_AXLELOAD := 5;
+         P.Q_FRONT := 1;
+         P.N_ITER := 1;
+         P.M_AXLELOADCAT_List (1) := (M_AXLELOADCAT => Cat, V_AXLELOAD => 20);
+         P.N_ITER_2 := ETCS_Variables.N_ITER_T (N);
+         for K in 1 .. N loop
+            P.D_AXLELOAD_List (K).D_AXLELOAD := 10;
+            P.D_AXLELOAD_List (K).L_AXLELOAD := 5;
+            P.D_AXLELOAD_List (K).Q_FRONT := 1;
+            P.D_AXLELOAD_List (K).N_ITER := 1;
+            P.D_AXLELOAD_List (K).M_AXLELOADCAT_List (1) :=
+              (M_AXLELOADCAT => Cat, V_AXLELOAD => 20);
+         end loop;
+         return P;
+      end ASP_Make;
+
+      --  speed restrictions to ensure a permitted braking distance
+      function PBD_Make (D_M : Natural; N : Natural) return T52.Packet_T is
+         P : T52.Packet_T;
+      begin
+         P.Q_DIR := 1;
+         P.Q_SCALE := 1;
+         P.Q_TRACKINIT := 0;
+         P.Has_D_PBD := True;
+         P.D_PBD := 30_000;
+         P.Q_PBDSR := 1;
+         P.D_PBDSR := ETCS_Variables.D_PBDSR_T (D_M);
+         P.L_PBDSR := 5;
+         P.N_ITER := ETCS_Variables.N_ITER_T (N);
+         for K in 1 .. N loop
+            P.D_PBD_List (K) := (D_PBD => 30_000, Q_GDIR => 0, G_PBDSR => 0,
+                                 Q_PBDSR => 1, D_PBDSR => 10,
+                                 L_PBDSR => 5);
+         end loop;
+         return P;
+      end PBD_Make;
+
+      --  one slippery rail stretch (the default adhesion is not stored)
+      function Adhesion_Make (D_M : Natural; N : Natural) return T71.Packet_T
+      is
+         pragma Unreferenced (N);
+         P : T71.Packet_T;
+      begin
+         P.Q_DIR := 1;
+         P.Q_SCALE := 1;
+         P.D_ADHESION := ETCS_Variables.D_ADHESION_T (D_M);
+         P.L_ADHESION := 5;
+         P.M_ADHESION := 0;
+         return P;
+      end Adhesion_Make;
+
+      function BMM_Make (D_M : Natural; N : Natural) return T67.Packet_T is
+         P : T67.Packet_T;
+      begin
+         P.Q_DIR := 1;
+         P.Q_SCALE := 1;
+         P.D_TRACKCOND := ETCS_Variables.D_TRACKCOND_T (D_M);
+         P.L_TRACKCOND := 5;
+         P.N_ITER := ETCS_Variables.N_ITER_T (N);
+         for K in 1 .. N loop
+            P.D_TRACKCOND_List (K) := (D_TRACKCOND => 10, L_TRACKCOND => 5);
+         end loop;
+         return P;
+      end BMM_Make;
+
+      function Platform_Make (D_M : Natural; N : Natural) return T69.Packet_T
+      is
+         P : T69.Packet_T;
+      begin
+         P.Q_DIR := 1;
+         P.Q_SCALE := 1;
+         P.Q_TRACKINIT := 0;
+         P.Has_D_TRACKCOND := True;
+         P.D_TRACKCOND := ETCS_Variables.D_TRACKCOND_T (D_M);
+         P.L_TRACKCOND := 5;
+         P.N_ITER := ETCS_Variables.N_ITER_T (N);
+         for K in 1 .. N loop
+            P.D_TRACKCOND_List (K) :=
+              (D_TRACKCOND => 10, L_TRACKCOND => 5, M_PLATFORM => 0,
+               Q_PLATFORM => 0);
+         end loop;
+         return P;
+      end Platform_Make;
+
+      function ASP_N return Natural is (TD.ASP.Count);
+      function PBD_N return Natural is (TD.PBD.Count);
+      function Adhesion_N return Natural is (TD.Adhesion_Store.Count);
+      function BMM_N return Natural is (TCo.Big_Metal_Masses.Count);
+      function Platform_N return Natural is (TCo.Platforms.Count);
+      function LX_N return Natural is (LX_Count);
+
+      --  a level crossing of its own identity
+      LX_Id : Natural := 0;
+      function LX_Make (D_M : Natural; N : Natural) return T88.Packet_T is
+         pragma Unreferenced (N);
+      begin
+         LX_Id := LX_Id mod 200 + 1;
+         return LX_At (LX_Id, D_M);
+      end LX_Make;
+
+
+      --  packet 69 has no Carry of its own in the test support
+      procedure Carry (G : Positive; K : Natural; P : T69.Packet_T) is
+         W  : Writer_T;
+         OK : Boolean;
+      begin
+         T69.Encode (P, W, OK);
+         Check (OK, "Store edge: packet 69 encoded");
+         Carry_Writer (G, K, W);
+      end Carry;
+
+      procedure Edge_ASP is new Edge (T51.Packet_T, ASP_Make, ASP_N, 12, 1);
+      procedure Edge_PBD is new Edge (T52.Packet_T, PBD_Make, PBD_N, 12, 1);
+      procedure Edge_Adhesion is new
+        Edge (T71.Packet_T, Adhesion_Make, Adhesion_N, 1, 13);
+      procedure Edge_BMM is new Edge (T67.Packet_T, BMM_Make, BMM_N, 20, 1);
+      procedure Edge_Platforms is new
+        Edge (T69.Packet_T, Platform_Make, Platform_N, 16, 1);
+      procedure Edge_LX is new Edge (T88.Packet_T, LX_Make, LX_N, 1, 10);
+
+      function Suit_Count return Natural is
+         C : Natural := 0;
+      begin
+         for S of TD.Suitability loop
+            if S.Used then
+               C := C + 1;
+            end if;
+         end loop;
+         return C;
+      end Suit_Count;
+
+
+      --  traction system (packet 39) and allowed current (packet 40):
+      --  each replaces its store, the count stays one (3.7.3.1 e), p))
+      procedure Replaced_Stores is
+         Tr : T39.Packet_T;
+         Cu : T40.Packet_T;
+         W  : Writer_T;
+         OK : Boolean;
+      begin
+         Start_X;
+         Add_Group (Group (10, 120));
+         Add_Group (Group (20, 140));
+         Tr.Q_DIR := 1;
+         Tr.Q_SCALE := 1;
+         Tr.D_TRACTION := 1_000;
+         Tr.M_VOLTAGE := 3;
+         Tr.Has_NID_CTRACTION := True;
+         Tr.NID_CTRACTION := 0;
+         Cu.Q_DIR := 1;
+         Cu.Q_SCALE := 1;
+         Cu.D_CURRENT := 1_000;
+         Cu.M_CURRENT := 100;
+         Carry (1, 0, Tr);
+         T40.Encode (Cu, W, OK);
+         Check (OK, "Store edge: packet 40 encoded");
+         Carry_Writer (1, 0, W);
+         Tr.D_TRACTION := 1_200;
+         Tr.M_VOLTAGE := 2;
+         Cu.D_CURRENT := 1_200;
+         Cu.M_CURRENT := 200;
+         Carry (2, 0, Tr);
+         declare
+            W2 : Writer_T;
+         begin
+            T40.Encode (Cu, W2, OK);
+            Check (OK, "Store edge: packet 40 encoded");
+            Carry_Writer (2, 0, W2);
+         end;
+         Check (Encodes_OK, "Store edge: the telegrams encoded");
+         Run_X (21_000);
+         Check (TCo.Traction_Changes.Count = 1
+                and then TCo.Traction_Changes.List (1).Value = 2 * 1_024
+                and then TCo.Current_Changes.Count = 1
+                and then TCo.Current_Changes.List (1).Value = 200
+                and then All_Lost = 0,
+                "Store edge: a second traction system and allowed current "
+                & "replace the first, one each (3.7.3.1 e), p)); traction"
+                & Natural'Image (TCo.Traction_Changes.Count) & ", current"
+                & Natural'Image (TCo.Current_Changes.Count));
+         EVC_Track_Conditions.Clear;
+      end Replaced_Stores;
+
+      --  the message of the level crossing Id, 0 if none
+      function LX_Msg (Id : Natural) return Natural is
+      begin
+         for I in 1 .. EVC_Track_Description.Max_LX loop
+            if TD.LX_Item (I).Used and then Natural (TD.LX_Item (I).Id) = Id
+            then
+               return TD.LX_Item (I).Msg;
+            end if;
+         end loop;
+         return 0;
+      end LX_Msg;
+      LX_5 : Natural;
+
       MA_0     : MAu.MA_T;
       Base     : Natural;
       Brake_0  : Natural;
@@ -4157,6 +4493,87 @@ package body EVC_Test_Profiles is
              & Natural'Image (SI_Seen (SI.Info_Group, No_Room)));
       EVC_Track_Description.Clear;
 
+      --  the level crossings (3.12.5.3, SUBSET-040 4.3.2.1 v: 10 a
+      --  message): ten identities, six more fill the store, a message
+      --  with a seventeenth and one it replaces refused as a whole, one
+      --  that only replaces an identity taken
+      Start_X;
+      Add_Group (Group (10, 120));
+      Add_Group (Group (20, 140));
+      Add_Group (Group (30, 220));
+      Add_Group (Group (40, 300));
+      Carry (1, 0, SSP ((1 => (0, 160, False))));
+      for I in 1 .. 10 loop
+         Carry (1, (if I <= 5 then 0 else 1), LX_At (I, 1_000 + 20 * I));
+      end loop;
+      for I in 11 .. 16 loop
+         Carry (2, 0, LX_At (I, 1_000 + 20 * I));
+      end loop;
+      Carry (3, 0, LX_At (17, 1_500));
+      Carry (3, 0, LX_At (5, 1_600));
+      Carry (4, 0, LX_At (5, 1_700));
+      Check (Encodes_OK, "Store full: the telegrams encoded");
+      Run_X (21_000);
+      Check (LX_Count = 16 and then TD.Lost = 0
+             and then SI_Seen (SI.Info_Group, No_Room) = 0,
+             "Store full: sixteen level crossings taken, the store at its "
+             & "edge; level crossings" & Natural'Image (LX_Count));
+      LX_5 := LX_Msg (5);
+      Run_X (25_000);
+      Check (LX_Count = 16 and then TD.Lost = 0
+             and then SI_Seen (SI.Info_Group, No_Room) = 1
+             and then LX_Msg (5) = LX_5,
+             "Store full: a seventeenth level crossing refused with its "
+             & "message, nothing dropped (3.16.1.4); level crossings"
+             & Natural'Image (LX_Count) & ", lost" & Natural'Image (TD.Lost)
+             & ", refused"
+             & Natural'Image (SI_Seen (SI.Info_Group, No_Room)));
+      Run_X (90_000);
+      Check (LX_Count = 16 and then TD.Lost = 0
+             and then SI_Seen (SI.Info_Group, No_Room) = 1
+             and then LX_Msg (5) > LX_5,
+             "Store full: a seventeenth level crossing refused with its "
+             & "message, nothing dropped; one replacing an identity taken "
+             & "(3.12.5.3, 3.16.1.4); level crossings"
+             & Natural'Image (LX_Count) & ", lost" & Natural'Image (TD.Lost)
+             & ", refused"
+             & Natural'Image (SI_Seen (SI.Info_Group, No_Room)));
+      EVC_Track_Description.Clear;
+
+      --  route suitability (packet 70, 3.7.3.1 h) to j)): 32 loading
+      --  gauges in two packets of one message fill the store; 33 refused
+      Start_X;
+      Add_Group (Group (10, 120));
+      Add_Group (Group (20, 140));
+      Add_Group (Group (30, 220));
+      Carry (1, 0, SSP ((1 => (0, 160, False))));
+      Carry (1, 0, Gauges (1_000, 15));
+      Carry (1, 1, Gauges (1_400, 15));
+      Carry (3, 0, Gauges (2_000, 16));
+      Carry (3, 1, Gauges (2_400, 15));
+      Check (Encodes_OK, "Store full: the telegrams encoded");
+      Run_X (21_000);
+      Check (Suit_Count = 32 and then TD.Lost = 0
+             and then SI_Seen (SI.Info_Group, No_Room) = 0,
+             "Store full: 32 route suitability data taken, the store at its "
+             & "edge; data" & Natural'Image (Suit_Count));
+      Run_X (25_000);
+      Check (Suit_Count = 32 and then TD.Lost = 0
+             and then SI_Seen (SI.Info_Group, No_Room) = 1,
+             "Store full: 33 route suitability data refused with their "
+             & "message, nothing dropped (3.16.1.4); data"
+             & Natural'Image (Suit_Count) & ", lost"
+             & Natural'Image (TD.Lost));
+      EVC_Track_Description.Clear;
+
+      --  every store at its edge (the user's rule; SUBSET-040 4.3.2.1)
+      Edge_ASP ("axle load speed profile", EVC_Profiles.Max_Stored);
+      Edge_PBD ("permitted braking distance", EVC_Profiles.Max_Stored);
+      Edge_Adhesion ("adhesion", EVC_Profiles.Max_Stored);
+      Edge_BMM ("big metal masses", EVC_Profiles.Max_Stored);
+      Edge_Platforms ("platforms", EVC_Profiles.Max_Stored);
+      Edge_LX ("level crossings", EVC_Track_Description.Max_LX);
+      Replaced_Stores;
    end Scenario_Store_Full;
 
 

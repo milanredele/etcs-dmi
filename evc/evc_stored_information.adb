@@ -63,8 +63,7 @@ package body EVC_Stored_Information
                                    Consist_Loss, Proposal,
                                    Proposal_Origin, Proposal_Cover, Stop_Q,
                                    MA_Q, Ignored, Refused_G, Refused_Id,
-                                   Refused_Lk, Refused_R, Refused_Acc,
-                                   Refused_RIU, Refused_T,
+                                   Refused_Lk, Refused_M,
 
                                    Group_Country, TAF_L2_New, TAF_L2_Loc,
                                    EOLM_New, EOLM_Got, Former_Length,
@@ -159,11 +158,15 @@ is
    Refused_G       : Boolean := False;
    Refused_Id      : EVC_Balise_Groups.Identity_T := (others => <>);
       Refused_Lk      : Boolean := False;
-   --  a radio message of the cycle refused as a whole (Radio_Refused)
-   Refused_R       : Boolean := False;
-   Refused_Acc     : Boolean := False;
-   Refused_RIU     : Boolean := False;
-   Refused_T       : ETCS_Variables.T_TRAIN_T := 0;
+   --  the radio messages of the cycle refused as a whole, each by its
+   --  place in EVC_Radio_Info (Radio_Refused): its RBC informed once
+   --  per message, its own acknowledgement withdrawn
+   type Refusal_T is record
+      Refused, Accepting, RIU : Boolean := False;
+      Stamp                   : ETCS_Variables.T_TRAIN_T := 0;
+   end record;
+   type Refusals_T is array (EVC_Radio_Info.Index_T) of Refusal_T;
+   Refused_M       : Refusals_T := (others => (others => <>));
 
    --  the track description was deleted by a timer of the MA
    --  or by the contact supervision (A.3.4.1.2 i) in the last Evaluate
@@ -225,11 +228,16 @@ is
    function Refused_Group return EVC_Balise_Groups.Identity_T is
      (Refused_Id);
    function Refused_Linked return Boolean is (Refused_Lk);
-   function Radio_Refused return Boolean is (Refused_R);
-   function Radio_Refused_Accepting return Boolean is (Refused_Acc);
-   function Radio_Refused_RIU return Boolean is (Refused_RIU);
-   function Radio_Refused_Stamp return ETCS_Variables.T_TRAIN_T is
-     (Refused_T);
+   function Radio_Refused (I : EVC_Radio_Info.Index_T) return Boolean is
+     (Refused_M (I).Refused);
+   function Radio_Refused_Accepting (I : EVC_Radio_Info.Index_T)
+                                     return Boolean is
+     (Refused_M (I).Accepting);
+   function Radio_Refused_RIU (I : EVC_Radio_Info.Index_T) return Boolean is
+     (Refused_M (I).RIU);
+   function Radio_Refused_Stamp (I : EVC_Radio_Info.Index_T)
+                                 return ETCS_Variables.T_TRAIN_T is
+     (Refused_M (I).Stamp);
 
    --  The group G of the cycle by Take_Group; a deletion it asks is the
    --  group's message's (3.8.5.1.5, its rank), else the one asked before
@@ -411,10 +419,7 @@ is
       Refused_G := False;
       Refused_Id := (others => <>);
             Refused_Lk := False;
-      Refused_R := False;
-      Refused_Acc := False;
-      Refused_RIU := False;
-      Refused_T := 0;
+      Refused_M := (others => (others => <>));
       Ext := (Count => 0, List => (others => (others => <>)));
       Tun := (others => <>);
       Balise_Buffer.Clear;
@@ -2526,7 +2531,7 @@ is
    --  The packets of the kinds that cut and fill a profile store (a
    --  revocation, packet 66, frees its place only after them)
    function Store_Kind (K : Order_Kind_T) return Boolean is
-     (K in K27 | K21 | K51 | K52 | K65 | K71 | K68 | K67 | K69);
+     (K in K27 | K21 | K51 | K52 | K65 | K71 | K68 | K67 | K69 | K88 | K70);
 
    --  The kind of order of a packet that cuts or fills a profile store,
    --  K41 (no store's) for any other: the counts of a message go over
@@ -2544,6 +2549,8 @@ is
          when ETCS_Catalogue.Track_P68 => K68,
          when ETCS_Catalogue.Track_P67 => K67,
          when ETCS_Catalogue.Track_P69 => K69,
+         when ETCS_Catalogue.Track_P88 => K88,
+         when ETCS_Catalogue.Track_P70 => K70,
          when others                   => K41)
      with Post => Store_Order'Result = K41
                   or else (Store_Kind (Store_Order'Result)
@@ -2571,9 +2578,48 @@ is
          when K68    => Plus (C.Conditions);
          when K67    => Plus (C.BMM);
          when K69    => Plus (C.Platforms);
+         when K88    => Plus (D.LX);
+         when K70    => Plus (D.Suit);
          when others => null;
       end case;
    end Count_Packet;
+
+   --  The same of the level crossings' and the route suitability
+   --  data's packets (stores of places, not of EVC_Profiles)
+   procedure Need_Slot_Packet (K        : Order_Kind_T;
+                               R        : in out Reader_T;
+                               M        : Message_T;
+                               L        : ETCS_Catalogue.Layout_T;
+                               With_207 : Boolean;
+                               D        : in out EVC_Track_Description.Needs_T)
+     with No_Inline
+   is
+      OK : Boolean;
+   begin
+      if K = K88 then
+         declare
+            X : ETCS_Track_Packets.P88.Packet_T;
+         begin
+            ETCS_Track_Packets.P88.Decode (R, X, OK);
+            if OK then
+               EVC_Track_Description.Need_LX (X, M, D);
+            end if;
+         end;
+      elsif K = K70 then
+         declare
+            X : ETCS_Track_Packets.P70.Packet_T;
+         begin
+            if EVC_Air_Gap.Suitability_X1 (L) then
+               EVC_Air_Gap.Decode_70_X1 (R, L, With_207, X, OK);
+            else
+               EVC_Air_Gap.Decode_70 (R, L, X, OK);
+            end if;
+            if OK then
+               EVC_Track_Description.Need_Suitability (X, M, D);
+            end if;
+         end;
+      end if;
+   end Need_Slot_Packet;
 
    --  What the packet of kind K in R would leave in its store, as its
    --  Take_ would take it (the decoders of Dispatch; a TSR refused by
@@ -2586,6 +2632,7 @@ is
                           A         : EVC_Acceptance.Context_T;
                           Lower     : Boolean;
                           L         : ETCS_Catalogue.Layout_T;
+                          With_207  : Boolean;
                           D         : in out EVC_Track_Description.Needs_T)
      with No_Inline,
           Global => (Input => (EVC_Train_Data.State, EVC_Radio_Info.State))
@@ -2653,6 +2700,8 @@ is
                   EVC_Track_Description.Need_Adhesion (X, M, T, D);
                end if;
             end;
+         when K88 | K70 =>
+            Need_Slot_Packet (K, R, M, L, With_207, D);
          when others =>
             null;
       end case;
@@ -2715,6 +2764,7 @@ is
                           L         : ETCS_Catalogue.Layout_T;
                           X1        : Boolean;
                           With_206  : Boolean;
+                          With_207  : Boolean;
                           D         : in out EVC_Track_Description.Needs_T;
                           C         : in out EVC_Track_Conditions.Needs_T)
    is
@@ -2722,7 +2772,7 @@ is
       if K in K68 | K67 | K69 then
          Need_Condition_Packet (K, R, M, T, L, X1, With_206, C);
       else
-         Need_Description_Packet (K, R, M, T, A, Lower, L, D);
+         Need_Description_Packet (K, R, M, T, A, Lower, L, With_207, D);
       end if;
    end Need_Packet;
 
@@ -2811,6 +2861,8 @@ is
                            EVC_Position.Taken_Version (J) in 16 .. 17,
                            K = K68 and then Taken_Has
                              (J, ETCS_Catalogue.Track_P206_V1_0),
+                           K = K70 and then Taken_Has
+                             (J, ETCS_Catalogue.Track_P207_V1_0),
                            D, C);
                      end if;
                   end;
@@ -3007,7 +3059,8 @@ is
                       A_Infill : EVC_Acceptance.Context_T;
                       Lower    : Boolean;
                       X1       : Boolean;
-                      With_206 : Boolean) return Boolean
+                      With_206 : Boolean;
+                      With_207 : Boolean) return Boolean
      with Global => (Input => (EVC_Train_Data.State, EVC_Radio_Info.State,
                                Balise_Buffer.State,
                                EVC_Track_Description.State,
@@ -3044,7 +3097,8 @@ is
                Balise_Buffer.Open (S, P, R);
                Need_Packet (K, R, (if Inf then Infill_M else M_Own), T, A,
                             Lower, Balise_Buffer.Layout (S, P), X1,
-                            K = K68 and then With_206, D, C);
+                            K = K68 and then With_206,
+                            K = K70 and then With_207, D, C);
             end if;
          end;
       end loop;
@@ -3126,7 +3180,7 @@ is
       --  3.16.1.1, 3.16.1.4: refused as a whole when a store has no room
       --  for what it brings, as the group's message would have been
       Fits := Set_Fits (S, T, M_Own, Infill_M, A_Own, A_Infill,
-                        Ctx.ASP_Lower_Categories, I.X1, With_206);
+                        Ctx.ASP_Lower_Categories, I.X1, With_206, With_207);
       if not Fits then
          Refused_Id := I.Group;
          Record_Event (Info_Group, Change_No_Room, 2);
@@ -3462,6 +3516,7 @@ is
                         Order  : Boolean;
                         Lower  : Boolean;
                         P206   : Boolean;
+                        P207   : Boolean;
                         Infill : Boolean) return Boolean
      with Global => (Input => (EVC_Train_Data.State,
                                EVC_Radio_Info.State, EVC_Levels.State,
@@ -3505,7 +3560,8 @@ is
             then
                EVC_Radio_Info.Open_Packet (I, P, R);
                Need_Packet (K, R, M, T, A, Lower, E.Layout,
-                            Sl.X1_Sender, K = K68 and then P206, D, C);
+                            Sl.X1_Sender, K = K68 and then P206,
+                            K = K70 and then P207, D, C);
             end if;
          end;
       end loop;
@@ -3545,12 +3601,12 @@ is
         or else Radio_Fits (I, M, T,
                             Acceptance (Ctx, True, False, Infill => Infill),
                             Order, Ctx.ASP_Lower_Categories,
-                            Radio_Old (I).P206, Infill);
+                            Radio_Old (I).P206, Radio_Old (I).P207, Infill);
       if not Fits then
-         Refused_R := True;
-         Refused_Acc := Sl.From_Accepting;
-         Refused_RIU := Sl.From_RIU;
-         Refused_T := Sl.Stamp;
+         Refused_M (I) := (Refused   => True,
+                           Accepting => Sl.From_Accepting,
+                           RIU       => Sl.From_RIU,
+                           Stamp     => Sl.Stamp);
          Record_Event (Info_Group, Change_No_Room, 1);
       end if;
    end Radio_Room;
@@ -3779,9 +3835,7 @@ is
    begin
       --  the refusals of this cycle's messages only: the RBC is informed
       --  once per message refused (3.16.3.1.1.2)
-      Refused_R := False;
-      Refused_Acc := False;
-      Refused_RIU := False;
+      Refused_M := (others => (others => <>));
       Radio_MA := False;
       Radio_SH := False;
       Radio_SH_N := 0;

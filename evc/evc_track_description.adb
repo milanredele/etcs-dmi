@@ -850,17 +850,134 @@ is
       Need_Add (N.Adhesion, M.Sense, (if P.M_ADHESION = 0 then 1 else 0));
    end Need_Adhesion;
 
+   procedure Need_LX (P : ETCS_Track_Packets.P88.Packet_T; M : Message_T;
+                      N : in out Needs_T)
+   is
+   begin
+      if M.Origin = 0 or else Natural (P.Q_SCALE) > 2 then
+         return;
+      end if;
+      N.LX_New (P.NID_LX) := True;
+      Need_Add (N.LX, M.Sense, 0);
+   end Need_LX;
+
+   --  As Take_Suitability: one datum per type 0 to 2 of the packet; a
+   --  packet of Q_TRACKINIT 1 appends nothing (what it deletes is not
+   --  counted: more, never fewer)
+   procedure Need_Suitability (P : ETCS_Track_Packets.P70.Packet_T;
+                               M : Message_T; N : in out Needs_T)
+   is
+   begin
+      if M.Origin = 0 or else Natural (P.Q_SCALE) > 2
+        or else P.Q_TRACKINIT = 1
+      then
+         return;
+      end if;
+      if P.Q_SUITABILITY <= 2 then
+         N.Suit_Kinds (Natural (P.Q_SUITABILITY)) := True;
+         Need_Add (N.Suit, M.Sense, 1);
+      end if;
+      for K in 1 .. Natural (P.N_ITER) loop
+         pragma Loop_Invariant (N.Suit.Added >= N.Suit.Added'Loop_Entry);
+         if P.D_SUITABILITY_List (K).Q_SUITABILITY <= 2 then
+            N.Suit_Kinds (Natural (P.D_SUITABILITY_List (K).Q_SUITABILITY))
+              := True;
+            Need_Add (N.Suit, M.Sense, 1);
+         end if;
+      end loop;
+      Need_Add (N.Suit, M.Sense, 0);
+   end Need_Suitability;
+
+   --  The free places of the level crossings' and the route suitability
+   --  data's stores
+   function Free_LX return Natural is
+      C : Natural := 0;
+   begin
+      for I in LX_S'Range loop
+         pragma Loop_Invariant (C < I);
+         if not LX_S (I).Used then
+            C := C + 1;
+         end if;
+      end loop;
+      return C;
+   end Free_LX;
+
+   function Free_Suit return Natural is
+      C : Natural := 0;
+   begin
+      for I in Suit_S'Range loop
+         pragma Loop_Invariant (C < I);
+         if not Suit_S (I).Used then
+            C := C + 1;
+         end if;
+      end loop;
+      return C;
+   end Free_Suit;
+
+   --  A packet 70 brings 1 + N_ITER (31 at most) data
+   Suit_Most : constant := 32;
+
    function Room_For (K : Packets_T) return Boolean is
      (Room_For (SSP_S, K.SSP) and then Room_For (Grad_S, K.Gradients)
       and then Room_For (ASP_S, K.ASP) and then Room_For (PBD_S, K.PBD)
       and then Room_For (Adh_S, K.Adhesion, 1)
-      and then Room_For (TSR_S, K.TSR, 1))
-     with Refined_Global => (SSP_S, Grad_S, ASP_S, TSR_S, Adh_S, PBD_S);
+      and then Room_For (TSR_S, K.TSR, 1)
+      and then K.LX <= Free_LX
+      and then K.Suit <= Free_Suit / Suit_Most)
+     with Refined_Global => (SSP_S, Grad_S, ASP_S, TSR_S, Adh_S, PBD_S,
+                             LX_S, Suit_S);
 
    function Fits (N : Needs_T; T : Origin_Table_T; Msg : Natural)
                   return Boolean
-     with Refined_Global => (SSP_S, Grad_S, ASP_S, TSR_S, Adh_S, PBD_S)
+     with Refined_Global => (SSP_S, Grad_S, ASP_S, TSR_S, Adh_S, PBD_S,
+                             LX_S, LX_Sense_S, Suit_S)
    is
+      --  the level crossings the message leaves: those of the same sense
+      --  whose identity it does not replace; and those it appends
+      function Kept_LX return Natural is
+         C : Natural := 0;
+      begin
+         if LX_Sense_S /= N.LX.Sense then
+            return 0;
+         end if;
+         for I in LX_S'Range loop
+            pragma Loop_Invariant (C < I);
+            if LX_S (I).Used and then not N.LX_New (LX_S (I).Id) then
+               C := C + 1;
+            end if;
+         end loop;
+         return C;
+      end Kept_LX;
+
+      function New_LX return Natural is
+         C : Natural := 0;
+      begin
+         for Id in LX_Ids_T'Range loop
+            pragma Loop_Invariant (C <= Natural (Id));
+            if N.LX_New (Id) then
+               C := C + 1;
+            end if;
+         end loop;
+         return C;
+      end New_LX;
+
+      --  the route suitability data the message leaves: those of a type
+      --  it does not bring, or of its own number
+      function Kept_Suit return Natural is
+         C : Natural := 0;
+      begin
+         for I in Suit_S'Range loop
+            pragma Loop_Invariant (C < I);
+            if Suit_S (I).Used
+              and then (not N.Suit_Kinds (Suit_S (I).Kind)
+                        or else Suit_S (I).Msg >= Msg)
+            then
+               C := C + 1;
+            end if;
+         end loop;
+         return C;
+      end Kept_Suit;
+
       --  the TSRs the message leaves: those of the same sense whose
       --  identity it does not replace
       function Kept_TSR return Natural is
@@ -904,7 +1021,14 @@ is
                   or else (N.TSR.Added <= Max_Stored
                            and then New_TSR <= Max_Stored - N.TSR.Added
                            and then Kept_TSR
-                                      <= Max_Stored - N.TSR.Added - New_TSR));
+                                      <= Max_Stored - N.TSR.Added - New_TSR))
+        and then (not N.LX.Taken
+                  or else (New_LX <= Max_LX
+                           and then Kept_LX <= Max_LX - New_LX))
+        and then (not N.Suit.Taken
+                  or else (N.Suit.Added <= Max_Suitability
+                           and then Kept_Suit
+                                      <= Max_Suitability - N.Suit.Added));
    end Fits;
 
    procedure Take_Suitability (P : ETCS_Track_Packets.P70.Packet_T;

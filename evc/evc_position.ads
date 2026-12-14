@@ -474,8 +474,8 @@ is
    --  checked: the reaction of its link when it is announced, else the
    --  service brake (3.16.2.4.4, its release and the shortening at
    --  standstill as for a balise read error); an unlinked group the
-   --  service brake. Decision (coordinator, 2026-12-13, the user's
-   --  confirmation pending): the LRBG kept (its telegrams were read
+   --  service brake. Decision (the user, 2026-12-14): the LRBG kept
+   --  (its telegrams were read
    --  correctly), packet 145 inhibits nothing (it inhibits the reaction
    --  to an error of reading)
    procedure Refuse_Taken (Id : Identity_T; Linked : Boolean)

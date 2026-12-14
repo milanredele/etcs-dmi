@@ -273,15 +273,26 @@ is
    type TSR_Ids_T is array (ETCS_Variables.NID_TSR_T range 0 .. 254)
      of Boolean
      with Pack;
+   --  The level crossings by the identities of its packets 88 (LX_New:
+   --  each replaces the one of its identity, 3.12.5.3; N.LX the sense,
+   --  a store of the other sense emptied); the route suitability data
+   --  by the types its packets 70 bring (Suit_Kinds: each replaces the
+   --  data of its type of earlier messages, 3.7.3.1 h) to j); N.Suit
+   --  counts the data appended)
+   type LX_Ids_T is array (NID_LX_T) of Boolean
+     with Pack;
+   type Suit_Kinds_T is array (0 .. 2) of Boolean;
    type Needs_T is record
-      SSP, Gradients, ASP, PBD, Adhesion, TSR : Need_T;
-      TSR_New : TSR_Ids_T := (others => False);
+      SSP, Gradients, ASP, PBD, Adhesion, TSR, LX, Suit : Need_T;
+      TSR_New    : TSR_Ids_T := (others => False);
+      LX_New     : LX_Ids_T := (others => False);
+      Suit_Kinds : Suit_Kinds_T := (others => False);
    end record;
 
    --  The packets of a message per store of this unit, counted from the
    --  index of its packets without a decode
    type Packets_T is record
-      SSP, Gradients, ASP, PBD, Adhesion, TSR : Natural := 0;
+      SSP, Gradients, ASP, PBD, Adhesion, TSR, LX, Suit : Natural := 0;
    end record;
 
    --  Every store of this unit has room for the packets K of a message
@@ -309,6 +320,12 @@ is
    procedure Need_Adhesion (P : ETCS_Track_Packets.P71.Packet_T;
                             M : Message_T; T : Origin_Table_T;
                             N : in out Needs_T);
+   --  @req 3.12.5.3
+   procedure Need_LX (P : ETCS_Track_Packets.P88.Packet_T; M : Message_T;
+                      N : in out Needs_T);
+   --  @req 3.7.3.1 h)
+   procedure Need_Suitability (P : ETCS_Track_Packets.P70.Packet_T;
+                               M : Message_T; N : in out Needs_T);
 
    --  The message Msg of the needs N leaves no element of these stores
    --  without room
