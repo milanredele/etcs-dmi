@@ -221,7 +221,8 @@ is
       Traction_S := Empty_Store;
       Traction_S.Sense := M.Sense;
       At_D := Scaled (Natural (P.D_TRACTION), Scale);
-      Append (Traction_S,
+      --  the store emptied: room for its one value
+      Append_Room (Traction_S,
               (Start    => At_Offset (M, At_D),
                Finish   => At_Offset (M, At_D),
                Open     => False,
@@ -400,7 +401,8 @@ is
       Current_S := Empty_Store;
       Current_S.Sense := M.Sense;
       At_D := Scaled (Natural (P.D_CURRENT), Scale);
-      Append (Current_S,
+      --  the store emptied: room for its one value
+      Append_Room (Current_S,
               (Start    => At_Offset (M, At_D),
                Finish   => At_Offset (M, At_D),
                Open     => False,

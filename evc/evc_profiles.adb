@@ -39,6 +39,12 @@ is
       St.List (St.Count) := E;
    end Append;
 
+   procedure Append_Room (St : in out Store_T; E : Stored_T) is
+   begin
+      St.Count := St.Count + 1;
+      St.List (St.Count) := E;
+   end Append_Room;
+
    procedure Remove (St : in out Store_T; I : Positive) is
    begin
       for K in I .. St.Count - 1 loop
