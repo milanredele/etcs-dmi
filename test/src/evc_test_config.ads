@@ -34,5 +34,9 @@ package EVC_Test_Config is
       --  CRC_32 by its table against the bitwise CRC-32: every byte
       --  value, the check value, random buffers
       procedure Scenario_Config_CRC_Table;
+      --  No_Gamma, written with static values to be in the flash, equal
+      --  to the defaults of Gamma_T (the variable of the loaded gamma
+      --  train starts from those defaults)
+      procedure Scenario_Config_No_Gamma;
 
 end EVC_Test_Config;

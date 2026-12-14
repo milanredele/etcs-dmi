@@ -233,12 +233,84 @@ is
    package O3 renames ETCS_Track_Packets.P3_V1_0;
    use type ETCS_Variables.N_ITER_T;
 
+   --  P the empty packet 3 (every component its default), written in
+   --  place: an aggregate of the whole packet is a 4 KB temporary on a
+   --  deep path of the stack
+   procedure Clear_3 (P : out P3.Packet_T)
+     with Post => True
+   is
+   begin
+      for I in P.NID_C_List'Range loop
+         P.NID_C_List (I) := 0;
+      end loop;
+      for I in P.V_NVKVINT_List'Range loop
+         P.V_NVKVINT_List (I) := (others => <>);
+      end loop;
+      for I in P.Q_NVKVINTSET_List'Range loop
+         P.Q_NVKVINTSET_List (I) := (others => <>);
+      end loop;
+      for I in P.L_NVKRINT_List'Range loop
+         P.L_NVKRINT_List (I) := (others => <>);
+      end loop;
+      P.NID_PACKET := P3.NID;
+      P.Q_DIR := 0;
+      P.L_PACKET := 0;
+      P.Q_SCALE := 0;
+      P.D_VALIDNV := 0;
+      P.NID_C := 0;
+      P.N_ITER := 0;
+      P.V_NVSHUNT := 0;
+      P.V_NVSTFF := 0;
+      P.V_NVONSIGHT := 0;
+      P.V_NVLIMSUPERV := 0;
+      P.V_NVUNFIT := 0;
+      P.V_NVREL := 0;
+      P.D_NVROLL := 0;
+      P.Q_NVSBTSMPERM := 0;
+      P.Q_NVEMRRLS := 0;
+      P.Q_NVGUIPERM := 0;
+      P.Q_NVSBFBPERM := 0;
+      P.Q_NVINHSMICPERM := 0;
+      P.V_NVALLOWOVTRP := 0;
+      P.V_NVSUPOVTRP := 0;
+      P.D_NVOVTRP := 0;
+      P.T_NVOVTRP := 0;
+      P.D_NVPOTRP := 0;
+      P.M_NVCONTACT := 0;
+      P.T_NVCONTACT := 0;
+      P.M_NVDERUN := 0;
+      P.D_NVSTFF := 0;
+      P.Q_NVDRIVER_ADHES := 0;
+      P.A_NVMAXREDADH1 := 0;
+      P.A_NVMAXREDADH2 := 0;
+      P.A_NVMAXREDADH3 := 0;
+      P.Q_NVLOCACC := 0;
+      P.M_NVAVADH := 0;
+      P.M_NVEBCL := 0;
+      P.Q_NVKINT := 0;
+      P.Has_Q_NVKVINTSET := False;
+      P.Q_NVKVINTSET := 0;
+      P.Has_A_NVP12 := False;
+      P.A_NVP12 := 0;
+      P.A_NVP23 := 0;
+      P.V_NVKVINT := 0;
+      P.M_NVKVINT := 0;
+      P.Has_M_NVKVINT_2 := False;
+      P.M_NVKVINT_2 := 0;
+      P.N_ITER_2 := 0;
+      P.N_ITER_3 := 0;
+      P.L_NVKRINT := 0;
+      P.M_NVKRINT := 0;
+      P.N_ITER_4 := 0;
+      P.M_NVKTINT := 0;
+   end Clear_3;
+
    procedure To_Current (O       : O3.Packet_T;
                          Country : ETCS_Variables.NID_C_T;
                          P       : out P3.Packet_T)
    is
    begin
-      P := (others => <>);
+      Clear_3 (P);
       P.Q_DIR := O.Q_DIR;
       P.L_PACKET := O.L_PACKET;
       P.Q_SCALE := O.Q_SCALE;
@@ -294,7 +366,7 @@ is
                To_Current (O, Country, P);
             end;
          when others =>
-            P := (others => <>);
+            Clear_3 (P);
             OK := False;
       end case;
    end Decode_3;
@@ -319,13 +391,37 @@ is
    is (if not Category_Of (C).Other then 0
        elsif Replaces then 1 else 2);
 
+   --  P the empty packet 27 (every component its default), written in
+   --  place: an aggregate of the whole packet is a 6 KB temporary on the
+   --  stack's deepest path
+   procedure Clear_27 (P : out P27.Packet_T)
+     with Post => True
+   is
+   begin
+      for I in P.Q_DIFF_List'Range loop
+         P.Q_DIFF_List (I) := (others => <>);
+      end loop;
+      for I in P.D_STATIC_List'Range loop
+         P.D_STATIC_List (I) := (others => <>);
+      end loop;
+      P.NID_PACKET := P27.NID;
+      P.Q_DIR := 0;
+      P.L_PACKET := 0;
+      P.Q_SCALE := 0;
+      P.D_STATIC := 0;
+      P.V_STATIC := 0;
+      P.Q_FRONT := 0;
+      P.N_ITER := 0;
+      P.N_ITER_2 := 0;
+   end Clear_27;
+
    procedure To_Current (O        : O27.Packet_T;
                          Train_CD : ETCS_Variables.NC_CDTRAIN_T;
                          P        : out P27.Packet_T)
    is
       Replaces : Boolean;
    begin
-      P := (others => <>);
+      Clear_27 (P);
       P.Q_DIR := O.Q_DIR;
       P.L_PACKET := O.L_PACKET;
       P.Q_SCALE := O.Q_SCALE;
@@ -407,7 +503,7 @@ is
                OK := OK and then P27.Valid (P);
             end;
          when others =>
-            P := (others => <>);
+            Clear_27 (P);
             OK := False;
       end case;
    end Decode_27;
@@ -556,7 +652,7 @@ is
    begin
       O203.Decode (R, O, OK);
       OK := OK and then O203.Valid (O);
-      P := (others => <>);
+      Clear_3 (P);
       Braking_Of_203 (O, P);
    end Decode_203;
 

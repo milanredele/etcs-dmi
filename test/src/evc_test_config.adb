@@ -1855,4 +1855,15 @@ package body EVC_Test_Config is
              & "buffers of 0 to 1599 bytes: differing" & Bad'Image);
    end Scenario_Config_CRC_Table;
 
+   procedure Scenario_Config_No_Gamma is
+      use type CFG.Gamma_T;
+      Defaults : constant CFG.Gamma_T := (others => <>);
+   begin
+      Check (CFG.No_Gamma = Defaults,
+             "No_Gamma (static aggregate) equals Gamma_T's defaults");
+      Check (CFG.No_Gamma.Extra = SIn.Train_Data_Extra_T'(others => <>)
+             and then CFG.No_Gamma.A_Brake_Normal = SIn.No_Decel_Curve,
+             "No_Gamma's Extra and curves equal their types' defaults");
+   end Scenario_Config_No_Gamma;
+
 end EVC_Test_Config;
