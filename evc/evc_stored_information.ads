@@ -470,8 +470,8 @@ is
    --  3.16.1.1, 3.16.1.4: the message of a group of the last Evaluate
    --  refused as a whole, a profile store having no room for what it
    --  brings (the user's rule: restrictive information is never dropped
-   --  silently; decision: the coordinator's, 2026-12-13, the user's
-   --  confirmation pending): its identity and whether it is linked, for
+   --  silently; decision: the user, 2026-12-14): its identity and
+   --  whether it is linked, for
    --  the reaction (EVC_Position.Refuse_Taken)
    function Group_Refused return Boolean
      with Global => State;
@@ -479,16 +479,19 @@ is
      with Global => State;
    function Refused_Linked return Boolean
      with Global => State;
-   --  the same of a radio message of the last Evaluate, not taken: from
-   --  the accepting RBC of a handover, from an RIU (no RBC to inform)
-   function Radio_Refused return Boolean
+   --  the same of each radio message of the last Evaluate, by its place
+   --  I in EVC_Radio_Info, not taken: whether from the accepting RBC of
+   --  a handover, whether from an RIU (no RBC to inform)
+   function Radio_Refused (I : EVC_Radio_Info.Index_T) return Boolean
      with Global => State;
-   function Radio_Refused_Accepting return Boolean
+   function Radio_Refused_Accepting (I : EVC_Radio_Info.Index_T)
+                                     return Boolean
      with Global => State;
-   function Radio_Refused_RIU return Boolean
+   function Radio_Refused_RIU (I : EVC_Radio_Info.Index_T) return Boolean
      with Global => State;
-   --  its time stamp (T_TRAIN)
-   function Radio_Refused_Stamp return ETCS_Variables.T_TRAIN_T
+   --  its time stamp (T_TRAIN: one message a session has, 3.16.3.3.3)
+   function Radio_Refused_Stamp (I : EVC_Radio_Info.Index_T)
+                                 return ETCS_Variables.T_TRAIN_T
      with Global => State;
 
    --  4.4.8.1.8: the list of balise groups for the SH area (packet 49)

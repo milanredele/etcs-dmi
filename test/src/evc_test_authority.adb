@@ -4319,7 +4319,8 @@ package body EVC_Test_Authority is
       --  Message 3 of the group 10: the MA of (150, 100) m (within its
       --  gradients, 310 m), an SSP and Packets packets 21 of 31 gradients
       --  each from the group on (a store holds 96)
-      function Message (Packets : Positive) return Byte_Array is
+      function Message (Packets : Positive; Ack : Boolean := True;
+                        Ago_Ms  : Natural := 0) return Byte_Array is
          W  : Writer_T;
          V  : ETCS_Message.Value_Array := (others => 0);
          OK : Boolean;
@@ -4327,8 +4328,8 @@ package body EVC_Test_Authority is
       begin
          L (1) := (0, 1);
          L (32) := (10, End_Mark);
-         V (3) := Unsigned_64 (Stamp);
-         V (4) := 1;
+         V (3) := Unsigned_64 (Stamp (Ago_Ms));
+         V (4) := (if Ack then 1 else 0);
          V (5) := 123;
          V (6) := 10;
          Start_Message (W, MCat.Track_M3, V);
@@ -4402,6 +4403,36 @@ package body EVC_Test_Authority is
              & ", reports" & Natural'Image (Count) & ", acknowledgements"
              & Natural'Image (Acks) & ", MA of message"
              & Natural'Image (EVC_Movement_Authority.MA.Msg));
+      --  two messages refused in one cycle (their time stamps in order,
+      --  3.16.3.3.3): each reported, neither acknowledged (3.16.3.1.1.2,
+      --  3.16.3.5.1)
+      Count := 0;
+      Acks := 0;
+      Run_X (14_000);
+      Give_Radio_Message (1, Message (4, Ago_Ms => 200));
+      Give_Radio_Message (1, Message (4, Ago_Ms => 100));
+      Step;
+      Check (Count = 2 and then Error = 3 and then Acks = 0
+             and then EVC_Track_Description.Lost = 0,
+             "store full, radio: two messages refused in one cycle, two "
+             & "reports, no acknowledgement (3.16.3.1.1.2, 3.16.3.5.1); "
+             & "reports" & Natural'Image (Count) & ", acknowledgements"
+             & Natural'Image (Acks));
+      --  the control: one accepted asking for an acknowledgement, one
+      --  refused asking for none in the same cycle: the accepted one's
+      --  sent
+      Count := 0;
+      Acks := 0;
+      Run_X (16_000);
+      Give_Radio_Message (1, Message (1, Ago_Ms => 200));
+      Give_Radio_Message (1, Message (4, Ack => False, Ago_Ms => 100));
+      Step;
+      Check (Count = 1 and then Acks = 1
+             and then EVC_Track_Description.Lost = 0,
+             "store full, radio: a message refused, one accepted in the same "
+             & "cycle acknowledged, the refused one reported (3.16.3.5.1); "
+             & "reports" & Natural'Image (Count)
+             & ", acknowledgements" & Natural'Image (Acks));
    end Scenario_Store_Full_Radio;
 
    --  Message 3 referring to the group 10 with the MA M, an SSP, a

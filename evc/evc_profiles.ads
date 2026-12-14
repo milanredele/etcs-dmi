@@ -210,6 +210,14 @@ is
                             then St.Count = St.Count'Old + 1
                             else St.Count = St.Count'Old);
 
+   --  One more element at the end of a store that has room for it:
+   --  nothing lost
+   procedure Append_Room (St : in out Store_T; E : Stored_T)
+     with Pre  => St.Count < Max_Stored,
+          Post => St.Sense = St.Sense'Old
+                  and then St.Count = St.Count'Old + 1
+                  and then St.Lost = St.Lost'Old;
+
    --  Element I out, those after it one place down
    procedure Remove (St : in out Store_T; I : Positive)
      with Pre => I <= St.Count,
