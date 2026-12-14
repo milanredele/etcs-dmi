@@ -12,7 +12,8 @@ first), a hundred in a row each awaited, one of 1046 bytes (two link
 frames of common/dmi_link at their largest, 2 x 523 B), one of 1472 (the
 largest of ports/net), one of 1473 (a frame of 1515 B: longer than the
 driver's 1514, its echo must not come), then "stats", the program's
-counters. Prints one line per part and the counters; exit 0 when every
+counters, of which the driver's rx_long must be 1 (the 1473 bytes and
+nothing else refused as too long). Prints one line per part and the counters; exit 0 when every
 part held, 1 else. Binds nothing but the loopback; sends nothing
 elsewhere.
 """
@@ -87,6 +88,13 @@ def main():
     stats = ask(b"stats", 2.0)
     report(stats is not None and stats.startswith(b"stats"),
            "the counters: %s" % (stats.decode(errors="replace") if stats else "none"))
+    # the 1473 bytes were refused by the driver as too long, and nothing
+    # else was: the driver's counter rx_long is exactly 1
+    words = stats.decode(errors="replace").split() if stats else []
+    rx_long = (words[words.index("rx_long") + 1]
+               if "rx_long" in words[:-1] else None)
+    report(rx_long == "1", "the driver refused one frame as too long "
+           "(rx_long %s)" % rx_long)
     print("udp_echo: %d failures" % failures)
     return 1 if failures else 0
 

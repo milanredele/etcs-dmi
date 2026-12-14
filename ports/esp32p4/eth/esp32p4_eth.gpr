@@ -1,7 +1,8 @@
 --  The ESP32-P4's Ethernet for the bare board: the EMAC's driver
 --  (ESP32P4_EMAC, ESP32P4_EMAC_Ring) with the network's layers of
---  ports/net (reused, not copied) and the board's unit of
---  ports/esp32p4/first (the UART, the watchdogs, the start), the echo
+--  ports/net (reused, not copied), memcpy and memset of ports/mem, the
+--  board's unit of ports/esp32p4/first (the UART, the watchdogs, the
+--  start), the echo
 --  program as main. ports/esp32p4/build.sh echo gives the target and the
 --  runtime on the command line; ports/esp32p4/run.sh echo runs it under
 --  the emulator with a forwarded UDP port.
@@ -9,7 +10,7 @@
 project ESP32P4_Eth is
 
    for Languages use ("Ada", "Asm_Cpp");
-   for Source_Dirs use (".", "../first", "../../net");
+   for Source_Dirs use (".", "../first", "../../net", "../../mem");
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb");
    for Object_Dir use "../../../obj/esp32p4/eth";
@@ -24,6 +25,11 @@ project ESP32P4_Eth is
       for Switches ("Ada") use
         ("-O2", "-gnatwa", "-gnatw.X", "-g",
          "-ffunction-sections", "-fdata-sections");
+      --  memcpy and memset of ports/mem, as ports/dmi/dmi_light.gpr
+      --  compiles them: no loop of theirs turned into a call of themselves
+      for Switches ("mem_c.adb") use
+        Compiler'Switches ("Ada")
+        & ("-fno-tree-loop-distribute-patterns", "-funroll-loops", "-gnatp");
       for Switches ("Asm_Cpp") use ("-g");
    end Compiler;
 

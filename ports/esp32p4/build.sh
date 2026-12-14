@@ -14,6 +14,9 @@
 #                                 # dmi.xip (DMI_PICTURE as in ports/dmi)
 #   ports/esp32p4/build.sh echo   # obj/esp32p4/eth/echo.bin: the EMAC's
 #                                 # driver and ports/net echoing UDP
+#   ports/esp32p4/build.sh link   # obj/esp32p4/link/link.bin and link.xip:
+#                                 # the DMI's box with its link to the
+#                                 # on-board over the EMAC (ports/esp32p4/link)
 #
 # Exit status 0 when the image is built and reads back, 1 on a failure or a
 # message of the build, 77 with a line "esp32p4: SKIPPED: ..." when gprbuild,
@@ -54,7 +57,9 @@ case ${1:-first} in
           OUT=$ROOT/obj/esp32p4/dmi-$PICTURE ;;
    echo)  PROJECT=eth/esp32p4_eth.gpr; EXE=echo
           OUT=$ROOT/obj/esp32p4/eth ;;
-   *)     echo "esp32p4: unknown program $1 (first, dmi, echo)"; exit 1 ;;
+   link)  PROJECT=link/esp32p4_link.gpr; EXE=link
+          OUT=$ROOT/obj/esp32p4/link ;;
+   *)     echo "esp32p4: unknown program $1 (first, dmi, echo, link)"; exit 1 ;;
 esac
 mkdir -p "$OUT"
 # the start and the memory map are not in gprbuild's dependencies
@@ -82,8 +87,8 @@ else
       --xip "$OUT/$EXE.xip"
 fi
 python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" --check "$OUT/$EXE.bin"
-if [ "$EXE" = dmi ]; then
-   echo "esp32p4: built; to flash: write_flash 0x2000 $OUT/dmi.bin 0x10000 $OUT/dmi.xip"
+if [ "$EXE" = dmi ] || [ "$EXE" = link ]; then
+   echo "esp32p4: built; to flash: write_flash 0x2000 $OUT/$EXE.bin 0x10000 $OUT/$EXE.xip"
    exit 0
 elif [ "$EXE" = echo ]; then
    echo "esp32p4: built; to flash: write_flash 0x2000 $OUT/echo.bin"

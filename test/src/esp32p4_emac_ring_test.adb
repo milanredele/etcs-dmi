@@ -19,13 +19,18 @@
 --  verdicts on every kind of receive descriptor, the descriptors' words
 --  against the manual's bits, the chains closed, a frame through each
 --  ring and around it, a full transmit ring, the lengths refused, the
---  receive descriptors given back whatever they held. Exit status 1 on a
---  failure.
+--  receive descriptors given back whatever they held; and the emulator's
+--  network adaptations (ESP32P4_Emu_Net) against Net_Box. Exit status 1
+--  on a failure.
 
 with Ada.Command_Line;
 with Ada.Text_IO;
 with Interfaces;         use Interfaces;
 with ESP32P4_EMAC_Ring;  use ESP32P4_EMAC_Ring;
+with ESP32P4_Emu_Net;
+with Net_Box;
+with Net_Ethernet;
+with Net_Wire;
 
 procedure ESP32P4_EMAC_Ring_Test is
 
@@ -209,6 +214,69 @@ begin
    Check (State.Counters.Tx_Refused = 2, "both counted");
    Put (Max_Frame);
    Check (Sent and Tx (1) (1) = 1514, "the largest frame sent");
+
+   --  The emulator's adaptations (ESP32P4_Emu_Net): a datagram of
+   --  Net_Box with its checksum cleared, as the emulator's network sends
+   --  it, is refused by the partner's Net_Box; the checksum written in
+   --  gives back the frame Net_Box made, which the partner takes; the
+   --  source port read from the sender's address only
+   declare
+      use type Net_Box.Count_T;
+      use type Net_Wire.Octets;
+      A_Config : constant Net_Box.Config_T :=
+        (MAC => (2, 0, 0, 0, 0, 1), IP => 16#0A00_0001#, Port => 5000,
+         Partners => (1 => (IP => 16#0A00_0002#, Port => 5001,
+                            Static => True, MAC => (2, 0, 0, 0, 0, 2)),
+                      others => <>),
+         Count => 1, others => <>);
+      B_Config : constant Net_Box.Config_T :=
+        (MAC => (2, 0, 0, 0, 0, 2), IP => 16#0A00_0002#, Port => 5001,
+         Partners => (1 => (IP => 16#0A00_0001#, Port => 5000,
+                            Static => True, MAC => (2, 0, 0, 0, 0, 1)),
+                      others => <>),
+         Count => 1, others => <>);
+      A, B     : Net_Box.Box_T;
+      Made, F  : Net_Ethernet.Frame_T := (others => 0);
+      N        : Natural;
+      Data     : constant Net_Wire.Octets (1 .. 5) := (1, 2, 3, 4, 5);
+      Got      : Boolean;
+      From     : Net_Box.Partner_Index;
+      Payload  : Net_Wire.Octets (1 .. Net_Box.Max_Payload) :=
+        (others => 0);
+      Length   : Net_Box.Payload_Length_T;
+      Filled   : Unsigned_32 := 0;
+      Port     : Unsigned_16;
+      Found    : Boolean;
+      U        : constant := 15 + 20;  --  the UDP header, IHL 5
+   begin
+      Net_Box.Start (A, A_Config);
+      Net_Box.Start (B, B_Config);
+      Net_Box.Send (A, 1, Data, 0, Made, N);
+      Check (N >= 14 + 20 + 8 + 5 and then Made (U + 6 .. U + 7) /= (0, 0),
+             "Net_Box's datagram with its checksum");
+      F := Made;
+      F (U + 6 .. U + 7) := (0, 0);
+      Net_Box.Receive (B, F (1 .. N), 0, Got, From, Payload, Length);
+      Check (not Got and then Net_Box.Counters (B).UDP_No_Sum = 1,
+             "the checksum 0 refused by Net_Box");
+      ESP32P4_Emu_Net.Fill_UDP_Checksum (F, N, Filled);
+      Check (F = Made and then Filled = 1, "the checksum written in");
+      Net_Box.Receive (B, F (1 .. N), 0, Got, From, Payload, Length);
+      Check (Got and then Length = 5 and then Payload (1 .. 5) = Data,
+             "the filled datagram taken");
+      ESP32P4_Emu_Net.Fill_UDP_Checksum (F, N, Filled);
+      ESP32P4_Emu_Net.Fill_UDP_Checksum (F, N - 1, Filled);
+      ESP32P4_Emu_Net.Fill_UDP_Checksum (F, 41, Filled);
+      Check (F = Made and then Filled = 1,
+             "a checksum present, a cut or a short frame: left alone");
+      ESP32P4_Emu_Net.Source_Port (F, N, (10, 0, 0, 1), Port, Found);
+      Check (Found and then Port = 5000, "the source port");
+      ESP32P4_Emu_Net.Source_Port (F, N, (10, 0, 0, 2), Port, Found);
+      Check (not Found and then Port = 0, "not from another address");
+      F (13) := 16#86#;
+      ESP32P4_Emu_Net.Source_Port (F, N, (10, 0, 0, 1), Port, Found);
+      Check (not Found, "not from another ethertype");
+   end;
 
    Ada.Text_IO.Put_Line ("esp32p4_emac_ring_test:" & Checks'Image
                          & " checks," & Failures'Image & " failures");
