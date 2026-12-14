@@ -1043,6 +1043,111 @@ package body EVC_Test_EOLM is
       EVC_Core.Initialise;
    end Scenario_Loop_Other;
 
+   procedure Scenario_Loop_Room is
+      --  a loop message without a packet 136: one packet 70 of an axle
+      --  load category at D_M from the group of the EOLM
+      function Axle_Loop (D_M : Natural) return Byte_Array is
+         W  : Writer_T;
+         OK : Boolean := True;
+         RS : T70.Packet_T;
+      begin
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 7, 48);
+         ETCS_Bits.Write (W, 1, 1);
+         ETCS_Bits.Write (W, 10, 123);
+         ETCS_Bits.Write (W, 14, 7);
+         RS.Q_DIR := 1;
+         RS.Q_SCALE := 1;
+         RS.Q_TRACKINIT := 0;
+         RS.Has_D_SUITABILITY := True;
+         RS.D_SUITABILITY := ETCS_Variables.D_SUITABILITY_T (D_M);
+         RS.Q_SUITABILITY := 1;
+         RS.Has_M_LINEAXLELOADCAT := True;
+         RS.M_LINEAXLELOADCAT := 7;
+         RS.N_ITER := 0;
+         T70.Encode (RS, W, OK);
+         ETCS_Bits.Write (W, 8, 255);
+         Check (OK, "loop room: the loop message encoded");
+         declare
+            Bits : constant Natural := Natural (ETCS_Bits.Position (W));
+            D    : constant Byte_Array := ETCS_Bits.Data (W);
+         begin
+            return U16 (Unsigned_16 (Bits))
+                   & D (D'First .. D'First + (Bits + 7) / 8 - 1);
+         end;
+      end Axle_Loop;
+
+      --  a packet 70 of 1 + N loading gauges from D_M on, 10 m apart
+      function Gauges (D_M : Natural; N : Natural) return T70.Packet_T is
+         RS : T70.Packet_T;
+      begin
+         RS.Q_DIR := 1;
+         RS.Q_SCALE := 1;
+         RS.Q_TRACKINIT := 0;
+         RS.Has_D_SUITABILITY := True;
+         RS.D_SUITABILITY := ETCS_Variables.D_SUITABILITY_T (D_M);
+         RS.Q_SUITABILITY := 0;
+         RS.Has_M_LINEGAUGE := True;
+         RS.M_LINEGAUGE := 1;
+         RS.N_ITER := ETCS_Variables.N_ITER_T (N);
+         for K in 1 .. N loop
+            RS.D_SUITABILITY_List (K) :=
+              (D_SUITABILITY => 10, Q_SUITABILITY => 0,
+               Has_M_LINEGAUGE => True, M_LINEGAUGE => 1, others => <>);
+         end loop;
+         return RS;
+      end Gauges;
+
+      function Count return Natural is
+         C : Natural := 0;
+      begin
+         for S of EVC_Track_Description.Suitability loop
+            if S.Used then
+               C := C + 1;
+            end if;
+         end loop;
+         return C;
+      end Count;
+      function Lost return Natural is (EVC_Track_Description.Lost);
+
+      --  Fill route suitability data from one group after the EOLM's,
+      --  then the loop message brings one datum of another type, beyond
+      procedure Run_Case (Fill : Natural) is
+         Max : constant Natural := EVC_Track_Description.Max_Suitability;
+         Cap : constant Natural := Fill + (if Fill = Max then 0 else 1);
+      begin
+         Start_X;
+         EOLM_Group (10, 100, 7, 0, 1500, 5);
+         Carry (1, 0, SSP ((1 => (0, 100, False))));
+         Carry (1, 0, Grad ((1 => (0, 0))));
+         Carry (1, 1, MA_Of ((400, 1400)));
+         Add_Group (Group (20, 110));
+         Carry (2, 0, Gauges (900, Fill / 2 - 1));
+         Carry (2, 1, Gauges (1_300, Fill - Fill / 2 - 1));
+         Check (Encodes_OK, "loop room: the telegrams encoded");
+         Run_X (30_000);
+         Check (EVC_Loop.Stored and then EVC_Core.Mode = M_FS
+                and then Count = Fill and then Lost = 0,
+                "loop room: the EOLM, FS, the route suitability data "
+                & "filled, got" & Count'Image & Lost'Image);
+         Input (LTM, Axle_Loop (1_700));
+         Stand_X (300);
+         Check (Count = Cap and then Lost = 0
+                and then EVC_Core.Mode = M_FS,
+                (if Fill = Max
+                 then "loop room: a loop message without room in a store "
+                      & "ignored as a whole, nothing lost, no reaction "
+                      & "(3.16.1.1, 3.16.1.4; decision pending: the "
+                      & "radio infill message's reaction)"
+                 else "loop room: a loop message that fits taken")
+                & ", got" & Count'Image & Lost'Image);
+         EVC_Core.Initialise;
+      end Run_Case;
+   begin
+      Run_Case (EVC_Track_Description.Max_Suitability);
+      Run_Case (EVC_Track_Description.Max_Suitability - 1);
+   end Scenario_Loop_Room;
+
    --  Level 2 FS with the RBC's MA to the group 20 at 1000 m (sections to
    --  500 m and 1000 m from the group 10, its linking of the group 20);
    --  the group 10 at 100 m gives the EOLM of loop 7 and orders level 1 at

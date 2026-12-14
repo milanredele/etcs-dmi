@@ -4399,6 +4399,87 @@ is
          Ctx.Mode);
    end Take_Loop_SR;
 
+   --  The SR distances of the held loop message (packet 13: its row of
+   --  4.8.3 has no Infill sub-row, it is judged by its own row wherever
+   --  it is), those valid for the train
+   procedure Take_Loop_SRs (G, Tr : Direction_T; Ctx : Mode_Context_T) is
+   begin
+      for P in 1 .. EVC_Received.Loop_Packet_Count loop
+         pragma Loop_Invariant (True);
+         if EVC_Received.Loop_Packet (P).Kind = ETCS_Catalogue.Track_P13
+           and then EVC_Position.Valid_For
+                      (EVC_Received.Loop_Packet (P).Q_DIR, G, Tr)
+         then
+            Take_Loop_SR (P, Ctx);
+         end if;
+      end loop;
+   end Take_Loop_SRs;
+
+   --  The held loop message leaves room in every profile store: its
+   --  packets that Take_Loop_Message would give a store, the infill ones
+   --  located by M with the context A, the others by M_Other with
+   --  A_Other, counted as Radio_Fits counts. Without room the message is
+   --  ignored as a whole with no reaction, as a radio infill message is
+   --  (3.16.1.1, 3.16.1.4; 3.16.2 and 3.16.3 give no reaction of a loop
+   --  message); decision: the coordinator's by that analogy, the user's
+   --  confirmation pending (the alternative: the service brake of a
+   --  balise group refused, 3.16.2)
+   --  @req 3.16.1.4
+   function Loop_Fits (G, Tr       : Direction_T;
+                       M, M_Other  : Message_T;
+                       T           : Origin_Table_T;
+                       A, A_Other  : EVC_Acceptance.Context_T;
+                       Lower       : Boolean) return Boolean
+   is
+      D  : EVC_Track_Description.Needs_T;
+      C  : EVC_Track_Conditions.Needs_T;
+      DK : EVC_Track_Description.Packets_T;
+      CK : EVC_Track_Conditions.Packets_T;
+   begin
+      --  room for every store packet of the message: no decode
+      for P in 1 .. EVC_Received.Loop_Packet_Count loop
+         pragma Loop_Invariant (True);
+         Count_Packet (Store_Order (EVC_Received.Loop_Packet (P).Kind),
+                       DK, CK);
+      end loop;
+      if EVC_Track_Description.Room_For (DK)
+        and then EVC_Track_Conditions.Room_For (CK)
+      then
+         return True;
+      end if;
+      for P in 1 .. EVC_Received.Loop_Packet_Count loop
+         pragma Loop_Invariant (True);
+         declare
+            E   : constant ETCS_Packet_Index.Entry_T :=
+              EVC_Received.Loop_Packet (P);
+            K   : constant Order_Kind_T := Store_Order (E.Kind);
+            Inf : constant Boolean := Loop_Infill_Packet (P, G, Tr);
+            Ctx : constant EVC_Acceptance.Context_T :=
+              (if Inf then A else A_Other);
+            R   : Reader_T;
+         begin
+            if Store_Kind (K)
+              and then EVC_Position.Valid_For (E.Q_DIR, G, Tr)
+              and then (if Inf then M.Origin else M_Other.Origin) /= 0
+              and then EVC_Acceptance.Accepted (Info_Of (K), Ctx)
+              and then not EVC_Acceptance.Stored (Info_Of (K), Ctx)
+            then
+               EVC_Received.Open_Loop_Packet (P, R);
+               Need_Packet
+                 (K, R, (if Inf then M else M_Other), T, Ctx, Lower,
+                  E.Layout, EVC_Received.Loop_Header.M_VERSION in 16 .. 17,
+                  K = K68
+                    and then Loop_Has_Layout (ETCS_Catalogue.Track_P206_V1_0),
+                  K = K70
+                    and then Loop_Has_Layout (ETCS_Catalogue.Track_P207_V1_0),
+                  D, C);
+            end if;
+         end;
+      end loop;
+      return EVC_Track_Description.Fits (D, T, M_Other.Msg)
+        and then EVC_Track_Conditions.Fits (C, T, M_Other.Msg);
+   end Loop_Fits;
+
    --  3.4.5.2.3, 3.8.4.6.5 b): the held loop message, its packets valid
    --  for the train (by the loop's orientation, 3.6.3.1.1 c)) in the
    --  order of the kinds, each by its part (Take_Loop_Packet), read by
@@ -4460,6 +4541,12 @@ is
                   Start_Ms => Now_Ms);
       M_Held := (Origin => (if Loop_Other_Held (Base) then O_Other else 0),
                  Sense => S_Other, Msg => Msg_Count, Start_Ms => Now_Ms);
+      if not Loop_Fits (G, Tr, M, M_Other, T, A, A_Other,
+                        Context.ASP_Lower_Categories)
+      then
+         Record_Event (Info_Group, Change_No_Room, 1);
+         return;
+      end if;
       for K in Order_Kind_T loop
          pragma Loop_Invariant (True);
          for P in 1 .. EVC_Received.Loop_Packet_Count loop
@@ -4499,17 +4586,7 @@ is
       if M.Origin /= 0 then
          Take_Loop_Linking (G, Tr, A, Set_Open, Base, S, Name, Now_Ms);
       end if;
-      --  the SR distance (packet 13: its row of 4.8.3 has no Infill
-      --  sub-row, it is judged by its own row wherever it is)
-      for P in 1 .. EVC_Received.Loop_Packet_Count loop
-         pragma Loop_Invariant (True);
-         if EVC_Received.Loop_Packet (P).Kind = ETCS_Catalogue.Track_P13
-           and then EVC_Position.Valid_For
-                      (EVC_Received.Loop_Packet (P).Q_DIR, G, Tr)
-         then
-            Take_Loop_SR (P, Context);
-         end if;
-      end loop;
+      Take_Loop_SRs (G, Tr, Context);
    end Take_Loop_Message;
 
    --  The snapshot

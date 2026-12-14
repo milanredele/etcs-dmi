@@ -72,6 +72,13 @@ package EVC_Test_EOLM is
    --  (the text gives none: the user's decision)
    procedure Scenario_Loop_Other;
 
+   --  3.16.1.1, 3.16.1.4: a loop message that brings a profile store
+   --  one element more than it has room for is ignored as a whole, with
+   --  no reaction, as a radio infill message is (decision: the
+   --  coordinator's, the user's confirmation pending); one that fits is
+   --  taken
+   procedure Scenario_Loop_Room;
+
    --  4.8.3 [1], 4.8.5.1, 4.8.5.5, 4.8.5.6: the infill information of a
    --  loop message read in level 2 with level 1 announced kept in the
    --  transition buffer, not used, and taken at the transition

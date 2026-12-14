@@ -751,6 +751,7 @@ begin
    EVC_Test_EOLM.Scenario_Loop_Infill;
    EVC_Test_EOLM.Scenario_Loop_SR;
    EVC_Test_EOLM.Scenario_Loop_Other;
+   EVC_Test_EOLM.Scenario_Loop_Room;
    EVC_Test_EOLM.Scenario_Loop_Infill_L2;
    EVC_Test_EOLM.Scenario_Loop_Linking;
    EVC_Test_EOLM.Scenario_Loop_Other_L2;
