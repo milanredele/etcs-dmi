@@ -3916,8 +3916,8 @@ package body EVC_Test_Profiles is
    end Scenario_Inhibition_End;
 
    --  The user's rule: restrictive information is never dropped
-   --  silently. Five groups bring 100 TSRs ahead of the train, four more
-   --  than a store holds (SUBSET-040 4.3.2.1 e: 30 memorised at least)
+   --  silently. Each store filled to its capacity (SUBSET-040 4.3.2.1:
+   --  twice its minimum memorised on board), one element more refused
    procedure Scenario_Store_Full is
       No_Room : constant Natural := SI.Change_No_Room;
 
@@ -4309,8 +4309,8 @@ package body EVC_Test_Profiles is
       Brake_Error : Natural renames
         SS_Seen (EVC_DMI_Port.SS_Balise_Read_Error_Brake);
    begin
-      --  gradients: four groups of 24, one after the other from the first
-      --  group on, fill the store; a fifth beyond is refused; a sixth whose
+      --  gradients: four groups of 24, 24, 24 and 28, one after the other
+      --  from the first group on, fill the store; a fifth beyond is refused; a sixth whose
       --  profile starts at its own group cuts the elements beyond it and
       --  is taken (its own cut counted, 3.7.3.1 b)
       Start_X;
@@ -4320,13 +4320,13 @@ package body EVC_Test_Profiles is
       end loop;
       for G in 1 .. 4 loop
          Carry (G, 0, Grads (220 * G - 220,
-                             (if G = 4 then 24 - Base else 24)));
+                             (if G = 4 then 28 - Base else 24)));
       end loop;
       Carry (5, 0, Grads (3_000, 24));
       Carry (1, 1, SSP ((1 => (0, 160, False))));
       Check (Encodes_OK, "Store full: the telegrams encoded");
       Run_X (21_000);
-      Check (TD.Gradients.Count = 96 and then TD.Lost = 0
+      Check (TD.Gradients.Count = TD.Gradient_Capacity and then TD.Lost = 0
              and then SI_Seen (SI.Info_Group, No_Room) = 1,
              "Store full: gradients, the store filled, the message beyond "
              & "refused (3.16.1.4); gradients"
@@ -4336,7 +4336,7 @@ package body EVC_Test_Profiles is
       Carry (6, 0, Grads (0, 24));
       Check (Encodes_OK, "Store full: the telegrams encoded");
       Run_X (23_000);
-      Check (TD.Gradients.Count < 96 and then TD.Gradients.Count >= 24
+      Check (TD.Gradients.Count < TD.Gradient_Capacity and then TD.Gradients.Count >= 24
              and then TD.Lost = 0
              and then SI_Seen (SI.Info_Group, No_Room) = 1,
              "Store full: gradients, a message that would overflow before "
@@ -4344,7 +4344,7 @@ package body EVC_Test_Profiles is
              & Natural'Image (TD.Gradients.Count));
       EVC_Track_Description.Clear;
 
-      --  the static speed profile: five groups of 20 and 16 (packet 27,
+      --  the static speed profile: five groups of 20 (packet 27,
       --  SUBSET-040 4.3.2.1 d: 31 iterations) fill it, a sixth is refused
       Start_X;
       Base := TD.SSP.Count;
@@ -4352,46 +4352,47 @@ package body EVC_Test_Profiles is
          Add_Group (Group (10 * G, Integer_64 (100 + 20 * G)));
       end loop;
       for G in 1 .. 5 loop
-         Carry (G, 0, Speeds (180 * G - 180, (if G = 5 then 16 - Base
+         Carry (G, 0, Speeds (180 * G - 180, (if G = 5 then 20 - Base
                                               else 20)));
       end loop;
       Carry (6, 0, Speeds (1_000, 10));
       Check (Encodes_OK, "Store full: the telegrams encoded");
       Run_X (23_000);
-      Check (TD.SSP.Count = 96 and then TD.Lost = 0
+      Check (TD.SSP.Count = TD.SSP_Capacity and then TD.Lost = 0
              and then SI_Seen (SI.Info_Group, No_Room) = 1,
              "Store full: the SSP filled, the message beyond refused; SSP"
              & Natural'Image (TD.SSP.Count) & ", base" & Natural'Image (Base)
              & Boolean'Image (Encodes_OK));
       EVC_Track_Description.Clear;
 
-      --  the track conditions: seven packets 68 of 15 (SUBSET-040
-      --  4.3.2.1 l: 19 iterations at most); the seventh refused
+      --  the track conditions: five packets 68 of 10 (SUBSET-040
+      --  4.3.2.1 l: 19 iterations at most); the fifth refused
       Start_X;
-      for G in 1 .. 7 loop
+      for G in 1 .. 5 loop
          Add_Group (Group (10 * G, Integer_64 (100 + 20 * G)));
-         Carry (G, 0, Conditions (400 + 150 * G, 14));
+         Carry (G, 0, Conditions (400 + 150 * G, 9));
       end loop;
       Carry (1, 1, SSP ((1 => (0, 160, False))));
       Check (Encodes_OK, "Store full: the telegrams encoded");
       Run_X (25_000);
-      Check (TCo.Conditions.Count = 90 and then TCo.Conditions.Lost = 0
+      Check (TCo.Conditions.Count = TCo.Condition_Capacity
+             and then TCo.Conditions.Lost = 0
              and then SI_Seen (SI.Info_Group, No_Room) = 1,
-             "Store full: track conditions, the seventh packet refused; "
+             "Store full: track conditions, the fifth packet refused; "
              & "conditions" & Natural'Image (TCo.Conditions.Count));
       EVC_Track_Conditions.Clear;
 
-      --  TSRs: the store filled to its last place by five groups (18,
-      --  20, 20, 20, 18), the first group's near the track's start
+      --  TSRs: the store filled to its last place by three groups (18,
+      --  20, 2), the first group's near the track's start
       Start_X;
       for G in 1 .. 6 loop
          Add_Group (Group (10 * G, Integer_64 (100 + 20 * G)));
       end loop;
       Add_Group (Group (70, 1_400));
       Carry (1, 0, SSP ((1 => (0, 160, False))));
-      for G in 1 .. 5 loop
+      for G in 1 .. 3 loop
          for K in 0 .. 1 loop
-            for I in 1 .. (if G in 1 | 5 then 9 else 10) loop
+            for I in 1 .. (if G = 1 then 9 elsif G = 2 then 10 else 1) loop
                Carry (G, K, TSR_At ((if G = 1 then 20 else 1_000 + 150 * G)
                                     + 2 * (10 * K + I)));
             end loop;
@@ -4399,7 +4400,7 @@ package body EVC_Test_Profiles is
       end loop;
       Check (Encodes_OK, "Store full: the telegrams encoded");
       Run_X (21_000);
-      Check (TD.TSR.Count = 96 and then TD.Lost = 0
+      Check (TD.TSR.Count = TD.TSR_Capacity and then TD.Lost = 0
              and then SI_Seen (SI.Info_Group, No_Room) = 0,
              "Store full: a store filled to its last place, every TSR taken "
              & "(SUBSET-040 4.3.2.1 e); TSRs" & Natural'Image (TD.TSR.Count));
@@ -4413,7 +4414,7 @@ package body EVC_Test_Profiles is
       Carry (6, 1, MA_Of ((1 => 30)));
       Check (Encodes_OK, "Store full: the telegrams encoded");
       Run_X (23_000);
-      Check (TD.TSR.Count = 96 and then TD.Lost = 0
+      Check (TD.TSR.Count = TD.TSR_Capacity and then TD.Lost = 0
              and then SI_Seen (SI.Info_Group, No_Room) = 1,
              "Store full: a group's message without room refused as a "
              & "whole, nothing dropped (3.16.1.4); TSRs"
@@ -4427,13 +4428,13 @@ package body EVC_Test_Profiles is
       --  the elements passed deleted (A.3.1): room again
       Check (Encodes_OK, "Store full: the telegrams encoded");
       Run_X (130_000);
-      Check (TD.TSR.Count = 78,
+      Check (TD.TSR.Count = TD.TSR_Capacity - 18,
              "Store full: the TSRs passed deleted (A.3.1); TSRs"
              & Natural'Image (TD.TSR.Count));
       Carry (7, 0, TSR_At (100));
       Check (Encodes_OK, "Store full: the telegrams encoded");
       Run_X (145_000);
-      Check (TD.TSR.Count = 79 and then TD.Lost = 0
+      Check (TD.TSR.Count = TD.TSR_Capacity - 17 and then TD.Lost = 0
              and then SI_Seen (SI.Info_Group, No_Room) = 1,
              "Store full: a TSR taken again once the passed ones are "
              & "deleted; TSRs" & Natural'Image (TD.TSR.Count));
@@ -4441,7 +4442,7 @@ package body EVC_Test_Profiles is
 
       --  3.11.5.5, 3.11.5.9: a packet 66 is taken after the packets 65 of
       --  its message, so the TSR it revokes still holds its place when
-      --  they are appended: a full store of 96 revocable TSRs refuses a
+      --  they are appended: a full store of revocable TSRs refuses a
       --  message that revokes one and brings another (else the new one
       --  would be dropped), and one that brings a TSR and revokes it
       Start_X;
@@ -4449,9 +4450,9 @@ package body EVC_Test_Profiles is
          Add_Group (Group (10 * G, Integer_64 (100 + 20 * G)));
       end loop;
       Carry (1, 0, SSP ((1 => (0, 160, False))));
-      for G in 1 .. 5 loop
+      for G in 1 .. 3 loop
          for K in 0 .. 1 loop
-            for I in 1 .. (if G in 1 | 5 then 9 else 10) loop
+            for I in 1 .. (if G = 1 then 9 elsif G = 2 then 10 else 1) loop
                declare
                   P : T65.Packet_T :=
                     TSR_At (1_000 + 150 * G + 2 * (10 * K + I));
@@ -4479,11 +4480,11 @@ package body EVC_Test_Profiles is
       end;
       Check (Encodes_OK, "Store full: the telegrams encoded");
       Run_X (21_000);
-      Check (TD.TSR.Count = 96 and then TD.Lost = 0,
-             "Store full: 96 revocable TSRs taken; TSRs"
+      Check (TD.TSR.Count = TD.TSR_Capacity and then TD.Lost = 0,
+             "Store full: a store of revocable TSRs filled; TSRs"
              & Natural'Image (TD.TSR.Count));
       Run_X (25_000);
-      Check (TD.TSR.Count = 96 and then TD.Lost = 0
+      Check (TD.TSR.Count = TD.TSR_Capacity and then TD.Lost = 0
              and then SI_Seen (SI.Info_Group, No_Room) >= 2,
              "Store full: a message revoking a TSR and bringing another, "
              & "and one bringing a TSR and revoking it, refused at their "
@@ -4567,11 +4568,11 @@ package body EVC_Test_Profiles is
       EVC_Track_Description.Clear;
 
       --  every store at its edge (the user's rule; SUBSET-040 4.3.2.1)
-      Edge_ASP ("axle load speed profile", EVC_Profiles.Max_Stored);
-      Edge_PBD ("permitted braking distance", EVC_Profiles.Max_Stored);
-      Edge_Adhesion ("adhesion", EVC_Profiles.Max_Stored);
-      Edge_BMM ("big metal masses", EVC_Profiles.Max_Stored);
-      Edge_Platforms ("platforms", EVC_Profiles.Max_Stored);
+      Edge_ASP ("axle load speed profile", TD.ASP_Capacity);
+      Edge_PBD ("permitted braking distance", TD.PBD_Capacity);
+      Edge_Adhesion ("adhesion", TD.Adhesion_Capacity);
+      Edge_BMM ("big metal masses", TCo.BMM_Capacity);
+      Edge_Platforms ("platforms", TCo.Platform_Capacity);
       Edge_LX ("level crossings", EVC_Track_Description.Max_LX);
       Replaced_Stores;
    end Scenario_Store_Full;

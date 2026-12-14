@@ -10,12 +10,12 @@ package body EVC_Track_Description
                                    LX_S, LX_Sense_S, Suit_S, Lost_N))
 is
 
-   SSP_S              : Store_T := Empty_Store;
-   Grad_S             : Store_T := Empty_Store;
-   ASP_S              : Store_T := Empty_Store;
-   TSR_S              : Store_T := Empty_Store;
-   Adh_S              : Store_T := Empty_Store;
-   PBD_S              : Store_T := Empty_Store;
+   SSP_S              : SSP_Store_T;
+   Grad_S             : Gradient_Store_T;
+   ASP_S              : ASP_Store_T;
+   TSR_S              : TSR_Store_T;
+   Adh_S              : Adhesion_Store_T;
+   PBD_S              : PBD_Store_T;
    Grad_Default_Known : Boolean := False;
    Grad_Default       : Gradient_T := 0;
    LX_S               : LX_Array_T;
@@ -23,17 +23,17 @@ is
    Suit_S             : Suitability_Array_T;
    Lost_N             : Natural := 0;
 
-   function SSP return Store_T is (SSP_S)
+   function SSP return SSP_Store_T is (SSP_S)
      with Refined_Global => SSP_S;
-   function Gradients return Store_T is (Grad_S)
+   function Gradients return Gradient_Store_T is (Grad_S)
      with Refined_Global => Grad_S;
-   function ASP return Store_T is (ASP_S)
+   function ASP return ASP_Store_T is (ASP_S)
      with Refined_Global => ASP_S;
-   function TSR return Store_T is (TSR_S)
+   function TSR return TSR_Store_T is (TSR_S)
      with Refined_Global => TSR_S;
-   function Adhesion_Store return Store_T is (Adh_S)
+   function Adhesion_Store return Adhesion_Store_T is (Adh_S)
      with Refined_Global => Adh_S;
-   function PBD return Store_T is (PBD_S)
+   function PBD return PBD_Store_T is (PBD_S)
      with Refined_Global => PBD_S;
    function SSP_Count return Natural is (SSP_S.Count)
      with Refined_Global => SSP_S;
@@ -83,12 +83,12 @@ is
 
    procedure Clear is
    begin
-      SSP_S := Empty_Store;
-      Grad_S := Empty_Store;
-      ASP_S := Empty_Store;
-      TSR_S := Empty_Store;
-      Adh_S := Empty_Store;
-      PBD_S := Empty_Store;
+      Empty (SSP_S);
+      Empty (Grad_S);
+      Empty (ASP_S);
+      Empty (TSR_S);
+      Empty (Adh_S);
+      Empty (PBD_S);
       Grad_Default_Known := False;
       Grad_Default := 0;
       LX_S := (others => No_LX);
@@ -104,7 +104,7 @@ is
    is
    begin
       if St.Sense /= S then
-         St := Empty_Store;
+         Empty (St);
          St.Sense := S;
       end if;
    end Orient;
@@ -1018,10 +1018,10 @@ is
         and then Fits (PBD_S, T, N.PBD, Msg)
         and then Fits (Adh_S, T, N.Adhesion, Msg)
         and then (not N.TSR.Taken
-                  or else (N.TSR.Added <= Max_Stored
-                           and then New_TSR <= Max_Stored - N.TSR.Added
+                  or else (N.TSR.Added <= TSR_Capacity
+                           and then New_TSR <= TSR_Capacity - N.TSR.Added
                            and then Kept_TSR
-                                      <= Max_Stored - N.TSR.Added - New_TSR))
+                                      <= TSR_Capacity - N.TSR.Added - New_TSR))
         and then (not N.LX.Taken
                   or else (New_LX <= Max_LX
                            and then Kept_LX <= Max_LX - New_LX))
@@ -1182,24 +1182,24 @@ is
    procedure Delete (What : Deletion_T) is
    begin
       if What.Track then
-         SSP_S := Empty_Store;
-         Grad_S := Empty_Store;
-         ASP_S := Empty_Store;
+         Empty (SSP_S);
+         Empty (Grad_S);
+         Empty (ASP_S);
          LX_S := (others => No_LX);
       end if;
       if What.PBD then
-         PBD_S := Empty_Store;
+         Empty (PBD_S);
       end if;
       if What.Suitability then
          Suit_S := (others => No_Suitability);
       end if;
       if What.TSR then
-         TSR_S := Empty_Store;
+         Empty (TSR_S);
          Grad_Default_Known := False;
          Grad_Default := 0;
       end if;
       if What.Adhesion then
-         Adh_S := Empty_Store;
+         Empty (Adh_S);
       end if;
    end Delete;
 

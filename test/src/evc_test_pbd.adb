@@ -324,7 +324,7 @@ package body EVC_Test_PBD is
    --  3.11.11, 3.7.3.1 d), 3.7.3.1.4, 3.7.3.2 a): packet 52 through the
    --  track, the store, the MRSP and MSG_PLANNING
    procedure Scenario_PBD is
-      St     : Prof.Store_T;
+      St     : EVC_Track_Description.PBD_Store_T;
       V1, VA, VB, VC, VD, VE : Integer;
       Before : array (1 .. 3) of Integer := (others => 0);
       Lower  : Boolean := False;
@@ -497,7 +497,7 @@ package body EVC_Test_PBD is
    --  of the two, the profile covered, only the start of the profile left
    --  open
    procedure Scenario_Gradient_Gaps is
-      St : Prof.Store_T;
+      St : EVC_Track_Description.Gradient_Store_T;
       G  : SIn.Gradient_Profile_T;
    begin
       Start_X;
@@ -544,7 +544,7 @@ package body EVC_Test_PBD is
    --  (Q_FRONT 0) the element before the change ends a train length
    --  later and leaves no gap
    procedure Scenario_SSP_Gaps is
-      St    : Prof.Store_T;
+      St    : EVC_Track_Description.SSP_Store_T;
       V     : array (1 .. 6) of Integer := (others => 0);
       Apart : Boolean := True;
       Ceil  : Boolean := False;
