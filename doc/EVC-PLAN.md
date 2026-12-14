@@ -49918,3 +49918,101 @@ Readings first (SUBSET-040 4.3.1.1 and 4.3.2.1 a) to x) on PDF pages 34 to 40; S
 **Item 4, the Ethernet driver.** (a) **Agree**: `Rx_Verdict` forms the length from RDES0's 14 bits and checks it against 14 and 1514 before any index; indices are the state's, mod the ring; every descriptor not pending is given back, at most a ring's worth a call; the 51 checks cover pending, too long, too short, zero, error, split, wrap, a ring of runts, a full transmit ring and the refused lengths. (b) **Agree**: with CRC_STRIP and PADCRCSTRIP left clear the chip's FL counts the FCS as the emulator's does, so subtracting four is right on both; padding a runt is harmless where the MAC drops runts; both on the README's checklist. (c) **Agree**: the run shows the driver's rings, the PHY's identifier, ARP and UDP through `ports/net`, not the address filter, the line or the cache; the 1473-byte case is judged by "no echo" only, the counters showing `rx_long 1` without an assertion; the checksum's workaround is a constant of the echo program, which the DMI's main does not with; the script opens one UDP forward on the loopback and kills the emulator on every path but a signal (no trap; the emulator's own `--timeout` bounds it). (d) **Agree**: `EMACMIIADDR` (Register 57.18: MIIDEV [15:11], MIIREG [10:6], MIIBUSY polled with a bound) as the README cites it; EMACADDR0's byte order is marked "from memory" and on the checklist.
 
 **Counts**: 24 parts; 18 agree, 5 disagree (in part), 1 undecided. Calls: B10920 (decision: the radio path's refused shorter MA), B10921 (onboard: the LX store drops without a refusal), B10922 (harness: five stores never at the edge), B10923 (onboard: two radio refusals in one cycle, the acknowledgement matched by T_TRAIN), B10924 (harness: the big-endian merge in the chain), B10925 (tooling: the DMI's stack on the board's core).
+
+### Integration of round 109 (2026-12-14)
+
+Merged in this order: e8/isolation-ended (0486358b), e8/esp32p4-eth
+(7a9ac17a), c/mem-ada (66aee126; three list conflicts with
+e8/esp32p4-eth resolved by hand), c/kernel-fixes (7bb62192), c/stores
+(dff9ab65), c/layout (c00b1e65), e8/review-109 (ac99ae6b); two commits
+of the coordinator between them (13ab82df, 51227c0c: below). The round
+was re-cut after its first part: c/stores took what c/kernel-fixes
+left of the full store's reaction, and the layout study became a third
+part. Eight agents (one stopped at the account's usage limit after
+fourteen calls and was started afresh), 116.3 USD against 80 said at
+the launch and 95 after the re-cut: c/kernel-fixes 24.7, c/stores
+23.3, c/mem-ada 20.4, e8/esp32p4-eth 15.5, e8/isolation-ended 11.8,
+c/layout 10.3 and 0.6, the review 9.8.
+
+**The proof's slot: the user's five-minute rule was most likely
+broken.** c/mem-ada (runs of seconds of its own project) waited three
+times behind c/kernel-fixes, which ran its full proof three times (two
+red on flow errors); the waits were background loops and cannot be
+timed from the transcript; a full run is about ten minutes. The cause
+is the coordinator's: two proving packages in one part.
+
+**Merged red, repaired.** c/mem-ada's project did not prove as a whole
+(it had proved one unit of three; found by c/stores' full run):
+`Initializes => Memory` on the model's state, 107 checks, none
+unproved (13ab82df). A switch of the memory routine in one QEMU object
+directory linked the runtime's routines, the outputs equal and the
+counts wrong (found by c/layout, B10910): object directories per
+routine (51227c0c); the chain's step with the Ada routines had proved
+nothing before it. c/kernel-fixes' radio path reported M_ERROR 3 in
+every cycle after one refusal: found and fixed by c/stores.
+
+**The chain on 51227c0c, every step exit 0.** The runner 1591 passed
+(29 with a correction) / 889 failed / 732 blocked, 0 regressions, 0
+untriaged, the re-recorded baseline unchanged; test/check.sh: dmi_test
+2557 checks, evc_test 18964, 0 failures, the fuzzers raised 0,
+evc_efs_test 518, evc_tunnel_test 129, evc_executive_test 405,
+net_test 103, esp32p4_panel_test 41, esp32p4_emac_ring_test 51,
+mem_test 8888, the packer's self-test 21, 0 failed; evc/prove.sh:
+19370 checks for the on-board, 262 for the link, 335 for the network,
+107 for the memory routines, none unproved, the costliest check 45 769
+of 100 000 steps (mem_routines.adb:139), 5 checks of 16 VCs or more of
+at most 6; the cross build; the stack 27 216 of 32 768 B;
+ports/tms570/qemu.sh equal with the assembly and with the Ada
+routines; the three replays equal, the worst Tick 387 974
+(4120100_11), 351 057 (3110800_02), 368 516 (4080300_18) with the full
+store's check in it (384 529, 347 430, 365 154 before the round); the
+wasm build and both smokes; ports/dmi/run.sh arm and riscv equal to
+planning_fs, Render 2 507 000 and 2 244 962 instructions;
+ports/dmi/stack.sh 26 376 of 32 768 B; ports/esp32p4/run.sh first, dmi
+and echo green under the ESP Emulator 1.5.0.
+
+**What the coordinator decided for agents, the user's confirmation
+pending.** For B10800: a message that would overflow a profile store
+is refused as a whole, the stores unchanged: a balise group by a new
+entry of EVC_Position with the reaction of a group that cannot be used
+(the LRBG kept), a radio message ignored with M_ERROR 3. By c/stores,
+named: a refused set of the transition buffer gets the service brake;
+a radio infill message without room is refused without a report
+(B10892). In c/mem-ada's brief: the Ada routines replace the assembly
+unless the worst Tick is more than a tenth above it (it is 14 to 19 %:
+the assembly stays the on-board's default, B10830). In c/layout's
+brief: the alignment kept only for a twentieth on the worst Tick with
+the stack's margin kept (reverted).
+
+**The coordinator's premises that fell.** "The panel's default is to
+be made 3:2": it was. "The Ada routines' gap to the assembly is mostly
+copies at unaligned addresses": aligned records widen it in per cent.
+"Twelve profile stores": eleven and the empty constant. "The
+schematic's display pins": none (round 108's, restated by the driver's
+package). And of the first part's cut: a full store's reaction with
+its check, its two paths and its proof did not fit one package.
+
+**The review** (e8/review-109): 24 parts, 18 agree, 5 disagree in
+part, 1 undecided. B10921 is a defect left standing: a full
+level-crossing store (16 places; SUBSET-040 4.3.2.1 v): 10 memorised)
+still drops a level crossing with no reaction: packet 88 does not go
+through EVC_Profiles.Append and is not counted by the check. B10923:
+two radio messages refused in one cycle give one report, and the
+acknowledgement is withdrawn by the time stamp alone. B10922: five
+stores are never brought to their edge by a test, and nothing proves
+that the count mirrors the taking (B10890). B10924: the big-endian
+merge of the Ada routines is executed only by the core's check with
+the routine that is not the default. B10925: the DMI's stack bound is
+the Cortex-M7's, not the board's core's. B10920, the user's: on the
+radio path a refused message with a shorter MA leaves the longer one
+in force until the RBC reacts.
+
+**Open for the user** (the report of the round): the full store's
+reaction on its four paths (B10800, B10892, B10920); the bounds per
+store proposed from SUBSET-040 (B10723, B10891: 416 elements, about 33
+of 92 KB; the speed profile and the gradients at 100, above today's
+96); no compression of the stores' element (c/layout's measurement:
+the user's test not met); the alignment of the packet records not
+kept; which memory routine the on-board links (B10830); whether the
+network layer stays strict on a UDP checksum of zero (B10872). Next
+free backlog id: B10940.
