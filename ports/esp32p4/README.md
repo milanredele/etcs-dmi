@@ -31,7 +31,19 @@ constant where used: `components/soc/esp32p4/include/soc/ext_mem_defs.h`,
 `components/soc/esp32p4/register/hw_ver3/soc/reg_base.h`,
 `components/esp_system/ld/esp32p4/memory.ld.in`,
 `components/bootloader/subproject/main/ld/esp32p4/bootloader.memory.ld.in`
-(master of 2026-12-13).
+(master of 2026-12-13); for the display (read 2026-12-14):
+`components/soc/esp32p4/register/hw_ver3/soc/mipi_dsi_bridge_struct.h`
+(the bridge's fields' places), `reg_base.h` (`DR_REG_DSI_BRG_BASE`,
+`DR_REG_DMAC_BASE`);
+[IDF-LCD] the maker's repository github.com/waveshareteam/Waveshare-ESP32-components,
+`display/lcd/esp_lcd_ili9881c/esp_lcd_ili9881c.c` and
+`include/esp_lcd_ili9881c.h` (master of 2026-12-14; SPDX
+Apache-2.0, "2024 Espressif Systems"): the ILI9881C's initialisation
+and the 720 x 1280 timings, carried over as data with the attribution in
+`ports/esp32p4/dsi/ili9881c_init.ads`;
+[COSIM] the emulator's `proto/esp_cosim.proto` of tag v1.5.0
+(Apache-2.0): the co-simulation bus's messages (`Register`, `Claim.dsi`,
+`DsiEvent`), from which `tools/dsi_panel.py` is written.
 
 "Under the emulator" marks what a program of ours saw under [EE]
 (`ports/esp32p4/run.sh`, `run.sh probe`): the chip's own mask ROM runs
@@ -388,6 +400,85 @@ its own) and falls silent; `run.sh` compares the box's last digest with
 the link up against `planning_fs`, the first with the link lost after it
 against `evc_link_lost`, and the silence the box measured with its
 1000 ms. Exit 0, 1, or 77.
+
+## The display (ports/esp32p4/dsi)
+
+The plan of the driver, from [TRM] chapter 44 (pp. 2633-2722), its
+clocks in chapter 12 and the VDMA of chapter 7; the panel's side from
+[IDF-LCD]; what the emulator models from [EE] and the messages of its
+binary (`strings`: `src/periph/video/mipi_dsi.rs`).
+
+**The blocks between a frame in memory and the glass** (Figure 44.3-1):
+the frame in memory; the **VDMA** (chapter 7, the DesignWare AXI DMA at
+0x5008_1000, `DR_REG_DMAC_BASE` of [IDF] `reg_base.h`; its hardware
+handshake with the bridge) reads it as blocks; the **DSI bridge**
+(0x500A_0800, `DR_REG_DSI_BRG_BASE`: not in [TRM] Table 9.3-2, which
+gives the host's 4 KB window only) turns the bytes into a DPI stream
+of `DSI_DPI_CLK` with its own timing; the **DSI host** (0x500A_0000,
+a Synopsys DesignWare host by its registers) packs the stream and the
+generic commands into DSI packets; the **D-PHY** (two data lanes and a
+clock lane; its PLL makes `TX_HS_CLK` from `DSI_DPHY_PLL_REFCLK`,
+configured by test codes through `DSI_HOST_PHY_TST_CTRL0/1`, the
+interface of 43.5.3.1); its supply VDD_MIPI_DPHY from the chip's LDO
+VO3 (2.5 V from memory; ESP-IDF sets it through its LDO driver: the
+PMU's registers not read).
+
+| Step | Registers | Source |
+|---|---|---|
+| clocks | HP_SYS_CLKRST_PERI_CLK_CTRL02 [31:30] DPHY_CLK_SRC_SEL (the configuration clock: PLL_F20M); PERI_CLK_CTRL03: [0] DSI_DPHY_CFG_CLK_EN, [1] PLL_REFCLK_EN, [6:5] DPICLK_SRC_SEL, [7] DPICLK_EN, [15:8] DPICLK_DIV_NUM, [18:16] PLL_REFCLK_SRC_SEL, [26:19] PLL_REFCLK_DIV_NUM; SOC_CLK_CTRL1 DSI_SYS_CLK_EN, GDMA_CPU_CLK_EN (the VDMA's bus clock) | Registers 12.7, 12.15, 12.16 (drawings read, p. 1119, 1121); Figure 44.4-11 |
+| bridge | CLK_EN, the colour (PIXEL_TYPE: RGB888 in, RGB888 out), the DPI timing (DPI_H/V_CFG0/1 in DPI clocks and lines, DPI_CONFIG_UPDATE), RAW_NUM_CFG (the frame's size), DMA_REQ_CFG (burst), DMA_FLOW_CTRL 0 (the VDMA the flow controller), RAW_BUF_ALMOST_EMPTY_THRD = 1024 - burst, DPI_MISC_CONFIG.dpi_en, EN.dsi_en | 44.6.1, 44.4.4, Registers 44.1-44.26 (the fields' places: [IDF] `mipi_dsi_bridge_struct.h`, the drawings not read) |
+| D-PHY | PHY_RSTZ 0, TESTCLR pulse; test code 0x44 hsfreqrange (Table 44.4-4), 0x17 N - 1, 0x18 M - 1 in two sets, 0x19 bits 5 and 4, 0x10 / 0x11 / 0x12 VCO range, charge pump and filter (Table 44.4-7); CLKMGR_CFG TO_CLK_DIVISION (TX_ESC_CLK at most 20 MHz); PHY_RSTZ shutdownz, rstz, enableclk; PHY_STATUS lock, stop states of lanes 0 and 1 | 44.6.2, 44.4.3.2, 44.4.3.3 |
+| host | PWR_UP 0; PHY_IF_CFG two lanes; the video timing in lane byte clocks (VID_HSA/HBP/HLINE_TIME) and lines; DPI_COLOR_CODING 24 bits; VID_MODE_CFG (burst), VID_PKT_SIZE; CMD_MODE_CFG low power; LPCLK_CTRL; PWR_UP 1 | 44.6.3, 44.4.2.1 |
+| panel's commands | GEN_PLD_DATA then GEN_HDR (DCS short write 0x05 / 0x15, long write 0x39), CMD_PKT_STATUS polled | 44.6.6, 44.4.2.2 |
+| video | MODE_CFG video; the VDMA's channel on the frame; the bridge enabled | 44.6.4, chapter 7 |
+
+**The panel's side.** The initialisation of the ILI9881C and the timings
+of a 720 x 1280 panel: [IDF-LCD] (`esp_lcd_ili9881c.c` and `.h` of the
+maker's repository, whose SPDX line says Apache-2.0, Espressif's 2024: not
+MIT as this file said before): the default vendor table (pages 3, 4, 1
+and 0 of the controller, 0x11 then 150 ms, 0x29 then 20 ms), the driver's
+own commands before it (page 1, register 0xB7 = 0x03 for two lanes, page
+0, 0x11 and 120 ms, 0x36 = 0, 0x3A = 0x77 for 24 bits) and
+`ILI9881C_720_1280_PANEL_60HZ_DPI_CONFIG`: an 80 MHz pixel clock, HSA 50,
+HBP 239, HFP 33, VSA 30, VBP 20, VFP 2 (57.6 Hz by its own sum), two
+lanes at 1000 Mbit/s. **Whether these are the 7-DSI-TOUCH-A's**: not
+found (the table is the component's default; the maker's demo for this
+panel was not read): the board shows it (B10680).
+
+**Where the panel's frame lives.** 720 x 1280 at 24 bits is 2 764 800 B,
+more than the L2MEM (768 KB): the PSRAM, at 0x4800_0000 through its MMU
+(entry n for 0x4800_0000 + n x 64 KB: 43 entries; the registers
+SPI_MEM_S_MMU_ITEM_INDEX / CONTENT of the PSRAM's MSPI at 0x5008_E000,
+valid bit 11, by [IDF]; [TRM] 9.3.3 has no registers, B10682). The
+VDMA reaches the PSRAM (9.3, "external RAM" among the VDMA masters'
+ranges). The PSRAM's controller (its bring-up and calibration) is a
+driver of its own and undocumented: **the emulator gives the memory at
+once** (zero-initialised, its MMU modelled: "MMU entry[n] maps PSRAM
+page" among its messages), the board needs it (B10764). The bridge cannot
+take the DMI's own frame (640 x 480, a byte a pixel): it has no palette
+(its input types are RGB888, RGB666, RGB565, YUV and grey, Table 44.4-1)
+and neither turns nor enlarges, and the panel is in video mode, which
+asks a line every 13.5 us; a ring of lines refilled by the core would
+hold the core for the whole scan, and the emulator refuses a frame over
+more than one descriptor. So the frame is whole in the PSRAM, refilled
+by `ESP32P4_Panel.Panel_Line` after a Render (the border once).
+**The byte order of a row** (Table 44.4-1, RGB888): blue at Addr + 0,
+green at + 1, red at + 2: the emulator's order; `Panel_Line` writes red
+first and is the one to change.
+
+**What the emulator models** (its guide and its messages): the host and
+the bridge for the SDK's path, the commands of the generic interface
+handed to a co-simulated panel as they were sent (a read answered with
+zeros), the PLL's lock after a time ("PHY_STATUS read before the PLL can
+lock"), the DPI stream only with `PERI_CLK_CTRL03.mipi_dsi_dpiclk_en`,
+`DSI_BRG_EN.dsi_en`, `DPI_MISC_CONFIG.dpi_en` latched by
+`DPI_CONFIG_UPDATE`, a non-empty timing, the VDMA clocked and enabled
+and one of its channels with a block loaded for the bridge, at 60 Hz
+whatever the DPI clock; no panel (nothing interpreted). So a test there
+shows the order of our registers, the commands as the host sent them and
+the frame's bytes as the bridge reads them; the D-PHY's timing, the
+panel's answers, the backlight and the colours on the glass are the
+board's.
 
 ## What the ESP Emulator gives of the rest of the box
 
