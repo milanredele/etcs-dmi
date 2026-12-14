@@ -50016,3 +50016,74 @@ the user's test not met); the alignment of the packet records not
 kept; which memory routine the on-board links (B10830); whether the
 network layer stays strict on a UDP checksum of zero (B10872). Next
 free backlog id: B10940.
+
+### Round 110 opened (2026-12-14)
+
+The user on 2026-12-14, to the report of round 109: "full-store
+reaction: elaborate on the radio message use case. memory routine: I
+would go with either the Ada unit everywhere or have a really
+optimized one for each board. Look into glibc implmentation - that
+seems to be fast on risc-v. Also check if the licence would allow us
+to use work based on that. Others as recommended." And to the answer
+(the radio case with its three options, glibc's routines measured):
+"all as recommended, run the next round".
+
+**Decided, each as recommended.** The full store's reaction stays as
+built on its four paths (B10800, B10892, B10920): a balise group
+refused as a whole with the reaction of an unusable group; a radio
+message refused as a whole, the consistency error reported to the RBC
+and no acknowledgement, **no brake and nothing on the DMI** (the
+text's reaction to an inconsistent radio message, 3.16.1.4,
+3.16.3.1.1.2, 3.16.3.5.1; a refused message with a shorter movement
+authority leaves the longer one in force until the RBC reacts: named,
+accepted; a request to shorten the authority and an emergency stop
+carry no profile and are never refused for room); a set of the
+transition buffer refused at its release with the service brake; a
+radio infill message refused without a report. A bound per profile
+store as proposed by c/stores (SSP 100, gradients 100, ASP 60, TSR 40,
+track conditions 40, PBD 32, adhesion 20, big metal masses 10,
+platforms 10, traction 2, current 2: 416 elements; B10723, B10891); no
+compression of the element. Net_Box stays strict on a UDP checksum of
+zero (B10872). **The memory routines: the Ada unit of ports/mem on
+both boxes; the on-board's assembly goes** (B10830).
+
+**glibc's routines, looked at on the user's word (the coordinator,
+2026-12-14; glibc e13aad26; a scratch worktree, removed).** On the
+Cortex-R5F glibc's sysdeps/arm/memcpy.S and memset.S as a third
+routine: the worst Tick 397 580 / 371 778 / 376 785 instructions
+(4120100_11 / 3110800_02 / 4080300_18) against our assembly's 387 974
+/ 351 057 / 368 516 (+2.5 / +5.9 / +2.2 %) and the Ada unit's 443 561
+/ 418 575 / 421 275; the replays equal. On RISC-V glibc is fast by a
+vector routine (the ESP32-P4's cores have no V) and by
+__memcpy_noalignment (chosen only where unaligned accesses are fast;
+Espressif's guide for the chip says to avoid them); what is left is
+its generic C, the algorithm of ports/mem: in the bare DMI's Render of
+planning_fs 2 235 161 instructions against the Ada unit's 2 244 962
+(-0.4 %; memset 229 647 against 239 410 over 2784 calls, 10.7 % of the
+Render; memcpy is not called there; memmove is the runtime's byte
+loop, 38 682 for 3 calls: B10940). Every file read is
+LGPL-2.1-or-later: its section 3 lets a copy be put under the GPL
+version 2 or later, so a work based on them could be in this
+repository; nothing was taken. The Ada unit on the on-board costs an
+estimated 3.10 against 2.93 ms in the worst cycle of 100 ms.
+
+**The round** (five build packages and the review; one prover at a
+time, so three parts). First part: c/store-edges (the level crossings
+counted before a message is taken, the review's defect; the refusals
+of a cycle kept per message; every store at its edge in a test; the
+proof that nothing is dropped as far as it goes: B10921, B10923,
+B10922, B10890; the part's prover) and e8/esp32p4-link (the DMI's
+program on the ESP32-P4 taking the on-board's protocol over its own
+Ethernet driver under the emulator: B10871). Second part, after
+c/store-edges is merged: c/store-bounds (a bound per store as decided,
+the empty store no longer a constant in RAM, a store cleared by its
+count: B10891, B10720, B10911; it proves alone) and e8/esp32p4-dsi
+(the display's driver started: the DSI host and bridge under the
+emulator: B10874, B10681, B10760). Third part: c/mem-everywhere (the
+Ada unit the on-board's memcpy and memset, the assembly removed,
+memmove added, the DMI's stack measured on the board's core: B10830,
+B10940, B10924, B10925; it proves alone). Then the review. Backlog
+ids: the coordinator B10941 to B10949, c/store-edges B10950 to B10969,
+e8/esp32p4-link B10970 to B10989, c/store-bounds B10990 to B11009,
+e8/esp32p4-dsi B11010 to B11029, c/mem-everywhere B11030 to B11049,
+the review B11050 to B11069.
