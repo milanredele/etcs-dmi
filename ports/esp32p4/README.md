@@ -73,7 +73,7 @@ the first hour's list until the board shows it.
 | Other USB | the second Type-C on the chip's USB Serial/JTAG (USB_DP/DM pins 49, 50 through U15 FSUSB42UMX), a CH334F hub (U14) to the Type-A ports | [S], [W] |
 | Strapping, BOOT | GPIO34 (JTAG source), GPIO35 (boot mode, weak pull-up), GPIO36 (ROM messages), GPIO37, GPIO38; GPIO35 = 1 SPI boot, GPIO35 = 0 and GPIO36 = 1 joint download boot (UART0, USB, SPI slave; "download binary files into L2MEM and execute them"); the BOOT key K2 pulls GPIO35 low; RESET K1 on ESP_EN. GPIO35 is also the PHY's TXD1 | [DS] 3.1 Table 3-3 p. 37; [S] |
 | Supply | 5 V from either Type-C (USB0_5V, USB1_5V); the panel: 4.75 to 5.30 V, 0.5 A [D], on its own 2-pin cable to a 5 V pin of the 40-pin header on a Raspberry Pi [D] (for this kit: not found) | [S], [D] |
-| Display | 7-DSI-TOUCH-A: 7 inches, IPS, 720 x 1280 portrait, up to 60 Hz, ILI9881(C), GT9271 ten-point touch; an initialisation sequence is needed (a video-mode panel IC); the maker's is in its MIT component `waveshare/esp_lcd_ili9881c` 2.0.0 (repository github.com/waveshareteam/Waveshare-ESP32-components, display/lcd/esp_lcd_ili9881c); the timings of 720 x 1280: not found ([D] logs 800 x 1280 at 70 MHz for another host); colour formats of the DSI host: RGB888, RGB666, RGB565 (from memory, [TRM] ch. 44 to read) | [D], [C] |
+| Display | 7-DSI-TOUCH-A: 7 inches, IPS, 720 x 1280 portrait, up to 60 Hz, ILI9881(C), GT9271 ten-point touch; an initialisation sequence is needed (a video-mode panel IC); the maker's is in its component `waveshare/esp_lcd_ili9881c` 2.0.0 (its source's SPDX line: Apache-2.0, Espressif's) (repository github.com/waveshareteam/Waveshare-ESP32-components, display/lcd/esp_lcd_ili9881c); the timings of 720 x 1280: not found ([D] logs 800 x 1280 at 70 MHz for another host); colour formats of the DSI host: RGB888, RGB666, RGB565 (from memory, [TRM] ch. 44 to read) | [D], [C] |
 
 ## The chip as our first programs need it
 
@@ -194,7 +194,7 @@ the first hour's list until the board shows it.
 
 | Peripheral | Register-level in [TRM] 1.0 | Espressif's / the maker's driver |
 |---|---|---|
-| MIPI DSI host, bridge, D-PHY | yes: ch. 44 pp. 2633-2722, 66 DSI_HOST and 38 DSI_BRG registers, the D-PHY's test codes 44.4.3.3 p. 2648; the PLL's reference clock in ch. 12 | ESP-IDF `esp_lcd` (Apache-2.0); the panel's initialisation in `waveshare/esp_lcd_ili9881c` (MIT) [C] |
+| MIPI DSI host, bridge, D-PHY | yes: ch. 44 pp. 2633-2722, 66 DSI_HOST and 38 DSI_BRG registers, the D-PHY's test codes 44.4.3.3 p. 2648; the PLL's reference clock in ch. 12 | ESP-IDF `esp_lcd` (Apache-2.0); the panel's initialisation in `waveshare/esp_lcd_ili9881c` (Apache-2.0 by its source's SPDX line) [C], [IDF-LCD] |
 | I2C (touch, backlight, codec) | yes: ch. 48 pp. 2978-3060, 74 registers | ESP-IDF `esp_driver_i2c` (Apache-2.0); GT9271 by Espressif's `esp_lcd_touch_gt911` (Apache-2.0, from memory) |
 | EMAC with the PHY | yes: ch. 57 pp. 3283-3363, 75 registers (a Synopsys-style MAC and DMA); the PHY's own registers in its data sheet (not read) | ESP-IDF `esp_eth` (Apache-2.0) |
 | PSRAM (SPI0/1 MSPI controller, its calibration) | **not documented**: no chapter; only its clocks (ch. 12) and address ranges (ch. 9) | ESP-IDF `esp_psram`, `hal/psram_ctrlr_ll.h` (Apache-2.0) |
@@ -303,10 +303,9 @@ panel's own), turned a quarter either way, 1:1 in a black border
 line 160). **The default is 3:2** (`Default_Placement`, and a
 `Placement_T` left to its defaults), by the user's word of 2026-12-13
 (B10687); 1:1 is kept, selected by `Scale => One_To_One`. The colour
-format is RGB888, red first: DMI 5.2.1.3.1 asks
+format is RGB888, blue first in memory (the bridge's order, [TRM] Table 44.4-1, and the emulator's): DMI 5.2.1.3.1 asks
 the 24-bit values of Table 4 and RGB565 would change them; the DSI host
-takes RGB888 (from memory: [TRM] ch. 44, its byte order in memory, to
-read). The enlarging samples at the panel pixels' centres: a DMI pixel
+takes RGB888 (`ports/esp32p4/dsi`). The enlarging samples at the panel pixels' centres: a DMI pixel
 becomes 1 or 2 panel pixels across by its parity, so a one-pixel line is
 1 or 2 pixels thick and the fonts' strokes are uneven alike; 5.2.1.2.2
 ("this 640 x 480 ratio shall form the basis for all object proportions
@@ -479,6 +478,40 @@ shows the order of our registers, the commands as the host sent them and
 the frame's bytes as the bridge reads them; the D-PHY's timing, the
 panel's answers, the backlight and the colours on the glass are the
 board's.
+
+**As built** (`ports/esp32p4/dsi`, `build.sh dsi`, `run.sh dsi`):
+`ESP32P4_DSI_Timing` is the arithmetic, tested on the host by
+`obj/esp32p4_dsi_test` (in `test/check.sh`): from the 40 MHz crystal
+N 2 and M 50 for 1000 Mbit/s (a valid PLL for every rate from 80 to
+1500 Mbit/s), hsfreqrange 0x2A, the VCO's band 101 / 0111 / 010000, the
+escape divider 7, HSA 78, HBP 373 and HLINE 1628 lane byte clocks, the
+frame 345 600 words of 64 bits, the DCS packets. `ESP32P4_DSI` the
+registers, `ESP32P4_VDMA` the PSRAM's MMU entries and one VDMA channel
+(single contiguous blocks, given again after each frame), `ILI9881C_Init`
+the sequence (203 commands, 415 bytes, delays of 120, 150 and 20 ms),
+`ESP32P4_DSI_Picture` the frame (`Panel_Line` into the PSRAM).
+`ESP32P4_Panel.Panel_Line` now writes blue first (Table 44.4-1).
+**Under the emulator** (`run.sh dsi`, 2 to 3 s after the builds; it
+opens the co-simulation bus on 127.0.0.1:15002, `ESP_DSI_PORT`, for as
+long as that emulator runs, `EMU_TIME_DSI` 60 s at most): the D-PHY's
+PLL locked and the clock and data lanes in stop state (PHY_STATUS
+0x1FD), the host's version 0x3134312A; the 203 commands received by our
+co-simulated panel (`tools/dsi_panel.py`) equal to the sequence, the
+short writes as their two data bytes, the long ones as their payload; a
+720 x 1280 BGR888 stream announced, and its first frame equal, byte for
+byte, to the test picture (`Pattern_Index`, twelve colours in bands)
+drawn on the host through `Panel_Line` (`esp32p4_dsi_test --frame`):
+the byte order of a row, the PSRAM's MMU entries, the VDMA's block and
+the bridge's timing are as the model reads them. **Not built**: the
+DMI's reference picture `planning_fs` rendered on the chip into that
+frame (the program of `ports/esp32p4/dmi` with its code in flash and the
+frame's 2.76 MB in the PSRAM together: B11011). **The board's**
+(B10680): the LDO VO3, the D-PHY's timing and lanes, the PLL's lock on
+the chip, the clocks' divisors (DIV_NUM + 1 from memory), the panel's
+answers and whether the default sequence and timings are the
+7-DSI-TOUCH-A's, the PSRAM's controller (B10764), the VDMA's permissions
+(PMS_DMA, 7.7.1, as the ROM leaves them), the cache over the frame, the
+backlight over I2C, the colours on the glass.
 
 ## What the ESP Emulator gives of the rest of the box
 
