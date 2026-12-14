@@ -16,7 +16,8 @@
 #                                 # datagrams from the host echoed back
 #   ports/esp32p4/run.sh dsi      # the display's driver: the host and the
 #                                 # D-PHY up, the panel's commands received
-#                                 # by a co-simulated panel (tools/dsi_panel.py)
+#                                 # by a co-simulated panel (tools/dsi_panel.py),
+#                                 # a test picture's frame from the PSRAM
 #   EMU_TIME=60 ports/esp32p4/run.sh dmi   # the time limit of a run (s)
 #
 # The flash given to the emulator is a whole flash image as esptool's
@@ -258,6 +259,7 @@ case $MODE in
       $PY "$PACK" --flash "$OUT/dsi_flash.bin" 0x10000 \
          "0x2000=$ROOT/obj/esp32p4/dsi/dsi.bin"
       "$HOST" --commands > "$OUT/dsi_expected.txt"
+      "$HOST" --frame "$OUT/dsi_expected.ppm"
       rm -rf "$OUT/uart.raw" "$OUT/emu.log" "$OUT/dsi"
       START=$(date +%s)
       "$EMU" --config "$OUT/settings.json" --chip esp32p4 \
@@ -269,7 +271,7 @@ case $MODE in
       EMU_PID=$!
       R=0
       $PY "$ROOT/ports/esp32p4/tools/dsi_panel.py" "$DSI_PORT" "$OUT/dsi" \
-         --time "$DSI_TIME" > "$OUT/dsi_panel.txt" 2>&1 || R=$?
+         --frame --time "$DSI_TIME" > "$OUT/dsi_panel.txt" 2>&1 || R=$?
       kill $EMU_PID 2>/dev/null || true
       wait $EMU_PID 2>/dev/null || true
       END=$(date +%s)
@@ -279,8 +281,10 @@ case $MODE in
       N=$(wc -l < "$OUT/dsi_expected.txt" | tr -d ' ')
       if [ $R -eq 0 ] && expect "dsi: host OK, phy status 0x000001fd" \
             "dsi: commands sent $N, bytes 415, OK" \
-         && cmp -s "$OUT/dsi_expected.txt" "$OUT/dsi/commands.txt"; then
-         echo "esp32p4: dsi: the host and the D-PHY up (PLL locked, lanes in stop state), the panel's $N commands received by the co-simulated panel equal to the sequence (esp-emu $EMU_VERSION, $((END - START)) s)"
+         && expect "dsi: video started, vdma status 0x00000000" \
+         && cmp -s "$OUT/dsi_expected.txt" "$OUT/dsi/commands.txt" \
+         && cmp -s "$OUT/dsi_expected.ppm" "$OUT/dsi/frame.ppm"; then
+         echo "esp32p4: dsi: the host and the D-PHY up (PLL locked, lanes in stop state), the panel's $N commands received by the co-simulated panel equal to the sequence, the test picture's 720 x 1280 frame from the PSRAM through the VDMA and the bridge equal to ESP32P4_Panel's (esp-emu $EMU_VERSION, $((END - START)) s)"
          exit 0
       fi
       diff "$OUT/dsi_expected.txt" "$OUT/dsi/commands.txt" | head -5 || true

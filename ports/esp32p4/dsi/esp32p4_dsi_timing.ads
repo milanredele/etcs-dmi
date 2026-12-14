@@ -121,6 +121,13 @@ package ESP32P4_DSI_Timing is
    function Raw_Words (T : Video_Timing_T) return Natural is
      (T.H_Active * T.V_Active * 3 / 8);
 
+   --  The test picture of the display's program, a DMI frame of 640 x 480
+   --  colour indices (General_Parameters.Color'Pos, twelve colours) in
+   --  bands of 64 x 48 pixels: the program and the host's test draw it
+   --  through ESP32P4_Panel and compare the panel's frames
+   function Pattern_Index (X, Y : Natural) return Unsigned_8 is
+     (Unsigned_8 ((X / 64 + Y / 48) mod 12));
+
    --  A DCS command for the generic interface (44.6.6): the header's
    --  data type, its two data bytes (a short packet) or its word count
    --  (a long one), and the payload in the 32-bit words written to

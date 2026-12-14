@@ -166,9 +166,9 @@ procedure ESP32P4_Panel_Test is
                          (Frame (S.Y * DMI_Width + S.X)));
                Colours := Colours + 1;
             end if;
-            if Line (3 * X) /= Unsigned_8 (C.R)
+            if Line (3 * X) /= Unsigned_8 (C.B)
               or else Line (3 * X + 1) /= Unsigned_8 (C.G)
-              or else Line (3 * X + 2) /= Unsigned_8 (C.B)
+              or else Line (3 * X + 2) /= Unsigned_8 (C.R)
             then
                Bad := Bad + 1;
             end if;
@@ -252,9 +252,10 @@ procedure ESP32P4_Panel_Test is
             for Y in Panel_Y loop
                Panel_Line ((Turn => Clockwise, Scale => Scale), Frame, Y,
                            Line);
+               --  the panel's blue, green, red to the picture's red first
                for I in Line'Range loop
                   Out_Line (Stream_Element_Offset (I) + 1) :=
-                    Stream_Element (Line (I));
+                    Stream_Element (Line (I - I mod 3 + 2 - I mod 3));
                end loop;
                Write (F, Out_Line);
             end loop;

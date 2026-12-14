@@ -21,12 +21,17 @@
 --  each outcome on UART0. Under the emulator, a co-simulated panel
 --  (ports/esp32p4/tools/dsi_panel.py) receives the commands as the host
 --  sent them, compared by ports/esp32p4/run.sh dsi with the sequence.
+--  Then the test picture (ESP32P4_DSI_Picture) drawn into the panel's
+--  frame in the PSRAM, the VDMA started on it and the video on: the
+--  co-simulated panel receives the frame's rows.
 
 with Interfaces;          use Interfaces;
 with ESP32P4_Board;       use ESP32P4_Board;
 with ESP32P4_Clock;
 with ESP32P4_DSI;         use ESP32P4_DSI;
 with ESP32P4_DSI_Timing;  use ESP32P4_DSI_Timing;
+with ESP32P4_DSI_Picture;
+with ESP32P4_VDMA;
 with ILI9881C_Init;       use ILI9881C_Init;
 with Mem_C;
 pragma Unreferenced (Mem_C);
@@ -40,6 +45,7 @@ procedure ESP32P4_DSI_Main is
    Result   : Status_T := OK;
    Commands : Natural := 0;
    Bytes    : Natural := 0;
+   Started  : Boolean := False;
    I        : Positive := Sequence'First;
 
    procedure Wait_Ms (Ms : Natural) is
@@ -81,6 +87,24 @@ begin
    end loop;
    Put_Line ("dsi: commands sent" & Natural'Image (Commands) & ", bytes"
              & Natural'Image (Bytes) & ", " & Status_T'Image (Result));
+   if Result = OK then
+      --  the frame in the PSRAM, the VDMA on it, the video on
+      ESP32P4_VDMA.Map_PSRAM (ESP32P4_DSI_Picture.Frame_Bytes);
+      ESP32P4_DSI_Picture.Fill;
+      ESP32P4_VDMA.Start_Frame
+        (ESP32P4_VDMA.PSRAM_Base, ESP32P4_DSI_Picture.Frame_Bytes, Started);
+      Start_Video;
+      Put_Line ("dsi: video " & (if Started then "started" else "refused")
+                & ", vdma status " & Hex (ESP32P4_VDMA.Channel_Status));
+   end if;
    Put_Line ("dsi: done");
+   --  the channel stops after each frame's block (7.5.4.1): given again
+   while Started loop
+      if ESP32P4_VDMA.Block_Done then
+         ESP32P4_VDMA.Start_Frame
+           (ESP32P4_VDMA.PSRAM_Base, ESP32P4_DSI_Picture.Frame_Bytes,
+            Started);
+      end if;
+   end loop;
    Idle;
 end ESP32P4_DSI_Main;

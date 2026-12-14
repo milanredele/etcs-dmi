@@ -22,10 +22,17 @@
 --  sequence's commands. With --commands it prints the sequence as the
 --  emulator's co-simulated panel receives it (the data type, then the
 --  short packet's two data bytes or the long packet's payload, in hex):
---  ports/esp32p4/run.sh dsi compares the two.
+--  ports/esp32p4/run.sh dsi compares the two. With --frame FILE it writes
+--  the panel's frame of the display program's test picture
+--  (Pattern_Index through ESP32P4_Panel.Panel_Line, the default
+--  placement) as a PPM, red first, as tools/dsi_panel.py writes the frame
+--  the emulator's bridge read.
 
 with Ada.Command_Line;
+with Ada.Streams;        use Ada.Streams;
+with Ada.Streams.Stream_IO;
 with Ada.Text_IO;
+with ESP32P4_Panel;
 with Interfaces;         use Interfaces;
 with ESP32P4_DSI_Timing; use ESP32P4_DSI_Timing;
 with ILI9881C_Init;      use ILI9881C_Init;
@@ -109,10 +116,44 @@ procedure ESP32P4_DSI_Test is
    end Tally;
    procedure Tally_All is new Walk (Tally);
 
+   procedure Write_Frame (Name : String) is
+      use ESP32P4_Panel;
+      use Ada.Streams.Stream_IO;
+      Frame : Frame_T;
+      Line  : Line_T;
+      Out_Line : Stream_Element_Array (1 .. Line_T'Length);
+      F : File_Type;
+      Head : constant String :=
+        "P6" & ASCII.LF & "720 1280" & ASCII.LF & "255" & ASCII.LF;
+   begin
+      for Y in DMI_Y loop
+         for X in DMI_X loop
+            Frame (Y * DMI_Width + X) := Pattern_Index (X, Y);
+         end loop;
+      end loop;
+      Create (F, Out_File, Name);
+      String'Write (Stream (F), Head);
+      for Y in Panel_Y loop
+         Panel_Line (Default_Placement, Frame, Y, Line);
+         for I in Line'Range loop
+            Out_Line (Stream_Element_Offset (I) + 1) :=
+              Stream_Element (Line (I - I mod 3 + 2 - I mod 3));
+         end loop;
+         Write (F, Out_Line);
+      end loop;
+      Close (F);
+   end Write_Frame;
+
    Complete : Boolean;
    P        : PLL_T;
    K        : Packet_T;
 begin
+   if Ada.Command_Line.Argument_Count = 2
+     and then Ada.Command_Line.Argument (1) = "--frame"
+   then
+      Write_Frame (Ada.Command_Line.Argument (2));
+      return;
+   end if;
    if Ada.Command_Line.Argument_Count = 1
      and then Ada.Command_Line.Argument (1) = "--commands"
    then

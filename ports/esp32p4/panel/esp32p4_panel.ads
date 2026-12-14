@@ -48,7 +48,8 @@ package ESP32P4_Panel is
    type Frame_T is array (0 .. DMI_Width * DMI_Height - 1)
      of Interfaces.Unsigned_8;
 
-   --  One panel line in RGB888, red first
+   --  One panel line in RGB888 as the DSI bridge reads it from memory:
+   --  blue, green, red (the manual version 1.0, Table 44.4-1)
    type Line_T is array (0 .. 3 * Panel_Width - 1) of Interfaces.Unsigned_8;
 
    --  The quarter turn: Clockwise brings the DMI's top edge to the

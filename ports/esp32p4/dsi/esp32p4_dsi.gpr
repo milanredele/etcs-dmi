@@ -10,7 +10,8 @@
 project ESP32P4_DSI is
 
    for Languages use ("Ada", "Asm_Cpp");
-   for Source_Dirs use (".", "../first", "../link", "../../mem");
+   for Source_Dirs use
+     (".", "../first", "../link", "../panel", "../../mem", "../../../dmi");
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
       "esp32p4_link_main.adb", "esp32p4_dmi_link.ads",
