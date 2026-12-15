@@ -54,6 +54,10 @@ async function main() {
         'the landing page is the root (no redirect), with the mission demo, every field filled');
 
   // --- the demos' code as the site serves it -----------------------------
+  // the site's scripts are ES modules in .js files: a browser knows by the
+  // script tag, node by this package.json in the test's own assembly (a
+  // node before 22.7 takes a .js file without it for CommonJS and fails)
+  fs.writeFileSync(path.join(out, 'js', 'package.json'), '{"type": "module"}\n');
   const load = (p) => import(pathToFileURL(path.join(out, 'js', p)).href);
   const W = await load('wasm.js');
   const { SCENARIOS, Scenario } = await load('demos/dmi-frame.js');

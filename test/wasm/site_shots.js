@@ -19,6 +19,10 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 
+if (typeof WebSocket === 'undefined') {
+  console.error('site_shots: this node has no WebSocket (the DevTools protocol needs it): node 22 or later');
+  process.exit(2);
+}
 const root = path.resolve(process.argv[2] || 'obj/site');
 const out = path.resolve(process.argv[3] || path.join(__dirname, '..', '..', 'obj', 'site-shots'));
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
