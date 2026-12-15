@@ -209,9 +209,14 @@ export function mount(el, modules, data) {
   el.append(row);
   const screen = makeScreen(row, { onTouch: (e, x, y) => mission.touch(e, x, y),
                                    small: data.size === 'small' });
-  const plot = strip(row);
+  // the strip and the controls beside the picture where the box is wide
+  // enough, under it where it is not (.demo-side)
+  const side = document.createElement('div');
+  side.className = 'demo-side';
+  row.append(side);
+  const plot = strip(side);
   const redraw = () => { screen.draw(mission.render()); plot(mission.samples); };
-  controls(el, state, () => { mission.cycle(); redraw(); }, () => { mission.reset(); redraw(); });
+  controls(side, state, () => { mission.cycle(); redraw(); }, () => { mission.reset(); redraw(); });
   const legend = document.createElement('figcaption');
   legend.textContent = 'The DMI and the on-board on the bench\'s line ('
     + (data.preset === 'features' ? 'the features track' : 'the default mission')

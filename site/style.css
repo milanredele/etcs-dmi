@@ -126,6 +126,10 @@ figure.demo figcaption { color: var(--muted); font-size: .9rem; margin-top: .5re
 canvas.dmi-screen { image-rendering: pixelated; image-rendering: crisp-edges; display: block;
                     touch-action: none; max-width: none; }
 canvas.strip { width: 100%; max-width: 640px; height: auto; display: block; }
+/* the strip and the controls: beside the picture in a wide box, under it
+   (at most the picture's width) in a narrow one */
+.demo-side { flex: 1 1 18rem; min-width: 0; max-width: 640px; }
+.demo-side .demo-controls { margin-top: .5rem; }
 .demo-controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
 .demo-controls button, .demo-controls select {
   font: inherit; font-size: .9rem; padding: .25rem .7rem; color: var(--fg);

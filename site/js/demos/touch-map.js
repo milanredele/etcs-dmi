@@ -45,7 +45,10 @@ export function mount(el, modules, data) {
         g.strokeStyle = 'rgba(234, 145, 0, 0.9)';
         g.strokeRect(x + 1, y + 1, w - 2, h - 2);
         g.fillStyle = 'rgba(234, 145, 0, 0.95)';
-        g.fillText(name, x + 4, y + 16);
+        // C's top-left corner holds the level's symbol (C8): its name at
+        // the top-right, where the area is empty
+        g.textAlign = name === 'C' ? 'right' : 'left';
+        g.fillText(name, name === 'C' ? x + w - 4 : x + 4, y + 16);
       }
       if (hover) {
         const [x, y, w, h] = hover[1];
