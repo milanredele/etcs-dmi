@@ -472,6 +472,10 @@ package body DMI_Windows is
 
    function Button_Area (Index : Positive) return Display.Area_T is
    begin
+      --  no window open: no button, the empty area (as Info's)
+      if Depth = 0 then
+         return ((0, 0), 0, 0);
+      end if;
       case Kind_Of (Stack (Depth)) is
          when Menu => return Menu_Button_Area (Index);
          when Data_Entry | Validation =>
@@ -487,6 +491,10 @@ package body DMI_Windows is
 
    function Button_Enabled (Index : Positive) return Boolean is
    begin
+      --  no window open: no button to enable
+      if Depth = 0 then
+         return False;
+      end if;
       case Kind_Of (Stack (Depth)) is
          when Menu =>
             declare
@@ -509,6 +517,10 @@ package body DMI_Windows is
 
    function Button_Kind (Index : Positive) return DMI_Buttons.Kind_T is
    begin
+      --  no window open: the plain kind (as a View's and an Info's)
+      if Depth = 0 then
+         return DMI_Buttons.Up_Type;
+      end if;
       case Kind_Of (Stack (Depth)) is
          when Menu =>
             declare

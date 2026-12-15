@@ -26,6 +26,10 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with:
+          # the whole history: the landing page's status gives each file
+          # the date of its last change (git log -1 -- <file>)
+          fetch-depth: 0
 
       # GNAT-LLVM + AdaWebPack toolchain image, cached between runs
       - uses: docker/setup-buildx-action@v4

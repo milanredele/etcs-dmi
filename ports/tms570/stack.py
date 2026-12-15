@@ -202,7 +202,10 @@ def read_call_graphs(objdir, objdump=None):
     return funcs, by_name
 
 
-INSN = re.compile(r'^\s+[0-9a-f]+:\s+[0-9a-f]{8}\s+(\S+)\s*(.*)$')
+# ARM: an instruction of the ARM state (8 digits) or of the Thumb state
+# (4 digits, or two groups of 4 for a 32-bit one: the Cortex-M7's code)
+INSN = re.compile(r'^\s+[0-9a-f]+:\s+(?:[0-9a-f]{8}|[0-9a-f]{4}(?: [0-9a-f]{4})?)'
+                  r'\s+(\S+)\s*(.*)$')
 # RISC-V (an objdump named riscv*): the compressed instructions too
 INSN_RV = re.compile(r'^\s+[0-9a-f]+:\s+(?:[0-9a-f]{8}|[0-9a-f]{4})\s+(\S+)\s*(.*)$')
 RELOC = re.compile(r'^\s+[0-9a-f]+: (R_ARM_(?:CALL|JUMP24|THM_CALL|THM_JUMP24|PC24)'
@@ -270,6 +273,14 @@ def read_runtime(objdump, libs):
             if not m:
                 continue
             op, args = m.group(1), m.group(2)
+            if op.endswith((".w", ".n")):
+                # Thumb-2's width suffix ("push.w", "sub.w")
+                op = op[:-2]
+            if op == "subw":
+                op = "sub"
+            if op == "sub" and re.match(r'sp, [#r]', args):
+                # Thumb's two-operand form, "sub sp, #56"
+                args = "sp, " + args
             if op in ("push", "stmdb", "stmfd") and (op == "push" or args.startswith("sp!")):
                 cur.frame += 4 * regs_in(args[args.index("{"):args.index("}") + 1])
             elif op == "vpush":

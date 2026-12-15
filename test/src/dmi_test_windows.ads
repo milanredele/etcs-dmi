@@ -56,4 +56,7 @@ package DMI_Test_Windows is
    procedure Scenario_Level_Refused_By_Onboard;
    procedure Scenario_Start_During_Registration_Wait;
 
+   --  The button queries with no window open: no index check raised
+   procedure Scenario_Buttons_Without_Window;
+
 end DMI_Test_Windows;

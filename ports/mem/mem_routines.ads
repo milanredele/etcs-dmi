@@ -25,8 +25,13 @@
 --  of Mem_Machine (ports/mem/mem.gpr, by evc/prove.sh): no run-time
 --  error for any address, length and alignment (every load and store at
 --  an aligned address inside the ranges), termination, no word read that
---  holds no byte of the source, each merged word the source's bytes in
---  order in either byte order. Not proved, tested over every alignment
+--  holds no byte of the source, each merged word the bytes of the two
+--  words as they were loaded, in order, in either byte order. That those
+--  loaded words still hold the source's bytes when a move's ranges
+--  overlap is not proved (it is the overlap property itself): the
+--  direction that keeps them, forward below the source and backward
+--  above it, rests on the preconditions of Move_Up and Move_Down, not
+--  on a proof of the bytes. Not proved, tested over every alignment
 --  and every length to 100 (test/src/mem_test.adb, and on the on-board's
 --  core ports/tms570/qemu/mem_check.adb): that the whole destination
 --  range ends with the source's bytes (the value for a fill) and no other

@@ -1,6 +1,7 @@
 --  ETCS DMI
 --  Body of DMI_Test_Windows (see dmi_test_windows.ads).
 
+with Display;
 with DMI_Buttons;
 with DMI_Data_Entry;
 with DMI_Data_Format;
@@ -1433,6 +1434,24 @@ package body DMI_Test_Windows is
       Win_Default;
       Drain_Outbox;
    end Scenario_Start_During_Registration_Wait;
+
+   --  The window's button queries with no window open (the default
+   --  window): an empty area, not enabled, the plain kind, no index
+   --  check raised (DMI_Core asks only below Button_Count, 0 then; a
+   --  host or a test may ask directly)
+   procedure Scenario_Buttons_Without_Window is
+   begin
+      Reset;
+      Check (not DMI_Windows.Is_Open
+             and then DMI_Windows.Button_Count = 0
+             and then Display."=" (DMI_Windows.Button_Area (1),
+                                   Display.Area_T'((0, 0), 0, 0))
+             and then not DMI_Windows.Button_Enabled (1)
+             and then DMI_Buttons."=" (DMI_Windows.Button_Kind (1),
+                                       DMI_Buttons.Up_Type),
+             "no window open: button 1 has the empty area, is not enabled "
+             & "and of the plain kind");
+   end Scenario_Buttons_Without_Window;
 
    ---------------------------------------------------------------------
    -- Input field mechanics of a data entry window (audit WIN-4:

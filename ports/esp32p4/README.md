@@ -530,7 +530,24 @@ the chip, the clocks' divisors (DIV_NUM + 1 from memory), the panel's
 answers and whether the default sequence and timings are the
 7-DSI-TOUCH-A's, the PSRAM's controller (B10764), the VDMA's permissions
 (PMS_DMA, 7.7.1, as the ROM leaves them), the cache over the frame, the
-backlight over I2C, the colours on the glass.
+backlight over I2C, the colours on the glass; and every register field
+whose place was put from memory on the DesignWare layout (the manual
+lists the fields without widths; each marked where it is written): of
+the DSI host, N_LANES [1:0] and PHY_STOP_WAIT_TIME [15:8] of
+PHY_IF_CFG, the colour code 5 of DPI_COLOR_CODING, the low-power bits
+[19:8] and the maximum read size [24] of CMD_MODE_CFG, the halves [9:0]
+and [25:16] of PHY_TMR_LPCLK_CFG and PHY_TMR_CFG, [14:0] of
+PHY_TMR_RD_CFG, TX_ESC_CLK_DIVISION [7:0] and TO_CLK_DIVISION [15:8] of
+CLKMGR_CFG, SHUTDOWNZ, RSTZ and ENABLECLK [2:0] of PHY_RSTZ, the lock
+[0] and the stop states [2], [4], [7] of PHY_STATUS, TESTCLR [0],
+TESTCLK [1], TESTDIN [7:0] and TESTEN [16] of the test interface, the
+command FIFO's bits [3:0] of CMD_PKT_STATUS, every other value a field
+from bit 0; of the VDMA (`ESP32P4_VDMA.Start_Frame`), every field:
+DMAC_EN and INT_EN of DMAC_CFG, TT_FC [2:0], HS_SEL_SRC [3], HS_SEL_DST
+[4] and DST_PER [15:12] of CH1_CFG, DINC [6], SRC_TR_WIDTH [10:8],
+DST_TR_WIDTH [13:11], SRC_MSIZE [17:14] and DST_MSIZE [21:18] of CH1_CTL,
+IOC_BLKTFR [58], CH1_EN [0] with its write enable [8], the block's done
+bit [0] of CH1_INTSTATUS.
 
 ## The DMI's picture on the panel (ports/esp32p4/picture)
 

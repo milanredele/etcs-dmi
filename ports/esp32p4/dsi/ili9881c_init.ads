@@ -14,10 +14,11 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
---  The ILI9881C's initialisation for the kit's 720 x 1280 panel, as DCS
---  writes in the order they are sent: one stream of commands, each the
---  command byte, its count of parameters, the parameters and a delay in
---  milliseconds after it.
+--  An initialisation of an ILI9881C 720 x 1280 panel on two lanes (the
+--  driver's default; whether it is the kit's panel's is not known, see
+--  below), as DCS writes in the order they are sent: one stream of
+--  commands, each the command byte, its count of parameters, the
+--  parameters and a delay in milliseconds after it.
 --
 --  Attribution: the sequence is carried over closely, as data, from
 --  esp_lcd_ili9881c.c of the maker's repository
@@ -25,7 +26,8 @@
 --  (display/lcd/esp_lcd_ili9881c, master of 2026-12-14), "SPDX-
 --  FileCopyrightText: 2024 Espressif Systems (Shanghai) CO LTD,
 --  SPDX-License-Identifier: Apache-2.0", licensed under the Apache
---  License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0):
+--  License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0; its
+--  text in LICENSES/Apache-2.0.txt at the repository's root):
 --  first the commands its panel_ili9881c_init sends itself (page 1,
 --  0xB7 = 0x03 for two lanes, page 0, sleep out and 120 ms, MADCTL 0
 --  for RGB, COLMOD 0x77 for 24 bits; its read of the three identifier

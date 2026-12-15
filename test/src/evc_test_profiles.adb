@@ -4308,7 +4308,58 @@ package body EVC_Test_Profiles is
       Brake_0  : Natural;
       Brake_Error : Natural renames
         SS_Seen (EVC_DMI_Port.SS_Balise_Read_Error_Brake);
+
+      --  The capacities of the stores as numbers of their own: the user's
+      --  decision of 2026-12-14, twice the "minimum memorised on board"
+      --  of SUBSET-040 4.3.2.1 (its letter and number beside each; the
+      --  TSRs 30 + 10); the level crossings' and the route suitability
+      --  data's are ours, not decided (v) 10; m) one list a type, 32 a
+      --  packet's most)
+      Decided_SSP         : constant := 100;  --  d) 50
+      Decided_Gradients   : constant := 100;  --  f) 50
+      Decided_ASP         : constant := 60;   --  o) 30
+      Decided_TSR         : constant := 40;   --  e) 30
+      Decided_Conditions  : constant := 40;   --  l) 20
+      Decided_PBD         : constant := 32;   --  s) 16
+      Decided_Adhesion    : constant := 20;   --  q) 10
+      Decided_BMM         : constant := 10;   --  k) 5
+      Decided_Platforms   : constant := 10;   --  t) 5
+      Decided_Traction    : constant := 2;    --  j) 1
+      Decided_Current     : constant := 2;    --  u) 1
+      Ours_LX             : constant := 16;   --  v) 10
+      Ours_Suitability    : constant := 32;   --  m)
+
+      --  A unit's constant against the number decided for its store
+      procedure Check_Capacity
+        (Name : String; Unit_Value : Natural; Decided : Natural) is
+      begin
+         Check (Unit_Value = Decided,
+                "Store capacity: " & Name & ", the unit's constant"
+                & Natural'Image (Unit_Value) & ", decided"
+                & Natural'Image (Decided)
+                & " (the user's of 2026-12-14; SUBSET-040 4.3.2.1)");
+      end Check_Capacity;
    begin
+      Check_Capacity ("SSP", TD.SSP_Capacity, Decided_SSP);
+      Check_Capacity ("gradients", TD.Gradient_Capacity, Decided_Gradients);
+      Check_Capacity ("axle load speed profile", TD.ASP_Capacity,
+                      Decided_ASP);
+      Check_Capacity ("TSR", TD.TSR_Capacity, Decided_TSR);
+      Check_Capacity ("track conditions", TCo.Condition_Capacity,
+                      Decided_Conditions);
+      Check_Capacity ("permitted braking distance", TD.PBD_Capacity,
+                      Decided_PBD);
+      Check_Capacity ("adhesion", TD.Adhesion_Capacity, Decided_Adhesion);
+      Check_Capacity ("big metal masses", TCo.BMM_Capacity, Decided_BMM);
+      Check_Capacity ("platforms", TCo.Platform_Capacity, Decided_Platforms);
+      Check_Capacity ("traction", TCo.Traction_Capacity, Decided_Traction);
+      Check_Capacity ("allowed current", TCo.Current_Capacity,
+                      Decided_Current);
+      Check_Capacity ("level crossings (ours)",
+                      EVC_Track_Description.Max_LX, Ours_LX);
+      Check_Capacity ("route suitability data (ours)",
+                      EVC_Track_Description.Max_Suitability, Ours_Suitability);
+
       --  gradients: four groups of 24, 24, 24 and 28, one after the other
       --  from the first group on, fill the store; a fifth beyond is refused; a sixth whose
       --  profile starts at its own group cuts the elements beyond it and
@@ -4568,12 +4619,12 @@ package body EVC_Test_Profiles is
       EVC_Track_Description.Clear;
 
       --  every store at its edge (the user's rule; SUBSET-040 4.3.2.1)
-      Edge_ASP ("axle load speed profile", TD.ASP_Capacity);
-      Edge_PBD ("permitted braking distance", TD.PBD_Capacity);
-      Edge_Adhesion ("adhesion", TD.Adhesion_Capacity);
-      Edge_BMM ("big metal masses", TCo.BMM_Capacity);
-      Edge_Platforms ("platforms", TCo.Platform_Capacity);
-      Edge_LX ("level crossings", EVC_Track_Description.Max_LX);
+      Edge_ASP ("axle load speed profile", Decided_ASP);
+      Edge_PBD ("permitted braking distance", Decided_PBD);
+      Edge_Adhesion ("adhesion", Decided_Adhesion);
+      Edge_BMM ("big metal masses", Decided_BMM);
+      Edge_Platforms ("platforms", Decided_Platforms);
+      Edge_LX ("level crossings", Ours_LX);
       Replaced_Stores;
    end Scenario_Store_Full;
 

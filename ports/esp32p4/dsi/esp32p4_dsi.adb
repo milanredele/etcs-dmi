@@ -171,7 +171,9 @@ package body ESP32P4_DSI is
 
    --  One test code and its data through the interface of 43.5.3.1
    --  (Registers 44.76, 44.77): the code latched on TESTCLK's falling
-   --  edge with TESTEN, the data on its rising edge without
+   --  edge with TESTEN, the data on its rising edge without; the places
+   --  TESTCLR [0] and TESTCLK [1] of TST_CTRL0, TESTDIN [7:0] and TESTEN
+   --  [16] of TST_CTRL1 are from memory (the DesignWare layout)
    procedure Test_Code (Code, Data : Unsigned_8) is
    begin
       Set (HOST_PHY_TST_CTRL0, 2);
@@ -209,7 +211,11 @@ package body ESP32P4_DSI is
       --  44.6.3: the host in reset (44.40), the lanes and the stop
       --  state's wait (44.73), the timing (44.53 to 44.59) in lane byte
       --  clocks and lines, 24 bits (44.43: code 5, from memory), virtual
-      --  channel 0, no end-of-transmission packets nor bus turn-around
+      --  channel 0, no end-of-transmission packets nor bus turn-around.
+      --  From memory (the DesignWare layout; the manual lists the fields
+      --  in the order of their bits without widths): N_LANES [1:0] and
+      --  PHY_STOP_WAIT_TIME [15:8] of PHY_IF_CFG, each other value a
+      --  field from bit 0 of its register with a width that holds it
       Set (HOST_PWR_UP, 0);
       Set (HOST_PHY_IF_CFG,
            Unsigned_32 (Lanes - 1) or Shift_Left (16#28#, 8));
@@ -231,17 +237,20 @@ package body ESP32P4_DSI is
       Set (HOST_VID_VFP_LINES, Unsigned_32 (T.VFP));
       Set (HOST_VID_VACTIVE_LINES, Unsigned_32 (T.V_Active));
       --  the commands in low power (44.60: bits 8 to 19, the maximum
-      --  read size at 24), the host in command mode (44.48)
+      --  read size at 24: both places from memory), the host in command
+      --  mode (44.48)
       Set (HOST_CMD_MODE_CFG, 16#010F_7F00#);
       Set (HOST_MODE_CFG, 1);
       --  the lanes' switching times in lane byte clocks (44.70, 44.71,
-      --  44.79; ours, the board's to tune)
+      --  44.79; ours, the board's to tune; the two halves at [9:0] and
+      --  [25:16], the read time at [14:0]: places from memory)
       Set (HOST_PHY_TMR_LPCLK_CFG, 40 or Shift_Left (40, 16));
       Set (HOST_PHY_TMR_CFG, 40 or Shift_Left (40, 16));
       Set (HOST_PHY_TMR_RD_CFG, 10_000);
       --  44.6.2: the D-PHY shut down and reset (44.72), a TESTCLR pulse
       --  (44.76), the frequency range and the PLL by test codes
-      --  (44.4.3.3), the escape clock (44.41)
+      --  (44.4.3.3), the escape clock (44.41: TX_ESC_CLK_DIVISION [7:0],
+      --  TO_CLK_DIVISION [15:8], places from memory)
       Set (HOST_PHY_RSTZ, 0);
       Set (HOST_PHY_TST_CTRL0, 1);
       Set (HOST_PHY_TST_CTRL0, 0);
@@ -255,9 +264,10 @@ package body ESP32P4_DSI is
       Test_Code (16#12#, Code_12 (P));
       Set (HOST_CLKMGR_CFG,
            Unsigned_32 (Escape_Divider (Lane_Mbps)) or Shift_Left (10, 8));
-      --  out of shutdown and reset, the clock enabled (44.72); the PLL's
-      --  lock [0], the stop states of the clock lane [2] and of the data
-      --  lanes 0 [4] and 1 [7] (44.82)
+      --  out of shutdown and reset, the clock enabled (44.72: SHUTDOWNZ
+      --  [0], RSTZ [1], ENABLECLK [2]); the PLL's lock [0], the stop
+      --  states of the clock lane [2] and of the data lanes 0 [4] and 1
+      --  [7] (44.82); these places from memory
       Set (HOST_PHY_RSTZ, 7);
       if not Wait_PHY (1) then
          Result := PLL_No_Lock;
@@ -272,7 +282,7 @@ package body ESP32P4_DSI is
 
    procedure Send (P : Packet_T; Result : out Status_T) is
       --  Register 44.81: GEN_CMD_EMPTY [0], GEN_CMD_FULL [1],
-      --  GEN_PLD_W_EMPTY [2], GEN_PLD_W_FULL [3]
+      --  GEN_PLD_W_EMPTY [2], GEN_PLD_W_FULL [3] (places from memory)
       function Bit (N : Natural) return Boolean is
         ((Reg (HOST_CMD_PKT_STATUS) and Shift_Left (1, N)) /= 0);
       Waited : Natural := 0;
