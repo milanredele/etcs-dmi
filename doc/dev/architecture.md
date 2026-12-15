@@ -41,7 +41,7 @@ never see the link: they take and give the plain messages.
 |-----------|---------------|
 | [dmi/](../../dmi/) | the DMI: `DMI_Core`, the areas of the screen (`Display.*`), windows, data entry, texts, sounds; fonts and symbols as Ada constants |
 | [evc/](../../evc/) | the on-board, every unit in SPARK; [evc/language/](../../evc/language/) the telegram and message codec, generated |
-| [common/](../../common/) | what both build: the protocol and the link |
+| [common/](../../common/) | the protocol as the DMI and the hosts build it (`DMI_Protocol`) and the link between the boxes; the on-board's own project builds neither: it frames the same messages itself (`EVC_DMI_Port`, below) |
 | [sim/](../../sim/) | the environment of the bench and the runners: track, train, odometer, an automatic driver, a radio block centre, and `EVC_Mock`, a simplified on-board the DMI's tests were recorded against |
 | [ports/](../../ports/) | the hosts: [hosted/](../../ports/hosted/) mains over TCP, [board/](../../ports/board/) the board's cycle, [bench/](../../ports/bench/) the tunnel to a PC, [net/](../../ports/net/) Ethernet to UDP, [mem/](../../ports/mem/) memcpy and its kin, [tms570/](../../ports/tms570/README.md), [dmi/](../../ports/dmi/) and [esp32p4/](../../ports/esp32p4/README.md) the targets |
 | [test/src/](../../test/src/) | the regression runners, the fuzzers, the host tests |

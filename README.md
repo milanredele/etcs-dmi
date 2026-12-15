@@ -13,7 +13,9 @@ This repository holds two programs of the European Train Control System
   train: the modes and levels, the movement authority, the speed and
   distance monitoring, balise and radio messages, the juridical records:
   SUBSET-026 v4.0.0;
-- shared by both: the protocol between them ([common/](common/)).
+- between them one wire protocol: [common/](common/) holds it as the DMI
+  and the hosts build it, with the link layer of the boxes; the on-board
+  frames the same messages in a SPARK unit of its own.
 
 Both are written in Ada 2012; every unit of the on-board is SPARK, and
 gnatprove proves it free of run-time errors. Nothing is used but GNAT

@@ -104,7 +104,8 @@ check. `UPDATE=1` records the baseline once a change is understood.
 Without the sibling checkout both programs say so and succeed; the
 runner then runs its own fixture,
 [test/s076-sample/runner/](../../test/s076-sample/runner/): one sequence
-passing, one failing on purpose, one blocked.
+passing, one passing with a correction, one failing on purpose, one
+blocked.
 
 ## What lives outside the repository, and why
 
