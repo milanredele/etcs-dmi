@@ -50364,3 +50364,75 @@ B11189, the review's findings' package B11190 to B11209.
 **Item 4, the website (parts (c), (e) and (f) cut for the budget).** (a) Disagree in part: on a scratch chapter, `[the file](notes(1).md)` converts silently to `<a href="notes(1">the file</a>.md)` (the check catches it only when the truncated target is a missing file: not for an external link), a list of three levels by GitHub's indentation (two and four spaces) is flattened to two without a refusal, and an ordered list loses its first number; a code span holding `<script>`, an ampersand and a `<` before a digit are escaped, raw HTML and a fence without a language refused (B11174). (b) Agree by reading: a link out of the tree, to a missing file or chapter and an unknown scheme are refused; an anchor into a file that is not a chapter and an external link are not checked. (d) Agree: the reference speeds of `site_smoke.js` are `onboard.wasm`'s with scripted frames, so the mock on-board or a demo without the DMI's frames (no start of mission, all speeds 0) fails it; the stop is asserted below the literal 10 000 m.
 
 **Counts.** 22 parts judged: 16 agree, 5 disagree in part (1 d, 2 d, 3 a, 3 b, 4 a), 1 undecided (2 c); 4 c, e, f not judged. Calls: the matrix tool's remedy alters a note (tooling, B11170); the kept outbox's stale actions and its silent 1024 B bound are the user's to decide from the driver's seat (B11171); the ARM reading of the stack tool misses write-back stores and indirect jumps and has no count of unread lines (B11172); two statements of the documentation are false (B11173); the converter's silent forms (B11174).
+
+### Integration of round 111 (2026-12-15)
+
+Merged in this order: d/readme (b0fc038e), d/site (765de3f7),
+e8/esp32p4-picture (92c69ef8), c/small-frames (e508d2ae), d/dev-docs
+(2d0c1cc4), d/findings (25abf64a), e8/review-111 (97293313); four
+commits of the coordinator between them (860a4ed2 and 636ad027: two
+and one backlog lines closed by name; b6489133 and 8bbf48e4: below).
+Seven agents, 99.3 USD (no figure was said before the launch: the
+user's word came with the round): d/findings 25.5, e8/esp32p4-picture
+21.4, the review 13.7, d/site 12.9, d/dev-docs 12.8, c/small-frames
+8.8, d/readme 4.3. The session stood overnight on the account's usage
+limit; d/findings was stopped by it after six commits and resumed.
+
+**Verified on master 636ad027** (the full chain): the build without a
+message; the runner 1591 passed (29 with a correction) / 889 failed /
+732 blocked, 0 regressions, 0 untriaged, no sequence moved in the
+round; `test/check.sh` (`dmi_test` 2558, `evc_test` 19 045, the
+fuzzers raised 0); the proof 19 648 checks of the on-board, 262 of the
+link, 335 of the network, 206 of the memory routines, none unproved,
+the costliest 49 277 of 100 000 steps, 5 wide checks of at most 6; the
+cross build and the stack 26 944 B of 32 768; `qemu.sh` and the three
+replays equal to their goldens (the worst Tick 446 220 / 397 412 /
+423 994); the wasm build and both smokes; the bare DMI on both cores
+equal to its golden, its stack a bound on both (26 376 and 26 480 B)
+and for the board's three programs (30 608, 27 024, 31 680 B of
+32 768); `ports/esp32p4/run.sh` in its six modes (none skipped). Two
+steps failed and were repaired (below); after them `test/check.sh`
+again on the head.
+
+**The coordinator's commits.** b6489133: the chain takes the first
+node that starts (here 20.18): `test/wasm/site_smoke.js` failed there
+at its first import (the site's ES modules are `.js` files: CommonJS
+to a node before 22.7), and the Pages workflow runs it with the
+runner's node before the deploy: the test now writes a `package.json`
+of type module into its own assembly (27 checks on node 20.18, 22.21,
+24.21); `site_shots.js` says which node it needs. 8bbf48e4: three
+sentences of the README and the chapters that the review found false
+(B11173), each checked first. One merge left a check red on purpose:
+`ports/dmi/stack.sh` on RV32 between 92c69ef8 and 25abf64a (the
+figure was shown to be a lower bound; d/findings made it a bound).
+
+**The review** (22 parts judged, three of the website's cut for the
+budget: 16 agree, 5 disagree in part, 1 undecided; B11170 to B11174).
+Undecided and the user's: what a DMI's box sends of what was queued
+before the on-board's first frame (B11171): the fix that keeps the
+DMI's first picture request (found dropped by e8/esp32p4-picture)
+keeps the whole outbox, so a driver's touches before that frame are
+sent at it, however late, where they were dropped before; and
+`DMI_Core.Queue_Message` drops beyond 1024 B silently. Open and not
+the user's: the stack tool's ARM reading still misses stores with
+write-back to the stack pointer, `bx rN` and a local `b`, and counts
+no unread line (B11172: the Cortex-M7 figure is not yet shown to be a
+bound; the on-board's runtime has no Thumb line, its libgcc not
+checked); the matrix tool's plain run drops quotes after a comma in a
+note (B11170); the site converter's three silent forms (B11174).
+
+**Slips.** A package of the "no decision" round changed what the
+driver's actions do before the on-board's first frame without anyone
+naming it a choice (B11171: the brief of d/findings asked for the
+same fix in the bench's box "as the board's box now does"; the
+coordinator's). Two packages ran past their budgets by the harness's
+count (d/findings 265 of 200 across its two halves, e8/esp32p4-picture
+206 of 180; their own tallies 189 and 158). d/site's test ran only on
+the node its author had. Premises of briefs that fell are in the
+packages' subsections.
+
+**Left for the user** (none built on beyond what is said): the loop
+message's reaction (B11051), the level crossings' bound (B10990), the
+DMI box's standing clock (B11055: three options written), the stale
+outbox (B11171), and the push that deploys the site (master is ahead
+of the remote; nothing was pushed).
