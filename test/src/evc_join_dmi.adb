@@ -109,6 +109,12 @@ procedure Evc_Join_DMI is
       Frame_Last : Stream_Element_Offset;
       Length : Natural;
    begin
+      --  DMI_Core's outbox kept until the link end has taken a frame of
+      --  the board: before it a follower's link end sends nothing, and
+      --  the picture request DMI_Core.Initialise queues would be lost
+      if Link.Counters.Accepted = 0 then
+         return;
+      end if;
       DMI_Core.Take_Outbox (Outbox, Last);
       Pos := Link_Out'First;
       while Last - First + 1 >= DMI_Protocol.Header_Length loop
