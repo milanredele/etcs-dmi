@@ -83,6 +83,8 @@ SECTIONS
   .stack (NOLOAD) :
   {
     . = ALIGN(16);
+    __stack_guard = .;
+    . += 64;
     __stack_bottom = .;
     . += _MAIN_STACK_SIZE;
     __stack_top = .;

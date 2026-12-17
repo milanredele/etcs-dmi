@@ -33,6 +33,7 @@ with ESP32P4_EMAC;
 with ESP32P4_EMAC_Ring;
 with ESP32P4_Emu_Net;
 with ESP32P4_SHA256;
+with ESP32P4_Stack_Guard;
 with Interfaces;      use Interfaces;
 with Net_Box;
 with Net_Ethernet;
@@ -270,28 +271,37 @@ package body ESP32P4_DMI_Link is
       Flush;
    end Receive_All;
 
-   function Stats return String is
+   --  A name and its count on UART0, without a frame of dynamic size
+   procedure Put_Count (Name : String; Count : Unsigned_32) is
+   begin
+      Put (Name);
+      Put (Img (Count));
+   end Put_Count;
+
+   --  The box's counters on one line, put in pieces
+   procedure Put_Stats is
       C : constant DMI_Link_Frame.Counters_T := Link.Counters;
       R : constant ESP32P4_EMAC_Ring.Counters_T := ESP32P4_EMAC.Counters;
    begin
-      return "stats messages " & Img (Messages)
-        & " datagrams_in " & Img (Datagrams_In)
-        & " accepted " & Img (Unsigned_32 (C.Accepted))
-        & " corrupted " & Img (Unsigned_32 (C.Corrupted))
-        & " malformed " & Img (Unsigned_32 (C.Malformed))
-        & " foreign " & Img (Unsigned_32 (C.Foreign))
-        & " stale " & Img (Unsigned_32 (C.Stale))
-        & " lost " & Img (Unsigned_32 (C.Lost))
-        & " restarts " & Img (Unsigned_32 (C.Restarts))
-        & " requests " & Img (Requests)
-        & " frames_sent " & Img (Frames_Sent)
-        & " datagrams_out " & Img (Datagrams)
-        & " sums_filled " & Img (Filled)
-        & " rx " & Img (Unsigned_32 (R.Rx_Frames))
-        & " rx_long " & Img (Unsigned_32 (R.Rx_Too_Long))
-        & " tx " & Img (Unsigned_32 (R.Tx_Frames))
-        & " box_taken " & Img (Unsigned_32 (Net_Box.Counters (Box).Taken));
-   end Stats;
+      Put_Count ("etcs-dmi esp32p4 link: stats messages ", Messages);
+      Put_Count (" datagrams_in ", Datagrams_In);
+      Put_Count (" accepted ", Unsigned_32 (C.Accepted));
+      Put_Count (" corrupted ", Unsigned_32 (C.Corrupted));
+      Put_Count (" malformed ", Unsigned_32 (C.Malformed));
+      Put_Count (" foreign ", Unsigned_32 (C.Foreign));
+      Put_Count (" stale ", Unsigned_32 (C.Stale));
+      Put_Count (" lost ", Unsigned_32 (C.Lost));
+      Put_Count (" restarts ", Unsigned_32 (C.Restarts));
+      Put_Count (" requests ", Requests);
+      Put_Count (" frames_sent ", Frames_Sent);
+      Put_Count (" datagrams_out ", Datagrams);
+      Put_Count (" sums_filled ", Filled);
+      Put_Count (" rx ", Unsigned_32 (R.Rx_Frames));
+      Put_Count (" rx_long ", Unsigned_32 (R.Rx_Too_Long));
+      Put_Count (" tx ", Unsigned_32 (R.Tx_Frames));
+      Put_Count (" box_taken ", Unsigned_32 (Net_Box.Counters (Box).Taken));
+      Put_Line ("");
+   end Put_Stats;
 
    procedure Start_Ethernet is
       PHY  : ESP32P4_EMAC.PHY_Address;
@@ -331,6 +341,7 @@ package body ESP32P4_DMI_Link is
       Was_Lost  : Boolean;
       Sound     : DMI_Sounds.Sound_T;
    begin
+      ESP32P4_Stack_Guard.Arm;
       Stop_Boot_Watchdogs;
       ESP32P4_Clock.Start;
       Put_Line ("etcs-dmi esp32p4 link: the DMI's code runs from flash");
@@ -366,19 +377,24 @@ package body ESP32P4_DMI_Link is
             then
                Was_Lost := DMI_Core.EVC_Link_Lost;
                Last_Print := Now_Ms;
-               Put_Line ("etcs-dmi esp32p4 link: cycle " & Img (Cycles)
-                         & " at " & Image (Now_Ms) & " ms (mcycle "
-                         & Image (ESP32P4_Clock.Core_Cycles) & "), "
-                         & Img (Taken) & " messages, the last at "
-                         & Image (Last_Message) & " ms, the link "
-                         & (if Was_Lost then "lost" else "up")
-                         & ", frame sha256 "
-                         & ESP32P4_SHA256.Digest
-                             (Display.Screen.Frame_Address,
-                              Display.Screen.Frame_Size));
-               Put_Line ("etcs-dmi esp32p4 link: " & Stats);
+               Put_Count ("etcs-dmi esp32p4 link: cycle ", Cycles);
+               Put (" at ");
+               Put (Image (Now_Ms));
+               Put (" ms (mcycle ");
+               Put (Image (ESP32P4_Clock.Core_Cycles));
+               Put_Count ("), ", Taken);
+               Put (" messages, the last at ");
+               Put (Image (Last_Message));
+               Put (" ms, the link ");
+               Put (if Was_Lost then "lost" else "up");
+               Put (", frame sha256 ");
+               Put_Line (ESP32P4_SHA256.Digest
+                           (Display.Screen.Frame_Address,
+                            Display.Screen.Frame_Size));
+               Put_Stats;
                Taken := 0;
             end if;
+            ESP32P4_Stack_Guard.Check;
          end if;
       end loop;
    end Run;

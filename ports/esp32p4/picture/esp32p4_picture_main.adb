@@ -38,7 +38,9 @@ with ESP32P4_Clock;
 with ESP32P4_Display;
 with ESP32P4_DSI;     use ESP32P4_DSI;
 with ESP32P4_Panel;
+with ESP32P4_DMI_Outbox;
 with ESP32P4_SHA256;
+with ESP32P4_Stack_Guard;
 with ESP32P4_VDMA;
 with General_Parameters;
 with Interfaces;      use Interfaces;
@@ -61,7 +63,6 @@ procedure ESP32P4_Picture_Main is
    DMI_Frame : ESP32P4_Panel.Frame_T
      with Import, Address => Display.Screen.Frame_Address;
 
-   Outbox   : Stream_Element_Array (1 .. 4096);
    Last     : Stream_Element_Offset;
    Sound    : DMI_Sounds.Sound_T;
    Result   : Status_T := OK;
@@ -70,6 +71,7 @@ procedure ESP32P4_Picture_Main is
    Started  : Boolean := False;
    I0, I1, I2, I3 : Unsigned_32;
 begin
+   ESP32P4_Stack_Guard.Arm;
    Stop_Boot_Watchdogs;
    ESP32P4_Clock.Start;
    Put_Line ("etcs-dmi esp32p4 picture: start");
@@ -80,34 +82,48 @@ begin
       null;
    end loop;
    DMI_Core.Tick (50);
-   DMI_Core.Take_Outbox (Outbox, Last, With_Sounds => False);
+   DMI_Core.Take_Outbox (ESP32P4_DMI_Outbox.Buffer, Last,
+                         With_Sounds => False);
    I0 := Instructions;
    DMI_Core.Render;
    I1 := Instructions;
-   Put_Line ("picture: render " & Image (Unsigned_64 (I1 - I0))
-             & " instructions");
-   Put_Line ("picture: frame sha256 "
-             & ESP32P4_SHA256.Digest (Display.Screen.Frame_Address,
-                                      Display.Screen.Frame_Size));
+   --  the lines in pieces: no frame of dynamic size in the main
+   Put ("picture: render ");
+   Put (Image (Unsigned_64 (I1 - I0)));
+   Put_Line (" instructions");
+   Put ("picture: frame sha256 ");
+   Put_Line (ESP32P4_SHA256.Digest (Display.Screen.Frame_Address,
+                                    Display.Screen.Frame_Size));
 
    ESP32P4_Display.Start_Panel (Result);
-   Put_Line ("dsi: host " & Status_T'Image (Result) & ", phy status "
-             & Hex (PHY_Status));
+   Put ("dsi: host ");
+   Put (Status_T'Image (Result));
+   Put (", phy status ");
+   Put_Line (Hex (PHY_Status));
    if Result = OK then
       ESP32P4_Display.Send_Sequence (Result, Commands, Bytes);
    end if;
-   Put_Line ("dsi: commands sent" & Natural'Image (Commands) & ", bytes"
-             & Natural'Image (Bytes) & ", " & Status_T'Image (Result));
+   Put ("dsi: commands sent");
+   Put (Natural'Image (Commands));
+   Put (", bytes");
+   Put (Natural'Image (Bytes));
+   Put (", ");
+   Put_Line (Status_T'Image (Result));
    if Result = OK then
       I2 := Instructions;
       ESP32P4_Display.Draw (DMI_Frame);
       I3 := Instructions;
-      Put_Line ("picture: panel frame drawn, "
-                & Image (Unsigned_64 (I3 - I2)) & " instructions");
+      Put ("picture: panel frame drawn, ");
+      Put (Image (Unsigned_64 (I3 - I2)));
+      Put_Line (" instructions");
       ESP32P4_Display.Start_Stream (Started);
-      Put_Line ("dsi: video " & (if Started then "started" else "refused")
-                & ", vdma status " & Hex (ESP32P4_VDMA.Channel_Status));
+      Put ("dsi: video ");
+      Put (if Started then "started" else "refused");
+      Put (", vdma status ");
+      Put_Line (Hex (ESP32P4_VDMA.Channel_Status));
    end if;
+   ESP32P4_Stack_Guard.Check;
+   Put_Line ("picture: the stack's guard intact");
    Put_Line ("picture: done");
    while ESP32P4_Display.Streaming loop
       ESP32P4_Display.Serve;

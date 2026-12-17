@@ -187,6 +187,10 @@ case $MODE in
          echo "esp32p4: dmi: no frame digest within $EMU_TIME s (obj/esp32p4/run/uart.txt, emu.log)"
          exit 1
       fi
+      if ! grep -q "^etcs-dmi esp32p4: the stack's guard intact" "$OUT/uart.txt"; then
+         echo "esp32p4: dmi: the stack's guard not reported intact"
+         exit 1
+      fi
       if [ -z "$GOLDEN_NAME" ]; then
          echo "esp32p4: dmi: $PICTURE rendered, frame sha256 $DIGEST (no golden; $((END - START)) s)"
          exit 0
@@ -377,6 +381,7 @@ case $MODE in
          && expect "dsi: host OK, phy status 0x000001fd" \
             "dsi: commands sent $N, bytes 415, OK" \
             "dsi: video started, vdma status 0x00000000" \
+            "picture: the stack's guard intact" \
          && cmp -s "$OUT/dsi_expected.txt" "$OUT/picture/commands.txt" \
          && cmp -s "$OUT/picture_host/panel_3to2.ppm" "$OUT/picture/frame.ppm"; then
          echo "esp32p4: picture: planning_fs rendered from flash (frame equal to the golden), drawn into the panel's frame in the PSRAM and streamed; the 720 x 1280 frame the co-simulated panel received equal to the host's picture of the golden frame, enlarged 3:2 and turned (esp-emu $EMU_VERSION, $((END - START)) s)"
@@ -465,6 +470,9 @@ case $MODE in
       [ $READY -eq 1 ] || { cat "$OUT/uart.txt"; tail -5 "$OUT/emu.err"; F=1; }
       [ $R -eq 0 ] || { echo "  the host's checks failed"; F=1; }
       [ $R2 -eq 0 ] || { echo "  the restarted host's checks failed"; F=1; }
+      # the box checks the guard below its stack every cycle and halts
+      # with a line when it is overwritten
+      ! grep -q "the stack's guard overwritten" "$OUT/uart.txt" || { echo "  the stack's guard overwritten"; F=1; }
       [ -n "$UP" ] && [ "$PICTURE" = "$G_PICTURE" ] || { echo "  the picture: ${PICTURE:-none}, the golden planning_fs $G_PICTURE"; F=1; }
       [ -n "$LOST" ] && [ "$FAILURE" = "$G_FAILURE" ] || { echo "  after the silence: ${FAILURE:-none}, the golden evc_link_lost $G_FAILURE"; F=1; }
       [ -n "$BACK" ] && [ "$RETURNED" = "$G_PICTURE" ] || { echo "  the picture back: ${RETURNED:-none}, the golden planning_fs $G_PICTURE"; F=1; }
