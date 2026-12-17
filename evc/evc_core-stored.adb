@@ -619,8 +619,20 @@ is
       end loop;
    end Release_Unit_Packets;
 
+   --  The oldest set of the balise transition buffer released: its
+   --  packets of the other units, the set taken by the stores or refused
+   --  as a whole, and the reaction to a refusal (React_To_Released)
+   procedure Release_One_Set (Ctx : EVC_Stored_Information.Mode_Context_T)
+   is
+      Refused : Boolean;
+   begin
+      Release_Unit_Packets (1);
+      EVC_Stored_Information.Release_Balise_Set
+        (Unsigned_64 (Clock_Ms), Ctx, Refused);
+      React_To_Released (Refused);
+   end Release_One_Set;
+
    procedure Release_Transition_Buffer is
-      Refused   : Boolean;
       First     : Positive;
       M_Status  : ETCS_Message.Status_T;
       S         : RTM_Session_T;
@@ -676,10 +688,7 @@ is
                and then EVC_Position.Doubt_Under = DU0);
             exit when EVC_Stored_Information.Balise_Buffered = 0;
             EVC_Position.Next_Message;
-            Release_Unit_Packets (1);
-            EVC_Stored_Information.Release_Balise_Set
-              (Unsigned_64 (Clock_Ms), Ctx, Refused);
-            React_To_Released (Refused);
+            Release_One_Set (Ctx);
             Apply_Cut;
          end loop;
       end if;
@@ -713,10 +722,7 @@ is
                      or else EVC_Stored_Information.Balise_Oldest_Ms
                                < EVC_Radio_Authority.Oldest_Buffered_Ms)
          then
-            Release_Unit_Packets (1);
-            EVC_Stored_Information.Release_Balise_Set
-              (Unsigned_64 (Clock_Ms), Ctx, Refused);
-            React_To_Released (Refused);
+            Release_One_Set (Ctx);
          else
             First := EVC_Radio_Info.Count + 1;
             Accepting := EVC_Radio_Authority.Released_Accepting;
