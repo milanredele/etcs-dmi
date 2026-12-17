@@ -33,6 +33,13 @@ package EVC_Test_Shortening is
    --  shortening also the service brake in the cycle after the release
    procedure Scenario_Released_Room;
 
+   --  3.8.5.1.5, 3.7.2.3: a group's MA that shortens a limit of
+   --  authority (3.8.5.2.4), its room there only after its deletion,
+   --  which runs first, and the MA then not covered by the gradients:
+   --  left unstored, the service brake (Note_Unstored); the control, the
+   --  gradients covering it: stored, no brake
+   procedure Scenario_Unstored;
+
    --  The scenarios above in order
    procedure Run_All;
 

@@ -409,11 +409,83 @@ package body EVC_Test_Shortening is
       Released_Run (Max, 2_400, Ignored, Max, 1_900);
    end Scenario_Released_Room;
 
+   --  Level 1: the group 10 at 100 m gives the SSP, gradients ending at
+   --  100 + Grad_End_M m, an MA of a limit of authority (V_EMA 20 km/h) to
+   --  1900 m and 32 loading gauges from 2100 m to 2450 m (the store full,
+   --  all beyond the EOA); the group 20 at 200 m an MA with no LOA to
+   --  2000 m, which shortens the stored one (3.8.5.2.4: the stored MA is
+   --  a LOA), and an axle load category at 300 m. Its deletion at its SvL
+   --  (2000 m) removes the 32: room after it, so the deletion runs first;
+   --  its MA is then stored only if the gradients cover it (3.7.2.3)
+   procedure Unstored_Run (Grad_End_M : Natural) is
+      Name : constant String :=
+        "unstored shortening" & Grad_End_M'Image & ": ";
+      LOA          : T12.Packet_T := MA_Of ((1 => 1_800));
+      S0           : Natural;
+      C            : Natural := 0;
+      SB_At, In_At : Natural := 0;
+   begin
+      LOA.V_EMA := 4;
+      LOA.T_EMA := 1_023;
+      Start_X;
+      Add_Group (Group (10, 100));
+      Add_Group (Group (20, 200));
+      Carry (1, 0, SSP ((1 => (0, 100, False))));
+      Carry (1, 0, Grad ((1 => (0, 0), 2 => (Grad_End_M, End_Mark))));
+      Carry (1, 0, Suit (2_000, 15));
+      Carry (1, 1, LOA);
+      Carry (1, 1, Suit (2_200, 15));
+      Carry (2, 0, MA_Of ((1 => 1_800)));
+      Carry (2, 1, Suit (100, 0, Axle => True));
+      Check (Encodes_OK, Name & "the telegrams encoded");
+      Run_X (15_000);
+      S0 := Short_N;
+      Check (Suit_N = Max and then Last = 190_000 and then MAu.Is_LOA (MAu.MA),
+             Name & "the LOA to 1900 m and the gauges stored, got"
+             & Suit_N'Image & Last'Image);
+      while Train_Cm < 30_000 loop
+         Step_X (40);
+         C := C + 1;
+         if In_At = 0 and then Suit_N /= Max then
+            In_At := C;
+         end if;
+         if SB_At = 0 and then SB_On then
+            SB_At := C;
+         end if;
+      end loop;
+      if Grad_End_M > 1_900 then
+         Check (Suit_N = 1 and then Last = 200_000 and then SB_At = 0
+                and then Short_N = S0,
+                Name & "the control: the deletion run, the MA stored, no "
+                & "brake, got" & Suit_N'Image & Last'Image & SB_At'Image);
+      else
+         Check (Suit_N = 1 and then Last = 190_000
+                and then Short_N = S0 + 1 and then In_At > 0
+                and then SB_At = In_At,
+                Name & "the deletion run and the MA not covered, so not "
+                & "stored (3.7.2.3): Change_Short_Refused, the service "
+                & "brake in the group's cycle (Note_Unstored), got"
+                & Suit_N'Image & Last'Image & Short_N'Image & In_At'Image
+                & SB_At'Image);
+         Standstill (Name);
+      end if;
+      EVC_Track_Description.Clear;
+      EVC_Track_Conditions.Clear;
+      EVC_Core.Initialise;
+   end Unstored_Run;
+
+   procedure Scenario_Unstored is
+   begin
+      Unstored_Run (1_850);
+      Unstored_Run (2_050);
+   end Scenario_Unstored;
+
    procedure Run_All is
    begin
       Scenario_Infill_Room;
       Scenario_Infill_Not_Joinable;
       Scenario_Released_Room;
+      Scenario_Unstored;
    end Run_All;
 
 end EVC_Test_Shortening;
