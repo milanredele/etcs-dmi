@@ -34,6 +34,7 @@ with ESP32P4_DSI;
 with ESP32P4_EMAC;
 with ESP32P4_EMAC_Ring;
 with ESP32P4_Emu_Net;
+with ESP32P4_Pack;
 with ESP32P4_SHA256;
 with ESP32P4_Stack_Guard;
 with Interfaces;      use Interfaces;
@@ -90,6 +91,7 @@ package body ESP32P4_DMI_Link is
    Datagrams_In : Unsigned_32 := 0;
    Datagrams    : Unsigned_32 := 0;  -- datagrams sent to the on-board
    Frames_Sent  : Unsigned_32 := 0;  -- protocol frames among them
+   Frames_Dropped : Unsigned_32 := 0;  -- not whole, or beyond a datagram
    Requests     : Unsigned_32 := 0;  -- Missed and Restarted
    Now_Ms       : Unsigned_64 := 0;
    Last_Tick    : Unsigned_64 := 0;  -- DMI_Core's time, the clock's ms
@@ -167,14 +169,14 @@ package body ESP32P4_DMI_Link is
       end loop;
    end Flush;
 
-   --  Link_Out (1 .. N) as one datagram to the on-board
-   procedure Send_Datagram (N : Stream_Element_Offset) is
+   --  Data as one datagram to the on-board
+   procedure Send_Datagram (Data : Stream_Element_Array) is
       L : Natural;
    begin
-      for I in 1 .. N loop
-         Out_Payload (Natural (I)) := Octet (Link_Out (I));
+      for I in Data'Range loop
+         Out_Payload (Natural (I - Data'First) + 1) := Octet (Data (I));
       end loop;
-      Net_Box.Send (Box, 1, Out_Payload (1 .. Natural (N)), Net_Now,
+      Net_Box.Send (Box, 1, Out_Payload (1 .. Data'Length), Net_Now,
                     Out_Frame, L);
       if L > 0 then
          Transmit (L);
@@ -186,40 +188,21 @@ package body ESP32P4_DMI_Link is
    --  datagram as fit; the outbox stays in DMI_Core until the link end
    --  took a frame (a follower sends nothing before: the picture request
    --  DMI_Core.Initialise queues goes out at the first frame, not lost)
+   procedure Pack is new ESP32P4_Pack (Link.Send, Send_Datagram);
+
    procedure Service is
-      Last, Frame_Last, Sent_Last : Stream_Element_Offset;
-      First : Stream_Element_Offset := Outbox'First;
-      Pos   : Stream_Element_Offset := Link_Out'First;
-      H     : constant := DMI_Protocol.Header_Length;
+      Last    : Stream_Element_Offset;
+      Frames  : Natural;
+      Dropped : Natural;
    begin
       if Link.Counters.Accepted = 0 then
          Flush;
          return;
       end if;
       DMI_Core.Take_Outbox (Outbox, Last, With_Sounds => False);
-      while Last - First + 1 >= H loop
-         Frame_Last := First + H - 1
-           + Stream_Element_Offset (Outbox (First + 1))
-           + 256 * Stream_Element_Offset (Outbox (First + 2));
-         exit when Frame_Last > Last
-           or else Outbox (First + 3) /= 0 or else Outbox (First + 4) /= 0;
-         Link.Send (Outbox (First .. Frame_Last),
-                    Link_Out (Pos .. Link_Out'Last), Sent_Last);
-         if Sent_Last < Pos and then Pos > Link_Out'First then
-            --  the datagram is full: sent, the frame into the next
-            Send_Datagram (Pos - 1);
-            Pos := Link_Out'First;
-            Link.Send (Outbox (First .. Frame_Last), Link_Out, Sent_Last);
-         end if;
-         if Sent_Last >= Pos then
-            Pos := Sent_Last + 1;
-            Frames_Sent := Frames_Sent + 1;
-         end if;
-         First := Frame_Last + 1;
-      end loop;
-      if Pos > Link_Out'First then
-         Send_Datagram (Pos - 1);
-      end if;
+      Pack (Outbox (Outbox'First .. Last), Link_Out, Frames, Dropped);
+      Frames_Sent := Frames_Sent + Unsigned_32 (Frames);
+      Frames_Dropped := Frames_Dropped + Unsigned_32 (Dropped);
       Flush;
    end Service;
 
@@ -301,6 +284,7 @@ package body ESP32P4_DMI_Link is
       Put_Count (" restarts ", Unsigned_32 (C.Restarts));
       Put_Count (" requests ", Requests);
       Put_Count (" frames_sent ", Frames_Sent);
+      Put_Count (" frames_dropped ", Frames_Dropped);
       Put_Count (" datagrams_out ", Datagrams);
       Put_Count (" sums_filled ", Filled);
       Put_Count (" rx ", Unsigned_32 (R.Rx_Frames));
@@ -417,7 +401,7 @@ package body ESP32P4_DMI_Link is
       Start_Ethernet;
       if Emulated_Network then
          Link_Out (1) := 0;
-         Send_Datagram (1);
+         Send_Datagram (Link_Out (1 .. 1));
          Flush;
       end if;
       Put_Line ("etcs-dmi esp32p4 link: ready, 10.0.2.2 port 5000, the "

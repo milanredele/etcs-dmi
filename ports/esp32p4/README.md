@@ -411,7 +411,10 @@ end a tolerance of the test for the emulator's long cycles, measured
 the run is red at the gap's and the restart's checks (tried). A DMI
 outbox larger than a datagram (the split in `Service`) is not reached:
 `DMI_Core.Outbox_Size` is 1024 B and the DMI queues a few small frames a
-cycle; it stays untested here. The box keeps DMI_Core's outbox until
+cycle; the split is `ESP32P4_Pack` (`ports/esp32p4/eth`), tested on the
+host by `obj/esp32p4_pack_test` (in `test/check.sh`: an exact fill, one
+byte more, a frame across the border, a frame larger than a datagram
+counted as dropped and never cut, 1 to 200 frames against 1472 B). The box keeps DMI_Core's outbox until
 its link end took a frame (a follower sends nothing before), so the
 request `DMI_Core.Initialise` queues goes out with the first frame
 (0.10 s after the host's start, where it was dropped before and the
