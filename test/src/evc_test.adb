@@ -105,6 +105,7 @@ with EVC_Test_VBC;
 with EVC_Test_Loop;
 with EVC_Test_RBC;       use EVC_Test_RBC;
 with EVC_Test_Authority; use EVC_Test_Authority;
+with EVC_Test_Shortening;
 with EVC_Test_Levels;    use EVC_Test_Levels;
 with EVC_Test_Procedures;
 with EVC_Test_Train_Data;
@@ -217,6 +218,7 @@ begin
    Scenario_SSP_Replacement;
    Scenario_TSR;
    Scenario_Store_Full;
+   EVC_Test_Shortening.Run_All;
    Scenario_MA;
    Scenario_Section_Timer;
    Scenario_Section_Timer_Stopped;
