@@ -46,7 +46,12 @@ with EVC_Track_Conditions;
 with EVC_Track_Description;
 with EVC_Levels;
 with EVC_Test_Authority;
+with EVC_Test_Levels;
 with EVC_Train_Data;
+with ETCS_Message;
+with ETCS_Message_Catalogue;
+with EVC_Bytes;
+with EVC_Radio;
 with Interfaces;
 
 package body EVC_Test_Profiles is
@@ -4422,6 +4427,121 @@ package body EVC_Test_Profiles is
          EVC_Track_Conditions.Clear;
       end Group_Shortening;
 
+      --  4.8.5.5, 3.8.5.1.5: level 2 in FS with the RBC's MA to 1600 m;
+      --  the RBC's message 24 brings forty track conditions from 900 m to
+      --  1295 m, the store full; the group 10 at 100 m announces level 1
+      --  at 300 m; the group 20 at 250 m gives an MA to 250 + Last_M m
+      --  with one track condition at 1400 m (beyond the forty, so that
+      --  its own profile cuts none of them), kept in the transition
+      --  buffer (4.8.3 [1]) and released at 300 m. To 900 m the deletion
+      --  of the shortened MA removes the forty: taken, no brake. To
+      --  1350 m it leaves them: refused, the service brake. To 2000 m (no
+      --  shortening): refused, the service brake of a refused set
+      --  (decision: the user, 2026-12-14). The brake one cycle after the
+      --  release (Defer_Set_Refusal), and at standstill the MA shortened
+      --  to the train; the train interface's speed is 10 m/s here
+      procedure Set_Shortening (Last_M : Natural) is
+         Short_0 : constant Natural :=
+           SI_Seen (SI.Info_MA, SI.Change_Short_Refused);
+         SB_At   : Natural := 0;
+         Cycle   : Natural := 0;
+         Rel_At  : Natural := 0;
+         SB_Cm   : Integer_64 := 0;
+         function TC_N return Natural is (TCo.Conditions.Count);
+         --  the RBC's message 24 (referring to the group 10) with forty
+         --  track conditions from 500 m to 895 m in two packets 68
+         function Forty return EVC_Bytes.Byte_Array is
+            W  : Writer_T;
+            V  : ETCS_Message.Value_Array := (others => 0);
+            OK : Boolean;
+         begin
+            V (3) := Interfaces.Unsigned_64
+              (EVC_Radio.T_Train_At
+                 (Interfaces.Unsigned_64 (EVC_Core.Time_Ms)));
+            V (5) := 123;
+            V (6) := 10;
+            Start_Message (W, ETCS_Message_Catalogue.Track_M24, V);
+            T68.Encode (Conditions (800, 19), W, OK);
+            Check (OK, "set shortening: packet 68 encoded");
+            T68.Encode (Conditions (1_000, 19), W, OK);
+            Check (OK, "set shortening: packet 68 encoded");
+            return Message_Bytes (W);
+         end Forty;
+         function Last return Integer_64 is
+           (if MAu.MA.Present and then MAu.MA.Count > 0
+            then Est (MAu.MA.Sections (MAu.MA.Count).Finish) else -1);
+         Name : constant String := "set shortening" & Last_M'Image & ": ";
+      begin
+         Start_X;
+         EVC_Core.Set_Mode_For_Test (M_FS, L2);
+         Add_Group (Group (10, 100));
+         Carry (1, 0, EVC_Test_Levels.Order
+                        (ETCS_Variables.M_LEVELTR_Level_1, 200));
+         Add_Group (Group (20, 250));
+         Carry (2, 0, MA_Of ((1 => Last_M)));
+         Carry (2, 1, Grad ((1 => (0, 0), 2 => (2500, End_Mark))));
+         Carry (2, 1, SSP ((1 => (0, 100, False),
+                            2 => (2500, End_Mark, False))));
+         Carry (2, 1, Conditions (1_150, 0));
+         Check (Encodes_OK, Name & "encoded");
+         EVC_Test_Authority.Establish_Session;
+         Run_X (15_000);
+         Give_Radio_Message
+           (1, EVC_Test_Authority.Radio_MA (10, (600, 900)));
+         Stand_X (100);
+         Give_Radio_Message (1, Forty);
+         Stand_X (100);
+         Check (TC_N = 40 and then Last = 160_000,
+                Name & "the RBC's MA and its forty taken, got"
+                & TC_N'Image & Last'Image);
+         while Train_Cm < 32_000 loop
+            Step_X (40);
+            Cycle := Cycle + 1;
+            if Rel_At = 0 and then EVC_Levels.Level = L1 then
+               Rel_At := Cycle;
+            end if;
+            if SB_At = 0 and then TIU_Out /= 16#FFFF#
+              and then TIU_Out mod 256 / 2 mod 2 = 1
+            then
+               SB_At := Cycle;
+               SB_Cm := Train_Cm;
+            end if;
+         end loop;
+         Check (Rel_At > 0 and then SI.Balise_Buffered = 0,
+                Name & "level 1 at 300 m, the set released");
+         if Last_M = 650 then
+            --  B11214: a record Change_Short_Refused is seen in this run
+            Check (TC_N = 1 and then Last = 90_000 and then SB_At = 0,
+                   Name & "the room counted after the deletion of the "
+                   & "shortened MA (3.8.5.1.5), the set taken, no brake, got"
+                   & TC_N'Image & Last'Image & SB_Cm'Image);
+         else
+            --  the set released in the cycle of the transition, after
+            --  the modes step: its reaction requested in the next cycle
+            --  (Defer_Set_Refusal), the brake on the train interface then
+            Check (TC_N = 40 and then Last = 160_000
+                   and then SB_At = Rel_At + 1,
+                   Name & "no room, the set refused, the service brake on "
+                   & "the train interface (cycle" & SB_At'Image
+                   & ", released in" & Rel_At'Image & ", at" & SB_Cm'Image
+                   & " cm), got" & TC_N'Image & Last'Image);
+            --  B11214: an MA to 900 m against the stored 1100 m is not
+            --  judged a shortening at the release (no note), one to 700 m
+            --  is; the reaction is the refused set's either way
+            Check (SI_Seen (SI.Info_MA, SI.Change_Short_Refused) = Short_0,
+                   Name & "the shortening not noted (B11214)");
+            Stand;
+            Stand;
+            Check (MAu.MA.Withdrawn
+                   and then not (TIU_Out /= 16#FFFF#
+                                 and then TIU_Out mod 256 / 2 mod 2 = 1),
+                   Name & "at standstill the MA shortened to the train "
+                   & "(3.16.2.4.4.2 by analogy), the brake released");
+         end if;
+         EVC_Track_Description.Clear;
+         EVC_Track_Conditions.Clear;
+      end Set_Shortening;
+
    begin
       Check_Capacity ("SSP", TD.SSP_Capacity, Decided_SSP);
       Check_Capacity ("gradients", TD.Gradient_Capacity, Decided_Gradients);
@@ -4712,6 +4832,9 @@ package body EVC_Test_Profiles is
       Group_Shortening (10, 300);
       Group_Shortening (9, 300);
       Group_Shortening (10, 700);
+      Set_Shortening (650);
+      Set_Shortening (1_100);
+      Set_Shortening (1_750);
    end Scenario_Store_Full;
 
 
