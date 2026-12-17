@@ -254,6 +254,14 @@ is
                   return Boolean
      with Global => State;
 
+   --  3.8.5.1.5: the needs N counted after the deletion of a shortened
+   --  MA of the same message from the frame position X (Delete_Beyond,
+   --  run before its packets are taken): the stores the message brings
+   --  something to cut there too
+   --  @req 3.8.5.1.5
+   procedure Need_Deletion (N : in out Needs_T; X : Dist_T)
+     with Global => null;
+
    --  A.3.4.1.3 [1], [10]: the track conditions are reset beyond X
    procedure Delete_Beyond (T          : Origin_Table_T;
                             X          : Dist_T;

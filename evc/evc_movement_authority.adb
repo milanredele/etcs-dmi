@@ -251,6 +251,7 @@ is
                                 Before  : Natural;
                                 Outcome : in out Outcome_T)
      with Post => Outcome.Accepted = Outcome.Accepted'Old
+                  and then Outcome.Shortened = Outcome.Shortened'Old
    is
    begin
       Outcome.Delete := True;
@@ -356,6 +357,7 @@ is
      with Global => (In_Out => Current),
           Post => Current.Present = Current.Present'Old
                   and then Outcome.Accepted = Outcome.Accepted'Old
+                  and then Outcome.Shortened = Outcome.Shortened'Old
    is
    begin
       Current.Withdrawn := True;
@@ -395,6 +397,7 @@ is
      with Global => (In_Out => Current),
           Post => Current.Present = Current.Present'Old
                   and then Outcome.Accepted = Outcome.Accepted'Old
+                  and then Outcome.Shortened = Outcome.Shortened'Old
    is
    begin
       Current.Has_OL := False;
@@ -438,6 +441,18 @@ is
       end if;
       return Kept (S, X0, T) + 1 + X.Count <= Max_Sections;
    end Joinable;
+
+   function Shortens (X : MA_T; T : Origin_Table_T) return Boolean is
+     (Current.Present and then Current.Sense = X.Sense
+      and then not Is_LOA (X)
+      and then (Is_LOA (Current)
+                or else A (X.Sense, Frame (T, SvL_Location (X), Max_Item))
+                        < A (X.Sense,
+                             Frame (T, SvL_Location (Current), Max_Item))))
+     with Refined_Global => Current;
+
+   function Deletion_X (X : MA_T; T : Origin_Table_T) return Dist_T is
+     (Frame (T, SvL_Location (X), Estimated_Item));
 
    --  3.8.5.1 b), 3.8.5.1.2: the infill MA New_MA, its start the infill
    --  location reference, joined to the current MA: the sections of the
@@ -550,14 +565,7 @@ is
       end if;
 
       --  3.8.5.1.3, 3.8.5.1.4, 3.8.5.2.4
-      if Old.Present and then Old.Sense = S and then not Is_LOA (X) then
-         if Is_LOA (Old)
-           or else A (S, Frame (T, SvL_Location (X), Max_Item))
-                   < A (S, Frame (T, SvL_Location (Old), Max_Item))
-         then
-            Outcome.Shortened := True;
-         end if;
-      end if;
+      Outcome.Shortened := Shortens (X, T);
 
       --  the section timers and the LOA speed timer: from the passage
       --  over the first balise of the group, the time the message came

@@ -1045,8 +1045,10 @@ package body EVC_Test_EOLM is
 
    procedure Scenario_Loop_Room is
       --  a loop message without a packet 136: one packet 70 of an axle
-      --  load category at D_M from the group of the EOLM
-      function Axle_Loop (D_M : Natural) return Byte_Array is
+      --  load category at D_M from the group of the EOLM, then, when
+      --  Last_M is not 0, an MA of sections of 400 m and Last_M
+      function Axle_Loop (D_M : Natural; Last_M : Natural := 0)
+                          return Byte_Array is
          W  : Writer_T;
          OK : Boolean := True;
          RS : T70.Packet_T;
@@ -1066,6 +1068,9 @@ package body EVC_Test_EOLM is
          RS.M_LINEAXLELOADCAT := 7;
          RS.N_ITER := 0;
          T70.Encode (RS, W, OK);
+         if Last_M /= 0 then
+            T12.Encode (MA_Of ((400, Last_M)), W, OK);
+         end if;
          ETCS_Bits.Write (W, 8, 255);
          Check (OK, "loop room: the loop message encoded");
          declare
@@ -1137,15 +1142,102 @@ package body EVC_Test_EOLM is
                 (if Fill = Max
                  then "loop room: a loop message without room in a store "
                       & "ignored as a whole, nothing lost, no reaction "
-                      & "(3.16.1.1, 3.16.1.4; decision pending: the "
-                      & "radio infill message's reaction)"
+                      & "(3.16.1.1, 3.16.1.4; no shortened MA in it: "
+                      & "decision, the user, 2026-12-17)"
                  else "loop room: a loop message that fits taken")
                 & ", got" & Count'Image & Lost'Image);
+         Check (not EVC_Core.Brake_Commands.SB,
+                "loop room: a loop message without a shortened MA keeps "
+                & "its path's reaction, no service brake");
          EVC_Core.Initialise;
       end Run_Case;
+
+      --  3.8.5.1.5: the same with the loop message's MA to 500 + Last_M
+      --  m, shorter than the stored one's (1900 m, 3.8.5.1.3): to 700 m
+      --  the deletion beyond it removes the route suitability data of the
+      --  group (900 m on), so the message fits after it, taken whether
+      --  the store was full (Fill = Max) or one below it (the same
+      --  stores and MA both ways); to 1600 m the deletion leaves them:
+      --  with the store full the message is refused and the reaction of
+      --  EVC_Position.Refuse_Shortening requested (decision: the user,
+      --  2026-12-17), one below full it fits as counted and is taken
+      procedure Run_Short (Fill : Natural; Last_M : Natural) is
+         package MAu renames EVC_Movement_Authority;
+         package SI renames EVC_Stored_Information;
+         Short_0 : Natural;
+         Req     : Boolean;
+         Saw_SB  : Boolean := False;
+         Max     : constant Natural := EVC_Track_Description.Max_Suitability;
+         EOA     : constant Integer_64 := Integer_64 (500 + Last_M) * 100;
+         function Last return Integer_64 is
+           (if MAu.MA.Present and then MAu.MA.Count > 0
+            then Est (MAu.MA.Sections (MAu.MA.Count).Finish) else -1);
+      begin
+         Start_X;
+         EOLM_Group (10, 100, 7, 0, 1500, 5);
+         Carry (1, 0, SSP ((1 => (0, 100, False))));
+         Carry (1, 0, Grad ((1 => (0, 0))));
+         Carry (1, 1, MA_Of ((400, 1400)));
+         Add_Group (Group (20, 110));
+         Carry (2, 0, Gauges (900, Fill / 2 - 1));
+         Carry (2, 1, Gauges (1_300, Fill - Fill / 2 - 1));
+         Check (Encodes_OK, "loop shortening: the telegrams encoded");
+         Run_X (30_000);
+         Short_0 := SI_Seen (SI.Info_MA, SI.Change_Shortened);
+         Check (Count = Fill and then Last = 190_000,
+                "loop shortening: the data filled, the MA to 1900 m, got"
+                & Count'Image & Last'Image);
+         Input (LTM, Axle_Loop (1_700, Last_M));
+         Step_X (100);
+         Req := EVC_Position.Linking_Reaction_Requested
+                and then SI.Shortening_Refused;
+         --  the service brake commanded on the next 50 m (the TIU output)
+         for K in 1 .. 5 loop
+            Step_X (1_000);
+            Saw_SB := Saw_SB or else
+              (TIU_Out /= 16#FFFF# and then TIU_Out mod 256 / 2 mod 2 = 1);
+         end loop;
+         if Last_M = 200 or else Fill < Max then
+            Check (Count = (if Last_M = 200 then 1 else Fill + 1)
+                   and then Lost = 0 and then Last = EOA
+                   and then SI_Seen (SI.Info_MA, SI.Change_Shortened)
+                              = Short_0 + 1
+                   and then not Req and then not Saw_SB,
+                   "loop shortening: the room counted after the deletion "
+                   & "of the shortened MA (3.8.5.1.5), the message taken, "
+                   & "with the store "
+                   & (if Fill = Max then "full" else "one below full")
+                   & ", got" & Count'Image & Lost'Image & Last'Image
+                   & Req'Image);
+         else
+            Check (Count = Fill and then Lost = 0 and then Last = 190_000
+                   and then Req,
+                   "loop shortening: no room after the deletion, the "
+                   & "message refused, the reaction of Refuse_Shortening "
+                   & "requested (decision: the user, 2026-12-17), got"
+                   & Count'Image & Last'Image & Req'Image);
+            Check (Saw_SB,
+                   "loop shortening: refused with its shortened MA, the "
+                   & "service brake commanded (decision: the user, "
+                   & "2026-12-17)");
+            Stand;
+            Stand;
+            Check (MAu.MA.Withdrawn
+                   and then not (TIU_Out /= 16#FFFF#
+                                 and then TIU_Out mod 256 / 2 mod 2 = 1),
+                   "loop shortening: at standstill the brake released and "
+                   & "the MA shortened to the train (3.16.2.4.4.2 by "
+                   & "analogy), got" & MAu.MA.Withdrawn'Image);
+         end if;
+         EVC_Core.Initialise;
+      end Run_Short;
    begin
       Run_Case (EVC_Track_Description.Max_Suitability);
       Run_Case (EVC_Track_Description.Max_Suitability - 1);
+      Run_Short (EVC_Track_Description.Max_Suitability, 200);
+      Run_Short (EVC_Track_Description.Max_Suitability - 1, 200);
+      Run_Short (EVC_Track_Description.Max_Suitability, 1_100);
+      Run_Short (EVC_Track_Description.Max_Suitability - 1, 1_100);
    end Scenario_Loop_Room;
 
    --  Level 2 FS with the RBC's MA to the group 20 at 1000 m (sections to

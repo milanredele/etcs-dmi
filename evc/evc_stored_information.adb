@@ -51,6 +51,8 @@ package body EVC_Stored_Information
        Refined_State => (State => (Snap, Sources, Steps, Ceiling,
                                    Failures, Msg_Count, Last_Orient,
                                    Orient_Seen, Events, Event_N, Cut,
+                                   Short_Refused, Short_Pending,
+                                   Set_Pending, Set_Pending_Id,
                                    Indicated, Indicated_N, Sent, Sent_N,
                                    Cond_Due, Plan, Plan_Due,
                                    Driver_Slippery, PBD_Last, PBD_Known,
@@ -167,6 +169,19 @@ is
    end record;
    type Refusals_T is array (EVC_Radio_Info.Index_T) of Refusal_T;
    Refused_M       : Refusals_T := (others => (others => <>));
+   --  a message of the step refused as a whole carried an MA that would
+   --  shorten the stored one, or such an MA was left unstored by a limit
+   --  of ours or after its deletion ran (Shortening_Refused)
+   Short_Refused   : Boolean := False;
+   --  a set of the transition buffer refused at its release after the
+   --  cycle's mode step, its reaction due at the next cycle's
+   --  (Defer_Set_Refusal, Take_Set_Refusal)
+   Set_Pending     : Boolean := False;
+   --  a shortened MA of a radio message released from the transition
+   --  buffer refused (Evaluate_Released), its reaction due at the next
+   --  cycle's: Evaluate starts Short_Refused with it
+   Short_Pending   : Boolean := False;
+   Set_Pending_Id  : EVC_Balise_Groups.Identity_T := (others => <>);
 
    --  the track description was deleted by a timer of the MA
    --  or by the contact supervision (A.3.4.1.2 i) in the last Evaluate
@@ -228,6 +243,29 @@ is
    function Refused_Group return EVC_Balise_Groups.Identity_T is
      (Refused_Id);
    function Refused_Linked return Boolean is (Refused_Lk);
+   function Shortening_Refused return Boolean is (Short_Refused);
+
+   procedure Defer_Set_Refusal
+     with Refined_Global => (Input    => Refused_Id,
+                             Output   => (Set_Pending, Set_Pending_Id),
+                             Proof_In => Snap)
+   is
+   begin
+      Set_Pending := True;
+      Set_Pending_Id := Refused_Id;
+   end Defer_Set_Refusal;
+
+   procedure Take_Set_Refusal (Due : out Boolean;
+                               Id  : out EVC_Balise_Groups.Identity_T)
+     with Refined_Global => (Input    => Set_Pending_Id,
+                             In_Out   => Set_Pending,
+                             Proof_In => Snap)
+   is
+   begin
+      Due := Set_Pending;
+      Id := Set_Pending_Id;
+      Set_Pending := False;
+   end Take_Set_Refusal;
    function Radio_Refused (I : EVC_Radio_Info.Index_T) return Boolean is
      (Refused_M (I).Refused);
    function Radio_Refused_Accepting (I : EVC_Radio_Info.Index_T)
@@ -358,6 +396,18 @@ is
       end if;
    end Record_Event;
 
+   --  The message of number Msg refused as a whole with a shortened MA,
+   --  or its shortened MA left unstored by a limit of ours or after its
+   --  deletion ran: recorded, for the reaction (Shortening_Refused)
+   procedure Note_Shortening (Msg : Natural)
+     with Global => (Output => Short_Refused,
+                     In_Out => (Events, Event_N))
+   is
+   begin
+      Short_Refused := True;
+      Record_Event (Info_MA, Change_Short_Refused, Msg);
+   end Note_Shortening;
+
    procedure Clear is
    begin
       EVC_Origins.Clear;
@@ -420,6 +470,10 @@ is
       Refused_Id := (others => <>);
             Refused_Lk := False;
       Refused_M := (others => (others => <>));
+      Short_Refused := False;
+      Set_Pending := False;
+      Set_Pending_Id := (others => <>);
+      Short_Pending := False;
       Ext := (Count => 0, List => (others => (others => <>)));
       Tun := (others => <>);
       Balise_Buffer.Clear;
@@ -531,6 +585,48 @@ is
 
    --  The deletions an MA operation asks for
 
+   --  A.3.4.1.3: of the messages before Before, from the frame position
+   --  X (the location To) on, the gradients, SSP, ASP, route
+   --  suitability, mode profile and signalling related speed restriction
+   --  deleted, the track conditions reset; TSRs, level crossings,
+   --  adhesion and national values in use unchanged
+   procedure Delete_Stored (T      : Origin_Table_T;
+                            X      : Dist_T;
+                            To     : Location_T;
+                            Before : Natural)
+     with Global => (In_Out => (EVC_Track_Description.State,
+                                EVC_Movement_Authority.State,
+                                EVC_Track_Conditions.State,
+                                EVC_Text_Messages.State,
+                                EVC_National_Values.State),
+                     Output => Cut)
+   is
+   begin
+      EVC_Track_Description.Delete_Beyond (T, X, To, Before);
+      EVC_Movement_Authority.Delete_Beyond (T, X, To, Before);
+      EVC_Track_Conditions.Delete_Beyond (T, X, To, Before);
+      --  [8], [13]: the location based texts beyond the same location
+      EVC_Text_Messages.Delete_Beyond (X);
+      --  the linking, the SH list, the reversing area and the RBC
+      --  transition order are the other units' (Cut_X)
+      Cut := (Due => True, X => X, RIU => True,
+              Rank => EVC_Position.No_Rank);
+      --  [1], [10]: the national values not yet applicable, due at a
+      --  location beyond the same location
+      if EVC_National_Values.Pending then
+         declare
+            L : constant Location_T := EVC_National_Values.Pending_At;
+            S : constant Sense_T :=
+              (if L.Origin /= 0 and then T (L.Origin).Used
+               then T (L.Origin).Sense else Plus);
+         begin
+            if A (S, Frame (T, L, Estimated_Item)) >= A (S, X) then
+               EVC_National_Values.Delete_Pending;
+            end if;
+         end;
+      end if;
+   end Delete_Stored;
+
    --  @req 3.7.3.3, 3.10.2.2 b) last sentence, A.3.4.1.3 Table-footnote [1]
    --  @req A.3.4.1.3 Table-footnote [7], A.3.4.1.3 Table-footnote [8]
    --  @req A.3.4.1.3 Table-footnote [9], A.3.4.1.3 Table-footnote [10]
@@ -562,37 +658,7 @@ is
          Record_Event (Info_MA, Change_LOA, 0);
       end if;
       if O.Delete then
-         --  A.3.4.1.3: gradients, SSP, ASP, route suitability, mode
-         --  profile, signalling related speed restriction deleted, track
-         --  conditions reset; TSRs, level crossings, adhesion, national
-         --  values unchanged
-         EVC_Track_Description.Delete_Beyond
-           (T, O.Delete_X, O.Delete_To, O.Delete_Before);
-         EVC_Movement_Authority.Delete_Beyond
-           (T, O.Delete_X, O.Delete_To, O.Delete_Before);
-         EVC_Track_Conditions.Delete_Beyond
-           (T, O.Delete_X, O.Delete_To, O.Delete_Before);
-         --  [8], [13]: the location based texts beyond the same location
-         EVC_Text_Messages.Delete_Beyond (O.Delete_X);
-         --  the linking, the SH list, the reversing area and the RBC
-         --  transition order are the other units' (Cut_X)
-         Cut := (Due => True, X => O.Delete_X, RIU => True,
-                 Rank => EVC_Position.No_Rank);
-         --  [1], [10]: the national values not yet applicable, due at a
-         --  location beyond the same location
-         if EVC_National_Values.Pending then
-            declare
-               L : constant Location_T := EVC_National_Values.Pending_At;
-               S : constant Sense_T :=
-                 (if L.Origin /= 0 and then T (L.Origin).Used
-                  then T (L.Origin).Sense else Plus);
-            begin
-               if A (S, Frame (T, L, Estimated_Item)) >= A (S, O.Delete_X)
-               then
-                  EVC_National_Values.Delete_Pending;
-               end if;
-            end;
-         end if;
+         Delete_Stored (T, O.Delete_X, O.Delete_To, O.Delete_Before);
       end if;
    end Apply;
 
@@ -1153,7 +1219,7 @@ is
                                 EVC_Track_Conditions.State,
                                 EVC_Text_Messages.State,
                                 EVC_National_Values.State,
-                                Events, Event_N, Cut))
+                                Events, Event_N, Cut, Short_Refused))
    is
       O : EVC_Movement_Authority.Outcome_T;
    begin
@@ -1173,6 +1239,15 @@ is
          MA_Accepted := True;
       else
          Record_Event (Info_MA, Change_Rejected, M.Msg);
+         --  an infill MA that would shorten, refused by Joinable (a
+         --  decision of ours, not the text's): not ignored. Decision:
+         --  the user, 2026-12-17 (Shortening_Refused)
+         if X.Present and then Infill
+           and then not EVC_Movement_Authority.Joinable (X, T)
+           and then EVC_Movement_Authority.Shortens (X, T)
+         then
+            Note_Shortening (M.Msg);
+         end if;
       end if;
    end Store_MA;
 
@@ -1250,7 +1325,7 @@ is
                                 EVC_Text_Messages.State,
                                 EVC_National_Values.State,
                                 EVC_LS_Display.State,
-                                Events, Event_N, Cut))
+                                Events, Event_N, Cut, Short_Refused))
    is
       OK : Boolean;
    begin
@@ -1688,7 +1763,8 @@ is
                                 EVC_National_Values.State,
                                 EVC_Levels.State, EVC_Sessions.State,
                                 EVC_LS_Display.State,
-                                Events, Event_N, Cut, TAF_L2_New,
+                                Events, Event_N, Cut, Short_Refused,
+                                TAF_L2_New,
                                 TAF_L2_Loc, EOLM_New, EOLM_Got),
                      Input  => (EVC_Train_Data.State, Group_Country))
    is
@@ -1971,7 +2047,8 @@ is
                                 EVC_National_Values.State,
                                 EVC_Levels.State, EVC_Sessions.State,
                                 EVC_LS_Display.State,
-                                Events, Event_N, Cut, Balise_Buffer.State,
+                                Events, Event_N, Cut, Short_Refused,
+                                Balise_Buffer.State,
                                 TAF_L2_New, TAF_L2_Loc, EOLM_New, EOLM_Got),
                      Input  => (EVC_Position.State, EVC_Train_Data.State,
                                 EVC_Radio_Info.State, Group_Country)),
@@ -2776,6 +2853,136 @@ is
       end if;
    end Need_Packet;
 
+   --  A.3.4.1.3 [1], 3.8.5.1.5: the deletion that a shortened MA of a
+   --  message orders, of the information stored before that message:
+   --  from the frame position X, the location To, of the messages before
+   --  Before (EVC_Movement_Authority.Shortens, Deletion_X)
+   type Deletion_T is record
+      Due    : Boolean := False;
+      X      : Dist_T := 0;
+      To     : Location_T := (others => <>);
+      Before : Natural := 0;
+   end record;
+
+   --  The room of the profile stores for a message: as counted, only
+   --  after the deletion of its shortened MA (3.8.5.1.5), none
+   type Room_T is (Room_Fits, Room_After_Deletion, Room_None);
+
+   --  The MA of the packet P (12 or 15, read by R) of the message M as
+   --  Take_MA_Packet decodes it with the context A: Del its deletion when
+   --  Accept_MA would judge it a shortening (a packet 12 accepted by the
+   --  MA's row of 4.8.3; a packet 15 judged by its message's filters
+   --  before). No_Inline: the MA decoded lives in this frame only
+   procedure Need_MA (P   : ETCS_Catalogue.Packet_Kind_T;
+                      R   : in out Reader_T;
+                      M   : Message_T;
+                      T   : Origin_Table_T;
+                      A   : EVC_Acceptance.Context_T;
+                      Del : in out Deletion_T)
+     with No_Inline,
+          Global => (Input => EVC_Movement_Authority.State)
+   is
+      procedure Judge (X : EVC_Movement_Authority.MA_T) is
+      begin
+         if X.Present and then EVC_Movement_Authority.Shortens (X, T) then
+            Del := (Due    => True,
+                    X      => EVC_Movement_Authority.Deletion_X (X, T),
+                    To     => EVC_Movement_Authority.SvL_Location (X),
+                    Before => X.Msg);
+         end if;
+      end Judge;
+
+      OK : Boolean;
+   begin
+      if ETCS_Catalogue."=" (P, ETCS_Catalogue.Track_P12) then
+         declare
+            X : ETCS_Track_Packets.P12.Packet_T;
+         begin
+            ETCS_Track_Packets.P12.Decode (R, X, OK);
+            if OK and then EVC_Acceptance.Accepted
+                             (EVC_Acceptance.Movement_Authority, A)
+            then
+               Judge (EVC_Movement_Authority.From_Packet (X, M));
+            end if;
+         end;
+      else
+         declare
+            X : ETCS_Track_Packets.P15.Packet_T;
+         begin
+            ETCS_Track_Packets.P15.Decode (R, X, OK);
+            if OK then
+               Judge (EVC_Movement_Authority.From_Packet (To_P12 (X), M));
+            end if;
+         end;
+      end if;
+   end Need_MA;
+
+   --  The room of the stores for the needs D and C of the message Msg;
+   --  when it has none and carries a shortening Del, counted again after
+   --  its deletion (3.8.5.1.5: the deletion applies to what was stored
+   --  before the message, before any replacement): D and C cut there
+   --  (Need_Deletion), the second count on the same pair
+   --  @req 3.8.5.1.5
+   procedure Judge_Room (D    : in out EVC_Track_Description.Needs_T;
+                         C    : in out EVC_Track_Conditions.Needs_T;
+                         T    : Origin_Table_T;
+                         Msg  : Natural;
+                         Del  : Deletion_T;
+                         Room : out Room_T)
+     with Global => (Input => (EVC_Track_Description.State,
+                               EVC_Track_Conditions.State))
+   is
+   begin
+      if EVC_Track_Description.Fits (D, T, Msg)
+        and then EVC_Track_Conditions.Fits (C, T, Msg)
+      then
+         Room := Room_Fits;
+      elsif Del.Due then
+         EVC_Track_Description.Need_Deletion (D, Del.X);
+         EVC_Track_Conditions.Need_Deletion (C, Del.X);
+         Room := (if EVC_Track_Description.Fits (D, T, Msg)
+                    and then EVC_Track_Conditions.Fits (C, T, Msg)
+                  then Room_After_Deletion else Room_None);
+      else
+         Room := Room_None;
+      end if;
+   end Judge_Room;
+   pragma Warnings
+     (GNATprove, Off,
+      """*"" is set by ""Judge_Room"" but not used after the call",
+      Reason => "the needs are counted again in place by its second count");
+
+   --  The message Msg of the room Room: none, recorded (Change_No_Room,
+   --  byte 4 Detail), with a shortening Del noted too (Note_Shortening);
+   --  only after the deletion, the deletion Del run before any of its
+   --  packets is taken (3.8.5.1.5)
+   procedure Act_On_Room (T      : Origin_Table_T;
+                          Msg    : Natural;
+                          Room   : Room_T;
+                          Del    : Deletion_T;
+                          Detail : Natural)
+   is
+   begin
+      if Room = Room_None then
+         Record_Event (Info_Group, Change_No_Room, Detail);
+         if Del.Due then
+            Note_Shortening (Msg);
+         end if;
+      elsif Room = Room_After_Deletion then
+         Delete_Stored (T, Del.X, Del.To, Del.Before);
+      end if;
+   end Act_On_Room;
+
+   --  The message Msg taken after the deletion of its shortened MA ran
+   --  first (Room) with that MA not stored (Accepted False): noted
+   procedure Note_Unstored (Room : Room_T; Accepted : Boolean; Msg : Natural)
+   is
+   begin
+      if Room = Room_After_Deletion and then not Accepted then
+         Note_Shortening (Msg);
+      end if;
+   end Note_Unstored;
+
    --  The message of the taken group Tk leaves room in every profile
    --  store: its packets that Take_Group would give a store (valid for
    --  the direction, accepted by the filters of 4.8 with the context
@@ -2785,25 +2992,24 @@ is
    --  operated and with it the rule of the ASP's categories (6.6.2.1.4):
    --  when a telegram of another X or a packet 2 may change it, the
    --  lower categories are counted too (the larger count, a message
-   --  never taken beyond the room counted)
-   function Group_Fits (Tk       : EVC_Position.Taken_T;
-                        M        : Message_T;
-                        Infill_M : Message_T;
-                        T        : Origin_Table_T;
-                        Ctx      : Mode_Context_T;
-                        Has_41   : Boolean;
-                        Prior    : Prior_T) return Boolean
-     with Global => (Input => (EVC_Position.State, EVC_Train_Data.State,
-                               EVC_Radio_Info.State, EVC_Levels.State,
-                               EVC_Track_Description.State,
-                               EVC_Track_Conditions.State,
-                               EVC_System_Version.State))
+   --  never taken beyond the room counted). Without room, its MA
+   --  accepted by the same filters is judged (Need_MA): Room as
+   --  Judge_Room, acted on (Act_On_Room)
+   procedure Group_Room (Tk       : EVC_Position.Taken_T;
+                         M        : Message_T;
+                         Infill_M : Message_T;
+                         T        : Origin_Table_T;
+                         Ctx      : Mode_Context_T;
+                         Has_41   : Boolean;
+                         Prior    : Prior_T;
+                         Room     : out Room_T)
    is
       D     : EVC_Track_Description.Needs_T;
       C     : EVC_Track_Conditions.Needs_T;
       Lower : Boolean := Ctx.ASP_Lower_Categories;
       DK    : EVC_Track_Description.Packets_T;
       CK    : EVC_Track_Conditions.Packets_T;
+      Del   : Deletion_T;
    begin
       --  room for every store packet of the message: no decode
       for J in Tk.First .. Tk.First + Tk.Count - 1 loop
@@ -2817,7 +3023,8 @@ is
       if EVC_Track_Description.Room_For (DK)
         and then EVC_Track_Conditions.Room_For (CK)
       then
-         return True;
+         Room := Room_Fits;
+         return;
       end if;
       for J in Tk.First .. Tk.First + Tk.Count - 1 loop
          pragma Loop_Invariant (True);
@@ -2837,9 +3044,12 @@ is
             declare
                E : constant ETCS_Packet_Index.Entry_T :=
                  EVC_Position.Taken_Entry (J, P);
-               K : constant Order_Kind_T := Store_Order (E.Kind);
+               MA : constant Boolean :=
+                 ETCS_Catalogue."=" (E.Kind, ETCS_Catalogue.Track_P12);
+               K  : constant Order_Kind_T :=
+                 (if MA then K12 else Store_Order (E.Kind));
             begin
-               if Store_Kind (K)
+               if (MA or else Store_Kind (K))
                  and then EVC_Position.Valid_For
                             (E.Q_DIR, Tk.Group.Orientation, Tk.T)
                then
@@ -2855,24 +3065,30 @@ is
                        and then EVC_Acceptance.Accepted (Info_Of (K), A)
                      then
                         EVC_Position.Open_Taken_Packet (J, P, R);
-                        Need_Packet
-                          (K, R, (if Inf then Infill_M else M), T, A,
-                           Lower, E.Layout,
-                           EVC_Position.Taken_Version (J) in 16 .. 17,
-                           K = K68 and then Taken_Has
-                             (J, ETCS_Catalogue.Track_P206_V1_0),
-                           K = K70 and then Taken_Has
-                             (J, ETCS_Catalogue.Track_P207_V1_0),
-                           D, C);
+                        if MA then
+                           Need_MA (E.Kind, R,
+                                    (if Inf then Infill_M else M), T, A,
+                                    Del);
+                        else
+                           Need_Packet
+                             (K, R, (if Inf then Infill_M else M), T, A,
+                              Lower, E.Layout,
+                              EVC_Position.Taken_Version (J) in 16 .. 17,
+                              K = K68 and then Taken_Has
+                                (J, ETCS_Catalogue.Track_P206_V1_0),
+                              K = K70 and then Taken_Has
+                                (J, ETCS_Catalogue.Track_P207_V1_0),
+                              D, C);
+                        end if;
                      end if;
                   end;
                end if;
             end;
          end loop;
       end loop;
-      return EVC_Track_Description.Fits (D, T, M.Msg)
-        and then EVC_Track_Conditions.Fits (C, T, M.Msg);
-   end Group_Fits;
+      Judge_Room (D, C, T, M.Msg, Del, Room);
+      Act_On_Room (T, M.Msg, Room, Del, 0);
+   end Group_Room;
 
    --  4.8.3 [11]: a level transition order (packet 41) in the message of
    --  the group G of the position's last Update
@@ -2911,7 +3127,7 @@ is
                                 EVC_National_Values.State,
                                 EVC_Levels.State, EVC_Sessions.State,
                                 EVC_LS_Display.State,
-                                Events, Event_N, Cut, Msg_Count,
+                                Events, Event_N, Cut, Short_Refused, Msg_Count,
                                 Balise_Buffer.State, TAF_L2_New,
                                 TAF_L2_Loc, EOLM_New, EOLM_Got,
                                 EVC_System_Version.State,
@@ -2940,6 +3156,7 @@ is
         (Valid => EVC_Levels.Valid, Level => EVC_Levels.Level);
       --  the context of the group's packets (Take_Version_Context)
       Ctx_G       : Mode_Context_T;
+      Room        : Room_T;
    begin
       Find_41 (G, Has_41);
       if Msg_Count < Natural'Last - 1 then
@@ -2952,12 +3169,15 @@ is
       Infill_Message (Tk, M, T, Named, Infill_M);
       Group_Country := Tk.Group.Id.NID_C;
       --  3.16.1.1, 3.16.1.4: refused as a whole when a store has no
-      --  room for what it brings, its packets not taken (Group_Refused)
-      if not Group_Fits (Tk, M, Infill_M, T, Ctx, Has_41, Prior) then
+      --  room for what it brings, its packets not taken (Group_Refused),
+      --  a shortened MA in it noted (Shortening_Refused); 3.8.5.1.5: the
+      --  room counted after the deletion of a shortened MA, which then
+      --  runs first
+      Group_Room (Tk, M, Infill_M, T, Ctx, Has_41, Prior, Room);
+      if Room = Room_None then
          Refused_G := True;
          Refused_Id := Tk.Group.Id;
          Refused_Lk := Tk.Group.Linked;
-         Record_Event (Info_Group, Change_No_Room, 0);
          return;
       end if;
       --  3.17.3.4.1: an immediate set of the message first
@@ -3014,6 +3234,7 @@ is
       end loop;
       Complete_EOLM (Tk);
       Keep_Unit_Packets (Tk, M, Ctx_G, Has_41, Set_Open, Named);
+      Note_Unstored (Room, MA_Accepted, M.Msg);
    end Take_Group;
 
    procedure Take_Group_Message (G      : Positive;
@@ -3047,30 +3268,35 @@ is
       end loop;
    end Take_Groups;
 
+   --  The set S holds a packet of the layout L
+   function Set_Has (S : Positive; L : ETCS_Catalogue.Layout_T)
+                     return Boolean
+   is (for some P in 1 .. Balise_Buffer.Info (S).Count =>
+         ETCS_Catalogue."=" (Balise_Buffer.Layout (S, P), L))
+     with Pre => S <= Balise_Buffer.Count;
+
    --  The set S of the balise transition buffer leaves room in every
    --  profile store: its packets that Take_Balise_Set would give a store
    --  (accepted with the context A_Own, or A_Infill for its infill
-   --  packets located by Infill_M), counted as Group_Fits counts
-   function Set_Fits (S        : Positive;
-                      T        : Origin_Table_T;
-                      M_Own    : Message_T;
-                      Infill_M : Message_T;
-                      A_Own    : EVC_Acceptance.Context_T;
-                      A_Infill : EVC_Acceptance.Context_T;
-                      Lower    : Boolean;
-                      X1       : Boolean;
-                      With_206 : Boolean;
-                      With_207 : Boolean) return Boolean
-     with Global => (Input => (EVC_Train_Data.State, EVC_Radio_Info.State,
-                               Balise_Buffer.State,
-                               EVC_Track_Description.State,
-                               EVC_Track_Conditions.State)),
-          Pre => S <= Balise_Buffer.Count
+   --  packets located by Infill_M), counted as Group_Room counts
+   procedure Set_Room (S        : Positive;
+                       T        : Origin_Table_T;
+                       M_Own    : Message_T;
+                       Infill_M : Message_T;
+                       A_Own    : EVC_Acceptance.Context_T;
+                       A_Infill : EVC_Acceptance.Context_T;
+                       Lower    : Boolean;
+                       X1       : Boolean;
+                       With_206 : Boolean;
+                       With_207 : Boolean;
+                       Room     : out Room_T)
+     with Pre => S <= Balise_Buffer.Count
    is
-      D  : EVC_Track_Description.Needs_T;
-      C  : EVC_Track_Conditions.Needs_T;
-      DK : EVC_Track_Description.Packets_T;
-      CK : EVC_Track_Conditions.Packets_T;
+      D   : EVC_Track_Description.Needs_T;
+      C   : EVC_Track_Conditions.Needs_T;
+      DK  : EVC_Track_Description.Packets_T;
+      CK  : EVC_Track_Conditions.Packets_T;
+      Del : Deletion_T;
    begin
       --  room for every store packet of the set: no decode
       for P in 1 .. Balise_Buffer.Info (S).Count loop
@@ -3080,31 +3306,41 @@ is
       if EVC_Track_Description.Room_For (DK)
         and then EVC_Track_Conditions.Room_For (CK)
       then
-         return True;
+         Room := Room_Fits;
+         return;
       end if;
       for P in 1 .. Balise_Buffer.Info (S).Count loop
          pragma Loop_Invariant (True);
          declare
+            MA  : constant Boolean :=
+              ETCS_Catalogue."=" (Balise_Buffer.Kind (S, P),
+                                  ETCS_Catalogue.Track_P12);
             K   : constant Order_Kind_T :=
-              Store_Order (Balise_Buffer.Kind (S, P));
+              (if MA then K12 else Store_Order (Balise_Buffer.Kind (S, P)));
             Inf : constant Boolean := Balise_Buffer.Infill (S, P);
             A   : constant EVC_Acceptance.Context_T :=
               (if Inf then A_Infill else A_Own);
             R   : Reader_T;
          begin
-            if Store_Kind (K) and then EVC_Acceptance.Accepted (Info_Of (K), A)
+            if (MA or else Store_Kind (K))
+              and then EVC_Acceptance.Accepted (Info_Of (K), A)
             then
                Balise_Buffer.Open (S, P, R);
-               Need_Packet (K, R, (if Inf then Infill_M else M_Own), T, A,
-                            Lower, Balise_Buffer.Layout (S, P), X1,
-                            K = K68 and then With_206,
-                            K = K70 and then With_207, D, C);
+               if MA then
+                  Need_MA (ETCS_Catalogue.Track_P12, R,
+                           (if Inf then Infill_M else M_Own), T, A, Del);
+               else
+                  Need_Packet (K, R, (if Inf then Infill_M else M_Own), T,
+                               A, Lower, Balise_Buffer.Layout (S, P), X1,
+                               K = K68 and then With_206,
+                               K = K70 and then With_207, D, C);
+               end if;
             end if;
          end;
       end loop;
-      return EVC_Track_Description.Fits (D, T, M_Own.Msg)
-        and then EVC_Track_Conditions.Fits (C, T, M_Own.Msg);
-   end Set_Fits;
+      Judge_Room (D, C, T, M_Own.Msg, Del, Room);
+      Act_On_Room (T, M_Own.Msg, Room, Del, 2);
+   end Set_Room;
 
    --  4.8.5.6 b): the set S of the balise transition
    --  buffer judged like a new group message in the level now, its
@@ -3133,7 +3369,7 @@ is
                                 EVC_National_Values.State,
                                 EVC_Levels.State, EVC_Sessions.State,
                                 EVC_LS_Display.State,
-                                Events, Event_N, Cut, Msg_Count,
+                                Events, Event_N, Cut, Short_Refused, Msg_Count,
                                 TAF_L2_New, TAF_L2_Loc, EOLM_New, EOLM_Got,
                                 EVC_Origins.State, Refused_Id),
                      Input  => (EVC_Train_Data.State, Balise_Buffer.State,
@@ -3158,14 +3394,12 @@ is
       --  6.6.3.2.3 [9], [13]: a packet 206, 239 of X = 1 in the group's
       --  message
       With_239    : constant Boolean :=
-        (for some P in 1 .. I.Count =>
-           Balise_Buffer.Layout (S, P) = ETCS_Catalogue.Track_P239_V1_0);
+        Set_Has (S, ETCS_Catalogue.Track_P239_V1_0);
       With_206    : constant Boolean :=
-        (for some P in 1 .. I.Count =>
-           Balise_Buffer.Layout (S, P) = ETCS_Catalogue.Track_P206_V1_0);
+        Set_Has (S, ETCS_Catalogue.Track_P206_V1_0);
       With_207    : constant Boolean :=
-        (for some P in 1 .. I.Count =>
-           Balise_Buffer.Layout (S, P) = ETCS_Catalogue.Track_P207_V1_0);
+        Set_Has (S, ETCS_Catalogue.Track_P207_V1_0);
+      Room        : Room_T;
    begin
       Set_Network_Type (S, Network);
       if Msg_Count < Natural'Last - 1 then
@@ -3178,12 +3412,14 @@ is
       Infill_M := M_Own;
       Infill_Origin (Named, M_Own, T, Infill_M.Origin);
       --  3.16.1.1, 3.16.1.4: refused as a whole when a store has no room
-      --  for what it brings, as the group's message would have been
-      Fits := Set_Fits (S, T, M_Own, Infill_M, A_Own, A_Infill,
-                        Ctx.ASP_Lower_Categories, I.X1, With_206, With_207);
+      --  for what it brings, as the group's message would have been, a
+      --  shortened MA in it noted; 3.8.5.1.5: the room counted after the
+      --  deletion of a shortened MA, which then runs first
+      Set_Room (S, T, M_Own, Infill_M, A_Own, A_Infill,
+                Ctx.ASP_Lower_Categories, I.X1, With_206, With_207, Room);
+      Fits := Room /= Room_None;
       if not Fits then
          Refused_Id := I.Group;
-         Record_Event (Info_Group, Change_No_Room, 2);
          return;
       end if;
       for K in Order_Kind_T loop
@@ -3224,6 +3460,10 @@ is
             end if;
          end loop;
       end loop;
+      --  the set named for the reaction to a shortened MA left unstored
+      --  (Release_Balise_Set)
+      Note_Unstored (Room, MA_Accepted, M_Own.Msg);
+      Refused_Id := (if Short_Refused then I.Group else Refused_Id);
    end Take_Balise_Set;
 
    --  The radio message I of the cycle (EVC_Radio_Info), as
@@ -3506,22 +3746,26 @@ is
    --  @req 4.8.3.1.1 Table-footnote [3], 4.8.3.1.1 Table-footnote [17]
    --  @req 4.8.3.1.1 Table-footnote [5]
    --  The radio message I leaves room in every profile store: its
-   --  packets that Take_Radio would give a store (Group_Fits), or of
+   --  packets that Take_Radio would give a store (Group_Room), or of
    --  its radio infill area information those Take_Radio_Infill would
-   --  (Infill)
-   function Radio_Fits (I      : EVC_Radio_Info.Index_T;
-                        M      : Message_T;
-                        T      : Origin_Table_T;
-                        A      : EVC_Acceptance.Context_T;
-                        Order  : Boolean;
-                        Lower  : Boolean;
-                        P206   : Boolean;
-                        P207   : Boolean;
-                        Infill : Boolean) return Boolean
+   --  (Infill); without room its MA (packet 15, or the infill MA of
+   --  packet 12) is judged: Room and Del as Judge_Room
+   procedure Radio_Need (I      : EVC_Radio_Info.Index_T;
+                         M      : Message_T;
+                         T      : Origin_Table_T;
+                         A      : EVC_Acceptance.Context_T;
+                         Order  : Boolean;
+                         Lower  : Boolean;
+                         P206   : Boolean;
+                         P207   : Boolean;
+                         Infill : Boolean;
+                         Room   : out Room_T;
+                         Del    : out Deletion_T)
      with Global => (Input => (EVC_Train_Data.State,
                                EVC_Radio_Info.State, EVC_Levels.State,
                                EVC_Track_Description.State,
-                               EVC_Track_Conditions.State)),
+                               EVC_Track_Conditions.State,
+                               EVC_Movement_Authority.State)),
           Pre => I <= EVC_Radio_Info.Count
    is
       Sl : constant EVC_Radio_Info.Slot_T := EVC_Radio_Info.Slot (I);
@@ -3530,6 +3774,7 @@ is
       DK : EVC_Track_Description.Packets_T;
       CK : EVC_Track_Conditions.Packets_T;
    begin
+      Del := (others => <>);
       --  room for every store packet of the message: no decode
       for P in 1 .. EVC_Radio_Info.Packet_Count (I) loop
          pragma Loop_Invariant (True);
@@ -3539,17 +3784,21 @@ is
       if EVC_Track_Description.Room_For (DK)
         and then EVC_Track_Conditions.Room_For (CK)
       then
-         return True;
+         Room := Room_Fits;
+         return;
       end if;
       for P in 1 .. EVC_Radio_Info.Packet_Count (I) loop
          pragma Loop_Invariant (True);
          declare
-            E : constant ETCS_Packet_Index.Entry_T :=
+            E  : constant ETCS_Packet_Index.Entry_T :=
               EVC_Radio_Info.Packet_Entry (I, P);
-            K : constant Order_Kind_T := Store_Order (E.Kind);
-            R : Reader_T;
+            MA : constant Boolean :=
+              E.Kind in ETCS_Catalogue.Track_P15
+              or else (Infill and then E.Kind in ETCS_Catalogue.Track_P12);
+            K  : constant Order_Kind_T := Store_Order (E.Kind);
+            R  : Reader_T;
          begin
-            if Store_Kind (K)
+            if (MA or else Store_Kind (K))
               and then EVC_Position.Valid_For (E.Q_DIR, Sl.G, Sl.T)
               and then (if Infill then Radio_Infill_Packet (I, P)
                         else not (Sl.Level_2_Part
@@ -3559,31 +3808,38 @@ is
                                             (E.Kind, A, Order, Sl))
             then
                EVC_Radio_Info.Open_Packet (I, P, R);
-               Need_Packet (K, R, M, T, A, Lower, E.Layout,
-                            Sl.X1_Sender, K = K68 and then P206,
-                            K = K70 and then P207, D, C);
+               if MA then
+                  Need_MA (E.Kind, R, M, T, A, Del);
+               else
+                  Need_Packet (K, R, M, T, A, Lower, E.Layout,
+                               Sl.X1_Sender, K = K68 and then P206,
+                               K = K70 and then P207, D, C);
+               end if;
             end if;
          end;
       end loop;
-      return EVC_Track_Description.Fits (D, T, M.Msg)
-        and then EVC_Track_Conditions.Fits (C, T, M.Msg);
-   end Radio_Fits;
+      Judge_Room (D, C, T, M.Msg, Del, Room);
+   end Radio_Need;
 
    --  3.16.1.1, 3.16.1.4, 3.16.3.1.1.2: the radio message I is refused
-   --  as a whole when a store has no room for what it brings (Radio_Fits,
+   --  as a whole when a store has no room for what it brings (Radio_Need,
    --  with the message number Take_Radio gives it): not taken, the RBC
-   --  informed (Radio_Refused); a shortening and a conditional
-   --  emergency stop carry no profile. Infill: the message of a radio
-   --  infill unit (packet 136) located at the origin O, refused the same
-   --  way (an RIU is not informed)
+   --  informed (Radio_Refused), a shortened MA in it noted
+   --  (Shortening_Refused); 3.8.5.1.5: the room counted after the
+   --  deletion of a shortened MA, which then runs here, first (Room
+   --  Room_After_Deletion); a request to shorten the MA and a
+   --  conditional emergency stop carry no profile. Infill: the message of
+   --  a radio infill unit (packet 136) located at the origin O, refused
+   --  the same way (an RIU is not informed)
    procedure Radio_Room (I      : EVC_Radio_Info.Index_T;
                          T      : Origin_Table_T;
                          Ctx    : Mode_Context_T;
                          Infill : Boolean;
                          O      : EVC_Origins.Count_T;
-                         Fits   : out Boolean)
+                         Room   : out Room_T)
      with Pre => I <= EVC_Radio_Info.Count
    is
+      Del   : Deletion_T;
       Sl    : constant EVC_Radio_Info.Slot_T := EVC_Radio_Info.Slot (I);
       M     : constant Message_T :=
         (Origin   => (if Infill then O else Sl.Origin), Sense => Sl.S,
@@ -3595,20 +3851,23 @@ is
            EVC_Radio_Info.Packet_Entry (I, P).Kind
              in ETCS_Catalogue.Track_P41 | ETCS_Catalogue.Track_P46);
    begin
-      Fits := (not Infill
-               and then Sl.Action in EVC_Radio_Info.Shortening
-                                   | EVC_Radio_Info.Conditional_Stop)
-        or else Radio_Fits (I, M, T,
-                            Acceptance (Ctx, True, False, Infill => Infill),
-                            Order, Ctx.ASP_Lower_Categories,
-                            Radio_Old (I).P206, Radio_Old (I).P207, Infill);
-      if not Fits then
+      if not Infill
+        and then Sl.Action in EVC_Radio_Info.Shortening
+                            | EVC_Radio_Info.Conditional_Stop
+      then
+         Room := Room_Fits;
+         return;
+      end if;
+      Radio_Need (I, M, T, Acceptance (Ctx, True, False, Infill => Infill),
+                  Order, Ctx.ASP_Lower_Categories, Radio_Old (I).P206,
+                  Radio_Old (I).P207, Infill, Room, Del);
+      if Room = Room_None then
          Refused_M (I) := (Refused   => True,
                            Accepting => Sl.From_Accepting,
                            RIU       => Sl.From_RIU,
                            Stamp     => Sl.Stamp);
-         Record_Event (Info_Group, Change_No_Room, 1);
       end if;
+      Act_On_Room (T, M.Msg, Room, Del, 1);
    end Radio_Room;
 
    procedure Take_Radio (I      : EVC_Radio_Info.Index_T;
@@ -3624,7 +3883,8 @@ is
                                 EVC_National_Values.State,
                                 EVC_Levels.State, EVC_Sessions.State,
                                 EVC_LS_Display.State,
-                                Events, Event_N, Cut, Msg_Count, Radio_MA,
+                                Events, Event_N, Cut, Short_Refused,
+                                Msg_Count, Radio_MA,
                                 Proposal, Proposal_Origin, Proposal_Cover,
                                 Stop_Q, MA_Q, TAF_L2_New, TAF_L2_Loc,
                                 EOLM_New, EOLM_Got, Radio_SH, Radio_SH_N,
@@ -3738,7 +3998,8 @@ is
                                 Train  : Train_Frame_T;
                                 Ctx    : Mode_Context_T;
                                 Now_Ms : Unsigned_64;
-                                O      : EVC_Origins.Count_T)
+                                O      : EVC_Origins.Count_T;
+                                First  : Boolean)
      with No_Inline,
           Pre => I <= EVC_Radio_Info.Count
    is
@@ -3789,6 +4050,9 @@ is
       then
          Take_Radio_SH_List (I);
       end if;
+      --  First: its deletion ran first, its MA not stored (Store_MA)
+      Note_Unstored ((if First then Room_After_Deletion else Room_Fits),
+                     MA_Accepted, M.Msg);
    end Take_Radio_Infill;
 
    --  The radio message I of the cycle: a message 37 of a radio infill
@@ -3803,7 +4067,7 @@ is
    is
       O    : EVC_Origins.Count_T;
       Was  : constant Cut_T := Cut;
-      Fits : Boolean;
+      Room : Room_T;
    begin
       Cut.Due := False;
       MA_Q (I) := False;
@@ -3812,14 +4076,16 @@ is
               = ETCS_Catalogue.Track_P136)
       then
          Radio_Infill_Origin (I, T, O);
-         Radio_Room (I, T, Ctx, True, O, Fits);
-         if Fits then
-            Take_Radio_Infill (I, T, Train, Ctx, Now_Ms, O);
+         Radio_Room (I, T, Ctx, True, O, Room);
+         if Room /= Room_None then
+            Take_Radio_Infill (I, T, Train, Ctx, Now_Ms, O,
+                               Room = Room_After_Deletion);
          end if;
       else
-         Radio_Room (I, T, Ctx, False, 0, Fits);
-         if Fits then
+         Radio_Room (I, T, Ctx, False, 0, Room);
+         if Room /= Room_None then
             Take_Radio (I, T, Train, Ctx, Now_Ms);
+            Note_Unstored (Room, MA_Q (I), Msg_Count);
          end if;
       end if;
       Take_Radio_Cut (I, Was);
@@ -4418,23 +4684,26 @@ is
    --  The held loop message leaves room in every profile store: its
    --  packets that Take_Loop_Message would give a store, the infill ones
    --  located by M with the context A, the others by M_Other with
-   --  A_Other, counted as Radio_Fits counts. Without room the message is
-   --  ignored as a whole with no reaction, as a radio infill message is
-   --  (3.16.1.1, 3.16.1.4; 3.16.2 and 3.16.3 give no reaction of a loop
-   --  message); decision: the coordinator's by that analogy, the user's
-   --  confirmation pending (the alternative: the service brake of a
-   --  balise group refused, 3.16.2)
+   --  A_Other, counted as Radio_Need counts; without room its MA judged
+   --  (Need_MA): Room as Judge_Room, acted on (Act_On_Room). Without
+   --  room the message is ignored as a whole (3.16.1.1, 3.16.1.4;
+   --  3.16.2 and 3.16.3 give no reaction of a loop message): with no
+   --  reaction, as a radio infill
+   --  message is, when it carries no shortened MA, else with the service
+   --  brake (Shortening_Refused). Decision: the user, 2026-12-17
    --  @req 3.16.1.4
-   function Loop_Fits (G, Tr       : Direction_T;
-                       M, M_Other  : Message_T;
-                       T           : Origin_Table_T;
-                       A, A_Other  : EVC_Acceptance.Context_T;
-                       Lower       : Boolean) return Boolean
+   procedure Loop_Room (G, Tr       : Direction_T;
+                        M, M_Other  : Message_T;
+                        T           : Origin_Table_T;
+                        A, A_Other  : EVC_Acceptance.Context_T;
+                        Lower       : Boolean;
+                        Room        : out Room_T)
    is
-      D  : EVC_Track_Description.Needs_T;
-      C  : EVC_Track_Conditions.Needs_T;
-      DK : EVC_Track_Description.Packets_T;
-      CK : EVC_Track_Conditions.Packets_T;
+      D   : EVC_Track_Description.Needs_T;
+      C   : EVC_Track_Conditions.Needs_T;
+      DK  : EVC_Track_Description.Packets_T;
+      CK  : EVC_Track_Conditions.Packets_T;
+      Del : Deletion_T;
    begin
       --  room for every store packet of the message: no decode
       for P in 1 .. EVC_Received.Loop_Packet_Count loop
@@ -4445,40 +4714,49 @@ is
       if EVC_Track_Description.Room_For (DK)
         and then EVC_Track_Conditions.Room_For (CK)
       then
-         return True;
+         Room := Room_Fits;
+         return;
       end if;
       for P in 1 .. EVC_Received.Loop_Packet_Count loop
          pragma Loop_Invariant (True);
          declare
             E   : constant ETCS_Packet_Index.Entry_T :=
               EVC_Received.Loop_Packet (P);
-            K   : constant Order_Kind_T := Store_Order (E.Kind);
+            MA  : constant Boolean := E.Kind in ETCS_Catalogue.Track_P12;
+            K   : constant Order_Kind_T :=
+              (if MA then K12 else Store_Order (E.Kind));
             Inf : constant Boolean := Loop_Infill_Packet (P, G, Tr);
             Ctx : constant EVC_Acceptance.Context_T :=
               (if Inf then A else A_Other);
             R   : Reader_T;
          begin
-            if Store_Kind (K)
+            if (MA or else Store_Kind (K))
               and then EVC_Position.Valid_For (E.Q_DIR, G, Tr)
               and then (if Inf then M.Origin else M_Other.Origin) /= 0
               and then EVC_Acceptance.Accepted (Info_Of (K), Ctx)
               and then not EVC_Acceptance.Stored (Info_Of (K), Ctx)
             then
                EVC_Received.Open_Loop_Packet (P, R);
-               Need_Packet
-                 (K, R, (if Inf then M else M_Other), T, Ctx, Lower,
-                  E.Layout, EVC_Received.Loop_Header.M_VERSION in 16 .. 17,
-                  K = K68
-                    and then Loop_Has_Layout (ETCS_Catalogue.Track_P206_V1_0),
-                  K = K70
-                    and then Loop_Has_Layout (ETCS_Catalogue.Track_P207_V1_0),
-                  D, C);
+               if MA then
+                  Need_MA (E.Kind, R, (if Inf then M else M_Other), T, Ctx,
+                           Del);
+               else
+                  Need_Packet
+                    (K, R, (if Inf then M else M_Other), T, Ctx, Lower,
+                     E.Layout,
+                     EVC_Received.Loop_Header.M_VERSION in 16 .. 17,
+                     K = K68 and then Loop_Has_Layout
+                                        (ETCS_Catalogue.Track_P206_V1_0),
+                     K = K70 and then Loop_Has_Layout
+                                        (ETCS_Catalogue.Track_P207_V1_0),
+                     D, C);
+               end if;
             end if;
          end;
       end loop;
-      return EVC_Track_Description.Fits (D, T, M_Other.Msg)
-        and then EVC_Track_Conditions.Fits (C, T, M_Other.Msg);
-   end Loop_Fits;
+      Judge_Room (D, C, T, M_Other.Msg, Del, Room);
+      Act_On_Room (T, M_Other.Msg, Room, Del, 1);
+   end Loop_Room;
 
    --  3.4.5.2.3, 3.8.4.6.5 b): the held loop message, its packets valid
    --  for the train (by the loop's orientation, 3.6.3.1.1 c)) in the
@@ -4514,7 +4792,9 @@ is
       Base     : EVC_Origins.Count_T := 0;
       Name     : Balise_Buffer.Named_T := (others => <>);
       Set_Open : Boolean := False;
+      Room     : Room_T;
    begin
+      Short_Refused := False;
       if not EVC_Received.Has_Loop_Message or else not EVC_Loop.Stored then
          return;
       end if;
@@ -4541,10 +4821,9 @@ is
                   Start_Ms => Now_Ms);
       M_Held := (Origin => (if Loop_Other_Held (Base) then O_Other else 0),
                  Sense => S_Other, Msg => Msg_Count, Start_Ms => Now_Ms);
-      if not Loop_Fits (G, Tr, M, M_Other, T, A, A_Other,
-                        Context.ASP_Lower_Categories)
-      then
-         Record_Event (Info_Group, Change_No_Room, 1);
+      Loop_Room (G, Tr, M, M_Other, T, A, A_Other,
+                 Context.ASP_Lower_Categories, Room);
+      if Room = Room_None then
          return;
       end if;
       for K in Order_Kind_T loop
@@ -4587,6 +4866,7 @@ is
          Take_Loop_Linking (G, Tr, A, Set_Open, Base, S, Name, Now_Ms);
       end if;
       Take_Loop_SRs (G, Tr, Context);
+      Note_Unstored (Room, MA_Accepted, Msg_Count);
    end Take_Loop_Message;
 
    --  The snapshot
@@ -5594,7 +5874,8 @@ is
                                 EVC_Track_Conditions.State,
                                 EVC_Text_Messages.State,
                                 EVC_National_Values.State,
-                                Events, Event_N, Cut))
+                                Events, Event_N, Cut),
+                     Proof_In => Snap)
    is
       O : EVC_Movement_Authority.Outcome_T;
    begin
@@ -5604,6 +5885,16 @@ is
          Timer_Deletion := True;
          Linking_Braking := False;
       end if;
+      Arm_Reaction_Shortening (Mode);
+   end Linking_Shortening;
+
+   procedure Arm_Reaction_Shortening (Mode : EVC_Modes.Mode_T)
+     with Refined_Global => (Input    => (EVC_Position.State,
+                                          EVC_Odometry.State),
+                             In_Out   => Linking_Braking,
+                             Proof_In => Snap)
+   is
+   begin
       if EVC_Position.Linking_Reaction_Requested
         and then EVC_Position.Reaction = Q_LINKREACTION_Apply_Service_Brake
         and then not EVC_Odometry.Standstill
@@ -5613,7 +5904,7 @@ is
       then
          Linking_Braking := True;
       end if;
-   end Linking_Shortening;
+   end Arm_Reaction_Shortening;
 
    --  4.4.21.1.12: the safe consist length of the external source (TIU
    --  input 15) becomes unavailable in SM, or in SB with the default
@@ -5679,7 +5970,8 @@ is
                                 EVC_Track_Conditions.State,
                                 EVC_Text_Messages.State,
                                 EVC_National_Values.State,
-                                Events, Event_N, Cut))
+                                Events, Event_N, Cut),
+                     Proof_In => Snap)
    is
    begin
       Contact_Shortening (T, Train);
@@ -5818,6 +6110,8 @@ is
         EVC_System_Version.Operated;
    begin
       Event_N := 0;
+      Short_Refused := Short_Pending;
+      Short_Pending := False;
       TAF_L2_New := False;
       EOLM_New := False;
 
@@ -5921,17 +6215,28 @@ is
    is
       T     : constant Origin_Table_T := Origin_Table;
       Train : constant Train_Frame_T := Train_Frame;
+      Room  : Room_T;
    begin
+      Refused_M := (others => (others => <>));
+      Short_Refused := False;
       for I in First .. EVC_Radio_Info.Count loop
          pragma Loop_Invariant (True);
          declare
             Was : constant Cut_T := Cut;
          begin
             Cut.Due := False;
-            Take_Radio (I, T, Train, Context, Now_Ms);
+            MA_Q (I) := False;
+            --  the room of the radio path (Radio_Room), its refusal
+            --  reported by EVC_Core.Stored after the release
+            Radio_Room (I, T, Context, False, 0, Room);
+            if Room /= Room_None then
+               Take_Radio (I, T, Train, Context, Now_Ms);
+               Note_Unstored (Room, MA_Q (I), Msg_Count);
+            end if;
             Take_Radio_Cut (I, Was);
          end;
       end loop;
+      Short_Pending := Short_Pending or else Short_Refused;
       --  4.8.5.6 a), c): the mode machine of this cycle judges the
       --  released information (4.6.3 [25], the level switches to 2 with
       --  the MA, SSP and gradient on-board), not the conditions built
@@ -6021,7 +6326,7 @@ is
                         TAF_L2_New, TAF_L2_Loc, EOLM_New, EOLM_Got,
                         EVC_Origins.State, Refused_Id),
              Output => (MA_Board, Profile_Overlap, Covered_Flag,
-                        Slippery_Flag),
+                        Slippery_Flag, Short_Refused),
              Input  => (EVC_Position.State, EVC_Radio_Info.State,
                         EVC_Odometry.State, EVC_Train_Data.State,
                         Group_Country))
@@ -6030,8 +6335,11 @@ is
       Train : constant Train_Frame_T := Train_Frame;
       Fits  : Boolean;
    begin
+      Short_Refused := False;
       Take_Balise_Set (1, T, Train, Context, Now_Ms, Fits);
-      Refused := not Fits;
+      --  a shortened MA of the set left unstored: the reaction of a
+      --  refused set (decision: the user, 2026-12-17)
+      Refused := not Fits or else Short_Refused;
       Balise_Buffer.Delete_Oldest;
       Build_Mode_Conditions
         (T, Train,

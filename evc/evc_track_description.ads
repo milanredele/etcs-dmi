@@ -359,6 +359,16 @@ is
                   return Boolean
      with Global => State;
 
+   --  3.8.5.1.5: the needs N counted after the deletion of a shortened
+   --  MA of the same message from the frame position X (Delete_Beyond,
+   --  run before its packets are taken): the stores it cuts (gradients,
+   --  SSP, ASP, PBD) cut there too, the route suitability data at or
+   --  beyond X go; TSRs, level crossings and the adhesion unchanged.
+   --  A store the message brings nothing to is not judged (as in Fits)
+   --  @req 3.8.5.1.5
+   procedure Need_Deletion (N : in out Needs_T; X : Dist_T)
+     with Global => null;
+
    --  Reception: packets of a group message M (M.Origin /= 0)
 
    procedure Clear
