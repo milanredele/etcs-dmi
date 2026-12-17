@@ -4,8 +4,8 @@
 package body EVC_National_Values
   with SPARK_Mode => On,
        Refined_State => (State => (In_Use, Waiting, Has_Waiting, Waiting_At,
-                                   Waiting_Kept, Last_Msg, Early_Msg,
-                                   Early))
+                                   Waiting_Kept, Waiting_Msg, Last_Msg,
+                                   Early_Msg, Early))
 is
 
    In_Use       : Set_T := Default_Set;
@@ -14,6 +14,8 @@ is
    Waiting_At   : Location_T;
    --  what the set waiting keeps of the set in use when it applies
    Waiting_Kept : Kept_T := (others => False);
+   --  the message the set waiting came with
+   Waiting_Msg  : Natural := 0;
    --  6.6.3.2.3 [16]: the message of the set received last; a packet
    --  203 read before the packet 3 of its message Early_Msg, as a set
    Last_Msg : Natural := 0;
@@ -28,6 +30,9 @@ is
 
    function Pending_At return Location_T is (Waiting_At)
      with Refined_Global => Waiting_At;
+
+   function Pending_Msg return Natural is (Waiting_Msg)
+     with Refined_Global => Waiting_Msg;
 
    --  Conversions
 
@@ -225,6 +230,7 @@ is
       Has_Waiting := False;
       Waiting_At := (others => <>);
       Waiting_Kept := (others => False);
+      Waiting_Msg := 0;
       Last_Msg := 0;
       Early_Msg := 0;
       Early := Default_Set;
@@ -312,6 +318,7 @@ is
          Waiting := S;
          Waiting_At := At_Location;
          Waiting_Kept := K;
+         Waiting_Msg := Msg;
          Has_Waiting := True;
       end if;
    end Receive;

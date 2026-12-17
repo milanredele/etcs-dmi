@@ -487,8 +487,9 @@ is
    --  that would shorten the stored one (3.8.5.1.3, 3.8.5.1.4; the room
    --  counted after its deletion, 3.8.5.1.5), or such an MA was left
    --  unstored by a limit of ours (an infill MA not Joinable) or after
-   --  its deletion ran: since the last Evaluate, Take_Loop_Message or
-   --  Release_Balise_Set, whichever ran last. Decision: the user,
+   --  its deletion ran: since the last Evaluate, Take_Loop_Message,
+   --  Release_Balise_Set or Evaluate_Released, whichever ran last (the
+   --  reaction requested after each). Decision: the user,
    --  2026-12-17: a shortening is never ignored, the reaction is the
    --  service brake (EVC_Position.Refuse_Shortening)
    function Shortening_Refused return Boolean
@@ -505,22 +506,9 @@ is
    --  arms the requests made before it (Linking_Shortening); EVC_Core
    --  .Stored calls it after the reactions it requests itself, after
    --  Evaluate (a message refused for the room of a store, its shortened
-   --  MA left unstored), which the position's next Update clears before
-   --  the next Evaluate could see them
-   --  3.16.1.4: a set of the transition buffer refused at its release
-   --  (Release_Balise_Set's Refused, the set Refused_Group): released
-   --  after the cycle's mode step, its reaction (the service brake of a
-   --  refused group's message, EVC_Position.Refuse_Taken) would be
-   --  cleared by the position's next Update before the procedures see
-   --  it; so it is kept here and taken at the next cycle's reactions
-   procedure Defer_Set_Refusal
-     with Global => (In_Out => State),
-          Post   => Built = Built'Old;
-   procedure Take_Set_Refusal (Due : out Boolean;
-                               Id  : out EVC_Balise_Groups.Identity_T)
-     with Global => (In_Out => State),
-          Post   => Built = Built'Old;
-
+   --  MA left unstored; a set or radio message of the transition buffer
+   --  refused at its release), which the position's next Update clears
+   --  before the next Evaluate could see them
    procedure Arm_Reaction_Shortening (Mode : EVC_Modes.Mode_T)
      with Global => (Input  => (EVC_Position.State, EVC_Odometry.State),
                      In_Out => State),

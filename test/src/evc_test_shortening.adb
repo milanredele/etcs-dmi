@@ -370,11 +370,12 @@ package body EVC_Test_Shortening is
                    & SB_At'Image & Short_N'Image & C'Image);
          when Refused =>
             Check (Suit_N = Stored and then Last = 190_000
-                   and then SB_At = L2_At + 1
+                   and then SB_At = L2_At
                    and then C = 1 and then E = 3,
                    Name & "refused with its shortening: the stores and the "
                    & "MA as before, M_ERROR 3, the service brake in the "
-                   & "cycle after the release (Short_Pending), got"
+                   & "release's cycle (EVC_Core.Stored.React_To_Released), "
+                   & "got"
                    & Suit_N'Image & Last'Image & SB_At'Image
                    & L2_At'Image & C'Image & E'Image);
             --  the record Change_Short_Refused among the stored

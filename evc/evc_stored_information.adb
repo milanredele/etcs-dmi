@@ -51,8 +51,7 @@ package body EVC_Stored_Information
        Refined_State => (State => (Snap, Sources, Steps, Ceiling,
                                    Failures, Msg_Count, Last_Orient,
                                    Orient_Seen, Events, Event_N, Cut,
-                                   Short_Refused, Short_Pending,
-                                   Set_Pending, Set_Pending_Id,
+                                   Short_Refused,
                                    Indicated, Indicated_N, Sent, Sent_N,
                                    Cond_Due, Plan, Plan_Due,
                                    Driver_Slippery, PBD_Last, PBD_Known,
@@ -173,15 +172,6 @@ is
    --  shorten the stored one, or such an MA was left unstored by a limit
    --  of ours or after its deletion ran (Shortening_Refused)
    Short_Refused   : Boolean := False;
-   --  a set of the transition buffer refused at its release after the
-   --  cycle's mode step, its reaction due at the next cycle's
-   --  (Defer_Set_Refusal, Take_Set_Refusal)
-   Set_Pending     : Boolean := False;
-   --  a shortened MA of a radio message released from the transition
-   --  buffer refused (Evaluate_Released), its reaction due at the next
-   --  cycle's: Evaluate starts Short_Refused with it
-   Short_Pending   : Boolean := False;
-   Set_Pending_Id  : EVC_Balise_Groups.Identity_T := (others => <>);
 
    --  the track description was deleted by a timer of the MA
    --  or by the contact supervision (A.3.4.1.2 i) in the last Evaluate
@@ -245,27 +235,6 @@ is
    function Refused_Linked return Boolean is (Refused_Lk);
    function Shortening_Refused return Boolean is (Short_Refused);
 
-   procedure Defer_Set_Refusal
-     with Refined_Global => (Input    => Refused_Id,
-                             Output   => (Set_Pending, Set_Pending_Id),
-                             Proof_In => Snap)
-   is
-   begin
-      Set_Pending := True;
-      Set_Pending_Id := Refused_Id;
-   end Defer_Set_Refusal;
-
-   procedure Take_Set_Refusal (Due : out Boolean;
-                               Id  : out EVC_Balise_Groups.Identity_T)
-     with Refined_Global => (Input    => Set_Pending_Id,
-                             In_Out   => Set_Pending,
-                             Proof_In => Snap)
-   is
-   begin
-      Due := Set_Pending;
-      Id := Set_Pending_Id;
-      Set_Pending := False;
-   end Take_Set_Refusal;
    function Radio_Refused (I : EVC_Radio_Info.Index_T) return Boolean is
      (Refused_M (I).Refused);
    function Radio_Refused_Accepting (I : EVC_Radio_Info.Index_T)
@@ -471,9 +440,6 @@ is
             Refused_Lk := False;
       Refused_M := (others => (others => <>));
       Short_Refused := False;
-      Set_Pending := False;
-      Set_Pending_Id := (others => <>);
-      Short_Pending := False;
       Ext := (Count => 0, List => (others => (others => <>)));
       Tun := (others => <>);
       Balise_Buffer.Clear;
@@ -612,8 +578,12 @@ is
       Cut := (Due => True, X => X, RIU => True,
               Rank => EVC_Position.No_Rank);
       --  [1], [10]: the national values not yet applicable, due at a
-      --  location beyond the same location
-      if EVC_National_Values.Pending then
+      --  location beyond the same location, of a message before Before
+      --  (3.8.5.1.5: a set of the shortened MA's own message is not
+      --  stored before it; Apply runs after its packet 3 is taken)
+      if EVC_National_Values.Pending
+        and then EVC_National_Values.Pending_Msg < Before
+      then
          declare
             L : constant Location_T := EVC_National_Values.Pending_At;
             S : constant Sense_T :=
@@ -6116,8 +6086,7 @@ is
         EVC_System_Version.Operated;
    begin
       Event_N := 0;
-      Short_Refused := Short_Pending;
-      Short_Pending := False;
+      Short_Refused := False;
       TAF_L2_New := False;
       EOLM_New := False;
 
@@ -6242,7 +6211,6 @@ is
             Take_Radio_Cut (I, Was);
          end;
       end loop;
-      Short_Pending := Short_Pending or else Short_Refused;
       --  4.8.5.6 a), c): the mode machine of this cycle judges the
       --  released information (4.6.3 [25], the level switches to 2 with
       --  the MA, SSP and gradient on-board), not the conditions built

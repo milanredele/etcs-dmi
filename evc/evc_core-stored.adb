@@ -7,7 +7,6 @@ with EVC_Core.Records; use EVC_Core.Records;
 with EVC_Core.Inputs; use EVC_Core.Inputs;
 with EVC_Core.Modes;
 
-with EVC_Balise_Groups;
 with EVC_Fixed;
 with EVC_DMI_Port;
 with EVC_Acceptance;
@@ -404,16 +403,6 @@ is
                                     EVC_Stored_Information.Refused_Linked);
       end if;
       Report_Radio_Refusals;
-      --  a set refused at its release in the last cycle
-      declare
-         Due : Boolean;
-         Id  : EVC_Balise_Groups.Identity_T;
-      begin
-         EVC_Stored_Information.Take_Set_Refusal (Due, Id);
-         if Due then
-            EVC_Position.Refuse_Taken (Id, False);
-         end if;
-      end;
       React_To_Shortening;
       EVC_Stored_Information.Arm_Reaction_Shortening (Current_Mode);
    end React_To_Refusals;
@@ -423,15 +412,25 @@ is
    --  for it. Decision (the user, 2026-12-14): the service brake of a
    --  group's refused message
    --  without its link's reaction (EVC_Position.Refuse_Taken, Linked
-   --  False: the linking of that group was judged at its reception)
-   --  Released after this cycle's mode step, the reaction is requested
-   --  at the next cycle's React_To_Refusals (Defer_Set_Refusal), where
-   --  the procedures see it and Arm_Reaction_Shortening arms it
+   --  False: the linking of that group was judged at its reception);
+   --  and of a set or radio message whose shortened MA was refused or
+   --  left unstored (React_To_Shortening, decision: the user,
+   --  2026-12-17). Requested in the release itself, each after its own
+   --  set or message (a later one of the release resets
+   --  Shortening_Refused): EVC_Core.Tick runs the procedures, which
+   --  command the brake of the cycle's requests (EVC_Procedures
+   --  .Evaluate), after Release_Transition_Buffer, and the position
+   --  clears the request only at the next Update_Position; armed here
+   --  (Arm_Reaction_Shortening), the next Evaluate's Linking_Shortening
+   --  withdraws the MA to a standing train
    procedure React_To_Released (Refused : Boolean) is
    begin
       if Refused then
-         EVC_Stored_Information.Defer_Set_Refusal;
+         EVC_Position.Refuse_Taken (EVC_Stored_Information.Refused_Group,
+                                    False);
       end if;
+      React_To_Shortening;
+      EVC_Stored_Information.Arm_Reaction_Shortening (Current_Mode);
    end React_To_Released;
 
    procedure Evaluate_Stored_Information is
@@ -745,6 +744,7 @@ is
             EVC_Stored_Information.Evaluate_Released
               (First, Unsigned_64 (Clock_Ms), Ctx);
             Report_Radio_Refusals;
+            React_To_Released (False);
          end if;
          Apply_Cut;
       end loop;

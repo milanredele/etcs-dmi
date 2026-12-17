@@ -150,6 +150,11 @@ is
      with Global => State;
    function Pending_At return Location_T
      with Global => State;
+   --  The message the waiting set came with (Receive's Msg), so that a
+   --  shortened MA deletes it only when it came before that MA's message
+   --  (3.8.5.1.5)
+   function Pending_Msg return Natural
+     with Global => State;
 
    --  V_NVALLOWOVTRP of the set in use
    function V_NVALLOWOVTRP return Speed_Cms_T is
