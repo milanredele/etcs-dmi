@@ -50509,3 +50509,69 @@ The readings were written before the code (3.8.5.1 to 3.8.5.1.5, 3.8.5.2.4, 3.7.
 **Item 3, the juridical records (3 parts: 2 agree, 1 disagree in part).** (a) Agree: both exits of `Release_Transition_Buffer` put from `E0`, and no stored information event is made between the cycle's put and `E0` (`Set_Driver_Slippery`, `Ignore_Radio_Message` record none). (b) Disagree in part: `Record_Event` drops the 17th event of a cycle silently (evc_stored_information.adb 391), no count and no record of the drop, and `Max_Events` (16) is shared by the cycle's groups, its radio messages and the releases, where every filtered packet records one; `Change_Short_Refused` comes last in a message and is the likeliest to go: juridical data lost unseen; the bound and the drop's record are the user's (B11233). (c) Agree: `Scenario_Transition_Buffer` (`Stored_0 + 3`), `Set_Shortening` (no room once, shortening refused once) and `Released_Run` (`S0 + 1`) each fail on a double put.
 
 **Counts.** 17 parts judged: 11 agree, 6 disagree in part, 0 undecided. My calls: the released set at standstill (B11230) is a hole in the rule the user set; the deferral (B11231) is a cycle of brake given up for no constraint of the cycle; the national values of a shortening message (B11232) are a defect older than the round that 3.8.5.1.5 decides; the silent drop of records (B11233) is a decision for the user.
+
+### Integration of round 112 (2026-12-17)
+
+Merged in this order: c/shortening-room (19df9402: its two commits and
+the coordinator's 5bb35cca), c/shortening-paths (4527ab82),
+c/shortening-runs (91e3a628), c/shortening-fixes (2b7ec7be),
+e8/review-112 (57a3f2a8); one commit of the coordinator between them
+(6e161253: B11224 closed by name). Five agents, 80.3 USD (no figure was
+said before the launch): c/shortening-room 39.7, c/shortening-fixes
+11.9, the review 10.3, c/shortening-paths 9.4, c/shortening-runs 9.2.
+
+**Verified on master 6e161253** (the full chain; the review after it
+changed the plan and the backlog only): the build without a message;
+the runner 1591 passed (29 with a correction) / 889 failed / 732
+blocked, 0 regressions, 0 untriaged, the baseline re-recorded
+unchanged; `test/check.sh` ok (`evc_test` 19299, `dmi_test` 2558, the
+fuzzers raised 0); the proof 19723 checks for the on-board, 262 for the
+link, 335 for the network, 206 for the memory routines, none unproved,
+the margin 49 277 steps, 5 wide checks of at most 6; the cross build
+and the stack 26 944 B; `ports/tms570/qemu.sh` and the three replays
+equal to their goldens, the worst Tick 445 138 / 396 333 / 422 914;
+the wasm bench, its smokes, the site's smoke and pictures 0 failures;
+the DMI on both bare cores equal to the golden, its stack ok; the six
+modes of `ports/esp32p4/run.sh` and the board programs' stack ok.
+
+**What the round built, on the user's decision of 2026-12-17:** a
+shortening judged by one function the acceptance agrees with by
+contract; the stores' room counted a second time after the deletion a
+shortened authority of the same message orders, the deletion run before
+the message's packets (3.8.5.1.5), on six paths (a seventh was not
+found by the review); a message that still has no room and carries a
+shortening refused as a whole with the service brake, as is an infill
+authority that would shorten and cannot be joined and an authority left
+unstored after its deletion ran; a refused shortening received at
+standstill withdrawn to the train by the next cycle (the coordinator's
+reading of "never ignored", agreed by the review as a reading: the
+user's to confirm). Defects of master found on the way and fixed: a
+group's message refused for room (2026-12-14) braked and shortened
+nothing at standstill (the arming ran before the request); the records
+of a release from the transition buffer never reached the JRU.
+
+**The coordinator's slips.** (1) The first package was resumed with a
+second budget on a context that was already large (433k at its end)
+where a fresh agent with a narrow brief was due: the user said so and
+the rest was split in three. The coordinator told the user the figure
+was a cumulative count; it was the context. (2) The first brief asked
+for five paths, a reaction and a table in one package with one budget:
+it came back without a full proof and with scenarios on two paths. (3)
+Four full proof runs for one chain of `Proof_In => Snap` where the
+unit's run between the edits would have shown each in a minute. (4)
+The claim passed on to the second package that master's released set
+never braked was a reading; its probe refuted it.
+
+**Left by the review (17 parts: 11 agree, 6 disagree in part):**
+B11230, a set refused at its release with a shortened authority while
+the train stands is never shortened (its flag is reset by the release's
+next message): the one case of "never ignored" still open; B11231, the
+set's reaction deferred a cycle the order does not force; B11232, the
+message's own pending national values and location based texts beyond
+the new supervised location deleted with the earlier ones (older than
+the round); B11233, records beyond `Max_Events` (16) dropped silently:
+the user's. **The user's, new:** B11212 (a text of its own for the
+driver: "Balise read error" is shown on every path today), B11218 (the
+text shortens at standstill for a refusal without a shortening too; the
+on-board does not), B11233, and the confirmation of the standstill
+reading.
