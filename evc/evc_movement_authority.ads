@@ -289,6 +289,22 @@ is
    function Joinable (X : MA_T; T : Origin_Table_T) return Boolean
      with Global => State;
 
+   --  X, received now, would shorten the stored MA as Accept_MA judges it
+   --  (its Outcome.Shortened): an MA is stored in the same sense, X has
+   --  no LOA, and the stored one has a LOA or X's SvL is closer than the
+   --  stored one's, both at their max safe item; an infill MA by its own
+   --  SvL, which the join keeps. Without side effect, for the room of the
+   --  stores counted before a message is taken (3.8.5.1.5)
+   --  @req 3.8.5.1.3, 3.8.5.1.4, 3.8.5.2.4
+   function Shortens (X : MA_T; T : Origin_Table_T) return Boolean
+     with Global => State;
+
+   --  A.3.4.1.3 [1], 3.8.5.1.5: the frame position from which a
+   --  shortening X deletes the information stored before its message
+   --  (Accept_MA's Outcome.Delete_X, its location SvL_Location (X))
+   function Deletion_X (X : MA_T; T : Origin_Table_T) return Dist_T
+     with Global => null;
+
    --  X, whose SSP and gradients cover it (3.7.2.3), replaces the stored
    --  MA (3.8.5.1 a) and deletes the mode profile (3.12.4.3): an SvL
    --  closer than the one supervised, or one where a LOA was, is a
@@ -314,7 +330,8 @@ is
                         Infill     : Boolean := False)
      with Global => (In_Out => State),
           Pre => X.Present,
-          Post => MA.Present and then Outcome.Accepted;
+          Post => MA.Present and then Outcome.Accepted
+                  and then Outcome.Shortened = Shortens (X, T)'Old;
 
    --  3.10.2.2 b): the EOA and SvL by the stop location of
    --  an accepted conditional emergency stop, without release speed;

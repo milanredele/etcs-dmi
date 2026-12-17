@@ -2326,6 +2326,21 @@ is
       end if;
    end Refuse_Taken;
 
+   procedure Refuse_Shortening is
+   begin
+      if not (Reaction_Flag
+              and then (for some I in 1 .. Event_N =>
+                Events (I).Kind = Linking_Reaction
+                and then Events (I).B2
+                           = Unsigned_8 (Q_LINKREACTION_Apply_Service_Brake)
+                and then Events (I).B3 = Cause_Inconsistent
+                and then Events (I).B4 = 0))
+      then
+         Request_Reaction (Q_LINKREACTION_Apply_Service_Brake,
+                           Cause_Inconsistent, 0);
+      end if;
+   end Refuse_Shortening;
+
    procedure Receive_Refused (H : ETCS_Telegram.Header_T;
                               Stamp : Unsigned_32;
                               Compliant : Boolean := False;

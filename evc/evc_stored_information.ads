@@ -155,6 +155,10 @@ is
    --  a message refused as a whole: a store has no room for what it
    --  brings (byte 2 Info_Group, byte 4 0)
    Change_No_Room    : constant := 16;
+   --  an MA that would shorten the stored one (3.8.5.1.3, 3.8.5.1.4)
+   --  refused with its message, or left unstored by a limit of ours or
+   --  after its deletion ran (byte 2 Info_MA, byte 4 the message number)
+   Change_Short_Refused : constant := 17;
    --  the TSRs deleted with the orientation (3.11.5.10)
    Change_Orientation : constant := 13;
    --  PBD: every section computed again, an input changed (3.11.11.3;
@@ -478,6 +482,16 @@ is
    function Refused_Group return EVC_Balise_Groups.Identity_T
      with Global => State;
    function Refused_Linked return Boolean
+     with Global => State;
+   --  A message refused as a whole for the room of a store carried an MA
+   --  that would shorten the stored one (3.8.5.1.3, 3.8.5.1.4; the room
+   --  counted after its deletion, 3.8.5.1.5), or such an MA was left
+   --  unstored by a limit of ours (an infill MA not Joinable) or after
+   --  its deletion ran: since the last Evaluate, Take_Loop_Message or
+   --  Release_Balise_Set, whichever ran last. Decision: the user,
+   --  2026-12-17: a shortening is never ignored, the reaction is the
+   --  service brake (EVC_Position.Refuse_Shortening)
+   function Shortening_Refused return Boolean
      with Global => State;
    --  the same of each radio message of the last Evaluate, by its place
    --  I in EVC_Radio_Info, not taken: whether from the accepting RBC of

@@ -492,6 +492,33 @@ is
                   and then Doubt_Under = Doubt_Under'Old
                   and then Linking_Reaction_Requested;
 
+   --  A received MA that would shorten the stored one was not stored by
+   --  a limit or a decision of ours: its message refused as a whole for
+   --  the room of a store (a group's, a set's, a radio message, a radio
+   --  infill message, a loop message), or the MA left unstored after its
+   --  deletion ran or by EVC_Movement_Authority.Joinable
+   --  (EVC_Stored_Information.Shortening_Refused). The reaction of
+   --  Refuse_Taken for a group without a link: the service brake, its
+   --  release and the location based information shortened at
+   --  standstill (3.16.2.4.4, 3.16.2.4.4.2 by analogy; the text has no
+   --  clause for a store's room), a stronger reaction of the cycle (the
+   --  link's train trip) kept; nothing more when the cycle requested it
+   --  already. Decision: the user, 2026-12-17 ("a shortening never gets
+   --  ignored")
+   procedure Refuse_Shortening
+     with Global => (In_Out => State, Proof_In => EVC_Odometry.State),
+          Post => LRBG = LRBG'Old
+                  and then SOLR = SOLR'Old
+                  and then Orientation = Orientation'Old
+                  and then Manoeuvre_Orientation
+                             = Manoeuvre_Orientation'Old
+                  and then Active_Cab = Active_Cab'Old
+                  and then Orientation_Known = Orientation_Known'Old
+                  and then Status = Status'Old
+                  and then Doubt_Over = Doubt_Over'Old
+                  and then Doubt_Under = Doubt_Under'Old
+                  and then Linking_Reaction_Requested;
+
    --  3.16.1.1: a telegram the codec refused, of which the header H
    --  could be read, and the stamp of its balise: a balise of its group
    --  read but not compliant, which makes the group's message

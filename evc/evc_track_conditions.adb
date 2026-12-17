@@ -383,6 +383,19 @@ is
        and then Fits (Platform_S, T, N.Platforms, Msg))
      with Refined_Global => (Cond_S, BMM_S, Platform_S);
 
+   procedure Need_Deletion (N : in out Needs_T; X : Dist_T) is
+   begin
+      if N.Conditions.Taken then
+         Need_Cut (N.Conditions, N.Conditions.Sense, X);
+      end if;
+      if N.BMM.Taken then
+         Need_Cut (N.BMM, N.BMM.Sense, X);
+      end if;
+      if N.Platforms.Taken then
+         Need_Cut (N.Platforms, N.Platforms.Sense, X);
+      end if;
+   end Need_Deletion;
+
    procedure Take_Current (P : ETCS_Track_Packets.P40.Packet_T;
                            M : Message_T)
    is

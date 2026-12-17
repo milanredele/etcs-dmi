@@ -334,6 +334,18 @@ is
        X1_Operated => EVC_System_Version.Operated = 1,
        Override_Active => EVC_Procedures.Override_Active));
 
+   --  A shortened MA of a message refused as a whole for the room of a
+   --  store, or left unstored by a limit of ours, since the last call of
+   --  the stored information (Evaluate, then Take_Loop_Message): the
+   --  service brake too, the stronger of a link's reaction and it.
+   --  Decision: the user, 2026-12-17
+   procedure React_To_Shortening is
+   begin
+      if EVC_Stored_Information.Shortening_Refused then
+         EVC_Position.Refuse_Shortening;
+      end if;
+   end React_To_Shortening;
+
    --  3.16.1.4: the reactions to the messages of the cycle refused as a
    --  whole, a profile store having no room for them: a group's by
    --  EVC_Position (the LRBG kept), a radio message's RBC informed
@@ -366,6 +378,7 @@ is
             end;
          end if;
       end loop;
+      React_To_Shortening;
    end React_To_Refusals;
 
    --  3.16.1.4: the reaction to a set of the balise transition buffer
@@ -473,6 +486,7 @@ is
       --  context of now
       EVC_Stored_Information.Take_Loop_Message
         (Unsigned_64 (Clock_Ms), Stored_Context);
+      React_To_Shortening;
       Apply_Cut;
       --  3.18.3.7 b): the radio information held for a transition
       if (EVC_Mission.Categories_Changed or else TIU_Categories)

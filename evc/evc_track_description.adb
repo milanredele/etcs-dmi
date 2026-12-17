@@ -962,7 +962,9 @@ is
       end New_LX;
 
       --  the route suitability data the message leaves: those of a type
-      --  it does not bring, or of its own number
+      --  it does not bring, or of its own number; after a shortening's
+      --  deletion (Need_Deletion) none of an earlier message at or
+      --  beyond it, as Delete_Beyond
       function Kept_Suit return Natural is
          C : Natural := 0;
       begin
@@ -971,6 +973,11 @@ is
             if Suit_S (I).Used
               and then (not N.Suit_Kinds (Suit_S (I).Kind)
                         or else Suit_S (I).Msg >= Msg)
+              and then not (N.Suit.Cut and then Suit_S (I).Msg < Msg
+                            and then A (SSP_S.Sense,
+                                        Frame (T, Suit_S (I).At_Loc,
+                                               Estimated_Item))
+                                     >= A (SSP_S.Sense, N.Suit.X))
             then
                C := C + 1;
             end if;
@@ -1124,6 +1131,25 @@ is
          end;
       end loop;
    end Take_Suitability;
+
+   procedure Need_Deletion (N : in out Needs_T; X : Dist_T) is
+   begin
+      if N.SSP.Taken then
+         Need_Cut (N.SSP, N.SSP.Sense, X);
+      end if;
+      if N.Gradients.Taken then
+         Need_Cut (N.Gradients, N.Gradients.Sense, X);
+      end if;
+      if N.ASP.Taken then
+         Need_Cut (N.ASP, N.ASP.Sense, X);
+      end if;
+      if N.PBD.Taken then
+         Need_Cut (N.PBD, N.PBD.Sense, X);
+      end if;
+      if N.Suit.Taken then
+         Need_Cut (N.Suit, N.Suit.Sense, X);
+      end if;
+   end Need_Deletion;
 
    procedure Delete_Beyond (T          : Origin_Table_T;
                             X          : Dist_T;
