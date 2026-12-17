@@ -50575,3 +50575,24 @@ driver: "Balise read error" is shown on every path today), B11218 (the
 text shortens at standstill for a refusal without a shortening too; the
 on-board does not), B11233, and the confirmation of the standstill
 reading.
+
+### Round 113 opened (2026-12-17)
+
+On the user's word of 2026-12-17 ("ok after this run the next round"),
+given on the coordinator's list of the open items that need no decision.
+Four packages at the same time, one prover: c/shortening-set (what the
+review of round 112 left of a shortening: B11230 the released set while
+the train stands, B11231 the set's deferral, B11232 the message's own
+pending national values and texts spared by its shortening, B11216 the
+mode profiles beyond their bound); d/dev-docs-2 (the chapters proof,
+traceability, targets and glossary, B11110 to B11113, and the headers
+and AGENTS.md's map found false, B11114 to B11116, B11118); t/tools
+(B11172 the stack tool's ARM reading, B11170 the matrix tool's quotes,
+B11174 the site converter's silent forms, B11191 the pages at a phone's
+width, B11100 the README's picture with the real on-board, B11083);
+e8/esp32p4-box (B11192 the board programs' stack, B11150 the picture on
+the panel after every Render at a cost the cycle bears, B11152 the
+outbox's split by a host test, B10971 the emulator's adaptations by a
+switch). Then the blind review. Not built, the user's: B10990, B11055,
+B11171, B11212, B11218, B11233 and the confirmation of the standstill
+reading of round 112.
