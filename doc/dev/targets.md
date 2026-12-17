@@ -124,7 +124,7 @@ with its attribution in the unit); the vendor's SDK is not linked.
 | none | the first program: three lines on the serial port from Ada |
 | `dmi` | the DMI renders `planning_fs` from flash on the emulated chip; the frame's SHA-256 against the golden |
 | `echo` | the Ethernet driver ([ports/esp32p4/eth/](../../ports/esp32p4/eth/)) and `ports/net`: UDP datagrams from the host echoed back |
-| `link` | the DMI's box ([ports/esp32p4/link/](../../ports/esp32p4/link/)): `DMI_Core`, its end of the link and `Net_Box`, against an on-board on the host |
+| `link` | the DMI's box ([ports/esp32p4/link/](../../ports/esp32p4/link/)): `DMI_Core`, its end of the link and `Net_Box`, against an on-board on the host; after every Render the box draws what changed on the panel's frame, received by the co-simulated panel |
 | `dsi` | the display's driver ([ports/esp32p4/dsi/](../../ports/esp32p4/dsi/)): the panel's commands and a test frame received by a co-simulated panel, a script of ours |
 | `picture` | the DMI's picture on the panel's frame, against the host's picture |
 | `probe` | what the ROM leaves and checks: printed, compared with nothing |
@@ -136,7 +136,8 @@ of the rest of the box", says part by part what the emulator models
 and what only the board will show. The parts that need no emulator
 have host tests in the whole check: the panel's drawing and touch
 (`obj/esp32p4_panel_test`), the Ethernet driver's rings
-(`obj/esp32p4_emac_ring_test`), the display driver's arithmetic
+(`obj/esp32p4_emac_ring_test`), the split of the box's outbox into
+datagrams (`obj/esp32p4_pack_test`), the display driver's arithmetic
 (`obj/esp32p4_dsi_test`), the packer's `--selftest`.
 
 ## The memory routines
