@@ -33,6 +33,12 @@ package EVC_Test_Shortening is
    --  shortening also the service brake in the cycle after the release
    procedure Scenario_Released_Room;
 
+   --  3.16.1.1, 3.16.3.1.1.2, 3.8.5.1.5: the same message 3 received in
+   --  level 2 with the train moving: taken after the deletion; without
+   --  room refused with M_ERROR 3, with a shortening also the service
+   --  brake in the message's cycle and at standstill the MA shortened
+   procedure Scenario_Radio_Moving;
+
    --  3.8.5.1.5, 3.7.2.3: a group's MA that shortens a limit of
    --  authority (3.8.5.2.4), its room there only after its deletion,
    --  which runs first, and the MA then not covered by the gradients:

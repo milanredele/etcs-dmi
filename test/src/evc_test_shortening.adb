@@ -409,6 +409,66 @@ package body EVC_Test_Shortening is
       Released_Run (Max, 2_400, Ignored, Max, 1_900);
    end Scenario_Released_Room;
 
+   --  The same message 3 received in level 2 with the train moving: the
+   --  transition at 400 m with nothing kept, the message given at 450 m,
+   --  watched to 500 m
+   procedure Direct_Run (Fill     : Natural;
+                         Length_M : Natural;
+                         Expect   : Expect_T;
+                         Stored   : Natural;
+                         EOA_M    : Integer_64)
+   is
+      Name : constant String :=
+        "radio shortening" & Fill'Image & Length_M'Image & ": ";
+      S0                 : Natural;
+      SB_At, L2_At, C, E : Natural;
+   begin
+      Lay (Fill, True, Name);
+      Watch (45_000, SB_At, L2_At, C, E);
+      Check (L2_At > 0 and then SB_At = 0 and then Last = 190_000,
+             Name & "level 2 at 400 m, the MA of level 1 kept, no brake");
+      S0 := Short_N;
+      Give_Radio_Message (1, M3 (Length_M));
+      Watch (50_000, SB_At, L2_At, C, E);
+      case Expect is
+         when Taken =>
+            Check (Suit_N = Stored and then Last = EOA_M * 100
+                   and then SB_At = 0 and then Short_N = S0 and then C = 0,
+                   Name & "taken, the stores and the EOA, no brake, no "
+                   & "report, got" & Suit_N'Image & Last'Image
+                   & SB_At'Image & Short_N'Image & C'Image);
+         when Refused =>
+            Check (Suit_N = Stored and then Last = 190_000
+                   and then Short_N = S0 + 1 and then SB_At = 1
+                   and then C = 1 and then E = 3,
+                   Name & "refused with its shortening: the stores and the "
+                   & "MA as before, M_ERROR 3, Change_Short_Refused, the "
+                   & "service brake in the message's cycle, got"
+                   & Suit_N'Image & Last'Image & Short_N'Image
+                   & SB_At'Image & C'Image & E'Image);
+            Standstill (Name);
+         when Ignored =>
+            Check (Suit_N = Stored and then Last = 190_000
+                   and then Short_N = S0 and then SB_At = 0
+                   and then C = 1 and then E = 3,
+                   Name & "refused without a shortening: M_ERROR 3, no "
+                   & "brake, no record, got" & Suit_N'Image & Last'Image
+                   & Short_N'Image & SB_At'Image & C'Image & E'Image);
+      end case;
+      EVC_Track_Description.Clear;
+      EVC_Track_Conditions.Clear;
+      EVC_Core.Initialise;
+   end Direct_Run;
+
+   procedure Scenario_Radio_Moving is
+   begin
+      Direct_Run (Max, 1_100, Taken, 1, 1_200);
+      Direct_Run (Max - 1, 1_100, Taken, 1, 1_200);
+      Direct_Run (Max, 1_700, Refused, Max, 1_900);
+      Direct_Run (Max - 1, 1_700, Taken, Max, 1_800);
+      Direct_Run (Max, 2_400, Ignored, Max, 1_900);
+   end Scenario_Radio_Moving;
+
    --  Level 1: the group 10 at 100 m gives the SSP, gradients ending at
    --  100 + Grad_End_M m, an MA of a limit of authority (V_EMA 20 km/h) to
    --  1900 m and 32 loading gauges from 2100 m to 2450 m (the store full,
@@ -485,6 +545,7 @@ package body EVC_Test_Shortening is
       Scenario_Infill_Room;
       Scenario_Infill_Not_Joinable;
       Scenario_Released_Room;
+      Scenario_Radio_Moving;
       Scenario_Unstored;
    end Run_All;
 
