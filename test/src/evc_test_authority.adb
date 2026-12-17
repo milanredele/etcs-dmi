@@ -2123,6 +2123,7 @@ package body EVC_Test_Authority is
    --  4.8.5: the transition buffer of the authority half
    procedure Scenario_Transition_Buffer is
       M : constant T12.Packet_T := MA_Of ((300, 400), 600);
+      Stored_0 : Natural;
    begin
       Start_L2_Announced;
       Check (EVC_Levels.Announced
@@ -2140,11 +2141,18 @@ package body EVC_Test_Authority is
       Check (RA.Buffered = 3,
              "buffer: three messages kept, the oldest replaced (4.8.5.1, "
              & "4.8.5.3)");
+      Stored_0 := SI_Seen (SI.Info_MA, SI.Change_Stored);
       Run_X (45_000);
       Check (EVC_Levels.Level = L2 and then RA.Buffered = 0
              and then SI.Current.MA.Present,
              "buffer: the level 2 transition performed, the messages "
              & "released and accepted in level 2: the MA used (4.8.5.5)");
+      --  the juridical record of the MAs stored at the release, each once
+      --  (SUBSET-027: the stored information recorded)
+      Check (SI_Seen (SI.Info_MA, SI.Change_Stored) = Stored_0 + 3,
+             "buffer: the three MAs stored at the release recorded once "
+             & "each; records" & Natural'Image
+               (SI_Seen (SI.Info_MA, SI.Change_Stored) - Stored_0));
 
       Start_L2_Announced;
       Give_Radio_Message (1, MA_Message (10, M, Stamp));

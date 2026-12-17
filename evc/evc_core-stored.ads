@@ -152,7 +152,9 @@ is
    --  radio messages one by one in the sequence received across both,
    --  each taken before the next (4.8.5.6 a)); at the transition to
    --  level 1 the balise sets of [1] the same; a linking of a set or
-   --  message is kept from the deletions of its own MA only (3.8.5.1.5)
+   --  message is kept from the deletions of its own MA only (3.8.5.1.5);
+   --  the records of what the releases stored or refused put to the JRU
+   --  at its end (the next Evaluate clears the events)
    --  @req 4.8.3.1.1 Table-footnote [1], 4.8.5.5, 3.18.4.5.3
    --  @req 4.8.3.1.1 Table-footnote [2]
    procedure Release_Transition_Buffer
@@ -174,7 +176,8 @@ is
                                 EVC_Movement_Authority.State,
                                 EVC_Track_Conditions.State,
                                 EVC_National_Values.State,
-                                EVC_Levels.State, EVC_Sessions.State)),
+                                EVC_Levels.State, EVC_Sessions.State,
+                                EVC_Outbox.Queue)),
           Post => EVC_Position.Orientation
                     = EVC_Position.Orientation'Old
                   and then EVC_Position.Manoeuvre_Orientation

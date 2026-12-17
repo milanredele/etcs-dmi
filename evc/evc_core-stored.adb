@@ -138,6 +138,25 @@ is
                 (Max_Front_X, EVC_Position.Orientation,
                  EVC_Odometry.Remaining_Max_Safe (SR_Distance))));
 
+   --  The juridical records of the stored information's events from the
+   --  event From on: those of the cycle's Evaluate (From 1), or those a
+   --  release from the transition buffer added after them, put before the
+   --  next Evaluate clears them (each event put once)
+   procedure Put_Stored_Events (From : Positive)
+     with Global => (Input  => (Clock_Ms, EVC_Stored_Information.State),
+                     In_Out => EVC_Outbox.Queue)
+   is
+   begin
+      for I in From .. EVC_Stored_Information.Event_Count loop
+         declare
+            E : constant EVC_Stored_Information.Event_T :=
+              EVC_Stored_Information.Event (I);
+         begin
+            Put_Event (JRU_Stored, E.Info, E.Change, E.Detail);
+         end;
+      end loop;
+   end Put_Stored_Events;
+
    --  A.3.4.1.3 [1], [10]: a deletion beyond a location asked by the
    --  stored information applied at once to the stores of the other
    --  units, before they take the information of the cycle: the linking,
@@ -516,15 +535,7 @@ is
          EVC_Radio_Authority.Delete_Transition_Information;
       end if;
       Bound_Transition_Buffer;
-      for I in 1 .. EVC_Stored_Information.Event_Count loop
-         declare
-            E : constant EVC_Stored_Information.Event_T :=
-              EVC_Stored_Information.Event (I);
-         begin
-            Put_Event (JRU_Stored, E.Info, E.Change,
-                                             E.Detail);
-         end;
-      end loop;
+      Put_Stored_Events (1);
       --  and again after the DMI's hello, the list as it is (a restarted
       --  DMI shows none)
       if EVC_Stored_Information.Track_Cond_Due or else DMI_Restarted then
@@ -623,6 +634,9 @@ is
       DO0 : constant EVC_Distances.Length_T := EVC_Position.Doubt_Over;
       DU0 : constant EVC_Distances.Length_T := EVC_Position.Doubt_Under;
       M0 : constant Boolean := EVC_Position.Manoeuvre_Orientation;
+      --  the first event of the releases, after those of the cycle's
+      --  Evaluate already put
+      E0 : constant Positive := EVC_Stored_Information.Event_Count + 1;
 
       Ctx      : constant EVC_Stored_Information.Mode_Context_T :=
         (Mode        => Current_Mode,
@@ -671,6 +685,7 @@ is
          end loop;
       end if;
       if not EVC_Levels.Switched_To (L2) then
+         Put_Stored_Events (E0);
          return;
       end if;
       --  4.8.5.5 at the transition to level 2: the balise sets ([2]) and
@@ -733,6 +748,7 @@ is
          end if;
          Apply_Cut;
       end loop;
+      Put_Stored_Events (E0);
    end Release_Transition_Buffer;
 
    procedure Take_Radio_Linking is
