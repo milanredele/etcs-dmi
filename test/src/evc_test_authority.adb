@@ -4414,6 +4414,18 @@ package body EVC_Test_Authority is
              & "not sent (3.16.3.5.1); reports" & Natural'Image (Count)
              & ", M_ERROR" & Natural'Image (Error) & ", acknowledgements"
              & Natural'Image (Acks));
+      --  the refusal received at standstill (3.16.2.4.4.2 "when the train
+      --  has reached standstill"): two cycles after, the longer MA still
+      --  in force and no brake on the train interface, because
+      --  EVC_Stored_Information.Arm_Reaction_Shortening arms only a train
+      --  not at standstill (B11215, open: what is shown today)
+      Check (not EVC_Movement_Authority.MA.Withdrawn
+             and then EVC_Movement_Authority."=" (EVC_Movement_Authority.MA,
+                                                 MA_0)
+             and then not (TIU_Out /= 16#FFFF#
+                           and then TIU_Out mod 256 / 2 mod 2 = 1),
+             "store full, radio: a refused shortening received at "
+             & "standstill shortens nothing (B11215)");
       Give_Radio_Message (1, Message (3, Last => 7));
       Step;
       Check (not EVC_Movement_Authority."=" (EVC_Movement_Authority.MA, MA_0)
