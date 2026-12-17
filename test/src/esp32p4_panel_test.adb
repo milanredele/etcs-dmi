@@ -63,6 +63,72 @@ procedure ESP32P4_Panel_Test is
    type Hits_Access is access Hits_T;
    Hits : constant Hits_Access := new Hits_T;
 
+   type Panel_Access is access Panel_Frame_T;
+   type Frame_Access is access Frame_T;
+   type Bytes_T is array (0 .. Frame_T'Length) of Unsigned_8;
+   type Bytes_Access is access Bytes_T;
+   Refreshed : constant Panel_Access := new Panel_Frame_T;
+   Whole     : constant Panel_Access := new Panel_Frame_T;
+   Second    : constant Frame_Access := new Frame_T;
+   Kept_At   : constant Frame_Access := new Frame_T;
+   Odd       : constant Bytes_Access := new Bytes_T;
+
+   --  The refresh of what changed against the whole picture: the picture
+   --  of Frame, refreshed to a second frame (a rectangle, a diagonal of
+   --  single pixels, the four corners, an index above the colours), then
+   --  back to Frame; each time equal to the whole picture of Panel_Line,
+   --  with the changed pixels counted and the kept frame equal to the new
+   --  one. Aligned, the frames compared by words; with the kept frame at
+   --  an odd address, by bytes.
+   procedure Check_Refresh (P : Placement_T; Name : String; Aligned : Boolean)
+   is
+      Kept : Frame_T
+        with Import,
+             Address => (if Aligned then Kept_At.all'Address
+                         else Odd (1)'Address);
+      Changed  : Natural;
+      Expected : Natural := 0;
+   begin
+      Second.all := Frame;
+      for Y in 100 .. 139 loop
+         for X in 200 .. 263 loop
+            Second (Y * DMI_Width + X) := 3;
+         end loop;
+      end loop;
+      for K in 0 .. DMI_Height - 1 loop
+         Second (K * DMI_Width + K) := (Frame (K * DMI_Width + K) + 1) mod 12;
+      end loop;
+      Second (0) := 200;
+      Second (DMI_Width - 1) := (Frame (DMI_Width - 1) + 5) mod 12;
+      Second (Frame_T'Last) := (Frame (Frame_T'Last) + 7) mod 12;
+      Second (Frame_T'Last - DMI_Width + 1) := 255;
+      for I in Frame_T'Range loop
+         if Second (I) /= Frame (I) then
+            Expected := Expected + 1;
+         end if;
+      end loop;
+      for Y in Panel_Y loop
+         Panel_Line (P, Frame, Y, Refreshed (Y));
+         Panel_Line (P, Second.all, Y, Whole (Y));
+      end loop;
+      Kept := Frame;
+      Refresh (P, Second.all, Kept, Refreshed.all, Changed);
+      Check (Changed = Expected and then Kept = Second.all,
+             Name & ": refreshed," & Changed'Image & " pixels of"
+             & Expected'Image & ", the kept frame the new one");
+      Check (Refreshed.all = Whole.all,
+             Name & ": the refreshed picture equal to the whole one");
+      for Y in Panel_Y loop
+         Panel_Line (P, Frame, Y, Whole (Y));
+      end loop;
+      Refresh (P, Frame, Kept, Refreshed.all, Changed);
+      Check (Changed = Expected and then Refreshed.all = Whole.all,
+             Name & ": refreshed back, equal to the whole picture");
+      Refresh (P, Frame, Kept, Refreshed.all, Changed);
+      Check (Changed = 0 and then Refreshed.all = Whole.all,
+             Name & ": nothing changed, nothing written");
+   end Check_Refresh;
+
    procedure Check_Placement (P : Placement_T; Name : String) is
       S       : Point_T;
       Inside  : Natural := 0;
@@ -364,8 +430,11 @@ begin
                    & ": the naive derivation differs at" & N'Image
                    & " panel pixels");
          end;
+         Check_Refresh ((Turn, Scale), Turn_T'Image (Turn) & " "
+                        & Scale_T'Image (Scale) & " by words", True);
       end loop;
    end loop;
+   Check_Refresh (Default_Placement, "the default placement by bytes", False);
 
    --  a one-pixel line: 1 panel pixel at 1:1; 1 or 2 at 3:2 by its parity
    Check (Thickness ((Clockwise, One_To_One), 100) = 1

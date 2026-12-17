@@ -27,6 +27,8 @@
 
 with Ada.Streams;   use Ada.Streams;
 with DMI_Core;
+with ESP32P4_DMI_Outbox;
+with ESP32P4_Stack_Guard;
 with DMI_Light_Choice;
 with DMI_Light_Pictures;
 with Mem_C;
@@ -59,11 +61,11 @@ procedure ESP32P4_DMI_Main is
       return V;
    end Cycles;
 
-   Outbox : Stream_Element_Array (1 .. 4096);
    Last   : Stream_Element_Offset;
    Sound  : DMI_Sounds.Sound_T;
    I0, I1, I2, I3, C2, C3 : Unsigned_32;
 begin
+   ESP32P4_Stack_Guard.Arm;
    Stop_Boot_Watchdogs;
    Put_Line ("etcs-dmi esp32p4: the DMI's code runs from flash");
    DMI_Core.Initialise;
@@ -76,20 +78,27 @@ begin
    I0 := Instructions;
    DMI_Core.Tick (50);
    I1 := Instructions;
-   DMI_Core.Take_Outbox (Outbox, Last, With_Sounds => False);
+   DMI_Core.Take_Outbox (ESP32P4_DMI_Outbox.Buffer, Last,
+                         With_Sounds => False);
    I2 := Instructions;
    C2 := Cycles;
    DMI_Core.Render;
    I3 := Instructions;
    C3 := Cycles;
 
-   Put_Line ("etcs-dmi esp32p4: tick " & Image (Unsigned_64 (I1 - I0))
-             & " instructions, render " & Image (Unsigned_64 (I3 - I2))
-             & " instructions, " & Image (Unsigned_64 (C3 - C2))
-             & " cycles");
-   Put_Line ("etcs-dmi esp32p4: frame sha256 "
-             & ESP32P4_SHA256.Digest (Display.Screen.Frame_Address,
-                                      Display.Screen.Frame_Size));
+   --  the lines in pieces: no frame of dynamic size in the main
+   Put ("etcs-dmi esp32p4: tick ");
+   Put (Image (Unsigned_64 (I1 - I0)));
+   Put (" instructions, render ");
+   Put (Image (Unsigned_64 (I3 - I2)));
+   Put (" instructions, ");
+   Put (Image (Unsigned_64 (C3 - C2)));
+   Put_Line (" cycles");
+   Put ("etcs-dmi esp32p4: frame sha256 ");
+   Put_Line (ESP32P4_SHA256.Digest (Display.Screen.Frame_Address,
+                                    Display.Screen.Frame_Size));
+   ESP32P4_Stack_Guard.Check;
+   Put_Line ("etcs-dmi esp32p4: the stack's guard intact");
    Put_Line ("etcs-dmi esp32p4: done");
    Idle;
 end ESP32P4_DMI_Main;

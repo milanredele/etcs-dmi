@@ -7,6 +7,10 @@
 --  keyboard in Stand By, the Start Up sequence engaged (the frame of the
 --  golden startup_driver_id), Messages_Full five text messages of the
 --  first group in Full Supervision with the planning area (no golden).
+--  Send_Speed_State moves Planning_FS's speed dial (the board's picture
+--  program, ports/esp32p4/picture).
+
+with Interfaces;
 
 package DMI_Light_Pictures is
 
@@ -14,5 +18,12 @@ package DMI_Light_Pictures is
 
    --  The messages of Picture, after DMI_Core.Initialise
    procedure Prepare (Picture : Picture_T);
+
+   --  MSG_SPEED_STATE in ceiling speed monitoring, no release speed (the
+   --  speeds in km/h, the target in m)
+   procedure Send_Speed_State
+     (V_Cur, V_Perm, V_Sbi, V_Wsl : Interfaces.Unsigned_16;
+      D_Target                    : Interfaces.Unsigned_32;
+      Dial_Range                  : Interfaces.Unsigned_8);
 
 end DMI_Light_Pictures;

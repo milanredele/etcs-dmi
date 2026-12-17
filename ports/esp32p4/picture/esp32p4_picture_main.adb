@@ -38,7 +38,9 @@ with ESP32P4_Clock;
 with ESP32P4_Display;
 with ESP32P4_DSI;     use ESP32P4_DSI;
 with ESP32P4_Panel;
+with ESP32P4_DMI_Outbox;
 with ESP32P4_SHA256;
+with ESP32P4_Stack_Guard;
 with ESP32P4_VDMA;
 with General_Parameters;
 with Interfaces;      use Interfaces;
@@ -61,7 +63,57 @@ procedure ESP32P4_Picture_Main is
    DMI_Frame : ESP32P4_Panel.Frame_T
      with Import, Address => Display.Screen.Frame_Address;
 
-   Outbox   : Stream_Element_Array (1 .. 4096);
+   --  A moving speed dial on the panel: Dial_Cycles cycles of 50 ms with
+   --  the speed 2 km/h more each (60 to 98), every Render followed by the
+   --  panel's refresh of what changed, then planning_fs's speed (100)
+   --  again; the largest Render, refresh and cycle in instructions and in
+   --  the clock's ms, and the last frame's digest
+   Dial_Cycles : constant := 20;
+
+   procedure Move_Dial is
+      Render_Max, Update_Max, Cycle_Max, Changed_Max : Unsigned_32 := 0;
+      Ms_Max : Unsigned_64 := 0;
+      Changed : Natural;
+      Speed   : Unsigned_16;
+      A, B, C : Unsigned_32;
+      Start_Ms : Unsigned_64;
+   begin
+      for K in 1 .. Dial_Cycles + 1 loop
+         Speed := (if K > Dial_Cycles then 100 else Unsigned_16 (58 + 2 * K));
+         Start_Ms := ESP32P4_Clock.Milliseconds;
+         A := Instructions;
+         DMI_Light_Pictures.Send_Speed_State (Speed, 140, 155, 145, 2500, 2);
+         DMI_Core.Tick (50);
+         DMI_Core.Render;
+         B := Instructions;
+         ESP32P4_Display.Update (DMI_Frame, Changed);
+         C := Instructions;
+         ESP32P4_Display.Serve;
+         Render_Max := Unsigned_32'Max (Render_Max, B - A);
+         Update_Max := Unsigned_32'Max (Update_Max, C - B);
+         Cycle_Max := Unsigned_32'Max (Cycle_Max, C - A);
+         Changed_Max := Unsigned_32'Max (Changed_Max, Unsigned_32 (Changed));
+         Ms_Max := Unsigned_64'Max
+           (Ms_Max, ESP32P4_Clock.Milliseconds - Start_Ms);
+      end loop;
+      Put ("picture: the dial moved");
+      Put (Natural'Image (Dial_Cycles));
+      Put (" cycles, the largest: render and message ");
+      Put (Image (Unsigned_64 (Render_Max)));
+      Put (", refresh ");
+      Put (Image (Unsigned_64 (Update_Max)));
+      Put (" instructions for ");
+      Put (Image (Unsigned_64 (Changed_Max)));
+      Put (" DMI pixels, the cycle ");
+      Put (Image (Unsigned_64 (Cycle_Max)));
+      Put (" instructions, ");
+      Put (Image (Ms_Max));
+      Put_Line (" ms of the clock");
+      Put ("picture: the dial's last frame sha256 ");
+      Put_Line (ESP32P4_SHA256.Digest (Display.Screen.Frame_Address,
+                                       Display.Screen.Frame_Size));
+   end Move_Dial;
+
    Last     : Stream_Element_Offset;
    Sound    : DMI_Sounds.Sound_T;
    Result   : Status_T := OK;
@@ -70,6 +122,7 @@ procedure ESP32P4_Picture_Main is
    Started  : Boolean := False;
    I0, I1, I2, I3 : Unsigned_32;
 begin
+   ESP32P4_Stack_Guard.Arm;
    Stop_Boot_Watchdogs;
    ESP32P4_Clock.Start;
    Put_Line ("etcs-dmi esp32p4 picture: start");
@@ -80,34 +133,49 @@ begin
       null;
    end loop;
    DMI_Core.Tick (50);
-   DMI_Core.Take_Outbox (Outbox, Last, With_Sounds => False);
+   DMI_Core.Take_Outbox (ESP32P4_DMI_Outbox.Buffer, Last,
+                         With_Sounds => False);
    I0 := Instructions;
    DMI_Core.Render;
    I1 := Instructions;
-   Put_Line ("picture: render " & Image (Unsigned_64 (I1 - I0))
-             & " instructions");
-   Put_Line ("picture: frame sha256 "
-             & ESP32P4_SHA256.Digest (Display.Screen.Frame_Address,
-                                      Display.Screen.Frame_Size));
+   --  the lines in pieces: no frame of dynamic size in the main
+   Put ("picture: render ");
+   Put (Image (Unsigned_64 (I1 - I0)));
+   Put_Line (" instructions");
+   Put ("picture: frame sha256 ");
+   Put_Line (ESP32P4_SHA256.Digest (Display.Screen.Frame_Address,
+                                    Display.Screen.Frame_Size));
 
    ESP32P4_Display.Start_Panel (Result);
-   Put_Line ("dsi: host " & Status_T'Image (Result) & ", phy status "
-             & Hex (PHY_Status));
+   Put ("dsi: host ");
+   Put (Status_T'Image (Result));
+   Put (", phy status ");
+   Put_Line (Hex (PHY_Status));
    if Result = OK then
       ESP32P4_Display.Send_Sequence (Result, Commands, Bytes);
    end if;
-   Put_Line ("dsi: commands sent" & Natural'Image (Commands) & ", bytes"
-             & Natural'Image (Bytes) & ", " & Status_T'Image (Result));
+   Put ("dsi: commands sent");
+   Put (Natural'Image (Commands));
+   Put (", bytes");
+   Put (Natural'Image (Bytes));
+   Put (", ");
+   Put_Line (Status_T'Image (Result));
    if Result = OK then
       I2 := Instructions;
       ESP32P4_Display.Draw (DMI_Frame);
       I3 := Instructions;
-      Put_Line ("picture: panel frame drawn, "
-                & Image (Unsigned_64 (I3 - I2)) & " instructions");
+      Put ("picture: panel frame drawn, ");
+      Put (Image (Unsigned_64 (I3 - I2)));
+      Put_Line (" instructions");
       ESP32P4_Display.Start_Stream (Started);
-      Put_Line ("dsi: video " & (if Started then "started" else "refused")
-                & ", vdma status " & Hex (ESP32P4_VDMA.Channel_Status));
+      Put ("dsi: video ");
+      Put (if Started then "started" else "refused");
+      Put (", vdma status ");
+      Put_Line (Hex (ESP32P4_VDMA.Channel_Status));
+      Move_Dial;
    end if;
+   ESP32P4_Stack_Guard.Check;
+   Put_Line ("picture: the stack's guard intact");
    Put_Line ("picture: done");
    while ESP32P4_Display.Streaming loop
       ESP32P4_Display.Serve;

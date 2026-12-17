@@ -75,13 +75,24 @@ package body ESP32P4_Display is
       end loop;
    end Send_Sequence;
 
+   --  The DMI frame the panel's frame shows, after the panel's frame in
+   --  the PSRAM (307 200 B of its 32 MB), and the panel's frame itself
+   Kept_Address : constant := ESP32P4_VDMA.PSRAM_Base + Frame_Bytes;
+
+   Kept : ESP32P4_Panel.Frame_T
+     with Import, Address => To_Address (Kept_Address);
+
+   Panel : ESP32P4_Panel.Panel_Frame_T
+     with Import, Address => To_Address (ESP32P4_VDMA.PSRAM_Base);
+
    procedure Draw (Frame : ESP32P4_Panel.Frame_T) is
       use ESP32P4_Panel;
    begin
       if not Mapped then
-         ESP32P4_VDMA.Map_PSRAM (Frame_Bytes);
+         ESP32P4_VDMA.Map_PSRAM (Frame_Bytes + Frame_T'Length);
          Mapped := True;
       end if;
+      Kept := Frame;
       --  written in place: the PSRAM is memory the VDMA reads after the
       --  refill (the cache over it is the board's, ports/esp32p4/README.md)
       for Y in Panel_Y loop
@@ -95,6 +106,12 @@ package body ESP32P4_Display is
          end;
       end loop;
    end Draw;
+
+   procedure Update (Frame : ESP32P4_Panel.Frame_T; Changed : out Natural) is
+   begin
+      ESP32P4_Panel.Refresh
+        (ESP32P4_Panel.Default_Placement, Frame, Kept, Panel, Changed);
+   end Update;
 
    procedure Start_Stream (Started : out Boolean) is
    begin

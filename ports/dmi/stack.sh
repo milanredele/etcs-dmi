@@ -46,8 +46,10 @@
 # The board's programs (ports/esp32p4: DMI_STACK_ARCH="esp32p4-dmi
 # esp32p4-link esp32p4-picture", not in the default) are measured whole
 # from the binder's main, their own units and the board unit included,
-# against the 32 KB their memory maps give the stack (nothing guards
-# its bottom); beside each the secondary stack of the binder's -D8k
+# against the 32 KB their memory maps give the stack (sixteen words
+# below it, ESP32P4_Stack_Guard, checked by the programs: an overflow
+# that writes them is reported, one that skips them is not); beside
+# each the secondary stack of the binder's -D8k
 # (picture, link) or the runtime's default (dmi), a static area.
 set -e
 
@@ -181,13 +183,6 @@ DYNAMIC="$DYNAMIC --dynamic dmi_data_entry__render=192"
 #   and the longest text it is given, 21 characters ("Trackside
 #   malfunction"): 27 B, 32 aligned to 16.
 DYNAMIC="$DYNAMIC --dynamic dmi_light_pictures__send_text=32"
-# - ESP32P4_Picture_Main: the six lines it puts, built by concatenation
-#   (the images and the digest come on the secondary stack): 49, 86 (the
-#   digest's 64 characters), 50, 66 (Status_T'Image at most 17), 62 and
-#   44 characters, 357 B; each line's result and one intermediate never
-#   freed, three allocations a line aligned to 16: 714 + 288 = 1002,
-#   1024 taken.
-DYNAMIC="$DYNAMIC --dynamic _ada_esp32p4_picture_main=1024"
 
 # The budget: 32 KiB (the user's decision of 2026-12-13), the tool
 # fails above it and prints the margin, for each core; the script fails

@@ -187,6 +187,10 @@ case $MODE in
          echo "esp32p4: dmi: no frame digest within $EMU_TIME s (obj/esp32p4/run/uart.txt, emu.log)"
          exit 1
       fi
+      if ! grep -q "^etcs-dmi esp32p4: the stack's guard intact" "$OUT/uart.txt"; then
+         echo "esp32p4: dmi: the stack's guard not reported intact"
+         exit 1
+      fi
       if [ -z "$GOLDEN_NAME" ]; then
          echo "esp32p4: dmi: $PICTURE rendered, frame sha256 $DIGEST (no golden; $((END - START)) s)"
          exit 0
@@ -363,8 +367,10 @@ case $MODE in
          < /dev/null > "$OUT/uart.raw" 2> "$OUT/emu.err" &
       EMU_PID=$!
       R=0
+      # the panel's picture after the moving dial: every frame's rows laid
+      # over the first, until the rows stop (the program streams on)
       $PY "$ROOT/ports/esp32p4/tools/dsi_panel.py" "$DSI_PORT" "$OUT/picture" \
-         --frame --time "$DSI_TIME" > "$OUT/dsi_panel.txt" 2>&1 || R=$?
+         --last --idle 3 --time "$DSI_TIME" > "$OUT/dsi_panel.txt" 2>&1 || R=$?
       kill $EMU_PID 2>/dev/null || true
       wait $EMU_PID 2>/dev/null || true
       END=$(date +%s)
@@ -373,10 +379,13 @@ case $MODE in
       cat "$OUT/dsi_panel.txt"
       N=$(wc -l < "$OUT/dsi_expected.txt" | tr -d ' ')
       DIGEST=$(sed -n 's/^picture: frame sha256 //p' "$OUT/uart.txt")
-      if [ $R -eq 0 ] && [ "$DIGEST" = "$GOLDEN" ] \
+      DIAL=$(sed -n "s/^picture: the dial's last frame sha256 //p" "$OUT/uart.txt")
+      if [ $R -eq 0 ] && [ "$DIGEST" = "$GOLDEN" ] && [ "$DIAL" = "$GOLDEN" ] \
          && expect "dsi: host OK, phy status 0x000001fd" \
             "dsi: commands sent $N, bytes 415, OK" \
             "dsi: video started, vdma status 0x00000000" \
+            "picture: the stack's guard intact" \
+         && grep -q -E 'distinct pictures ([2-9]|[1-9][0-9])' "$OUT/dsi_panel.txt" \
          && cmp -s "$OUT/dsi_expected.txt" "$OUT/picture/commands.txt" \
          && cmp -s "$OUT/picture_host/panel_3to2.ppm" "$OUT/picture/frame.ppm"; then
          echo "esp32p4: picture: planning_fs rendered from flash (frame equal to the golden), drawn into the panel's frame in the PSRAM and streamed; the 720 x 1280 frame the co-simulated panel received equal to the host's picture of the golden frame, enlarged 3:2 and turned (esp-emu $EMU_VERSION, $((END - START)) s)"
@@ -406,14 +415,24 @@ case $MODE in
       LINK=$ROOT/obj/esp32p4/link
       $PY "$PACK" --flash "$OUT/link_flash.bin" 0x100000 \
          "0x2000=$LINK/link.bin" "0x10000=$LINK/link.xip"
-      rm -f "$OUT/uart.raw" "$OUT/emu.log" "$OUT/link.txt"
+      rm -rf "$OUT/uart.raw" "$OUT/emu.log" "$OUT/link.txt" "$OUT/link_panel"
+      # the box draws on the panel after every Render: the co-simulated
+      # panel on 127.0.0.1 (ESP_DSI_PORT, as the dsi mode's) keeps the
+      # frames' rows until they stop, compared at the end with the host's
+      # picture of planning_fs (the picture back)
+      DSI_PORT=${ESP_DSI_PORT:-15002}
+      host_picture planning_fs "$OUT/link_host_picture" || exit 1
       START=$(date +%s)
       "$EMU" --config "$OUT/settings.json" --chip esp32p4 \
          --firmware "$OUT/link_flash.bin" --console uart0 \
          --net "user,net=10.0.2.0/24,restrict=yes,hostfwd=udp:127.0.0.1:$LINK_PORT-:5000" \
+         --cosim-tcp "127.0.0.1:$DSI_PORT" \
          --timeout "${LINK_TIME}s" --log-file "$OUT/emu.log" \
          < /dev/null > "$OUT/uart.raw" 2> "$OUT/emu.err" &
       EMU_PID=$!
+      $PY "$ROOT/ports/esp32p4/tools/dsi_panel.py" "$DSI_PORT" "$OUT/link_panel" \
+         --last --idle 6 --time "$LINK_TIME" > "$OUT/link_panel.txt" 2>&1 &
+      PANEL_PID=$!
       READY=0
       for i in $(seq 1 100); do
          if grep -q 'link: ready' "$OUT/uart.raw" 2>/dev/null; then
@@ -434,11 +453,14 @@ case $MODE in
          "$HOST" "$LINK_PORT" 5001 3 7 events > "$OUT/link.txt" 2>&1 || R=$?
          R2=0
          "$HOST" "$LINK_PORT" 5001 3 8 restart > "$OUT/link_restart.txt" 2>&1 || R2=$?
-         # the box's last cycles printed
+         # the box's last cycles printed, the panel's rows ended
          sleep 2
+         P=0
+         wait $PANEL_PID || P=$?
       fi
       kill $EMU_PID 2>/dev/null || true
       wait $EMU_PID 2>/dev/null || true
+      kill $PANEL_PID 2>/dev/null || true
       END=$(date +%s)
       tr -d '\r' < "$OUT/uart.raw" > "$OUT/uart.txt"
       grep '^etcs-dmi' "$OUT/uart.txt" | cut -c1-200 || true
@@ -465,6 +487,12 @@ case $MODE in
       [ $READY -eq 1 ] || { cat "$OUT/uart.txt"; tail -5 "$OUT/emu.err"; F=1; }
       [ $R -eq 0 ] || { echo "  the host's checks failed"; F=1; }
       [ $R2 -eq 0 ] || { echo "  the restarted host's checks failed"; F=1; }
+      cat "$OUT/link_panel.txt"
+      cmp -s "$OUT/link_host_picture/panel_3to2.ppm" "$OUT/link_panel/frame.ppm" || { echo "  the panel's last picture differs from the host's picture of planning_fs (obj/esp32p4/run/link_panel/frame.ppm)"; F=1; }
+      grep -q 'distinct pictures [3-9]\|distinct pictures [1-9][0-9]' "$OUT/link_panel.txt" || { echo "  the panel showed fewer than three pictures (the start, planning_fs, the failure picture)"; F=1; }
+      # the box checks the guard below its stack every cycle and halts
+      # with a line when it is overwritten
+      ! grep -q "the stack's guard overwritten" "$OUT/uart.txt" || { echo "  the stack's guard overwritten"; F=1; }
       [ -n "$UP" ] && [ "$PICTURE" = "$G_PICTURE" ] || { echo "  the picture: ${PICTURE:-none}, the golden planning_fs $G_PICTURE"; F=1; }
       [ -n "$LOST" ] && [ "$FAILURE" = "$G_FAILURE" ] || { echo "  after the silence: ${FAILURE:-none}, the golden evc_link_lost $G_FAILURE"; F=1; }
       [ -n "$BACK" ] && [ "$RETURNED" = "$G_PICTURE" ] || { echo "  the picture back: ${RETURNED:-none}, the golden planning_fs $G_PICTURE"; F=1; }
