@@ -50436,3 +50436,11 @@ message's reaction (B11051), the level crossings' bound (B10990), the
 DMI box's standing clock (B11055: three options written), the stale
 outbox (B11171), and the push that deploys the site (master is ahead
 of the remote; nothing was pushed).
+
+### Round 112 opened (2026-12-17)
+
+The user's decision on the loop message without room (B11051, B10950), in the user's words: "count the room after the shortening's deletion. We also must make sure that a shortening never gets ignored. If the related track description etc doesn't fit then we must take a safe action -> most likely by applying the service break."
+
+What it came from: a loop carries store data only as infill information (SUBSET-040 4.2.4.5.1; its non-infill packets 13, 44, 180 and 254 reach no store), one telegram of it at most (SUBSET-044 6.3.3), so a store overflows only when it was nearly full before, against the dimensioning rules of the trackside. The restrictive case in it is a shortened infill authority travelling with the track description. By 3.8.5.1.5 the deletion a shortened authority orders applies to what was stored before the message, before any replacement; the room check of rounds 109 and 110 counts a message's own cuts and replacements and not that deletion, and the packets are taken with the profiles before the authority.
+
+One package, c/shortening-room: the room counted after that deletion on the five paths into the stores (a balise group, a set of the transition buffer, a radio message, a radio infill message, a loop message); a message that still has no room and carries a shortening refused as a whole with the service brake; a table of every path on which a received authority that would shorten is not stored, each the text's own rejection or ours with that reaction. This replaces, for a message with a shortening, what was accepted on 2026-12-14 (the longer authority in force until the RBC reacts; a radio infill message refused without a reaction). A message without a shortening keeps its path's reaction; the loop message without room and without a shortening stays ignored. Then the blind review.
