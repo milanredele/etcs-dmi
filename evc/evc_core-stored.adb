@@ -7,6 +7,7 @@ with EVC_Core.Records; use EVC_Core.Records;
 with EVC_Core.Inputs; use EVC_Core.Inputs;
 with EVC_Core.Modes;
 
+with EVC_Balise_Groups;
 with EVC_Fixed;
 with EVC_DMI_Port;
 with EVC_Acceptance;
@@ -346,20 +347,12 @@ is
       end if;
    end React_To_Shortening;
 
-   --  3.16.1.4: the reactions to the messages of the cycle refused as a
-   --  whole, a profile store having no room for them: a group's by
-   --  EVC_Position (the LRBG kept), a radio message's RBC informed
-   procedure React_To_Refusals is
+   --  3.16.3.1.1.2: the RBC of each radio message refused as a whole
+   --  since the last Evaluate or Evaluate_Released (a profile store
+   --  having no room for it) informed, once per message; 3.16.3.5.1: its
+   --  own acknowledgement not sent
+   procedure Report_Radio_Refusals is
    begin
-      --  3.16.1.4: the reaction to a group's message refused as a whole,
-      --  a profile store having no room for it (the LRBG kept)
-      if EVC_Stored_Information.Group_Refused then
-         EVC_Position.Refuse_Taken (EVC_Stored_Information.Refused_Group,
-                                    EVC_Stored_Information.Refused_Linked);
-      end if;
-      --  3.16.3.1.1.2: the RBC of each radio message refused so
-      --  informed, once per message; 3.16.3.5.1: its own acknowledgement
-      --  not sent
       for I in EVC_Radio_Info.Index_T loop
          if EVC_Stored_Information.Radio_Refused (I)
            and then not EVC_Stored_Information.Radio_Refused_RIU (I)
@@ -378,7 +371,32 @@ is
             end;
          end if;
       end loop;
+   end Report_Radio_Refusals;
+
+   --  3.16.1.4: the reactions to the messages of the cycle refused as a
+   --  whole, a profile store having no room for them: a group's by
+   --  EVC_Position (the LRBG kept), a radio message's RBC informed
+   procedure React_To_Refusals is
+   begin
+      --  3.16.1.4: the reaction to a group's message refused as a whole,
+      --  a profile store having no room for it (the LRBG kept)
+      if EVC_Stored_Information.Group_Refused then
+         EVC_Position.Refuse_Taken (EVC_Stored_Information.Refused_Group,
+                                    EVC_Stored_Information.Refused_Linked);
+      end if;
+      Report_Radio_Refusals;
+      --  a set refused at its release in the last cycle
+      declare
+         Due : Boolean;
+         Id  : EVC_Balise_Groups.Identity_T;
+      begin
+         EVC_Stored_Information.Take_Set_Refusal (Due, Id);
+         if Due then
+            EVC_Position.Refuse_Taken (Id, False);
+         end if;
+      end;
       React_To_Shortening;
+      EVC_Stored_Information.Arm_Reaction_Shortening (Current_Mode);
    end React_To_Refusals;
 
    --  3.16.1.4: the reaction to a set of the balise transition buffer
@@ -387,11 +405,13 @@ is
    --  group's refused message
    --  without its link's reaction (EVC_Position.Refuse_Taken, Linked
    --  False: the linking of that group was judged at its reception)
+   --  Released after this cycle's mode step, the reaction is requested
+   --  at the next cycle's React_To_Refusals (Defer_Set_Refusal), where
+   --  the procedures see it and Arm_Reaction_Shortening arms it
    procedure React_To_Released (Refused : Boolean) is
    begin
       if Refused then
-         EVC_Position.Refuse_Taken (EVC_Stored_Information.Refused_Group,
-                                    False);
+         EVC_Stored_Information.Defer_Set_Refusal;
       end if;
    end React_To_Released;
 
@@ -487,6 +507,7 @@ is
       EVC_Stored_Information.Take_Loop_Message
         (Unsigned_64 (Clock_Ms), Stored_Context);
       React_To_Shortening;
+      EVC_Stored_Information.Arm_Reaction_Shortening (Current_Mode);
       Apply_Cut;
       --  3.18.3.7 b): the radio information held for a transition
       if (EVC_Mission.Categories_Changed or else TIU_Categories)
@@ -708,6 +729,7 @@ is
               (First, Radio_Text_Mode (Acceptance_Context));
             EVC_Stored_Information.Evaluate_Released
               (First, Unsigned_64 (Clock_Ms), Ctx);
+            Report_Radio_Refusals;
          end if;
          Apply_Cut;
       end loop;

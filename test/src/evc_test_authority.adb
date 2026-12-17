@@ -4315,6 +4315,9 @@ package body EVC_Test_Authority is
       MA_0   : EVC_Movement_Authority.MA_T;
       G_0    : Natural;
       Count, Error, Acks : Natural := 0;
+      --  the reaction (the service brake) requested in the message's
+      --  cycle
+      Req_1  : Boolean := False;
 
       --  Message 3 of the group 10: the MA of (150, 100) m (within its
       --  gradients, 310 m), an SSP and Packets packets 21 of 31 gradients
@@ -4363,6 +4366,9 @@ package body EVC_Test_Authority is
       begin
          for K in 1 .. 2 loop
             Stand;
+            if K = 1 then
+               Req_1 := EVC_Position.Linking_Reaction_Requested;
+            end if;
             for N in 1 .. Radio_Outputs loop
                Decode_Radio_Message (N, M, St);
                if St = ETCS_Message.Accepted
@@ -4387,6 +4393,13 @@ package body EVC_Test_Authority is
       G_0 := EVC_Track_Description.Gradients_Count;
       Give_Radio_Message (1, Message (3, Last => 8));
       Step;
+      --  its MA to 250 m shortens the one to 2000 m (3.8.5.1.3): no room
+      --  even after its deletion, so the service brake too (decision: the
+      --  user, 2026-12-17), "Balise read error" shown
+      Check (Req_1,
+             "store full, radio: refused with a shortened MA, the service "
+             & "brake requested besides the report (decision: the user, "
+             & "2026-12-17)");
       Check (EVC_Movement_Authority."=" (EVC_Movement_Authority.MA, MA_0)
              and then EVC_Track_Description.Gradients_Count = G_0
              and then EVC_Track_Description.Lost = 0,
@@ -4413,6 +4426,8 @@ package body EVC_Test_Authority is
              & ", reports" & Natural'Image (Count) & ", acknowledgements"
              & Natural'Image (Acks) & ", MA of message"
              & Natural'Image (EVC_Movement_Authority.MA.Msg));
+      Check (not Req_1,
+             "store full, radio: the control taken, no service brake");
       --  two messages refused in one cycle (their time stamps in order,
       --  3.16.3.3.3): each reported, neither acknowledged (3.16.3.1.1.2,
       --  3.16.3.5.1)

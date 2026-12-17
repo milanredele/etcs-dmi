@@ -4047,6 +4047,7 @@ package body EVC_Test_Profiles is
             Groups  : constant Natural := (Packets + Per_G - 1) / Per_G;
             Left    : Natural := Capacity;
             Before  : Natural;
+            Saw_SB  : Boolean := False;
 
             --  the groups 15 m apart; the packets' elements one after the
             --  other from 1100 m on, so that no message cuts an earlier one
@@ -4072,7 +4073,11 @@ package body EVC_Test_Profiles is
                Carry (Groups + 1, 0, Make (From (Packets, Groups + 1), 0));
             end if;
             Check (Encodes_OK, "Store edge: " & Name & ", encoded");
-            Run_X (23_000);
+            while Train_Cm < 23_000 loop
+               Step_X (1_000);
+               Saw_SB := Saw_SB or else
+                 (TIU_Out /= 16#FFFF# and then TIU_Out mod 256 / 2 mod 2 = 1);
+            end loop;
             if Extra = 0 then
                Check (Count = Capacity and then All_Lost = 0
                       and then SI_Seen (SI.Info_Group, No_Room) = Before,
@@ -4087,6 +4092,23 @@ package body EVC_Test_Profiles is
                       & "with its message, the store unchanged (3.16.1.4); "
                       & "count" & Natural'Image (Count) & ", lost"
                       & Natural'Image (All_Lost));
+               --  the reaction of an unlinked group refused (decision:
+               --  the user, 2026-12-14): the service brake, and at
+               --  standstill the location based information shortened
+               --  to the train (3.16.2.5.2 by analogy)
+               Check (Saw_SB, "Store edge: " & Name & ", the refused "
+                      & "group's message: the service brake commanded");
+               Stand;
+               Stand;
+               --  (A.3.4.1.3: the adhesion and the level crossings
+               --  unchanged in that column)
+               Check ((Count = 0 or else Name = "adhesion"
+                       or else Name = "level crossings")
+                      and then not (TIU_Out /= 16#FFFF#
+                                    and then TIU_Out mod 256 / 2 mod 2 = 1),
+                      "Store edge: " & Name & ", at standstill the brake "
+                      & "released, the information beyond the train "
+                      & "deleted; count" & Natural'Image (Count));
             end if;
             EVC_Track_Description.Clear;
             EVC_Track_Conditions.Clear;
@@ -4339,6 +4361,67 @@ package body EVC_Test_Profiles is
                 & Natural'Image (Decided)
                 & " (the user's of 2026-12-14; SUBSET-040 4.3.2.1)");
       end Check_Capacity;
+      --  3.8.5.1.5: the group 10 at 100 m gives an MA to 1100 m and Fill
+      --  big metal masses from 600 m; the unlinked group 20 at 200 m an MA
+      --  to 200 + Last_M m and one big metal mass at 1000 m. To 500 m the
+      --  deletion of the shortened MA removes the ten, the message fits
+      --  after it and is taken, as it is with nine stored (it fits as
+      --  counted): the same store and MA. To 900 m the deletion leaves
+      --  them: refused, the service brake of an unlinked group with the
+      --  shortening noted, and at standstill the MA shortened to the
+      --  train (decision: the user, 2026-12-17)
+      procedure Group_Shortening (Fill : Positive; Last_M : Natural) is
+         Short_0 : constant Natural :=
+           SI_Seen (SI.Info_MA, SI.Change_Short_Refused);
+         Saw_SB  : Boolean := False;
+         function Last return Integer_64 is
+           (if MAu.MA.Present and then MAu.MA.Count > 0
+            then Est (MAu.MA.Sections (MAu.MA.Count).Finish) else -1);
+      begin
+         Start_X;
+         Add_Group (Group (10, 100));
+         Add_Group (Group (20, 200));
+         Carry (1, 0, SSP ((1 => (0, 100, False))));
+         Carry (1, 0, Grad ((1 => (0, 0))));
+         Carry (1, 0, MA_Of ((1 => 1_000)));
+         Carry (1, 1, BMM_Make (500, Fill - 1));
+         Carry (2, 0, MA_Of ((1 => Last_M)));
+         Carry (2, 1, BMM_Make (800, 0));
+         Check (Encodes_OK, "group shortening: encoded");
+         Run_X (15_000);
+         Check (BMM_N = Fill and then Last = 110_000,
+                "group shortening: the first group taken, got"
+                & BMM_N'Image & Last'Image);
+         while Train_Cm < 30_000 loop
+            Step_X (1_000);
+            Saw_SB := Saw_SB or else
+              (TIU_Out /= 16#FFFF# and then TIU_Out mod 256 / 2 mod 2 = 1);
+         end loop;
+         if Last_M = 300 then
+            Check (BMM_N = 1 and then Last = 50_000
+                   and then SI_Seen (SI.Info_MA, SI.Change_Short_Refused)
+                              = Short_0,
+                   "group shortening: the room counted after the deletion "
+                   & "of the shortened MA (3.8.5.1.5), the message taken "
+                   & "with" & Fill'Image & " stored, got" & BMM_N'Image
+                   & Last'Image);
+         else
+            Check (BMM_N = Fill and then Last = 110_000 and then Saw_SB
+                   and then SI_Seen (SI.Info_MA, SI.Change_Short_Refused)
+                              = Short_0 + 1,
+                   "group shortening: no room after the deletion, refused "
+                   & "with its shortened MA, the service brake, got"
+                   & BMM_N'Image & Last'Image & Saw_SB'Image);
+            Stand;
+            Stand;
+            Check (MAu.MA.Withdrawn,
+                   "group shortening: at standstill the MA shortened to the "
+                   & "train (3.16.2.5.2 by analogy)");
+         end if;
+         EVC_Track_Description.Clear;
+         EVC_Track_Conditions.Clear;
+      end Group_Shortening;
+
    begin
       Check_Capacity ("SSP", TD.SSP_Capacity, Decided_SSP);
       Check_Capacity ("gradients", TD.Gradient_Capacity, Decided_Gradients);
@@ -4626,6 +4709,9 @@ package body EVC_Test_Profiles is
       Edge_Platforms ("platforms", Decided_Platforms);
       Edge_LX ("level crossings", Ours_LX);
       Replaced_Stores;
+      Group_Shortening (10, 300);
+      Group_Shortening (9, 300);
+      Group_Shortening (10, 700);
    end Scenario_Store_Full;
 
 

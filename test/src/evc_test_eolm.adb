@@ -1166,6 +1166,7 @@ package body EVC_Test_EOLM is
          package SI renames EVC_Stored_Information;
          Short_0 : Natural;
          Req     : Boolean;
+         Saw_SB  : Boolean := False;
          Max     : constant Natural := EVC_Track_Description.Max_Suitability;
          EOA     : constant Integer_64 := Integer_64 (500 + Last_M) * 100;
          function Last return Integer_64 is
@@ -1190,13 +1191,18 @@ package body EVC_Test_EOLM is
          Step_X (100);
          Req := EVC_Position.Linking_Reaction_Requested
                 and then SI.Shortening_Refused;
-         Run_X (30_500, 100);
+         --  the service brake commanded on the next 50 m (the TIU output)
+         for K in 1 .. 5 loop
+            Step_X (1_000);
+            Saw_SB := Saw_SB or else
+              (TIU_Out /= 16#FFFF# and then TIU_Out mod 256 / 2 mod 2 = 1);
+         end loop;
          if Last_M = 200 or else Fill < Max then
             Check (Count = (if Last_M = 200 then 1 else Fill + 1)
                    and then Lost = 0 and then Last = EOA
                    and then SI_Seen (SI.Info_MA, SI.Change_Shortened)
                               = Short_0 + 1
-                   and then not Req,
+                   and then not Req and then not Saw_SB,
                    "loop shortening: the room counted after the deletion "
                    & "of the shortened MA (3.8.5.1.5), the message taken, "
                    & "with the store "
@@ -1210,6 +1216,18 @@ package body EVC_Test_EOLM is
                    & "message refused, the reaction of Refuse_Shortening "
                    & "requested (decision: the user, 2026-12-17), got"
                    & Count'Image & Last'Image & Req'Image);
+            Check (Saw_SB,
+                   "loop shortening: refused with its shortened MA, the "
+                   & "service brake commanded (decision: the user, "
+                   & "2026-12-17)");
+            Stand;
+            Stand;
+            Check (MAu.MA.Withdrawn
+                   and then not (TIU_Out /= 16#FFFF#
+                                 and then TIU_Out mod 256 / 2 mod 2 = 1),
+                   "loop shortening: at standstill the brake released and "
+                   & "the MA shortened to the train (3.16.2.4.4.2 by "
+                   & "analogy), got" & MAu.MA.Withdrawn'Image);
          end if;
          EVC_Core.Initialise;
       end Run_Short;

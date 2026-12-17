@@ -781,7 +781,7 @@ package body EVC_Test_Support is
             Plan_Frames := Plan_Frames + 1;
          elsif Recs (I).Port = JRU
            and then Byte_At (I, 1) = SI.JRU_Event
-           and then Byte_At (I, 2) <= 17 and then Byte_At (I, 3) <= 16
+           and then Byte_At (I, 2) <= 17 and then Byte_At (I, 3) <= 17
          then
             SI_Seen (Byte_At (I, 2), Byte_At (I, 3)) :=
               SI_Seen (Byte_At (I, 2), Byte_At (I, 3)) + 1;

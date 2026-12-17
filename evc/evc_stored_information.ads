@@ -493,6 +493,31 @@ is
    --  service brake (EVC_Position.Refuse_Shortening)
    function Shortening_Refused return Boolean
      with Global => State;
+
+   --  3.16.2.4.4.2, 3.16.2.5.2, 3.16.2.6.2: the service brake of a linking
+   --  or message consistency reaction requested in this cycle, the train
+   --  moving, in a mode that commands it: armed so that the location
+   --  based information is shortened to the train at standstill. Evaluate
+   --  arms the requests made before it (Linking_Shortening); EVC_Core
+   --  .Stored calls it after the reactions it requests itself, after
+   --  Evaluate (a message refused for the room of a store, its shortened
+   --  MA left unstored), which the position's next Update clears before
+   --  the next Evaluate could see them
+   --  3.16.1.4: a set of the transition buffer refused at its release
+   --  (Release_Balise_Set's Refused, the set Refused_Group): released
+   --  after the cycle's mode step, its reaction (the service brake of a
+   --  refused group's message, EVC_Position.Refuse_Taken) would be
+   --  cleared by the position's next Update before the procedures see
+   --  it; so it is kept here and taken at the next cycle's reactions
+   procedure Defer_Set_Refusal
+     with Global => (In_Out => State);
+   procedure Take_Set_Refusal (Due : out Boolean;
+                               Id  : out EVC_Balise_Groups.Identity_T)
+     with Global => (In_Out => State);
+
+   procedure Arm_Reaction_Shortening (Mode : EVC_Modes.Mode_T)
+     with Global => (Input  => (EVC_Position.State, EVC_Odometry.State),
+                     In_Out => State);
    --  the same of each radio message of the last Evaluate, by its place
    --  I in EVC_Radio_Info, not taken: whether from the accepting RBC of
    --  a handover, whether from an RIU (no RBC to inform)

@@ -51,7 +51,8 @@ package body EVC_Stored_Information
        Refined_State => (State => (Snap, Sources, Steps, Ceiling,
                                    Failures, Msg_Count, Last_Orient,
                                    Orient_Seen, Events, Event_N, Cut,
-                                   Short_Refused,
+                                   Short_Refused, Short_Pending,
+                                   Set_Pending, Set_Pending_Id,
                                    Indicated, Indicated_N, Sent, Sent_N,
                                    Cond_Due, Plan, Plan_Due,
                                    Driver_Slippery, PBD_Last, PBD_Known,
@@ -172,6 +173,15 @@ is
    --  shorten the stored one, or such an MA was left unstored by a limit
    --  of ours or after its deletion ran (Shortening_Refused)
    Short_Refused   : Boolean := False;
+   --  a set of the transition buffer refused at its release after the
+   --  cycle's mode step, its reaction due at the next cycle's
+   --  (Defer_Set_Refusal, Take_Set_Refusal)
+   Set_Pending     : Boolean := False;
+   --  a shortened MA of a radio message released from the transition
+   --  buffer refused (Evaluate_Released), its reaction due at the next
+   --  cycle's: Evaluate starts Short_Refused with it
+   Short_Pending   : Boolean := False;
+   Set_Pending_Id  : EVC_Balise_Groups.Identity_T := (others => <>);
 
    --  the track description was deleted by a timer of the MA
    --  or by the contact supervision (A.3.4.1.2 i) in the last Evaluate
@@ -234,6 +244,25 @@ is
      (Refused_Id);
    function Refused_Linked return Boolean is (Refused_Lk);
    function Shortening_Refused return Boolean is (Short_Refused);
+
+   procedure Defer_Set_Refusal
+     with Refined_Global => (Input  => Refused_Id,
+                             Output => (Set_Pending, Set_Pending_Id))
+   is
+   begin
+      Set_Pending := True;
+      Set_Pending_Id := Refused_Id;
+   end Defer_Set_Refusal;
+
+   procedure Take_Set_Refusal (Due : out Boolean;
+                               Id  : out EVC_Balise_Groups.Identity_T)
+     with Refined_Global => (In_Out => (Set_Pending, Set_Pending_Id))
+   is
+   begin
+      Due := Set_Pending;
+      Id := Set_Pending_Id;
+      Set_Pending := False;
+   end Take_Set_Refusal;
    function Radio_Refused (I : EVC_Radio_Info.Index_T) return Boolean is
      (Refused_M (I).Refused);
    function Radio_Refused_Accepting (I : EVC_Radio_Info.Index_T)
@@ -439,6 +468,9 @@ is
             Refused_Lk := False;
       Refused_M := (others => (others => <>));
       Short_Refused := False;
+      Set_Pending := False;
+      Set_Pending_Id := (others => <>);
+      Short_Pending := False;
       Ext := (Count => 0, List => (others => (others => <>)));
       Tun := (others => <>);
       Balise_Buffer.Clear;
@@ -5849,6 +5881,15 @@ is
          Timer_Deletion := True;
          Linking_Braking := False;
       end if;
+      Arm_Reaction_Shortening (Mode);
+   end Linking_Shortening;
+
+   procedure Arm_Reaction_Shortening (Mode : EVC_Modes.Mode_T)
+     with Refined_Global => (Input  => (EVC_Position.State,
+                                        EVC_Odometry.State),
+                             In_Out => Linking_Braking)
+   is
+   begin
       if EVC_Position.Linking_Reaction_Requested
         and then EVC_Position.Reaction = Q_LINKREACTION_Apply_Service_Brake
         and then not EVC_Odometry.Standstill
@@ -5858,7 +5899,7 @@ is
       then
          Linking_Braking := True;
       end if;
-   end Linking_Shortening;
+   end Arm_Reaction_Shortening;
 
    --  4.4.21.1.12: the safe consist length of the external source (TIU
    --  input 15) becomes unavailable in SM, or in SB with the default
@@ -6063,7 +6104,8 @@ is
         EVC_System_Version.Operated;
    begin
       Event_N := 0;
-      Short_Refused := False;
+      Short_Refused := Short_Pending;
+      Short_Pending := False;
       TAF_L2_New := False;
       EOLM_New := False;
 
@@ -6167,17 +6209,28 @@ is
    is
       T     : constant Origin_Table_T := Origin_Table;
       Train : constant Train_Frame_T := Train_Frame;
+      Room  : Room_T;
    begin
+      Refused_M := (others => (others => <>));
+      Short_Refused := False;
       for I in First .. EVC_Radio_Info.Count loop
          pragma Loop_Invariant (True);
          declare
             Was : constant Cut_T := Cut;
          begin
             Cut.Due := False;
-            Take_Radio (I, T, Train, Context, Now_Ms);
+            MA_Q (I) := False;
+            --  the room of the radio path (Radio_Room), its refusal
+            --  reported by EVC_Core.Stored after the release
+            Radio_Room (I, T, Context, False, 0, Room);
+            if Room /= Room_None then
+               Take_Radio (I, T, Train, Context, Now_Ms);
+               Note_Unstored (Room, MA_Q (I), Msg_Count);
+            end if;
             Take_Radio_Cut (I, Was);
          end;
       end loop;
+      Short_Pending := Short_Pending or else Short_Refused;
       --  4.8.5.6 a), c): the mode machine of this cycle judges the
       --  released information (4.6.3 [25], the level switches to 2 with
       --  the MA, SSP and gradient on-board), not the conditions built
