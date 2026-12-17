@@ -34,7 +34,7 @@ In the code, a clause is tied to the declaration that implements it by
 a comment line directly above it:
 
 ```ada
---  @req 3.6.8.5, 3.6.8.6.2
+--  @req 3.6.8.5, 3.6.8.6.2, 3.6.8.7
 procedure Set_Check (Active : Boolean)
 ```
 

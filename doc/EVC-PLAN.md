@@ -50662,3 +50662,51 @@ No misread function lies on a reached path (the Cortex-M7's DMI now also reaches
 **Item 3, the tools that check the records, and the four chapters.** (a) Agree: `read_csv` keeps a hand-written note whole and keeps every value; a valid form the writer would not write is normalised (a note quoted without need, a quote in an earlier column, CRLF, the last newline). The plain run on today's matrix leaves it byte for byte (`git diff --exit-code` 0). (b) Disagree in part: the three fixed forms hold (a parenthesis is refused with file:line, `1.` nests at 3 spaces and not at 2, `start` is kept, `10.` needs 4). Two forms of mine differ from GitHub without a refusal: `2.` right after a paragraph line, and an item four columns or more past its parent's content (B11334). (c) Agree: `proof.md`'s failures and limits match `evc/prove.sh` (lines 229 to 231, 324 to 376: the Total column, 60000 steps or 20 s, wide above 6, warning lines, the unrolled loops counted under `--info`), and so does its "What a proof here does not say". (d) Disagree in part, small: `traceability.md`'s statements hold (the error text, `--cites 3.6.8.5` = 6, the tags against done or partial rows that name the unit, `Odometer_Check_Mode`), but its example puts `3.6.8.5, 3.6.8.6.2` above `Set_Check`, whose tag has 3.6.8.7 too (B11335). In `targets.md` every result is "under the emulator", the board is "ordered and not seen" (the README's line 4, dated), and the estimate is "not a bound": no sentence reads as working on the chip. (e) Agree: ten glossary rows opened, including the modes' clauses (4.4.3 to 4.4.21), 3.4.5 (level 1 only), 2.6, 3.8.1 and 3.11.3, the units, and `Port_T` with LTM and ATO. (f) Agree: in `AGENTS.md`, `ports/hosted/`, the fifteen DMI test packages, the EVC list ("and more") and the box's sentence match the code; "a Hercules port comes in plan phase E8" reads stale beside `ports/tms570`.
 
 **Counts.** 18 parts: 12 agreed, 6 disagreed (1(f) in full; 1(b), 1(e), 2(b), 3(b), 3(d) in part), 0 undecided. My calls: B11332, the deletion of a message's own RBC transition order, is a defect of the on-board that a scenario settles. B11331 (texts of an earlier message of the same cycle kept) and B11330 (the position's records of late reactions missing from the JRU) are on-board too. B11330 came before this round. The other three are documents and a tool. Outside the parts, B11336: the merged head fails the whole check on the 100-line rule, so it was integrated red. Nothing of item 2 is said to work on the chip.
+
+### Integration of round 113 (2026-12-17)
+
+Merged in this order: d/dev-docs-2 (51c70427), e8/esp32p4-box
+(a585ebfd), t/tools (776093f0), c/shortening-set (99abcfb5),
+e8/review-113 (017a3901); two commits of the coordinator between them
+(fe6354e0: two sentences of doc/dev/targets.md and AGENTS.md brought to
+the box as built; b3c51631: below) and one after (the review's B11333,
+B11335 and B11336 closed). Five agents, 76.3 USD (no figure was said
+before the launch: the user's word came with the round): t/tools 17.8,
+c/shortening-set 15.9, e8/esp32p4-box 14.9, the review 14.4,
+d/dev-docs-2 13.2. No agent was resumed; the largest context was 286k.
+
+**Verified** (the full chain on 99abcfb5, and on b3c51631 what the fix
+touched): the build without a message; the runner 1591 passed (29 with
+a correction) / 889 failed / 732 blocked, 0 regressions, 0 untriaged;
+`evc_test` 19376, `dmi_test` 2558, the fuzzers raised 0; the proof
+19713 checks for the on-board (19711 before the fix), 262, 335 and 206
+beside it, none unproved, 5 wide checks of at most 6; the cross build,
+the stack 26 944 B; `qemu.sh` and the three replays equal, the worst
+Tick 445 105 / 396 297 / 422 881; the wasm bench, its smokes, the
+site's smoke and pictures (36, at 390 and 1280 px) 0 failures; the DMI
+on both bare cores equal to the golden; the six modes of
+`ports/esp32p4/run.sh`; the board programs' stack 26 448 / 26 736 /
+26 592 B with the corrected tool; `obj/esp32p4_panel_test` 65,
+`obj/esp32p4_pack_test` 1032, the stack tool's self-test 47.
+**`test/check.sh` was red on 99abcfb5** (`subprogram_size`:
+`Release_Transition_Buffer` at 101 code lines, in with
+c/shortening-set, whose report said the whole check green; the merge
+helper did not run that checker: it does now) and is green on b3c51631
+(`Release_One_Set` taken out; the unit's and the full proof, the cross
+build, the stack and `qemu.sh` run again).
+
+**Left by the review (18 parts: 12 agree, 6 disagree):** B11332, a
+radio message with a shortened authority and an RBC transition order
+loses its own fresh order to its own deletion (`Handover.Delete` after
+`Take_Order` in the same Evaluate): a defect, read as spared by the
+package; B11330, the position's records of a reaction requested after
+`Update_Position` (the refused group, the linking reaction) never reach
+the JRU (older than the round); B11331, the texts of an earlier message
+of the same cycle are spared by a later message's shortening; B11334,
+two forms the site's converter renders otherwise than GitHub. Left by
+the packages: B11216 (mode profiles beyond their bound: read, a packet
+80 can hold 32 against 16), B11251 (the SH list and the reversing area
+by reading), B10971, B11083, B11311, B11312, B11270 to B11274, B11290.
+**The user's, new:** B11250 (the mode profiles' bound: 16 kept, or from
+SUBSET-040's 6), B11310 (what the DMI's box does when its stack guard
+is found overwritten: a halt as built, or a restart).
