@@ -8,9 +8,10 @@
 # 1. gnat_arm_elf 16.1.0 and gnat_riscv64_elf 16.1.0 (GNAT FSF, Alire's
 #    community index) are fetched with `alr get` into $ETCS_TOOLS, as
 #    ports/tms570/setup-toolchain.sh fetches the first; alr's default
-#    toolchain selection is left alone: the compilers are used through
-#    PATH by ports/dmi/build.sh only. The RISC-V one builds 32-bit code
-#    too (multilibs rv32imac/ilp32, rv32imafc/ilp32f).
+#    toolchain selection is left alone: the compilers are put on PATH by
+#    the scripts that use them, ports/dmi/run.sh and ports/dmi/stack.sh
+#    (both), ports/esp32p4/build.sh (the RISC-V one). The RISC-V one
+#    builds 32-bit code too (multilibs rv32imac/ilp32, rv32imafc/ilp32f).
 # 2. The light runtimes light-cortex-m7df (the Arduino GIGA R1's
 #    STM32H747) and light-rv32imafc (the ESP32-P4's high-performance
 #    cores) are shipped without Ada.Streams, which common/ and dmi/ need

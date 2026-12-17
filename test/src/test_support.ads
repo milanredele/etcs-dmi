@@ -221,8 +221,11 @@ package Test_Support is
    -- Render one frame (with a 50 ms tick)
    procedure Step;
 
-   -- Compare the screen against test/golden/<Name>.frame, or record it
-   -- when UPDATE=1; failures are counted and reported by Summary
+   -- Compare the SHA-256 digest of the screen with the golden
+   -- test/golden/<Name>.sha256, or record it when UPDATE=1; a screen that
+   -- differs (and every screen under DUMP) is written as
+   -- test/golden/<Name>.actual; failures are counted and reported by
+   -- Summary
    procedure Check_Frame (Name : String);
 
    -- The next queued sound must be exactly this one
