@@ -20,13 +20,22 @@
 --  forwards the plain frames to the browser UI, one per WebSocket
 --  message.
 --
---  Message directions:
---     EVC -> DMI : SPEED_STATE, MODE_LEVEL, ONBOARD, ATO, SYSTEM_STATUS,
---                  RADIO_NETWORKS, SYSTEM_VERSION, VBC_LIST, RBC_CONTACT,
---                  DARK_SCREEN
+--  Message directions, as DMI_Core takes and sends them (the on-board
+--  frames its own in EVC_DMI_Port: this package is not SPARK):
+--     EVC -> DMI : SPEED_STATE, MODE_LEVEL, TEXT, TEXT_REMOVE,
+--                  TRACK_COND, PLANNING, STATUS, ONBOARD,
+--                  RADIO_NETWORKS, RBC_CONTACT, STORED_VALUES,
+--                  TRAIN_TYPES, LANGUAGE, SYSTEM_STATUS, SYSTEM_VERSION,
+--                  VBC_LIST from the on-board; ATO from the ATO on-board
+--                  of the bench (sim/evc_ato.ads); DARK_SCREEN from the
+--                  on-board's host, for the DMI of a cab that is not
+--                  active
 --     UI  -> DMI : POINTER, DESK_INPUT
---     DMI -> EVC : DRIVER_ACTION
---     DMI -> UI  : FRAME, SOUND, SETTINGS
+--     DMI -> EVC : DRIVER_ACTION, DRIVER_DATA, STATUS_ENDED, DMI_HELLO;
+--                  SOUND too (the on-board records it)
+--     DMI -> UI  : FRAME (the picture, Display.Screen), SOUND, SETTINGS
+--     EVC simulator -> UI : TRACK_LAYOUT, SIM_STATE (the DMI ignores
+--                  them); UI -> EVC simulator : DESK
 --
 --  All multi-byte fields are little endian.
 

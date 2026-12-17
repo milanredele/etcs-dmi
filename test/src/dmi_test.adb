@@ -1,6 +1,8 @@
 --  ETCS DMI
 --  Headless golden-frame regression runner. Drives DMI_Core in process
---  and compares rendered screens against test/golden/*.frame.
+--  and compares the SHA-256 digest of each rendered screen with its
+--  golden, test/golden/<name>.sha256 (Test_Support.Check_Frame); a
+--  screen that differs is dumped as test/golden/<name>.actual.
 --
 --  Usage:  obj/dmi_test            compare against goldens
 --          UPDATE=1 obj/dmi_test   (re)record goldens

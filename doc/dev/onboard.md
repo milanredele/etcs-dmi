@@ -151,10 +151,10 @@ travel together.
    (done, partial, todo) and a note that names the unit and the
    scenario. `python3 doc/SRS/tools/trace_subset026.py --check`
    verifies that every name of a note exists and that every tag has its
-   row; the [traceability](index.md#chapters) chapter has the rest.
+   row; the [traceability](traceability.md) chapter has the rest.
 
 Then the proof of the changed unit, `evc/prove.sh -u <unit>`
-([proof](index.md#chapters) chapter), and the whole check.
+([proof](proof.md) chapter), and the whole check.
 
 ## Try it
 

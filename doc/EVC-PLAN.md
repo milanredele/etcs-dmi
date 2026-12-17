@@ -50596,3 +50596,19 @@ outbox's split by a host test, B10971 the emulator's adaptations by a
 switch). Then the blind review. Not built, the user's: B10990, B11055,
 B11171, B11212, B11218, B11233 and the confirmation of the standstill
 reading of round 112.
+
+### The developer documentation: proof, traceability, targets, glossary (d/dev-docs-2) (2026-12-17)
+
+The four chapters left are written and linked from doc/dev/index.md
+(B11110 to B11113 done): proof.md (SPARK, three contracts by kind:
+EVC_Odometry.Set_Check's frame, EVC_Outbox.Take's records, Mem_Machine's
+model; evc/prove.sh's limits; an assertion, a lemma, a split, a ghost
+frame by example; what a proof does not say), traceability.md (clause.py,
+the tag, the matrix and its tool, the backlog; 3.6.8.5 followed through),
+targets.md (TMS570, the stack, the estimate, the DMI on two bare cores,
+the ESP32-P4 under the emulator, ports/mem, the bench in pieces) and
+glossary.md. Every Try it run as written but the proof's, described from
+the brief's sample. AGENTS.md's map, the headings of dmi_test.adb and
+Check_Frame, ports/dmi/setup-toolchain.sh's and common/dmi_protocol.ads's
+headers brought to the code (B11114 to B11116, B11118 done); comments
+only. Found: B11270 to B11274. No proof run, no sequence moved.
