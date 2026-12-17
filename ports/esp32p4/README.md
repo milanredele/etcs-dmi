@@ -379,10 +379,10 @@ network, `run.sh dmi`.
 |---|---|---|---|---|
 | Datagram in | `ESP32P4_EMAC.Receive`, `Net_Box.Receive`, `Link.Receive_Datagram`; every protocol frame taken to `DMI_Core.Handle_Message`; Missed and Restarted to `Request_Picture` | `common/dmi_link_end.ads`, `dmi/dmi_core.ads` | the picture `planning_fs` from the host's link frames, equal to the golden | the line, the PHY |
 | Time | `ESP32P4_Clock`: the system timer's unit 0 (0x500E_2000: CONF bits 31 and 30, OP bit 30 to latch and 29 valid, VALUE_HI 0x40 (20 bits), LO 0x44), 16 MHz from the crystal; mcycle / 400 000 if it does not move at the start | [IDF] `reg_base.h`, `systimer_reg.h`, `esp_hw_support/port/esp32p4/systimer.c` (master of 2026-12-14); [TRM]'s chapter not read | modelled, and it follows the host's time, not the instructions (1 853 ms of it against 75 M instructions; mcycle counts instructions); the box prints its source | the counter at 16 MHz with the bits written |
-| Cycle | `DMI_Core.Tick` before every datagram and at the end of a 50 ms cycle (a message is of age 0 when taken); `Take_Outbox` (sounds apart) framed by the link end, as many frames to a datagram as fit; `Render`; the frame's SHA-256 printed after a cycle that lost or regained the link, or took messages a second after the last print | | a digest about 700 ms, a Render about 50 ms of the host's time | the cycle's time |
+| Cycle | `DMI_Core.Tick` before every datagram and at the end of a 50 ms cycle (a message is of age 0 when taken); `Take_Outbox` (sounds apart) framed by the link end, as many frames to a datagram as fit; `Render`, then the panel's pixels of what changed (`ESP32P4_Display.Update`; the panel brought up and the first picture drawn at the start, the VDMA served in the loop); the frame's SHA-256 printed after a cycle that lost or regained the link, or took messages a second after the last print, with `draw_max` (instructions), `draw_max_ms` and `changed_max` | `ports/esp32p4/dsi`, `ports/esp32p4/panel` | a digest about 700 ms, a Render about 50 ms of the host's time; the co-simulated panel (`--cosim-tcp` beside `--net`, `tools/dsi_panel.py --last`) showed 4 distinct pictures and its last equal to the host's picture of planning_fs | the cycle's time |
 | Silence | none of the box's own: `DMI_Core` counts it (1000 ms, `General_Parameters.EVC_Link_Timeout_Ms`) | | the failure picture equal to `evc_link_lost` after 1 045 ms (two runs) | the bound on the panel |
 | Memory | the EMAC's rings and the link's buffers in `.bss` beside the frame: 361 608 B from 0x4FF4_0000, then 64 B of guard (`__stack_guard`) and the 32 KB stack to 0x4FFA_04D0 | `ports/esp32p4/dmi/memory.ld` | ran | |
-| Stack | the worst case 26 768 B of 32 768 by `ports/dmi/stack.sh` (`DMI_STACK_ARCH=esp32p4-link`; dmi 26 448, picture 26 512: no outbox and no line of dynamic size on the mains' stack; 30 608 / 27 024 / 31 680 before); `ESP32P4_Stack_Guard`: sixteen words of a pattern below the stack, armed at the start, compared every cycle (and by dmi and picture at their end); overwritten, a line on UART0 and a halt (the reaction is the user's, B11310) | `ports/esp32p4/dmi/esp32p4_stack_guard.ads` | intact in every mode; a guard left unarmed reported and the run red (tried); a stack of 768 B instead of 32 KB overran into the secondary stack at the top of `.bss` and ended in the runtime's last chance handler before any check: **the guard reports an overflow the program survives, not one that damages the `.bss` first** | |
+| Stack | the worst case 26 784 B of 32 768 by `ports/dmi/stack.sh` (`DMI_STACK_ARCH=esp32p4-link`, the panel's refresh included; dmi 26 448, picture 26 592: no outbox and no line of dynamic size on the mains' stack; 30 608 / 27 024 / 31 680 before); `ESP32P4_Stack_Guard`: sixteen words of a pattern below the stack, armed at the start, compared every cycle (and by dmi and picture at their end); overwritten, a line on UART0 and a halt (the reaction is the user's, B11310) | `ports/esp32p4/dmi/esp32p4_stack_guard.ads` | intact in every mode; a guard left unarmed reported and the run red (tried); a stack of 768 B instead of 32 KB overran into the secondary stack at the top of `.bss` and ended in the runtime's last chance handler before any check: **the guard reports an overflow the program survives, not one that damages the `.bss` first** | |
 
 `run.sh link` (2 to 12 s after the builds; the host's program
 `obj/esp32p4_link_host` from `etcsdmi.gpr`) starts the emulator with
@@ -591,13 +591,30 @@ computed once, the pixels across it by `Shrink`, the line written in
 place). At 400 MHz and one instruction a cycle that is 59 ms, more than
 the 50 ms cycle, before the PSRAM's and the cache's own time (the
 board's, B10680): a refill after every Render does not fit the cycle.
-Within reach without a new design (B10216): the DMI line of each panel
-column in a table of 720 (the same for every panel line), the 12
-colours as words, the line written as words (a few instructions a
-pixel); and only the panel lines of the DMI's changed columns redrawn,
-since a DMI column is one or two panel lines (Render gives no changed
-region today: a comparison with the last frame, or the region from
-`Display`).
+**So after the first picture only what changed is drawn**
+(`ESP32P4_Display.Update`, `ESP32P4_Panel.Refresh`): the DMI frame the
+panel shows is kept in the PSRAM after the panel's frame (307 200 B of
+the 32 MB; the L2MEM has no room for it beside the programs' `.bss`),
+the new frame is compared with it four bytes at a time, and each DMI
+pixel that differs is written to its 1, 2 or 4 panel pixels (the
+inverse of `Shrink`, `First_Of`) and kept (Render redraws the whole
+DMI frame every time and tells no changed region: `Display.Frame_Buffer`
+has none). `obj/esp32p4_panel_test` checks the refreshed picture equal
+to the whole picture of `Panel_Line` after a change and back, for both
+turns and scales, by words and by bytes (20 checks; red with `First_Of`
+off by a half). **Under the emulator** (`run.sh picture`, minstret):
+after the first picture the program moves the speed dial 20 cycles
+(2 km/h a cycle, then planning_fs's speed again): the largest cycle
+2 977 203 instructions (the message and Render 2 239 521, the refresh
+765 399 for 1 186 DMI pixels: the comparison alone about 460 000), 75 ms
+of the emulator's clock (the host's time, not the chip's); the panel
+showed 21 distinct pictures and its last equal to the host's picture of
+the golden frame; the first whole picture 23 833 611 (the copy kept
+included). In the box (`run.sh link`): the largest Render and refresh
+10 896 756 instructions and 272 ms of the emulator for 43 305 DMI
+pixels changed (the whole picture changing: the first planning_fs, the
+failure picture); at 400 MHz and one instruction a cycle, an estimate
+and not the chip's, 7.4 ms for the dial's cycle and 27 ms for that one.
 
 What each program is still for: `dmi` renders the three reference
 pictures from flash without the display (`DMI_PICTURE`) and counts the

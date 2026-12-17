@@ -1,4 +1,5 @@
-with General_Parameters; use General_Parameters;
+with General_Parameters;      use General_Parameters;
+with System.Storage_Elements; use System.Storage_Elements;
 
 package body ESP32P4_Panel is
 
@@ -107,5 +108,86 @@ package body ESP32P4_Panel is
          end if;
       end loop;
    end Panel_Line;
+
+   --  The first panel offset whose centre falls on the turned picture's
+   --  pixel T or after it: Shrink (P, U) >= T exactly from here on
+   --  ((2U + 1) / 3 >= T when 2U >= 3T - 1, so from the half of 3T)
+   function First_Of (P : Placement_T; T : Natural) return Natural is
+     (if P.Scale = One_To_One then T else 3 * T / 2);
+
+   procedure Refresh (P       : Placement_T;
+                      Frame   : Frame_T;
+                      Kept    : in out Frame_T;
+                      Panel   : in out Panel_Frame_T;
+                      Changed : out Natural) is
+      L : constant Panel_X := Left (P);
+      T : constant Panel_Y := Top (P);
+
+      --  The DMI pixel I written to its panel pixels and kept
+      procedure Put (I : Natural) is
+         X   : constant DMI_X := I mod DMI_Width;
+         Y   : constant DMI_Y := I / DMI_Width;
+         Pix : constant Unsigned_8 := Frame (I);
+         B, G, R : Unsigned_8 := 0;
+         C   : RGB;
+         TU, TV : Natural;
+      begin
+         if Pix <= Color'Pos (Color'Last) then
+            C := RGB_Colors (Color'Val (Pix));
+            B := Unsigned_8 (C.B);
+            G := Unsigned_8 (C.G);
+            R := Unsigned_8 (C.R);
+         end if;
+         case P.Turn is
+            when Clockwise =>
+               TU := DMI_Height - 1 - Y;
+               TV := X;
+            when Counter_Clockwise =>
+               TU := Y;
+               TV := DMI_Width - 1 - X;
+         end case;
+         for V in First_Of (P, TV) .. First_Of (P, TV + 1) - 1 loop
+            for U in First_Of (P, TU) .. First_Of (P, TU + 1) - 1 loop
+               Panel (T + V) (3 * (L + U))     := B;
+               Panel (T + V) (3 * (L + U) + 1) := G;
+               Panel (T + V) (3 * (L + U) + 2) := R;
+            end loop;
+         end loop;
+         Kept (I) := Pix;
+         Changed := Changed + 1;
+      end Put;
+
+      type Words_T is array (0 .. Frame_T'Length / 4 - 1) of Unsigned_32;
+   begin
+      Changed := 0;
+      if To_Integer (Frame'Address) mod 4 = 0
+        and then To_Integer (Kept'Address) mod 4 = 0
+      then
+         declare
+            --  the warning that the addresses may not be a multiple of 4
+            --  is wrong here: the condition above has just checked it
+            pragma Warnings (Off);
+            Frame_Words : Words_T with Import, Address => Frame'Address;
+            Kept_Words  : Words_T with Import, Address => Kept'Address;
+            pragma Warnings (On);
+         begin
+            for W in Words_T'Range loop
+               if Frame_Words (W) /= Kept_Words (W) then
+                  for I in 4 * W .. 4 * W + 3 loop
+                     if Frame (I) /= Kept (I) then
+                        Put (I);
+                     end if;
+                  end loop;
+               end if;
+            end loop;
+         end;
+      else
+         for I in Frame'Range loop
+            if Frame (I) /= Kept (I) then
+               Put (I);
+            end if;
+         end loop;
+      end if;
+   end Refresh;
 
 end ESP32P4_Panel;

@@ -107,4 +107,21 @@ package ESP32P4_Panel is
                          Y     : Panel_Y;
                          Line  : out Line_T);
 
+   --  The panel's whole picture, line by line (2 764 800 B)
+   type Panel_Frame_T is array (Panel_Y) of Line_T;
+
+   --  Only what changed since the picture Panel shows of Kept: every DMI
+   --  pixel whose index differs between Frame and Kept written to the
+   --  panel pixels whose centres fall on it (the 1, 2 or 4 of Source's
+   --  rule, the colours of Panel_Line), Kept then equal to Frame; Panel
+   --  is then every line of Panel_Line of Frame if it was every line of
+   --  Panel_Line of Kept before. Changed counts the DMI pixels written.
+   --  Frame and Kept are compared four bytes at a time when both are at
+   --  an address that is a multiple of 4.
+   procedure Refresh (P       : Placement_T;
+                      Frame   : Frame_T;
+                      Kept    : in out Frame_T;
+                      Panel   : in out Panel_Frame_T;
+                      Changed : out Natural);
+
 end ESP32P4_Panel;

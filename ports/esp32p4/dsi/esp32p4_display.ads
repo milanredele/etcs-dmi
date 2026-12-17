@@ -19,10 +19,12 @@
 --  D-PHY of ESP32P4_DSI, the ILI9881C's sequence of ILI9881C_Init with
 --  its delays), Draw (the panel's frame in the PSRAM written from a DMI
 --  frame, every line by ESP32P4_Panel.Panel_Line with the default
---  placement; the PSRAM's MMU entries written at the first call),
---  Start_Stream (the VDMA on that frame, the video on), then Serve in the
---  program's loop (the VDMA's block given again after each frame). The
---  state: the mapping's flag and the stream's.
+--  placement; the PSRAM's MMU entries written at the first call; the DMI
+--  frame kept after the panel's frame), Start_Stream (the VDMA on that
+--  frame, the video on), then Serve in the program's loop (the VDMA's
+--  block given again after each frame) and Update after each Render (the
+--  panel pixels of the DMI pixels that changed since the kept frame). The
+--  state: the mapping's flag, the stream's, the kept DMI frame (PSRAM).
 
 with ESP32P4_DSI;
 with ESP32P4_Panel;
@@ -42,8 +44,14 @@ package ESP32P4_Display is
                             Commands : out Natural;
                             Bytes    : out Natural);
 
-   --  The panel's frame drawn from the DMI's frame Frame
+   --  The panel's frame drawn from the DMI's frame Frame, and Frame kept
+   --  (in the PSRAM after the panel's frame) for Update
    procedure Draw (Frame : ESP32P4_Panel.Frame_T);
+
+   --  After a Draw: only the panel pixels of the DMI pixels that changed
+   --  since the frame kept (ESP32P4_Panel.Refresh), which Frame then
+   --  replaces; Changed counts those DMI pixels
+   procedure Update (Frame : ESP32P4_Panel.Frame_T; Changed : out Natural);
 
    --  The VDMA started on the panel's frame and the video on; Started
    --  False when the channel refused the block

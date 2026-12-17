@@ -30,15 +30,19 @@ format = 4: 1 RGB565 little-endian, 2 BGR888), rows = 3 (DpiRows frame = 1,
 y = 2, rows = 3, pixels = 4)); register_ack = 5 (accepted = 5,
 reject_reason = 6). Nothing is answered.
 
-  dsi_panel.py PORT OUTDIR [--frame] [--time SECONDS] [--idle SECONDS]
+  dsi_panel.py PORT OUTDIR [--frame | --last] [--time SECONDS] [--idle SECONDS]
 
 writes OUTDIR/commands.txt (one line a command: the data type and the
 data in hex) and, with --frame, OUTDIR/frame.ppm (the first whole frame,
-turned to RGB) and stops after it; else it stops after --idle seconds
+turned to RGB) and stops after it; with --last, the rows of every frame
+laid over the first whole one (the emulator sends a frame's rows as it
+has them), stopping --idle seconds after the last row once a whole frame
+came, and frame.ppm that picture; else it stops after --idle seconds
 without a command once one came. Exit 0 when registered and something
 came, 1 otherwise.
 """
 
+import hashlib
 import os
 import socket
 import struct
@@ -116,7 +120,11 @@ def recv_exact(sock, n):
 def main(argv):
     port = int(argv[1])
     outdir = argv[2]
-    want_frame = '--frame' in argv
+    want_last = '--last' in argv
+    want_frame = '--frame' in argv or want_last
+    frames = 1
+    pictures = set()
+    last_rows = time.time()
     limit = float(argv[argv.index('--time') + 1]) if '--time' in argv else 60
     idle = float(argv[argv.index('--idle') + 1]) if '--idle' in argv else 3
     os.makedirs(outdir, exist_ok=True)
@@ -153,6 +161,9 @@ def main(argv):
         except socket.timeout:
             if commands and not want_frame and time.time() - last > idle:
                 break
+            if (want_last and len(rows_seen) >= height
+                    and time.time() - last_rows > idle):
+                break
             continue
         except EOFError:
             break
@@ -187,13 +198,23 @@ def main(argv):
                         pix = f.get(4, b'')
                         if frame_id is None:
                             frame_id = fid
-                        if fid != frame_id:
+                        if fid != frame_id and not want_last:
                             continue
+                        if fid != frame_id:
+                            frame_id = fid
+                            frames += 1
+                            if len(rows_seen) >= height:
+                                pictures.add(hashlib.sha256(frame).digest())
                         off = y * width * 3
                         frame[off:off + len(pix)] = pix
                         rows_seen.update(range(y, y + rows))
-                        if want_frame and len(rows_seen) >= height:
+                        last_rows = time.time()
+                        if (want_frame and not want_last
+                                and len(rows_seen) >= height):
                             done = True
+        if (want_last and len(rows_seen) >= height
+                and time.time() - last_rows > idle):
+            break
     sock.close()
     with open(os.path.join(outdir, 'commands.txt'), 'w') as out:
         for dt, data in commands:
@@ -207,7 +228,10 @@ def main(argv):
             out.write(b'P6\n%d %d\n255\n' % (width, height))
             out.write(rgb)
     print('dsi_panel: registered %s, %d commands, %d rows of a frame'
-          % (accepted, len(commands), len(rows_seen)))
+          % (accepted, len(commands), len(rows_seen))
+          + (', %d frames, distinct pictures %d'
+             % (frames, len(pictures | {hashlib.sha256(frame).digest()}))
+             if want_last and frame is not None else ''))
     return 0 if accepted and (commands or rows_seen) else 1
 
 

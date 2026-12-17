@@ -29,6 +29,8 @@ with DMI_Sounds;
 with Display.Screen;
 with ESP32P4_Board;   use ESP32P4_Board;
 with ESP32P4_Clock;
+with ESP32P4_Display;
+with ESP32P4_DSI;
 with ESP32P4_EMAC;
 with ESP32P4_EMAC_Ring;
 with ESP32P4_Emu_Net;
@@ -38,6 +40,8 @@ with Interfaces;      use Interfaces;
 with Net_Box;
 with Net_Ethernet;
 with Net_Wire;        use Net_Wire;
+with ESP32P4_Panel;
+with System.Machine_Code;
 
 package body ESP32P4_DMI_Link is
 
@@ -90,6 +94,9 @@ package body ESP32P4_DMI_Link is
    Now_Ms       : Unsigned_64 := 0;
    Last_Tick    : Unsigned_64 := 0;  -- DMI_Core's time, the clock's ms
    Last_Message : Unsigned_64 := 0;  -- the clock's ms of the last taken
+   Draw_Max     : Unsigned_32 := 0;  -- the largest Render and refresh
+   Draw_Max_Ms  : Unsigned_64 := 0;  -- of a cycle, in the clock's ms
+   Changed_Max  : Unsigned_32 := 0;  -- DMI pixels refreshed at most
 
    --  DMI_Core's time brought to the clock's: before a datagram is
    --  handed on (a message taken is of age 0 when it is taken, not aged
@@ -300,6 +307,9 @@ package body ESP32P4_DMI_Link is
       Put_Count (" rx_long ", Unsigned_32 (R.Rx_Too_Long));
       Put_Count (" tx ", Unsigned_32 (R.Tx_Frames));
       Put_Count (" box_taken ", Unsigned_32 (Net_Box.Counters (Box).Taken));
+      Put_Count (" draw_max ", Draw_Max);
+      Put_Count (" draw_max_ms ", Unsigned_32 (Draw_Max_Ms));
+      Put_Count (" changed_max ", Changed_Max);
       Put_Line ("");
    end Put_Stats;
 
@@ -329,6 +339,63 @@ package body ESP32P4_DMI_Link is
       Net_Box.Start (Box, Config);
    end Start_Ethernet;
 
+   --  The DMI's frame as the panel's units read it
+   DMI_Frame : ESP32P4_Panel.Frame_T
+     with Import, Address => Display.Screen.Frame_Address;
+
+   Panel_Up : Boolean := False;
+
+   function Instructions return Unsigned_32 is
+      V : Unsigned_32;
+   begin
+      System.Machine_Code.Asm
+        ("csrr %0, minstret", Outputs => Unsigned_32'Asm_Output ("=r", V),
+         Volatile => True);
+      return V;
+   end Instructions;
+
+   --  The panel brought up with the DMI's first picture (no mode yet) and
+   --  streamed; without the panel the box runs on without a picture
+   procedure Start_Display is
+      use type ESP32P4_DSI.Status_T;
+      Result   : ESP32P4_DSI.Status_T;
+      Commands : Natural;
+      Bytes    : Natural;
+      Started  : Boolean := False;
+   begin
+      ESP32P4_Display.Start_Panel (Result);
+      if Result = ESP32P4_DSI.OK then
+         ESP32P4_Display.Send_Sequence (Result, Commands, Bytes);
+      end if;
+      if Result = ESP32P4_DSI.OK then
+         DMI_Core.Render;
+         ESP32P4_Display.Draw (DMI_Frame);
+         ESP32P4_Display.Start_Stream (Started);
+      end if;
+      Panel_Up := Started;
+      Put ("etcs-dmi esp32p4 link: the panel ");
+      Put_Line (if Panel_Up then "streams" else "is not up");
+   end Start_Display;
+
+   --  Render, then the panel's pixels of what changed; the largest of
+   --  both together kept in instructions and in the clock's ms
+   procedure Draw_Cycle is
+      A, B    : Unsigned_32;
+      Start   : constant Unsigned_64 := ESP32P4_Clock.Milliseconds;
+      Changed : Natural := 0;
+   begin
+      A := Instructions;
+      DMI_Core.Render;
+      if Panel_Up then
+         ESP32P4_Display.Update (DMI_Frame, Changed);
+      end if;
+      B := Instructions;
+      Draw_Max := Unsigned_32'Max (Draw_Max, B - A);
+      Draw_Max_Ms := Unsigned_64'Max
+        (Draw_Max_Ms, ESP32P4_Clock.Milliseconds - Start);
+      Changed_Max := Unsigned_32'Max (Changed_Max, Unsigned_32 (Changed));
+   end Draw_Cycle;
+
    --  A digest of the frame costs the emulator about 700 ms of the host's
    --  time: printed when the link is lost or back, and while messages
    --  come at most once in this many ms of the clock
@@ -346,6 +413,7 @@ package body ESP32P4_DMI_Link is
       ESP32P4_Clock.Start;
       Put_Line ("etcs-dmi esp32p4 link: the DMI's code runs from flash");
       DMI_Core.Initialise;
+      Start_Display;
       Start_Ethernet;
       if Emulated_Network then
          Link_Out (1) := 0;
@@ -362,6 +430,7 @@ package body ESP32P4_DMI_Link is
       Was_Lost := DMI_Core.EVC_Link_Lost;
       loop
          Receive_All;
+         ESP32P4_Display.Serve;
          if ESP32P4_Clock.Milliseconds - Cycle_Start >= Cycle_Ms then
             Advance;
             Cycle_Start := Now_Ms;
@@ -370,7 +439,7 @@ package body ESP32P4_DMI_Link is
             while DMI_Sounds.Pop (Sound) loop
                null;
             end loop;
-            DMI_Core.Render;
+            Draw_Cycle;
             Cycles := Cycles + 1;
             if DMI_Core.EVC_Link_Lost /= Was_Lost
               or else (Taken > 0 and then Now_Ms - Last_Print >= Print_Ms)

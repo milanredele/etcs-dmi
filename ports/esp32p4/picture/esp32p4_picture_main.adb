@@ -63,6 +63,57 @@ procedure ESP32P4_Picture_Main is
    DMI_Frame : ESP32P4_Panel.Frame_T
      with Import, Address => Display.Screen.Frame_Address;
 
+   --  A moving speed dial on the panel: Dial_Cycles cycles of 50 ms with
+   --  the speed 2 km/h more each (60 to 98), every Render followed by the
+   --  panel's refresh of what changed, then planning_fs's speed (100)
+   --  again; the largest Render, refresh and cycle in instructions and in
+   --  the clock's ms, and the last frame's digest
+   Dial_Cycles : constant := 20;
+
+   procedure Move_Dial is
+      Render_Max, Update_Max, Cycle_Max, Changed_Max : Unsigned_32 := 0;
+      Ms_Max : Unsigned_64 := 0;
+      Changed : Natural;
+      Speed   : Unsigned_16;
+      A, B, C : Unsigned_32;
+      Start_Ms : Unsigned_64;
+   begin
+      for K in 1 .. Dial_Cycles + 1 loop
+         Speed := (if K > Dial_Cycles then 100 else Unsigned_16 (58 + 2 * K));
+         Start_Ms := ESP32P4_Clock.Milliseconds;
+         A := Instructions;
+         DMI_Light_Pictures.Send_Speed_State (Speed, 140, 155, 145, 2500, 2);
+         DMI_Core.Tick (50);
+         DMI_Core.Render;
+         B := Instructions;
+         ESP32P4_Display.Update (DMI_Frame, Changed);
+         C := Instructions;
+         ESP32P4_Display.Serve;
+         Render_Max := Unsigned_32'Max (Render_Max, B - A);
+         Update_Max := Unsigned_32'Max (Update_Max, C - B);
+         Cycle_Max := Unsigned_32'Max (Cycle_Max, C - A);
+         Changed_Max := Unsigned_32'Max (Changed_Max, Unsigned_32 (Changed));
+         Ms_Max := Unsigned_64'Max
+           (Ms_Max, ESP32P4_Clock.Milliseconds - Start_Ms);
+      end loop;
+      Put ("picture: the dial moved");
+      Put (Natural'Image (Dial_Cycles));
+      Put (" cycles, the largest: render and message ");
+      Put (Image (Unsigned_64 (Render_Max)));
+      Put (", refresh ");
+      Put (Image (Unsigned_64 (Update_Max)));
+      Put (" instructions for ");
+      Put (Image (Unsigned_64 (Changed_Max)));
+      Put (" DMI pixels, the cycle ");
+      Put (Image (Unsigned_64 (Cycle_Max)));
+      Put (" instructions, ");
+      Put (Image (Ms_Max));
+      Put_Line (" ms of the clock");
+      Put ("picture: the dial's last frame sha256 ");
+      Put_Line (ESP32P4_SHA256.Digest (Display.Screen.Frame_Address,
+                                       Display.Screen.Frame_Size));
+   end Move_Dial;
+
    Last     : Stream_Element_Offset;
    Sound    : DMI_Sounds.Sound_T;
    Result   : Status_T := OK;
@@ -121,6 +172,7 @@ begin
       Put (if Started then "started" else "refused");
       Put (", vdma status ");
       Put_Line (Hex (ESP32P4_VDMA.Channel_Status));
+      Move_Dial;
    end if;
    ESP32P4_Stack_Guard.Check;
    Put_Line ("picture: the stack's guard intact");
