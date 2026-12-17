@@ -14,19 +14,29 @@ nothing (it is in the caller's frame) and a call GCC adds (memcpy for a
 block copy, a 64-bit division, the last chance handler of a failed
 check) is counted.  Calls that leave the on-board go into the runtime;
 those are measured from the disassembly of the runtime libraries
-(libgnat.a, libgcc.a of the runtime given): the prologue of each
-function (push, vpush, sub sp) is its frame, its calls are its
-relocations, and the same walk applies.
+(libgnat.a, libgcc.a of the runtime given): every allocation of sp a
+function makes (push, vpush, stmdb sp!, a store with a write-back to sp,
+sub sp; addi sp on RISC-V) is summed into its frame, whatever the path;
+its calls are its relocations, its jumps to another function of its
+object (into the middle of one too, which counts as a call of it) and
+its fall through into the next function of its section, and the same
+walk applies.  Every instruction that writes sp or pc in a form the tool
+does not read is kept with its function, and a reached function with
+one fails the tool by name (read_disassembly; --selftest runs the
+reading on lines of the real disassembly).
 
 The analysis is sound only for a call graph without indirect calls,
 without recursion and with every frame static.  The on-board has no
 dispatching, no access to subprogram and no recursion: the tool fails
-when it finds an indirect call (GCC's __indirect_call node, a blx to a
-register in the runtime), a cycle, a call to a symbol defined nowhere,
-or a frame that is dynamic and not listed in DYNAMIC below with a bound
-argued from the source.
+when it finds an indirect call (GCC's __indirect_call node; in the
+runtime a blx or bx to a register other than lr, a load of pc, a jr or
+jalr by a register other than ra or the auipc's of a call), a cycle, a
+call to a symbol defined nowhere, an instruction of the runtime it does
+not read, or a frame that is dynamic and not listed in DYNAMIC below
+with a bound argued from the source.
 
-Usage: stack.py --objdir DIR --rts DIR --objdump PATH [--budget BYTES]
+Usage: stack.py --selftest
+       stack.py --objdir DIR --rts DIR --objdump PATH [--budget BYTES]
                 [--top N] [--path NAME ...]
                 [--entry NAME ...] [--dynamic NAME=BYTES ...] [--indirect-ok]
 
@@ -208,130 +218,306 @@ INSN = re.compile(r'^\s+[0-9a-f]+:\s+(?:[0-9a-f]{8}|[0-9a-f]{4}(?: [0-9a-f]{4})?
                   r'\s+(\S+)\s*(.*)$')
 # RISC-V (an objdump named riscv*): the compressed instructions too
 INSN_RV = re.compile(r'^\s+[0-9a-f]+:\s+(?:[0-9a-f]{8}|[0-9a-f]{4})\s+(\S+)\s*(.*)$')
-RELOC = re.compile(r'^\s+[0-9a-f]+: (R_ARM_(?:CALL|JUMP24|THM_CALL|THM_JUMP24|PC24)'
-                   r'|R_RISCV_(?:CALL_PLT|CALL|JAL))\s+(\S+)')
 FUNC = re.compile(r'^[0-9a-f]+ <([^>]+)>:$')
 OBJ = re.compile(r'^(\S+\.o):\s+file format')
 SYM = re.compile(r'^([0-9a-f]{8}) [lgw ][ w]....F (\S+)\s+[0-9a-f]{8}\s+(?:\.hidden )?(\S+)$')
 
 
-def regs_in(lst):
+def reg_bytes(lst):
+    """The bytes a register list "{r4, r5, lr}", "{d8-d9}" or "{s16}" takes
+    on the stack."""
     n = 0
     for part in lst.strip("{} ").split(","):
         part = part.strip()
-        m = re.match(r'^[rd](\d+)-[rd](\d+)$', part)
-        n += int(m.group(2)) - int(m.group(1)) + 1 if m else 1
+        size = 8 if part.startswith("d") else 4
+        m = re.match(r'^[rds](\d+)-[rds](\d+)$', part)
+        n += size * (int(m.group(2)) - int(m.group(1)) + 1 if m else 1)
     return n
+
+
+CONDS = ("", "eq", "ne", "cs", "cc", "hs", "lo", "mi", "pl", "vs", "vc",
+         "hi", "ls", "ge", "lt", "gt", "le", "al")
+# the ARM mnemonics read by their base, a condition after it ("bleq" is
+# bl on eq, "bls" b on ls: no base followed by a condition is ambiguous)
+ARM_BASES = sorted(("push", "pop", "vpush", "vpop", "stmdb", "stmfd",
+                    "stmia", "stmib", "stmea", "stm", "ldmia", "ldmfd",
+                    "ldmdb", "ldmib", "ldm", "vstmdb", "vldmia", "str",
+                    "strd", "ldr", "ldrd", "sub", "subw", "add", "addw",
+                    "mov", "blx", "bl", "bx", "b", "cbz", "cbnz", "tbb",
+                    "tbh", "cmp", "cmn", "tst", "teq"), key=len, reverse=True)
+TARGET = re.compile(r'([0-9a-f]+) <[^>]*>$')
+
+
+def arm_base(op):
+    """An ARM or Thumb mnemonic as (base, condition)."""
+    if op.endswith((".w", ".n")):
+        op = op[:-2]
+    for b in ARM_BASES:
+        if op.startswith(b) and op[len(b):] in CONDS:
+            return b, op[len(b):]
+    return op, ""
+
+
+def target_of(args):
+    t = TARGET.search(args)
+    return int(t.group(1), 16) if t else None
+
+
+def arm_effect(op, args, _auipc=None):
+    """What an ARM or Thumb instruction does to sp and to the flow, as
+    (kind, value, ends): kind "alloc" (value the bytes), "dynamic",
+    "indirect", "call" or "branch" (value the target's address), "return",
+    "none" or "unread" (it writes sp or pc in a form not read here); ends
+    when the next instruction is not reached by falling through."""
+    args = args.split(";")[0].split("@")[0].strip()
+    base, cond = arm_base(op)
+    always = cond in ("", "al")
+    ops = [a.strip() for a in re.sub(r'\{[^}]*\}', '{}', args).split(",")]
+    first = ops[0]
+    regs = re.search(r'\{([^}]*)\}', args)
+    loads_pc = regs is not None and re.search(r'\bpc\b', regs.group(1))
+    store = base.startswith(("str", "stm", "vstm", "vstr", "push", "vpush"))
+    if base in ("push", "vpush") or (base in ("stmdb", "stmfd", "vstmdb")
+                                     and first == "sp!"):
+        return "alloc", reg_bytes(regs.group(0)), False
+    if base in ("pop", "vpop") or (base in ("ldmia", "ldmfd", "ldm", "vldmia")
+                                   and first == "sp!"):
+        return ("return", None, always) if loads_pc else ("none", None, False)
+    if base.startswith(("stm", "ldm", "vstm", "vldm")):
+        if first == "sp!" or (loads_pc and not store):
+            return "unread", None, False
+        return "none", None, False
+    if base.startswith(("ldr", "str", "vldr", "vstr")):
+        # a single load or store: sp as its base with a write-back
+        mem = re.search(r'\[\s*sp\s*(?:,\s*#(-?\d+))?\](!?)(?:,\s*#(-?\d+))?', args)
+        dests = args.split("[")[0]
+        if mem and mem.group(2) == "!":
+            # pre-indexed, "str lr, [sp, #-8]!"
+            if store and mem.group(1) and int(mem.group(1)) < 0:
+                return "alloc", -int(mem.group(1)), False
+            return "unread", None, False
+        if mem and mem.group(3) is not None:
+            # post-indexed, "ldr pc, [sp], #8"
+            if not store and int(mem.group(3)) > 0:
+                if re.search(r'\bpc\b', dests):
+                    return "return", None, always
+                return "none", None, False
+            return "unread", None, False
+        if not store and re.search(r'\bpc\b', dests):
+            return "indirect", None, always
+        if not store and re.search(r'\bsp\b', dests):
+            return "unread", None, False
+        return "none", None, False
+    if base in ("cmp", "cmn", "tst", "teq"):
+        return "none", None, False
+    if first == "sp" and base in ("sub", "subw", "add", "addw"):
+        if len(ops) == 2:
+            # Thumb's two-operand form, "sub sp, #56"
+            ops = ["sp", "sp", ops[1]]
+        imm = re.match(r'#(\d+)$', ops[2]) if ops[1] == "sp" and len(ops) == 3 else None
+        if base in ("sub", "subw") and imm:
+            return "alloc", int(imm.group(1)), False
+        if base in ("sub", "subw") and ops[1] == "sp" and len(ops) == 3:
+            return "dynamic", None, False
+        if base in ("add", "addw") and imm:
+            return "none", None, False
+        return "unread", None, False
+    if first == "pc" and base == "mov" and ops[1:] == ["lr"]:
+        return "return", None, always
+    if first == "pc" and base == "add" and ops[1] == "pc" and len(ops) >= 3 \
+            and re.match(r'r\d+$', ops[2]):
+        # an ARM switch, "add pc, pc, r1, lsl #2": a table of branches
+        # follows, each read as a branch of the function
+        return "none", None, always
+    if base in ("tbb", "tbh"):
+        # Thumb's table branch, "tbb [pc, r1]": a table of offsets inside
+        # the function follows
+        return ("none", None, always) if args.startswith("[pc") else ("unread", None, False)
+    if base in ("b", "cbz", "cbnz"):
+        return "branch", target_of(args), always and base == "b"
+    if base == "bl" or (base == "blx" and not re.match(r'(r\d+|ip|lr|sp|fp|sl)$', first)):
+        return "call", target_of(args), False
+    if base == "blx":
+        return "indirect", None, False
+    if base == "bx":
+        if first == "lr":
+            return "return", None, always
+        if first == "pc":
+            # a change of state to the instruction after the next
+            return "none", None, False
+        return "indirect", None, always
+    if first in ("sp", "pc") and not store:
+        return "unread", None, False
+    return "none", None, False
+
+
+RV_STORES = ("sb", "sh", "sw", "sd", "fsw", "fsd")
+
+
+def rv_effect(op, args, auipc):
+    """What a RISC-V instruction does to sp and to the flow, as arm_effect
+    says; auipc is the register of the last auipc of the function: a jr or
+    jalr by it is the second half of a call or jump whose relocation names
+    the target ("via_auipc", value the address objdump computed)."""
+    main, _, comment = args.partition("#")
+    ops = [a.strip() for a in main.split(",")] if main.strip() else []
+    first = ops[0] if ops else ""
+    if op == "ret":
+        return "return", None, True
+    if op in ("jr", "jalr"):
+        r = re.search(r'\((\w+)\)', main)
+        reg = r.group(1) if r else ops[-1] if ops else ""
+        if op == "jr" and reg == "ra":
+            return "return", None, True
+        if reg == auipc:
+            return "via_auipc", target_of(comment.strip()), op == "jr"
+        return "indirect", None, op == "jr"
+    if op == "jal":
+        return "call", target_of(main.strip()), False
+    if op == "j":
+        return "branch", target_of(main.strip()), True
+    if op.startswith("b") and TARGET.search(main.strip()):
+        return "branch", target_of(main.strip()), False
+    if op == "auipc":
+        return "auipc", first, False
+    if first == "sp" and op not in RV_STORES:
+        if op == "addi" and ops[1:2] == ["sp"] and re.match(r'-?\d+$', ops[2]):
+            n = int(ops[2])
+            return ("alloc", -n, False) if n < 0 else ("none", None, False)
+        if op == "sub" and ops[1:2] == ["sp"]:
+            return "dynamic", None, False
+        return "unread", None, False
+    return "none", None, False
+
+
+ADDR = re.compile(r'^\s+([0-9a-f]+):\s')
+RELOC_ANY = re.compile(r'^\s+([0-9a-f]+): (R_\S+)\s+(\S+)')
+RELOC_FLOW = re.compile(r'^R_ARM_(?:CALL|JUMP24|THM_CALL|THM_JUMP24|PC24|THM_JUMP19'
+                        r'|THM_JUMP11|THM_JUMP8|THM_JUMP6)$'
+                        r'|^R_RISCV_(?:CALL_PLT|CALL|JAL|BRANCH|RVC_BRANCH|RVC_JUMP)$')
+DATA = re.compile(r'^\s+[0-9a-f]+:\s+[0-9a-f ]+\s\.\w+')
+SECTION = re.compile(r'^Disassembly of section (\S+):$')
+
+
+def read_disassembly(text, lib, rv, funcs, by_name):
+    """The functions of one library's disassembly (objdump -dr) into funcs
+    and by_name.  A function's frame is every allocation of sp it makes,
+    summed whatever the path; its calls are every call or jump to another
+    function, named by a relocation or, inside the object, by the address
+    (a jump into the middle of another function is a call of it), and the
+    fall through into the next function of its section; what is not read
+    (an instruction that writes sp or pc in a form arm_effect or rv_effect
+    does not know, a jump whose target is nowhere, a line of an address
+    that is neither an instruction nor data) is kept in fn.unread, and a
+    reached function with such a line fails the analysis by name."""
+    insn = INSN_RV if rv else INSN
+    effect = rv_effect if rv else arm_effect
+    obj = os.path.basename(lib)
+    sections = []
+    cur = None
+    for line in text.splitlines():
+        m = OBJ.match(line)
+        if m:
+            obj = os.path.basename(lib) + (
+                "(" + m.group(1) + ")" if m.group(1) != lib else "")
+            cur = None
+            continue
+        if SECTION.match(line):
+            sections.append([])
+            cur = None
+            continue
+        m = FUNC.match(line)
+        if m and m.group(1).startswith(".L"):
+            # a local label inside the function (RISC-V objects keep
+            # them as symbols, ARM's interworking code has a few)
+            continue
+        if m:
+            name = m.group(1)
+            cur = Function(obj + ":" + name, name, 0, obj)
+            cur.indirect = cur.dynamic = False
+            cur.unread = []
+            cur.insns = []
+            if not sections:
+                sections.append([])
+            sections[-1].append((int(line.split()[0], 16), cur))
+            funcs[cur.key] = cur
+            by_name.setdefault(name, []).append(cur)
+            continue
+        if cur is None:
+            continue
+        m = RELOC_ANY.match(line)
+        if m:
+            if cur.insns and cur.insns[-1][0] == int(m.group(1), 16):
+                cur.insns[-1][3].append((m.group(2), m.group(3)))
+            continue
+        a = ADDR.match(line)
+        m = insn.match(line)
+        if m and not m.group(1).startswith("."):
+            cur.insns.append((int(a.group(1), 16), m.group(1), m.group(2), []))
+        elif a and not DATA.match(line) and not (m and m.group(1).startswith(".")):
+            cur.unread.append(line.strip())
+    for sec in sections:
+        sec.sort(key=lambda p: p[0])
+        for i, (start, fn) in enumerate(sec):
+            end = sec[i + 1][0] if i + 1 < len(sec) else None
+            judge(fn, sec, start, end, effect)
+            if not fn.ends and i + 1 < len(sec):
+                # it falls through into the next function of the section
+                fn.calls.append(sec[i + 1][1])
+            del fn.insns
+
+
+def judge(fn, sec, start, end, effect):
+    """The frame, the flags and the calls of one function of a section."""
+    auipc, auipc_named = None, False
+    fn.ends = False
+    for addr, op, args, relocs in fn.insns:
+        sym = next((s for t, s in relocs if RELOC_FLOW.match(t)), None)
+        named = sym is not None and not sym.startswith(".L")
+        kind, value, ends = effect(op, args, auipc)
+        if op.startswith("nop"):
+            continue
+        fn.ends = ends
+        line = "%x: %s %s" % (addr, op, args.strip())
+        if kind == "alloc":
+            fn.frame += value
+        elif kind == "dynamic":
+            fn.dynamic = True
+        elif kind == "indirect":
+            fn.indirect = True
+        elif kind == "unread":
+            fn.unread.append(line)
+        elif kind == "auipc":
+            auipc, auipc_named = value, named
+            if named:
+                fn.calls.append(sym)
+        elif kind in ("call", "branch", "via_auipc"):
+            if named:
+                fn.calls.append(sym)
+            elif kind == "via_auipc" and auipc_named:
+                pass        # the auipc's relocation named the target
+            elif value is None:
+                fn.unread.append(line)
+            elif start <= value and (end is None or value < end):
+                if kind == "call":
+                    fn.unread.append(line)      # a call into its own body
+            else:
+                other = [f for s, f in sec if s <= value]
+                if other:
+                    fn.calls.append(other[-1])
+                else:
+                    fn.unread.append(line)
 
 
 def read_runtime(objdump, libs):
     """Functions of the runtime libraries from their disassembly."""
     funcs = {}
     by_name = {}
-    insn = INSN_RV if "riscv" in os.path.basename(objdump) else INSN
+    rv = "riscv" in os.path.basename(objdump)
     for lib in libs:
         out = subprocess.run([objdump, "-dr", lib], capture_output=True,
                              text=True, check=True).stdout
-        obj = os.path.basename(lib)
-        cur = None
-        pending_bl = None
-        for line in out.splitlines():
-            m = OBJ.match(line)
-            if m:
-                obj = os.path.basename(lib) + (
-                    "(" + m.group(1) + ")" if m.group(1) != lib else "")
-                cur = None
-                continue
-            m = FUNC.match(line)
-            if m and m.group(1).startswith(".L"):
-                # a local label inside the function (RISC-V objects keep
-                # them as symbols): the function goes on
-                continue
-            if m:
-                name = m.group(1)
-                auipc = None
-                cur = Function(obj + ":" + name, name, 0, obj)
-                cur.indirect = False
-                cur.dynamic = False
-                funcs[cur.key] = cur
-                by_name.setdefault(name, []).append(cur)
-                pending_bl = None
-                continue
-            if cur is None:
-                continue
-            m = RELOC.match(line)
-            if m:
-                # a jump to a local label of the function is no call
-                if not m.group(2).startswith(".L"):
-                    cur.calls.append(m.group(2))
-                pending_bl = None
-                continue
-            if pending_bl:
-                cur.calls.append(pending_bl)
-                pending_bl = None
-            m = insn.match(line)
-            if not m:
-                continue
-            op, args = m.group(1), m.group(2)
-            if op.endswith((".w", ".n")):
-                # Thumb-2's width suffix ("push.w", "sub.w")
-                op = op[:-2]
-            if op == "subw":
-                op = "sub"
-            if op == "sub" and re.match(r'sp, [#r]', args):
-                # Thumb's two-operand form, "sub sp, #56"
-                args = "sp, " + args
-            if op in ("push", "stmdb", "stmfd") and (op == "push" or args.startswith("sp!")):
-                cur.frame += 4 * regs_in(args[args.index("{"):args.index("}") + 1])
-            elif op == "vpush":
-                cur.frame += 8 * regs_in(args[args.index("{"):args.index("}") + 1])
-            elif op == "sub" and args.startswith("sp, sp, "):
-                imm = re.match(r'sp, sp, #(\d+)', args)
-                if imm:
-                    cur.frame += int(imm.group(1))
-                else:
-                    cur.dynamic = True
-            elif op == "addi" and args.startswith("sp,sp,"):
-                # RISC-V: the frame is allocated by one "addi sp,sp,-N"
-                imm = re.match(r'sp,sp,-(\d+)', args)
-                if imm:
-                    cur.frame += int(imm.group(1))
-            elif op in ("sub", "add") and args.startswith("sp,sp,"):
-                cur.dynamic = True
-            elif op == "jalr" and not (args.startswith("ra") or "(ra)" in args):
-                # a call by a register other than the "auipc ra" of a
-                # call's relocation (RISC-V)
-                cur.indirect = True
-            elif op == "jal" and re.search(r'<([^>+.][^>+]*)>$', args):
-                t = re.search(r'<([^>+]+)>$', args)
-                pending_bl = t.group(1)
-            elif op == "auipc":
-                # the first half of a call or tail call (its relocation
-                # names the callee) or of an address
-                auipc = args.split(",")[0]
-            elif op == "jr":
-                # "jr ra" returns; "jr t1" after "auipc t1" with a call's
-                # relocation is a tail call already counted; a jump by any
-                # other register is an indirect (tail) call
-                r = re.match(r'(\w+)', args)
-                if r and r.group(1) != "ra" and r.group(1) != auipc:
-                    cur.indirect = True
-            elif op == "j":
-                # a direct tail call inside the object carries no
-                # relocation: "j 0 <name>" (a jump inside the function
-                # names a local label or the function's own address)
-                t = re.search(r'<([^>+]+)>$', args)
-                if t and not t.group(1).startswith(".L") and t.group(1) != cur.name:
-                    pending_bl = t.group(1)
-            elif op.startswith("blx") and re.match(r'r\d|ip|lr', args):
-                cur.indirect = True
-            elif op == "bl":
-                # a local call carries no relocation: its target is in
-                # the instruction ("bl 1c <name>")
-                t = re.search(r'<([^>+]+)>$', args)
-                pending_bl = t.group(1) if t else None
-        if pending_bl and cur:
-            cur.calls.append(pending_bl)
+        read_disassembly(out, lib, rv, funcs, by_name)
         # aliases: the disassembly labels an address with one of its
         # names (__aeabi_ldiv0 is __aeabi_idiv0), the symbol table has all
         out = subprocess.run([objdump, "-t", lib], capture_output=True,
@@ -430,8 +616,175 @@ def path_of(fn):
     return out
 
 
+# --selftest: lines of the real disassembly of the runtimes' libgcc.a
+# (light-tms570lc's ARM state, the Cortex-M7's Thumb, RV32's)
+SELFTEST = {
+    "arm": [
+        "_arm_cmpdf2.o:     file format elf32-bigarm",
+        "Disassembly of section .text:",
+        "0000000c <__adddf3>:",
+        "   c:\te92d4030 \tpush\t{r4, r5, lr}",
+        " 2b4:\te8bd8030 \tpop\t{r4, r5, pc}",
+        "",
+        "000002b8 <__aeabi_ui2d>:",
+        " 2b8:\te3300000 \tteq\tr0, #0",
+        " 2c0:\t012fff1e \tbxeq\tlr",
+        " 2c4:\te92d4030 \tpush\t{r4, r5, lr}",
+        " 2dc:\teaffff9c \tb\t154 <__adddf3+0x148>",
+        "Disassembly of section .text:",
+        "000000c8 <__aeabi_dcmpeq>:",
+        "  c8:\te52de008 \tstr\tlr, [sp, #-8]!",
+        "  cc:\tebfffffe \tbl\tb4 <__aeabi_cdcmpeq>",
+        "\t\t\tcc: R_ARM_CALL\t__aeabi_cdcmple",
+        "  d0:\t03a00001 \tmoveq\tr0, #1",
+        "  d8:\te49df008 \tldr\tpc, [sp], #8",
+    ],
+    "thumb": [
+        "_aeabi_ldivmod.o:     file format elf32-littlearm",
+        "Disassembly of section .text:",
+        "00000000 <__aeabi_ldivmod>:",
+        "   0:\tb97b      \tcbnz\tr3, 22 <__aeabi_ldivmod+0x22>",
+        "  1e:\tf7ff bffe \tb.w\t0 <__aeabi_ldiv0>",
+        "\t\t\t1e: R_ARM_THM_JUMP24\t__aeabi_ldiv0",
+        "  22:\tf1ad 0c08 \tsub.w\tip, sp, #8",
+        "  26:\te96d ce04 \tstrd\tip, lr, [sp, #-16]!",
+        "  32:\tf7ff fffe \tbl\t0 <__udivmoddi4>",
+        "\t\t\t32: R_ARM_THM_CALL\t__udivmoddi4",
+        "  3e:\tb004      \tadd\tsp, #16",
+        "  40:\t4770      \tbx\tlr",
+        "Disassembly of section .text:",
+        "0000000c <_call_via_r3>:",
+        "   c:\t4718      \tbx\tr3",
+        "   e:\tbf00      \tnop",
+        "Disassembly of section .text:",
+        "00000000 <super_head_like>:",
+        "   0:\tb580      \tpush\t{r7, lr}",
+        "  1a:\t03          \t.byte\t0x03",
+        "  5e:\t46bd      \tmov\tsp, r7",
+        "  60:\tbd80      \tpop\t{r7, pc}",
+    ],
+    "rv": [
+        "div.o:     file format elf32-littleriscv",
+        "Disassembly of section .text:",
+        "00000004 <__divsi3>:",
+        "   4:\t04054063          \tbltz\ta0,44 <.L10>",
+        "\t\t\t4: R_RISCV_BRANCH\t.L10",
+        "   8:\t0405c563          \tbltz\ta1,52 <.L11>",
+        "\t\t\t8: R_RISCV_BRANCH\t.L11",
+        "   c:\t0001                \tnop",
+        "0000000e <__hidden___udivsi3>:",
+        "   e:\t862e                \tmv\ta2,a1",
+        "  14:\tc215                \tbeqz\ta2,38 <.L5>",
+        "\t\t\t14: R_RISCV_RVC_BRANCH\t.L5",
+        "00000038 <.L5>:",
+        "  38:\t8082                \tret",
+        "  3a:\t0001                \tnop",
+        "0000003c <__umodsi3>:",
+        "  3c:\t8286                \tmv\tt0,ra",
+        "  3e:\t3fc1                \tjal\te <__hidden___udivsi3>",
+        "\t\t\t3e: R_RISCV_RVC_JUMP\t__hidden___udivsi3",
+        "  42:\t8282                \tjr\tt0",
+        "00000044 <.L10>:",
+        "  44:\t40a00533          \tneg\ta0,a0",
+        "  50:\tbf7d                \tj\te <__hidden___udivsi3>",
+        "\t\t\t50: R_RISCV_RVC_JUMP\t__hidden___udivsi3",
+        "Disassembly of section .text.f:",
+        "00000000 <f>:",
+        "   0:\t1141                \taddi\tsp,sp,-16",
+        "   2:\t8782                \tjr\ta5",
+        "   4:\tfd040113          \taddi\tsp,s0,-48",
+        "   8:\t0141                \taddi\tsp,sp,16",
+        "   a:\t8082                \tret",
+    ],
+}
+
+
+def selftest():
+    """The reading of the runtimes' disassembly on lines of it."""
+    checks = failed = 0
+
+    def check(what, got, want):
+        nonlocal checks, failed
+        checks += 1
+        if got != want:
+            failed += 1
+            print("stack selftest: %s: %r, expected %r" % (what, got, want))
+
+    f = {}
+    for arch, lines in SELFTEST.items():
+        funcs, by_name = {}, {}
+        read_disassembly("\n".join(lines), "libgcc.a", arch == "rv", funcs, by_name)
+        for fn in funcs.values():
+            fn.calls = [c.name if isinstance(c, Function) else c for c in fn.calls]
+            f[fn.name] = fn
+    # a store with a write-back to sp allocates (ARM and Thumb)
+    check("__aeabi_dcmpeq frame", f["__aeabi_dcmpeq"].frame, 8)
+    check("__aeabi_dcmpeq calls", f["__aeabi_dcmpeq"].calls, ["__aeabi_cdcmple"])
+    check("__aeabi_ldivmod frame", f["__aeabi_ldivmod"].frame, 16)
+    check("__aeabi_ldivmod calls", f["__aeabi_ldivmod"].calls,
+          ["__aeabi_ldiv0", "__udivmoddi4"])
+    # a jump into another function without a relocation is a call of it
+    check("__aeabi_ui2d calls", f["__aeabi_ui2d"].calls, ["__adddf3"])
+    check("__aeabi_ui2d frame", f["__aeabi_ui2d"].frame, 12)
+    check("__adddf3 calls", f["__adddf3"].calls, [])
+    # bx by a register other than lr is an indirect jump
+    check("_call_via_r3 indirect", f["_call_via_r3"].indirect, True)
+    check("__aeabi_ldivmod indirect", f["__aeabi_ldivmod"].indirect, False)
+    # a form not read is named, data is not
+    check("mov sp, r7 not read", f["super_head_like"].unread, ["5e: mov sp, r7"])
+    check("dcmpeq all read", f["__aeabi_dcmpeq"].unread + f["__aeabi_ui2d"].unread, [])
+    # RISC-V: a branch to a label of another function, the fall through
+    check("__divsi3 calls", f["__divsi3"].calls, ["__umodsi3", "__umodsi3",
+                                                  "__hidden___udivsi3"])
+    check("__umodsi3 calls", f["__umodsi3"].calls,
+          ["__hidden___udivsi3", "__hidden___udivsi3"])
+    check("__hidden___udivsi3 calls", f["__hidden___udivsi3"].calls, [])
+    check("f frame", f["f"].frame, 16)
+    check("f indirect", f["f"].indirect, True)
+    check("f not read", f["f"].unread, ["4: addi sp,s0,-48"])
+    # single forms
+    for op, args, want in (
+            ("pusheq", "{lr, pc}", ("alloc", 8, False)),
+            ("vpush", "{s16-s17}", ("alloc", 8, False)),
+            ("vpush", "{d8-d9}", ("alloc", 16, False)),
+            ("stmdb", "sp!, {r4, r5, r6, lr}", ("alloc", 16, False)),
+            ("str.w", "ip, [sp, #-4]!", ("alloc", 4, False)),
+            ("streq", "lr, [sp, #-8]!", ("alloc", 8, False)),
+            ("sub", "sp, #56", ("alloc", 56, False)),
+            ("subw", "sp, sp, #1032", ("alloc", 1032, False)),
+            ("sub.w", "sp, sp, r1", ("dynamic", None, False)),
+            ("add", "sp, fp, #0", ("unread", None, False)),
+            ("ldr", "sp, [pc, #220]", ("unread", None, False)),
+            ("ldr.w", "pc, [sp], #8", ("return", None, True)),
+            ("ldmia.w", "sp!, {r4, pc}", ("return", None, True)),
+            ("popne", "{r4, r5, pc}", ("return", None, False)),
+            ("bls", "50 <x+0x50>", ("branch", 0x50, False)),
+            ("blt.n", "42 <x+0x42>", ("branch", 0x42, False)),
+            ("bleq", "1e0 <__aeabi_dmul+0x1e0>", ("call", 0x1e0, False)),
+            ("blx", "r3", ("indirect", None, False)),
+            ("bx", "pc", ("none", None, False)),
+            ("mov", "pc, lr", ("return", None, True)),
+            ("ldr", "pc, [r3, #4]", ("indirect", None, True)),
+            ("str", "sp, [fp, #-60]", ("none", None, False)),
+            ("ldm", "sp, {r2, r7}", ("none", None, False)),
+            ("tbb", "[pc, r1]", ("none", None, True)),
+            ("subs", "pc, lr, #4", ("unread", None, False))):
+        check("%s %s" % (op, args), arm_effect(op, args), want)
+    for op, args, want in (
+            ("sub", "sp,sp,a1", ("dynamic", None, False)),
+            ("add", "sp,sp,a4", ("unread", None, False)),
+            ("mv", "sp,s0", ("unread", None, False)),
+            ("sw", "sp,-100(s0)", ("none", None, False)),
+            ("jalr", "a5", ("indirect", None, False))):
+        check("%s %s" % (op, args), rv_effect(op, args, None), want)
+    print("stack selftest: %d checks, %d failed" % (checks, failed))
+    sys.exit(1 if failed else 0)
+
+
 def main():
     global INDIRECT, UNBOUNDED
+    if sys.argv[1:] == ["--selftest"]:
+        selftest()
     ap = argparse.ArgumentParser()
     ap.add_argument("--objdir", required=True)
     ap.add_argument("--rts", required=True)
@@ -492,6 +845,9 @@ def main():
             fail("indirect call in the runtime: %s (%s)" % (fn.name, fn.where))
         if fn.dynamic:
             fail("dynamic frame in the runtime: %s (%s)" % (fn.name, fn.where))
+        if fn.unread:
+            fail("instructions not read in the runtime's %s (%s): %s"
+                 % (fn.name, fn.where, "; ".join(fn.unread[:4])))
         resolve(fn, {}, rt_by_name, lambda f: f.where)
         todo.extend(fn.callees)
 
@@ -538,6 +894,10 @@ def main():
           "disassembly of %s):" % ", ".join(os.path.basename(l) for l in libs))
     for fn in sorted(runtime_used, key=lambda f: (-f.depth, f.name)):
         print("  %5d %5d  %s  %s" % (fn.frame, fn.depth, fn.name, fn.where))
+    print("  (%d functions read, %d of them with an instruction the tool does "
+          "not read, an indirect jump or a dynamic frame: none reached)"
+          % (len(rt_funcs), len([f for f in rt_funcs.values()
+                                 if f.unread or f.indirect or f.dynamic])))
 
     # (b) entry points
     worst = 0
