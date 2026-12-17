@@ -26,7 +26,7 @@ Cortex-R5F safety microcontroller, and the DMI for a Cortex-M7 and a
 32-bit RISC-V core (the DMI's board is Waveshare's ESP32-P4 kit). The
 same Ada sources also build to WebAssembly and run in a browser.
 
-[![The browser test bench: the DMI driven by the simplified on-board EVC_Mock in target speed monitoring](doc/images/bench.png)](https://milanredele.github.io/etcs-dmi/)
+[![The browser test bench: the DMI driven by the ETCS on-board of evc/ in Full Supervision, level 1, ceiling speed monitoring, after a start of mission by touch](doc/images/bench.png)](https://milanredele.github.io/etcs-dmi/)
 
 *The browser bench with the simplified on-board `EVC_Mock`, which the
 screenshot script selects; the page's default is the ETCS on-board of

@@ -16,8 +16,10 @@ The documentation is Markdown under doc/dev/, readable on GitHub as it is;
 its chapters and their order are the links of doc/dev/index.md. The
 converter takes a subset of Markdown and refuses anything else with the
 file and the line: headings (# to ####), paragraphs, emphasis (*a*, _a_,
-**a**), inline code, fenced code with a language name, lists of two levels,
-tables, links, images, block quotes, and the demo line
+**a**), inline code, fenced code with a language name, lists of two levels
+(nested as GitHub nests them, an ordered one from its first number),
+tables, links and images (no parenthesis in a target), block quotes, and
+the demo line
 "<!-- demo: NAME key=value ... -->" on a line of its own. A link to a
 chapter becomes a link to its page, a link to any other file of the tree a
 link to that file on GitHub at the default branch.
@@ -186,6 +188,9 @@ class Converter:
             self.refuse(n, 'a reference link or footnote is outside the subset')
         if '~~' in text:
             self.refuse(n, 'strikethrough is outside the subset')
+        if re.search(r'\]\([^)\s]*\(', text):
+            self.refuse(n, 'a parenthesis in a link or image target is outside the subset '
+                           '(write it as %28 and %29)')
 
         def img(m):
             target, src = self.image(self.path, n, m.group(2))
@@ -291,11 +296,12 @@ class Converter:
                     or line.startswith('>') or line.startswith('|') or line.startswith('<'))
 
     def list_block(self, i):
-        """A list from line i (two levels: an item indented by two to five
-        spaces under one of the first level is of the second)"""
+        """A list from line i, two levels, nested as GitHub nests them: an
+        item that begins at or after the text of the item before it (its
+        column after the marker and its spaces) is under that one, a third
+        level is refused; an ordered list starts at its first number."""
         out = []
-        stack = []     # (ordered, indent of the marker)
-        item_open = [False, False]
+        stack = []     # (ordered, the column of the open item's text)
         lines = self.lines
         while i < len(lines):
             line = lines[i]
@@ -304,20 +310,23 @@ class Converter:
             if m:
                 indent = len(m.group(1))
                 ordered = m.group(2)[0].isdigit()
-                level = 0 if indent < 2 else 1
-                if indent >= 6:
+                level = 0
+                while level < len(stack) and indent >= stack[level][1]:
+                    level += 1
+                if level >= 2:
                     self.refuse(n, 'a list of a third level is outside the subset')
-                if level == 1 and not stack:
-                    self.refuse(n, 'a list item of the second level without one of the first')
                 while len(stack) > level + 1:
                     out.append('</li>' + ('</ol>' if stack.pop()[0] else '</ul>'))
                 if len(stack) == level + 1 and stack[-1][0] != ordered:
                     out.append('</li>' + ('</ol>' if stack.pop()[0] else '</ul>'))
                 if len(stack) == level + 1:
                     out.append('</li><li>')
+                    stack[-1] = (ordered, m.start(3))
                 else:
-                    stack.append((ordered, indent))
-                    out.append('<ol><li>' if ordered else '<ul><li>')
+                    stack.append((ordered, m.start(3)))
+                    first = int(m.group(2)[:-1]) if ordered else 1
+                    out.append(('<ol><li>' if first == 1 else f'<ol start="{first}"><li>')
+                               if ordered else '<ul><li>')
                 text = [m.group(3)]
                 i += 1
                 while i < len(lines) and lines[i].strip() and not ITEM.match(lines[i]) \
@@ -605,14 +614,14 @@ def status(root=ROOT):
 
 
 def status_html(root=ROOT):
-    out = ['<table class="status"><tbody>']
+    out = ['<div class="table"><table class="status"><tbody>']
     for label, value, path, date, commit in status(root):
         kind = 'tree' if os.path.isdir(os.path.join(root, path)) else 'blob'
         src = f'{GITHUB}/{kind}/{BRANCH}/{path}'
         out.append(f'<tr><th scope="row">{label}</th><td>{html.escape(value)}</td>'
                    f'<td><a href="{src}">{html.escape(os.path.basename(path))}</a>, '
                    f'<time>{html.escape(date)}</time></td></tr>')
-    out.append('</tbody></table>')
+    out.append('</tbody></table></div>')
     return ''.join(out)
 
 
@@ -984,6 +993,22 @@ REFUSED = [
     ('<!-- a comment -->\n', 'raw HTML'),
     ('~~struck~~\n', 'strikethrough'),
     ('| a | b |\n| c | d |\n', 'separator row'),
+    ('[x](other(1).md)\n', 'parenthesis in a link'),
+    ('[x](https://example.org/a(1).html)\n', 'parenthesis in a link'),
+    ('![x](../images/a(1).png)\n', 'parenthesis in a link'),
+    ('- a\n  - b\n    - c\n', 'third level'),
+    ('1. a\n   - b\n     - c\n', 'third level'),
+    ('- a\n    - b\n        - c\n', 'third level'),
+]
+
+# Lists as GitHub reads them: an item is under the one before when it
+# begins at or after that one's text; an ordered list keeps its first number
+LISTS = [
+    ('3. three\n4. four\n', '<ol start="3"><li>three</li><li>four</li></ol>'),
+    ('0. zero\n', '<ol start="0"><li>zero</li></ol>'),
+    ('1. a\n   - b\n', '<ol><li>a<ul><li>b</li></ul></li></ol>'),
+    ('- a\n    - b\n- c\n', '<ul><li>a<ul><li>b</li></ul></li><li>c</li></ul>'),
+    ('10. a\n    - b\n', '<ol start="10"><li>a<ul><li>b</li></ul></li></ol>'),
 ]
 
 
@@ -1045,7 +1070,15 @@ def selftest():
         else:
             failures += 1
             print(f'FAIL: {text!r} passed, expected a refusal ({why})')
-    checks = len(expect) + 2 + len(REFUSED)
+    for text, want in LISTS:
+        try:
+            got = run('# T\n\n' + text)[1].html
+        except Refusal as e:
+            got = str(e)
+        if want not in got:
+            failures += 1
+            print(f'FAIL: {text!r} gives {got!r}, expected {want!r}')
+    checks = len(expect) + 2 + len(REFUSED) + len(LISTS)
     print(f'site_docs.py --selftest: {checks - failures} of {checks} checks passed')
     return failures == 0
 

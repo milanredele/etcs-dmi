@@ -498,46 +498,94 @@ def default_status(phase):
     return ("deferred", "E7") if phase == "E7" else ("todo", "")
 
 
-# The lines whose note holds a comma outside quotes (a note written by
-# hand): (line, clause) each, filled by read_csv, an error of --check
+# The lines not as the writer writes them (a note written by hand with a
+# comma or a quote outside quotes): (line, clause) each, filled by
+# read_csv, an error of --check
 UNQUOTED = []
 
 
+def raw_note(line):
+    """The note of a line of the matrix as written: the text after the
+    separator of the ninth field (those are quoted by csv's rules), unquoted
+    only when it is one field quoted as the writer quotes it."""
+    i = 0
+    for _ in range(len(COLUMNS) - 1):
+        if line.startswith('"', i):
+            i += 1
+            while i < len(line):
+                if line.startswith('""', i):
+                    i += 2
+                elif line[i] == '"':
+                    i += 1
+                    break
+                else:
+                    i += 1
+        j = line.find(",", i)
+        if j < 0:
+            return None
+        i = j + 1
+    rest = line[i:]
+    if len(rest) >= 2 and rest[0] == rest[-1] == '"' \
+            and '"' not in rest[1:-1].replace('""', ''):
+        return rest[1:-1].replace('""', '"')
+    return rest
+
+
 def read_csv(path):
-    """The rows of the matrix. A note is the last column: the fields a
-    comma outside quotes split off it (csv's rest, key None) are joined
-    back into it, so that the regeneration keeps a note written by hand
-    whole and quotes it; such a line is recorded in UNQUOTED."""
+    """The rows of the matrix. A note is the last column; a line that the
+    writer would not write as it stands (a note written by hand with a
+    comma outside quotes, or a quote csv would take as the start of a
+    quoted field) takes its note as written (raw_note), so that the
+    regeneration keeps it whole, quotes and all, and quotes it; such a line
+    is recorded in UNQUOTED."""
     if not path.exists():
         return None
     UNQUOTED.clear()
+    lines = path.read_text(encoding="utf-8").split("\n")
+    rows = []
     with path.open(newline="", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-    for n, r in enumerate(rows, 2):
-        rest = r.pop(None, None)
-        if rest:
-            r["note"] = ",".join([r.get("note") or ""] + rest)
-            UNQUOTED.append((n, r.get("clause")))
+        reader = csv.DictReader(f)
+        last = 1
+        for r in reader:
+            raw = "\n".join(lines[last:reader.line_num])
+            last = reader.line_num
+            rest = r.pop(None, None)
+            buf = io.StringIO()
+            csv.writer(buf, lineterminator="").writerow(
+                [r.get(c) or "" for c in COLUMNS[:-1]] + [r.get("note") or ""])
+            if rest or buf.getvalue() != raw:
+                note = raw_note(raw)
+                if note is not None:
+                    r["note"] = note
+                UNQUOTED.append((len(rows) + 2, r.get("clause")))
+            rows.append(r)
     return rows
 
 
 def selftest():
-    """The case of a note written by hand with a comma outside quotes:
-    read whole, written quoted, read back equal and no longer flagged."""
+    """The cases of a note written by hand with a comma outside quotes,
+    also before a quote: read whole, written quoted, read back equal and
+    no longer flagged; a note quoted as the writer quotes it is read as
+    it is and not flagged."""
     import tempfile
     head = ",".join(COLUMNS)
-    line = "3.1.1,3,x,,,,,E3,done,EVC_X.Y (A, B: c); evc_test S"
-    with tempfile.TemporaryDirectory() as d:
-        p = Path(d) / "m.csv"
-        p.write_text(head + "\n" + line + "\n", encoding="utf-8")
-        rows = read_csv(p)
-        assert rows[0]["note"] == "EVC_X.Y (A, B: c); evc_test S", rows
-        assert UNQUOTED == [(2, "3.1.1")], UNQUOTED
-        write_csv(p, rows)
-        text = p.read_text(encoding="utf-8")
-        assert text.endswith(',"EVC_X.Y (A, B: c); evc_test S"\n'), text
-        again = read_csv(p)
-        assert again == rows and UNQUOTED == [], (again, UNQUOTED)
+    for note in ("EVC_X.Y (A, B: c); evc_test S", 'Take_LX (A,"B" c)',
+                 'EVC_X.Y "A", B'):
+        line = "3.1.1,3,x,,,,,E3,done," + note
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "m.csv"
+            p.write_text(head + "\n" + line + "\n", encoding="utf-8")
+            rows = read_csv(p)
+            assert rows[0]["note"] == note, rows
+            assert UNQUOTED == [(2, "3.1.1")], UNQUOTED
+            write_csv(p, rows)
+            text = p.read_text(encoding="utf-8")
+            quoted = '"' + note.replace('"', '""') + '"'
+            assert text.endswith("," + quoted + "\n"), text
+            again = read_csv(p)
+            assert again == rows and UNQUOTED == [], (again, UNQUOTED)
+            write_csv(p, again)
+            assert p.read_text(encoding="utf-8") == text, "not the identity"
     return True
 
 
@@ -704,8 +752,9 @@ def check(rows, existing):
         errors.append(f"columns are {list(existing[0].keys())}, "
                       f"expected {list(COLUMNS)}")
     for n, c in UNQUOTED:
-        errors.append(f"line {n}: {c}: the note holds a comma outside "
-                      f"quotes; run the tool without an option to quote it")
+        errors.append(f"line {n}: {c}: the line is not as the tool writes "
+                      f"it (a comma or a quote of the note outside quotes); "
+                      f"run the tool without an option to quote it")
     for n, r in enumerate(existing, 2):
         st, note = r.get("status", ""), (r.get("note") or "").strip()
         if st not in STATUSES:
