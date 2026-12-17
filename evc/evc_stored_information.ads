@@ -510,14 +510,17 @@ is
    --  cleared by the position's next Update before the procedures see
    --  it; so it is kept here and taken at the next cycle's reactions
    procedure Defer_Set_Refusal
-     with Global => (In_Out => State);
+     with Global => (In_Out => State),
+          Post   => Built = Built'Old;
    procedure Take_Set_Refusal (Due : out Boolean;
                                Id  : out EVC_Balise_Groups.Identity_T)
-     with Global => (In_Out => State);
+     with Global => (In_Out => State),
+          Post   => Built = Built'Old;
 
    procedure Arm_Reaction_Shortening (Mode : EVC_Modes.Mode_T)
      with Global => (Input  => (EVC_Position.State, EVC_Odometry.State),
-                     In_Out => State);
+                     In_Out => State),
+          Post   => Built = Built'Old;
    --  the same of each radio message of the last Evaluate, by its place
    --  I in EVC_Radio_Info, not taken: whether from the accepting RBC of
    --  a handover, whether from an RIU (no RBC to inform)

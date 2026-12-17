@@ -246,8 +246,9 @@ is
    function Shortening_Refused return Boolean is (Short_Refused);
 
    procedure Defer_Set_Refusal
-     with Refined_Global => (Input  => Refused_Id,
-                             Output => (Set_Pending, Set_Pending_Id))
+     with Refined_Global => (Input    => Refused_Id,
+                             Output   => (Set_Pending, Set_Pending_Id),
+                             Proof_In => Snap)
    is
    begin
       Set_Pending := True;
@@ -256,7 +257,9 @@ is
 
    procedure Take_Set_Refusal (Due : out Boolean;
                                Id  : out EVC_Balise_Groups.Identity_T)
-     with Refined_Global => (In_Out => (Set_Pending, Set_Pending_Id))
+     with Refined_Global => (Input    => Set_Pending_Id,
+                             In_Out   => Set_Pending,
+                             Proof_In => Snap)
    is
    begin
       Due := Set_Pending;
@@ -5871,7 +5874,8 @@ is
                                 EVC_Track_Conditions.State,
                                 EVC_Text_Messages.State,
                                 EVC_National_Values.State,
-                                Events, Event_N, Cut))
+                                Events, Event_N, Cut),
+                     Proof_In => Snap)
    is
       O : EVC_Movement_Authority.Outcome_T;
    begin
@@ -5885,9 +5889,10 @@ is
    end Linking_Shortening;
 
    procedure Arm_Reaction_Shortening (Mode : EVC_Modes.Mode_T)
-     with Refined_Global => (Input  => (EVC_Position.State,
-                                        EVC_Odometry.State),
-                             In_Out => Linking_Braking)
+     with Refined_Global => (Input    => (EVC_Position.State,
+                                          EVC_Odometry.State),
+                             In_Out   => Linking_Braking,
+                             Proof_In => Snap)
    is
    begin
       if EVC_Position.Linking_Reaction_Requested
@@ -5965,7 +5970,8 @@ is
                                 EVC_Track_Conditions.State,
                                 EVC_Text_Messages.State,
                                 EVC_National_Values.State,
-                                Events, Event_N, Cut))
+                                Events, Event_N, Cut),
+                     Proof_In => Snap)
    is
    begin
       Contact_Shortening (T, Train);
