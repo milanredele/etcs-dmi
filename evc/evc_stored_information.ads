@@ -497,7 +497,11 @@ is
    --  3.16.2.4.4.2, 3.16.2.5.2, 3.16.2.6.2: the service brake of a linking
    --  or message consistency reaction requested in this cycle, the train
    --  moving, in a mode that commands it: armed so that the location
-   --  based information is shortened to the train at standstill. Evaluate
+   --  based information is shortened to the train at standstill; the
+   --  reaction to a refused shortening (Shortening_Refused) armed with
+   --  the train standing too, shortened by the next Evaluate (decision:
+   --  the user, 2026-12-17, "a shortening never gets ignored", as
+   --  4.4.21.1.12 shortens at once a train at standstill). Evaluate
    --  arms the requests made before it (Linking_Shortening); EVC_Core
    --  .Stored calls it after the reactions it requests itself, after
    --  Evaluate (a message refused for the room of a store, its shortened
