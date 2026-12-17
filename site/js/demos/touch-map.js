@@ -38,12 +38,19 @@ export function mount(el, modules, data) {
         : 'Outside the areas A to G.';
     },
     overlay: (g) => {
-      g.lineWidth = 2;
+      g.lineWidth = 1;
       g.font = 'bold 14px sans-serif';
       for (const name of MAIN) {
         const [x, y, w, h] = AREAS[name];
+        // each edge on a pixel row or column of its own: the left and the
+        // top on the area's first, the right and the bottom on the first
+        // after it (where the neighbour's own left or top edge is), so that
+        // no outline covers the area's last column or row (G's clock
+        // ends there)
+        const right = x + w < g.canvas.width ? x + w + 0.5 : x + w - 0.5;
+        const bottom = y + h < g.canvas.height ? y + h + 0.5 : y + h - 0.5;
         g.strokeStyle = 'rgba(234, 145, 0, 0.9)';
-        g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+        g.strokeRect(x + 0.5, y + 0.5, right - x - 0.5, bottom - y - 0.5);
         g.fillStyle = 'rgba(234, 145, 0, 0.95)';
         // C's top-left corner holds the level's symbol (C8): its name at
         // the top-right, where the area is empty

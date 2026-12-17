@@ -1,10 +1,12 @@
 // Pictures of the assembled website for a human to look at: every page
-// (the landing page and every chapter the assembly wrote) at 1200 and at
+// (the landing page and every chapter the assembly wrote) at 1280 and at
 // 390 pixels wide, in the dark and the light scheme, after its demos had
 // ten seconds, into obj/site-shots/<page>-<width>-<scheme>.png, through
 // the DevTools protocol of a headless Chrome (no package). Every console
-// message and exception of each page is printed; the exit status is 1
-// when there was one (or a page did not load), 0 otherwise.
+// message and exception of each page is printed, and every element wider
+// than the window that no box of its own scrolls (OVERFLOW below); the
+// exit status is 1 when there was one (or a page did not load), 0
+// otherwise.
 //
 //   test/wasm/site.sh obj/site                    (after test/wasm/build.sh)
 //   node test/wasm/site_shots.js obj/site [obj/site-shots]
@@ -27,7 +29,7 @@ const root = path.resolve(process.argv[2] || 'obj/site');
 const out = path.resolve(process.argv[3] || path.join(__dirname, '..', '..', 'obj', 'site-shots'));
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const WAIT = Number(process.env.SHOT_WAIT || 10000);
-const WIDTHS = [1200, 390];
+const WIDTHS = [1280, 390];
 const SCHEMES = ['dark', 'light'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TYPES = {
@@ -35,6 +37,31 @@ const TYPES = {
   '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png',
   '.svg': 'image/svg+xml', '.wav': 'audio/wav', '.cfg': 'application/octet-stream',
 };
+
+// What is wider than the window: the page itself (a phone scrolls it
+// sideways), or an element that reaches past the window's right edge with
+// no box around it that scrolls or clips it (it is cut off); the outermost
+// such element only, at most eight. Each is reported as a message.
+const OVERFLOW = `(() => {
+  const W = document.documentElement.clientWidth, out = [];
+  if (document.documentElement.scrollWidth > W) {
+    out.push('the page is ' + document.documentElement.scrollWidth + ' px wide in ' + W);
+  }
+  const held = (el) => {
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (['auto', 'scroll', 'hidden', 'clip'].includes(getComputedStyle(p).overflowX)) return true;
+    }
+    return false;
+  };
+  const over = (el) => el.getBoundingClientRect().right > W + 0.5 && !held(el);
+  for (const el of document.body.querySelectorAll('*')) {
+    if (out.length >= 8 || !over(el) || (el.parentElement !== document.body && over(el.parentElement))) continue;
+    const r = el.getBoundingClientRect();
+    out.push(el.tagName.toLowerCase() + (el.className ? '.' + String(el.className).split(' ')[0] : '')
+      + ' "' + (el.textContent || '').trim().slice(0, 30) + '" reaches ' + Math.round(r.right) + ' px');
+  }
+  return out;
+})()`;
 
 // The pages: index.html at the root and every .html below it but the
 // bench's own (test/wasm), whose page is not the site's
@@ -127,6 +154,9 @@ function serve() {
           await send('Emulation.setDeviceMetricsOverride',
             { width, height, deviceScaleFactor: 1, mobile: width < 600 });
           await sleep(WAIT);
+          const layout = (await send('Runtime.evaluate', { expression: OVERFLOW, returnByValue: true }))
+            .result.result.value || [];
+          for (const l of layout) logs.push(`layout: ${l}`);
           const shot = await send('Page.captureScreenshot', { format: 'png' });
           const name = `${page.replace(/\.html$/, '').split(path.sep).join('_')}-${width}-${scheme}.png`;
           fs.writeFileSync(path.join(out, name), Buffer.from(shot.result.data, 'base64'));

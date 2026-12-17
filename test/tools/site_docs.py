@@ -614,14 +614,14 @@ def status(root=ROOT):
 
 
 def status_html(root=ROOT):
-    out = ['<table class="status"><tbody>']
+    out = ['<div class="table"><table class="status"><tbody>']
     for label, value, path, date, commit in status(root):
         kind = 'tree' if os.path.isdir(os.path.join(root, path)) else 'blob'
         src = f'{GITHUB}/{kind}/{BRANCH}/{path}'
         out.append(f'<tr><th scope="row">{label}</th><td>{html.escape(value)}</td>'
                    f'<td><a href="{src}">{html.escape(os.path.basename(path))}</a>, '
                    f'<time>{html.escape(date)}</time></td></tr>')
-    out.append('</tbody></table>')
+    out.append('</tbody></table></div>')
     return ''.join(out)
 
 
