@@ -116,7 +116,7 @@ in three ways.
   `dmi/`, `evc/` or `common/`: a runtime without exception propagation
   stops the program on the first one. A message of the wrong shape is
   ignored, a value is clamped, or nothing is drawn. For the on-board the
-  proof shows it ([proof](index.md#chapters) chapter); for both it is
+  proof shows it ([proof](proof.md) chapter); for both it is
   tested by execution: [test/src/dmi_fuzz.adb](../../test/src/dmi_fuzz.adb)
   and [test/src/evc_fuzz.adb](../../test/src/evc_fuzz.adb) feed random,
   damaged and well-shaped messages and count what raised; the check

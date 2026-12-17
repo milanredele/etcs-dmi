@@ -21,7 +21,7 @@ written and how it uses a demo: [site/README.md](../../site/README.md).
 5. [The on-board](onboard.md): one cycle from the ports to the outputs
 6. [The protocol](protocol.md): the DMI-on-board protocol and the link under it
 7. [Testing](testing.md): the goldens, the runners, the fuzzers, the sequences
-8. Proof - what is SPARK and what is proved
-9. Targets - the boards, the emulators, the stack
-10. Traceability - clauses, tags and the coverage matrix
-11. Glossary - the terms of ETCS and of the project
+8. [Proof](proof.md): what SPARK is, what is proved and what is not
+9. [Targets](targets.md): the boards, the emulators, the stack
+10. [Traceability](traceability.md): clauses, tags and the coverage matrix
+11. [Glossary](glossary.md): the terms of ETCS and of the project
