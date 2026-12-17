@@ -744,7 +744,9 @@ is
             EVC_Stored_Information.Evaluate_Released
               (First, Unsigned_64 (Clock_Ms), Ctx);
             Report_Radio_Refusals;
-            React_To_Released (False);
+            --  the reaction of React_To_Released to its shortening
+            React_To_Shortening;
+            EVC_Stored_Information.Arm_Reaction_Shortening (Current_Mode);
          end if;
          Apply_Cut;
       end loop;
