@@ -2123,6 +2123,7 @@ package body EVC_Test_Authority is
    --  4.8.5: the transition buffer of the authority half
    procedure Scenario_Transition_Buffer is
       M : constant T12.Packet_T := MA_Of ((300, 400), 600);
+      Stored_0 : Natural;
    begin
       Start_L2_Announced;
       Check (EVC_Levels.Announced
@@ -2140,11 +2141,18 @@ package body EVC_Test_Authority is
       Check (RA.Buffered = 3,
              "buffer: three messages kept, the oldest replaced (4.8.5.1, "
              & "4.8.5.3)");
+      Stored_0 := SI_Seen (SI.Info_MA, SI.Change_Stored);
       Run_X (45_000);
       Check (EVC_Levels.Level = L2 and then RA.Buffered = 0
              and then SI.Current.MA.Present,
              "buffer: the level 2 transition performed, the messages "
              & "released and accepted in level 2: the MA used (4.8.5.5)");
+      --  the juridical record of the MAs stored at the release, each once
+      --  (SUBSET-027: the stored information recorded)
+      Check (SI_Seen (SI.Info_MA, SI.Change_Stored) = Stored_0 + 3,
+             "buffer: the three MAs stored at the release recorded once "
+             & "each; records" & Natural'Image
+               (SI_Seen (SI.Info_MA, SI.Change_Stored) - Stored_0));
 
       Start_L2_Announced;
       Give_Radio_Message (1, MA_Message (10, M, Stamp));
@@ -4316,18 +4324,25 @@ package body EVC_Test_Authority is
       G_0    : Natural;
       Count, Error, Acks : Natural := 0;
       --  the reaction (the service brake) requested in the message's
-      --  cycle
+      --  cycle, and the service brake on the train interface then
       Req_1  : Boolean := False;
+      SB_1   : Boolean := False;
+
+      --  The service brake commanded on the train interface
+      function SB_On return Boolean is
+        (TIU_Out /= 16#FFFF# and then TIU_Out mod 256 / 2 mod 2 = 1);
 
       --  Message 3 of the group 10: the MA of (150, 100) m (within its
       --  gradients, 310 m), an SSP and Packets packets 21 of 31 gradients
       --  each from the group on, and Last gradients more in a packet of
       --  their own if Last is not 0 (the store holds
       --  EVC_Track_Description.Gradient_Capacity, 100: three packets and
-      --  7 fill it, three and 8 are one beyond)
+      --  7 fill it, three and 8 are one beyond); without With_MA a
+      --  message 24 of the same packets without the MA
       function Message (Packets : Positive; Ack : Boolean := True;
                         Ago_Ms  : Natural := 0;
-                        Last    : Natural := 0) return Byte_Array is
+                        Last    : Natural := 0;
+                        With_MA : Boolean := True) return Byte_Array is
          W  : Writer_T;
          V  : ETCS_Message.Value_Array := (others => 0);
          OK : Boolean;
@@ -4342,9 +4357,13 @@ package body EVC_Test_Authority is
          V (4) := (if Ack then 1 else 0);
          V (5) := 123;
          V (6) := 10;
-         Start_Message (W, MCat.Track_M3, V);
-         T15.Encode (To_P15 (MA_Of ((150, 100))), W, OK);
-         Check (OK, "store full, radio: packet 15 encoded");
+         if With_MA then
+            Start_Message (W, MCat.Track_M3, V);
+            T15.Encode (To_P15 (MA_Of ((150, 100))), W, OK);
+            Check (OK, "store full, radio: packet 15 encoded");
+         else
+            Start_Message (W, MCat.Track_M24, V);
+         end if;
          T27.Encode (SSP ((1 => (0, 100, False))), W, OK);
          for K in 1 .. Packets loop
             T21.Encode (Grad (L), W, OK);
@@ -4368,6 +4387,7 @@ package body EVC_Test_Authority is
             Stand;
             if K = 1 then
                Req_1 := EVC_Position.Linking_Reaction_Requested;
+               SB_1 := SB_On;
             end if;
             for N in 1 .. Radio_Outputs loop
                Decode_Radio_Message (N, M, St);
@@ -4391,6 +4411,22 @@ package body EVC_Test_Authority is
       Run_X (12_000);
       MA_0 := EVC_Movement_Authority.MA;
       G_0 := EVC_Track_Description.Gradients_Count;
+      --  the control: the same gradients without room in a message 24
+      --  without an MA, received at standstill: refused and reported,
+      --  no brake, nothing shortened (3.16.3.1.1.2)
+      Give_Radio_Message (1, Message (3, Last => 8, With_MA => False));
+      Step;
+      Check (Count = 1 and then Error = 3 and then not Req_1
+             and then not SB_1 and then not SB_On
+             and then not EVC_Movement_Authority.MA.Withdrawn
+             and then EVC_Movement_Authority."=" (EVC_Movement_Authority.MA,
+                                                 MA_0)
+             and then EVC_Track_Description.Gradients_Count = G_0,
+             "store full, radio: the control, a refused message without a "
+             & "shortening at standstill: reported, no brake, the MA kept; "
+             & "reports" & Natural'Image (Count) & ", withdrawn "
+             & Boolean'Image (EVC_Movement_Authority.MA.Withdrawn));
+      Count := 0;
       Give_Radio_Message (1, Message (3, Last => 8));
       Step;
       --  its MA to 250 m shortens the one to 2000 m (3.8.5.1.3): no room
@@ -4400,7 +4436,7 @@ package body EVC_Test_Authority is
              "store full, radio: refused with a shortened MA, the service "
              & "brake requested besides the report (decision: the user, "
              & "2026-12-17)");
-      Check (EVC_Movement_Authority."=" (EVC_Movement_Authority.MA, MA_0)
+      Check (EVC_Movement_Authority.MA.Msg = MA_0.Msg
              and then EVC_Track_Description.Gradients_Count = G_0
              and then EVC_Track_Description.Lost = 0,
              "store full, radio: 101 gradients for a store of 100, the "
@@ -4414,18 +4450,33 @@ package body EVC_Test_Authority is
              & "not sent (3.16.3.5.1); reports" & Natural'Image (Count)
              & ", M_ERROR" & Natural'Image (Error) & ", acknowledgements"
              & Natural'Image (Acks));
-      --  the refusal received at standstill (3.16.2.4.4.2 "when the train
-      --  has reached standstill"): two cycles after, the longer MA still
-      --  in force and no brake on the train interface, because
-      --  EVC_Stored_Information.Arm_Reaction_Shortening arms only a train
-      --  not at standstill (B11215, open: what is shown today)
-      Check (not EVC_Movement_Authority.MA.Withdrawn
-             and then EVC_Movement_Authority."=" (EVC_Movement_Authority.MA,
-                                                 MA_0)
-             and then not (TIU_Out /= 16#FFFF#
-                           and then TIU_Out mod 256 / 2 mod 2 = 1),
+      --  received at standstill: the location based information
+      --  shortened to the train by the next cycle (3.16.2.4.4.2 by
+      --  analogy, A.3.4.1.3 [11]), no service brake on the train
+      --  interface for a train that stands (decision: the user,
+      --  2026-12-17, "a shortening never gets ignored"; 4.4.21.1.12
+      --  shortens a train at standstill at once, without the brake)
+      Check (not SB_1 and then EVC_Movement_Authority.MA.Withdrawn
+             and then not SB_On,
              "store full, radio: a refused shortening received at "
-             & "standstill shortens nothing (B11215)");
+             & "standstill, the MA withdrawn to the train by the next "
+             & "cycle, no brake; brake in the message's cycle "
+             & Boolean'Image (SB_1) & ", withdrawn "
+             & Boolean'Image (EVC_Movement_Authority.MA.Withdrawn));
+      --  the driver moves off: the withdrawn EOA at the train is
+      --  supervised, not the longer MA: the brakes and the traction cut
+      --  off at once (the target speed monitoring of 3.13.10.4, the EOA
+      --  withdrawn without a release speed, A.3.4.1.3 [11]), the mode
+      --  kept
+      Stand;
+      Step_X (300);
+      Check (TIU_Out /= 16#FFFF#
+             and then TIU_Out mod 256 mod 8 = 7
+             and then EVC_Core.Mode = M_FS,
+             "store full, radio: moving off after the withdrawal, the "
+             & "emergency and service brakes and the traction cut-off "
+             & "commanded; TIU" & Natural'Image (TIU_Out));
+      Stand;
       Give_Radio_Message (1, Message (3, Last => 7));
       Step;
       Check (not EVC_Movement_Authority."=" (EVC_Movement_Authority.MA, MA_0)

@@ -377,14 +377,14 @@ package body EVC_Test_Shortening is
                    & "cycle after the release (Short_Pending), got"
                    & Suit_N'Image & Last'Image & SB_At'Image
                    & L2_At'Image & C'Image & E'Image);
-            --  B11224: the record Change_Short_Refused is among the stored
-            --  information's events at the end of the release's cycle and
-            --  never reaches the JRU (the next cycle's Evaluate clears the
-            --  events before EVC_Core.Stored records them): what is shown
-            --  today
-            Check (Held_Short = 1 and then Short_N = S0,
+            --  the record Change_Short_Refused among the stored
+            --  information's events at the end of the release's cycle
+            --  reaches the JRU once (EVC_Core.Stored.Release_Transition_
+            --  Buffer puts the release's events before the next Evaluate
+            --  clears them)
+            Check (Held_Short = 1 and then Short_N = S0 + 1,
                    Name & "the record of the refused shortening made and "
-                   & "not recorded (B11224), got" & Held_Short'Image
+                   & "recorded once, got" & Held_Short'Image
                    & Short_N'Image);
             Standstill (Name);
          when Ignored =>

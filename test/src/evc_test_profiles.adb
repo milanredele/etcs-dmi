@@ -4441,8 +4441,6 @@ package body EVC_Test_Profiles is
       --  release (Defer_Set_Refusal), and at standstill the MA shortened
       --  to the train; the train interface's speed is 10 m/s here
       procedure Set_Shortening (Last_M : Natural) is
-         Short_0 : constant Natural :=
-           SI_Seen (SI.Info_MA, SI.Change_Short_Refused);
          SB_At   : Natural := 0;
          Cycle   : Natural := 0;
          Rel_At  : Natural := 0;
@@ -4509,8 +4507,19 @@ package body EVC_Test_Profiles is
          end loop;
          Check (Rel_At > 0 and then SI.Balise_Buffered = 0,
                 Name & "level 1 at 300 m, the set released");
+         --  the records of the release reach the JRU (SI_Seen cleared by
+         --  Start_X): no room once for a refused set; its MA to 1350 m
+         --  against the stored 1600 m a shortening refused (3.8.5.1.3),
+         --  to 2000 m none; the set taken after the deletion neither
+         Check (SI_Seen (SI.Info_Group, SI.Change_No_Room)
+                  = (if Last_M = 650 then 0 else 1)
+                and then SI_Seen (SI.Info_MA, SI.Change_Short_Refused)
+                           = (if Last_M = 1_100 then 1 else 0),
+                Name & "the release's records on the JRU, no room"
+                & SI_Seen (SI.Info_Group, SI.Change_No_Room)'Image
+                & ", shortening refused"
+                & SI_Seen (SI.Info_MA, SI.Change_Short_Refused)'Image);
          if Last_M = 650 then
-            --  B11214: a record Change_Short_Refused is seen in this run
             Check (TC_N = 1 and then Last = 90_000 and then SB_At = 0,
                    Name & "the room counted after the deletion of the "
                    & "shortened MA (3.8.5.1.5), the set taken, no brake, got"
@@ -4525,11 +4534,6 @@ package body EVC_Test_Profiles is
                    & "the train interface (cycle" & SB_At'Image
                    & ", released in" & Rel_At'Image & ", at" & SB_Cm'Image
                    & " cm), got" & TC_N'Image & Last'Image);
-            --  B11214: an MA to 900 m against the stored 1100 m is not
-            --  judged a shortening at the release (no note), one to 700 m
-            --  is; the reaction is the refused set's either way
-            Check (SI_Seen (SI.Info_MA, SI.Change_Short_Refused) = Short_0,
-                   Name & "the shortening not noted (B11214)");
             Stand;
             Stand;
             Check (MAu.MA.Withdrawn
