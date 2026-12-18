@@ -373,7 +373,16 @@ package body ESP32P4_DMI_Link is
       Commands : Natural;
       Bytes    : Natural;
       Started  : Boolean := False;
+      Ready    : Boolean;
    begin
+      --  the supplies, the external RAM and the panel's power first: on
+      --  the chip nothing of the display works before them
+      ESP32P4_Display.Prepare (Ready);
+      if not Ready then
+         Panel_Up := False;
+         Put_Line ("etcs-dmi esp32p4 link: the panel is not up");
+         return;
+      end if;
       ESP32P4_Display.Start_Panel (Result);
       if Result = ESP32P4_DSI.OK then
          ESP32P4_Display.Send_Sequence (Result, Commands, Bytes);

@@ -611,6 +611,17 @@ board's programs link memcpy, memmove and memset of `ports/mem`
 
 ## The DMI's box with its link to the on-board (ports/esp32p4/link)
 
+**On the board, 2026-12-18** (`ESP32P4_HOST=board ports/esp32p4/build.sh
+link`, then `board.sh` with `obj/esp32p4/link-board/link.bin` and
+`link.xip`; no panel attached, no cable): the box prepares the display
+first (`ESP32P4_Display.Prepare`: both supplies, the PSRAM), then
+`the panel streams`, the PHY found at address 1 with the link down,
+`ready` at 582 ms of the box's clock; with no on-board to hear, at
+1594 ms `the link lost` and the frame's SHA-256
+46ca668b...9e73e, equal to `test/golden/evc_link_lost.sha256`: the
+1000 ms of the DMI's silence are kept on the chip to a cycle's grain.
+A datagram over a cable is still untried.
+
 `ESP32P4_DMI_Link` is the DMI's box: `DMI_Core` with its code in flash
 (the start and the memory map of `ports/esp32p4/dmi`), the follower's
 end of `DMI_Link` (`DMI_Link_End`, the cab A's DMI) and one `Net_Box` on

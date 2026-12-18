@@ -137,11 +137,12 @@ with its attribution in the unit); the vendor's SDK is not linked.
 On the chip itself, through `ports/esp32p4/board.sh` since 2026-12-18:
 the first program, the DMI's picture from flash with the golden's
 digest, the core on its PLL, the PSRAM, the I2C scan, the echo
-program up to its ready line (no cable), the restart, and the display's
-start with a frame streamed from the PSRAM. What does not
-exist: the panel's real initialisation (no panel was attached to the
+program up to its ready line (no cable), the restart, the display's
+start with a frame streamed from the PSRAM, and the DMI's box up to its
+failure picture after 1000 ms without an on-board (no cable). What does
+not exist: the panel's real initialisation (no panel was attached to the
 chip yet), a steady picture (the PSRAM's bus at 30 MHz feeds a quarter
-of the panel's rate), the DMI's box with its link on the chip, the
+of the panel's rate), the box's link with an on-board over a cable, the
 touch inside the DMI's box (the `i2c` program polls it alone), the
 Ethernet line through the PHY, the sound. The README's last section, "What the ESP Emulator gives
 of the rest of the box", says part by part what the emulator models
