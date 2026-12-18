@@ -216,9 +216,43 @@ package body EVC_Test_Shortening is
       return Message_Bytes (W);
    end M37;
 
+   --  A packet 80 of N LS profiles from D_M on, 10 m long, 20 m apart
+   function Many_Profiles (D_M, N : Natural) return T80.Packet_T is
+      P : T80.Packet_T;
+   begin
+      P.Q_DIR := 1;
+      P.Q_SCALE := 1;
+      P.D_MAMODE := ETCS_Variables.D_MAMODE_T (D_M);
+      P.M_MAMODE := 2;
+      P.V_MAMODE := 6;
+      P.L_MAMODE := 10;
+      P.L_ACKMAMODE := 10;
+      P.N_ITER := ETCS_Variables.N_ITER_T (N - 1);
+      for K in 1 .. N - 1 loop
+         P.D_MAMODE_List (K) := (D_MAMODE => 20, M_MAMODE => 2,
+                                 V_MAMODE => 6, L_MAMODE => 10,
+                                 L_ACKMAMODE => 10, Q_MAMODE => 0);
+      end loop;
+      return P;
+   end Many_Profiles;
+
+   --  The mode profiles stored
+   function Modes_N return Natural is
+      C : Natural := 0;
+   begin
+      for I in 1 .. MAu.Max_Mode_Profiles loop
+         if MAu.Mode_Profiles (I).Used then
+            C := C + 1;
+         end if;
+      end loop;
+      return C;
+   end Modes_N;
+
    --  Message 3 of the RBC (LRBG 10): an MA of one section of Length_M
-   --  from the group 10 and an axle load category at 1100 m
-   function M3 (Length_M : Natural) return EVC_Bytes.Byte_Array is
+   --  from the group 10 and an axle load category at 1100 m; with Modes
+   --  that many LS profiles from 1300 m (Many_Profiles)
+   function M3 (Length_M : Natural; Modes : Natural := 0)
+                return EVC_Bytes.Byte_Array is
       W   : Writer_T;
       V   : ETCS_Message.Value_Array := (others => 0);
       OK  : Boolean;
@@ -232,6 +266,10 @@ package body EVC_Test_Shortening is
       All_OK := OK;
       T70.Encode (Suit (1_000, 0, Axle => True), W, OK);
       All_OK := All_OK and then OK;
+      if Modes > 0 then
+         T80.Encode (Many_Profiles (1_200, Modes), W, OK);
+         All_OK := All_OK and then OK;
+      end if;
       Check (All_OK, "shortening runs: message 3 encoded");
       return Message_Bytes (W);
    end M3;
@@ -567,10 +605,12 @@ package body EVC_Test_Shortening is
                          Length_M : Natural;
                          Expect   : Expect_T;
                          Stored   : Natural;
-                         EOA_M    : Integer_64)
+                         EOA_M    : Integer_64;
+                         Modes    : Natural := 0)
    is
       Name : constant String :=
-        "radio shortening" & Fill'Image & Length_M'Image & ": ";
+        "radio shortening" & Fill'Image & Length_M'Image & Modes'Image
+        & ": ";
       S0                 : Natural;
       SB_At, L2_At, C, E : Natural;
    begin
@@ -579,15 +619,17 @@ package body EVC_Test_Shortening is
       Check (L2_At > 0 and then SB_At = 0 and then Last = 190_000,
              Name & "level 2 at 400 m, the MA of level 1 kept, no brake");
       S0 := Short_N;
-      Give_Radio_Message (1, M3 (Length_M));
+      Give_Radio_Message (1, M3 (Length_M, Modes));
       Watch (50_000, SB_At, L2_At, C, E);
       case Expect is
          when Taken =>
             Check (Suit_N = Stored and then Last = EOA_M * 100
-                   and then SB_At = 0 and then Short_N = S0 and then C = 0,
-                   Name & "taken, the stores and the EOA, no brake, no "
-                   & "report, got" & Suit_N'Image & Last'Image
-                   & SB_At'Image & Short_N'Image & C'Image);
+                   and then SB_At = 0 and then Short_N = S0 and then C = 0
+                   and then Modes_N = Modes,
+                   Name & "taken, the stores, the EOA and the mode "
+                   & "profiles, no brake, no report, got" & Suit_N'Image
+                   & Last'Image & SB_At'Image & Short_N'Image & C'Image
+                   & Modes_N'Image);
          when Refused =>
             Check (Suit_N = Stored and then Last = 190_000
                    and then Short_N = S0 + 1 and then SB_At = 1
@@ -619,6 +661,20 @@ package body EVC_Test_Shortening is
       Direct_Run (Max - 1, 1_700, Taken, Max, 1_800);
       Direct_Run (Max, 2_400, Ignored, Max, 1_900);
    end Scenario_Radio_Moving;
+
+   --  3.16.1.4, 3.12.4.3: a message 3 whose packet 80 brings more mode
+   --  profiles than the store holds (Max_Mode_Profiles 16; N_ITER 5
+   --  bits, 32 a packet) refused as a whole: without a shortening
+   --  M_ERROR 3 and no brake, with one the service brake as well; 16
+   --  taken with every profile
+   procedure Scenario_Radio_Mode_Room is
+      Most : constant Natural := MAu.Max_Mode_Profiles;
+   begin
+      Direct_Run (0, 2_400, Taken, 1, 2_500, Modes => Most);
+      Direct_Run (0, 2_400, Ignored, 0, 1_900, Modes => Most + 1);
+      Direct_Run (0, 1_700, Taken, 1, 1_800, Modes => Most);
+      Direct_Run (0, 1_700, Refused, 0, 1_900, Modes => Most + 1);
+   end Scenario_Radio_Mode_Room;
 
    --  Level 1: the group 10 at 100 m gives the SSP, gradients ending at
    --  100 + Grad_End_M m, an MA of a limit of authority (V_EMA 20 km/h) to
@@ -699,6 +755,7 @@ package body EVC_Test_Shortening is
       Scenario_Released_Own;
       Scenario_Released_Text;
       Scenario_Radio_Moving;
+      Scenario_Radio_Mode_Room;
       Scenario_Unstored;
    end Run_All;
 

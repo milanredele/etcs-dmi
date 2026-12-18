@@ -81,6 +81,10 @@ package EVC_Test_Profiles is
       --  3.12.4.3.1 a) to c): the mode profiles of an infill MA
       procedure Scenario_Infill_Mode_Profiles;
 
+      --  3.12.4.3.1, 3.16.1.4: an infill MA whose mode profiles do not
+      --  fit beside the kept ones refused as a whole
+      procedure Scenario_Infill_Mode_Room;
+
       --  4.8.4.1.1: a linking after a packet 136 is infill information,
       --  rejected outside FS, AD and LS
       procedure Scenario_Infill_Linking;

@@ -786,6 +786,10 @@ package body EVC_Test_Support is
             SI_Seen (Byte_At (I, 2), Byte_At (I, 3)) :=
               SI_Seen (Byte_At (I, 2), Byte_At (I, 3)) + 1;
             SI_Detail (Byte_At (I, 2), Byte_At (I, 3)) := Byte_At (I, 4);
+         elsif Recs (I).Port = JRU and then Byte_At (I, 1) in 4 .. 13
+           and then Byte_At (I, 1) /= 11
+         then
+            Pos_Seen (Byte_At (I, 1)) := Pos_Seen (Byte_At (I, 1)) + 1;
          end if;
       end loop;
    end Collect_E3;
@@ -934,6 +938,7 @@ package body EVC_Test_Support is
       Plan_Frames := 0;
       SI_Seen := (others => (others => 0));
       SI_Detail := (others => (others => 0));
+      Pos_Seen := (others => 0);
    end Start_X;
    function SSP (L : Profile_List) return T27.Packet_T is
       P : T27.Packet_T;

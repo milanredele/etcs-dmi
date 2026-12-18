@@ -923,7 +923,8 @@ is
       and then Room_For (Adh_S, K.Adhesion, 1)
       and then Room_For (TSR_S, K.TSR, 1)
       and then (K.LX = 0 or else K.LX <= Free_LX)
-      and then (K.Suit = 0 or else K.Suit <= Free_Suit / Suit_Most))
+      and then (K.Suit = 0 or else K.Suit <= Free_Suit / Suit_Most)
+      and then K.Modes = 0)
      with Refined_Global => (SSP_S, Grad_S, ASP_S, TSR_S, Adh_S, PBD_S,
                              LX_S, Suit_S);
 

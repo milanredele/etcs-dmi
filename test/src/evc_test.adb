@@ -254,6 +254,7 @@ begin
    Scenario_Infill_MA_Refused;
    Scenario_Infill_Modes;
    Scenario_Infill_Mode_Profiles;
+   Scenario_Infill_Mode_Room;
    Scenario_Infill_Linking;
    Scenario_Infill_Buffer;
    Scenario_Infill_MA_Unlinked;

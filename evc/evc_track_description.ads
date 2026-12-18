@@ -308,21 +308,28 @@ is
    type LX_Ids_T is array (NID_LX_T) of Boolean
      with Pack;
    type Suit_Kinds_T is array (0 .. 2) of Boolean;
+   --  Modes: the most mode profiles a packet 80 of the message brings
+   --  (counted by the caller, judged by it against the store of
+   --  EVC_Movement_Authority, not by Fits)
    type Needs_T is record
       SSP, Gradients, ASP, PBD, Adhesion, TSR, LX, Suit : Need_T;
       TSR_New    : TSR_Ids_T := (others => False);
       LX_New     : LX_Ids_T := (others => False);
       Suit_Kinds : Suit_Kinds_T := (others => False);
+      Modes      : Natural := 0;
    end record;
 
    --  The packets of a message per store of this unit, counted from the
-   --  index of its packets without a decode
+   --  index of its packets without a decode; Modes its packets 80 (32
+   --  mode profiles a packet: never judged without the decode)
    type Packets_T is record
-      SSP, Gradients, ASP, PBD, Adhesion, TSR, LX, Suit : Natural := 0;
+      SSP, Gradients, ASP, PBD, Adhesion, TSR, LX, Suit, Modes : Natural
+        := 0;
    end record;
 
    --  Every store of this unit has room for the packets K of a message
-   --  whatever they bring (EVC_Profiles.Room_For)
+   --  whatever they bring (EVC_Profiles.Room_For); a message with a
+   --  packet 80 is counted by its decode
    function Room_For (K : Packets_T) return Boolean
      with Global => State;
 

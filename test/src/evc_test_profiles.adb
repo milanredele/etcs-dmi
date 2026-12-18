@@ -3421,6 +3421,89 @@ package body EVC_Test_Profiles is
              & "profiles are taken stored (3.12.4.3.1 a))");
    end Scenario_Infill_Mode_Profiles;
 
+   --  3.12.4.3.1 a), 3.16.1.4: the group 10 at 100 m gives an MA to
+   --  1000 m with Kept LS profiles from 820 m, 20 m apart, 10 m long (in
+   --  rear of the infill reference, kept at the infill); the infill
+   --  group 15 at 800 m an MA beyond the group 20 at 1000 m with New LS
+   --  profiles from 1100 m. Kept + New 16: taken, the store full; 17:
+   --  more than the store holds (Max_Mode_Profiles), the infill message
+   --  refused as a whole (Change_No_Room), the MA and profiles as before
+   procedure Scenario_Infill_Mode_Room is
+      function Many (D_M, N : Natural) return T80.Packet_T is
+         P : T80.Packet_T;
+      begin
+         P.Q_DIR := 1;
+         P.Q_SCALE := 1;
+         P.D_MAMODE := ETCS_Variables.D_MAMODE_T (D_M);
+         P.M_MAMODE := 2;
+         P.V_MAMODE := 6;
+         P.L_MAMODE := 10;
+         P.L_ACKMAMODE := 10;
+         P.N_ITER := ETCS_Variables.N_ITER_T (N - 1);
+         for K in 1 .. N - 1 loop
+            P.D_MAMODE_List (K) := (D_MAMODE => 20, M_MAMODE => 2,
+                                    V_MAMODE => 6, L_MAMODE => 10,
+                                    L_ACKMAMODE => 10, Q_MAMODE => 0);
+         end loop;
+         return P;
+      end Many;
+
+      function Used return Natural is
+         N : Natural := 0;
+      begin
+         for I in 1 .. MAu.Max_Mode_Profiles loop
+            if MAu.Mode_Profiles (I).Used then
+               N := N + 1;
+            end if;
+         end loop;
+         return N;
+      end Used;
+
+      procedure Run (Kept, New_N : Natural) is
+         Name : constant String :=
+           "infill mode room" & Kept'Image & New_N'Image & ": ";
+         R0   : Natural;
+      begin
+         Start_X;
+         Add_Group (With_Links (Group (10, 100),
+                                Link_To ((700, 200), (15, 20),
+                                         Locacc => 12)));
+         Add_Group (Group (15, 800));
+         Add_Group (Group (20, 1000));
+         Carry (1, 0, SSP ((1 => (0, 100, False))));
+         Carry (1, 0, Grad ((1 => (0, 0))));
+         Carry (1, 1, MA_Of ((400, 500)));
+         Carry (1, 1, Many (720, Kept));
+         Carry_136 (2, 0, 20);
+         Carry (2, 0, MA_Of ((300, 300)));
+         Carry (2, 1, Many (100, New_N));
+         Check (Encodes_OK, Name & "encoded");
+         Run_X (75_000);
+         Check (Used = Kept and then MAu.MA.Count = 2,
+                Name & "the group 10's MA and profiles, got" & Used'Image
+                & MAu.MA.Count'Image);
+         R0 := SI_Seen (SI.Info_Group, SI.Change_No_Room);
+         Run_X (82_000);
+         if Kept + New_N <= MAu.Max_Mode_Profiles then
+            Check (Used = Kept + New_N and then MAu.MA.Count = 4
+                   and then SI_Seen (SI.Info_Group, SI.Change_No_Room) = R0,
+                   Name & "the infill MA taken with every profile, got"
+                   & Used'Image & MAu.MA.Count'Image);
+         else
+            Check (Used = Kept and then MAu.MA.Count = 2
+                   and then SI_Seen (SI.Info_Group, SI.Change_No_Room)
+                              = R0 + 1,
+                   Name & "more profiles than the store holds: the "
+                   & "infill message refused as a whole (3.16.1.4), got"
+                   & Used'Image & MAu.MA.Count'Image
+                   & SI_Seen (SI.Info_Group, SI.Change_No_Room)'Image);
+         end if;
+      end Run;
+   begin
+      Run (8, 8);
+      Run (8, 9);
+   end Scenario_Infill_Mode_Room;
+
    --  4.8.4.1.1: the group 10 at 100 m links the infill group 15 at 800 m
    --  and the next main signal's group 20 at 1000 m; the group 15 carries
    --  a packet 136 naming 20, then a linking to 20 and 25 (1300 m). In SR
@@ -4428,6 +4511,12 @@ package body EVC_Test_Profiles is
                    "group shortening: no room after the deletion, refused "
                    & "with its shortened MA, the service brake, got"
                    & BMM_N'Image & Last'Image & Saw_SB'Image);
+            --  the group marked linked (Q_LINK 1), not announced
+            Check (Pos_Seen (12) = 1 and then Pos_Seen (4) = 1,
+                   "group shortening: the refused group's record (code "
+                   & "12, SUBSET-027 message 12) and its reaction's (code "
+                   & "4) on the JRU, got" & Pos_Seen (12)'Image
+                   & Pos_Seen (4)'Image);
             Stand;
             Stand;
             Check (MAu.MA.Withdrawn,
@@ -4638,6 +4727,14 @@ package body EVC_Test_Profiles is
                    & "the train interface (cycle" & SB_At'Image
                    & ", released in" & Rel_At'Image & ", at" & SB_Cm'Image
                    & " cm), got" & TC_N'Image & Last'Image);
+            --  the position's records of the refusal on the JRU: the
+            --  group's (EVC_Position.Inconsistent_Unlinked, code 13:
+            --  SUBSET-027 message 12, M_ERROR 2) and the reaction's
+            --  (Linking_Reaction, code 4)
+            Check (Pos_Seen (13) = 1 and then Pos_Seen (4) = 1,
+                   Name & "the refused set's group and reaction recorded "
+                   & "on the JRU, got" & Pos_Seen (13)'Image
+                   & Pos_Seen (4)'Image);
             Stand;
             Stand;
             Check (MAu.MA.Withdrawn
