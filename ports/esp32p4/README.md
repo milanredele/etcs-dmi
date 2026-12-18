@@ -1525,8 +1525,10 @@ clean: 30, 40, 48 and **60 MHz** each gave a frame for every vertical
 sync and no underrun (60 MHz, a minute's run: 431 frames, 432 syncs, 0
 underruns in its ten one-second lines). `ESP32P4_DSI_Timing.Kit_Panel`
 is at 60 MHz now, **43.2 Hz**, with the maker's porches; the DMI's cycle
-is 50 ms, so every picture of the DMI is shown at least twice. Whether
-the picture stands on the glass is the user's to see.
+is 50 ms, so every picture of the DMI is shown at least twice. **On the
+glass (the user, the same evening): the DMI's `planning_fs` steady, the
+colours right, the right way up, not mirrored**: the byte order of a
+row, the quarter turn and the 3:2 placement hold on the panel.
 
 `ESP32P4_Picture_Main` joins the two programs: the DMI renders
 `planning_fs` as `ports/esp32p4/dmi`'s program does (its start, its
