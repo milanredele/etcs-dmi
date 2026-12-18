@@ -15,9 +15,9 @@
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 --  The count is the system timer's unit 0 (SYSTIMER, its counter clocked
---  from the 40 MHz crystal through a fixed divider of 2.5: 16 MHz, not
---  from the cores' clock, so it is time whatever clock the ROM leaves to
---  the cores). Its registers by ESP-IDF's sources (Apache-2.0, read as
+--  from the 40 MHz crystal through a fixed divider of 2.5: 16 MHz, TRM
+--  17.4, not from the cores' clock, so it is time whatever clock the
+--  cores run on). Its registers by ESP-IDF's sources (Apache-2.0, read as
 --  documentation, nothing carried over but the numbers):
 --  components/soc/esp32p4/register/hw_ver3/soc/reg_base.h,
 --  DR_REG_SYSTIMER_BASE = DR_REG_HPPERIPH1_BASE (0x500C_0000) + 0x22000;
@@ -25,17 +25,19 @@
 --  31, SYSTIMER_TIMER_UNIT0_WORK_EN bit 30), SYSTIMER_UNIT0_OP_REG + 0x4
 --  (SYSTIMER_TIMER_UNIT0_UPDATE bit 30 written, then
 --  SYSTIMER_TIMER_UNIT0_VALUE_VALID bit 29 read), SYSTIMER_UNIT0_VALUE_HI
---  _REG + 0x40 and _LO_REG + 0x44; components/esp_hw_support/port/
---  esp32p4/systimer.c, "the resolution of the systimer is 40MHz/2.5 =
---  16MHz" (systimer_ticks_to_us: ticks / 16). Start turns the unit on
---  and takes its value; when the counter does not move within a bounded
---  wait (a model without it), the HP core's cycle counter over 400 000
---  is taken instead (400 MHz, the HP cores' clock by the datasheet; the
---  clock the ROM leaves is the board's to show) and Source says so.
+--  _REG + 0x40 and _LO_REG + 0x44. On the board (2026-12-18) it counted
+--  16 000 000 ticks a second of the host's, against 40 000 000 cycles of
+--  the core on the crystal and 320 000 000 on the CPLL. The core's rate
+--  is measured against it at Start, not assumed; the cross-check's
+--  tolerance is the machine's (ESP32P4_Clock_Host, by ESP32P4_HOST).
 
 with System;
 with System.Machine_Code;
 with System.Storage_Elements; use System.Storage_Elements;
+with ESP32P4_Board;
+with ESP32P4_Clock_Check;     use ESP32P4_Clock_Check;
+with ESP32P4_Clock_Host;
+with ESP32P4_CPU_Clock;
 
 package body ESP32P4_Clock is
 
@@ -55,29 +57,30 @@ package body ESP32P4_Clock is
    Update    : constant Unsigned_32 := 2**30;
    Valid     : constant Unsigned_32 := 2**29;
 
-   Ticks_Per_Ms  : constant := 16_000;
-   Cycles_Per_Ms : constant := 400_000;
+   --  The stretch over which the core's rate is measured at Start
+   Rate_Ms : constant := 20;
 
    Use_Timer : Boolean := False;
    Origin    : Unsigned_64 := 0;
-
-   --  The unit's counter is 52 bits wide (its high register's 20 bits)
-   Counter_Mask : constant Unsigned_64 := 2**52 - 1;
+   Rate      : Unsigned_64 := 1;
 
    Last_Raw  : Unsigned_64 := 0;
    Count     : Unsigned_64 := 0;
    Read_Once : Boolean := False;
 
-   --  The ticks from the read Last to the read Now of the 52-bit counter:
-   --  their difference modulo its width, so that a wrap is time that
-   --  passed (Now below Last), not a clock that stands
-   function Ticks_Between (Last, Now : Unsigned_64) return Unsigned_64 is
-     ((Now - Last) and Counter_Mask);
+   --  The count's continuation on the cycle counter after a fault
+   Last_Ms     : Unsigned_64 := 0;
+   Base_Cycles : Unsigned_64 := 0;
+
+   Window      : Window_T;
+   Found       : Verdict_T := Agree;
+   Judged_T    : Unsigned_64 := 0;
+   Judged_C    : Unsigned_64 := 0;
 
    --  The ticks counted since the first read: each latched read adds its
    --  difference to the one before; when the value is not latched within
-   --  a bounded wait the count stays as it was (a standing timer is not
-   --  detected here)
+   --  a bounded wait the count stays as it was (a standing timer, found
+   --  by the cross-check)
    function Timer return Unsigned_64 is
       V : Unsigned_64;
    begin
@@ -116,30 +119,88 @@ package body ESP32P4_Clock is
       return Shift_Left (Unsigned_64 (H), 32) or Unsigned_64 (L);
    end Cycles;
 
+   --  The fault latched: the count goes on by the cycles from now
+   procedure Take_Fault (V : Verdict_T; C : Unsigned_64) is
+   begin
+      Found := V;
+      Use_Timer := False;
+      Base_Cycles := C;
+   end Take_Fault;
+
    procedure Start is
-      First : Unsigned_64;
-      C     : constant Unsigned_64 := Cycles;
+      Set_Rate : constant Unsigned_64 :=
+        Unsigned_64 (ESP32P4_CPU_Clock.CPU_MHz) * 1_000;
+      T0, C0, T, C : Unsigned_64;
    begin
       Conf := Conf or Clk_En or Work_En;
-      First := Timer;
-      Use_Timer := False;
-      --  a bounded wait, about a millisecond of the cores at 400 MHz
-      while Cycles - C < Cycles_Per_Ms loop
-         if Timer /= First then
-            Use_Timer := True;
-            exit;
-         end if;
+      Found := Agree;
+      Window := (others => <>);
+      Last_Ms := 0;
+      T0 := Timer;
+      C0 := Cycles;
+      --  a bounded wait: four times the stretch at the rate set
+      loop
+         T := Timer;
+         C := Cycles;
+         exit when T - T0 >= Rate_Ms * Ticks_Per_Ms
+           or else C - C0 >= 4 * Rate_Ms * Set_Rate;
       end loop;
-      Origin := (if Use_Timer then Timer else Cycles);
+      Origin := T;
+      if T - T0 >= Rate_Ms * Ticks_Per_Ms then
+         Rate := Unsigned_64'Max
+           (ESP32P4_Clock_Check.Rate (T - T0, C - C0)
+            * ESP32P4_Clock_Host.Rate_Percent / 100, 1);
+         Use_Timer := True;
+      else
+         Rate := Unsigned_64'Max (Set_Rate, 1);
+         Judged_T := T - T0;
+         Judged_C := C - C0;
+         Take_Fault (Standing, C);
+      end if;
    end Start;
 
    function Milliseconds return Unsigned_64 is
-     (if Use_Timer then (Timer - Origin) / Ticks_Per_Ms
-      else (Cycles - Origin) / Cycles_Per_Ms);
+      T, C : Unsigned_64;
+      V    : Verdict_T;
+   begin
+      if Use_Timer then
+         T := Timer;
+         C := Cycles;
+         Judged_T := T - Window.Ticks;
+         Judged_C := C - Window.Cycles;
+         Step (Window, T, C, Unsigned_64'Min (Rate, 2**32 - 1),
+               ESP32P4_Clock_Host.Tolerance_Percent, V);
+         if V = Agree then
+            Last_Ms := Unsigned_64'Max (Last_Ms, (T - Origin) / Ticks_Per_Ms);
+         else
+            Take_Fault (V, C);
+         end if;
+      else
+         C := Cycles;
+         Last_Ms := Last_Ms + (C - Base_Cycles) / Rate;
+         Base_Cycles := C - (C - Base_Cycles) mod Rate;
+      end if;
+      return Last_Ms;
+   end Milliseconds;
 
    function Source return String is
      (if Use_Timer then "systimer" else "mcycle");
 
    function Core_Cycles return Unsigned_64 is (Cycles);
+
+   function Cycles_Per_Ms return Unsigned_64 is (Rate);
+
+   function Fault return Boolean is (Found /= Agree);
+
+   function Fault_Text return String is
+     ((case Found is
+         when Agree    => "none",
+         when Standing => "standing",
+         when Slow     => "slow",
+         when Fast     => "fast")
+      & ", systimer " & ESP32P4_Board.Image (Judged_T) & " ticks, mcycle "
+      & ESP32P4_Board.Image (Judged_C) & " cycles at "
+      & ESP32P4_Board.Image (Rate) & " a ms, the host "
+      & ESP32P4_Clock_Host.Name);
 
 end ESP32P4_Clock;

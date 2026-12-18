@@ -36,6 +36,7 @@ pragma Unreferenced (Mem_C);  --  memcpy and memset, ahead of the runtime's
 with DMI_Sounds;
 with Display.Screen;
 with ESP32P4_Board;   use ESP32P4_Board;
+with ESP32P4_CPU_Clock;
 with ESP32P4_SHA256;
 with General_Parameters;
 with Interfaces;      use Interfaces;
@@ -67,6 +68,8 @@ procedure ESP32P4_DMI_Main is
 begin
    ESP32P4_Stack_Guard.Arm;
    Stop_Boot_Watchdogs;
+   ESP32P4_CPU_Clock.Start;
+   Put_Line (ESP32P4_CPU_Clock.Report);
    Put_Line ("etcs-dmi esp32p4: the DMI's code runs from flash");
    DMI_Core.Initialise;
    General_Parameters.EVC_Link_Timeout_Ms := 0;

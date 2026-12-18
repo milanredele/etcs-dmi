@@ -24,6 +24,7 @@
 --  waits for ever.
 
 with ESP32P4_Board;
+with ESP32P4_CPU_Clock;
 with ESP32P4_Panel;      use ESP32P4_Panel;
 with First_Text;
 with Mem_C;
@@ -35,7 +36,9 @@ procedure First_Main is
    Back   : constant Point_T := To_DMI (P, Corner.X, Corner.Y);
 begin
    ESP32P4_Board.Stop_Boot_Watchdogs;
+   ESP32P4_CPU_Clock.Start;
    ESP32P4_Board.Put_Line ("etcs-dmi esp32p4: a line from Ada");
+   ESP32P4_Board.Put_Line (ESP32P4_CPU_Clock.Report);
    if First_Text.Elaborated then
       ESP32P4_Board.Put_Line (First_Text.Greeting);
    else

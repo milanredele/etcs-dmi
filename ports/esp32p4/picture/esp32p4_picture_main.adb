@@ -34,6 +34,7 @@ with DMI_Light_Pictures;
 with DMI_Sounds;
 with Display.Screen;
 with ESP32P4_Board;   use ESP32P4_Board;
+with ESP32P4_CPU_Clock;
 with ESP32P4_Clock;
 with ESP32P4_Display;
 with ESP32P4_DSI;     use ESP32P4_DSI;
@@ -124,6 +125,8 @@ procedure ESP32P4_Picture_Main is
 begin
    ESP32P4_Stack_Guard.Arm;
    Stop_Boot_Watchdogs;
+   ESP32P4_CPU_Clock.Start;
+   Put_Line (ESP32P4_CPU_Clock.Report);
    ESP32P4_Clock.Start;
    Put_Line ("etcs-dmi esp32p4 picture: start");
    DMI_Core.Initialise;

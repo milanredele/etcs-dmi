@@ -10,7 +10,8 @@ project ESP32P4_First is
    for Languages use ("Ada", "Asm_Cpp");
    --  the panel's picture and touch, the DMI's colours they use, memcpy,
    --  memmove and memset of ports/mem
-   for Source_Dirs use (".", "../panel", "../../../dmi", "../../mem");
+   for Source_Dirs use (".", "../panel", "../../../dmi", "../../mem", "../clock");
+   for Excluded_Source_Files use ("clock_main.adb");
    for Object_Dir use "../../../obj/esp32p4/first";
    for Exec_Dir use "../../../obj/esp32p4/first";
    for Main use ("first_main.adb", "probe_main.adb");

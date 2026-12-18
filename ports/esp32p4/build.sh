@@ -76,7 +76,9 @@ case ${1:-first} in
    psram) TARGET=${ESP32P4_TARGET:-board}
           PROJECT=psram/esp32p4_psram.gpr; EXE=psram
           OUT=$ROOT/obj/esp32p4/psram-$TARGET ;;
-   *)     echo "esp32p4: unknown program $1 (first, dmi, echo, link, dsi, picture, i2c, psram)"; exit 1 ;;
+   clock) PROJECT=clock/clock_probe.gpr; EXE=clock
+          OUT=$ROOT/obj/esp32p4/clock ;;
+   *)     echo "esp32p4: unknown program $1 (first, dmi, echo, link, dsi, picture, i2c, psram, clock)"; exit 1 ;;
 esac
 mkdir -p "$OUT"
 # the start and the memory map are not in gprbuild's dependencies
@@ -84,6 +86,7 @@ rm -f "$OUT/$EXE" "$OUT/$EXE.bin" "$OUT/$EXE.xip" "$OUT/probe"
 if ! (cd "$ROOT" && PATH=$TOOLCHAIN/bin:$PATH gprbuild -p -j0 \
         -P "ports/esp32p4/$PROJECT" ${PICTURE:+-XDMI_PICTURE="$PICTURE"} \
         ${TARGET:+-XESP32P4_TARGET="$TARGET"} \
+        -XESP32P4_HOST="${ESP32P4_HOST:-emulator}" \
         --target="$TRIPLET" --RTS="$RTS") > "$OUT/build.log" 2>&1; then
    tail -20 "$OUT/build.log"
    echo "esp32p4: the build failed ($OUT/build.log)"
@@ -100,7 +103,7 @@ sh "$ROOT/ports/mem/check_map.sh" "$OUT/$EXE.map" "esp32p4: $EXE" || exit 1
 
 "$TOOLCHAIN/bin/$TRIPLET-size" -A "$OUT/$EXE" | \
    awk '$1 ~ /^\.(loader|text|rodata|data|bss|stack)$/ { printf "%-8s %7d B at 0x%08x\n", $1, $2, $3 }'
-if [ "$EXE" = echo ] || [ "$EXE" = dsi ] || [ "$EXE" = i2c ] || [ "$EXE" = psram ]; then
+if [ "$EXE" = echo ] || [ "$EXE" = dsi ] || [ "$EXE" = i2c ] || [ "$EXE" = psram ] || [ "$EXE" = clock ]; then
    python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/$EXE" "$OUT/$EXE.bin"
 else
    python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/$EXE" "$OUT/$EXE.bin" \
@@ -110,7 +113,7 @@ python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" --check "$OUT/$EXE.bin"
 if [ "$EXE" = dmi ] || [ "$EXE" = link ] || [ "$EXE" = picture ]; then
    echo "esp32p4: built; to flash: write_flash 0x2000 $OUT/$EXE.bin 0x10000 $OUT/$EXE.xip"
    exit 0
-elif [ "$EXE" = echo ] || [ "$EXE" = dsi ] || [ "$EXE" = i2c ] || [ "$EXE" = psram ]; then
+elif [ "$EXE" = echo ] || [ "$EXE" = dsi ] || [ "$EXE" = i2c ] || [ "$EXE" = psram ] || [ "$EXE" = clock ]; then
    echo "esp32p4: built; to flash: write_flash 0x2000 $OUT/$EXE.bin"
    exit 0
 fi

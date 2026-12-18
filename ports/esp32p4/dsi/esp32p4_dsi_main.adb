@@ -28,6 +28,7 @@
 
 with ESP32P4_Board;       use ESP32P4_Board;
 with ESP32P4_Clock;
+with ESP32P4_CPU_Clock;
 with ESP32P4_Display;
 with ESP32P4_DSI;         use ESP32P4_DSI;
 with ESP32P4_DSI_Picture;
@@ -42,6 +43,8 @@ procedure ESP32P4_DSI_Main is
    Started  : Boolean := False;
 begin
    Stop_Boot_Watchdogs;
+   ESP32P4_CPU_Clock.Start;
+   Put_Line (ESP32P4_CPU_Clock.Report);
    ESP32P4_Clock.Start;
    Put_Line ("etcs-dmi esp32p4 dsi: start, host version "
              & Hex (Host_Version));
