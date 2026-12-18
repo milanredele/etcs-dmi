@@ -24,6 +24,9 @@
 #   ports/esp32p4/run.sh i2c      # the I2C bus against register files:
 #                                 # the scan, the codec, the panel's power
 #                                 # and backlight, the touch's report
+#   ports/esp32p4/run.sh restart  # the dmi program's test variants: the
+#                                 # guard overwritten and an exception,
+#                                 # each restarting the chip (rst:0x3)
 #   EMU_TIME=60 ports/esp32p4/run.sh dmi   # the time limit of a run (s)
 #
 # The flash given to the emulator is a whole flash image as esptool's
@@ -229,7 +232,10 @@ case $MODE in
       ECHO_PORT=${ESP_ECHO_PORT:-15000}
       ECHO_TIME=${EMU_TIME_ECHO:-120}
       B=0
-      sh "$ROOT/ports/esp32p4/build.sh" echo > "$OUT/build.txt" 2>&1 || B=$?
+      # the chip's twin built too (ESP32P4_HOST=board, obj/esp32p4/eth-board:
+      # no adaptation of the emulator's network), so that it does not rot
+      ESP32P4_HOST=board sh "$ROOT/ports/esp32p4/build.sh" echo > "$OUT/build.txt" 2>&1 || B=$?
+      [ $B -ne 0 ] || sh "$ROOT/ports/esp32p4/build.sh" echo > "$OUT/build.txt" 2>&1 || B=$?
       if [ $B -eq $SKIPPED ]; then
          grep SKIPPED "$OUT/build.txt"
          exit $SKIPPED
@@ -407,7 +413,13 @@ case $MODE in
          exit 1
       fi
       B=0
-      sh "$ROOT/ports/esp32p4/build.sh" link > "$OUT/build.txt" 2>&1 || B=$?
+      # the chip's twin built too (ESP32P4_HOST=board: no adaptation of
+      # the emulator's network, the board's clock check), so that it does
+      # not rot; the run's own is the emulator's with the test's touch
+      # before the on-board's first frame (ESP32P4_TEST=touch: the box
+      # drops it, the host's program checks that it never comes)
+      ESP32P4_HOST=board sh "$ROOT/ports/esp32p4/build.sh" link > "$OUT/build.txt" 2>&1 || B=$?
+      [ $B -ne 0 ] || ESP32P4_TEST=touch sh "$ROOT/ports/esp32p4/build.sh" link > "$OUT/build.txt" 2>&1 || B=$?
       if [ $B -eq $SKIPPED ]; then
          grep SKIPPED "$OUT/build.txt"
          exit $SKIPPED
@@ -598,7 +610,62 @@ case $MODE in
       fi
       echo "esp32p4: psram: failed (obj/esp32p4/run/uart.txt, emu.log)"
       exit 1 ;;
+   restart)
+      # the box's restart on a fault (ESP32P4_Board.Restart): the dmi
+      # program's test variants (ESP32P4_TEST, never shipped) after the
+      # picture, the guard below the stack overwritten and an exception
+      # without a handler; each must give its line, the restart's line,
+      # the ROM's banner again with the reason of a software reset
+      # (rst:0x3) and the program from its start again; then the shipped
+      # build again, so that run.sh dmi finds it
+      F=0
+      for V in guard raise; do
+         B=0
+         ESP32P4_TEST=$V sh "$ROOT/ports/esp32p4/build.sh" dmi > "$OUT/build.txt" 2>&1 || B=$?
+         if [ $B -eq $SKIPPED ]; then
+            grep SKIPPED "$OUT/build.txt"
+            exit $SKIPPED
+         elif [ $B -ne 0 ]; then
+            cat "$OUT/build.txt"
+            exit 1
+         fi
+         DMI=$ROOT/obj/esp32p4/dmi-planning_fs
+         $PY "$PACK" --flash "$OUT/restart_flash.bin" 0x100000 \
+            "0x2000=$DMI/dmi.bin" "0x10000=$DMI/dmi.xip"
+         emulate "$OUT/restart_flash.bin" "${EMU_TIME_RESTART:-20}" ""
+         cp "$OUT/uart.txt" "$OUT/restart_$V.txt"
+         case $V in
+            guard) LINE="etcs-dmi esp32p4: the stack's guard overwritten, word 1 of 16 holds 0x00000000"
+                   AFTER="etcs-dmi esp32p4: restart" ;;
+            raise) LINE="esp32p4: last chance handler: esp32p4_dmi_main.adb:114"
+                   AFTER="esp32p4: restart" ;;
+         esac
+         # the line, the restart's, then a banner of a software reset and
+         # the program's first line after it
+         if awk -v l="$LINE" -v a="$AFTER" '
+               $0 == l { s = 1; next }
+               s == 1 && $0 == a { s = 2; next }
+               s == 2 && /^rst:0x3 / { s = 3; next }
+               s == 3 && /the DMI.s code runs from flash/ { s = 4 }
+               END { exit s == 4 ? 0 : 1 }' "$OUT/uart.txt"; then
+            N=$(grep -c '^rst:0x3 ' "$OUT/uart.txt" || true)
+            echo "  $V: the line, the restart, rst:0x3 and the program again ($N software resets in ${EMU_TIME_RESTART:-20} s)"
+         else
+            grep -a 'rst:\|esp32p4' "$OUT/uart.txt" | head -12
+            echo "  $V: no restart after the line (obj/esp32p4/run/restart_$V.txt)"
+            F=1
+         fi
+      done
+      B=0
+      sh "$ROOT/ports/esp32p4/build.sh" dmi > "$OUT/build.txt" 2>&1 || B=$?
+      [ $B -eq 0 ] || { cat "$OUT/build.txt"; exit 1; }
+      if [ $F -eq 0 ]; then
+         echo "esp32p4: restart: the guard overwritten and the last chance handler each restart the chip by LP_SYSTEM_SYS_SW_RST, the ROM's banner with rst:0x3 and the program again (esp-emu $EMU_VERSION)"
+         exit 0
+      fi
+      echo "esp32p4: restart: failed (obj/esp32p4/run/restart_guard.txt, restart_raise.txt)"
+      exit 1 ;;
    *)
-      echo "esp32p4: unknown mode $MODE (first, dmi, probe, echo, link, dsi, picture, i2c, psram)"
+      echo "esp32p4: unknown mode $MODE (first, dmi, probe, echo, link, dsi, picture, i2c, psram, restart)"
       exit 1 ;;
 esac

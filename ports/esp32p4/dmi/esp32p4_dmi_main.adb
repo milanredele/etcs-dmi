@@ -29,6 +29,7 @@ with Ada.Streams;   use Ada.Streams;
 with DMI_Core;
 with ESP32P4_DMI_Outbox;
 with ESP32P4_Stack_Guard;
+with ESP32P4_Test_Variant;
 with DMI_Light_Choice;
 with DMI_Light_Pictures;
 with Mem_C;
@@ -100,6 +101,18 @@ begin
    Put ("etcs-dmi esp32p4: frame sha256 ");
    Put_Line (ESP32P4_SHA256.Digest (Display.Screen.Frame_Address,
                                     Display.Screen.Frame_Size));
+   --  the restart's tests (ESP32P4_TEST=guard, raise; never in the
+   --  shipped program): the guard found overwritten by the check below,
+   --  or an exception without a handler (the runtime's last chance
+   --  handler); either restarts the chip
+   if ESP32P4_Test_Variant.Overwrite_Guard then
+      Put_Line ("etcs-dmi esp32p4: test: the stack's guard overwritten");
+      ESP32P4_Stack_Guard.Overwrite_For_Test;
+   end if;
+   if ESP32P4_Test_Variant.Raise_Exception then
+      Put_Line ("etcs-dmi esp32p4: test: an exception raised");
+      raise Program_Error;
+   end if;
    ESP32P4_Stack_Guard.Check;
    Put_Line ("etcs-dmi esp32p4: the stack's guard intact");
    Put_Line ("etcs-dmi esp32p4: done");

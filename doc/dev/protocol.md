@@ -119,6 +119,13 @@ states come again, the DMI asks the on-board for the whole picture
 `Picture_Request_Interval_Ms` of the same file). The [DMI](dmi.md#when-the-on-board-is-silent)
 chapter shows the code.
 
+A DMI's box sends nothing before its end of the link has taken the
+on-board's first frame, and of what the DMI queued until then it sends
+the picture request only, once, with its first datagram: the driver's
+touches and keys of that time are dropped, never sent without their
+age ([ESP32P4_Early_Outbox](../../ports/esp32p4/eth/esp32p4_early_outbox.ads),
+the rule of the board's box and of the joined bench's).
+
 ## Try it
 
 1. `obj/dmi_fuzz 20000 7`: its line `link:` counts the link frames the

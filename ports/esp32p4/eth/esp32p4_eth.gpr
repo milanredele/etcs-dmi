@@ -9,13 +9,25 @@
 
 project ESP32P4_Eth is
 
+   --  the network's adaptations by the machine (eth/emulator, eth/board,
+   --  eth/fault: ESP32P4_Net_Host); the board's build apart
+   type Host_T is ("emulator", "board", "fault");
+   Host : Host_T := external ("ESP32P4_HOST", "emulator");
+
    for Languages use ("Ada", "Asm_Cpp");
-   for Source_Dirs use (".", "../first", "../../net", "../../mem", "../clock");
+   for Source_Dirs use (".", "../first", "../../net", "../../mem", "../clock",
+                        Host);
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
       "clock_main.adb");
-   for Object_Dir use "../../../obj/esp32p4/eth";
-   for Exec_Dir use "../../../obj/esp32p4/eth";
+   case Host is
+      when "board" =>
+         for Object_Dir use "../../../obj/esp32p4/eth-board";
+         for Exec_Dir use "../../../obj/esp32p4/eth-board";
+      when others =>
+         for Object_Dir use "../../../obj/esp32p4/eth";
+         for Exec_Dir use "../../../obj/esp32p4/eth";
+   end case;
    for Main use ("esp32p4_echo_main.adb");
 
    package Builder is

@@ -27,7 +27,9 @@ its own.
    windows over them. A failed DMI draws only its failure picture, and a
    DMI of a cab that is not active draws a black screen.
 4. `Take_Outbox` gives the messages for the on-board (the driver's
-   actions and data entries) and for the host (sounds, settings).
+   actions and data entries) and for the host (sounds, settings). A
+   DMI's box drops what it takes before the on-board's first frame but
+   the picture request ([protocol](protocol.md)).
 
 The order of the calls is the host's: the tests send messages, then
 `Tick` and `Render` once per step; the browser renders at its own

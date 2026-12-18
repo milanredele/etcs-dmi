@@ -65,7 +65,7 @@ the first hour's list until the board shows it.
 | MDC, MDIO, reset | MDC pin 22 GPIO31, MDIO pin 23 GPIO52 (R100 1.5K pull-up), RESET pin 32 GPIO51 (R92, R96 not fitted) | [S] |
 | PHY address | PHY_AD0 pulled up (R89 5.1K), PHY_AD3 pulled down (R62 5.1K): address 1 (the strap's reading from memory) | [S] |
 | I2C | one bus: SDA GPIO7, SCL GPIO8, to the DSI connector J3 (11 SCL, 12 SDA), the CSI connector J4, the header J10, the 40-pin header P6 (4, 6) and the codec U13 (1 CCLK, 19 CDATA) | [S] |
-| On the I2C bus | the codec ES8311 (address 0x18 with CE low, from memory; its CE pin 20 on R66); the panel's touch GT9271 (0x14 or 0x5D by the INT level at its reset [L]; 0x14 on a Raspberry Pi [D]); the panel's backlight at 0x45, register 0x96, 0 to 255 ([D], said for the ESP32-P4-NANO); no other device on the sheet | [S], [D], [L] |
+| On the I2C bus | the codec ES8311 (address 0x18 with CE low: it answered there on the board on 2026-12-18 with its identifiers 0x83 0x11, "The I2C bus" below; its CE pin 20 on R66); the panel's touch GT9271 (0x14 or 0x5D by the INT level at its reset [L]; 0x14 on a Raspberry Pi [D]); the panel's backlight at 0x45, register 0x96, 0 to 255 ([D], said for the ESP32-P4-NANO); no other device on the sheet | [S], [D], [L] |
 | DSI connector J3 | the Raspberry Pi's 15 pins: 1, 4, 7, 10, 13 GND; 2, 3 D1-/D1+; 5, 6 CLK-/CLK+; 8, 9 D0-/D0+; 11 SCL; 12 SDA; 14, 15 ESP_3V3. Two lanes. **No reset, backlight or interrupt line**: the panel's reset, backlight and touch reach the P4 only over I2C | [S] |
 | DSI PHY supply | VDD_MIPI_DPHY (pin 41) on the net of VFB/VO3 (pin 73): the chip's LDO VO3 (0.5 to 2.7 V or 3.3 V, [DS] Table 2-13); the voltage it must be set to: 2.5 V from memory, to be read in the datasheet's recommended operating conditions | [S], [DS] |
 | Touch interrupt and reset | not wired to the P4 (J3 has none): the touch is polled ([L] polls every 17 ms without an interrupt) | [S] |
@@ -115,8 +115,10 @@ the first hour's list until the board shows it.
   not modelled. ESP-IDF enables and invalidates the caches through ROM
   functions (`Cache_Enable_L2_Cache` 0x4FC0_0504, `Cache_Invalidate_All`
   0x4FC0_0404, `esp32p4.rom.ld`), not by registers.
-- **The clocks after the ROM**: not found ([TRM] ch. 12 documents the
-  clock tree; what the ROM leaves set is not said). Under the emulator:
+- **The clocks after the ROM**: not said by [TRM] (ch. 12 documents the
+  clock tree); seen on the board on 2026-12-18 (the section "The clock":
+  the core on the 40 MHz crystal, the CPLL locked at 320 MHz and unused,
+  our programs switch to it). Under the emulator:
   UART0's UART_CLKDIV_SYNC_REG (0x14) reads 0x0030_015B, a divisor of
   347 + 3/16, which is 115 211 bit/s from the 40 MHz crystal (115 200
   within 0.01 %); CONF0 0x0004_001C (8 data bits, no parity, one stop
@@ -301,7 +303,8 @@ What the board showed beyond the list: **the ROM leaves the core on the
 2 000 032 cycles and about 46 ms of the host's time; the echo program's
 wait of 50 ms by mcycle / 400 000 took 537 ms), so the Render is 88 ms
 today and every time taken from mcycle / 400 000 runs ten times slow:
-the core's PLL is ours to start (B11350). **A read of the EMAC as the
+the core's PLL is ours to start (B11350; started since 2026-12-18, at
+320 MHz, the section "The clock"). **A read of the EMAC as the
 ROM leaves it ends in a watchdog's reset** (its bus clock, bit 13 of
 HP_SYS_CLKRST_SOC_CLK_CTRL1_REG, is off: the register reads 0x7C7F_001F
 and keeps the bit over a watchdog's reset; the emulator answers without
@@ -310,7 +313,11 @@ it): the probe switches it on first now; the EMAC's version reads
 **the PHY found at address 1 with the identifier 0x0243 0x0C54** (the
 IP101's, through our MDIO), the link down, the DMA's reset ended (the
 PHY's 50 MHz reach the MAC), ready. Not tried yet: a datagram over a
-cable, the display, the PSRAM, the touch, the sound.
+cable, the display, the touch, the sound. Tried later that day: the core
+on its PLL ("The clock"), the PSRAM (32 MB written and read, 0
+differences, "The external RAM"), the I2C bus (the codec alone answered:
+the panel, its touch with it, is not attached, "The I2C bus"), the
+restart and the echo's board build ("The DMI's box with its link").
 
 **Stage 2, the DMI on the chip (built, `ports/esp32p4/dmi`; B10688):**
 `DMI_Core` renders the reference pictures of `ports/dmi/pictures`
@@ -587,7 +594,8 @@ network the chip's MAC), then echoes. **Under the emulator:** one datagram,
 a hundred in a row (0.05 s), 1046 B (two link frames of `DMI_Link` at
 their largest) and 1472 B (the largest of `ports/net`) echoed equal; 1473 B
 (a frame of 1515 B) dropped by the driver and counted. Two deviations of
-the emulator's network, handled in the echo program only and named there:
+the emulator's network, handled only in the emulator's builds of the echo
+program and the box (`ESP32P4_Net_Host`, "The network's constants" below):
 its UDP checksum is 0 (allowed by RFC 768, refused by `Net_Box`: the
 program writes it in), and its NAT gives the host's datagrams a source port
 of its own (40000: the program takes it from the first datagram refused
@@ -611,11 +619,11 @@ network, `run.sh dmi`.
 | Part | What the box does | Source | Under the emulator | Only the board |
 |---|---|---|---|---|
 | Datagram in | `ESP32P4_EMAC.Receive`, `Net_Box.Receive`, `Link.Receive_Datagram`; every protocol frame taken to `DMI_Core.Handle_Message`; Missed and Restarted to `Request_Picture` | `common/dmi_link_end.ads`, `dmi/dmi_core.ads` | the picture `planning_fs` from the host's link frames, equal to the golden | the line, the PHY |
-| Time | `ESP32P4_Clock`: the system timer's unit 0 (0x500E_2000: CONF bits 31 and 30, OP bit 30 to latch and 29 valid, VALUE_HI 0x40 (20 bits), LO 0x44), 16 MHz from the crystal; mcycle / 400 000 if it does not move at the start | [IDF] `reg_base.h`, `systimer_reg.h`, `esp_hw_support/port/esp32p4/systimer.c` (master of 2026-12-14); [TRM]'s chapter not read | modelled, and it follows the host's time, not the instructions (1 853 ms of it against 75 M instructions; mcycle counts instructions); the box prints its source | the counter at 16 MHz with the bits written |
+| Time | `ESP32P4_Clock`: the system timer's unit 0 (0x500E_2000: CONF bits 31 and 30, OP bit 30 to latch and 29 valid, VALUE_HI 0x40 (20 bits), LO 0x44), 16 MHz from the crystal; since 2026-12-18 the core's rate measured against it over 20 ms at the start, a timer that does not move a fault from the start, and at every read the cross-check of B11055 (the section "The clock"): a fault gives the DMI's failure picture | [IDF] `reg_base.h`, `systimer_reg.h`, `esp_hw_support/port/esp32p4/systimer.c` (master of 2026-12-14); [TRM]'s chapter not read | modelled, and it follows the host's time, not the instructions (1 853 ms of it against 75 M instructions; mcycle counts instructions); the box prints its source | the counter at 16 MHz with the bits written |
 | Cycle | `DMI_Core.Tick` before every datagram and at the end of a 50 ms cycle (a message is of age 0 when taken); `Take_Outbox` (sounds apart) framed by the link end, as many frames to a datagram as fit; `Render`, then the panel's pixels of what changed (`ESP32P4_Display.Update`; the panel brought up and the first picture drawn at the start, the VDMA served in the loop); the frame's SHA-256 printed after a cycle that lost or regained the link, or took messages a second after the last print, with `draw_max` (instructions), `draw_max_ms` and `changed_max` | `ports/esp32p4/dsi`, `ports/esp32p4/panel` | a digest about 700 ms, a Render about 50 ms of the host's time; the co-simulated panel (`--cosim-tcp` beside `--net`, `tools/dsi_panel.py --last`) showed 4 distinct pictures and its last equal to the host's picture of planning_fs | the cycle's time |
 | Silence | none of the box's own: `DMI_Core` counts it (1000 ms, `General_Parameters.EVC_Link_Timeout_Ms`) | | the failure picture equal to `evc_link_lost` after 1 045 ms (two runs) | the bound on the panel |
 | Memory | the EMAC's rings and the link's buffers in `.bss` beside the frame: 361 608 B from 0x4FF4_0000, then 64 B of guard (`__stack_guard`) and the 32 KB stack to 0x4FFA_04D0 | `ports/esp32p4/dmi/memory.ld` | ran | |
-| Stack | the worst case 26 736 B of 32 768 by `ports/dmi/stack.sh` on 2026-12-17 (`DMI_STACK_ARCH=esp32p4-link`, the panel's refresh included; dmi 26 448, picture 26 592; the command prints today's: no outbox and no line of dynamic size on the mains' stack; 30 608 / 27 024 / 31 680 before); `ESP32P4_Stack_Guard`: sixteen words of a pattern below the stack, armed at the start, compared every cycle (and by dmi and picture at their end); overwritten, a line on UART0 and a halt (the reaction is the user's, B11310) | `ports/esp32p4/dmi/esp32p4_stack_guard.ads` | intact in every mode; a guard left unarmed reported and the run red (tried); a stack of 768 B instead of 32 KB overran into the secondary stack at the top of `.bss` and ended in the runtime's last chance handler before any check: **the guard reports an overflow the program survives, not one that damages the `.bss` first** | |
+| Stack | the worst case 26 736 B of 32 768 by `ports/dmi/stack.sh` on 2026-12-17 (`DMI_STACK_ARCH=esp32p4-link`, the panel's refresh included; dmi 26 448, picture 26 592; the command prints today's: no outbox and no line of dynamic size on the mains' stack; 30 608 / 27 024 / 31 680 before); `ESP32P4_Stack_Guard`: sixteen words of a pattern below the stack, armed at the start, compared every cycle (and by dmi and picture at their end); overwritten, a line on UART0 and the chip's restart (the user's decision of 2026-12-18, B11310: below) | `ports/esp32p4/dmi/esp32p4_stack_guard.ads` | intact in every mode; a guard left unarmed reported and the run red (tried); a stack of 768 B instead of 32 KB overran into the secondary stack at the top of `.bss` and ended in the runtime's last chance handler before any check: **the guard reports an overflow the program survives, not one that damages the `.bss` first** | |
 
 `run.sh link` (2 to 12 s after the builds; the host's program
 `obj/esp32p4_link_host` from `etcsdmi.gpr`) starts the emulator with
@@ -647,14 +655,80 @@ outbox larger than a datagram (the split in `Service`) is not reached:
 cycle; the split is `ESP32P4_Pack` (`ports/esp32p4/eth`), tested on the
 host by `obj/esp32p4_pack_test` (in `test/check.sh`: an exact fill, one
 byte more, a frame across the border, a frame larger than a datagram
-counted as dropped and never cut, 1 to 200 frames against 1472 B). The box keeps DMI_Core's outbox until
-its link end took a frame (a follower sends nothing before), so the
-request `DMI_Core.Initialise` queues goes out with the first frame
-(0.10 s after the host's start, where it was dropped before and the
-request of `Restarted`, held by the one-a-second rule, came 1.48 s
-after it); a digest (700 ms of the emulator) is printed when the link
-is lost or back and at most once a second while messages come. Exit 0,
-1, or 77.
+counted as dropped and never cut, 1 to 200 frames against 1472 B). A
+digest (700 ms of the emulator) is printed when the link is lost or back
+and at most once a second while messages come. Exit 0, 1, or 77.
+
+**Before the on-board's first frame** (the user's decision of
+2026-12-18, B11171): of what `DMI_Core` queued before the link end took
+the on-board's first frame, the box sends the picture request only; the
+driver's touches and keys of that time are dropped, never sent at that
+frame without their age. `ESP32P4_Early_Outbox` (ports/esp32p4/eth) is
+the rule of both boxes, this one and the joined bench's
+(`test/src/evc_join_dmi.adb`, which packs its outbox with `ESP32P4_Pack`
+too since then, B11312): the outbox taken each cycle and right before a
+datagram goes to the link end while no frame was taken, the request
+`DMI_Core.Initialise` queues kept, the rest dropped and counted
+(`early_dropped`); the first outbox after the first frame gets one
+request in front, the requests of that outbox taken out. A restart of
+the on-board later (the link end's `Restarted`) needs no rule of its
+own: the box sends every cycle once a frame was taken, so what goes out
+then is what was queued within the cycle, with the request of
+`Restarted` (held by `DMI_Core`'s one-a-second rule when one went out
+less than a second before). `run.sh link` builds the box with a driver's
+action queued at its start (`ESP32P4_TEST=touch`, a test's variant):
+`test: a driver's action queued before the on-board's first frame`,
+then `early_dropped 1`, and the host's program `ok: no driver's action
+from before the first frame sent (MSG_DRIVER_ACTION 0)`, `ok: the box's
+first datagram: one picture request ( 1 of 1 frames)`;
+`obj/evc_tunnel_test` checks the same of the joined bench (a touch on the
+DMI of A before the board's first frame, red with the old box: "sent 1,
+handed at 1").
+
+**The restart** (the user's decision of 2026-12-18, B11310): a guard
+found overwritten (`ESP32P4_Stack_Guard.Check`) and the runtime's last
+chance handler put their line on UART0, then `ESP32P4_Board.Restart`:
+UART0's FIFO drained, then LP_SYSTEM_SYS_SW_RST (bit 1 of
+LP_SYSTEM_SYS_CTRL_REG, 0x5011_0008, [TRM] Register 22.102 p. 1765), the
+HP core software reset of Table 12.1-1 (p. 1075, code 0x03: the HP CPUs,
+the HP peripherals and the HP GPIO; the LP system is kept): a load and a
+store, no call and no stack, the least a damaged program can still do
+(a watchdog armed short needs its key and four registers, the ROM's
+reset function a call on the overrun stack). No count and no limit of
+restarts. The DSI host and bridge are HP peripherals: the reset ends the
+panel's stream; the panel's own power and backlight are on its
+microcontroller over I2C, which the reset does not touch (what the panel
+shows without a stream is the board's to show). **On the board,
+2026-12-18** (`ESP32P4_TEST=guard` and `raise` of the `dmi` program,
+`board.sh -t 2 --times`): `164 ms etcs-dmi esp32p4: the stack's guard
+overwritten, word 1 of 16 holds 0x00000000`, `164 ms etcs-dmi esp32p4:
+restart`, `165 ms ESP-ROM:esp32p4-eco7-20260109`, `199 ms rst:0x3
+(SW_SYS_RESET),boot:0x30f (SPI_FAST_FLASH_BOOT)`, `199 ms clock:
+ALREADY_ON_PLL, cpu 320 ...` (the clock's root is the LP system's: it
+stays on the PLL), the program and its picture again, every 151 ms; the
+raise: `160 ms esp32p4: last chance handler: esp32p4_dmi_main.adb:114`,
+`160 ms esp32p4: restart`, `196 ms rst:0x3 (SW_SYS_RESET)`. **Under the
+emulator** (`run.sh restart`) the same: the software reset is modelled,
+`rst:0x3 (SW_SYS_RESET)` and the program again, 27 times in 20 s.
+
+**The network's constants** (B10971): the addresses have one place,
+`ESP32P4_Box_Net` (ports/esp32p4/eth): the box 02:00:00:00:00:02,
+10.0.2.2 port 5000, its partner (the on-board, the echo's peer)
+10.0.2.1 port 5001, kept for the bench. The emulator's adaptations
+(`ESP32P4_Emu_Net`: the checksum written in, the partner's port learnt,
+a first datagram to teach the network the box's MAC) are taken by the
+echo program and the box only when `ESP32P4_Net_Host.Emulated_Network`
+(ports/esp32p4/eth/emulator and fault: True; eth/board: False), chosen by
+`ESP32P4_HOST`; `run.sh echo` and `run.sh link` build the board's twin
+too (obj/esp32p4/eth-board, link-board). **On the board, 2026-12-18**,
+no cable: `54 ms etcs-dmi esp32p4 eth: phy found at 1, id 0x00000243
+0x00000c54`, `54 ms etcs-dmi esp32p4 eth: link down 100 full`, `140 ms
+etcs-dmi esp32p4 eth: ready, 10.0.2.2 port 5000, the network board`.
+Over a cable (the user's; untried): the PC's interface set to 10.0.2.1,
+the board's echo flashed (`ESP32P4_HOST=board ports/esp32p4/build.sh
+echo`, then `ports/esp32p4/board.sh -t 5 -u "eth: ready"
+obj/esp32p4/eth-board/echo.bin`), then the one command
+`python3 ports/esp32p4/tools/udp_echo.py 5000 5001 10.0.2.2 10.0.2.1`.
 
 ## The external RAM (ports/esp32p4/psram)
 
@@ -1047,7 +1121,7 @@ shows the panel, the PHY's line and the sound.
 | Part | Under the emulator | A driver of ours tested there | Only the board |
 |---|---|---|---|
 | MIPI DSI | the DSI host, bridge and DPI video stream are modelled for `esp_lcd`'s path; the frames go to a consumer on `--cosim-tcp` (`tools/cosim-tcp.py PORT dsi-view --out dsi.png` of the emulator's source repository, Python, not in the release archive): the panel's commands as sent (reads answered with zeros) and the frame buffer's rows that changed, in RGB565 little-endian or **three bytes blue-green-red** for 24 bits; no panel part (no ILI9881C: the commands are not interpreted, sleep and display-off not applied); no flag writes a frame | the DSI host and bridge set up from [TRM] ch. 44, the frame buffer's format and byte order (our `Panel_Line` writes red first: one of the two is to change, by ch. 44), the PNG compared with `esp32p4_panel_test --pictures` | the D-PHY's PLL and lanes, the ILI9881C's initialisation and timings, the backlight over I2C |
-| Touch | no GT9271 or GT911 part; `--i2c-dev 0:0x5d,width=2,reg=0x814e=0x81,...` puts a register file at an address (16-bit registers, preloaded values, writes stored); an EEPROM at 0x50 is always there | the I2C master on GPIO7/8 ([TRM] ch. 48), the polling and `GT9271_Report.Parse` against a preloaded report (one still touch: a register file does not change by itself; a `.wasm` part or a `--cosim-tcp` program would) | the address (0x14 or 0x5D), the configured resolution, real touches |
+| Touch | no GT9271 or GT911 part; `--i2c-dev 0:0x5d,width=2,reg=0x814e=0x81,...` puts a register file at an address (16-bit registers, preloaded values, writes stored); an EEPROM at 0x50 is always there | the I2C master on GPIO7/8 ([TRM] ch. 48), the polling and `GT9271_Report.Parse` against a preloaded report (one still touch: a register file does not change by itself; a `.wasm` part or a `--cosim-tcp` program would; `run.sh i2c` since 2026-12-18) | the address (0x14 or 0x5D), the configured resolution, real touches (on the board on 2026-12-18 neither address answered: the panel is not attached, "The I2C bus") |
 | Ethernet | the EMAC is a Synopsys DesignWare GMAC at 0x5009_8000 ([EE] NETWORKING.md); **probed: version 0x1037, and the MII registers 2 and 3 read 0x0243, 0x0C54 at PHY addresses 0 and 1 (IP101's identifier)**; `--net user` (NAT, the host at 10.0.2.1 of `net=10.0.2.0/24`, `hostfwd=udp::HOST-:GUEST` toward the chip; TAP on Linux, vmnet on macOS for a real segment); PTP and jumbo frames not modelled | the EMAC and its DMA, the MDIO, ARP and UDP of `ports/net` below `Net_Box`: a datagram of the host's bench to the emulated DMI and back, the link to the on-board on the host | the RMII clock from the PHY into GPIO50, the line, the PHY's straps |
 | I2S, codec | I2S standard, TDM and PDM at the firmware's rate; `--i2s-wav FILE` records what a unit sends; the ES8311 only as a `--i2c-dev` register file | the I2S unit ([TRM] ch. 51) and the sound's samples (B10217's player) checked in the WAV | the ES8311's registers, the amplifier's enable (GPIO53), the sound |
 | PSRAM | "backed as zero-init RAM" ([EE]); `--psram-size 32M` | the PSRAM's MMU entries (SPI_MEM_S_MMU_*, [IDF]) for the panel's frame | the MSPI controller's bring-up and calibration (B10682): not shown by a model that needs none |

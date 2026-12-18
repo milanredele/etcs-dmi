@@ -22,9 +22,10 @@
 --  writing into them: the guard catches an overflow it sees, the bound
 --  of ports/dmi/stack.sh is the argument that none comes. Entry points:
 --  Arm once at the start, then Check where the program loops or ends.
---  Decision: a guard found overwritten is reported on UART0 and the
---  program halts (ESP32P4_Board.Idle); whether the box should restart or
---  show the failure picture is the user's (doc/BACKLOG.csv B11310).
+--  A guard found overwritten is reported on UART0 and the chip restarted
+--  (ESP32P4_Board.Restart; the user's decision of 2026-12-18: a frozen
+--  picture misleads the driver, a restart is seen: no mode, then the
+--  failure picture after 1000 ms until the on-board's next frame).
 
 package ESP32P4_Stack_Guard is
 
@@ -35,7 +36,11 @@ package ESP32P4_Stack_Guard is
    function Intact return Boolean;
 
    --  Nothing while the guard is intact; else a line on UART0 naming the
-   --  first word found overwritten, then Idle
+   --  first word found overwritten, then the chip's restart
    procedure Check;
+
+   --  The guard's first word overwritten (a test's variant of the dmi
+   --  program, ESP32P4_Test_Variant.Overwrite_Guard)
+   procedure Overwrite_For_Test;
 
 end ESP32P4_Stack_Guard;

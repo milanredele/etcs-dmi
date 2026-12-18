@@ -14,9 +14,14 @@ project ESP32P4_DMI is
    Picture : Picture_T := external ("DMI_PICTURE", "planning_fs");
 
    for Languages use ("Ada", "Asm_Cpp");
+   --  a test's variant (variant/none, the default; guard, raise: the
+   --  restart's tests on the chip and under the emulator)
+   Variant := external ("ESP32P4_TEST", "none");
+
    for Source_Dirs use
      (".", "../first", "../../../dmi", "../../../common", "../../dmi",
-      "../../dmi/pictures/" & Picture, "../../mem", "../clock");
+      "../../dmi/pictures/" & Picture, "../../mem", "../clock",
+      "variant/" & Variant);
    --  of ../first only the board's unit; of ../../dmi only the pictures
    --  (its main and semihosting host are QEMU's)
    for Excluded_Source_Files use

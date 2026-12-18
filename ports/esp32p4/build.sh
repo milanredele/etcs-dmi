@@ -76,9 +76,15 @@ case ${1:-first} in
           PROJECT=dmi/esp32p4_dmi.gpr; EXE=dmi
           OUT=$ROOT/obj/esp32p4/dmi-$PICTURE ;;
    echo)  PROJECT=eth/esp32p4_eth.gpr; EXE=echo
-          OUT=$ROOT/obj/esp32p4/eth ;;
+          case ${ESP32P4_HOST:-emulator} in
+             board) OUT=$ROOT/obj/esp32p4/eth-board ;;
+             *)     OUT=$ROOT/obj/esp32p4/eth ;;
+          esac ;;
    link)  PROJECT=link/esp32p4_link.gpr; EXE=link
-          OUT=$ROOT/obj/esp32p4/link ;;
+          case ${ESP32P4_HOST:-emulator} in
+             board) OUT=$ROOT/obj/esp32p4/link-board ;;
+             *)     OUT=$ROOT/obj/esp32p4/link ;;
+          esac ;;
    dsi)   PROJECT=dsi/esp32p4_dsi.gpr; EXE=dsi
           OUT=$ROOT/obj/esp32p4/dsi ;;
    picture) PROJECT=picture/esp32p4_picture.gpr; EXE=picture
@@ -97,9 +103,19 @@ esac
 mkdir -p "$OUT"
 # the start and the memory map are not in gprbuild's dependencies
 rm -f "$OUT/$EXE" "$OUT/$EXE.bin" "$OUT/$EXE.xip" "$OUT/probe"
-if ! (cd "$ROOT" && PATH=$TOOLCHAIN/bin:$PATH gprbuild -p -j0 \
+# a test's variant (ESP32P4_TEST) other than the last built here: every
+# unit compiled again (the variants' files may share a time stamp, which
+# is all gprbuild compares)
+VARIANT=${ESP32P4_TEST:-none}
+FORCE=
+LAST_VARIANT=none
+[ -f "$OUT/variant" ] && LAST_VARIANT=$(cat "$OUT/variant")
+[ "$LAST_VARIANT" = "$VARIANT" ] || FORCE=-f
+echo "$VARIANT" > "$OUT/variant"
+if ! (cd "$ROOT" && PATH=$TOOLCHAIN/bin:$PATH gprbuild -p -j0 $FORCE \
         -P "ports/esp32p4/$PROJECT" ${PICTURE:+-XDMI_PICTURE="$PICTURE"} \
         -XESP32P4_HOST="${ESP32P4_HOST:-emulator}" \
+        -XESP32P4_TEST="${ESP32P4_TEST:-none}" \
         --target="$TRIPLET" --RTS="$RTS") > "$OUT/build.log" 2>&1; then
    tail -20 "$OUT/build.log"
    echo "esp32p4: the build failed ($OUT/build.log)"

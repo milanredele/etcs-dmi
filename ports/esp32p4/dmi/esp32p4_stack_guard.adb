@@ -47,6 +47,11 @@ package body ESP32P4_Stack_Guard is
 
    function Intact return Boolean is (First_Overwritten = 0);
 
+   procedure Overwrite_For_Test is
+   begin
+      Guard (1) := 0;
+   end Overwrite_For_Test;
+
    --  The line is put in pieces: no frame of dynamic size on a stack
    --  that has just overflowed
    procedure Check is
@@ -57,8 +62,8 @@ package body ESP32P4_Stack_Guard is
          Put (Image (Unsigned_64 (I)));
          Put (" of 16 holds ");
          Put_Line (Hex (Guard (I)));
-         Put_Line ("etcs-dmi esp32p4: halted");
-         Idle;
+         Put_Line ("etcs-dmi esp32p4: restart");
+         Restart;
       end if;
    end Check;
 

@@ -130,11 +130,17 @@ with its attribution in the unit); the vendor's SDK is not linked.
 | `dsi` | the display's driver ([ports/esp32p4/dsi/](../../ports/esp32p4/dsi/)): the panel's commands and a test frame received by a co-simulated panel, a script of ours |
 | `picture` | the DMI's picture on the panel's frame, against the host's picture |
 | `i2c` | the I2C bus ([ports/esp32p4/i2c/](../../ports/esp32p4/i2c/)): a scan, the codec's identity, the panel's power and backlight, the touch IC's identity and one report to a DMI point, against the emulator's register files; on the chip the scan and the codec ran (the panel was not attached) |
+| `restart` | the box's restart on a fault: the `dmi` program's test variants overwrite the guard below the stack or raise, and the chip must restart by its software reset (`rst:0x3`) and run the program again |
 | `probe` | what the ROM leaves and checks: printed, compared with nothing |
 
-What does not exist: the program on the chip itself, the panel's real
-initialisation, the touch inside the DMI's box (the `i2c` program polls
-it alone), the Ethernet line through the PHY, the sound. The README's last section, "What the ESP Emulator gives
+On the chip itself, through `ports/esp32p4/board.sh` since 2026-12-18:
+the first program, the DMI's picture from flash with the golden's
+digest, the core on its PLL, the PSRAM, the I2C scan, the echo
+program up to its ready line (no cable) and the restart. What does not
+exist: the DMI's box with its link on the chip (it draws on the panel
+through the PSRAM, which the display's driver does not start yet), the
+panel's real initialisation, the touch inside the DMI's box (the `i2c`
+program polls it alone), the Ethernet line through the PHY, the sound. The README's last section, "What the ESP Emulator gives
 of the rest of the box", says part by part what the emulator models
 and what only the board will show. The parts that need no emulator
 have host tests in the whole check: the panel's drawing and touch

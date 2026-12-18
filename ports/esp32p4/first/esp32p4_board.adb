@@ -127,6 +127,35 @@ package body ESP32P4_Board is
       end loop;
    end Idle;
 
+   --  LP_SYSTEM_SYS_CTRL_REG ([TRM] Register 22.102, p. 1765; the LP
+   --  System Registers at 0x5011_0000, Table 9.3-2): SYS_SW_RST bit 1
+   --  (write only), FORCE_DOWNLOAD_BOOT bit 2 (kept 0: the ROM boots from
+   --  the flash again)
+   LP_System_Sys_Ctrl : Unsigned_32
+     with Import, Volatile, Address => System'To_Address (16#5011_0008#);
+   Sys_SW_Rst          : constant Unsigned_32 := 2**1;
+   Force_Download_Boot : constant Unsigned_32 := 2**2;
+
+   --  After the transmit FIFO is empty, the last character still in the
+   --  shift register: 87 us at 115 200 bit/s; this many turns of an empty
+   --  loop are at least 2 ms at 40 MHz and 0.25 ms at 320 MHz
+   Drain_Turns : constant := 80_000;
+
+   procedure Restart is
+      pragma Suppress (All_Checks);
+   begin
+      while Shift_Right (UART0_Status, 16) mod 2**8 /= 0 loop
+         null;
+      end loop;
+      for I in 1 .. Drain_Turns loop
+         System.Machine_Code.Asm ("nop", Volatile => True);
+      end loop;
+      loop
+         LP_System_Sys_Ctrl :=
+           (LP_System_Sys_Ctrl and not Force_Download_Boot) or Sys_SW_Rst;
+      end loop;
+   end Restart;
+
    --  The runtime's last chance handler (an exception with no handler)
    procedure Last_Chance (Msg : System.Address; Line : Integer)
      with Export, Convention => C,
@@ -164,7 +193,9 @@ package body ESP32P4_Board is
       Put (":");
       Put (Digit (First .. Digit'Last));
       Put (CR_LF);
-      Idle;
+      Put ("esp32p4: restart");
+      Put (CR_LF);
+      Restart;
    end Last_Chance;
 
 end ESP32P4_Board;
