@@ -33,6 +33,7 @@ with ESP32P4_CPU_Clock;
 with ESP32P4_Display;
 with ESP32P4_DSI;         use ESP32P4_DSI;
 with ESP32P4_DSI_Picture;
+with ESP32P4_DSI_Test;
 with ESP32P4_VDMA;
 with Mem_C;
 pragma Unreferenced (Mem_C);
@@ -107,6 +108,11 @@ begin
       ESP32P4_Display.Start_Stream (Started);
       Put_Line ("dsi: video " & (if Started then "started" else "refused")
                 & ", vdma status " & Hex (ESP32P4_VDMA.Channel_Status));
+      if ESP32P4_DSI_Test.Bars then
+         ESP32P4_DSI.Show_Pattern;
+         Put_Line ("dsi: the host's colour bars in place of the frame (test "
+                   & "variant bars), vid mode cfg " & Hex (Peek (Host_Vid_Mode_Cfg)));
+      end if;
       ESP32P4_Display.Backlight (100);
    end if;
    Put_Line ("dsi: done");

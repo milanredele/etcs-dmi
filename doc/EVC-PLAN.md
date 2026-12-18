@@ -51028,3 +51028,38 @@ The watchdog: the RTC watchdog (LP_DYN_SLOW_CLK, RC_SLOW in the active mode: cou
 - the shipped link: `853 ms ... watchdog 1000 ms, config 0x88012214 stage 1 119000 of the slow clock`, 62 s read, one `rst:` line (the power-on's);
 - B11504: `ESP32P4_HOST=fault`: `644 ms box: clock fault: fast, systimer 320001 ticks, mcycle 6395540 cycles at 320000 a ms, ... judged as the chip within 5 %`; the emulator's build on the chip: `the clock systimer checked on the chip within 5 %` (CACHE_L2_CACHE_CACHESIZE_CONF_REG 0x200 on the chip, 0x0004447F under the emulator).
 Under the emulator: `run.sh` green in its nine modes (`link`: the failure picture after 1069 ms; first, with the chip's 1000 ms: `LP_WDT (RTC watchdog) expired: reset, reason 0x10` in a cycle with a digest, hence its 10 s). Stack: dmi 26 464, link 26 800 (26 816), picture 26 608 B; `ports/dmi/run.sh riscv` equal; `test/check.sh` green.
+
+### The external RAM's rate and the picture's stream (e8/esp32p4-ram-speed) (2026-12-18)
+
+ESP-IDF read as documentation (master of 2026-12-18 and v5.5.1:
+`esp_psram_impl_ap_hex.c`, `mspi_timing_tuning.c`, `mspi_timing_by_dqs.c`,
+`mspi_timing_tuning_configs.h`, `mspi_timing_config.c`, `mspi_ll.h`,
+`psram_ctrlr_ll.h`, `clk_tree_ll.h`, `regi2c_mpll.h`, `pmu_reg.h`), the
+plan written first in `ports/esp32p4/README.md`, "The external RAM".
+Built: `ESP32P4_PSRAM_Tuning` (pure, `obj/esp32p4_psram_tuning_test` in
+the check), `ESP32P4_PSRAM.Try_Rate` / `Use_Rate` (the MPLL's start, the
+PHY's power bit, the DLL, the latency codes per rate, the scan by the
+DQS with every command bounded, the writes checked at the rate), the
+psram program's scan table, the dsi program's variant `bars` (B11560).
+Claims that fell: the 40 MHz hang was not the missing tuning but the
+SPLL / 6 as the core with the bus by 2 (`scan 40 MHz (source 2 / 1 / 12,
+no dll, tuned): points ############################### -> 15, margin`;
+master's setting `... lost 1`); the DLL did not need a faster core but
+the MSPI's PHY powered (`rf pwc 08000000` -> `09000000`; before it every
+DLL read hung, `lost 35`). On the chip, the rate built in, 100 MHz (the
+MPLL / 4, `mpll: up, register 2 0099`), three cold starts each:
+
+    psram: bus 100 MHz taken for the test: phases #### -> 0, points ############################--- -> 13, margin, lost 0, written 100
+    psram: 33554432 B through 0x48000000, 0 differences
+    psram: done, 0 differences
+
+200 MHz: `scan 200 MHz (source 1 / 1 / 2, dll, tuned): phases #### -> 0,
+points ----#######################---- -> 15, margin, written 100`, and
+through the cache `33554432 B through 0x48000000, 25166851 differences`
+(B11561). The stream, a minute at 100 MHz: `dsi: in 1000 ms 29 frames
+read, 58 vsyncs, 29 underruns` from 1810 to 65 810 ms, the same as at
+80 MHz: not steady, the bound above 80 MHz not the bus (B11562). The
+picture's refill 134 ms (was 244), the dial's cycle `30 ms of the
+clock` (was 45); the box to its lost-link picture. The emulator's nine
+modes and `ports/dmi/run.sh riscv` green; the board programs' stack
+26 464 / 26 816 / 26 608 B, unchanged. No sequence moves (no on-board).

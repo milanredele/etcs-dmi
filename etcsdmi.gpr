@@ -43,7 +43,8 @@ project Etcsdmi is
                  "esp32p4_i2c_test.adb",
                  "esp32p4_ldo_test.adb",
                  "esp32p4_clock_test.adb",
-                 "esp32p4_watchdog_test.adb");
+                 "esp32p4_watchdog_test.adb",
+                 "esp32p4_psram_tuning_test.adb");
 
    package Ide is
       for Vcs_Kind use "git";

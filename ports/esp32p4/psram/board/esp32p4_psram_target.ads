@@ -18,6 +18,8 @@
 --  ../emulator, the project's default): the device is spoken to and
 --  the whole PSRAM tested, the uncached view tried.
 
+with ESP32P4_PSRAM_Tuning; use ESP32P4_PSRAM_Tuning;
+
 package ESP32P4_PSRAM_Target is
 
    pragma Pure;
@@ -30,14 +32,21 @@ package ESP32P4_PSRAM_Target is
    --  The bytes the memory test covers
    Test_Bytes : constant := 32 * 2**20;
 
-   --  The controller's core clock: its source (PSRAM_CLK_SRC_SEL: 0 the
-   --  40 MHz crystal, 2 the SPLL's 480 MHz) and its divisor less one;
-   --  the bus is half the core clock: 30 MHz, the SPLL / 8, which passed
-   --  the memory test over the 32 MB on the chip (2026-12-18; README, The
-   --  external RAM); at 40 MHz (/ 6) the cache's first access hung: above
-   --  it ESP-IDF tunes the read timing
-   Core_Source  : constant := 2;
-   Core_Div_Num : constant := 7;
-   Bus_MHz      : constant := 480 / (Core_Div_Num + 1) / 2;
+   --  The bus's rate after the device's start (ESP32P4_PSRAM.Use_Rate):
+   --  100 MHz, the MPLL at 400 MHz undivided as the core clock (ESP-IDF's
+   --  for 200 MHz), the bus divided by 4, the DLL on, the device's
+   --  latency codes of 80 MHz and below, the read timing scanned (README,
+   --  The external RAM); at 200 MHz the scan and the command side pass
+   --  and the cache's bursts do not (2026-12-18)
+   Rate : constant Rate_T :=
+     (Source => 1, Core_Div => 1, Bus_Div => 4, DLL => True, Tuned => True,
+      Extra => 0, Fast => False);
+
+   --  The rate when Rate's scan has no margin: 30 MHz, the SPLL / 8 as
+   --  the core clock, half of it the bus, untuned, which passed the
+   --  memory test over the 32 MB on the chip (2026-12-18)
+   Fallback : constant Rate_T :=
+     (Source => 2, Core_Div => 8, Bus_Div => 2, DLL => False, Tuned => False,
+      Extra => 0, Fast => False);
 
 end ESP32P4_PSRAM_Target;

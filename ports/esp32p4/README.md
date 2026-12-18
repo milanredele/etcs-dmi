@@ -1115,6 +1115,157 @@ own trace of the start's steps (`ESP32P4_PSRAM.Talk_Steps`, a flag)
 replaced an access to a procedure, an indirect call the tool cannot
 follow, which also kept the bound a lower one.
 
+**The rate above 30 MHz: the plan, written before the build
+(e8/esp32p4-ram-speed, 2026-12-18).** What ESP-IDF does between the
+device's start and its use at 200 MHz, read as documentation (Apache-2.0,
+numbers and orders only, nothing copied, the SDK not linked) in master of
+2026-12-18 and checked against the release v5.5.1 (the same tables, at
+`esp_hw_support/mspi_timing_tuning/` there): [PS]
+`esp_psram_impl_enable` (the order), [TT]
+`esp_mspi/mspi_timing_tuning/mspi_timing_tuning.c`
+(`mspi_timing_psram_tuning`, `s_sweep_for_success_sample_points`,
+`s_find_max_consecutive_success_points`), [TD]
+`.../tuning_scheme_impl/mspi_timing_by_dqs.c` (the P4's PSRAM is tuned
+by its DQS: `mspi_timing_get_psram_tuning_phases`, `_delaylines`,
+`mspi_timing_psram_select_best_tuning_phase`, `_delayline`), [MT] (the
+test's 128 B at the device's address 0x80, 100 reads a delay point:
+`MSPI_TIMING_DELAYLINE_TEST_NUMS`; `MSPI_TIMING_CORE_CLOCK_DIV` 1; the
+MPLL 320 MHz for 80M, 400 for 200M, 500 for 250M), [TC]
+`.../port/esp32p4/mspi_timing_config.c`
+(`mspi_timing_config_set_psram_clock`: divisor = MPLL / rate on both
+MSPIs, the core clock set on MSPI0 only, shared), [ML]
+(`mspi_timing_ll_set_dqs_phase`, `mspi_timing_ll_set_delayline`), [PL]
+(`psram_ctrlr_ll_enable_dll`, `_set_bus_clock`, `_select_clk_source`),
+`iomux_mspi_pin_reg.h`, [CL] `esp_hal_clock/esp32p4/include/hal/clk_tree_ll.h`
+(`clk_ll_mpll_enable`, `clk_ll_mpll_set_config_v3`) behind
+`esp_hw_support/port/esp32p4/rtc_clk.c` (`rtc_clk_mpll_configure`). The
+steps, each with what fails without it:
+
+1. **The core clock, before the device's first command.** ESP-IDF: the
+   MPLL undivided (PERI_CLK_CTRL00 PSRAM_CLK_SRC_SEL [13:12] 1,
+   CORE_CLK_DIV_NUM [23:16] 0) at 320 to 500 MHz, never the crystal.
+   Ours: the SPLL's 480 MHz undivided (SEL 2, DIV_NUM 0), on from the ROM:
+   no analog write. The MPLL only if a rate needs it (100, 200 MHz); its
+   start is `clk_ll_mpll_enable` (PMU_RF_PWC_REG's MSPI_PHY_XPD,
+   LP_CLKRST_HP_CLK_CTRL's HP_MPLL_500M_CLK_EN) and, on the analog bus
+   (the regi2c of the MPLL, not a regulator), IR_CAL_EXT_CAP 3, DHREF 3,
+   IR_CAL_ENX_CAP 0, the divider rate / 20 - 1, IR_CAL_RSTB 0 then 1,
+   then HP_SYS_CLKRST_ANA_PLL_CTRL0's mspi_cal_stop 0 and mspi_cal_end
+   awaited 200 us: not built unless the SPLL's rates fall short.
+   Without the step: the rate is the core's, and the DLL below has no
+   clock to lock on.
+2. **The bus divisor** on both MSPIs (SRAM_CLK 0x50 and SPI1 CLOCK 0x14:
+   N [23:16] = d - 1, H [15:8] = d / 2 - 1, L [7:0] = d - 1): 480 / d,
+   even d for DDR: 8 = 60 MHz, 6 = 80, 4 = 120. Without: the bus is the
+   core clock.
+3. **The DLL** (bit 5 of SMEM_TIMING_CALI 0x190 and TIMING_CALI 0x180),
+   which ESP-IDF sets at every rate before the first command. Claim to
+   test (item 2): the DLL needs the high core clock (with the crystal as
+   the core a register read never ended with it on), and without it the
+   cache's first access at 40 MHz hung.
+4. **The device's mode registers for the rate**, written at the rate:
+   MR0 fixed latency, the read latency code, drive 0; MR4 the write
+   latency code; MR8 2048 B, row boundary crossing, x16. ESP-IDF's codes:
+   80 MHz and below read 2, write 2, read dummy 2 x (10 - 1), register
+   read dummy 2 x (5 - 1), write dummy 2 x (5 - 1); 200 MHz read 4, write
+   1, dummies 2 x (14 - 1), 2 x (7 - 1), 2 x (7 - 1); 250 MHz 6, 3, 2 x
+   (18 - 1), 2 x (9 - 1), 2 x (9 - 1). The rates of ours up to 120 MHz
+   keep the codes of 80 (a choice the scan tests: a wrong latency moves
+   the data by cycles and no point of the scan passes).
+5. **The cache's side** (MSPI0: CACHE_SCTRL's dummies, SRAM_CMD's
+   SDUMMY_WOUT, as at 30 MHz); variable dummy off on the command side
+   during the scan and on again after it ([TT] `mspi_timing_psram_init`).
+6. **The tuning** ([TT], [TD]): the 128 B reference written once at the
+   device's 0x80 at the low rate (ESP-IDF: 20 MHz, the tuning registers
+   cleared), through the command side (MSPI1, Sync_Write 0x8080); then
+   at the rate (a) **the DQS phase** (IOMUX_MSPI_PIN 0x3C and 0x68 bits
+   2:1: 0 .. 3 = 67.5, 78.75, 90, 101.25 degrees), the delay lines 0,
+   one read each (Sync_Read 0x0000 of 128 B in pieces of the 64 B FIFO),
+   compared with the reference; the best the first of the longest run of
+   passes (none: phase 0 and a warning); (b) **the delay line** at that
+   phase, 31 points: point k < 16 delays the DQS by 15 - k (DQS pins'
+   DELAY_90 [10:7] and DELAY_270 [20:17]), point k >= 16 the data, CK and
+   CS pins by k - 15 (their DLC [7:4]); 100 reads a point, a pass only if
+   all 100 equal the reference; the best the longest run's end - length /
+   2 (ties: the first run; a run of 1 or none: point 0 and a warning).
+   The order of the table's two fields in ESP-IDF's type was not read
+   (`mspi_timing_impl_types.h` not found at the path): the 31 points are
+   the same either way. **Ours adds a margin**: a rate is taken only when
+   the chosen point has two passing points on each side (a number of
+   ours, proposed in the report). Without the tuning: the sampling point
+   is the reset's, which held at 30 MHz and not at 40.
+7. **The first cached access** only after the chosen point reads the
+   reference through the command side; every command bounded (100 000
+   reads of SPI1_MEM_S_CMD): a setting that does not answer ends in a
+   line and the crystal's rate, not in a silent chip.
+
+**As built** (`ESP32P4_PSRAM_Tuning`, pure: the delay table, the bus
+clock's word, the longest run, ESP-IDF's phase and point, our margin of
+2, the MPLL's divider; `obj/esp32p4_psram_tuning_test`, 87 checks, in
+`test/check.sh`; `ESP32P4_PSRAM.Try_Rate` and `Use_Rate` the registers,
+`ESP32P4_PSRAM_Target.Rate` and `Fallback` the scenario's: the
+emulator's the crystal, untuned, no command). Departures from the plan,
+from the chip: **the device's mode registers are written from the
+crystal** (20 MHz, as before) and the rate taken after; the reference
+is also **written at the rate** and read back 100 times (ours: a rate
+whose writes fail is not taken); **the MSPI's PHY is powered first**
+(PMU_RF_PWC_REG 0x5011_515C bit 24 PMU_MSPI_PHY_XPD, `pmu_reg.h`; set by
+ESP-IDF's `clk_ll_mpll_enable`; a power-down bit, not a regulator: read
+`0x08000000`, written `0x09000000`); **the MPLL is started** (each write
+of the analog bus, slave 0x63, as read on the chip: register 1 `0x31 ->
+0x33` (IR_CAL_EXT_CAP 3), register 3 `0x50 -> 0x70` (DHREF 3), register 1
+ENX_CAP 0 (unchanged), register 2 `0x99 -> 0xc1` (500 MHz), IR_CAL_RSTB
+`0x33 -> 0x13 -> 0x33`, calibrated, register 2 `0xc1 -> 0x99` (400 MHz),
+the reset again, calibrated: `mpll: up, register 2 0099, ana pll ctrl0
+00000344`; LP_CLKRST_HP_CLK_CTRL read `0x1ffffffc`, bit 23 already set;
+MSPI_CAL_STOP bit 9 and MSPI_CAL_END bit 8 of ANA_PLL_CTRL0 by the
+fields' order of Register 12.47; ANA_CONF2 bit 9 the MSPI on I2C0,
+Register 49.3).
+
+**On the board, 2026-12-18** (e8/esp32p4-ram-speed; `ESP32P4_HOST=board
+ports/esp32p4/build.sh psram`, `ports/esp32p4/board.sh -t 60 -u "psram:
+done" --times obj/esp32p4/psram-board/psram.bin`). The scan of each rate
+(a mark per point: `#` 100 reads of 100 equal, `-` none, a digit the
+tens; points 0 .. 15 the DQS delayed 15 .. 0, 16 .. 30 the data 1 .. 15):
+
+    scan 40 MHz (source 2 / 6 / 2, no dll, untuned): ... lost 1
+    scan 40 MHz (source 2 / 1 / 12, no dll, tuned): points ############################### -> 15, margin
+    scan 40 MHz (source 2 / 1 / 12, dll, tuned): points ############################7-- -> 13, margin
+    scan 60 MHz (source 2 / 1 / 8, dll, tuned): points ############################--- -> 13, margin
+    scan 80 MHz (source 2 / 1 / 6, no dll, tuned): points #########################4----- -> 12, margin
+    scan 80 MHz (source 2 / 1 / 6, dll, tuned): points ############################--- -> 13, margin
+    scan 100 MHz (source 1 / 1 / 4, dll, tuned): points ############################--- -> 13, margin, written 100
+    scan 200 MHz (source 1 / 1 / 2, dll, tuned): points ----#######################---- -> 15, margin, written 100
+
+What fell: **the 40 MHz hang was the SPLL / 6 as the core with the bus
+divided by 2**, not the missing tuning: the same 40 MHz from the SPLL
+undivided and the bus by 12 passes every point without the DLL, and the
+master's setting, probed by the command side, ends in a command not
+ended (`lost 1`), bounded. **The DLL needs the MSPI's PHY powered, not a
+faster core**: without PMU_MSPI_PHY_XPD every read with the DLL on hung
+at every rate (`lost 35`); with it, the DLL works from 40 MHz. **The bus
+divided by 2 from the SPLL** (cores of 160 and 240 MHz) gives wrong data
+at 80 and 120 MHz with or without the DLL, and **120 MHz from the SPLL
+by 4 reads the device's address 0** (`read 0x5a6b7c8d`, the echo word):
+the MPLL's 400 MHz gives 100 by 4 and 200 by 2. **At 200 MHz** (the
+latency codes of 200: MR0 read 4, MR4 write 1, dummies 26 and 12) the
+scan, the writes of the command side and 4 KB through the uncached view
+pass, and the cached view's 32 MB do not (`difference at 0x48000030
+wrote 0x48000030 read 0x48004800`: from the 13th word of a line, each
+16-bit beat the upper half): the cache's bursts at 200 MHz are left
+(B11561). **The rate built in: 100 MHz** (the MPLL / 4, the DLL, the
+codes of 80 MHz), the memory test from three cold starts
+(`rst:0x1 (POWERON)` each):
+
+    psram: bus 100 MHz taken for the test: phases #### -> 0, points ############################--- -> 13, margin, lost 0, written 100
+    psram: 33554432 B through 0x48000000, 0 differences
+    psram: done, 0 differences
+
+(three times; the address pattern written in 2044 ms and read in 3250
+ms, the core on the crystal; uncached 11 744 ms). Its window is points
+0 .. 27 at 100 MHz, the chosen 13 with thirteen on one side and
+fourteen on the other.
+
 ## The display (ports/esp32p4/dsi)
 
 The plan of the driver, from [TRM] chapter 44 (pp. 2633-2722), its
@@ -1314,6 +1465,36 @@ picture is not steady (B11481). A DCS read without a panel is never
 answered: the host stays busy (CMD_PKT_STATUS 0x55, GEN_RD_CMD_BUSY [6])
 and no video follows, so the identity is read only when the panel's
 microcontroller answered (B11480).
+
+**The stream at the PSRAM's 100 MHz, on the board, 2026-12-18**
+(e8/esp32p4-ram-speed; `board.sh -t 66 --times
+obj/esp32p4/dsi-board/dsi.bin`, a minute): every line from 1810 ms to
+65 810 ms `in 1000 ms 28` or `29 frames read, 57` or `58 vsyncs, 29
+underruns` (80 MHz from the SPLL: the same 28 to 29; 30 MHz: 14 to 15):
+**not steady**. The frames read doubled from 30 to 80 MHz and did not
+move from 80 to 100: about 80 MB/s, half of the 160 the stream needs,
+and above 80 MHz the bound is no longer the PSRAM's bus. The VDMA's
+source bursts of 512 B (SRC_MSIZE 5) in place of 128 B read the same 29
+(at 80 MHz; `ESP32P4_VDMA.Src_MSize` stays 3). What is left (B11562):
+the clock of the path between the VDMA and the PSRAM's AXI port (the
+box's MEM_CLK is 80 MHz with the core at 320: a candidate, not
+measured), and the cache's bursts at 200 MHz (B11561). The picture
+program at 100 MHz: the panel's frame drawn in about 134 ms (`739 ms
+dsi: commands sent`, `873 ms picture: panel frame drawn`; 244 ms at 30
+MHz), the dial's largest cycle `30 ms of the clock` (45 ms at 30 MHz);
+the DMI's box: `PSRAM up` at 154 ms and its lost-link picture (`cycle
+20 at 1719 ms ... the link lost`).
+
+**The host's colour bars** (B11560): `ESP32P4_TEST=bars
+ESP32P4_HOST=board ports/esp32p4/build.sh dsi`, a test variant, never
+the shipped program (`variant/bars`: `ESP32P4_DSI.Show_Pattern` after
+the stream's start, held for the run): VID_MODE_CFG (Register 44.49)
+VPG_EN [16] 1, VPG_MODE [20] 0 the colour bars, VPG_ORIENTATION [24] 0
+(vertical in the panel's own portrait frame); the bars of 44.4.2.3.1:
+white, yellow, cyan, green, magenta, red, blue, black. On the chip:
+`vid mode cfg 0x0001bf02`. On the glass (the user's eyes, 2026-12-18,
+the coordinator's temporary build): horizontal bars with white at the
+bottom, the panel held landscape.
 
 **The panel's table and mode** (e8/esp32p4-display, read as documentation):
 the Raspberry Pi kernel's `panel-waveshare-dsi-v2.c` (rpi-6.12.y,
