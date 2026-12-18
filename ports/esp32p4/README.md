@@ -471,6 +471,18 @@ every DMI pixel's centre for both turns and scales; with
 
 ## The I2C bus, the panel's power and the touch (ports/esp32p4/i2c)
 
+**With the panel attached, on the board, 2026-12-18** (the display takes
+its 5 V through its own power cable, [D]: with the ribbon alone nothing
+of it answers on the bus): the scan `0x18 0x45 0x5d`; the panel's
+controller at 0x45 reads id 0x01, size 0x46, version 0x01; the start
+sequence written and read back; the touch IC at 0x5D, product id
+"9271", firmware 0x1070, its configuration 720 x 1280 with 10 points;
+the backlight's register written and read back; a finger's report
+through `GT9271_Report.Parse` and `ESP32P4_Panel.To_DMI` (panel 403,
+391 to DMI 154, 210). The display's program then read the controller's
+identity back over the DSI link, `98 81 5c` (the ILI9881C): the link
+works in both directions.
+
 A master of our own on the controller I2C0, from [TRM] chapter 48 alone,
 polled (`ESP32P4_I2C`), its arithmetic apart and tested on the host
 (`ESP32P4_I2C_Plan`, `obj/esp32p4_i2c_test` in `test/check.sh`: the
