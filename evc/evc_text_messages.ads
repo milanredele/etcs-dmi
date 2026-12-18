@@ -216,7 +216,8 @@ is
    --  @req 4.8.3.1.1 Table
    procedure Take_Radio (First : Positive := 1; Accepted : Boolean := True)
      with Global => (In_Out => State,
-                     Input  => (EVC_Radio_Info.State, EVC_Origins.State));
+                     Input  => (EVC_Radio_Info.State, EVC_Origins.State,
+                                EVC_Position.State));
 
    --  One cycle: the messages of the balise groups taken into account
    --  (when Taken: 4.8), the driver's acknowledgements, the start and
@@ -259,6 +260,24 @@ is
    --  information and are kept
    --  @req A.3.4.1.3 Table-footnote [8], A.3.4.1.3 Table-footnote [13]
    procedure Delete_Beyond (X : Dist_T)
+     with Global => (In_Out => State);
+
+   --  4.8.5.6 a), b): the next item released from the transition buffer
+   --  is evaluated: the texts taken before it are stored prior to it
+   procedure Next_Message
+     with Global => (In_Out => State);
+
+   --  A.3.4.1.3 [8], [13] with 3.8.5.1.5 and 4.8.5.6 b): the location
+   --  based texts taken in the cycle and not yet stored (Take_Radio)
+   --  whose start location lies beyond X, deleted when their radio
+   --  message came before the message of rank From that asks the deletion
+   --  (EVC_Position.Rank_T); as the linking's (EVC_Position.Delete_
+   --  Linking_Beyond, the user's B8494): a deletion of No_Rank (the
+   --  timers of the MA, an item released from a transition buffer, each
+   --  after Next_Message) keeps the texts taken since, and so does a text
+   --  of No_Rank
+   --  @req A.3.4.1.3 Table-footnote [8]
+   procedure Delete_Pending_Beyond (X : Dist_T; From : EVC_Position.Rank_T)
      with Global => (In_Out => State);
 
 end EVC_Text_Messages;

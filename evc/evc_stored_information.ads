@@ -496,13 +496,13 @@ is
      with Global => State;
 
    --  3.16.2.4.4.2, 3.16.2.5.2, 3.16.2.6.2: the service brake of a linking
-   --  or message consistency reaction requested in this cycle, the train
-   --  moving, in a mode that commands it: armed so that the location
-   --  based information is shortened to the train at standstill; the
-   --  reaction to a refused shortening (Shortening_Refused) armed with
-   --  the train standing too, shortened by the next Evaluate (decision:
-   --  the user, 2026-12-17, "a shortening never gets ignored", as
-   --  4.4.21.1.12 shortens at once a train at standstill). Evaluate
+   --  or message consistency reaction requested in this cycle, in a mode
+   --  that commands it: armed so that the location based information is
+   --  shortened when the train has reached standstill, the train moving
+   --  or already standing (3.16.2.4.4.2 has no exception for a train at
+   --  standstill: the user, 2026-12-18); a train standing is shortened
+   --  by the next Evaluate, after the cycle that commands the brake
+   --  (a refused shortening too: the user, 2026-12-17). Evaluate
    --  arms the requests made before it (Linking_Shortening); EVC_Core
    --  .Stored calls it after the reactions it requests itself, after
    --  Evaluate (a message refused for the room of a store, its shortened
@@ -510,7 +510,7 @@ is
    --  refused at its release), which the position's next Update clears
    --  before the next Evaluate could see them
    procedure Arm_Reaction_Shortening (Mode : EVC_Modes.Mode_T)
-     with Global => (Input  => (EVC_Position.State, EVC_Odometry.State),
+     with Global => (Input  => EVC_Position.State,
                      In_Out => State),
           Post   => Built = Built'Old;
    --  the same of each radio message of the last Evaluate, by its place

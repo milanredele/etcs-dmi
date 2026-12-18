@@ -69,6 +69,27 @@ is
      with Global => (In_Out => (State, EVC_Radio.State)),
           Post => EVC_Radio.Sessions = EVC_Radio.Sessions'Old;
 
+   --  3.8.5.1.5: the order taken in the cycle by the group's message or
+   --  radio message of rank Rank in its cycle (EVC_Position.Rank_T)
+   procedure Rank_Order (Rank : EVC_Position.Rank_T)
+     with Global => (In_Out => State);
+
+   --  4.8.5.6 a), b): the next item released from the transition buffer
+   --  is evaluated: an order taken before it is stored prior to it
+   procedure Next_Message
+     with Global => (In_Out => State);
+
+   --  A.3.4.1.3 [1] with 3.8.5.1.5: the order deleted as Delete, unless
+   --  it was taken in the cycle from the message of rank From that asks
+   --  the deletion or from a later one; as the linking's (EVC_Position.
+   --  Delete_Linking_Beyond, the user's B8494): a deletion of No_Rank
+   --  (the timers of the MA, an item released from a transition buffer,
+   --  each after Next_Message) keeps the order taken since, and so does
+   --  an order of No_Rank (the released item's own)
+   procedure Delete_Prior (From : EVC_Position.Rank_T)
+     with Global => (In_Out => (State, EVC_Radio.State)),
+          Post => EVC_Radio.Sessions = EVC_Radio.Sessions'Old;
+
    --  4.8.3 [14], 3.5.3.5.2.1: RBC is the Accepting RBC of the order
    function Ordered (RBC : EVC_Radio.RBC_Id_T) return Boolean
      with Global => State;

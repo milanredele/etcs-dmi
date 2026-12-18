@@ -166,7 +166,8 @@ is
                      Proof_In => EVC_Odometry.State,
                      In_Out   => (EVC_Stored_Information.State,
                                 EVC_Position.State, EVC_Procedures.State,
-                                EVC_Sessions.State, EVC_Radio.State)),
+                                EVC_Sessions.State, EVC_Radio.State,
+                                EVC_Text_Messages.State)),
           Post => EVC_Position.Orientation = EVC_Position.Orientation'Old
                   and then EVC_Position.Manoeuvre_Orientation
                              = EVC_Position.Manoeuvre_Orientation'Old
@@ -189,8 +190,12 @@ is
             From => EVC_Stored_Information.Cut_Rank);
          EVC_Procedures.Delete_Beyond (EVC_Stored_Information.Cut_X,
                                        In_SH => Current_Mode = M_SH);
+         EVC_Text_Messages.Delete_Pending_Beyond
+           (EVC_Stored_Information.Cut_X,
+            From => EVC_Stored_Information.Cut_Rank);
          if EVC_Position.Border_Beyond (EVC_Stored_Information.Cut_X) then
-            EVC_Sessions.Delete_RBC_Order;
+            EVC_Sessions.Delete_Prior_Order
+              (From => EVC_Stored_Information.Cut_Rank);
             EVC_Position.Delete_Border;
          end if;
          EVC_Stored_Information.Cut_Taken;
@@ -688,6 +693,8 @@ is
                and then EVC_Position.Doubt_Under = DU0);
             exit when EVC_Stored_Information.Balise_Buffered = 0;
             EVC_Position.Next_Message;
+            EVC_Sessions.Next_Message;
+            EVC_Text_Messages.Next_Message;
             Release_One_Set (Ctx);
             Apply_Cut;
          end loop;
@@ -716,6 +723,8 @@ is
          --  4.8.5.6 a), b), 3.8.5.1.5: what was taken before this set or
          --  message is stored information for its deletions
          EVC_Position.Next_Message;
+         EVC_Sessions.Next_Message;
+         EVC_Text_Messages.Next_Message;
          if EVC_Stored_Information.Balise_Buffered > 0
            and then (not EVC_Radio_Authority.Has_Released
                      or else EVC_Radio_Authority.Buffered = 0

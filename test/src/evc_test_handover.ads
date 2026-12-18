@@ -149,4 +149,9 @@ package EVC_Test_Handover is
    --  again beside the Accepting RBC's
    procedure Scenario_Handover_Pending_Accepting;
 
+   --  A.3.4 [1] with 3.8.5.1.5: an RBC message repeating its transition
+   --  order with the MA shortened in rear of the order's border: the
+   --  message's own order kept, the handover performed at its border
+   procedure Scenario_Handover_Shortened_Repeat;
+
 end EVC_Test_Handover;

@@ -4578,11 +4578,20 @@ package body EVC_Test_Profiles is
                       & Rel_At'Image & ", records"
                       & SI_Seen (SI.Info_MA, SI.Change_Short_Refused)'Image);
             else
-               --  no shortening: refused, the brake requested, nothing
-               --  shortened at standstill (B11218, the user's)
-               Check (not MAu.MA.Withdrawn and then Last = 160_000
-                      and then TC_N = 40,
-                      Name & "refused without a shortening, the MA kept");
+               --  no shortening: refused, the brake requested and the
+               --  location based information shortened to the train at
+               --  standstill by the Evaluate of the cycle after the
+               --  release (3.16.2.4.4.2: no exception for a train already
+               --  standing; the user, 2026-12-18), no record of a refused
+               --  shortening
+               Check (MAu.MA.Withdrawn
+                      and then SB_Cm = Integer_64 (Rel_At + 1)
+                      and then SI_Seen (SI.Info_MA, SI.Change_Short_Refused)
+                               = 0,
+                      Name & "refused without a shortening at standstill: "
+                      & "the MA withdrawn to the train in the cycle after "
+                      & "the release (3.16.2.4.4.2), got withdrawn in"
+                      & SB_Cm'Image & ", released in" & Rel_At'Image);
             end if;
             EVC_Track_Description.Clear;
             EVC_Track_Conditions.Clear;
