@@ -30,4 +30,14 @@ package ESP32P4_PSRAM_Target is
    --  The bytes the memory test covers
    Test_Bytes : constant := 32 * 2**20;
 
+   --  The controller's core clock: its source (PSRAM_CLK_SRC_SEL: 0 the
+   --  40 MHz crystal, 2 the SPLL's 480 MHz) and its divisor less one;
+   --  the bus is half the core clock: 30 MHz, the SPLL / 8, which passed
+   --  the memory test over the 32 MB on the chip (2026-12-18; README, The
+   --  external RAM); at 40 MHz (/ 6) the cache's first access hung: above
+   --  it ESP-IDF tunes the read timing
+   Core_Source  : constant := 2;
+   Core_Div_Num : constant := 7;
+   Bus_MHz      : constant := 480 / (Core_Div_Num + 1) / 2;
+
 end ESP32P4_PSRAM_Target;

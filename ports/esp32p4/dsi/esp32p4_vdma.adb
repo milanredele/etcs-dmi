@@ -29,6 +29,9 @@ package body ESP32P4_VDMA is
    MMU_ITEM_INDEX   : constant := MSPI_Base + 16#380#;
    Page             : constant := 65_536;
 
+   --  The polls of the channel's enable bit before a block is refused
+   Enable_Polls : constant := 100_000;
+
    --  7.8: the common registers, channel 1's at 0x100
    DMAC_CFG0  : constant := DMAC_Base + 16#10#;
    DMAC_CHEN0 : constant := DMAC_Base + 16#18#;
@@ -75,9 +78,15 @@ package body ESP32P4_VDMA is
                           Started : out Boolean) is
    begin
       Started := False;
-      if Bytes < 8 or else Bytes mod 8 /= 0
-        or else (Reg (DMAC_CHEN0) and 1) /= 0
-      then
+      if Bytes < 8 or else Bytes mod 8 /= 0 then
+         return;
+      end if;
+      --  on the chip (2026-12-18) the block's done status comes before
+      --  the channel's enable bit falls: a bounded wait for it
+      for Poll in 1 .. Enable_Polls loop
+         exit when (Reg (DMAC_CHEN0) and 1) = 0;
+      end loop;
+      if (Reg (DMAC_CHEN0) and 1) /= 0 then
          return;
       end if;
       --  Every place below is from memory (the DesignWare AXI DMA's
@@ -86,8 +95,10 @@ package body ESP32P4_VDMA is
       --  status on (DMAC_EN [0], INT_EN [1])
       Set (DMAC_CFG0, 3);
       Set (INTCLEAR0, 16#FFFF_FFFF#);
-      --  7.13: one contiguous block at both ends (MULTBLK_TYPE 0)
-      Set (CFG0, 0);
+      --  7.13: one contiguous block at both ends (MULTBLK_TYPE 0), or
+      --  auto reloading at both ends (SRC_MULTBLK_TYPE [1:0] 1,
+      --  DST_MULTBLK_TYPE [3:2] 1: places from memory)
+      Set (CFG0, (if Reload then 5 else 0));
       --  7.14: memory to peripheral, the VDMA the flow controller
       --  (TT_FC 1, bits 2:0), the source's handshake by software (bit 3),
       --  the destination's by the hardware interface 0, the DSI
@@ -115,5 +126,20 @@ package body ESP32P4_VDMA is
    function Block_Done return Boolean is ((Reg (INTSTATUS0) and 1) /= 0);
 
    function Channel_Status return Unsigned_32 is (Reg (STATUS0));
+
+   function Enables return Unsigned_32 is (Reg (DMAC_CHEN0));
+
+   function Interrupts return Unsigned_32 is (Reg (INTSTATUS0));
+
+   procedure Next_Frame (Source : Unsigned_32; Bytes : Natural;
+                         Running : out Boolean) is
+   begin
+      if Reload then
+         Set (INTCLEAR0, 16#FFFF_FFFF#);
+         Running := (Reg (DMAC_CHEN0) and 1) /= 0;
+      else
+         Start_Frame (Source, Bytes, Running);
+      end if;
+   end Next_Frame;
 
 end ESP32P4_VDMA;

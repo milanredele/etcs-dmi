@@ -69,6 +69,13 @@ if [ -z "$TOOLCHAIN" ] || [ ! -f "$RTS/adalib/a-stream.ali" ]; then
    exit $SKIPPED
 fi
 
+# dsi and picture keep their objects apart per host (their projects'
+# Object_Dir): obj/esp32p4/dsi, dsi-board, dsi-fault
+case ${ESP32P4_HOST:-emulator} in
+   board) HOST_DIR=-board ;;
+   fault) HOST_DIR=-fault ;;
+   *)     HOST_DIR= ;;
+esac
 case ${1:-first} in
    first) PROJECT=first/esp32p4_first.gpr; EXE=first
           OUT=$ROOT/obj/esp32p4/first ;;
@@ -80,9 +87,9 @@ case ${1:-first} in
    link)  PROJECT=link/esp32p4_link.gpr; EXE=link
           OUT=$ROOT/obj/esp32p4/link ;;
    dsi)   PROJECT=dsi/esp32p4_dsi.gpr; EXE=dsi
-          OUT=$ROOT/obj/esp32p4/dsi ;;
+          OUT=$ROOT/obj/esp32p4/dsi$HOST_DIR ;;
    picture) PROJECT=picture/esp32p4_picture.gpr; EXE=picture
-          OUT=$ROOT/obj/esp32p4/picture ;;
+          OUT=$ROOT/obj/esp32p4/picture$HOST_DIR ;;
    i2c)   PROJECT=i2c/esp32p4_i2c.gpr; EXE=i2c
           OUT=$ROOT/obj/esp32p4/i2c ;;
    psram) PROJECT=psram/esp32p4_psram.gpr; EXE=psram

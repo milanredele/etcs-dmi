@@ -215,7 +215,9 @@ begin
    ESP32P4_PSRAM.Say := PSRAM_Trace.Say'Access;
    Mark;
    ESP32P4_PSRAM.Start (On_Chip, Modes, Echo);
-   Put_Line ("psram: controller up, 20 MHz from the crystal, " & Since);
+   Put_Line ("psram: controller up, bus " & Image (Bus_MHz) & " MHz ("
+             & "source " & Image (Core_Source) & " / "
+             & Image (Core_Div_Num + 1) & " / 2), " & Since);
    if On_Chip then
       Put_Line ("psram: MR0 " & H8 (Modes.MR0) & " MR1 " & H8 (Modes.MR1)
                 & " MR2 " & H8 (Modes.MR2) & " MR3 " & H8 (Modes.MR3)

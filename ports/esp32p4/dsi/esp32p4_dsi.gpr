@@ -10,16 +10,31 @@
 project ESP32P4_DSI is
 
    for Languages use ("Ada", "Asm_Cpp");
+   type Host_T is ("emulator", "board", "fault");
+   Host : Host_T := external ("ESP32P4_HOST", "emulator");
+   --  the PSRAM's scenario (ESP32P4_PSRAM_Target): the chip's or the
+   --  emulator's
+   Target := "emulator";
+   --  the objects apart per host: a unit of the same name in another
+   --  directory is not recompiled by its time stamp
+   Suffix := "";
+   case Host is
+      when "board" => Target := "board"; Suffix := "-board";
+      when "fault" => Suffix := "-fault";
+      when others  => null;
+   end case;
+
    for Source_Dirs use
      (".", "../first", "../link", "../panel", "../../mem", "../../../dmi",
-      "../clock", "../clock/" & External ("ESP32P4_HOST", "emulator"));
+      "../clock", "../clock/" & Host,
+      "../i2c", "../psram", "../psram/" & Target);
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
-      "clock_main.adb",
+      "clock_main.adb", "esp32p4_i2c_main.adb", "psram_main.adb",
       "esp32p4_link_main.adb", "esp32p4_dmi_link.ads",
       "esp32p4_dmi_link.adb");
-   for Object_Dir use "../../../obj/esp32p4/dsi";
-   for Exec_Dir use "../../../obj/esp32p4/dsi";
+   for Object_Dir use "../../../obj/esp32p4/dsi" & Suffix;
+   for Exec_Dir use "../../../obj/esp32p4/dsi" & Suffix;
    for Main use ("esp32p4_dsi_main.adb");
 
    package Builder is
@@ -46,6 +61,9 @@ project ESP32P4_DSI is
    package Linker is
       for Switches ("Ada") use
         ("-T", ESP32P4_DSI'Project_Dir & "../eth/memory.ld",
+         --  the ROM's SPI commands of ESP32P4_PSRAM (as its project)
+         "-Wl,--defsym=esp_rom_spi_cmd_config=0x4fc00108",
+         "-Wl,--defsym=esp_rom_spi_set_op_mode=0x4fc00110",
          "-Wl,--gc-sections", "-Wl,-Map=dsi.map");
    end Linker;
 

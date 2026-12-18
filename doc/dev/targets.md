@@ -111,7 +111,8 @@ Espressif's data sheet and reference manual), and what was seen only
 under the emulator. The board arrived on 2026-12-18: the first program,
 the DMI's render from flash (the frame equal to the golden) and the
 Ethernet driver's start ran on it that day (the README's "On the
-board"); every result below is still "under the emulator".
+board"); the results below are the emulator's unless a row names the
+chip's.
 [ports/esp32p4/run.sh](../../ports/esp32p4/run.sh) builds a program with
 [ports/esp32p4/build.sh](../../ports/esp32p4/build.sh), packs it into
 the image the chip's ROM starts from (our own packer,
@@ -127,13 +128,14 @@ with its attribution in the unit); the vendor's SDK is not linked.
 | `dmi` | the DMI renders `planning_fs` from flash on the emulated chip; the frame's SHA-256 against the golden |
 | `echo` | the Ethernet driver ([ports/esp32p4/eth/](../../ports/esp32p4/eth/)) and `ports/net`: UDP datagrams from the host echoed back |
 | `link` | the DMI's box ([ports/esp32p4/link/](../../ports/esp32p4/link/)): `DMI_Core`, its end of the link and `Net_Box`, against an on-board on the host; after every Render the box draws what changed on the panel's frame, received by the co-simulated panel |
-| `dsi` | the display's driver ([ports/esp32p4/dsi/](../../ports/esp32p4/dsi/)): the panel's commands and a test frame received by a co-simulated panel, a script of ours |
-| `picture` | the DMI's picture on the panel's frame, against the host's picture |
+| `dsi` | the display's driver ([ports/esp32p4/dsi/](../../ports/esp32p4/dsi/)): the panel's commands and a test frame received by a co-simulated panel, a script of ours; on the chip (no panel attached) the supplies, the PSRAM, the host and the D-PHY's PLL and lanes, the commands sent and the frame streamed from the PSRAM at 14 to 15 frames a second of the panel's 58 |
+| `picture` | the DMI's picture on the panel's frame, against the host's picture; on the chip the same start and the picture streamed |
 | `i2c` | the I2C bus ([ports/esp32p4/i2c/](../../ports/esp32p4/i2c/)): a scan, the codec's identity, the panel's power and backlight, the touch IC's identity and one report to a DMI point, against the emulator's register files; on the chip the scan and the codec ran (the panel was not attached) |
 | `probe` | what the ROM leaves and checks: printed, compared with nothing |
 
-What does not exist: the program on the chip itself, the panel's real
-initialisation, the touch inside the DMI's box (the `i2c` program polls
+What does not exist: the panel's real initialisation (no panel was
+attached to the chip yet), a steady picture (the PSRAM's bus at 30 MHz
+feeds a quarter of the panel's rate), the touch inside the DMI's box (the `i2c` program polls
 it alone), the Ethernet line through the PHY, the sound. The README's last section, "What the ESP Emulator gives
 of the rest of the box", says part by part what the emulator models
 and what only the board will show. The parts that need no emulator

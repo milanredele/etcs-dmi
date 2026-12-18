@@ -15,8 +15,9 @@
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 --  The kit's panel for a program of the board, in the order a program
---  calls it: Start_Panel (the DSI's clocks, the bridge, the host and the
---  D-PHY of ESP32P4_DSI, the ILI9881C's sequence of ILI9881C_Init with
+--  calls it: Prepare (the PSRAM's supply and controller, the panel's
+--  power over I2C, the D-PHY's supply), Start_Panel (the DSI's clocks,
+--  the bridge, the host and the D-PHY of ESP32P4_DSI, the ILI9881C's sequence of ILI9881C_Init with
 --  its delays), Draw (the panel's frame in the PSRAM written from a DMI
 --  frame, every line by ESP32P4_Panel.Panel_Line with the default
 --  placement; the PSRAM's MMU entries written at the first call; the DMI
@@ -26,6 +27,7 @@
 --  panel pixels of the DMI pixels that changed since the kept frame). The
 --  state: the mapping's flag, the stream's, the kept DMI frame (PSRAM).
 
+with Interfaces;
 with ESP32P4_DSI;
 with ESP32P4_Panel;
 
@@ -34,6 +36,36 @@ package ESP32P4_Display is
    --  The panel's frame: 720 x 1280, three bytes a pixel, blue first
    Frame_Bytes : constant :=
      3 * ESP32P4_Panel.Panel_Width * ESP32P4_Panel.Panel_Height;
+
+   --  What comes before the DSI, after ESP32P4_CPU_Clock.Start and
+   --  ESP32P4_Clock.Start, each step a line on UART0: the PSRAM's supply
+   --  (LDO VO2) and its controller (ESP32P4_PSRAM.Start; on the chip the
+   --  device's identity and the echo checked), the panel's power over
+   --  I2C when its microcontroller answers at 0x45
+   --  (ESP32P4_Panel_Power.Start_Sequence with its waits), the D-PHY's
+   --  supply (LDO VO3). Ready False, with its line, when the PSRAM or the
+   --  D-PHY's supply did not come: then nothing of the DSI is started.
+   --  The supplies are written only on the chip (ESP32P4_PSRAM_Target),
+   --  each only with the words approved for this chip
+   procedure Prepare (Ready : out Boolean);
+
+   --  Whether the panel's microcontroller answered at Prepare
+   function Panel_Found return Boolean;
+
+   --  The backlight on at Percent (0: off) when the panel was found
+   procedure Backlight (Percent : Natural);
+
+   --  Whether the program runs on the chip (ESP32P4_PSRAM_Target)
+   function On_Chip return Boolean;
+
+   --  After the panel's sequence: the controller's identity read back
+   --  over the DSI link (page 1 of the ILI9881C selected by 0xFF 0x98
+   --  0x81 0x01, its registers 0x00, 0x01, 0x02 read by
+   --  ESP32P4_DSI.DCS_Read: 0x98 0x81 0x5C for an ILI9881C, page 0
+   --  selected again); Result the first failure
+   type Identity_T is array (0 .. 2) of Interfaces.Unsigned_8;
+   procedure Read_Identity (Id     : out Identity_T;
+                            Result : out ESP32P4_DSI.Status_T);
 
    --  The DSI's clocks, the bridge, the host and the D-PHY brought up
    procedure Start_Panel (Result : out ESP32P4_DSI.Status_T);
@@ -63,5 +95,16 @@ package ESP32P4_Display is
 
    --  Whether the stream runs
    function Streaming return Boolean;
+
+   --  The stream served for Ms milliseconds of the box's clock, counting
+   --  the VDMA's blocks done (frames read from the PSRAM) and the
+   --  bridge's raw interrupts by bit (Register 44.36: 0 underrun, 1
+   --  vsync; cleared after each count), the bridge's FIFO status read
+   --  last
+   type Measure_T is record
+      Frames, Underruns, Vsyncs : Natural := 0;
+      FIFO_Status               : Interfaces.Unsigned_32 := 0;
+   end record;
+   procedure Measure (Ms : Natural; M : out Measure_T);
 
 end ESP32P4_Display;

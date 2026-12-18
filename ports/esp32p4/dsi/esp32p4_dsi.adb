@@ -26,8 +26,7 @@ package body ESP32P4_DSI is
    --  12.8, Registers 12.6, 12.7, 12.15, 12.16
    SOC_CLK_CTRL0  : constant := Clkrst_Base + 16#14#;
    SOC_CLK_CTRL1  : constant := Clkrst_Base + 16#18#;
-   PERI_CLK_CTRL02 : constant := Clkrst_Base + 16#38#;
-   PERI_CLK_CTRL03 : constant := Clkrst_Base + 16#3C#;
+   --  PERI_CLK_CTRL02 and _03 (0x38, 0x3C) are in the spec
 
    --  44.7.1, the bridge's registers (Registers 44.1 to 44.26)
    BRG_CLK_EN          : constant := Bridge_Base + 16#00#;
@@ -68,7 +67,6 @@ package body ESP32P4_DSI is
    HOST_CMD_MODE_CFG     : constant := Host_Base + 16#68#;
    HOST_GEN_HDR          : constant := Host_Base + 16#6C#;
    HOST_GEN_PLD_DATA     : constant := Host_Base + 16#70#;
-   HOST_CMD_PKT_STATUS   : constant := Host_Base + 16#74#;
    HOST_LPCLK_CTRL       : constant := Host_Base + 16#94#;
    HOST_PHY_TMR_LPCLK_CFG : constant := Host_Base + 16#98#;
    HOST_PHY_TMR_CFG      : constant := Host_Base + 16#9C#;
@@ -120,6 +118,23 @@ package body ESP32P4_DSI is
    function PHY_Status return Unsigned_32 is (Last_PHY_Status);
 
    function Host_Version return Unsigned_32 is (Reg (HOST_VERSION_REG));
+
+   function Peek (Address : Unsigned_32) return Unsigned_32 is
+     (Reg (Address));
+
+   procedure Clear_Bridge_Interrupts is
+   begin
+      Set (Bridge_Int_Clr, 16#FFFF_FFFF#);
+   end Clear_Bridge_Interrupts;
+
+   function Read_Code (Code : Unsigned_8) return Unsigned_8 is
+   begin
+      Set (HOST_PHY_TST_CTRL0, 2);
+      Set (HOST_PHY_TST_CTRL1, 16#1_0000# or Unsigned_32 (Code));
+      Set (HOST_PHY_TST_CTRL0, 0);
+      Set (HOST_PHY_TST_CTRL1, 0);
+      return Unsigned_8 (Shift_Right (Reg (HOST_PHY_TST_CTRL1), 8) and 16#FF#);
+   end Read_Code;
 
    procedure Start_Clocks (DPI_Divider : Positive) is
    begin
@@ -222,7 +237,9 @@ package body ESP32P4_DSI is
       Set (HOST_DPI_VCID, 0);
       Set (HOST_DPI_COLOR_CODING, 5);
       Set (HOST_DPI_CFG_POL, 0);
-      Set (HOST_PCKHDL_CFG, 0);
+      --  the bus turn-around for the panel's answers (BTA_EN [2], the
+      --  DesignWare layout's place, from memory)
+      Set (HOST_PCKHDL_CFG, 4);
       Set (HOST_VID_PKT_SIZE, Unsigned_32 (T.H_Active));
       Set (HOST_VID_NUM_CHUNKS, 0);
       Set (HOST_VID_NULL_SIZE, 0);
@@ -318,6 +335,37 @@ package body ESP32P4_DSI is
          end if;
       end loop;
    end Send;
+
+   procedure DCS_Read (Command : Unsigned_8;
+                       Value   : out Unsigned_8;
+                       Result  : out Status_T)
+   is
+      Size : Packet_T;
+      Read : Packet_T;
+   begin
+      Value := 0;
+      Size.DT := 16#37#;
+      Size.Data_0 := 1;
+      Send (Size, Result);
+      if Result /= OK then
+         return;
+      end if;
+      Read.DT := 16#06#;
+      Read.Data_0 := Command;
+      Send (Read, Result);
+      if Result /= OK then
+         return;
+      end if;
+      --  Register 44.81: GEN_PLD_R_EMPTY [4] (place from memory, the
+      --  chip's 0x00050015 after the writes has it set)
+      for Poll in 1 .. Max_Polls loop
+         if (Reg (Host_CMD_Pkt_Status) and 16#10#) = 0 then
+            Value := Unsigned_8 (Reg (HOST_GEN_PLD_DATA) and 16#FF#);
+            return;
+         end if;
+      end loop;
+      Result := No_Answer;
+   end DCS_Read;
 
    procedure Start_Video is
    begin

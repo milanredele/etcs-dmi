@@ -317,7 +317,7 @@ case $MODE in
       grep -a -E '^(etcs-dmi|dsi:)' "$OUT/uart.txt" || true
       cat "$OUT/dsi_panel.txt"
       N=$(wc -l < "$OUT/dsi_expected.txt" | tr -d ' ')
-      if [ $R -eq 0 ] && expect "dsi: host OK, phy status 0x000001fd" \
+      if [ $R -eq 0 ] && expect "dsi: host OK, phy status 0x000001fd, host version 0x3134312a" \
             "dsi: commands sent $N, bytes 415, OK" \
          && expect "dsi: video started, vdma status 0x00000000" \
          && cmp -s "$OUT/dsi_expected.txt" "$OUT/dsi/commands.txt" \
