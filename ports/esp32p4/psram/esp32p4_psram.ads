@@ -68,10 +68,11 @@ package ESP32P4_PSRAM is
    --  the identity ([PS] AP_HEX_PSRAM_REF_DATA)
    Echo_Word : constant := 16#5A6B_7C8D#;
 
-   --  Where the steps of Start are told, one line each, when set (the
-   --  program's UART; a hang shows after the last line)
-   type Say_T is access procedure (Text : String);
-   Say : Say_T := null;
+   --  Whether the steps of Start are told, one line each on UART0 (a
+   --  hang shows after the last line): the psram program's trace; a
+   --  flag, not a procedure of the caller's, so that the stack tool
+   --  follows every call (an indirect call is no bound)
+   Talk_Steps : Boolean := False;
 
    --  The device's commands that did not end within the limit
    Timeouts : Natural := 0;

@@ -14,8 +14,9 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
---  The psram program's trace on UART0: the steps of ESP32P4_PSRAM.Start
---  (its Say), and the registers the bring-up depends on.
+--  The psram program's trace on UART0: the registers the bring-up depends
+--  on, before and after ESP32P4_PSRAM.Start (whose steps it tells itself,
+--  ESP32P4_PSRAM.Talk_Steps).
 
 package PSRAM_Trace is
 
@@ -23,8 +24,5 @@ package PSRAM_Trace is
    --  HP_SYS_CLKRST (SOC_CLK_CTRL0, PERI_CLK_CTRL00, HP_RST_EN0), MSPI0's
    --  SRAM_CLK and DATE, MSPI1's CMD, CTRL, CLOCK, USER and DATE
    procedure Registers;
-
-   --  Text on a line; the registers after the controller's step
-   procedure Say (Text : String);
 
 end PSRAM_Trace;

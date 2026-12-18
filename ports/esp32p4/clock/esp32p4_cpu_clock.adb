@@ -218,6 +218,8 @@ package body ESP32P4_CPU_Clock is
          Result := Already_On_PLL;
          Analog_Read (3, P.Div_7_0, OK_P);
          Root := PLL_MHz (P, Crystal_MHz);
+         --  the lock as the reset left it, for the line
+         Analog_Read (Lock_Reg, Lock_Seen, OK_T);
          return;
       end if;
       PLL_For (Rate_MHz, Crystal_MHz, P, OK_P);

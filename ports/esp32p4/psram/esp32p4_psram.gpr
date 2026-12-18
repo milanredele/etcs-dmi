@@ -17,10 +17,15 @@ project ESP32P4_PSRAM is
       when others  => null;
    end case;
 
+   --  a test's variant (PSRAM_Probe: variant/none, the default; rom, the
+   --  ROM's two SPI functions measured and printed, see its spec)
+   type Variant_T is ("none", "rom");
+   Variant : Variant_T := external ("ESP32P4_TEST", "none");
+
    for Languages use ("Ada", "Asm_Cpp");
    for Source_Dirs use
      (".", Target, "../first", "../link", "../../mem",
-      "../clock", "../clock/" & Host);
+      "../clock", "../clock/" & Host, "variant/" & Variant);
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
       "clock_main.adb",
@@ -51,12 +56,24 @@ project ESP32P4_PSRAM is
    package Linker is
       --  the ROM's SPI commands (ESP-IDF's esp32p4.rom.ld, master of
       --  2026-12-18: the chip's ROM, not linked from anywhere)
-      for Switches ("Ada") use
-        ("-T", ESP32P4_PSRAM'Project_Dir & "../eth/memory.ld",
-         "-Wl,--defsym=esp_rom_spi_cmd_config=0x4fc00108",
-         "-Wl,--defsym=esp_rom_spi_cmd_start=0x4fc0010c",
-         "-Wl,--defsym=esp_rom_spi_set_op_mode=0x4fc00110",
-         "-Wl,--gc-sections", "-Wl,-Map=psram.map");
+      --  (the variant rom gives the two to its wrappers' callees and
+      --  the names to the wrappers)
+      case Variant is
+         when "none" =>
+            for Switches ("Ada") use
+              ("-T", ESP32P4_PSRAM'Project_Dir & "../eth/memory.ld",
+               "-Wl,--defsym=esp_rom_spi_cmd_config=0x4fc00108",
+               "-Wl,--defsym=esp_rom_spi_cmd_start=0x4fc0010c",
+               "-Wl,--defsym=esp_rom_spi_set_op_mode=0x4fc00110",
+               "-Wl,--gc-sections", "-Wl,-Map=psram.map");
+         when "rom" =>
+            for Switches ("Ada") use
+              ("-T", ESP32P4_PSRAM'Project_Dir & "../eth/memory.ld",
+               "-Wl,--defsym=probe_rom_cmd_config=0x4fc00108",
+               "-Wl,--defsym=esp_rom_spi_cmd_start=0x4fc0010c",
+               "-Wl,--defsym=probe_rom_set_op_mode=0x4fc00110",
+               "-Wl,--gc-sections", "-Wl,-Map=psram.map");
+      end case;
    end Linker;
 
 end ESP32P4_PSRAM;

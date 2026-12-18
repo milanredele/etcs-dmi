@@ -50,7 +50,10 @@
 # below it, ESP32P4_Stack_Guard, checked by the programs: an overflow
 # that writes them is reported, one that skips them is not); beside
 # each the secondary stack of the binder's -D8k
-# (picture, link) or the runtime's default (dmi), a static area.
+# (picture, link) or the runtime's default (dmi), a static area. The two
+# functions of the chip's ROM that link and picture call (the PSRAM's
+# commands) are counted at the frames stated below (ROM), measured on
+# the chip and read from the ROM's code, with a margin of ours.
 set -e
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -99,7 +102,8 @@ measure() {
          START=$OUT/esp32p4_dmi_start.o
          SKIP=none
          ENTRIES="--entry main"
-         OBJECTS="--object $OUT/esp32p4_board.o --object $START" ;;
+         OBJECTS="--object $OUT/esp32p4_board.o --object $START"
+         OUTSIDE_ROM=$ROM ;;
       *)
          PROJECT=ports/dmi/dmi_light.gpr
          XARGS=-XDMI_ARCH=$1
@@ -108,7 +112,8 @@ measure() {
          ENTRIES="--entry dmi_core__initialise --entry dmi_core__handle_message"
          ENTRIES="$ENTRIES --entry dmi_core__tick --entry dmi_core__render"
          ENTRIES="$ENTRIES --entry dmi_core__take_outbox"
-         OBJECTS="--object $OUT/target_host.o --object $OUT/start.o" ;;
+         OBJECTS="--object $OUT/target_host.o --object $OUT/start.o"
+         OUTSIDE_ROM= ;;
    esac
    STACK=$ROOT/obj/dmi_light/stack-$1
    if [ -z "${STACK_NO_BUILD:-}" ]; then
@@ -142,7 +147,7 @@ measure() {
       --objdump "$TOOLCHAIN/bin/$TRIPLET-objdump" \
       --libgcc "$TOOLCHAIN/$LIBGCC" \
       --budget "${STACK_BUDGET:-32768}" --top "${STACK_TOP:-20}" --indirect-ok \
-      $OBJECTS $DYNAMIC \
+      $OBJECTS $DYNAMIC $OUTSIDE_ROM \
       --self-once system__fat_flt__attr_float__decompose \
       $ENTRIES $EXTRA || return $?
    SS=$(sed -n 's/.*Runtime_Default_Sec_Stack_Size : constant Size_Type := \([0-9]*\);.*/\1/p' \
@@ -183,6 +188,32 @@ DYNAMIC="$DYNAMIC --dynamic dmi_data_entry__render=192"
 #   and the longest text it is given, 21 characters ("Trackside
 #   malfunction"): 27 B, 32 aligned to 16.
 DYNAMIC="$DYNAMIC --dynamic dmi_light_pictures__send_text=32"
+
+# The ESP32-P4 ROM's two SPI functions that ESP32P4_PSRAM.Command calls
+# (the board's programs that start the display: link, picture), outside
+# every library read: each one's depth below its caller stated (stack.py
+# --external), the larger of the measured and the read, plus ROM_MARGIN.
+# Measured on the chip (ROM esp32p4-eco7-20260109, the psram program's
+# variant rom, 2026-12-18: 4 KB painted below the caller, every command
+# of ESP32P4_PSRAM.Start, 13 calls of each, in every boot after a power-on
+# and after a restart) and under the ESP Emulator (its ROM eco5, the
+# start's four shapes of command): esp_rom_spi_set_op_mode 16 B,
+# esp_rom_spi_cmd_config 0 B. Read from the ROM's code, printed by the
+# same program (both revisions alike, at other addresses):
+# set_op_mode (eco7 0x4FC1_0796) saves s0, s1, s2 and ra by the
+# millicode routine its first "jal t0" calls ("c.addi sp, -16"), calls
+# the hook its table names through a pointer in the ROM's data (eco7
+# 0x4FC1_075E: register writes, no frame, no call), switches by a table
+# inside itself and returns by the restore routine; cmd_config (eco7
+# 0x4FC1_0944) writes registers without a frame or a call: 16 and 0 B.
+# ROM_MARGIN, 48 B, ours (the user's to confirm): the largest frame of
+# that millicode save (libgcc's __riscv_save_12 on RV32, 64 B: every
+# callee-saved register and ra) less the 16 read, so that a revision of
+# the ROM saving more registers still fits; a hook that calls further,
+# or a ROM whose functions differ otherwise, is not covered.
+ROM_MARGIN=48
+ROM="--external esp_rom_spi_set_op_mode=$((16 + ROM_MARGIN))"
+ROM="$ROM --external esp_rom_spi_cmd_config=$((0 + ROM_MARGIN))"
 
 # The budget: 32 KiB (the user's decision of 2026-12-13), the tool
 # fails above it and prints the margin, for each core; the script fails

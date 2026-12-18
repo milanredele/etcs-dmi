@@ -35,6 +35,7 @@ with ESP32P4_LDO;          use ESP32P4_LDO;
 with ESP32P4_LDO_Chip;
 with ESP32P4_PSRAM;
 with ESP32P4_PSRAM_Target; use ESP32P4_PSRAM_Target;
+with PSRAM_Probe;
 with PSRAM_Trace;
 with Interfaces;           use Interfaces;
 with Mem_C;
@@ -212,9 +213,12 @@ begin
       Supply_On;
    end if;
    PSRAM_Trace.Registers;
-   ESP32P4_PSRAM.Say := PSRAM_Trace.Say'Access;
+   ESP32P4_PSRAM.Talk_Steps := True;
    Mark;
+   PSRAM_Probe.Before_Start;
    ESP32P4_PSRAM.Start (On_Chip, Modes, Echo);
+   PSRAM_Probe.After_Start;
+   PSRAM_Trace.Registers;
    Put_Line ("psram: controller up, bus " & Image (Bus_MHz) & " MHz ("
              & "source " & Image (Core_Source) & " / "
              & Image (Core_Div_Num + 1) & " / 2), " & Since);
