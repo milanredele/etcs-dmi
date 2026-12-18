@@ -157,6 +157,7 @@ start esp32p4_panel_test 1 ./obj/esp32p4_panel_test
 start esp32p4_emac_ring_test 1 ./obj/esp32p4_emac_ring_test
 start esp32p4_dsi_test 1 ./obj/esp32p4_dsi_test
 start esp32p4_pack_test 1 ./obj/esp32p4_pack_test
+start esp32p4_ldo_test 1 ./obj/esp32p4_ldo_test
 # the memory routines of the bare targets: every alignment and length
 start mem_test 1 ./obj/mem_test
 # the website's documentation: every chapter converts, every link and demo

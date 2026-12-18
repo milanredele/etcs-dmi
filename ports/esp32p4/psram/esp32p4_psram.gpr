@@ -1,0 +1,53 @@
+--  The PSRAM's program for the DMI's board (ports/esp32p4/build.sh psram):
+--  the LDO's words, the PSRAM's controller and device, a memory test.
+--  Loaded by the ROM into L2MEM as the Ethernet's program (its
+--  memory.ld), the start, ESP32P4_Board and ESP32P4_Clock shared with the
+--  other programs. ESP32P4_TARGET chooses ESP32P4_PSRAM_Target: "board"
+--  (the default, what board.sh runs) or "emulator" (run.sh psram).
+
+project ESP32P4_PSRAM is
+
+   type Target_T is ("board", "emulator");
+   Target : Target_T := external ("ESP32P4_TARGET", "board");
+
+   for Languages use ("Ada", "Asm_Cpp");
+   for Source_Dirs use
+     (".", Target, "../first", "../link", "../../mem");
+   for Excluded_Source_Files use
+     ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
+      "esp32p4_link_main.adb", "esp32p4_dmi_link.ads",
+      "esp32p4_dmi_link.adb");
+   for Object_Dir use "../../../obj/esp32p4/psram-" & Target;
+   for Exec_Dir use "../../../obj/esp32p4/psram-" & Target;
+   for Main use ("psram_main.adb");
+
+   package Builder is
+      for Executable ("psram_main.adb") use "psram";
+   end Builder;
+
+   package Compiler is
+      for Switches ("Ada") use
+        ("-O2", "-gnatwa", "-gnatw.X", "-g",
+         "-ffunction-sections", "-fdata-sections");
+      for Switches ("mem_c.adb") use
+        Compiler'Switches ("Ada")
+        & ("-fno-tree-loop-distribute-patterns", "-funroll-loops", "-gnatp");
+      for Switches ("Asm_Cpp") use ("-g");
+   end Compiler;
+
+   package Binder is
+      for Switches ("Ada") use ("-D8k");
+   end Binder;
+
+   package Linker is
+      --  the ROM's SPI commands (ESP-IDF's esp32p4.rom.ld, master of
+      --  2026-12-18: the chip's ROM, not linked from anywhere)
+      for Switches ("Ada") use
+        ("-T", ESP32P4_PSRAM'Project_Dir & "../eth/memory.ld",
+         "-Wl,--defsym=esp_rom_spi_cmd_config=0x4fc00108",
+         "-Wl,--defsym=esp_rom_spi_cmd_start=0x4fc0010c",
+         "-Wl,--defsym=esp_rom_spi_set_op_mode=0x4fc00110",
+         "-Wl,--gc-sections", "-Wl,-Map=psram.map");
+   end Linker;
+
+end ESP32P4_PSRAM;

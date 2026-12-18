@@ -516,7 +516,37 @@ case $MODE in
       fi
       echo "esp32p4: link: failed (obj/esp32p4/run/uart.txt, link.txt, link_restart.txt, emu.log)"
       exit 1 ;;
+   psram)
+      # the PSRAM's program: the board's build kept building, the
+      # emulator's run (no command to the device: its
+      # ESP32P4_PSRAM_Target)
+      for T in board emulator; do
+         B=0
+         ESP32P4_TARGET=$T sh "$ROOT/ports/esp32p4/build.sh" psram > "$OUT/build.txt" 2>&1 || B=$?
+         if [ $B -eq $SKIPPED ]; then
+            grep SKIPPED "$OUT/build.txt"
+            exit $SKIPPED
+         elif [ $B -ne 0 ]; then
+            cat "$OUT/build.txt"
+            exit 1
+         fi
+      done
+      $PY "$PACK" --flash "$OUT/psram_flash.bin" 0x10000 \
+         "0x2000=$ROOT/obj/esp32p4/psram-emulator/psram.bin"
+      START=$(date +%s)
+      emulate "$OUT/psram_flash.bin" "${EMU_TIME_PSRAM:-120}" "psram: done"
+      END=$(date +%s)
+      grep -a '^psram: ' "$OUT/uart.txt" || true
+      if expect "psram: identity not asked (emulator)" \
+            "psram: mapped 256 pages, entry 0 0x00000c00, last 0x00000cff" \
+            "psram: 16777216 B through 0x48000000, 0 differences" \
+            "psram: done, 0 differences"; then
+         echo "esp32p4: psram: the controller's registers written, 256 MMU entries, the emulator's 16 MB written and read with its address, its complement, a walking bit and the pages' ends, again after a second, 0 differences (esp-emu $EMU_VERSION, $((END - START)) s)"
+         exit 0
+      fi
+      echo "esp32p4: psram: failed (obj/esp32p4/run/uart.txt, emu.log)"
+      exit 1 ;;
    *)
-      echo "esp32p4: unknown mode $MODE (first, dmi, probe, echo, link, dsi, picture)"
+      echo "esp32p4: unknown mode $MODE (first, dmi, probe, echo, link, dsi, picture, psram)"
       exit 1 ;;
 esac
