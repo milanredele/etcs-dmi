@@ -174,8 +174,9 @@ is
    function Default_Gradient return Gradient_T
      with Global => State;
 
-   --  Level crossings (packet 88)
-   Max_LX : constant := 16;
+   --  Level crossings (packet 88); the bound the user's of 2026-12-18,
+   --  twice SUBSET-040 4.3.2.1 v) as the profile stores'
+   Max_LX : constant := 20;
    type LX_T is record
       Used          : Boolean := False;
       Id            : NID_LX_T := 0;

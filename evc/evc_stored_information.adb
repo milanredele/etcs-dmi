@@ -5394,7 +5394,7 @@ is
    --  5.16.1.4, 5.16.1.5: a level crossing not protected whose
    --  status the driver is informed of, while the min safe front end is
    --  in rear of its end (LX01, the symbol 38 of MSG_TRACK_COND; the
-   --  numbers 232 .. 247, apart from those of EVC_Track_Conditions)
+   --  numbers 232 .. 251, apart from those of EVC_Track_Conditions)
    procedure Build_LX_Indications (T     : Origin_Table_T;
                                    Train : Train_Frame_T;
                                    Ahead : Sense_T)
@@ -5411,7 +5411,7 @@ is
          begin
             for I in 1 .. EVC_Track_Description.Max_LX loop
                exit when Indicated_N = EVC_DMI_Port.Max_Track_Cond;
-               --  not unrolled by the proof (16 iterations, the range of L)
+               --  not unrolled by the proof (20 iterations, the range of L)
                pragma Loop_Invariant
                  (Indicated_N < EVC_DMI_Port.Max_Track_Cond);
                if L (I).Used and then not L (I).Protected_LX
