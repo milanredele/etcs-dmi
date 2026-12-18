@@ -321,16 +321,15 @@ is
    end record;
 
    --  The packets of a message per store of this unit, counted from the
-   --  index of its packets without a decode; Modes its packets 80 (32
-   --  mode profiles a packet: never judged without the decode)
+   --  index of its packets without a decode (the mode profiles of its
+   --  packets 80 are judged by the caller against the store of
+   --  EVC_Movement_Authority, each packet 80 decoded alone)
    type Packets_T is record
-      SSP, Gradients, ASP, PBD, Adhesion, TSR, LX, Suit, Modes : Natural
-        := 0;
+      SSP, Gradients, ASP, PBD, Adhesion, TSR, LX, Suit : Natural := 0;
    end record;
 
    --  Every store of this unit has room for the packets K of a message
-   --  whatever they bring (EVC_Profiles.Room_For); a message with a
-   --  packet 80 is counted by its decode
+   --  whatever they bring (EVC_Profiles.Room_For)
    function Room_For (K : Packets_T) return Boolean
      with Global => State;
 

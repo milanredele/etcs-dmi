@@ -2630,10 +2630,31 @@ is
          when K69    => Plus (C.Platforms);
          when K88    => Plus (D.LX);
          when K70    => Plus (D.Suit);
-         when K80    => Plus (D.Modes);
          when others => null;
       end case;
    end Count_Packet;
+
+   --  The first count of the mode profiles: the packet 80 in R, decoded
+   --  alone, fits the store whatever the message's MA (its profiles
+   --  beside every one stored now, the room of an infill MA and the
+   --  least; every packet 80 of the message, of either direction or
+   --  acceptance, so at least those Judge_Room would count). Fit left
+   --  False by a packet that does not decode or fit so: the message is
+   --  then judged by the full decode
+   procedure Modes_Fit_Alone (R   : in out Reader_T;
+                              L   : ETCS_Catalogue.Layout_T;
+                              Fit : in out Boolean)
+     with No_Inline,
+          Global => (Input => EVC_Movement_Authority.State)
+   is
+      X  : ETCS_Track_Packets.P80.Packet_T;
+      OK : Boolean;
+   begin
+      EVC_Air_Gap.Decode_80 (R, L, X, OK);
+      Fit := Fit and then OK
+        and then EVC_Movement_Authority.Mode_Profiles_Fit
+                   (EVC_Movement_Authority.Mode_Profiles_Of (X), True);
+   end Modes_Fit_Alone;
 
    --  The same of the level crossings' and the route suitability
    --  data's packets (stores of places, not of EVC_Profiles)
@@ -2982,6 +3003,38 @@ is
       end if;
    end Note_Unstored;
 
+   --  The first count of the message of the taken group Tk: every store
+   --  packet of it has room whatever it brings (no decode but of the
+   --  packets 80, Modes_Fit_Alone)
+   procedure Group_Room_Undecoded (Tk : EVC_Position.Taken_T;
+                                   Fit : out Boolean)
+   is
+      DK : EVC_Track_Description.Packets_T;
+      CK : EVC_Track_Conditions.Packets_T;
+   begin
+      Fit := True;
+      for J in Tk.First .. Tk.First + Tk.Count - 1 loop
+         pragma Loop_Invariant (True);
+         for P in 1 .. EVC_Position.Taken_Packet_Count (J) loop
+            pragma Loop_Invariant (True);
+            declare
+               E : constant ETCS_Packet_Index.Entry_T :=
+                 EVC_Position.Taken_Entry (J, P);
+               K : constant Order_Kind_T := Store_Order (E.Kind);
+               R : Reader_T;
+            begin
+               Count_Packet (K, DK, CK);
+               if K = K80 and then Fit then
+                  EVC_Position.Open_Taken_Packet (J, P, R);
+                  Modes_Fit_Alone (R, E.Layout, Fit);
+               end if;
+            end;
+         end loop;
+      end loop;
+      Fit := Fit and then EVC_Track_Description.Room_For (DK)
+        and then EVC_Track_Conditions.Room_For (CK);
+   end Group_Room_Undecoded;
+
    --  The message of the taken group Tk leaves room in every profile
    --  store: its packets that Take_Group would give a store (valid for
    --  the direction, accepted by the filters of 4.8 with the context
@@ -3006,22 +3059,11 @@ is
       D     : EVC_Track_Description.Needs_T;
       C     : EVC_Track_Conditions.Needs_T;
       Lower : Boolean := Ctx.ASP_Lower_Categories;
-      DK    : EVC_Track_Description.Packets_T;
-      CK    : EVC_Track_Conditions.Packets_T;
       Del   : Deletion_T;
+      Fit   : Boolean;
    begin
-      --  room for every store packet of the message: no decode
-      for J in Tk.First .. Tk.First + Tk.Count - 1 loop
-         pragma Loop_Invariant (True);
-         for P in 1 .. EVC_Position.Taken_Packet_Count (J) loop
-            pragma Loop_Invariant (True);
-            Count_Packet (Store_Order (EVC_Position.Taken_Entry (J, P).Kind),
-                          DK, CK);
-         end loop;
-      end loop;
-      if EVC_Track_Description.Room_For (DK)
-        and then EVC_Track_Conditions.Room_For (CK)
-      then
+      Group_Room_Undecoded (Tk, Fit);
+      if Fit then
          Room := Room_Fits;
          return;
       end if;
@@ -3298,13 +3340,25 @@ is
       DK  : EVC_Track_Description.Packets_T;
       CK  : EVC_Track_Conditions.Packets_T;
       Del : Deletion_T;
+      Fit : Boolean := True;
    begin
-      --  room for every store packet of the set: no decode
+      --  room for every store packet of the set: no decode but of the
+      --  packets 80
       for P in 1 .. Balise_Buffer.Info (S).Count loop
          pragma Loop_Invariant (True);
-         Count_Packet (Store_Order (Balise_Buffer.Kind (S, P)), DK, CK);
+         declare
+            K : constant Order_Kind_T :=
+              Store_Order (Balise_Buffer.Kind (S, P));
+            R : Reader_T;
+         begin
+            Count_Packet (K, DK, CK);
+            if K = K80 and then Fit then
+               Balise_Buffer.Open (S, P, R);
+               Modes_Fit_Alone (R, Balise_Buffer.Layout (S, P), Fit);
+            end if;
+         end;
       end loop;
-      if EVC_Track_Description.Room_For (DK)
+      if Fit and then EVC_Track_Description.Room_For (DK)
         and then EVC_Track_Conditions.Room_For (CK)
       then
          Room := Room_Fits;
@@ -3774,15 +3828,27 @@ is
       C  : EVC_Track_Conditions.Needs_T;
       DK : EVC_Track_Description.Packets_T;
       CK : EVC_Track_Conditions.Packets_T;
+      Fit : Boolean := True;
    begin
       Del := (others => <>);
-      --  room for every store packet of the message: no decode
+      --  room for every store packet of the message: no decode but of
+      --  the packets 80
       for P in 1 .. EVC_Radio_Info.Packet_Count (I) loop
          pragma Loop_Invariant (True);
-         Count_Packet (Store_Order (EVC_Radio_Info.Packet_Entry (I, P).Kind),
-                       DK, CK);
+         declare
+            E : constant ETCS_Packet_Index.Entry_T :=
+              EVC_Radio_Info.Packet_Entry (I, P);
+            K : constant Order_Kind_T := Store_Order (E.Kind);
+            R : Reader_T;
+         begin
+            Count_Packet (K, DK, CK);
+            if K = K80 and then Fit then
+               EVC_Radio_Info.Open_Packet (I, P, R);
+               Modes_Fit_Alone (R, E.Layout, Fit);
+            end if;
+         end;
       end loop;
-      if EVC_Track_Description.Room_For (DK)
+      if Fit and then EVC_Track_Description.Room_For (DK)
         and then EVC_Track_Conditions.Room_For (CK)
       then
          Room := Room_Fits;
@@ -4705,14 +4771,26 @@ is
       DK  : EVC_Track_Description.Packets_T;
       CK  : EVC_Track_Conditions.Packets_T;
       Del : Deletion_T;
+      Fit : Boolean := True;
    begin
-      --  room for every store packet of the message: no decode
+      --  room for every store packet of the message: no decode but of
+      --  the packets 80
       for P in 1 .. EVC_Received.Loop_Packet_Count loop
          pragma Loop_Invariant (True);
-         Count_Packet (Store_Order (EVC_Received.Loop_Packet (P).Kind),
-                       DK, CK);
+         declare
+            E : constant ETCS_Packet_Index.Entry_T :=
+              EVC_Received.Loop_Packet (P);
+            K : constant Order_Kind_T := Store_Order (E.Kind);
+            R : Reader_T;
+         begin
+            Count_Packet (K, DK, CK);
+            if K = K80 and then Fit then
+               EVC_Received.Open_Loop_Packet (P, R);
+               Modes_Fit_Alone (R, E.Layout, Fit);
+            end if;
+         end;
       end loop;
-      if EVC_Track_Description.Room_For (DK)
+      if Fit and then EVC_Track_Description.Room_For (DK)
         and then EVC_Track_Conditions.Room_For (CK)
       then
          Room := Room_Fits;
