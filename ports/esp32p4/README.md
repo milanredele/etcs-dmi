@@ -482,6 +482,13 @@ through `GT9271_Report.Parse` and `ESP32P4_Panel.To_DMI` (panel 403,
 391 to DMI 154, 210). The display's program then read the controller's
 identity back over the DSI link, `98 81 5c` (the ILI9881C): the link
 works in both directions.
+On the glass (the user's eyes, the same evening): with our test picture
+the panel is blue but for a strip a few lines wide at one short edge
+that flickers; with the DSI host's own pattern generator in place of
+our frame (VID_MODE_CFG bit 16, a temporary build) **clean, steady
+colour bars**: the panel's start, its 203 commands and the 80 MHz
+timings hold for this panel, and what is missing for a picture is the
+frame's supply from the PSRAM at the panel's rate (B11481).
 
 A master of our own on the controller I2C0, from [TRM] chapter 48 alone,
 polled (`ESP32P4_I2C`), its arithmetic apart and tested on the host
