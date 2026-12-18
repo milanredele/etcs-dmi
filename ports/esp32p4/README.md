@@ -584,6 +584,184 @@ after it); a digest (700 ms of the emulator) is printed when the link
 is lost or back and at most once a second while messages come. Exit 0,
 1, or 77.
 
+## The external RAM (ports/esp32p4/psram)
+
+The 32 MB of PSRAM in the ESP32-P4NRW32X's package, readable and
+writable at 0x4800_0000 by a program of ours. [TRM] 1.0 has no chapter
+for its controller, the cache or the MMU at register level (B10682); the
+sources are [IDF] of master of 2026-12-18 (revision 3 of the chip:
+`components/soc/esp32p4/register/hw_ver3/soc/`), Apache-2.0, read as
+documentation, each file named where its numbers are used:
+[PS] `esp_psram/device/esp_psram_impl_ap_hex.c` (the AP HEX PSRAM's
+start), [PL] `esp_hal_mspi/esp32p4/include/hal/psram_ctrlr_ll.h`,
+[ML] `esp_hal_mspi/esp32p4/include/hal/mspi_ll.h`,
+[LL] `esp_hal_pmu/esp32p4/include/hal/ldo_ll.h`,
+[KL] `esp_hw_support/port/esp32p4/Kconfig.ldo`,
+[KS] `esp_psram/esp32p4/Kconfig.spiram`,
+[MT] `esp_mspi/mspi_timing_tuning/port/esp32p4/mspi_timing_tuning_configs.h`,
+[RL] `esp_rom/esp32p4/ld/esp32p4.rom.ld`, [RO] `esp_rom/esp32p4/include/esp32p4/rom/opi_flash.h`
+and `esp_rom/include/esp_rom_spiflash.h`, and the register headers
+`pmu_reg.h`, `efuse_reg.h`, `hp_sys_clkrst_reg.h`,
+`iomux_mspi_pin_reg.h`, `spi_mem_s_reg.h` (MSPI0 of the PSRAM, the
+AXI side), `spi1_mem_s_reg.h` (MSPI1, the command side), `reg_base.h`,
+`ext_mem_defs.h`.
+
+**The plan, written before the build (2026-12-18).**
+
+1. **The supply.** VDD_PSRAM_0 (pin 59) and VDD_PSRAM_1 (pin 67) are on
+   the net ESP_LDO_VO2 ([S], the drawing read at 400 dpi: both pins to
+   C49 0.1 uF, C50 1 uF and the label ESP_LDO_VO2), the chip's LDO
+   channel 2; VDD_MIPI_DPHY (pin 41) is on ESP_LDO_VO3 (C61, C62, C63),
+   channel 3; VDDO_FLASH (71) is VO1 but the flash takes ESP_3V3 through
+   R41. ESP-IDF names channel 2 "PSRAM and MPLL" at 1800 mV ([KL]: range
+   2 2, default `ESP_LDO_VOLTAGE_PSRAM_1800_MV`, a stable delay of 200 us;
+   v5.5.1 said 1900 mV) and **acquires it nowhere in master**: the
+   channel is reserved, not switched on, so the hardware has it on after
+   the reset ("force_tieh_sel 0: efuse, i.e. by hardware" in [LL]). The
+   PMU's registers ([LL] `ldo_ll_*`, `pmu_reg.h`; PMU at 0x5011_5000):
+   channel n's pair is `ext_ldo[{0, 3, 1, 4}(n - 1)]`, so VO2 is
+   PMU_EXT_LDO_P1_0P1A_REG 0x5011_51D0 (bit 7 force_tieh_sel, 8 xpd,
+   11:9 tieh_sel, 14 tieh) and its _ANA_REG 0x5011_51D4 (25:23 mul, 26
+   en_vdet, 27 en_cur_lim, 31:28 dref); VO3 is P0_0P2A at 0x5011_51C0 /
+   51C4. The voltage ([LL] `ldo_ll_voltage_to_dref_mul`): Vref = 0.5 V +
+   dref x 50 mV for dref 0 .. 8, 1.0 V + (dref - 9) x 100 mV for 9 .. 15,
+   Vout = Vref x (4 + mul) / 4 (so up to 4.4 V: a wrong code can damage),
+   trimmed by the eFuse's K, Vos, C for VO3 and VO4, and for VO2 at
+   1800 mV the eFuse's own dref and mul (EFUSE_RD_MAC_SYS_2_REG
+   0x5012_D04C bits 31:28, _3_REG 0x5012_D050 bits 5:3) when the block
+   version is 1 or more. **Plan: read, do not write.** The program prints
+   both channels' registers and the eFuse's values, and the words it would
+   write for VO2 at 1800 mV; it writes no regulator unless the PSRAM does
+   not answer, and then only after "main"'s answer to those values.
+2. **The controller's clock and pins.** The PSRAM's MSPI0 (0x5008_E000,
+   the AXI side the cache reads) and MSPI1 (0x5008_F000, the command side
+   for the device's registers) have their bus clocks on after the reset
+   (HP_SYS_CLKRST_SOC_CLK_CTRL0 bit 31 PSRAM_SYS_CLK_EN, PERI_CLK_CTRL00
+   0x500E_6030 bits 14 PLL_CLK_EN and 15 CORE_CLK_EN, all default 1) and
+   their source the crystal (PERI_CLK_CTRL00 13:12 PSRAM_CLK_SRC_SEL,
+   default 0 = XTAL; 1 MPLL, 2 SPLL, 3 CPLL; core divider 23:16 default
+   0 = 1). ESP-IDF starts the MPLL at 400 MHz (an analog PLL behind the
+   ROM's I2C to the analog blocks, undocumented) and divides by 2 for
+   200 MHz. **Ours: the crystal, divided by 2, 20 MHz**, ESP-IDF's
+   slowest rate ([KS] `SPIRAM_SPEED_20M`), which needs **no timing
+   tuning** ([MT]: tuning only at 80, 200 and 250 MHz) and none of the
+   core's clocks: the bring-up depends on the 40 MHz crystal alone, so
+   the core's PLL (e8/esp32p4-clock) changes nothing of it. The pins are
+   dedicated (no GPIO matrix): drive 2 on the 20 PSRAM pins
+   (IOMUX_MSPI_PIN at 0x500E_1200, D 0x1C .. DQS_1 0x68, DRV bits 13:12,
+   DQS's 16:15) and the DQS pads' XPD (bit 0 of 0x3C and 0x68) ([ML]
+   `mspi_timing_ll_pin_drv_set (2)`, `mspi_timing_ll_enable_dqs`). Reset
+   pulse of HP_RST_EN0 (0x500E_60C0) bits 23, 25 (DUAL_MSPI AXI, APB).
+3. **The PSRAM's own start** ([PS] `esp_psram_impl_enable`, the 20 MHz
+   branch): chip select timing (setup 4, hold 4, hold delay 3:
+   SPI_MEM_S_SMEM_AC 0x1A0), split transfers at 2048 B pages
+   (SMEM_ECC_CTRL 0x174), both MSPIs' dividers (SPI_MEM_S_SRAM_CLK 0x50,
+   SPI1_MEM_S_CLOCK 0x14: N 1, H 0, L 1), the DLL's calibration bit; then
+   **the device's mode registers** by commands of 16 bits in 8-line DDR
+   (register read 0x4040 with 8 dummy bits, register write 0xC0C0, 32-bit
+   addresses): MR0/MR1 and MR4 read, latency fixed with read latency 2,
+   drive 0, write latency 2 written, MR8 burst 2048 B, row boundary
+   crossing, x16; a word 0x5A6B_7C8D written by 0x8080 and read back by
+   0x0000 (18 dummy bits); then MR0 .. MR8 read again: **the identity**,
+   vendor MR1[4:0] (0x0D AP Memory, 0x1A UnilC), generation MR2[4:3],
+   density MR2[2:0] (7: 256 Mbit = 32 MB), good die MR2[7:5] = 6. These
+   commands go through **the ROM's** `esp_rom_spi_set_op_mode`
+   (0x4FC0_0110, mode 7 = OPI DTR), `esp_rom_spi_cmd_config` (0x4FC0_0108)
+   and `esp_rom_spi_cmd_start` (0x4FC0_010C) on MSPI 3 with chip select
+   mask 2, as [PL] `psram_ctrlr_ll_common_transaction` calls them ([RL],
+   [RO]: the alternative is MSPI1's user-command registers, undocumented);
+   the ROM's start waits for the command's end without a limit, so a
+   controller that does not answer hangs the program (the next run's reset
+   ends it). Then MSPI0 for the cache's accesses: write command 0x8080
+   and read 0x0000 of 16 bits, 32-bit addresses, write dummy 8, read
+   dummy 18, variable dummy, DDR, 8 lines for command and address, 16 for
+   data, the AXI port on, splicing on (SPI_MEM_S_CACHE_SCTRL 0x40,
+   SRAM_CMD 0x44, SRAM_DRD_CMD 0x48, SRAM_DWR_CMD 0x4C, SMEM_DDR 0xD8,
+   CACHE_FCTRL 0x3C, CTRL1 0x0C).
+4. **The MMU and the cache.** The PSRAM's MMU (SPI_MEM_S_MMU_ITEM_INDEX
+   0x5008_E380, CONTENT 0x5008_E37C; [IDF] `mmu_ll_write_entry`): entry n
+   maps 0x4800_0000 + n x 64 KB to the PSRAM's page n with bit 11 valid
+   and bit 10 PSRAM; `ESP32P4_VDMA.Map_PSRAM` writes exactly these, for
+   the frame's 43 pages; the test maps all 512 (32 MB). The L2 cache that
+   already serves the code in flash serves the PSRAM too ([IDF]
+   `cache_ll_l1_enable_bus` is empty on the P4: no bus to open); the
+   uncached view 0x8800_0000 ([TRM] 9.3.3.1 p. 911) is tried once.
+5. **The size**: from MR2's density, checked against 32 MB.
+6. **Under the emulator** nothing of the controller is modelled and the
+   memory is there at once: the program's commands to the device are not
+   sent (the scenario constant of `ESP32P4_PSRAM_Target`, the board's by
+   default in `board.sh`'s build); the register writes are made and the
+   memory test runs on the emulator's memory, which holds 16 MB as
+   `run.sh` starts it (above 0x4900_0000 a word written reads 0), so the
+   emulator's build tests 16 MB.
+
+**What was built.** `ESP32P4_LDO` (the arithmetic, pure: the
+registers' addresses, ESP-IDF's search for the code, the eFuse's trims
+and own codes, the windows VO2 1700 .. 1950 mV and VO3 2400 .. 2600 mV,
+VO1 and VO4 refused; `obj/esp32p4_ldo_test`, 33 checks, in
+`test/check.sh`), `ESP32P4_LDO_Chip` (the words read, the eFuse read, a
+plan's words written only when they equal the words approved, read back
+after the write and after the wait), `ESP32P4_PSRAM` (the steps above),
+the program `psram` (`build.sh psram`; `ESP32P4_TARGET=board`, the
+default, or `emulator`: `ESP32P4_PSRAM_Target` is the one difference,
+the commands to the device, the bytes tested, the uncached view) and
+`run.sh psram`. Two departures from the plan, both from the chip:
+**the ROM's `esp_rom_spi_cmd_start` is not called** (it waits without a
+limit: the program sets SPI1_MEM_S_USR, bit 18 of 0x5008_F000, itself,
+CS1 alone by SPI1_MEM_S_MISC bits 1:0 = 1, the data in W0 0x5008_F058,
+and gives up after 100 000 reads of CMD); the ROM's
+`esp_rom_spi_set_op_mode` and `esp_rom_spi_cmd_config` are used as
+planned (their addresses hold on eco7). **The DLL's calibration bit
+stays off** (`Use_DLL`; ESP-IDF sets it at every rate).
+
+**On the board, 2026-12-18** (`board.sh`, revision v3.2, ROM
+esp32p4-eco7-20260109, the core on the 40 MHz crystal):
+1. The supply as the ROM leaves it: VO2 `ldo 0x40200000 ana 0xa0000000`
+   and VO3 the same (the reset defaults: xpd 0, force_tieh_sel 0, dref
+   10, mul 0); the eFuse `sys2 0x55054a32 sys3 0x10a20136 sys4
+   0xf0460d14`: block version 1.2, VO2's own code dref 5, mul 6 (1875 mV
+   by the untrimmed arithmetic; ESP-IDF master takes it for 1800 mV,
+   v5.5.1 for 1900 mV).
+2. Without a regulator written, the DLL bit on: the controller runs (a
+   write 0x8080 ends) and a register read 0x4040 never ends
+   (SPI1_MEM_S_CMD stays `0x00040052`).
+3. **VO2 written**, approved by the coordinator the same day for this
+   code on this channel only: PMU_EXT_LDO_P1_0P1A_ANA_REG 0x5011_51D4
+   `0xa0000000 -> 0x57000000` (dref 5, mul 6, en_vdet), then
+   PMU_EXT_LDO_P1_0P1A_REG 0x5011_51D0 `0x40200000 -> 0x40200180`
+   (force_tieh_sel, xpd); read back equal right after and after 2 ms
+   (sources: [LL] lines 131, 154, 185, 205; `pmu_reg.h` 4404, 4479;
+   `reg_base.h` 136; [KL] 45, 55; `efuse_reg.h` 908, 927). The program
+   leaves it on; **the next reset by `board.sh` (rst:0x1 POWERON) gives
+   the defaults back** (the next run read `0x40200000 0xa0000000`).
+   VO3 and VO4 are not written.
+4. VO2 on and the DLL bit on: the read still does not end. VO2 on and
+   **the DLL bit off: the identity** `MR0 28 MR1 8d MR2 df MR3 a0 MR4 40
+   MR8 4b, echo 0x5a6b7c8d`: vendor 0x0D (AP Memory), generation 4,
+   density 7 = 32 MB, good die 6. Whether VO2's write is needed at all
+   was not separated (a run with the DLL off and VO2 as the ROM leaves
+   it is the next one, B11400).
+5. The test over the 32 MB through 0x4800_0000 (512 MMU entries, entry
+   0 `0x00000c00`, last `0x00000dff`): the address pattern written in
+   3460 ms and read in 4194 ms, the walking bit and the pages' ends, the
+   complement written and read in 7654 ms, read again after a pause of a
+   second (5194 ms with the pause), **0 differences**; through the
+   uncached view 0x8800_0000 the complement read in 24 747 ms, 0
+   differences. 40 000 cycles a millisecond: the core on the crystal; the
+   PSRAM's bus at 20 MHz is the bound (about 8 MB/s read through the
+   cache, 1.4 MB/s uncached).
+
+**For the display.** `ESP32P4_VDMA.Map_PSRAM` writes the same entries
+(page n to n, bits 11 and 10) as `ESP32P4_PSRAM.Map`: no conflict, but
+the display needs `ESP32P4_PSRAM.Start` (with VO2 on) before the VDMA
+reads. The D-PHY's supply is VO3 at 2500 mV (the net ESP_LDO_VO3; ESP-IDF's
+mipi_dsi example, channel 3, 2500 mV), off after the reset;
+`ESP32P4_LDO.Plan (3, 2500, ...)` gives its words from this chip's VO3
+trims; it is written only after an approval like VO2's. The frame's 2.8
+MB at about 8 MB/s is some 0.35 s a full refill at 20 MHz: a faster
+PSRAM clock (the MPLL, ESP-IDF's timing tuning) is the display's to ask
+for (B11400).
+
 ## The display (ports/esp32p4/dsi)
 
 The plan of the driver, from [TRM] chapter 44 (pp. 2633-2722), its

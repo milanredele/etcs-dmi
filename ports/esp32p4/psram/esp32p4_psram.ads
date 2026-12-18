@@ -1,0 +1,100 @@
+--  ETCS DMI
+--  Copyright (C) 2026  Milan Redele
+--
+--  This program is free software: you can redistribute it and/or modify
+--  it under the terms of the GNU General Public License as published by
+--  the Free Software Foundation, either version 3 of the License, or
+--  (at your option) any later version.
+--
+--  This program is distributed in the hope that it will be useful,
+--  but WITHOUT ANY WARRANTY; without even the implied warranty of
+--  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--  GNU General Public License for more details.
+--
+--  You should have received a copy of the GNU General Public License
+--  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+--  The ESP32-P4's PSRAM in its package (an AP Memory HEX PSRAM, 16 data
+--  lines, DDR) brought up by a program of ours at 20 MHz from the 40 MHz
+--  crystal, with none of the core's clocks, then mapped at 0x4800_0000
+--  through the PSRAM's MMU and the cache. The manual (version 1.0) has
+--  no chapter for this controller (B10682); every step is ESP-IDF's
+--  esp_psram_impl_enable at its 20 MHz rate (master of 2026-12-18,
+--  Apache-2.0, read as documentation; the files in
+--  ports/esp32p4/README.md, "The external RAM"), the registers' names
+--  and bits beside each step in the body. The device's own registers are
+--  read and written by the ROM's three functions of its SPI commands
+--  (esp_rom_spi_set_op_mode, _cmd_config, _cmd_start: the ROM's, at the
+--  addresses of ESP-IDF's esp32p4.rom.ld, linked by the project), which
+--  wait for a command's end without a limit.
+--  Entry points, in order: Start (once), then Map.
+
+with Interfaces; use Interfaces;
+
+package ESP32P4_PSRAM is
+
+   --  The PSRAM through the cache, and without it ([TRM] 9.3.3.1)
+   Base          : constant := 16#4800_0000#;
+   Uncached_Base : constant := 16#8800_0000#;
+
+   --  The MMU's page
+   Page : constant := 65_536;
+
+   --  The device's mode registers MR0 .. MR4 and MR8 as read
+   type Mode_Registers_T is record
+      MR0, MR1, MR2, MR3, MR4, MR8 : Unsigned_8 := 0;
+   end record;
+
+   --  What MR1 and MR2 say: the vendor (MR1 4:0: 16#0D# AP Memory,
+   --  16#1A# UnilC), the generation (MR2 4:3, plus one), the density's
+   --  code (MR2 2:0: 1 4 MB, 3 8 MB, 5 16 MB, 7 32 MB, 6 64 MB) and the
+   --  good die mark (MR2 7:5, 6 a pass)
+   function Vendor (M : Mode_Registers_T) return Unsigned_8 is
+     (M.MR1 and 16#1F#);
+   function Generation (M : Mode_Registers_T) return Unsigned_8 is
+     (Shift_Right (M.MR2, 3) and 3);
+   function Density (M : Mode_Registers_T) return Unsigned_8 is
+     (M.MR2 and 7);
+   function Good_Die (M : Mode_Registers_T) return Unsigned_8 is
+     (Shift_Right (M.MR2, 5));
+
+   --  The size in bytes by the density's code, 0 for another
+   function Size (M : Mode_Registers_T) return Unsigned_32 is
+     (case Density (M) is
+         when 1 => 4 * 2**20, when 3 => 8 * 2**20, when 5 => 16 * 2**20,
+         when 7 => 32 * 2**20, when 6 => 64 * 2**20, when others => 0);
+
+   --  The word written to the device's address 0 and read back before
+   --  the identity ([PS] AP_HEX_PSRAM_REF_DATA)
+   Echo_Word : constant := 16#5A6B_7C8D#;
+
+   --  Where the steps of Start are told, one line each, when set (the
+   --  program's UART; a hang shows after the last line)
+   type Say_T is access procedure (Text : String);
+   Say : Say_T := null;
+
+   --  The device's commands that did not end within the limit
+   Timeouts : Natural := 0;
+
+   --  A register of the controller's blocks as it reads now
+   function Peek (Address : Unsigned_32) return Unsigned_32;
+
+   --  The controller brought up and, with Talk, the device: its mode
+   --  registers set (fixed latency, read and write latency 2, burst 2048
+   --  B, x16), Echo_Word written and read back as Echo, the mode
+   --  registers read again as Modes; then the controller set for the
+   --  cache. Without Talk (the emulator, which models no controller)
+   --  every register is written and no command sent to the device
+   procedure Start (Talk  : Boolean;
+                    Modes : out Mode_Registers_T;
+                    Echo  : out Unsigned_32);
+
+   --  The MMU's entries 0 .. Bytes / Page - 1: 0x4800_0000 + n x Page to
+   --  the PSRAM's page n (SPI_MEM_S_MMU_ITEM_INDEX / CONTENT, the page
+   --  with SOC_MMU_PSRAM_VALID bit 11 and SOC_MMU_ACCESS_PSRAM bit 10)
+   procedure Map (Bytes : Unsigned_32);
+
+   --  The MMU's entry N as read back
+   function Entry_Of (N : Unsigned_32) return Unsigned_32;
+
+end ESP32P4_PSRAM;

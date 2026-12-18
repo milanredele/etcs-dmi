@@ -50778,3 +50778,24 @@ the last run:
     95 ms  i2c: no touch IC at 0x5d or 0x14
 
 and, with the rise counted (HIGH_PERIOD 31), `took 119588 cycles = 2989 us ... about 105 kbit/s`. Under the emulator (`run.sh i2c`, register files at 0x18, 0x45, 0x5D, its EEPROM at 0x50) the scan `0x18 0x45 0x50 0x5d (4 answered)`, the panel's sequence read back `tp 0x03 lcd 0x13`, the touch `"9271"`, `resolution 720 x 1280, points 10`, the backlight `read back 0x96 0x19 0x95 0x17` and `0x96 0x00 0x95 0x13`, the report `id 0 x 360 y 640 size 32 -> DMI (320, 239)`. The user's (B11420): the panel on J3, then the same `board.sh` line: 0x45 and 0x5d in the second scan, the panel lit dimly 2 s, dark 0.5 s, lit 10 s, a finger in those 10 s gives `i2c: touch report` lines. For the display package: the start sequence over I2C before the DSI's commands (0x0300 20 ms, 0x0310 20 ms, 0x0311 20 ms, 0x0311 60 ms, 0x0313 60 ms; the backlight 0x0317 and 0x96), a read of 0x45 as a write, 10 ms, a read; the Raspberry Pi's mode for this panel is 83 333 kHz, two lanes. Left: B11420 (the panel), B11421 (the waits' core rate against the PLL), B11422 (the error paths on the chip), the touch inside the box (B11010), the brightness setting (B11012).
+
+### The DMI board's external RAM: the supply, the controller, the memory test (e8/esp32p4-psram) (2026-12-18)
+
+Built: `ports/esp32p4/psram/` (`ESP32P4_LDO`, the LDO arithmetic, pure, `obj/esp32p4_ldo_test` 33 checks in the check; `ESP32P4_LDO_Chip`; `ESP32P4_PSRAM`; the program `psram` with `ESP32P4_TARGET=board|emulator`; `run.sh psram`), from ESP-IDF master's revision 3 sources read as documentation (ports/esp32p4/README.md, "The external RAM", with the plan written first and the facts). Claims that fell: "ESP-IDF switches VO2 on" (master acquires channel 2 nowhere; the register reads off after the ROM); "the ROM's command functions are the way" (esp_rom_spi_cmd_start waits without a limit: ours sets USR with a limit); "ESP-IDF's steps at 20 MHz work from the crystal" (with the DLL bit a register read never ends; without it the identity comes); "the emulator's PSRAM is 32 MB" (16 MB as run.sh starts it). The captured lines on the chip (board.sh, ROM esp32p4-eco7-20260109):
+
+    psram: VO2 ldo 0x40200000 ana 0xa0000000 (xpd off, dref 10, mul 0)
+    psram: efuse sys2 0x55054a32 sys3 0x10a20136 sys4 0xf0460d14
+    psram: command not ended: cmd 00040052            (DLL on, VO2 as the ROM left it)
+    psram: VO2 written, read back ldo 0x40200180 ana 0x57000000; after 2 ms ldo 0x40200180 ana 0x57000000
+    psram: MR0 28 MR1 8d MR2 df MR3 a0 MR4 40 MR8 4b, echo 0x5a6b7c8d
+    psram: identity vendor 0d, generation 4, density 7 (33554432 B), good die 6
+    psram: mapped 512 pages, entry 0 0x00000c00, last 0x00000dff
+    psram: address pattern written, 3460 ms, 138382059 cycles
+    psram: address pattern read, 4194 ms, 167778607 cycles
+    psram: complement written and read, 7654 ms, 306159066 cycles
+    psram: complement read after a pause of a second, 5194 ms, 207743545 cycles
+    psram: 33554432 B through 0x48000000, 0 differences
+    psram: complement read through 0x88000000, 24747 ms, 989856529 cycles
+    psram: done, 0 differences
+
+The VO2 write (0x5011_51D4 := 0x5700_0000, then 0x5011_51D0 := 0x4020_0180: the eFuse's own code dref 5, mul 6) was approved by the coordinator before it was made; the next reset (rst:0x1 POWERON by board.sh) gives the defaults back. VO3 (the D-PHY's, 2500 mV) is not written. For the display: Map_PSRAM's entries equal the bring-up's; ESP32P4_PSRAM.Start with VO2 on comes first; 20 MHz gives about 8 MB/s. Left: B11400 (VO2's need, the DLL, the rate, the emulator's 16 MB). B10764 and B10682 done.
