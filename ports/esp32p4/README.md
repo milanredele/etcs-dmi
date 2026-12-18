@@ -365,6 +365,118 @@ report (the layout of the Linux driver; the data sheet not read).
 every DMI pixel's centre for both turns and scales; with
 `--pictures FRAME DIR` it writes the frame as the panel shows it.
 
+## The I2C bus, the panel's power and the touch (ports/esp32p4/i2c)
+
+A master of our own on the controller I2C0, from [TRM] chapter 48 alone,
+polled (`ESP32P4_I2C`), its arithmetic apart and tested on the host
+(`ESP32P4_I2C_Plan`, `obj/esp32p4_i2c_test` in `test/check.sh`: the
+command registers, the command lists and their limits, the timing over
+a sweep of rates, the panel's sequence, the touch's configuration), the
+panel's power and backlight (`ESP32P4_Panel_Power`), and the program
+`i2c` (`build.sh i2c`, `run.sh i2c`, on the chip by `board.sh`).
+
+- **The controller** ([TRM] 48, Table 9.3-2): I2C0 at 0x500C_4000. Its
+  registers' bus clock is I2C0_APB_CLK_EN, bit 12 of
+  HP_SYS_CLKRST_SOC_CLK_CTRL2_REG (0x500E_601C, p. 1106, reset value 0):
+  switched on before the first access. Its function clock I2C_SCLK
+  (HP_SYS_CLKRST_PERI_CLK_CTRL10_REG, 0x40, p. 1123: I2C0_CLK_SRC_SEL [0],
+  0 XTAL_CLK; I2C0_CLK_EN [1]; DIV_NUM [9:2], NUMERATOR [17:10],
+  DENOMINATOR [25:18]; the divisor DIV_NUM + 1 + A / B, 48.4.1) is **the
+  40 MHz crystal divided by 4: 10 MHz, never the core's clock**, so the
+  core's PLL (B11350) does not move the bus's rate. The command registers
+  of Figure 48.4-2 (p. 2987: byte_num [7:0], ack_check_en [8], ack_exp
+  [9], ack_value [10], op_code [13:11], CMD_DONE [31]), the op codes of
+  48.4.9 (WRITE 1, STOP 2, READ 3, END 4, RSTART 6), the 32-byte TX and
+  RX RAMs through I2C_DATA_REG (48.4.10), the read of 48.6.5 (ACK each
+  byte but the last). One transaction a call: a write of 0 to 31 bytes
+  (0: the address alone, the scan's probe), a read of 1 to 32, a write
+  of 1 to 30 then a read of 1 to 32 after a repeated start. The results:
+  no acknowledge (NACK_INT), a time-out (TIME_OUT_INT, SCL unchanged for
+  2^15 - 1 cycles of I2C_SCLK, 3.3 ms; the state machines' SCL_ST_TO and
+  SCL_MAIN_ST_TO), arbitration lost, a bus busy before the start and
+  after nine SCL pulses (48.4.4), no outcome within 2 000 000 polls, a
+  short read: each a result, never a hang.
+- **The pads** ([TRM] 11): SDA GPIO7 and SCL GPIO8 through the GPIO
+  matrix (signals 68 i2c0_scl and 69 i2c0_sda, Table 11.12-1 p. 992),
+  open drain (GPIO_PINn_REG PAD_DRIVER), the controller's outputs direct
+  (SDA_FORCE_OUT, SCL_FORCE_OUT: 48.4.6's first way), the chip's pull-up
+  on; the kit's pull-ups R49 and R50, 2.2 kOhm to ESP_3V3 ([S]: the
+  sheet's text places them next to ESP_I2C_SCL and ESP_I2C_SDA; the
+  drawing not read by eye).
+- **The timing** (48.4.7, p. 2985): 100 I2C_SCLK cycles a bus period,
+  tLOW 50, a rise allowed of 11 (WAIT_HIGH_PERIOD 10), the filters at 7,
+  the start, restart and stop times 50 (5 us), the data's hold 13 and its
+  sample 26 cycles after the rise; the six constraints of p. 2986 hold
+  (the second for an APB clock of 10 MHz or more). **Decision, from the
+  chip:** the high period is the rest of the period with no rise counted
+  (HIGH_PERIOD 41). With the manual's equation taken whole (the rise
+  counted, HIGH_PERIOD 31) a write of one byte and a read of 32 (315 bit
+  times) took 2989 us on the chip: 105 kbit/s, above the standard mode's
+  100 kHz, for the controller ends its wait when it sees SCL high; with
+  41 it took 3304 us, 95 kbit/s with the starts, the stop and the
+  program's own time in it. The rate is between 100 kHz (an instant
+  rise) and 90.9 kHz (the whole wait).
+- **The waits** of the program (`ESP32P4_Delay`) count mcycle at
+  `Core_Hz`, 40 MHz: the core as the ROM leaves it; the program starts no
+  PLL. A program that starts it must give its rate there, or the panel's
+  resets shorten tenfold.
+
+**Under the emulator** (`run.sh i2c`, 3 s): its register files on I2C0
+(`--i2c-dev`, [EE]: they acknowledge, keep what is written and read it
+back, stepping the register's number) at 0x18 (the codec's identifier),
+0x45 (every register 0) and 0x5D (16-bit register numbers: "9271", a
+configuration of 720 x 1280 and ten points, one report ready), and its
+own EEPROM at 0x50. The lines compared: the start, the scan `0x18 0x45
+0x50 0x5d (4 answered)`, the codec's identity and its register 0x17
+written and read back, the panel's start sequence read back `tp 0x03
+lcd 0x13`, the touch's product and configuration, the backlight at 10 %
+and off read back, the report `id 0 x 360 y 640 size 32 -> DMI (320,
+239)`. The run ends at that report: the ten seconds of polling are
+400 million instructions there.
+
+**On the board, 2026-12-18** (`board.sh -t 25 -u "i2c: done" --times
+obj/esp32p4/i2c/i2c.bin`): the bus started and the scan answered by
+**the codec alone, 0x18: the panel is not attached** (no 0x45, no touch
+at 0x5D or 0x14), 112 addresses in about 40 ms; the ES8311's chip
+identifiers 0x83 0x11 and version 0x01 (registers 0xFD, 0xFE, 0xFF:
+esp-adf's `components/esp_codec_dev/device/es8311/es8311_reg.h`
+ES8311_CHD1_REGFD, CHD2_REGFE, CHVER_REGFF, Apache-2.0), **one register a
+transaction** (a read of three from 0xFD gave 0x83 0xff 0xff: the codec
+does not step its register's number); its ADC volume register 0x17
+(ES8311_ADC_REG17) 0xBF, written 0x5A, read 0x5A, restored 0xBF.
+
+**The panel's microcontroller** at 0x45 (the panel's reset, power and
+backlight: J3 has no line for them), read from the maker's drivers as
+documentation (the files named in `esp32p4_panel_power.ads`): REG_TP 0x94
+and REG_LCD 0x95, the high and the low byte of sixteen output lines
+written in that order at every change (line 0 the panel's AVDD, 1 its
+reset, 2 the backlight's enable, 4 its IOVCC, 8 VCC, 9 VCC and the
+touch's reset), REG_PWM 0x96 the backlight 0 to 255, REG_SIZE 0x97,
+REG_ID 0x98, REG_VERSION 0x99 (the Raspberry Pi kernel's
+`waveshare-panel-regulator.c`, `vc4-kms-dsi-waveshare-panel-v2-overlay.dts`,
+rpi-6.12.y, GPL-2.0); a register is read as a write of its number, 5 to
+10 ms, then a read of one byte, two transactions; the maker's ESP32 BSP
+for the ESP32-P4-NANO with this panel writes 0x96 alone (255 x percent /
+100). **The start sequence before the DSI's commands**
+(`Start_Sequence`): lines 0x0300 (VCC and the touch out of reset), 20 ms;
+0x0310 (IOVCC), 20 ms; 0x0311 (AVDD), 20 ms; 0x0311 (the reset low),
+60 ms; 0x0313 (the reset released), 60 ms (the regulator's probe, then
+`panel-waveshare-dsi-v2.c`'s prepare); the backlight on is 0x0317 and
+0x96 at its level, off 0x96 at 0 and 0x0313. Not seen on the board (the
+panel not attached): the microcontroller's answers, the light, the touch.
+
+**The touch IC** GT9271 (the registers of [L]): its product identifier
+at 0x8140 (four characters, "9271", then the firmware's version), its
+configuration at 0x8047 (`GT9271_Report.Parse_Config`: the version, the x
+and y resolution, the most points, the module switch), its report at
+0x814E (`GT9271_Report.Parse`), read in parts of four points at most a
+transaction (the RX RAM's 32 bytes) and cleared by writing 0; the
+address 0x5D by the Raspberry Pi's overlay (0x14 by the INT level at
+its reset, [L]), the program trying 0x5D first. Polled every 17 ms for
+ten seconds, each report printed with `ESP32P4_Panel.To_DMI` (the
+default 3:2 placement, the touch's coordinates taken as the panel's
+pixels: whether the IC's axes are the panel's is the board's to show).
+
 ## The Ethernet (ports/esp32p4/eth)
 
 A driver of our own, from [TRM] alone (no file of ESP-IDF read for it,
