@@ -39,12 +39,4 @@ package body PSRAM_Trace is
       Show ("MSPI1 DATE", 16#5008_F3FC#);
    end Registers;
 
-   procedure Say (Text : String) is
-   begin
-      Put_Line ("psram: " & Text);
-      if Text = "controller written" then
-         Registers;
-      end if;
-   end Say;
-
 end PSRAM_Trace;

@@ -16,6 +16,7 @@
 
 with System;                  use System;
 with System.Storage_Elements; use System.Storage_Elements;
+with ESP32P4_Board;
 with ESP32P4_PSRAM_Target;
 
 package body ESP32P4_PSRAM is
@@ -101,8 +102,10 @@ package body ESP32P4_PSRAM is
 
    procedure Tell (Text : String) is
    begin
-      if Say /= null then
-         Say (Text);
+      --  in two pieces: no frame of dynamic size
+      if Talk_Steps then
+         ESP32P4_Board.Put ("psram: ");
+         ESP32P4_Board.Put_Line (Text);
       end if;
    end Tell;
 

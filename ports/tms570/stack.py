@@ -49,7 +49,11 @@ memcpy and memset, Mem_C of ports/mem): its functions replace the
 runtime's of the same name; --self-once NAME admits a subprogram that calls itself once more; --libgcc
 names the libgcc.a the program links when the runtime has none
 of its own; --dynamic-lower counts a dynamic frame not in DYNAMIC at its static part
-and lists it: the worst case is then a lower bound, and says so.
+and lists it: the worst case is then a lower bound, and says so;
+--external NAME=BYTES names a function outside the program and the
+libraries (a chip's ROM) with its depth below its caller stated by the
+caller of the tool, its source beside it: counted into the bound like
+any other function, listed apart.
 """
 
 import argparse
@@ -557,6 +561,20 @@ SELF_ONCE = []
 # the worst case is a lower bound
 OUTSIDE = []
 OUTSIDE_CALLS = []
+# --external NAME=BYTES: a function outside the program and the libraries
+# read whose depth below its caller is stated (the ESP32-P4 ROM's SPI
+# functions, ports/dmi/stack.sh, the figure's source there): counted into
+# the bound as a function of that frame that calls nothing
+EXTERNAL = {}
+EXTERNAL_FUNCS = {}
+
+
+def external(name):
+    """The function of a stated frame, one object per name."""
+    if name not in EXTERNAL_FUNCS:
+        EXTERNAL_FUNCS[name] = Function("external:" + name, name,
+                                        EXTERNAL[name], "stated (--external)")
+    return EXTERNAL_FUNCS[name]
 
 
 def resolve(fn, by_name, rt_by_name, rt_obj_of):
@@ -575,6 +593,9 @@ def resolve(fn, by_name, rt_by_name, rt_obj_of):
             if cands and len(cands) > 1 and rt_obj_of:
                 same = [x for x in cands if x.where == rt_obj_of(fn)]
                 cands = same or cands
+        if not cands and c in EXTERNAL:
+            fn.callees.append(external(c))
+            continue
         if not cands and c in OUTSIDE:
             # --outside: not followed, the worst case a lower bound
             OUTSIDE_CALLS.append("%s -> %s" % (fn.name, c))
@@ -777,6 +798,20 @@ def selftest():
             ("sw", "sp,-100(s0)", ("none", None, False)),
             ("jalr", "a5", ("indirect", None, False))):
         check("%s %s" % (op, args), rv_effect(op, args, None), want)
+    # a function of a stated frame (--external) is a callee like any
+    # other, its frame counted below its callers, one object per name
+    EXTERNAL["rom_f"] = 16
+    a = Function("a", "a", 32, "a.ci")
+    b = Function("b", "b", 48, "b.ci")
+    a.calls, b.calls = ["rom_f"], ["a", "rom_f"]
+    resolve(a, {}, {}, None)
+    resolve(b, {"a": [a]}, {}, None)
+    check("external callee", [c.name for c in b.callees], ["a", "rom_f"])
+    check("external one object", b.callees[1] is a.callees[0], True)
+    check("external depth", depth(b, []), 48 + 32 + 16)
+    check("external not outside", OUTSIDE_CALLS, [])
+    del EXTERNAL["rom_f"]
+    EXTERNAL_FUNCS.clear()
     print("stack selftest: %d checks, %d failed" % (checks, failed))
     sys.exit(1 if failed else 0)
 
@@ -800,6 +835,9 @@ def main():
     ap.add_argument("--outside", action="append", default=[],
                     help="a function no library read holds: listed, not "
                     "followed, the worst case a lower bound")
+    ap.add_argument("--external", action="append", default=[],
+                    help="NAME=BYTES: a function outside the program with "
+                    "a stated depth, counted into the bound")
     ap.add_argument("--dynamic-lower", action="store_true")
     ap.add_argument("--libgcc", help="libgcc.a when the runtime has none")
     ap.add_argument("--object", action="append", default=[],
@@ -818,6 +856,9 @@ def main():
         UNBOUNDED = []
     SELF_ONCE[:] = args.self_once
     OUTSIDE[:] = args.outside
+    for d in args.external:
+        name, _, size = d.partition("=")
+        EXTERNAL[name] = int(size)
 
     funcs, by_name = read_call_graphs(args.objdir, args.objdump)
     libs = [os.path.join(args.rts, "adalib", "libgnat.a"),
@@ -898,6 +939,13 @@ def main():
           "not read, an indirect jump or a dynamic frame: none reached)"
           % (len(rt_funcs), len([f for f in rt_funcs.values()
                                  if f.unread or f.indirect or f.dynamic])))
+    if EXTERNAL_FUNCS:
+        print("\nOutside the program, a stated frame (--external, counted):")
+        for name in sorted(EXTERNAL_FUNCS):
+            callers = sorted({f.name for f in funcs.values()
+                              if EXTERNAL_FUNCS[name] in f.callees})
+            print("  %5d  %s  called by %s" % (EXTERNAL_FUNCS[name].frame,
+                                              name, ", ".join(callers)))
 
     # (b) entry points
     worst = 0

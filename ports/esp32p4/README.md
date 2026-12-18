@@ -418,6 +418,29 @@ shows it: `box: clock fault: slow, systimer 14488724 ticks, mcycle
 36221810 cycles at 20000 a ms`, then every digest the golden
 `dmi_failure` (d8ad9708...) and the run red, as it must be.
 
+**After a restart, on the board, 2026-12-18** (B11460; the psram
+program's variant `rom`, `ESP32P4_TEST=rom ESP32P4_HOST=board
+ports/esp32p4/build.sh psram`, which restarts by `ESP32P4_Board.Restart`
+after its measurement, again and again: `board.sh -t 8 --times`): the
+root clock stays on the CPLL over the software reset (`rst:0x3
+(SW_SYS_RESET)`), so `ESP32P4_CPU_Clock.Start` takes the path
+`ALREADY_ON_PLL` and reads, since this date, the CPLL's register 8 there
+too (before, that path read register 3 only and the line printed the
+initial 0 of the lock's copy: the 0x00 after a restart was never read
+from the PLL). Every boot of fifteen, the power-on's and fourteen
+restarts (twelve at 319 999 cycles a ms, three at 320 000):
+`529 ms rom: clock: ON_PLL, cpll cpu 320 mem 80 sys 80 apb 80 MHz, cpll
+reg8 0xc8`, `529 ms rom: rate 319999 cycles a ms of the system timer`,
+then `1031 ms rom: clock: ALREADY_ON_PLL, cpll cpu 320 mem 80 sys 80 apb
+80 MHz, cpll reg8 0xc8` and `rate 320000`, `1533 ms ... 0xc8 ... rate
+319999`, and so on to `5049 ms`: **the PLL locked (bit 7 of register 8,
+OR_LOCK in [IDF] `soc/regi2c_cpll.h`) and the core at 320 MHz after
+every restart**, the analog I2C master readable on that path, which
+switches no clock on (whether LPPERI_CLK_EN's bit 26 is kept over the
+HP core's reset or on by default after it was not separated). Under the
+emulator the line is unchanged
+(`NO_LOCK`: the CPLL is not modelled).
+
 ## The panel's picture and touch (ports/esp32p4/panel)
 
 `ESP32P4_Panel` draws the DMI's frame (640 x 480, a byte a pixel, the
@@ -937,6 +960,41 @@ in 3828 ms; uncached 19 713 ms), so 30 MHz is the board's rate now; SPLL
 / 6 (bus 40 MHz): the identity comes, then the cache's first access
 never ends (no line after `psram: mapped 512 pages`): above 30 MHz the
 read timing needs ESP-IDF's tuning (B11481).
+
+**The ROM's two functions and their frames** (B11483, 2026-12-18). The
+stack tool (`ports/dmi/stack.sh`) has no library holding
+`esp_rom_spi_set_op_mode` and `esp_rom_spi_cmd_config`, which
+`ESP32P4_PSRAM.Command` calls in the programs that start the display
+(link, picture); it counts them at a stated frame (`stack.py
+--external`), the larger of the measured and the read plus a margin of
+ours (`ROM_MARGIN` in `stack.sh`, 48 B, the user's to confirm): 64 and
+48 B. The psram program's variant `rom` (`ESP32P4_TEST=rom`, never a
+shipped program: `variant/rom/psram_probe.adb`) calls both through a
+wrapper that paints 4 KB below its stack pointer and finds the deepest
+word overwritten, and prints the ROM's jump table and code (the ROM at
+0x4FC0_0000, read by aligned words: the chip faults on a load that is
+not). **On the chip** (ROM esp32p4-eco7-20260109), every command of
+`Start`, in every boot of three runs (19 boots: three power-ons and
+sixteen restarts, the same line each time): `rom: table
+0x03d1006f 0x2b31006f 0x6861006f, set_op_mode at 0x4fc10796, cmd_config
+at 0x4fc10944`, `rom: measured below the caller: set_op_mode 16 B over
+13 calls, cmd_config 0 B over 13 calls`. **Under the emulator** (its
+ROM is eco5: `set_op_mode at 0x4fc1063a, cmd_config at 0x4fc107e8`, the
+start's four shapes called directly, the program sending no command
+there): `set_op_mode 16 B over 4 calls, cmd_config 0 B over 4 calls`.
+**Read** (objdump of the words printed, both revisions alike at other
+addresses): set_op_mode's first instruction `jal t0` calls the
+millicode save (eco7 0x4FC1_93C2: `c.addi sp,-16`, s2, s1, s0 and ra
+stored, `c.jr t0`), then calls through `c.jalr` the second entry of the
+table whose address the ROM keeps at 0x4FFB_FF38 (eco7 0x4FC1_FB90 ->
+0x4FC1_075E, eco5 0x4FC1_FBDC -> 0x4FC1_0602: register writes, no
+frame, no call), switches by a table of thirteen addresses inside
+itself and ends by the restore (`jal zero`, 0x4FC1_93E6): 16 B;
+cmd_config (eco7 0x4FC1_0944 .. 0x4FC1_0ABC) writes registers with
+neither a frame nor a call: 0 B. Measured and read agree. The program's
+own trace of the start's steps (`ESP32P4_PSRAM.Talk_Steps`, a flag)
+replaced an access to a procedure, an indirect call the tool cannot
+follow, which also kept the bound a lower one.
 
 ## The display (ports/esp32p4/dsi)
 
