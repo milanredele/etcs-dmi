@@ -774,8 +774,8 @@ VO1 and VO4 refused; `obj/esp32p4_ldo_test`, 33 checks, in
 `test/check.sh`), `ESP32P4_LDO_Chip` (the words read, the eFuse read, a
 plan's words written only when they equal the words approved, read back
 after the write and after the wait), `ESP32P4_PSRAM` (the steps above),
-the program `psram` (`build.sh psram`; `ESP32P4_TARGET=board`, the
-default, or `emulator`: `ESP32P4_PSRAM_Target` is the one difference,
+the program `psram` (`build.sh psram`; `ESP32P4_HOST=board` for the chip, the
+one switch of the board's programs, or the default `emulator`: `ESP32P4_PSRAM_Target` is the one difference,
 the commands to the device, the bytes tested, the uncached view) and
 `run.sh psram`. Two departures from the plan, both from the chip:
 **the ROM's `esp_rom_spi_cmd_start` is not called** (it waits without a

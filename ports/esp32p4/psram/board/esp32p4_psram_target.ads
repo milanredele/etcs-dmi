@@ -14,8 +14,8 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
---  The psram program on the chip (ESP32P4_TARGET=board, the project's
---  default; its twin under ../emulator): the device is spoken to and
+--  The psram program on the chip (ESP32P4_HOST=board; its twin under
+--  ../emulator, the project's default): the device is spoken to and
 --  the whole PSRAM tested, the uncached view tried.
 
 package ESP32P4_PSRAM_Target is

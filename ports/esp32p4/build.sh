@@ -25,6 +25,18 @@
 #   ports/esp32p4/build.sh i2c    # obj/esp32p4/i2c/i2c.bin: the I2C bus,
 #                                 # the panel's power and the touch
 #                                 # (ports/esp32p4/i2c)
+#   ports/esp32p4/build.sh psram  # obj/esp32p4/psram-emulator/psram.bin
+#                                 # (psram-board with ESP32P4_HOST=board):
+#                                 # the external RAM's supply, controller
+#                                 # and memory test (ports/esp32p4/psram)
+#   ports/esp32p4/build.sh clock  # obj/esp32p4/clock/clock.bin: the core's
+#                                 # clock measured, switched to the PLL and
+#                                 # measured again (ports/esp32p4/clock)
+#
+# ESP32P4_HOST chooses what differs between the chip and the emulator in
+# every program (the clock's cross-check, the PSRAM's commands): emulator
+# (the default, what run.sh runs), board (what board.sh is given), fault
+# (the clock's forced fault, run.sh link's red case).
 #
 # Exit status 0 when the image is built and reads back, 1 on a failure or a
 # message of the build, 77 with a line "esp32p4: SKIPPED: ..." when gprbuild,
@@ -73,9 +85,11 @@ case ${1:-first} in
           OUT=$ROOT/obj/esp32p4/picture ;;
    i2c)   PROJECT=i2c/esp32p4_i2c.gpr; EXE=i2c
           OUT=$ROOT/obj/esp32p4/i2c ;;
-   psram) TARGET=${ESP32P4_TARGET:-board}
-          PROJECT=psram/esp32p4_psram.gpr; EXE=psram
-          OUT=$ROOT/obj/esp32p4/psram-$TARGET ;;
+   psram) PROJECT=psram/esp32p4_psram.gpr; EXE=psram
+          case ${ESP32P4_HOST:-emulator} in
+             board) OUT=$ROOT/obj/esp32p4/psram-board ;;
+             *)     OUT=$ROOT/obj/esp32p4/psram-emulator ;;
+          esac ;;
    clock) PROJECT=clock/clock_probe.gpr; EXE=clock
           OUT=$ROOT/obj/esp32p4/clock ;;
    *)     echo "esp32p4: unknown program $1 (first, dmi, echo, link, dsi, picture, i2c, psram, clock)"; exit 1 ;;
@@ -85,7 +99,6 @@ mkdir -p "$OUT"
 rm -f "$OUT/$EXE" "$OUT/$EXE.bin" "$OUT/$EXE.xip" "$OUT/probe"
 if ! (cd "$ROOT" && PATH=$TOOLCHAIN/bin:$PATH gprbuild -p -j0 \
         -P "ports/esp32p4/$PROJECT" ${PICTURE:+-XDMI_PICTURE="$PICTURE"} \
-        ${TARGET:+-XESP32P4_TARGET="$TARGET"} \
         -XESP32P4_HOST="${ESP32P4_HOST:-emulator}" \
         --target="$TRIPLET" --RTS="$RTS") > "$OUT/build.log" 2>&1; then
    tail -20 "$OUT/build.log"

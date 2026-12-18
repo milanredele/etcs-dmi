@@ -574,7 +574,7 @@ case $MODE in
       # ESP32P4_PSRAM_Target)
       for T in board emulator; do
          B=0
-         ESP32P4_TARGET=$T sh "$ROOT/ports/esp32p4/build.sh" psram > "$OUT/build.txt" 2>&1 || B=$?
+         ESP32P4_HOST=$T sh "$ROOT/ports/esp32p4/build.sh" psram > "$OUT/build.txt" 2>&1 || B=$?
          if [ $B -eq $SKIPPED ]; then
             grep SKIPPED "$OUT/build.txt"
             exit $SKIPPED

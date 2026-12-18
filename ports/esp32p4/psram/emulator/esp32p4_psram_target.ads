@@ -15,7 +15,7 @@
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 --  The psram program under Espressif's ESP Emulator
---  (ESP32P4_TARGET=emulator, ports/esp32p4/run.sh psram; its twin under
+--  (ESP32P4_HOST=emulator, the default, ports/esp32p4/run.sh psram; its twin under
 --  ../board): the emulator models no PSRAM controller and gives the
 --  memory at once, so no command goes to the device; the uncached view,
 --  a bus fault there for the flash's, is not tried.
