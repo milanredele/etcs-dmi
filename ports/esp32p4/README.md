@@ -1,8 +1,8 @@
 # The DMI's board: Waveshare ESP32-P4-WIFI6-DEV-KIT-B
 
 The facts our programs for this board rest on, each with its source, read
-on 2026-12-13; the board is ordered and not here, so nothing below was
-seen on the board itself. "From memory" marks what no page read gave;
+on 2026-12-13; the board arrived on 2026-12-18 and no program of ours
+has run on it yet, so nothing below was seen on the board itself. "From memory" marks what no page read gave;
 "not found" what was looked for and not found. The sources are the
 maker's and Espressif's; this file holds the facts, not their documents.
 
@@ -348,7 +348,11 @@ The rings and buffers (18.8 kB) are variables in L2MEM at 0x4FF4_0000
 **it opens one UDP port on the host, 127.0.0.1:15000 (the loopback only;
 `ESP_ECHO_PORT` to change it), for as long as that emulator runs (stopped
 when the datagrams are done, `EMU_TIME_ECHO`, 120 s, at most)**; the host's
-side, `tools/udp_echo.py`, sends from 127.0.0.1:5001 and nothing else. The
+side, `tools/udp_echo.py`, sends from 127.0.0.1:5001 and nothing else
+(with two addresses more, `udp_echo.py 5000 5001 10.0.2.2 10.0.2.1`, it
+asks the board over a cable from a host interface its user set to
+10.0.2.1, the part of 1473 bytes left out: not yet tried, no program of
+ours has run on the board). The
 program sends a first datagram (its ARP request teaches the emulator's
 network the chip's MAC), then echoes. **Under the emulator:** one datagram,
 a hundred in a row (0.05 s), 1046 B (two link frames of `DMI_Link` at

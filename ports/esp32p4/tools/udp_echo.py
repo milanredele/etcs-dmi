@@ -3,7 +3,15 @@
 ESP32-P4's echo program under the ESP Emulator, through the emulator's
 forwarded UDP port on the host's loopback, and what comes back compared.
 
-    udp_echo.py PORT [SOURCE_PORT]
+    udp_echo.py PORT [SOURCE_PORT [BOARD OWN]]
+
+With BOARD and OWN (two IPv4 addresses) the board itself is asked over a
+cable instead of the emulator: the datagrams go from OWN:SOURCE_PORT to
+BOARD:PORT (`udp_echo.py 5000 5001 10.0.2.2 10.0.2.1`, the host's
+Ethernet interface set to 10.0.2.1 by its user beforehand). The part of
+1473 bytes is left out there: a host's stack sends it as two fragments
+of IP, never as one frame of 1515 B, so it would show nothing of the
+driver's length check.
 
 Sends from 127.0.0.1:SOURCE_PORT (default 5001, the partner's port the
 program is configured with) to 127.0.0.1:PORT: one datagram (repeated
@@ -25,9 +33,12 @@ import time
 def main():
     port = int(sys.argv[1])
     source = int(sys.argv[2]) if len(sys.argv) > 2 else 5001
+    board = sys.argv[3] if len(sys.argv) > 4 else "127.0.0.1"
+    own = sys.argv[4] if len(sys.argv) > 4 else "127.0.0.1"
+    cable = len(sys.argv) > 4
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.bind(("127.0.0.1", source))
-    to = ("127.0.0.1", port)
+    s.bind((own, source))
+    to = (board, port)
     failures = 0
 
     def ask(data, wait):
@@ -76,7 +87,9 @@ def main():
     report(good == 100, "a hundred in a row: %d echoed equal (%.2f s)"
            % (good, time.time() - start))
 
-    for size, expect in ((1046, True), (1472, True), (1473, False)):
+    sizes = ((1046, True), (1472, True)) if cable else \
+        ((1046, True), (1472, True), (1473, False))
+    for size, expect in sizes:
         data = bytes((i * 7 + size) % 256 for i in range(size))
         back = ask(data, 2.0)
         if expect:
@@ -93,8 +106,12 @@ def main():
     words = stats.decode(errors="replace").split() if stats else []
     rx_long = (words[words.index("rx_long") + 1]
                if "rx_long" in words[:-1] else None)
-    report(rx_long == "1", "the driver refused one frame as too long "
-           "(rx_long %s)" % rx_long)
+    if cable:
+        report(rx_long == "0", "the driver refused no frame as too long "
+               "(rx_long %s)" % rx_long)
+    else:
+        report(rx_long == "1", "the driver refused one frame as too long "
+               "(rx_long %s)" % rx_long)
     print("udp_echo: %d failures" % failures)
     return 1 if failures else 0
 

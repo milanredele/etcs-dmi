@@ -108,8 +108,8 @@ with the on-board's tool, against a budget of 32 KiB too.
 [ports/esp32p4/README.md](../../ports/esp32p4/README.md) holds the
 facts about the board, each with its source (the maker's schematic,
 Espressif's data sheet and reference manual), and what was seen only
-under the emulator. The board was ordered and has not been seen: every
-result below is "under the emulator".
+under the emulator. The board arrived on 2026-12-18 and no program of
+ours has run on it yet: every result below is "under the emulator".
 [ports/esp32p4/run.sh](../../ports/esp32p4/run.sh) builds a program with
 [ports/esp32p4/build.sh](../../ports/esp32p4/build.sh), packs it into
 the image the chip's ROM starts from (our own packer,
