@@ -339,6 +339,78 @@ reads): instructions, not time, as mcycle counts the same; the time of a
 Render on the chip (the flash through the cache, 400 MHz) is the board's
 to measure.
 
+## The clock (ports/esp32p4/clock)
+
+`ESP32P4_CPU_Clock` moves the HP cores from the crystal onto the CPU PLL
+(CPLL); `ESP32P4_Clock_Plan` is its arithmetic (the CPLL's dividers and
+bytes, the tree's divisors and bounds, the registers' values) and
+`ESP32P4_Clock_Check` the cross-check of the system timer against the
+core's cycle counter (B11055), both pure and tested on the host by
+`obj/esp32p4_clock_test` (in `test/check.sh`). Every program's main calls
+`ESP32P4_CPU_Clock.Start` right after the watchdogs and prints its line;
+`ESP32P4_Clock` (ports/esp32p4/link) measures the core's rate against the
+system timer at its start and checks the timer at every read.
+`ports/esp32p4/build.sh clock` builds the probe `first/clock_main.adb`.
+
+| Fact | Source |
+|---|---|
+| ROOT_CLK from the crystal (0), the CPLL (1) or RC_FAST (2) by LP_CLKRST_HP_ROOT_CLK_SRC_SEL; CPU_CLK, MEM_CLK, SYS_CLK, APB_CLK divided in turn, at most 400, 200, 200, 100 MHz; a divisor's update by SOC_CLK_DIV_UPDATE | [TRM] 12.2.4.1 pp. 1079-1080, Table 12.2-1, Registers 12.2-12.4, 12.68 |
+| The system timer: the crystal over 2.5, 16 MHz | [TRM] 17.4 |
+| The analog I2C master (0x5012_4000): slave 7:0, register 15:8, data 23:16, write 24, busy 25; ANA_CONF2 bit 11 the CPU PLL on I2C0 | [TRM] ch. 49 |
+| The CPLL: analog slave 0x67, registers 2 (ref. divider, DCHGP), 3 (OC_DIV_7_0), 6 (DCUR, DHREF, DLREF), 8 (bit 7 lock); from revision 1 on 40 MHz x OC_DIV_7_0 / (ref + 1); the steps: power (PMU_IMM_HP_CK_POWER), calibration started, three registers, its end (ANA_PLL_CTRL0 bit 2), stop (bit 3), dividers upward, then the root | [IDF] `soc/regi2c_cpll.h`, `hal/clk_tree_ll.h`, `hal/regi2c_ctrl_ll.h`, `port/esp32p4/rtc_clk.c`, `esp_rom_regi2c_esp32p4.c` (release/v5.4) |
+| Before its switch ESP-IDF raises the HP domain's voltage (`rtc_clk_init.c`, release/v5.5: `pmu_ll_hp_set_regulator_dbias` from the eFuse's `get_act_hp_dbias`, `pmu_ll_set_dcdc_en`, `pmu_ll_hp_set_dcm_vset (HP_CALI_ACTIVE_DCM_VSET_DEFAULT)`); [TRM] Registers 16.5 and 16.9 name the fields, not the voltages: **not written by us** (B11380) | [IDF], [TRM] 16 |
+
+**On the board, 2026-12-18** (`board.sh --times`, the host's milliseconds
+first): the ROM leaves ROOT_CLK on the crystal (`lp hp clk ctrl
+0x1ffffffc`), the divisors 1 2 1 2 (`root clk ctrl0 0x00000000`, `ctrl1
+0x00000001`, `ctrl2 0x00010000`), the flash's clock on the crystal (`peri
+clk ctrl00 0x0000c00c`), UART0's divisor 0x0030015B, and **the CPLL
+configured and locked at 320 MHz** (`cpll reg 3 0x00000008`, `cpll reg 8
+0x000000c8`, `reg 2 0x50`, `reg 6 0x63`). Item by item:
+- on the crystal, the system timer taken as known (the crystal's 40 MHz
+  is what the UART's divisor 347 + 3/16 at 115 200 bit/s needs, and the PC
+  reads it): `1100 ms clock: before second 1: systimer 16000064 ticks,
+  mcycle 40000160 cycles, 40000 cycles per ms` ... `5100 ms ... second 5:
+  systimer 80000029 ticks, mcycle 200000072 cycles`: 40 MHz, and the
+  host's lines a second apart (1100, 2101, 3102, 4100, 5100 ms);
+- the switch at 360 and at 400 MHz hangs the chip (UART0 marks before
+  every register write: the last mark before the root's switch); at 320
+  MHz with MEM_CLK 160 MHz a program in L2MEM hung in three runs of four,
+  with MEM_CLK 80 MHz it ran every time: **320 MHz, memory, system and
+  APB at 80 MHz** (`ESP32P4_Clock_Plan.Target_CPU_MHz`,
+  `Box_Max_Mem_MHz`), `clock: ON_PLL, cpll cpu 320 mem 80 sys 80 apb 80
+  MHz, cpll reg8 0xc8`; after it `6185 ms clock: after second 1: systimer
+  16000005 ticks, mcycle 320000088 cycles`; over a minute, every ten
+  seconds, 320 000 000 cycles a second within 12 (0.04 ppm): both counters
+  come from the one crystal;
+- the box's clock (`ESP32P4_Clock`, 320 001 cycles a ms measured over its
+  first 20 ms): `11206 ms clock: the box's 1000 ms`, `12206 ms ... 2000
+  ms`, `13205 ms ... 3000 ms`, `14206 ms ... 4000 ms`, `15206 ms ... 5000
+  ms`, fault none: 1000 ms of the box are 1000 ms of the host;
+- the DMI's `planning_fs` from flash: `frame sha256 1e2b7b3d...221d3d`
+  (the golden), Render 2 234 987 instructions in **6 198 153 cycles, 19.4
+  ms at 320 MHz** (3 511 190 cycles, 88 ms on the crystal): the host saw
+  the clock's line at 47 ms and the Render's at 71 ms. The flash's clock
+  stays the crystal's, so the code from flash costs more cycles than
+  before (6.2 M against 3.5 M) and less time; UART0 and the system timer
+  keep their source and their rates.
+
+**Under the emulator**: the CPLL's analog registers read 0 and the switch
+stops at the lock (`clock: NO_LOCK, crystal kept, cpu 40 mem 40 sys 40 apb
+40 MHz`): the crystal kept, as on a chip whose PLL fails. Its system timer
+advances with the instructions (2.5 cycles a tick, 40 000 a ms), so the
+cross-check there judges only a standing timer
+(`clock/emulator/esp32p4_clock_host.ads`, the default of `build.sh` and
+`run.sh`); the board's twin (`clock/board`, `ESP32P4_HOST=board
+ports/esp32p4/build.sh link`) also judges slow and fast beyond 5 % over
+each second (`ESP32P4_Clock_Check.Board_Tolerance_Percent`, the user's
+to confirm). A fault latches, the box's count goes on by the cycles, and
+the box calls `DMI_Core.Enter_Failure` with a line on UART0;
+`ESP32P4_HOST=fault ports/esp32p4/run.sh link` (the rate taken at half)
+shows it: `box: clock fault: slow, systimer 14488724 ticks, mcycle
+36221810 cycles at 20000 a ms`, then every digest the golden
+`dmi_failure` (d8ad9708...) and the run red, as it must be.
+
 ## The panel's picture and touch (ports/esp32p4/panel)
 
 `ESP32P4_Panel` draws the DMI's frame (640 x 480, a byte a pixel, the

@@ -50759,3 +50759,31 @@ e8/esp32p4-display (the display on the chip, once the clock, the RAM and
 the I2C are in). Then the blind review. Nobody sits at the board during
 the round: what only an eye, a finger or a cable shows is listed for the
 user.
+
+### The DMI board's clock: the PLL, the measured time base, the standing timer (e8/esp32p4-clock) (2026-12-18)
+
+Built (B11350, B11055 done; B11380, B11381 new): `ESP32P4_CPU_Clock` and
+the pure `ESP32P4_Clock_Plan`, `ESP32P4_Clock_Check` (ports/esp32p4/clock,
+`obj/esp32p4_clock_test` 64 checks in the whole check); `ESP32P4_Clock`
+measures the core's rate against the system timer at its start and
+cross-checks the two at every read; the box's reaction to a fault is
+`DMI_Core.Enter_Failure` with a line (esp32p4_dmi_link.adb, one block, the
+coordinator's word). Claims that fell: the core at 400 MHz after a PLL
+switch (360 and 400 hang the chip at the root's switch, the voltage the
+ROM leaves); the CPLL to be started (the ROM leaves it locked at 320 MHz);
+MEM_CLK at the manual's 160-200 MHz (a program in L2MEM hung in 3 runs of
+4 at 160, none at 80). The lines, on the board (host ms first):
+`1100 ms clock: before second 1: systimer 16000064 ticks, mcycle 40000160 cycles, 40000 cycles per ms at 16 MHz`;
+`5109 ms XYZABCDEFGHIJKLMNOPQR` (the marks before each register write; R the root's switch; no further line, MEM_CLK 160 MHz);
+`5186 ms clock: ON_PLL, cpll cpu 320 mem 80 sys 80 apb 80 MHz, cpll reg8 0xc8`;
+`6185 ms clock: after second 1: systimer 16000005 ticks, mcycle 320000088 cycles, 319999 cycles per ms at 16 MHz, 319999988 per s`;
+`11206 ms clock: the box's 1000 ms, fault none` ... `15206 ms clock: the box's 5000 ms, fault none`;
+`75206 ms clock: minute second 60: systimer 960000003 ticks, mcycle 19200000068 cycles, 320000 cycles per ms at 16 MHz, 320000000 per s`;
+`71 ms etcs-dmi esp32p4: tick 2646 instructions, render 2234987 instructions, 6198153 cycles` (19.4 ms; 88 ms on the crystal), `frame sha256 1e2b7b3d...221d3d` (planning_fs).
+The tolerance proposed: 5 % over each second (the counters 0.04 ppm apart
+over a minute); under the emulator only a standing timer (its timer
+follows the instructions), `ESP32P4_HOST=fault run.sh link`:
+`box: clock fault: slow, systimer 14488724 ticks, mcycle 36221810 cycles at 20000 a ms`,
+then the digest of `dmi_failure`. The emulator's six modes green as
+before, `ports/dmi/run.sh riscv` equal, stack 26 592 B for the picture
+program (unchanged).

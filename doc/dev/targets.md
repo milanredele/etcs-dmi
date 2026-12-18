@@ -140,7 +140,10 @@ have host tests in the whole check: the panel's drawing and touch
 (`obj/esp32p4_panel_test`), the Ethernet driver's rings
 (`obj/esp32p4_emac_ring_test`), the split of the box's outbox into
 datagrams (`obj/esp32p4_pack_test`), the display driver's arithmetic
-(`obj/esp32p4_dsi_test`), the packer's `--selftest`.
+(`obj/esp32p4_dsi_test`), the clock's arithmetic and the cross-check of
+its two counters (`obj/esp32p4_clock_test`,
+[ports/esp32p4/clock/](../../ports/esp32p4/clock/esp32p4_clock_plan.ads)),
+the packer's `--selftest`.
 
 ## The memory routines
 

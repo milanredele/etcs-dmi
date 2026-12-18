@@ -106,6 +106,13 @@ package body ESP32P4_DMI_Link is
    procedure Advance is
    begin
       Now_Ms := ESP32P4_Clock.Milliseconds;
+      --  a fault of the box's clock (B11055): the box can no longer
+      --  measure the silence, so it shows the DMI's own failure picture
+      --  (DMI_Core.Enter_Failure, held until a restart) and says so
+      if ESP32P4_Clock.Fault and then not DMI_Core.Failed then
+         Put_Line ("box: clock fault: " & ESP32P4_Clock.Fault_Text);
+         DMI_Core.Enter_Failure;
+      end if;
       if Now_Ms > Last_Tick then
          DMI_Core.Tick
            (Natural (Unsigned_64'Min (Now_Ms - Last_Tick, 600_000)));

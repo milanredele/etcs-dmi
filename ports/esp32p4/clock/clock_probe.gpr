@@ -1,0 +1,51 @@
+--  The probe of the ESP32-P4's clocks for the bare board
+--  (ports/esp32p4/first/clock_main.adb): the board's unit of
+--  ports/esp32p4/first (the UART, the watchdogs, the start, its memory
+--  map in L2MEM), the clock's driver of this directory, memcpy, memmove
+--  and memset of ports/mem. ports/esp32p4/build.sh clock gives the target
+--  and the runtime on the command line; ports/esp32p4/board.sh runs it on
+--  the chip.
+
+project Clock_Probe is
+
+   for Languages use ("Ada", "Asm_Cpp");
+   --  of ../link only ESP32P4_Clock, the box's time
+   for Source_Dirs use
+     (".", "../first", "../../mem", "../link",
+      External ("ESP32P4_HOST", "emulator"));
+   for Excluded_Source_Files use
+     ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
+      "esp32p4_dmi_link.ads", "esp32p4_dmi_link.adb",
+      "esp32p4_link_main.adb");
+   for Object_Dir use "../../../obj/esp32p4/clock";
+   for Exec_Dir use "../../../obj/esp32p4/clock";
+   for Main use ("clock_main.adb");
+
+   package Builder is
+      for Executable ("clock_main.adb") use "clock";
+   end Builder;
+
+   package Compiler is
+      for Switches ("Ada") use
+        ("-O2", "-gnatwa", "-gnatw.X", "-g",
+         "-ffunction-sections", "-fdata-sections");
+      --  memcpy, memmove and memset of ports/mem, as ports/dmi/dmi_light.gpr
+      --  compiles them: no loop of theirs turned into a call of themselves
+      for Switches ("mem_c.adb") use
+        Compiler'Switches ("Ada")
+        & ("-fno-tree-loop-distribute-patterns", "-funroll-loops", "-gnatp");
+      for Switches ("Asm_Cpp") use ("-g");
+   end Compiler;
+
+   --  the secondary stack of the light runtime: room for the lines
+   package Binder is
+      for Switches ("Ada") use ("-D8k");
+   end Binder;
+
+   package Linker is
+      for Switches ("Ada") use
+        ("-T", Clock_Probe'Project_Dir & "../first/memory.ld",
+         "-Wl,--gc-sections", "-Wl,-Map=clock.map");
+   end Linker;
+
+end Clock_Probe;

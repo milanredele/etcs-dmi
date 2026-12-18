@@ -14,9 +14,11 @@ project ESP32P4_Link is
    for Languages use ("Ada", "Asm_Cpp");
    for Source_Dirs use
      (".", "../dmi", "../eth", "../first", "../dsi", "../panel",
-      "../../../dmi", "../../../common", "../../net", "../../mem");
+      "../../../dmi", "../../../common", "../../net", "../../mem",
+      "../clock", "../clock/" & External ("ESP32P4_HOST", "emulator"));
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
+      "clock_main.adb",
       "start.S", "esp32p4_dmi_main.adb", "esp32p4_echo_main.adb",
       "esp32p4_dsi_main.adb", "esp32p4_dsi_picture.ads",
       "esp32p4_dsi_picture.adb");

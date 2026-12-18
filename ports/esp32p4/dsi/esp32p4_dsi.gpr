@@ -11,9 +11,11 @@ project ESP32P4_DSI is
 
    for Languages use ("Ada", "Asm_Cpp");
    for Source_Dirs use
-     (".", "../first", "../link", "../panel", "../../mem", "../../../dmi");
+     (".", "../first", "../link", "../panel", "../../mem", "../../../dmi",
+      "../clock", "../clock/" & External ("ESP32P4_HOST", "emulator"));
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
+      "clock_main.adb",
       "esp32p4_link_main.adb", "esp32p4_dmi_link.ads",
       "esp32p4_dmi_link.adb");
    for Object_Dir use "../../../obj/esp32p4/dsi";

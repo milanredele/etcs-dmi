@@ -19,23 +19,40 @@
 --  2026-12-11): the box compares this count with no clock of the
 --  on-board's and takes no start value from anywhere; it measures the
 --  time since the last message (DMI_Core's silence bound) and the ages of
---  Net_Box's ARP entries, nothing else.
+--  Net_Box's ARP entries, nothing else. The count is the system timer's;
+--  its own health is checked against the core's cycle counter at every
+--  read (ESP32P4_Clock_Check, B11055): a timer that stands, or runs slow
+--  or fast beyond the tolerance, is a fault of the box's clock, latched,
+--  after which the count goes on by the cycle counter so that time still
+--  moves. Entry points: Start once, after ESP32P4_CPU_Clock.Start; then
+--  Milliseconds at will, Fault after it.
 
 with Interfaces; use Interfaces;
 
 package ESP32P4_Clock is
 
-   --  The count's source taken at the box's start
+   --  The system timer started and the core's rate measured against it
+   --  over a stretch; a timer that does not move is a fault from here
    procedure Start;
 
    --  Milliseconds since Start, never decreasing
    function Milliseconds return Unsigned_64;
 
-   --  The count's source: "systimer", or "mcycle" where the system timer
-   --  did not move at Start
+   --  The count's source: "systimer", or "mcycle" after a fault
    function Source return String;
 
    --  The HP core's cycle counter (mcycle), to compare with Milliseconds
    function Core_Cycles return Unsigned_64;
+
+   --  The core's cycles per millisecond measured at Start (the rate set
+   --  by ESP32P4_CPU_Clock where the timer did not move)
+   function Cycles_Per_Ms return Unsigned_64;
+
+   --  A fault of the box's clock found, latched until the next start
+   function Fault return Boolean;
+
+   --  What was found ("none", "standing", "slow", "fast") and the ticks
+   --  and cycles of the stretch judged
+   function Fault_Text return String;
 
 end ESP32P4_Clock;

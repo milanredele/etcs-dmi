@@ -10,9 +10,10 @@
 project ESP32P4_Eth is
 
    for Languages use ("Ada", "Asm_Cpp");
-   for Source_Dirs use (".", "../first", "../../net", "../../mem");
+   for Source_Dirs use (".", "../first", "../../net", "../../mem", "../clock");
    for Excluded_Source_Files use
-     ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb");
+     ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
+      "clock_main.adb");
    for Object_Dir use "../../../obj/esp32p4/eth";
    for Exec_Dir use "../../../obj/esp32p4/eth";
    for Main use ("esp32p4_echo_main.adb");

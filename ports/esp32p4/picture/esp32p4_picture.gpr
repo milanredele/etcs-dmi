@@ -16,12 +16,13 @@ project ESP32P4_Picture is
    for Source_Dirs use
      (".", "../dmi", "../dsi", "../first", "../link", "../panel",
       "../../../dmi", "../../../common", "../../dmi",
-      "../../dmi/pictures/planning_fs", "../../mem");
+      "../../dmi/pictures/planning_fs", "../../mem",
+      "../clock", "../clock/" & External ("ESP32P4_HOST", "emulator"));
    --  of the other programs' directories only their units: no main, no
    --  second start, no test picture, nothing of the network
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
-      "start.S", "esp32p4_dmi_main.adb", "esp32p4_dsi_main.adb",
+      "clock_main.adb", "start.S", "esp32p4_dmi_main.adb", "esp32p4_dsi_main.adb",
       "esp32p4_dsi_picture.ads", "esp32p4_dsi_picture.adb",
       "esp32p4_link_main.adb", "esp32p4_dmi_link.ads",
       "esp32p4_dmi_link.adb", "dmi_light_main.adb", "target_host.ads",

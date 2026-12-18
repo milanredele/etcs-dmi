@@ -20,7 +20,8 @@ project Etcsdmi is
       "ports/board", "ports/net",
       "ports/esp32p4/panel", "ports/esp32p4/eth",
       "ports/mem",
-      "ports/esp32p4/dsi");
+      "ports/esp32p4/dsi",
+      "ports/esp32p4/clock");
    case Build is
       when "fast"  => for Object_Dir use "obj";
       when "debug" => for Object_Dir use "obj/debug";
@@ -36,7 +37,8 @@ project Etcsdmi is
                  "mem_test.adb",
                  "esp32p4_link_host.adb",
                  "esp32p4_dsi_test.adb",
-                 "esp32p4_pack_test.adb");
+                 "esp32p4_pack_test.adb",
+                 "esp32p4_clock_test.adb");
 
    package Ide is
       for Vcs_Kind use "git";

@@ -20,11 +20,18 @@
 --  it before the elaboration). ports/esp32p4/run.sh link runs it under
 --  the emulator with a host program as its on-board.
 
+with ESP32P4_Board;
+with ESP32P4_CPU_Clock;
 with ESP32P4_DMI_Link;
 with Mem_C;
 pragma Unreferenced (Mem_C);  --  memcpy and memset, ahead of the runtime's
 
 procedure ESP32P4_Link_Main is
 begin
+   --  the cores on their PLL before the box takes its first time (Run
+   --  stops the watchdogs again: harmless)
+   ESP32P4_Board.Stop_Boot_Watchdogs;
+   ESP32P4_CPU_Clock.Start;
+   ESP32P4_Board.Put_Line (ESP32P4_CPU_Clock.Report);
    ESP32P4_DMI_Link.Run;
 end ESP32P4_Link_Main;

@@ -23,12 +23,14 @@
 --  (ports/esp32p4/run.sh echo): the box 10.0.2.2 port 5000, the partner
 --  the gateway 10.0.2.1 port 5001 (the host's 127.0.0.1 behind it),
 --  its MAC asked by ARP. The clock of Net_Box: the core's cycle counter
---  over 400 000 (ms at 400 MHz; under the emulator a cycle is an
---  instruction, so its ms are not time).
+--  over the cycles a millisecond at the rate ESP32P4_CPU_Clock set
+--  (under the emulator a cycle is an instruction, so its ms are not
+--  time).
 
 with Interfaces;     use Interfaces;
 with System.Machine_Code;
 with ESP32P4_Board;  use ESP32P4_Board;
+with ESP32P4_CPU_Clock;
 with ESP32P4_EMAC;
 with ESP32P4_EMAC_Ring;
 with ESP32P4_Emu_Net;
@@ -58,8 +60,8 @@ procedure ESP32P4_Echo_Main is
          exit when Again = Hi;
       end loop;
       return Net_Box.Time_T
-        ((Shift_Left (Unsigned_64 (Hi), 32) or Unsigned_64 (Lo)) / 400_000
-         mod 2**32);
+        ((Shift_Left (Unsigned_64 (Hi), 32) or Unsigned_64 (Lo))
+         / (Unsigned_64 (ESP32P4_CPU_Clock.CPU_MHz) * 1_000) mod 2**32);
    end Now;
 
    Own_MAC : constant ESP32P4_EMAC.MAC_T := (16#02#, 0, 0, 0, 0, 16#02#);
@@ -169,6 +171,8 @@ procedure ESP32P4_Echo_Main is
 
 begin
    Stop_Boot_Watchdogs;
+   ESP32P4_CPU_Clock.Start;
+   Put_Line (ESP32P4_CPU_Clock.Report);
    ESP32P4_EMAC.Start_Clocks_And_Pins;
    ESP32P4_EMAC.Find_PHY (PHY, Id_1, Id_2, Found);
    Put_Line ("etcs-dmi esp32p4 eth: phy "
