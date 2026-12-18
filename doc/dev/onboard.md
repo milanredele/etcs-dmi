@@ -48,8 +48,10 @@ records of the cycle, each tagged with its port, out of the bounded
 queue [EVC_Outbox](../../evc/evc_outbox.ads). The stored information
 keeps at most `Max_Events` juridical records a cycle
 ([EVC_Stored_Information](../../evc/evc_stored_information.ads)); the
-records beyond are counted and the count goes to the JRU after the
-cycle's records as one record of its own, SUBSET-027's message 255
+records beyond are counted and the count goes to the JRU as a record of
+its own after the kept records, at each of the cycle's puts that
+follows a drop (a cycle that drops in two of its steps puts two
+counts), SUBSET-027's message 255
 ([EVC_JRU_Messages](../../evc/evc_jru_messages.ads)).
 
 A failed on-board (System Failure) runs none of this: `Tick` only takes

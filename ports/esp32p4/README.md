@@ -2,8 +2,10 @@
 
 The facts our programs for this board rest on, each with its source, read
 on 2026-12-13, before the board was here; it arrived on 2026-12-18, and
-what it showed that day is under "On the board" in the first program's
-section: everything else below was not seen on the board itself. "From memory" marks what no page read gave;
+what it has shown since is said in each section as "on the board" or "on
+the chip" with its date (the first program, the clock, the I2C bus, the
+box with its link, the external RAM, the display): a fact without those
+words was not seen on the board itself. "From memory" marks what no page read gave;
 "not found" what was looked for and not found. The sources are the
 maker's and Espressif's; this file holds the facts, not their documents.
 

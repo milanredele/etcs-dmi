@@ -50906,3 +50906,71 @@ Readings written before the code (3.8.5.1.3 to .5, 3.18.2.9, A.3.4 with its tabl
 **Item 3, the documents.** (a) **Disagree in part** (B11506). The three sentences re-run hold (the clock's line; ready at 582 ms, the link lost at 1594 ms, the frame 46ca668b...9e73e; the RAM's 0 differences); the README's opening still says that everything after the first program's section was not seen on the board, false since this round. (b) **Agree.** By the experiment (default, `raise`, default, clean `raise`, default) the image follows the variant each time: no silent carry-over in a shared object directory; link, eth and psram share the emulator's directory with `fault`, and `board.sh` flashes whatever was built last. (c) **Disagree in part** (B11507). doc/dev/onboard.md's "as one record of its own": two count records in a cycle that drops in two steps; protocol.md and dmi.md match `ESP32P4_Early_Outbox`; targets.md understates what ran on the chip on its line 111 but names it all on 137; `site_docs.py --check` passes. (d) **Disagree in part** (B11508). Only flash offsets 0x2000 and 0x10000, hash verified; nothing of `test/check.sh` uses the board; 77 without it; but the takeover of a dead holder's lock races between two waiters.
 
 **Counts.** 17 parts: 8 agree, 8 disagree (two in full: 1(a); six in part), 1 undecided. My calls: B11500 (an order of the cycle not judged by its own border; the group's order replacing a later radio order) and B11501 (the texts and national values of a group read in the cycle by processing order, not rank) are defects of the on-board, the first restrictive information kept beyond a shortening; B11504 and B11505 are the box's, the second the user's; the rest are records.
+
+### Integration of round 114 (2026-12-18)
+
+Nine build packages and the blind review, merged in this order:
+e8/esp32p4-i2c, e8/esp32p4-psram, e8/esp32p4-clock, c/shortening-order,
+e8/esp32p4-box-2, e8/esp32p4-display, e8/esp32p4-rom-stack, c/records,
+c/records-2, e8/review-114. The round grew past its opening: the
+on-board's items did not fit two packages (c/records-2 took what
+c/records left), and the stack bound of the board's programs, broken by
+the display's merge, got a package of its own.
+
+Verification on the merged master (c9abebfc, the whole chain): the
+runner 1591 passed (29 with a correction) / 889 failed / 732 blocked,
+no regression, none untriaged, the baseline re-recorded unchanged;
+`test/check.sh` ok (`evc_test` 19508 checks, `dmi_test` 2558, 0
+failures); the proof 19785 checks for the on-board, 262 for the link,
+335 for the network, 206 for the memory routines, none unproved, the
+margin 49277 of 100000 steps, 5 wide checks of at most 6; the cross
+build, the stack 26 992 of 32 768 B; `qemu.sh` equal to its golden, the
+three replays equal, the worst Tick 451 282 / 398 294 / 425 660
+instructions (445 105 / 396 297 / 422 881 before the round: the mode
+profiles' count); the wasm bench and the site's checks 0 failures; the
+bare DMI on ARM and RISC-V equal to the golden; the emulator's nine
+modes green (first, dmi, echo, link, dsi, picture, i2c, psram,
+restart); the board programs' stack 26 464 / 26 816 / 26 608 B, a bound
+again (`stack.py --selftest` 51 checks).
+
+On the chip itself, from master, by `ports/esp32p4/board.sh` (the
+coordinator's runs and the review's): the core at 320 MHz; the DMI's
+picture from flash with the golden's digest in 19 ms; the external RAM's
+32 MB with 0 differences at a 30 MHz bus; the display's supplies, host
+and D-PHY up, 203 commands sent, 14 to 15 frames read a second of the
+panel's 58; the DMI's box up to its lost-link picture after 1012 ms, its
+digest the golden's; the restart by the software reset. No panel was
+attached and no cable plugged during the round: nothing was seen on the
+glass or over a line.
+
+The coordinator's own changes: two regulator writes approved after the
+values were re-derived from Espressif's sources (LDO channel 2: ana
+0x57000000, ldo 0x40200180; channel 3: ana 0x97000000, ldo 0x40200180);
+one build switch for the chip and the emulator where two packages had
+each made one, the RAM's program building again (6d583d28); the box's
+display prepared before the panel's start (0b1f37db, B11484); the
+README's opening, the on-board chapter's sentence on the count and the
+board script's lock takeover (B11506, B11507, B11508).
+
+The review (17 parts: 8 agree, 8 disagree, 1 undecided; B11500 to
+B11508) left open: B11500 (an order of the cycle judged by an older
+border; a group's order replacing a later radio order), B11501 (a
+group's texts and the pending national values by processing order),
+B11502 (the mode profiles counted as kept at an infill: the user's),
+B11503 (four event stores still drop silently), B11504 (the clock
+check's gaps), B11505 (the box's other halts: the user's).
+
+Not built of the user's nine decisions: the driver's text (B11212: its
+brief is written; the wording is the user's first). For the user to
+confirm: `Max_Events` 32, the clock's tolerance of 5 % a second and its
+reaction (the DMI's own failure picture), the regulators' windows, the
+PSRAM's bus at 30 MHz, the ROM frames' margin of 48 B (B11540); to
+decide: B11380 (the supply for 400 MHz), B11462 and B11505 (the box's
+other halts), B11502.
+
+Ten agents, 162.9 USD (the dearest round so far; the board's six
+packages 103.7 of it): e8/esp32p4-display 20.2, e8/esp32p4-clock 20.1,
+e8/esp32p4-psram 19.6, c/shortening-order 18.4, e8/esp32p4-box-2 16.6,
+e8/esp32p4-i2c 16.1, c/records 15.6, c/records-2 13.2, the review 12.1,
+e8/esp32p4-rom-stack 11.1. Seven agents ended above 250 000 tokens of
+context; none was resumed.

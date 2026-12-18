@@ -20,7 +20,8 @@
 # tools, $ETCS_TOOLS/esp32p4-board.lock, with the holder's process id)
 # from before the flashing to after the read, so that two runs never mix
 # their programs; a caller waits for it, five minutes at most; a lock
-# whose holder is gone is taken over.
+# whose holder is gone is taken over, by one waiter at a time (a second
+# directory, .takeover, guards the removal).
 #
 # ESP_PORT names the serial device (default: the one /dev/cu.usbmodem*),
 # ESPTOOL the tool (default ~/dev/tools/esptool/bin/esptool).
@@ -84,7 +85,17 @@ WAITED=0
 until mkdir "$LOCK" 2>/dev/null; do
    HOLDER=$(cat "$LOCK/pid" 2>/dev/null || true)
    if [ -n "$HOLDER" ] && ! kill -0 "$HOLDER" 2>/dev/null; then
-      rm -rf "$LOCK"
+      # the holder is gone: its lock is removed by one waiter only (a
+      # second directory made by one caller guards the removal, and the
+      # holder is read again under it: another waiter may have taken the
+      # board in between)
+      if mkdir "$LOCK.takeover" 2>/dev/null; then
+         AGAIN=$(cat "$LOCK/pid" 2>/dev/null || true)
+         if [ "$AGAIN" = "$HOLDER" ]; then
+            rm -rf "$LOCK"
+         fi
+         rmdir "$LOCK.takeover"
+      fi
       continue
    fi
    if [ $WAITED -ge 300 ]; then
