@@ -40,13 +40,18 @@ package ESP32P4_DSI_Timing is
 
    --  The kit's panel (720 x 1280, two lanes) by the maker's repository's
    --  ILI9881C_720_1280_PANEL_60HZ_DPI_CONFIG (esp_lcd_ili9881c.h,
-   --  Apache-2.0, Espressif 2024): 80 MHz, HSA 50, HBP 239, HFP 33,
-   --  VSA 30, VBP 20, VFP 2; whether they are the 7-DSI-TOUCH-A's is
-   --  the board's to show
+   --  Apache-2.0, Espressif 2024): HSA 50, HBP 239, HFP 33, VSA 30,
+   --  VBP 20, VFP 2, there at a pixel clock of 80 MHz (57.6 Hz). Here
+   --  60 MHz, 43.2 Hz: on the chip (2026-12-18, the PSRAM's bus at
+   --  100 MHz) the frame's supply from the PSRAM keeps up with 60 MHz
+   --  (every vertical sync a frame, no underrun in a minute; 30, 40 and
+   --  48 MHz likewise) and not with 80 MHz (every second frame
+   --  starved); the panel started and showed the host's colour bars
+   --  steadily with these porches. The rate is a number of ours
    Kit_Panel : constant Video_Timing_T :=
      (H_Active => 720, HSA => 50, HBP => 239, HFP => 33,
       V_Active => 1280, VSA => 30, VBP => 20, VFP => 2,
-      Pixel_KHz => 80_000);
+      Pixel_KHz => 60_000);
 
    --  The same repository's DSI bus: two lanes at 1000 Mbit/s
    Kit_Lanes     : constant := 2;

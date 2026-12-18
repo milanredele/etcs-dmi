@@ -206,14 +206,14 @@ begin
 
    --  44.4.4: TX_ESC_CLK at most 20 MHz; the porches in lane byte clocks
    Check (Escape_Divider (1000) = 7, "125 MHz / 7 = 17.9 MHz (6: 20.8)");
-   Check (Byte_Clocks (Kit_Panel.HSA, 1000, Kit_Panel.Pixel_KHz) = 78,
-          "HSA 50 pixels = 78.1 byte clocks");
-   Check (Byte_Clocks (Kit_Panel.HBP, 1000, Kit_Panel.Pixel_KHz) = 373,
-          "HBP 239 pixels = 373.4 byte clocks");
-   Check (Byte_Clocks (H_Total (Kit_Panel), 1000, Kit_Panel.Pixel_KHz) = 1628,
-          "HTOTAL 1042 pixels = 1628.1 byte clocks");
+   Check (Byte_Clocks (Kit_Panel.HSA, 1000, Kit_Panel.Pixel_KHz) = 104,
+          "HSA 50 pixels = 104.2 byte clocks");
+   Check (Byte_Clocks (Kit_Panel.HBP, 1000, Kit_Panel.Pixel_KHz) = 498,
+          "HBP 239 pixels = 497.9 byte clocks");
+   Check (Byte_Clocks (H_Total (Kit_Panel), 1000, Kit_Panel.Pixel_KHz) = 2171,
+          "HTOTAL 1042 pixels = 2170.8 byte clocks");
    Check (V_Total (Kit_Panel) = 1332, "VTOTAL 1332 lines");
-   Check (Frame_MilliHz (Kit_Panel) = 57_639, "57.6 Hz");
+   Check (Frame_MilliHz (Kit_Panel) = 43_229, "43.2 Hz");
    Check (Fits_Burst (Kit_Panel, Kit_Lanes, Kit_Lane_Mbps),
           "a line of 720 pixels fits two lanes at 1000 Mbit/s");
    Check (not Fits_Burst (Kit_Panel, Kit_Lanes, 500),

@@ -1514,6 +1514,20 @@ programs send `esp_lcd_ili9881c`'s table.
 
 ## The DMI's picture on the panel (ports/esp32p4/picture)
 
+**The panel's rate, on the board, 2026-12-18** (the PSRAM's bus at
+100 MHz): at the maker's pixel clock of 80 MHz (57.6 Hz) the frame's
+supply from the PSRAM does not keep up: every second frame starves (29
+frames read of 58 vertical syncs, 29 underruns; on the glass blue with a
+flickering strip). ESP-IDF's DMA burst sizes for its DPI panel
+(`esp_lcd_panel_dpi.c`, master: 512 items at the source, 256 at the
+destination) changed nothing. With the pixel clock lowered the stream is
+clean: 30, 40, 48 and **60 MHz** each gave a frame for every vertical
+sync and no underrun (60 MHz, a minute's run: 431 frames, 432 syncs, 0
+underruns in its ten one-second lines). `ESP32P4_DSI_Timing.Kit_Panel`
+is at 60 MHz now, **43.2 Hz**, with the maker's porches; the DMI's cycle
+is 50 ms, so every picture of the DMI is shown at least twice. Whether
+the picture stands on the glass is the user's to see.
+
 `ESP32P4_Picture_Main` joins the two programs: the DMI renders
 `planning_fs` as `ports/esp32p4/dmi`'s program does (its start, its
 SHA-256 and its memory map: the code and the constants from flash at

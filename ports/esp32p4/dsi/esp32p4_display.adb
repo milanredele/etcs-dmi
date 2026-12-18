@@ -33,8 +33,10 @@ with ILI9881C_Init;           use ILI9881C_Init;
 
 package body ESP32P4_Display is
 
-   --  PLL_F240M_CLK / 3: the panel's 80 MHz DPI clock
-   DPI_Divider : constant := 240_000 / 80_000;
+   --  PLL_F240M_CLK divided for the panel's DPI clock
+   --  (ESP32P4_DSI_Timing.Kit_Panel's pixel clock: 60 MHz, a divider of 4)
+   DPI_Divider : constant Positive :=
+     240_000 / ESP32P4_DSI_Timing.Kit_Panel.Pixel_KHz;
    XTAL_KHz    : constant := 40_000;
 
    Mapped  : Boolean := False;
