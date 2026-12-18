@@ -154,6 +154,19 @@ is
             Put_Event (JRU_Stored, E.Info, E.Change, E.Detail);
          end;
       end loop;
+      --  the records dropped since the record From (those dropped before
+      --  it put by the step that made them), as one record
+      declare
+         Made : constant Natural := EVC_Stored_Information.Records_Made;
+         Seen : constant Natural :=
+           Natural'Max (From - 1, EVC_Stored_Information.Max_Events);
+      begin
+         if Made > Seen then
+            Put_Event (JRU_Stored, EVC_Stored_Information.Info_Records,
+                       EVC_Stored_Information.Change_Lost,
+                       EVC_Bytes.Byte (Natural'Min (Made - Seen, 255)));
+         end if;
+      end;
    end Put_Stored_Events;
 
    --  The juridical records of the position's events from the event From
@@ -684,8 +697,8 @@ is
       DU0 : constant EVC_Distances.Length_T := EVC_Position.Doubt_Under;
       M0 : constant Boolean := EVC_Position.Manoeuvre_Orientation;
       --  the first event of the releases, after those of the cycle's
-      --  Evaluate already put; and of the position's
-      E0 : constant Positive := EVC_Stored_Information.Event_Count + 1;
+      --  Evaluate already put (those dropped too); and of the position's
+      E0 : constant Positive := EVC_Stored_Information.Records_Made + 1;
       P0 : constant Positive := EVC_Position.Event_Count + 1;
 
       Ctx      : constant EVC_Stored_Information.Mode_Context_T :=

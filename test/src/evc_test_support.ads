@@ -492,7 +492,7 @@ package EVC_Test_Support is
    Plan_Payload : Byte_Array (1 .. 512) := (others => 0);
    Plan_Length  : Natural := 0;
    Plan_Frames  : Natural := 0;
-   type SI_Seen_T is array (0 .. 17, 0 .. 17) of Natural;
+   type SI_Seen_T is array (0 .. 20, 0 .. 20) of Natural;
    SI_Seen      : SI_Seen_T := (others => (others => 0));
    SI_Detail    : SI_Seen_T := (others => (others => 0));
    --  The JRU records of EVC_Position's events by their code

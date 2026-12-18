@@ -4953,6 +4953,60 @@ package body EVC_Test_Profiles is
              & Natural'Image (SI_Seen (SI.Info_Group, No_Room)));
       EVC_Track_Description.Clear;
 
+      --  the records of one cycle (SI.Max_Events, the bound proposed to
+      --  the user): two groups whose TSRs make a record each; the
+      --  groups' cycle at the bound puts its records and no
+      --  count, one more is dropped and its count put in a record of its
+      --  own after those kept (SUBSET-027 4.2.4.255)
+      declare
+         Base : Natural;
+         function Total return Natural is
+            S : Natural := 0;
+         begin
+            for I in SI_Seen'Range (1) loop
+               for C in SI_Seen'Range (2) loop
+                  S := S + SI_Seen (I, C);
+               end loop;
+            end loop;
+            return S;
+         end Total;
+         procedure Fill (T : Natural) is
+         begin
+            --  two groups 3 m apart, passed in one cycle of 10 m
+            Start_X;
+            Add_Group (Group (10, 121));
+            Add_Group (Group (20, 124));
+            Carry (1, 0, SSP ((1 => (0, 160, False))));
+            for I in 1 .. T loop
+               Carry ((I - 1) / 20 + 1, (I - 1) / 10 mod 2,
+                      TSR_At (1_000 + 2 * I));
+            end loop;
+            Check (Encodes_OK, "Records of a cycle: the telegrams encoded");
+            Run_X (21_000);
+         end Fill;
+         Lost : Natural renames SI_Seen (SI.Info_Records, SI.Change_Lost);
+      begin
+         Fill (1);
+         Base := Total - 1;
+         Fill (SI.Max_Events - Base);
+         Check (Total = SI.Max_Events and then Lost = 0
+                and then SI_Seen (SI.Info_TSR, SI.Change_Stored)
+                           = SI.Max_Events - Base,
+                "Records of a cycle: at the bound every record put, no "
+                & "count; records" & Total'Image & ", base" & Base'Image);
+         Fill (SI.Max_Events - Base + 1);
+         Check (Lost = 1
+                and then SI_Detail (SI.Info_Records, SI.Change_Lost) = 1
+                and then Total = SI.Max_Events + 1
+                and then SI_Seen (SI.Info_TSR, SI.Change_Stored)
+                           >= SI.Max_Events - Base,
+                "Records of a cycle: one beyond the bound dropped, its "
+                & "count on the JRU after the records kept; records"
+                & Total'Image & ", lost" & Lost'Image & " of"
+                & SI_Detail (SI.Info_Records, SI.Change_Lost)'Image);
+         EVC_Track_Description.Clear;
+      end;
+
       --  the level crossings (3.12.5.3, SUBSET-040 4.3.2.1 v: 10 a
       --  message): ten identities, ten more fill the store (the user's
       --  bound of 2026-12-18), a message with a twenty-first and one it

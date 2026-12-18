@@ -171,7 +171,19 @@ is
       Detail : Unsigned_8 := 0;
    end record;
 
-   Max_Events : constant := 16;
+   --  The records a cycle keeps: the bound proposed to the user on
+   --  2026-12-18 (the most a cycle made: 9 over the SUBSET-076 corpus,
+   --  20 in evc_test, 3 in evc_fuzz; 32 keeps 3.5 times the corpus' most
+   --  and the 20 of a group filling the TSR store, 96 B)
+   Max_Events : constant := 32;
+   Max_Made   : constant := 65_535;
+
+   --  The records of a cycle beyond Max_Events: their number put to the
+   --  JRU after the cycle's records as one record of its own (event 32,
+   --  byte 2 Info_Records, byte 3 Change_Lost, byte 4 the number, 255
+   --  for 255 or more: SUBSET-027 message 255, EVC_JRU_Messages)
+   Info_Records : constant := 20;
+   Change_Lost  : constant := 18;
 
    --  A.3.4.1.3 [1], [10]: a deletion of the stored information beyond
    --  the frame position Cut_X (the new SvL or the max safe front end) was
@@ -192,7 +204,14 @@ is
 
    function Event_Count return Natural
      with Global => State,
-          Post => Event_Count'Result <= Max_Events;
+          Post => Event_Count'Result <= Max_Events
+                  and then Event_Count'Result <= Records_Made;
+   --  The records the cycle made, those beyond Max_Events dropped
+   --  (saturating at Max_Made, never wrapping): Records_Made less
+   --  Event_Count is the cycle's count of dropped records
+   function Records_Made return Natural
+     with Global => State,
+          Post => Records_Made'Result <= Max_Made;
    function Event (I : Positive) return Event_T
      with Global => State,
           Pre => I <= Event_Count;

@@ -95,7 +95,8 @@ is
    Last_Orient     : Sense_T := Plus;
    Orient_Seen     : Boolean := False;
    Events          : Event_Array;
-   Event_N         : Natural range 0 .. Max_Events := 0;
+   --  the records the cycle made: the first Max_Events in Events
+   Event_N         : Natural range 0 .. Max_Made := 0;
    --  A.3.4.1.3 [1], [10]: the last deletion beyond a location asked by
    --  Apply, not yet applied to the stores of the other units; RIU: not
    --  yet to the orders of packets 133 (Reach_RIU_Order); Message: the
@@ -271,7 +272,10 @@ is
       end if;
    end Take_Radio_Cut;
 
-   function Event_Count return Natural is (Event_N)
+   function Event_Count return Natural is
+     (Natural'Min (Event_N, Max_Events))
+     with Refined_Global => Event_N;
+   function Records_Made return Natural is (Event_N)
      with Refined_Global => Event_N;
    function Event (I : Positive) return Event_T is (Events (I))
      with Refined_Global => (Input => Events, Proof_In => Event_N);
@@ -362,6 +366,9 @@ is
          Events (Event_N) := (Info   => Unsigned_8 (Info mod 256),
                               Change => Unsigned_8 (Change mod 256),
                               Detail => Unsigned_8 (Detail mod 256));
+      elsif Event_N < Max_Made then
+         --  dropped, counted
+         Event_N := Event_N + 1;
       end if;
    end Record_Event;
 
