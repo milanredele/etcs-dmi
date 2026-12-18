@@ -50974,3 +50974,34 @@ e8/esp32p4-psram 19.6, c/shortening-order 18.4, e8/esp32p4-box-2 16.6,
 e8/esp32p4-i2c 16.1, c/records 15.6, c/records-2 13.2, the review 12.1,
 e8/esp32p4-rom-stack 11.1. Seven agents ended above 250 000 tokens of
 context; none was resumed.
+
+### The panel's first pictures (2026-12-18)
+
+The user attached the panel that evening. With the ribbon alone nothing
+of it answered on the bus; with its own 5 V cable (the maker's wiki:
+the display is supplied through its power connector) the scan found its
+controller at 0x45 and the touch IC at 0x5D ("9271", 720 x 1280). The
+coordinator's runs on the chip: the panel's start sequence, 203
+commands, and the controller's identity read back over the DSI link
+(98 81 5c). On the glass, by the user: with our test picture blue but
+for a flickering strip of a few lines at one short edge; with the DSI
+host's own pattern generator in place of the frame (a temporary build)
+clean, steady colour bars. So the panel's start and the timings hold
+(B11482 dropped) and the frame's supply from the PSRAM, a quarter of the
+panel's rate, is what is missing (B11481). The user's answers to the
+round's questions ("record all as recommended") are on their backlog
+lines (f46b7135).
+
+### Round 115 opened (2026-12-18)
+
+On the user's words: "the next round shall be a short one, focus on the
+RAM speed and the box robustness. Check the Espressif SDK source code."
+Two packages at the same time, no prover, the board shared under
+`board.sh`'s lock, the panel attached: e8/esp32p4-ram-speed (B11481 a
+steady picture: the PSRAM's rate by ESP-IDF's order of steps read as
+documentation, each rate taken only after the memory test on the chip;
+B11400; B11560 the pattern generator as a test variant) and
+e8/esp32p4-robust (B11462 and B11505: every halt of the box a restart,
+a watchdog for a parked core; B11504 the clock check's gaps). Then the
+blind review, small. Not in this round: the driver's text (B11212), the
+review's on-board findings (B11500 to B11503), B11441.
