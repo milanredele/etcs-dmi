@@ -2938,6 +2938,21 @@ is
       Handover.Delete;
    end Delete_RBC_Order;
 
+   procedure Rank_Order (Rank : EVC_Position.Rank_T) is
+   begin
+      Handover.Rank_Order (Rank);
+   end Rank_Order;
+
+   procedure Next_Message is
+   begin
+      Handover.Next_Message;
+   end Next_Message;
+
+   procedure Delete_Prior_Order (From : EVC_Position.Rank_T) is
+   begin
+      Handover.Delete_Prior (From);
+   end Delete_Prior_Order;
+
    function RBC_Order_Stored return Boolean is (Handover.Order_Stored);
 
    procedure Abort_Establishment is

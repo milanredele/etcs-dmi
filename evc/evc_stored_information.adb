@@ -3217,6 +3217,8 @@ is
    begin
       Cut.Due := False;
       Take_Group (G, T, Train, Ctx, Now_Ms);
+      --  3.8.5.1.5: an RBC transition order of the group's message
+      EVC_Sessions.Rank_Order (EVC_Position.Taken (G).Rank);
       if Cut.Due then
          Cut.Rank := EVC_Position.Taken (G).Rank;
       else
@@ -5828,11 +5830,10 @@ is
    --  EVC_Modes.Linking_Check_Mode for a linking reaction,
    --  EVC_Modes.Message_Reaction_Mode for an inconsistent message
    --  (Message_Reaction).
-   --  Decision: the brake requested in an earlier cycle and the train at
-   --  standstill now, a request at standstill shortens nothing but the
-   --  reaction to a refused shortening (Short_Refused, armed by
-   --  Arm_Reaction_Shortening at standstill too: the user, 2026-12-17,
-   --  "a shortening never gets ignored"). The
+   --  The brake requested in an earlier cycle and the train at
+   --  standstill now, also a request made while the train stood
+   --  (3.16.2.4.4.2: "when the train has reached standstill", no
+   --  exception for a train already standing; the user, 2026-12-18). The
    --  service brake of an inconsistent message is such a reaction
    --  (EVC_Position.React_Inconsistent), shortened here: A.3.4.1.2 g)
    --  and m) share the column of h) and i) in Table A.3.4
@@ -5840,8 +5841,7 @@ is
    procedure Linking_Shortening (T     : Origin_Table_T;
                                  Train : Train_Frame_T;
                                  Mode  : EVC_Modes.Mode_T)
-     with Global => (Input  => (EVC_Position.State, EVC_Odometry.State,
-                                Short_Refused),
+     with Global => (Input  => (EVC_Position.State, EVC_Odometry.State),
                      In_Out => (Linking_Braking, Timer_Deletion,
                                 EVC_Track_Description.State,
                                 EVC_Movement_Authority.State,
@@ -5863,16 +5863,13 @@ is
    end Linking_Shortening;
 
    procedure Arm_Reaction_Shortening (Mode : EVC_Modes.Mode_T)
-     with Refined_Global => (Input    => (EVC_Position.State,
-                                          EVC_Odometry.State,
-                                          Short_Refused),
+     with Refined_Global => (Input    => EVC_Position.State,
                              In_Out   => Linking_Braking,
                              Proof_In => Snap)
    is
    begin
       if EVC_Position.Linking_Reaction_Requested
         and then EVC_Position.Reaction = Q_LINKREACTION_Apply_Service_Brake
-        and then (not EVC_Odometry.Standstill or else Short_Refused)
         and then (EVC_Modes.Linking_Check_Mode (Mode)
                   or else (EVC_Modes.Message_Reaction_Mode (Mode)
                            and then Message_Reaction))
@@ -5935,8 +5932,7 @@ is
                                 Mode  : EVC_Modes.Mode_T)
      with Global => (Input  => (EVC_Sessions.Contact,
                                 EVC_Position.State,
-                                EVC_Odometry.State, EVC_Train_Data.State,
-                                Short_Refused),
+                                EVC_Odometry.State, EVC_Train_Data.State),
                      Output => Consist_Loss,
                      In_Out => (Contact_Braking, Linking_Braking,
                                 Consist_Braking, Consist_Was,

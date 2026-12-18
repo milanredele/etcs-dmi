@@ -2,6 +2,10 @@ with ETCS_Catalogue;
 with ETCS_Message;
 with ETCS_Message_Catalogue;
 with ETCS_Track_Packets.P15;
+with ETCS_Track_Packets.P21;
+with ETCS_Track_Packets.P27;
+with ETCS_Track_Packets.P49;
+with ETCS_Track_Packets.P74;
 with ETCS_Track_Packets.P136;
 with ETCS_Variables;
 with EVC_Bytes;
@@ -9,15 +13,18 @@ with EVC_Core;
 with EVC_Levels;
 with EVC_Modes;              use EVC_Modes;
 with EVC_Movement_Authority;
+with EVC_Procedures;
 with EVC_Radio;
 with EVC_Radio_Authority;
 with EVC_Stored_Information;
+with EVC_Text_Messages;
 with EVC_Track_Conditions;
 with EVC_Track_Description;
 with EVC_Test_Authority;
 with EVC_Test_Levels;
 with EVC_Test_Support;       use EVC_Test_Support;
 with Interfaces;             use Interfaces;
+with Sim_Telegrams;
 
 package body EVC_Test_Shortening is
 
@@ -25,6 +32,7 @@ package body EVC_Test_Shortening is
    package MAu renames EVC_Movement_Authority;
    package SI renames EVC_Stored_Information;
    package T15 renames ETCS_Track_Packets.P15;
+   package T49 renames ETCS_Track_Packets.P49;
    package T136 renames ETCS_Track_Packets.P136;
 
    Max : constant Natural := EVC_Track_Description.Max_Suitability;
@@ -112,7 +120,23 @@ package body EVC_Test_Shortening is
    --  Max_Suitability, 32: with Fill 32 it is full, the last at 1750 m);
    --  with Order also level 2 announced at 400 m and the RBC's session
    --  established. Run to 150 m
-   procedure Lay (Fill : Natural; Order : Boolean; Name : String) is
+   --  A packet 49 into W, the list of balise groups for the SH area: the
+   --  group NID_BG
+   procedure Put_SH_List (W : in out Writer_T; NID_BG : Natural) is
+      P49 : T49.Packet_T;
+      OK  : Boolean;
+   begin
+      P49.Q_DIR := 2;
+      P49.N_ITER := 1;
+      P49.Q_NEWCOUNTRY_List (1).NID_BG := ETCS_Variables.NID_BG_T (NID_BG);
+      T49.Encode (P49, W, OK);
+      Check (OK, "shortening runs: packet 49 encoded");
+   end Put_SH_List;
+
+   --  List: the group 10 also gives a list of balise groups for the SH
+   --  area (the group 30)
+   procedure Lay (Fill : Natural; Order : Boolean; Name : String;
+                  List : Boolean := False) is
    begin
       Start_X;
       if Order then
@@ -129,6 +153,14 @@ package body EVC_Test_Shortening is
                         (ETCS_Variables.M_LEVELTR_Level_2, 300));
       end if;
       Carry (1, 1, MA_Of ((400, 1_400)));
+      if List then
+         declare
+            W : Writer_T;
+         begin
+            Put_SH_List (W, 30);
+            Finish_Carry (1, 0, W, True);
+         end;
+      end if;
       if Fill > 0 then
          Carry (1, 0, Suit (1_300, Fill / 2 - 1));
          Carry (1, 1, Suit (1_500, Fill - Fill / 2 - 1));
@@ -401,6 +433,124 @@ package body EVC_Test_Shortening is
       EVC_Core.Initialise;
    end Released_Run;
 
+   --  A.3.4.1.3 [9] with 3.8.5.1.5: the list of group 10 stored, the
+   --  RBC's message 3 with an MA shortened to 1100 m, With_List with a
+   --  list of its own (the group 40), kept for the level 2 transition
+   --  and released at 400 m: the stored list deleted, the message's own
+   --  taken after the deletion (EVC_Procedures.Take_MA_SH_List in the
+   --  procedures' step, after the release's EVC_Core.Stored.Apply_Cut)
+   procedure Released_List_Run (With_List : Boolean) is
+      Name : constant String :=
+        "released SH list " & With_List'Image & ": ";
+      SB_At, L2_At, C, E : Natural;
+      W  : Writer_T;
+      V  : ETCS_Message.Value_Array := (others => 0);
+      OK : Boolean;
+   begin
+      Lay (0, True, Name, List => True);
+      Check (EVC_Procedures.SH_List_Stored,
+             Name & "the list of the group 10 stored (4.4.8.1.1 a)");
+      V (3) := Unsigned_64 (Stamp);
+      V (5) := 123;
+      V (6) := 10;
+      Start_Message (W, MCat.Track_M3, V);
+      T15.Encode (To_P15 (MA_Of ((1 => 1_000))), W, OK);
+      Check (OK, Name & "packet 15 encoded");
+      if With_List then
+         Put_SH_List (W, 40);
+      end if;
+      Give_Radio_Message (1, Message_Bytes (W));
+      Watch (45_000, SB_At, L2_At, C, E);
+      Check (L2_At > 0 and then EVC_Radio_Authority.Buffered = 0
+             and then Last = 110_000,
+             Name & "level 2 at 400 m, the message released, the MA "
+             & "shortened to 1100 m, got" & Last'Image);
+      Check (EVC_Procedures.SH_List_Stored = With_List,
+             Name & "the stored list deleted ([9]), the message's own "
+             & "kept (3.8.5.1.5)");
+      EVC_Core.Initialise;
+   end Released_List_Run;
+
+   procedure Scenario_Released_Own is
+   begin
+      Released_List_Run (False);
+      Released_List_Run (True);
+   end Scenario_Released_Own;
+
+   --  Message 3 of the RBC (LRBG 10): an MA of one section of Length_M,
+   --  With_Text a fixed text (packet 74) shown from 1300 m to 1600 m
+   function M3_Text (Length_M : Natural; With_Text : Boolean)
+     return EVC_Bytes.Byte_Array
+   is
+      W      : Writer_T;
+      V      : ETCS_Message.Value_Array := (others => 0);
+      OK     : Boolean;
+      All_OK : Boolean;
+      C      : Sim_Telegrams.Text_Conditions_T;
+   begin
+      V (3) := Unsigned_64 (Stamp);
+      V (5) := 123;
+      V (6) := 10;
+      Start_Message (W, MCat.Track_M3, V);
+      T15.Encode (To_P15 (MA_Of ((1 => Length_M))), W, OK);
+      All_OK := OK;
+      ETCS_Track_Packets.P21.Encode (Grad ((1 => (0, 0))), W, OK);
+      All_OK := All_OK and then OK;
+      ETCS_Track_Packets.P27.Encode (SSP ((1 => (0, 100, False))), W, OK);
+      All_OK := All_OK and then OK;
+      if With_Text then
+         C.D_M := 1_200;
+         C.L_M := 300;
+         ETCS_Track_Packets.P74.Encode
+           (Sim_Telegrams.Fixed_Text (0, C), W, OK);
+         All_OK := All_OK and then OK;
+      end if;
+      Check (All_OK, "shortening runs: message 3 with a text encoded");
+      return Message_Bytes (W);
+   end M3_Text;
+
+   --  3.8.5.1.5 with 4.8.5.6 b), A.3.4.1.3 [8]: two messages of the RBC
+   --  kept for the level 2 transition, released at 400 m in their order:
+   --  the first with a text from 1300 m, the second with an MA to 1100 m
+   --  when Short (else to 1900 m); then an MA to 1900 m and the train run
+   --  to 1400 m: the text of the earlier message, beyond the new SvL, is
+   --  deleted by the shortening (not shown), shown without it
+   procedure Released_Text_Run (Short : Boolean) is
+      Name : constant String := "released text " & Short'Image & ": ";
+   begin
+      Lay (0, True, Name);
+      Give_Radio_Message (1, M3_Text (1_800, True));
+      Step_X (40);
+      Give_Radio_Message (1, M3_Text ((if Short then 1_000 else 1_800),
+                                      False));
+      Step_X (40);
+      Check (EVC_Radio_Authority.Buffered = 2,
+             Name & "the two messages kept for the transition, got"
+             & EVC_Radio_Authority.Buffered'Image);
+      Run_X (45_000);
+      Check (EVC_Radio_Authority.Buffered = 0
+             and then Last = (if Short then 110_000 else 190_000),
+             Name & "released, the EOA, got" & Last'Image);
+      Give_Radio_Message (1, M3_Text (1_800, False));
+      Run_X (50_000);
+      Check (Last = 190_000,
+             Name & "the MA to 1900 m taken at 500 m, got" & Last'Image
+             & EVC_Core.Mode'Image);
+      Run_X (140_000);
+      Check (Last = 190_000
+             and then (EVC_Text_Messages.Displayed > 0) = not Short,
+             Name & "at 1400 m the earlier message's text shown only "
+             & "without the shortening, got" & Last'Image
+             & EVC_Text_Messages.Displayed'Image);
+      EVC_Core.Initialise;
+   end Released_Text_Run;
+
+   procedure Scenario_Released_Text is
+   begin
+      Released_Text_Run (False);
+      Released_Text_Run (True);
+   end Scenario_Released_Text;
+
    procedure Scenario_Released_Room is
    begin
       Released_Run (Max, 1_100, Taken, 1, 1_200);
@@ -546,6 +696,8 @@ package body EVC_Test_Shortening is
       Scenario_Infill_Room;
       Scenario_Infill_Not_Joinable;
       Scenario_Released_Room;
+      Scenario_Released_Own;
+      Scenario_Released_Text;
       Scenario_Radio_Moving;
       Scenario_Unstored;
    end Run_All;

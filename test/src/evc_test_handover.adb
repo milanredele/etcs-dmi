@@ -7,6 +7,8 @@ with ETCS_Track_Packets.P42;
 with ETCS_Track_Packets.P64;
 with ETCS_Track_Packets.P131;
 with ETCS_Track_Packets.P15;
+with ETCS_Track_Packets.P21;
+with ETCS_Track_Packets.P27;
 with ETCS_Track_Packets.P74;
 with ETCS_Track_Packets.P88;
 with ETCS_Track_Packets.P180;
@@ -17,6 +19,7 @@ with EVC_Core;
 with EVC_Distances;
 with EVC_LS_Display;
 with EVC_Modes;
+with EVC_Movement_Authority;
 with EVC_Position;
 with EVC_Ports;           use EVC_Ports;
 with EVC_Radio;
@@ -1948,5 +1951,86 @@ package body EVC_Test_Handover is
              & "300 set up again (3.5.3.7.4.1) beside the Accepting RBC's, "
              & "an order to an Accepting RBC aborting nothing (3.5.3.8 e))");
    end Scenario_Handover_Pending_Accepting;
+
+   --  Message 3 of RBC 300 (LRBG 10): an MA of one section of Length_M
+   --  metres, with Transition packet 131 to RBC 400 at Border_M metres
+   function M3_Order (Length_M, Border_M : Natural; Transition : Boolean)
+     return Byte_Array
+   is
+      W      : Writer_T;
+      V      : ETCS_Message.Value_Array := (others => 0);
+      OK     : Boolean;
+      All_OK : Boolean;
+   begin
+      V (3) := Now_T;
+      V (5) := 123;
+      V (6) := 10;
+      Start_Message (W, MCat.Track_M3, V);
+      ETCS_Track_Packets.P15.Encode
+        ((Q_DIR => 1, Q_SCALE => 1,
+          L_ENDSECTION => ETCS_Variables.L_ENDSECTION_T (Length_M),
+          others => <>), W, OK);
+      All_OK := OK;
+      ETCS_Track_Packets.P21.Encode (Grad ((1 => (0, 0))), W, OK);
+      All_OK := All_OK and then OK;
+      ETCS_Track_Packets.P27.Encode (SSP ((1 => (0, 100, False))), W, OK);
+      All_OK := All_OK and then OK;
+      if Transition then
+         ETCS_Track_Packets.P131.Encode (P131 (Border_M, 400), W, OK);
+         All_OK := All_OK and then OK;
+      end if;
+      Check (All_OK, "handover shortened: message 3 encoded");
+      return Message_Bytes (W);
+   end M3_Order;
+
+   procedure Scenario_Handover_Shortened_Repeat is
+      function Order_Kept return Boolean is
+        (R.Accepting = 2 and then R.Info (2).RBC.NID_RBC = 400
+         and then EVC_Position.Report_Location_To_Go (True)
+                    < EVC_Distances.Max_Cm);
+      --  The EOA of the stored MA (cm from the start), -1 without one
+      function EOA return Integer_64 is
+        (if EVC_Movement_Authority.MA.Present
+            and then EVC_Movement_Authority.MA.Count > 0
+         then Est (EVC_Movement_Authority.MA.Sections
+                     (EVC_Movement_Authority.MA.Count).Finish)
+         else -1);
+   begin
+      Start_X;
+      Order_Group (10, 100);
+      Add_Group (Group (20, 300));
+      EVC_Core.Set_Mode_For_Test (EVC_Modes.M_FS, EVC_Modes.L2);
+      Stand;
+      Run_X (15_000);
+      Establish (1);
+      Give_Radio_Message (1, M3_Order (1_500, 1_200, True));
+      Stand;
+      Establish (2);
+      Check (Order_Kept,
+             "handover shortened: the MA to 1600 m and the order to 400 at "
+             & "1300 m taken, the session with 400 accepting (3.15.1.3.1 a)");
+      --  the MA shortened to 700 m, in rear of the border, the order
+      --  repeated: A.3.4 [1] deletes the order stored before the message,
+      --  not the message's own (3.8.5.1.5)
+      Give_Radio_Message (1, M3_Order (600, 1_200, True));
+      Stand;
+      Check (EOA = 70_000,
+             "handover shortened: the MA shortened to 700 m, got"
+             & EOA'Image);
+      Check (Order_Kept,
+             "handover shortened: the message's own order kept, its border "
+             & "and the Accepting RBC (A.3.4 [1], 3.8.5.1.5), got"
+             & R.Accepting'Image
+             & EVC_Position.Report_Location_To_Go (True)'Image);
+      Give_Radio_Message (1, M3_Order (1_500, 0, False));
+      Stand;
+      while Train_Cm < 150_000 loop
+         Run_X (Train_Cm + 1_000);
+      end loop;
+      Stand;
+      Check (R.Supervising = 2 and then R.Contact.RBC.NID_RBC = 400,
+             "handover shortened: the handover performed at the border of "
+             & "the kept order (3.15.1.3.1 b), 3.15.1.3.5)");
+   end Scenario_Handover_Shortened_Repeat;
 
 end EVC_Test_Handover;

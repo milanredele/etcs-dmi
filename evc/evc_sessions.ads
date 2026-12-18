@@ -652,6 +652,29 @@ is
      with Global => (In_Out => (State, EVC_Radio.State)),
           Post => EVC_Radio.Sessions = EVC_Radio.Sessions'Old;
 
+   --  3.8.5.1.5: the RBC transition order taken in the cycle by the
+   --  group's message or radio message of rank Rank in its cycle
+   --  (EVC_Position.Rank_T): the order of the inputs where they enter
+   procedure Rank_Order (Rank : EVC_Position.Rank_T)
+     with Global => (In_Out => State),
+          Post => Has_Released = Has_Released'Old;
+
+   --  4.8.5.6 a), b): the next item released from the transition buffer
+   --  is evaluated: an RBC transition order taken before it is stored
+   --  prior to it (3.8.5.1.5)
+   procedure Next_Message
+     with Global => (In_Out => State),
+          Post => Has_Released = Has_Released'Old;
+
+   --  A.3.4.1.3 [1] with 3.8.5.1.5: the RBC transition order deleted
+   --  as Delete_RBC_Order, unless the message of rank From that asks the
+   --  deletion or a later one gave it in the cycle (EVC_Sessions.
+   --  Handover.Delete_Prior)
+   --  @req A.3.4.1.3 Table-footnote [1]
+   procedure Delete_Prior_Order (From : EVC_Position.Rank_T)
+     with Global => (In_Out => (State, EVC_Radio.State)),
+          Post => EVC_Radio.Sessions = EVC_Radio.Sessions'Old;
+
    --  An RBC transition order stored (EVC_Sessions.Handover)
    function RBC_Order_Stored return Boolean
      with Global => State;

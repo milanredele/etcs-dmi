@@ -74,6 +74,11 @@ is
       Acked      : Boolean := False;
       Brake_SB   : Boolean := False;
       Brake_EB   : Boolean := False;
+      --  a pending text (Take_Radio): 3.8.5.1.5, the rank in its cycle of
+      --  its radio message (EVC_Position.Rank_T), Novel: taken since the
+      --  last item released from a transition buffer (Next_Message)
+      Rank       : EVC_Position.Rank_T := EVC_Position.No_Rank;
+      Novel      : Boolean := True;
    end record;
 
    type Message_Array is array (1 .. Max_Messages) of Message_T;
@@ -603,7 +608,8 @@ is
    --  @req 3.6.3.1.4
    procedure Take_Radio (First : Positive := 1; Accepted : Boolean := True)
      with Refined_Global => (Input  => (EVC_Radio_Info.State,
-                                        EVC_Origins.State),
+                                        EVC_Origins.State,
+                                        EVC_Position.State),
                              In_Out => (Pending, Pending_N))
    is
       use type ETCS_Catalogue.Packet_Kind_T;
@@ -645,6 +651,8 @@ is
                                      or else not (M.Has_Start_X
                                                   or else M.Has_End_X))
                      then
+                        M.Rank := EVC_Position.Radio_Rank (I);
+                        M.Novel := True;
                         Pending_N := Pending_N + 1;
                         Pending (Pending_N) := M;
                      end if;
@@ -1036,5 +1044,38 @@ is
          end if;
       end loop;
    end Delete_Beyond;
+
+   procedure Next_Message is
+   begin
+      for I in 1 .. Pending_N loop
+         pragma Loop_Invariant (True);
+         Pending (I).Novel := False;
+      end loop;
+   end Next_Message;
+
+   procedure Delete_Pending_Beyond (X : Dist_T; From : EVC_Position.Rank_T)
+   is
+      N : Natural range 0 .. Max_Pending := 0;
+   begin
+      for I in 1 .. Pending_N loop
+         pragma Loop_Invariant (N < I);
+         if Pending (I).Has_Start_X
+           and then Along (Pending (I).Sense, Pending (I).Start_X)
+                    > Along (Pending (I).Sense, X)
+           and then not (Pending (I).Novel
+                         and then (From = EVC_Position.No_Rank
+                                   or else Pending (I).Rank
+                                             = EVC_Position.No_Rank
+                                   or else Pending (I).Rank >= From))
+         then
+            null;
+         else
+            N := N + 1;
+            Pending (N) := Pending (I);
+         end if;
+      end loop;
+      Pending (N + 1 .. Max_Pending) := (others => No_Message);
+      Pending_N := N;
+   end Delete_Pending_Beyond;
 
 end EVC_Text_Messages;

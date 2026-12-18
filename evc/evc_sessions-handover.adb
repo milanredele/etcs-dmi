@@ -32,6 +32,11 @@ is
       Ref     : EVC_Balise_Groups.Identity_T :=
         EVC_Balise_Groups.Unknown_Identity;
       D       : EVC_Distances.Length_T := 0;
+      --  3.8.5.1.5: the rank in its cycle of the group's message or radio
+      --  message that gave it (Rank_Order), No_Rank for another; Novel:
+      --  taken since the last item released from a transition buffer
+      Rank    : EVC_Position.Rank_T := EVC_Position.No_Rank;
+      Novel   : Boolean := False;
    end record;
 
    Order        : Order_T;
@@ -82,8 +87,34 @@ is
    is
    begin
       Order := (Present => True, Fresh => True, RBC => RBC,
-                Radio   => Radio, Ref => Ref, D => D);
+                Radio   => Radio, Ref => Ref, D => D,
+                Rank    => EVC_Position.No_Rank, Novel => True);
    end Take_Order;
+
+   procedure Rank_Order (Rank : EVC_Position.Rank_T) is
+   begin
+      if Order.Present and then Order.Fresh and then Order.Novel
+        and then Order.Rank = EVC_Position.No_Rank
+      then
+         Order.Rank := Rank;
+      end if;
+   end Rank_Order;
+
+   procedure Next_Message is
+   begin
+      Order.Novel := False;
+   end Next_Message;
+
+   procedure Delete_Prior (From : EVC_Position.Rank_T) is
+   begin
+      if not (Order.Present and then Order.Fresh and then Order.Novel
+              and then (From = EVC_Position.No_Rank
+                        or else Order.Rank = EVC_Position.No_Rank
+                        or else Order.Rank >= From))
+      then
+         Delete;
+      end if;
+   end Delete_Prior;
 
    function Ordered (RBC : EVC_Radio.RBC_Id_T) return Boolean is
      (Order.Present and then Order.RBC = RBC);

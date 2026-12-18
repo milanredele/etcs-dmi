@@ -357,6 +357,8 @@ is
                elsif M_Status = ETCS_Message.Accepted then
                   EVC_Sessions.Take_Message
                     (Slot.Session, Unsigned_64 (Clock_Ms), Verdict);
+                  --  3.8.5.1.5: an RBC transition order of the message
+                  EVC_Sessions.Rank_Order (Latched_RTM_Order (I));
                   Record_Radio_Error;
                   --  4.8.3 [2], 4.8.5.1: kept in the transition buffer of
                   --  the authority half, or taken

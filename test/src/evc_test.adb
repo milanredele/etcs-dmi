@@ -613,6 +613,7 @@ begin
    EVC_Test_Handover.Scenario_Handover_Deleted_Border_TSR;
    EVC_Test_Handover.Scenario_Handover_Pending_Rear;
    EVC_Test_Handover.Scenario_Handover_Pending_Accepting;
+   EVC_Test_Handover.Scenario_Handover_Shortened_Repeat;
    Scenario_Version_Negotiation;
    Scenario_Version_Retained;
    Scenario_Version_Balise_Groups;
