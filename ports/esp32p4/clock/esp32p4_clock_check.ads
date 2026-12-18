@@ -75,6 +75,20 @@ package ESP32P4_Clock_Check is
      with Pre => Cycles_Per_Ms > 0 and then Cycles_Per_Ms < 2**32
                  and then Cycles < 2**40 and then Tolerance_Percent < 100;
 
+   --  The core's cycles in a millisecond of the timer measured at the
+   --  start (Measured) against the rate the core's clock was set to (Set,
+   --  320 000 on the PLL, 40 000 on the crystal): Slow when a millisecond
+   --  of the timer takes more cycles than the set rate's beyond the
+   --  tolerance (the timer runs slow), Fast when fewer, Agree within it
+   --  or with a tolerance of 0. So a timer wrong by a factor from the
+   --  power-up is found, which the windows, judged at the measured rate,
+   --  cannot find
+   function Judge_Rate
+     (Measured, Set       : Unsigned_64;
+      Tolerance_Percent   : Natural) return Verdict_T
+     with Pre => Measured < 2**40 and then Set < 2**40
+                 and then Tolerance_Percent < 100;
+
    --  The counters at the window's start
    type Window_T is record
       Ticks   : Unsigned_64 := 0;

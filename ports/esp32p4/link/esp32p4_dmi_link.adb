@@ -41,6 +41,8 @@ with ESP32P4_Pack;
 with ESP32P4_SHA256;
 with ESP32P4_Stack_Guard;
 with ESP32P4_Test_Variant;
+with ESP32P4_Watchdog;
+with ESP32P4_Clock_Host;
 with Interfaces;      use Interfaces;
 with Net_Box;
 with Net_Ethernet;
@@ -59,6 +61,13 @@ package body ESP32P4_DMI_Link is
    Emulated_Network : constant Boolean := ESP32P4_Net_Host.Emulated_Network;
 
    Cycle_Ms : constant := 50;
+
+   --  The halts of the test variants by the variant's name (ports/
+   --  esp32p4/dmi/variant: illegal, hang, ethernet; never shipped)
+   Test_Illegal  : constant Boolean := ESP32P4_Test_Variant.Name = "illegal";
+   Test_Hang     : constant Boolean := ESP32P4_Test_Variant.Name = "hang";
+   Test_Ethernet : constant Boolean :=
+     ESP32P4_Test_Variant.Name = "ethernet";
 
    --  At most this many frames are read from the EMAC between two looks
    --  at the clock (the receive ring holds eight)
@@ -324,6 +333,17 @@ package body ESP32P4_DMI_Link is
       Put_Line ("");
    end Put_Stats;
 
+   --  A start's failure that knows itself: its line, then the chip's
+   --  restart (ESP32P4_Board.Restart, which does not return; this
+   --  procedure is not marked so, for the test variant's call)
+   procedure Start_Failed (What : String) is
+   begin
+      Put ("etcs-dmi esp32p4 link: ");
+      Put_Line (What);
+      Put_Line ("etcs-dmi esp32p4 link: restart");
+      Restart;
+   end Start_Failed;
+
    procedure Start_Ethernet is
       PHY  : ESP32P4_EMAC.PHY_Address;
       Id_1 : Unsigned_16;
@@ -343,9 +363,14 @@ package body ESP32P4_DMI_Link is
                 & (if Link_State.Fast then " 100" else " 10")
                 & (if Link_State.Full then " full" else " half"));
       ESP32P4_EMAC.Start (ESP32P4_Box_Net.Box_MAC, Link_State, OK);
+      --  a start that cannot end restarts the box, for ever (the user's
+      --  decision of 2026-12-18: a restart on every halt of the box, no
+      --  count and no limit)
       if not OK then
-         Put_Line ("etcs-dmi esp32p4 link: the DMA's reset did not end");
-         Idle;
+         Start_Failed ("the DMA's reset did not end");
+      end if;
+      if Test_Ethernet then
+         Start_Failed ("test: the Ethernet's start taken as failed");
       end if;
       Net_Box.Start (Box, Config);
    end Start_Ethernet;
@@ -421,6 +446,24 @@ package body ESP32P4_DMI_Link is
    --  come at most once in this many ms of the clock
    Print_Ms : constant := 1_000;
 
+   --  The cycle after which a test variant acts: two seconds of the loop
+   Test_Cycle : constant := 40;
+
+   --  The halts of the test variants (ESP32P4_TEST, never shipped): an
+   --  illegal instruction (the core's exception), or the loop parked
+   --  with the interrupts off (the watchdog's reset)
+   procedure Run_Test is
+   begin
+      if Test_Illegal then
+         Put_Line ("etcs-dmi esp32p4 link: test: an illegal instruction");
+         System.Machine_Code.Asm (".4byte 0", Volatile => True);
+      elsif Test_Hang then
+         Put_Line ("etcs-dmi esp32p4 link: test: the loop stops feeding"
+                   & " the watchdog, the core parked");
+         Idle;
+      end if;
+   end Run_Test;
+
    procedure Run is
       Cycle_Start : Unsigned_64;
       Last_Print  : Unsigned_64 := 0;
@@ -429,7 +472,6 @@ package body ESP32P4_DMI_Link is
       Sound     : DMI_Sounds.Sound_T;
    begin
       ESP32P4_Stack_Guard.Arm;
-      Stop_Boot_Watchdogs;
       ESP32P4_Clock.Start;
       Put_Line ("etcs-dmi esp32p4 link: the DMI's code runs from flash");
       DMI_Core.Initialise;
@@ -450,9 +492,22 @@ package body ESP32P4_DMI_Link is
       Put_Line ("etcs-dmi esp32p4 link: ready, 10.0.2.2 port 5000, the "
                 & "on-board 10.0.2.1 port 5001, the network "
                 & ESP32P4_Net_Host.Name & ", the clock "
-                & ESP32P4_Clock.Source & " at "
+                & ESP32P4_Clock.Source & " checked on "
+                & ESP32P4_Clock.Judged_As & ", at "
                 & Image (ESP32P4_Clock.Milliseconds) & " ms, mcycle "
                 & Image (ESP32P4_Clock.Core_Cycles));
+      --  the watchdog from the start's time to the loop's, fed once a
+      --  cycle: a loop that stops cycling (a parked core, both of the
+      --  clock's counters standing) ends in the chip's system reset
+      ESP32P4_Watchdog.Arm (ESP32P4_Clock_Host.Watchdog_Ms);
+      --  in pieces: no frame of dynamic size on the loop's stack
+      Put ("etcs-dmi esp32p4 link: watchdog ");
+      Put (Image (ESP32P4_Clock_Host.Watchdog_Ms));
+      Put (" ms, config ");
+      Put (Hex (ESP32P4_Watchdog.Config));
+      Put (" stage 1 ");
+      Put (Image (Unsigned_64 (ESP32P4_Watchdog.Stage_1)));
+      Put_Line (" of the slow clock");
       Last_Tick := ESP32P4_Clock.Milliseconds;
       Cycle_Start := Last_Tick;
       Was_Lost := DMI_Core.EVC_Link_Lost;
@@ -492,6 +547,10 @@ package body ESP32P4_DMI_Link is
                Taken := 0;
             end if;
             ESP32P4_Stack_Guard.Check;
+            ESP32P4_Watchdog.Feed;
+            if Cycles = Test_Cycle then
+               Run_Test;
+            end if;
          end if;
       end loop;
    end Run;

@@ -33,4 +33,7 @@ package ESP32P4_Clock_Host is
 
    Rate_Percent : constant := 50;
 
+   --  The box's watchdog between two feeds: the emulator's
+   Watchdog_Ms : constant := 10_000;
+
 end ESP32P4_Clock_Host;

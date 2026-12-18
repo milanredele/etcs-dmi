@@ -43,6 +43,11 @@ project ESP32P4_Link is
       when "board" =>
          for Object_Dir use "../../../obj/esp32p4/link-board";
          for Exec_Dir use "../../../obj/esp32p4/link-board";
+      --  apart from the emulator's: the hosts' twins of a unit may share
+      --  a time stamp, and the objects of one were taken for the other
+      when "fault" =>
+         for Object_Dir use "../../../obj/esp32p4/link-fault";
+         for Exec_Dir use "../../../obj/esp32p4/link-fault";
       when others =>
          for Object_Dir use "../../../obj/esp32p4/link";
          for Exec_Dir use "../../../obj/esp32p4/link";

@@ -246,12 +246,38 @@ procedure ESP32P4_Clock_Test is
       Check (Ticks_Between (7, 7) = 0, "the same read: no tick");
    end Test_Wrap;
 
+   --  The rate measured at the start against the rate set: a timer wrong
+   --  from the power-up, which the windows judged at the measured rate
+   --  never find
+   procedure Test_Rate is
+   begin
+      Check (Judge_Rate (320_000, 320_000, 5) = Agree, "the PLL's rate");
+      Check (Judge_Rate (319_999, 320_000, 5) = Agree,
+             "the PLL's rate as measured on the chip");
+      Check (Judge_Rate (40_000, 40_000, 5) = Agree, "the crystal's rate");
+      Check (Judge_Rate (336_000, 320_000, 5) = Agree, "5 % slow: agree");
+      Check (Judge_Rate (336_001, 320_000, 5) = Slow, "beyond 5 %: slow");
+      Check (Judge_Rate (304_000, 320_000, 5) = Agree, "5 % fast: agree");
+      Check (Judge_Rate (303_999, 320_000, 5) = Fast, "beyond 5 %: fast");
+      Check (Judge_Rate (640_000, 320_000, 5) = Slow,
+             "a timer at half its rate from the power-up: slow");
+      Check (Judge_Rate (160_000, 320_000, 5) = Fast,
+             "the rate taken at half (the fault's build): fast");
+      Check (Judge_Rate (320_000, 40_000, 5) = Slow,
+             "the PLL's cycles against the crystal's rate set: slow");
+      Check (Judge_Rate (40_000, 320_000, 5) = Fast,
+             "the crystal's cycles against the PLL's rate set: fast");
+      Check (Judge_Rate (640_000, 320_000, Standing_Only) = Agree,
+             "the emulator's tolerance: no rate judged");
+   end Test_Rate;
+
 begin
    Test_PLL;
    Test_Tree;
    Test_Judge;
    Test_Window;
    Test_Wrap;
+   Test_Rate;
    Ada.Text_IO.Put_Line ("esp32p4_clock_test:" & Natural'Image (Checks)
                          & " checks," & Natural'Image (Failures)
                          & " failures");

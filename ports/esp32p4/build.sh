@@ -90,6 +90,7 @@ case ${1:-first} in
    link)  PROJECT=link/esp32p4_link.gpr; EXE=link
           case ${ESP32P4_HOST:-emulator} in
              board) OUT=$ROOT/obj/esp32p4/link-board ;;
+             fault) OUT=$ROOT/obj/esp32p4/link-fault ;;
              *)     OUT=$ROOT/obj/esp32p4/link ;;
           esac ;;
    dsi)   PROJECT=dsi/esp32p4_dsi.gpr; EXE=dsi

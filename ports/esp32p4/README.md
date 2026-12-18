@@ -266,7 +266,10 @@ its source, in the order to check:
 5. the three watchdogs stopped by the bits above: the program then idles
    without a reset; `probe` stops none and must be reset within seconds
    if the manual's flash boot protection is on (under the emulator: the
-   watchdogs read 0 and no reset in 40 s: not modelled, the board decides);
+   watchdogs read 0 and no reset in 40 s: the ROM's protection is not
+   modelled, the board decides; the RTC watchdog armed by a program is,
+   "LP_WDT (RTC watchdog) expired: reset, reason 0x10" in its log,
+   2026-12-18, "The watchdog" below);
 6. the FPU on by mstatus.FS (the DMI's code uses single precision);
 7. the flash MMU entries as written by the DMI's start and the code run
    from flash with the caches as the ROM leaves them (under the emulator:
@@ -419,6 +422,30 @@ the box calls `DMI_Core.Enter_Failure` with a line on UART0;
 shows it: `box: clock fault: slow, systimer 14488724 ticks, mcycle
 36221810 cycles at 20000 a ms`, then every digest the golden
 `dmi_failure` (d8ad9708...) and the run red, as it must be.
+
+**The check's gaps closed** (B11504, 2026-12-18): (a) the rate measured
+at `Start` is judged against the rate set (`ESP32P4_CPU_Clock.CPU_MHz`:
+320 000 cycles a ms on the PLL, 40 000 on the crystal) within the 5 %
+(`ESP32P4_Clock_Check.Judge_Rate`), so a timer wrong from the power-up
+is a fault; on the chip with `ESP32P4_HOST=fault` (the rate taken at
+half): `644 ms box: clock fault: fast, systimer 320001 ticks, mcycle
+6395540 cycles at 320000 a ms, the host emulator, the test of a fault,
+judged as the chip within 5 %`; (b) `Start`'s wait is bounded by a count
+of turns and both counters standing restart the chip, and a stop of
+both later is the watchdog's (the box's loop no longer cycles); (c)
+**where the program runs is read, not only built**: CACHE_L2_CACHE_
+CACHESIZE_CONF_REG (0x3FF1_0278) reads 0x0004_447F under the emulator
+(no cache register modelled) and 0x200 on the chip, so the board's check
+(the start's rate and every window at 5 %) is taken wherever the chip is
+found, whatever `ESP32P4_HOST`: the emulator's build of `link` flashed
+on the chip prints `ready, ..., the network emulator, the clock systimer
+checked on the chip within 5 %`, under the emulator `checked on the
+emulator within 0 %` as before. The build switch stays for what differs
+otherwise (the network's deviations, the PSRAM's commands, the
+watchdog's time). The fault's build has its objects apart now
+(`obj/esp32p4/link-fault`): sharing `obj/esp32p4/link` with the
+emulator's, an emulator's build after it kept the fault's objects (the
+hosts' twins share a time stamp).
 
 **After a restart, on the board, 2026-12-18** (B11460; the psram
 program's variant `rom`, `ESP32P4_TEST=rom ESP32P4_HOST=board
@@ -769,6 +796,77 @@ raise: `160 ms esp32p4: last chance handler: esp32p4_dmi_main.adb:114`,
 `160 ms esp32p4: restart`, `196 ms rst:0x3 (SW_SYS_RESET)`. **Under the
 emulator** (`run.sh restart`) the same: the software reset is modelled,
 `rst:0x3 (SW_SYS_RESET)` and the program again, 27 times in 20 s.
+
+**Every halt a restart** (the user's decision of 2026-12-18, B11462 and
+B11505; on the board, 2026-12-18, `board.sh --times`, the link's test
+variants `ESP32P4_TEST=illegal`, `ethernet`, `hang`, never shipped):
+- **a core exception**: the start's vector (`esp32p4_dmi_start.S`,
+  `first/start.S`) takes the global pointer and a fresh stack at the
+  stack's top and calls `esp32p4_trap` (`ESP32P4_Board`): the line with
+  mcause, mepc and mtval in pieces, then `Restart`. **The vector is
+  aligned to 64 bytes**: the HP core has the CLIC mode only, mtvec's
+  MODE hardwired to 3 and its BASE bits 31:6 ([TRM] Register 2.9,
+  2.9.2.2); with the old alignment of 4 the illegal instruction gave no
+  line at all and the program again without a ROM banner, the panel
+  then not up (`2945 ms ... test: an illegal instruction`, `2952 ms
+  clock: ALREADY_ON_PLL`, `3748 ms ... the panel is not up`): the old
+  "a trap parks the core" was never what the chip did. Now: `2953 ms
+  etcs-dmi esp32p4 link: test: an illegal instruction`, `2953 ms
+  esp32p4: core exception, mcause 0x30000002 mepc 0x40043a2c mtval
+  0x00000000` (code 2, the illegal instruction, under the CLIC's bits
+  of mcause), `2953 ms esp32p4: restart`, `2954 ms
+  ESP-ROM:esp32p4-eco7-20260109`, `2984 ms rst:0x3 (SW_SYS_RESET)`,
+  the panel streaming again at 3768 ms;
+- **a start that cannot end**: the Ethernet's DMA reset not ending
+  (the link and the echo program): its line, then `Restart`, for ever
+  (no count, no limit): `832 ms ... the panel streams`, `832 ms ...
+  test: the Ethernet's start taken as failed`, `832 ms ... restart`,
+  `864 ms rst:0x3 (SW_SYS_RESET)`, again at 1629, 2428, 3225 ms: **a
+  restart every 797 ms**, the panel's power sequence and its stream
+  started each time, nothing sent on the network (nothing is sent
+  before `ready`), fifteen lines on UART0 a restart: readable, no pause
+  needed; `ESP32P4_Board.Restart`'s wait for UART0's FIFO bounded
+  (1 000 000 polls);
+- **neither of the clock's counters moving** at `ESP32P4_Clock.Start`
+  (its wait bounded by 4 000 000 turns): a line, then `Restart`;
+- **the display's start failing** (`the panel is not up`): the box runs
+  on with its link and without a picture, as before: not a halt, and
+  which is better for the driver is the user's (B11580);
+- the ends of the test programs (`dmi`, `picture`, `first`: `done`,
+  then `Idle`) stay: they are no box.
+
+**The watchdog** (B11505; `ESP32P4_Watchdog`, its arithmetic
+`ESP32P4_Watchdog_Plan` in ports/esp32p4/clock, tested by
+`obj/esp32p4_watchdog_test`): the RTC watchdog (RWDT, [TRM] 19.2 pp.
+1553-1557, registers 19.1 to 19.7): it counts LP_DYN_SLOW_CLK, the
+internal RC_SLOW_CLK in the active mode (Table 12.2-2, 12.2.4.2), so it
+counts on when the crystal (the system timer's and the PLL's source) or
+the core's clock fails, which a timer group's MWDT (PLL_F80M, RC_FAST
+or the crystal) would not; and it alone has the system reset (the whole
+digital system with the LP system: the display stops, the root clock
+back on the crystal). Stage 0 a no-action of one count (its time is
+scaled by the eFuse's WDT_DELAY_SEL, 19.2.2.2), stage 1 the system
+reset after the time. The link program arms it right after
+`Stop_Boot_Watchdogs` with the start's 3000 ms
+(`ESP32P4_Watchdog_Plan.Start_Ms`: the start is 745 ms on the chip with
+the panel's 600), again with the loop's time when the loop begins
+(`ESP32P4_Clock_Host.Watchdog_Ms`: on the chip `Box_Ms`, **1000 ms, the
+user's to confirm**; under the emulator 10 000 ms: its model counts and
+a cycle with a digest takes it beyond a second, run.sh link was reset
+there, `rst:0x10 (CHIP_LP_WDT_RESET)`), and feeds it once a cycle.
+On the chip: `853 ms ... watchdog 1000 ms, config 0x88012214 stage 1
+119000 of the slow clock`; the variant `hang`: `2947 ms ... test: the
+loop stops feeding the watchdog, the core parked`, `4225 ms rst:0x10
+(CHIP_LP_WDT_RESET)`, `4246 ms clock: ON_PLL` (a power-on's path: the
+LP system was reset too), `5048 ms ... ready`, again at 7144 and 8420
+ms: **the RC runs at 119 kHz on this chip** (150 000 counts, armed as
+1000 ms at the manual's 150 kHz, ended 1262 and 1260 ms after the last
+feed; [TRM] 12.2.2 says 150 kHz; `Slow_Hz` is the measured rate, not
+calibrated by the program: a time is the chip's within tens of per
+cent, B11581); with it, `2949 ms ... the core parked`, `3946 ms
+ESP-ROM:esp32p4-eco7-20260109`, `3965 ms rst:0x10 (CHIP_LP_WDT_RESET)`,
+and `6884 ms` to `7882 ms`: the 1000 ms end 997 and 998 ms after the
+last feed. The shipped link ran 62 s with one `rst:` line, the power-on's.
 
 **The network's constants** (B10971): the addresses have one place,
 `ESP32P4_Box_Net` (ports/esp32p4/eth): the box 02:00:00:00:00:02,

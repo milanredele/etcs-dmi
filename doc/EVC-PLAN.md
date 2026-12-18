@@ -51005,3 +51005,26 @@ e8/esp32p4-robust (B11462 and B11505: every halt of the box a restart,
 a watchdog for a parked core; B11504 the clock check's gaps). Then the
 blind review, small. Not in this round: the driver's text (B11212), the
 review's on-board findings (B11500 to B11503), B11441.
+
+### The DMI box's robustness: every halt a restart, the watchdog, the clock check's gaps (e8/esp32p4-robust) (2026-12-18)
+
+On the user's decision of 2026-12-18 (a restart on every halt of the box, a core trap included, by a watchdog the loop serves); B11462, B11505, B11504 done; B11580 (decision), B11581 left. Claims that fell: "a trap parks the core" (the vector at 4 bytes was never reached on the chip: the HP core is CLIC only, mtvec BASE bits 31:6, [TRM] Register 2.9); "the emulator models no watchdog" (it models the RTC watchdog a program arms); the RC_SLOW at 150 kHz ([TRM] 12.2.2: 119 kHz on this chip); the fault's and the emulator's builds of `link` apart (they shared objects). Item 1, the halts (link first):
+
+| Halt | Where | The driver saw | Now |
+|---|---|---|---|
+| core exception | `esp32p4_dmi_start.S`, `first/start.S` (all programs) | a jump to the 64-byte boundary below `trap`: unknown; once a reset without a banner, the panel not up | `esp32p4_trap`: mcause, mepc, mtval, `Restart` |
+| Ethernet's DMA reset not ending | `ESP32P4_DMI_Link.Start_Ethernet`, `esp32p4_echo_main` | the first picture frozen | its line, `Restart`, for ever |
+| both clock counters standing at the start | `ESP32P4_Clock.Start` (unbounded wait) | no picture change, for ever | bounded by 4 000 000 turns, `Restart` |
+| both standing later, a loop outside the box's loop, UART0 stuck | anywhere after the start | the last picture, alive-looking | the RTC watchdog's system reset (not fed) |
+| `Restart`'s wait for UART0 | `ESP32P4_Board.Restart` | — | bounded, 1 000 000 polls |
+| guard, last chance handler | `ESP32P4_Stack_Guard`, `ESP32P4_Board` | — (restart since round 114) | unchanged |
+| display's start failing | `Start_Display` | no picture, the link on | unchanged: the user's (B11580) |
+| end of `dmi`, `picture`, `first` | `Idle` after `done` | test programs | unchanged (the `picture` program is e8/esp32p4-ram-speed's) |
+
+The watchdog: the RTC watchdog (LP_DYN_SLOW_CLK, RC_SLOW in the active mode: counts on when the crystal or the core's clock fails; the only one with the system reset), stage 0 no action of one count (its time is the eFuse's shift), stage 1 the system reset; armed right after `Stop_Boot_Watchdogs` for 3000 ms (`Start_Ms`: the start with the panel is 745 ms), for the loop's 1000 ms (`ESP32P4_Watchdog_Plan.Box_Ms`, the user's to confirm; the emulator's 10 000 ms, `ESP32P4_Clock_Host.Watchdog_Ms`) when the loop begins, fed once a cycle; `obj/esp32p4_watchdog_test` 25 checks, `obj/esp32p4_clock_test` 76. On the chip (`board.sh --times`):
+- `ESP32P4_TEST=hang`, `Slow_Hz` 150 000: `2947 ms ... test: the loop stops feeding the watchdog, the core parked`, `4225 ms rst:0x10 (CHIP_LP_WDT_RESET)`; at 119 000: `2949 ms ... the core parked`, `3946 ms ESP-ROM:esp32p4-eco7-20260109`, `3965 ms rst:0x10 (CHIP_LP_WDT_RESET)`, `3986 ms clock: ON_PLL`, again `6884 ms` / `7882 ms`: 997 ms;
+- `ESP32P4_TEST=illegal`: `2953 ms esp32p4: core exception, mcause 0x30000002 mepc 0x40043a2c mtval 0x00000000`, `2953 ms esp32p4: restart`, `2984 ms rst:0x3 (SW_SYS_RESET)`, `3768 ms ... the panel streams`;
+- `ESP32P4_TEST=ethernet`: `832 ms ... test: the Ethernet's start taken as failed`, `832 ms ... restart`, `864 ms rst:0x3 (SW_SYS_RESET)`, again at 1629, 2428, 3225 ms: a restart every 797 ms, the panel started each time, nothing on the network, the serial line readable (no pause);
+- the shipped link: `853 ms ... watchdog 1000 ms, config 0x88012214 stage 1 119000 of the slow clock`, 62 s read, one `rst:` line (the power-on's);
+- B11504: `ESP32P4_HOST=fault`: `644 ms box: clock fault: fast, systimer 320001 ticks, mcycle 6395540 cycles at 320000 a ms, ... judged as the chip within 5 %`; the emulator's build on the chip: `the clock systimer checked on the chip within 5 %` (CACHE_L2_CACHE_CACHESIZE_CONF_REG 0x200 on the chip, 0x0004447F under the emulator).
+Under the emulator: `run.sh` green in its nine modes (`link`: the failure picture after 1069 ms; first, with the chip's 1000 ms: `LP_WDT (RTC watchdog) expired: reset, reason 0x10` in a cycle with a digest, hence its 10 s). Stack: dmi 26 464, link 26 800 (26 816), picture 26 608 B; `ports/dmi/run.sh riscv` equal; `test/check.sh` green.

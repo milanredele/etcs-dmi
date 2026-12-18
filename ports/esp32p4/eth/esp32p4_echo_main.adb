@@ -181,7 +181,8 @@ begin
    ESP32P4_EMAC.Start (ESP32P4_Box_Net.Box_MAC, Link, OK);
    if not OK then
       Put_Line ("etcs-dmi esp32p4 eth: the DMA's reset did not end");
-      Idle;
+      Put_Line ("etcs-dmi esp32p4 eth: restart");
+      Restart;
    end if;
    Net_Box.Start (Box, Config);
    --  under the emulator a first datagram to the partner: the box asks

@@ -39,8 +39,25 @@ package body ESP32P4_Clock_Check is
       end if;
    end Judge;
 
+   function Judge_Rate
+     (Measured, Set       : Unsigned_64;
+      Tolerance_Percent   : Natural) return Verdict_T
+   is
+      Tol : constant Unsigned_64 := Unsigned_64 (Tolerance_Percent);
+   begin
+      if Tolerance_Percent = Standing_Only then
+         return Agree;
+      elsif Measured * 100 > Set * (100 + Tol) then
+         return Slow;
+      elsif Measured * 100 < Set * (100 - Tol) then
+         return Fast;
+      else
+         return Agree;
+      end if;
+   end Judge_Rate;
+
    procedure Step
-     (W                 : in out Window_T;
+     (W                : in out Window_T;
       Ticks, Cycles     : Unsigned_64;
       Cycles_Per_Ms     : Unsigned_64;
       Tolerance_Percent : Natural;
