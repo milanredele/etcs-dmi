@@ -245,7 +245,9 @@ likewise; a tool of the bench, never in the program.
 **The first hour with the board**, every assumption of the program with
 its source, in the order to check:
 1. the chip's revision (`esptool.py chip_id`: v3.x by [DS] Table 1-1;
-   the emulator's ROM is eco5's); the image's revision range 0 .. 65535
+   the emulator's ROM is eco5's; **on the board, 2026-12-18: revision
+   v3.2, crystal 40 MHz, esptool 5.7.0 with its stub flasher over the
+   UART port**); the image's revision range 0 .. 65535
    accepted by the ROM (under the emulator: yes);
 2. the ROM loads segments into 0x4FFA_A000 .. 0x4FFB_9FFF and jumps in
    machine mode (under the emulator: yes, with mstatus.MIE set, which
