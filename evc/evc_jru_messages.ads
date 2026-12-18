@@ -285,7 +285,10 @@ is
    --  view's event of the message), 133 to 137 (as 33 to 37) and 140 (as
    --  40, the levels' event of EVC_Ports being 40) as the
    --  heading gives them, every
-   --  other event as the message 255
+   --  other event as the message 255 (its four bytes: the event and its
+   --  three; among them the stored information's count of the records
+   --  a cycle dropped beyond its bound, event 32 with
+   --  EVC_Stored_Information.Info_Records, Change_Lost and the count)
    procedure Event_Message (Event      : Byte;
                             B2, B3, B4 : Byte;
                             NID        : out Byte;

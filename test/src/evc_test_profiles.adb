@@ -4433,9 +4433,9 @@ package body EVC_Test_Profiles is
       --  The capacities of the stores as numbers of their own: the user's
       --  decision of 2026-12-14, twice the "minimum memorised on board"
       --  of SUBSET-040 4.3.2.1 (its letter and number beside each; the
-      --  TSRs 30 + 10); the level crossings' and the route suitability
-      --  data's are ours, not decided (v) 10; m) one list a type, 32 a
-      --  packet's most)
+      --  TSRs 30 + 10); the level crossings' the user's of 2026-12-18,
+      --  twice v) 10 as the others; the route suitability data's ours,
+      --  kept by that decision (m) one list a type, 32 a packet's most)
       Decided_SSP         : constant := 100;  --  d) 50
       Decided_Gradients   : constant := 100;  --  f) 50
       Decided_ASP         : constant := 60;   --  o) 30
@@ -4447,7 +4447,7 @@ package body EVC_Test_Profiles is
       Decided_Platforms   : constant := 10;   --  t) 5
       Decided_Traction    : constant := 2;    --  j) 1
       Decided_Current     : constant := 2;    --  u) 1
-      Ours_LX             : constant := 16;   --  v) 10
+      Decided_LX          : constant := 20;   --  v) 10
       Ours_Suitability    : constant := 32;   --  m)
 
       --  A unit's constant against the number decided for its store
@@ -4763,8 +4763,8 @@ package body EVC_Test_Profiles is
       Check_Capacity ("traction", TCo.Traction_Capacity, Decided_Traction);
       Check_Capacity ("allowed current", TCo.Current_Capacity,
                       Decided_Current);
-      Check_Capacity ("level crossings (ours)",
-                      EVC_Track_Description.Max_LX, Ours_LX);
+      Check_Capacity ("level crossings",
+                      EVC_Track_Description.Max_LX, Decided_LX);
       Check_Capacity ("route suitability data (ours)",
                       EVC_Track_Description.Max_Suitability, Ours_Suitability);
 
@@ -4953,10 +4953,65 @@ package body EVC_Test_Profiles is
              & Natural'Image (SI_Seen (SI.Info_Group, No_Room)));
       EVC_Track_Description.Clear;
 
+      --  the records of one cycle (SI.Max_Events, the bound proposed to
+      --  the user): two groups whose TSRs make a record each; the
+      --  groups' cycle at the bound puts its records and no
+      --  count, one more is dropped and its count put in a record of its
+      --  own after those kept (SUBSET-027 4.2.4.255)
+      declare
+         Base : Natural;
+         function Total return Natural is
+            S : Natural := 0;
+         begin
+            for I in SI_Seen'Range (1) loop
+               for C in SI_Seen'Range (2) loop
+                  S := S + SI_Seen (I, C);
+               end loop;
+            end loop;
+            return S;
+         end Total;
+         procedure Fill (T : Natural) is
+         begin
+            --  two groups 3 m apart, passed in one cycle of 10 m
+            Start_X;
+            Add_Group (Group (10, 121));
+            Add_Group (Group (20, 124));
+            Carry (1, 0, SSP ((1 => (0, 160, False))));
+            for I in 1 .. T loop
+               Carry ((I - 1) / 20 + 1, (I - 1) / 10 mod 2,
+                      TSR_At (1_000 + 2 * I));
+            end loop;
+            Check (Encodes_OK, "Records of a cycle: the telegrams encoded");
+            Run_X (21_000);
+         end Fill;
+         Lost : Natural renames SI_Seen (SI.Info_Records, SI.Change_Lost);
+      begin
+         Fill (1);
+         Base := Total - 1;
+         Fill (SI.Max_Events - Base);
+         Check (Total = SI.Max_Events and then Lost = 0
+                and then SI_Seen (SI.Info_TSR, SI.Change_Stored)
+                           = SI.Max_Events - Base,
+                "Records of a cycle: at the bound every record put, no "
+                & "count; records" & Total'Image & ", base" & Base'Image);
+         Fill (SI.Max_Events - Base + 1);
+         Check (Lost = 1
+                and then SI_Detail (SI.Info_Records, SI.Change_Lost) = 1
+                and then Total = SI.Max_Events + 1
+                and then SI_Seen (SI.Info_TSR, SI.Change_Stored)
+                           >= SI.Max_Events - Base,
+                "Records of a cycle: one beyond the bound dropped, its "
+                & "count on the JRU after the records kept; records"
+                & Total'Image & ", lost" & Lost'Image & " of"
+                & SI_Detail (SI.Info_Records, SI.Change_Lost)'Image);
+         EVC_Track_Description.Clear;
+      end;
+
       --  the level crossings (3.12.5.3, SUBSET-040 4.3.2.1 v: 10 a
-      --  message): ten identities, six more fill the store, a message
-      --  with a seventeenth and one it replaces refused as a whole, one
-      --  that only replaces an identity taken
+      --  message): ten identities, ten more fill the store (the user's
+      --  bound of 2026-12-18), a message with a twenty-first and one it
+      --  replaces refused as a whole, one that only replaces an identity
+      --  taken
       Start_X;
       Add_Group (Group (10, 120));
       Add_Group (Group (20, 140));
@@ -4966,33 +5021,33 @@ package body EVC_Test_Profiles is
       for I in 1 .. 10 loop
          Carry (1, (if I <= 5 then 0 else 1), LX_At (I, 1_000 + 20 * I));
       end loop;
-      for I in 11 .. 16 loop
-         Carry (2, 0, LX_At (I, 1_000 + 20 * I));
+      for I in 11 .. 20 loop
+         Carry (2, (if I <= 15 then 0 else 1), LX_At (I, 1_000 + 20 * I));
       end loop;
-      Carry (3, 0, LX_At (17, 1_500));
+      Carry (3, 0, LX_At (21, 1_500));
       Carry (3, 0, LX_At (5, 1_600));
       Carry (4, 0, LX_At (5, 1_700));
       Check (Encodes_OK, "Store full: the telegrams encoded");
       Run_X (21_000);
-      Check (LX_Count = 16 and then TD.Lost = 0
+      Check (LX_Count = 20 and then TD.Lost = 0
              and then SI_Seen (SI.Info_Group, No_Room) = 0,
-             "Store full: sixteen level crossings taken, the store at its "
+             "Store full: twenty level crossings taken, the store at its "
              & "edge; level crossings" & Natural'Image (LX_Count));
       LX_5 := LX_Msg (5);
       Run_X (25_000);
-      Check (LX_Count = 16 and then TD.Lost = 0
+      Check (LX_Count = 20 and then TD.Lost = 0
              and then SI_Seen (SI.Info_Group, No_Room) = 1
              and then LX_Msg (5) = LX_5,
-             "Store full: a seventeenth level crossing refused with its "
+             "Store full: a twenty-first level crossing refused with its "
              & "message, nothing dropped (3.16.1.4); level crossings"
              & Natural'Image (LX_Count) & ", lost" & Natural'Image (TD.Lost)
              & ", refused"
              & Natural'Image (SI_Seen (SI.Info_Group, No_Room)));
       Run_X (90_000);
-      Check (LX_Count = 16 and then TD.Lost = 0
+      Check (LX_Count = 20 and then TD.Lost = 0
              and then SI_Seen (SI.Info_Group, No_Room) = 1
              and then LX_Msg (5) > LX_5,
-             "Store full: a seventeenth level crossing refused with its "
+             "Store full: a twenty-first level crossing refused with its "
              & "message, nothing dropped; one replacing an identity taken "
              & "(3.12.5.3, 3.16.1.4); level crossings"
              & Natural'Image (LX_Count) & ", lost" & Natural'Image (TD.Lost)
@@ -5032,7 +5087,7 @@ package body EVC_Test_Profiles is
       Edge_Adhesion ("adhesion", Decided_Adhesion);
       Edge_BMM ("big metal masses", Decided_BMM);
       Edge_Platforms ("platforms", Decided_Platforms);
-      Edge_LX ("level crossings", Ours_LX);
+      Edge_LX ("level crossings", Decided_LX);
       Replaced_Stores;
       Group_Shortening (10, 300);
       Group_Shortening (9, 300);
