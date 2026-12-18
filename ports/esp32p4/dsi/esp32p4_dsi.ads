@@ -62,6 +62,14 @@ package ESP32P4_DSI is
 
    procedure Start_Video;
 
+   --  The host's video pattern generator in place of the DPI stream, for
+   --  a test of the panel without the bridge, the VDMA and the PSRAM:
+   --  VID_MODE_CFG (Register 44.49, 0x38) VPG_EN [16] set, VPG_MODE [20]
+   --  0 (colour bars), VPG_ORIENTATION [24] 0 (vertical in the panel's
+   --  own frame); 44.4.2.3.1: white, yellow, cyan, green, magenta, red,
+   --  blue, black
+   procedure Show_Pattern;
+
    --  DSI_HOST_PHY_STATUS_REG (Register 44.82) as read last
    function PHY_Status return Unsigned_32;
 
@@ -77,6 +85,7 @@ package ESP32P4_DSI is
    Host_Int_St0        : constant := 16#500A_00BC#;
    Host_Int_St1        : constant := 16#500A_00C0#;
    Host_Vid_Pkt_Status : constant := 16#500A_0168#;
+   Host_Vid_Mode_Cfg   : constant := 16#500A_0038#;
    Bridge_FIFO_Status  : constant := 16#500A_0814#;
    Bridge_Int_Raw      : constant := 16#500A_0858#;
    Bridge_Int_Clr      : constant := 16#500A_0854#;

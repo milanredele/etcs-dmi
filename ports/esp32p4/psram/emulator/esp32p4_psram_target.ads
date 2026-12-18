@@ -20,6 +20,8 @@
 --  memory at once, so no command goes to the device; the uncached view,
 --  a bus fault there for the flash's, is not tried.
 
+with ESP32P4_PSRAM_Tuning; use ESP32P4_PSRAM_Tuning;
+
 package ESP32P4_PSRAM_Target is
 
    pragma Pure;
@@ -34,10 +36,9 @@ package ESP32P4_PSRAM_Target is
    --  0x4900_0000 a word written reads 0)
    Test_Bytes : constant := 16 * 2**20;
 
-   --  The controller's core clock (the board's twin explains): the
-   --  crystal undivided, a bus of 20 MHz (the emulator models none)
-   Core_Source  : constant := 0;
-   Core_Div_Num : constant := 0;
-   Bus_MHz      : constant := 40 / (Core_Div_Num + 1) / 2;
+   --  The bus's rate (the board's twin explains): the crystal, a bus of
+   --  20 MHz, untuned (the emulator models no controller)
+   Rate     : constant Rate_T := (others => <>);
+   Fallback : constant Rate_T := (others => <>);
 
 end ESP32P4_PSRAM_Target;

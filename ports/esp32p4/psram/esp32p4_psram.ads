@@ -26,10 +26,16 @@
 --  read and written by the ROM's three functions of its SPI commands
 --  (esp_rom_spi_set_op_mode, _cmd_config, _cmd_start: the ROM's, at the
 --  addresses of ESP-IDF's esp32p4.rom.ld, linked by the project), which
---  wait for a command's end without a limit.
---  Entry points, in order: Start (once), then Map.
+--  wait for a command's end without a limit. After the device's start
+--  the bus is taken to the scenario's rate (ESP32P4_PSRAM_Target.Rate)
+--  with the read timing scanned as ESP-IDF's mspi_timing_psram_tuning
+--  (ESP32P4_PSRAM_Tuning), each command of the scan bounded; a rate
+--  whose scan has no margin gives way to the scenario's fallback.
+--  Entry points, in order: Start (once), any number of Try_Rate and
+--  Use_Rate (the psram program's scan), then Map.
 
-with Interfaces; use Interfaces;
+with Interfaces;           use Interfaces;
+with ESP32P4_PSRAM_Tuning; use ESP32P4_PSRAM_Tuning;
 
 package ESP32P4_PSRAM is
 
@@ -89,6 +95,53 @@ package ESP32P4_PSRAM is
    procedure Start (Talk  : Boolean;
                     Modes : out Mode_Registers_T;
                     Echo  : out Unsigned_32);
+
+   --  A rate's scan: the passes of each DQS phase (one read of the
+   --  reference each, the delays none), the phase taken, the passes of
+   --  each delay point at it (Reads_Per_Point reads each), the point
+   --  taken and its margin; an untuned rate reads the reference
+   --  Reads_Per_Point times at the reset's delays (Point_Passes
+   --  (No_Delay)); Lost the commands that did not end (the controller
+   --  reset and the rate set again after each: the point's reads stop)
+   type Scan_T is record
+      Phase_Passes : Counts_T (Phase_T) := (others => 0);
+      Point_Passes : Counts_T (Point_T) := (others => 0);
+      Phase        : Phase_T := 0;
+      Point        : Point_T := No_Delay;
+      Margin       : Boolean := False;
+      Lost         : Natural := 0;
+      --  of Reads_Per_Point reads of the reference written at the rate,
+      --  the ones equal (a tuned rate is taken only with all)
+      Written      : Natural := 0;
+      --  the first two words of the last read that differed
+      Sample       : Unsigned_64 := 0;
+   end record;
+
+   --  The last Try_Rate's scan, and that of the rate Start or Use_Rate
+   --  asked for (before a fallback)
+   Last_Scan : Scan_T;
+   Rate_Scan : Scan_T;
+
+   --  The cache side's variable dummy (SMEM_VAR_DUMMY) and dummy level
+   --  control (SDUMMY_WOUT), which ESP-IDF sets ([PS]
+   --  psram_ctrlr_ll_enable_variable_dummy after the tuning,
+   --  psram_ctrlr_ll_enable_wr_dummy_level_control): for the psram
+   --  program's probes, read by Use_Rate
+   Cache_Var_Dummy : Boolean := True;
+   Cache_Dummy_Out : Boolean := True;
+
+   --  The bus's rate in force, in MHz
+   Rate_Taken : Natural := 20;
+
+   --  Rate set and, when tuned, scanned (Last_Scan; the chosen phase and
+   --  point left set); an untuned rate's pins as the reset left them. The
+   --  cache's side is not set: Use_Rate, before the cache's first access
+   procedure Try_Rate (Rate : Rate_T);
+
+   --  Try_Rate (Rate); without a margin (an untuned rate: without all its
+   --  reads equal) the same for Fallback, and without it the crystal's
+   --  20 MHz; then the controller set for the cache (Rate_Taken)
+   procedure Use_Rate (Rate : Rate_T; Fallback : Rate_T);
 
    --  The MMU's entries 0 .. Bytes / Page - 1: 0x4800_0000 + n x Page to
    --  the PSRAM's page n (SPI_MEM_S_MMU_ITEM_INDEX / CONTENT, the page

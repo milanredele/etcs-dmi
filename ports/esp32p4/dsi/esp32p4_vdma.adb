@@ -32,6 +32,13 @@ package body ESP32P4_VDMA is
    --  The polls of the channel's enable bit before a block is refused
    Enable_Polls : constant := 100_000;
 
+   --  SRC_MSIZE of CH1_CTL (17:14): the reads from the PSRAM in bursts
+   --  of 2 ** (Src_MSize + 1) transfers of 64 bits for a code of 1 or
+   --  more (the DesignWare encoding: 3 is 16, 128 B); on the chip
+   --  (2026-12-18, the PSRAM's bus at 80 MHz) 5, 512 B, read as many
+   --  frames a second as 3
+   Src_MSize : constant Unsigned_32 := 3;
+
    --  7.8: the common registers, channel 1's at 0x100
    DMAC_CFG0  : constant := DMAC_Base + 16#10#;
    DMAC_CHEN0 : constant := DMAC_Base + 16#18#;
@@ -114,7 +121,8 @@ package body ESP32P4_VDMA is
       --  incremented, the destination fixed (DINC bit 6), 64-bit
       --  transfers (SRC_TR_WIDTH 10:8, DST_TR_WIDTH 13:11 = 3), bursts of
       --  16 (SRC_MSIZE 17:14, DST_MSIZE 21:18 = 3)
-      Set (CTL0, 16#40# or 16#300# or 16#1800# or 16#C000# or 16#C_0000#);
+      Set (CTL0, 16#40# or 16#300# or 16#1800# or Shift_Left (Src_MSize, 14)
+                 or 16#C_0000#);
       --  7.12: the block's done status (IOC_BLKTFR, bit 26 of the high
       --  word)
       Set (CTL1, 16#0400_0000#);

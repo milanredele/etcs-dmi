@@ -35,6 +35,7 @@ with ESP32P4_LDO;          use ESP32P4_LDO;
 with ESP32P4_LDO_Chip;
 with ESP32P4_PSRAM;
 with ESP32P4_PSRAM_Target; use ESP32P4_PSRAM_Target;
+with ESP32P4_PSRAM_Tuning;
 with PSRAM_Probe;
 with PSRAM_Trace;
 with Interfaces;           use Interfaces;
@@ -204,6 +205,88 @@ procedure PSRAM_Main is
    function H8 (B : Unsigned_8) return String is
      (Hex (Unsigned_32 (B)) (9 .. 10));
 
+   --  A count of passes as one character: '#' every read equal, '-' none,
+   --  else its tens ('0' for 1 .. 9)
+   function Mark_Of (Count : Natural) return Character is
+     (if Count >= ESP32P4_PSRAM_Tuning.Reads_Per_Point then '#'
+      elsif Count = 0 then '-'
+      else Character'Val (Character'Pos ('0') + Count / 10));
+
+   --  A scan as a line: each phase's single read, the phase taken, the
+   --  31 points (the DQS delayed 15 .. 1, none, the data 1 .. 15), the
+   --  point taken, its margin, the commands lost
+   function Scan_Line (S : ESP32P4_PSRAM.Scan_T) return String is
+      Points : String (1 .. ESP32P4_PSRAM_Tuning.Points);
+      Phases : String (1 .. ESP32P4_PSRAM_Tuning.Phases);
+   begin
+      for K in Points'Range loop
+         Points (K) := Mark_Of (S.Point_Passes (K - 1));
+      end loop;
+      for P in Phases'Range loop
+         Phases (P) := (if S.Phase_Passes (P - 1) = 1 then '#' else '-');
+      end loop;
+      return "phases " & Phases & " -> " & Image (Unsigned_64 (S.Phase))
+        & ", points " & Points & " -> " & Image (Unsigned_64 (S.Point))
+        & (if S.Margin then ", margin" else ", no margin")
+        & ", lost " & Image (Unsigned_64 (S.Lost))
+        & ", written " & Image (Unsigned_64 (S.Written))
+        & (if S.Sample = 0 then ""
+           else ", read " & Hex (Unsigned_32 (Shift_Right (S.Sample, 32)))
+                & " " & Hex (Unsigned_32 (S.Sample and 16#FFFF_FFFF#)));
+   end Scan_Line;
+
+   --  Rate tried and its scan printed
+   procedure Try (Rate : ESP32P4_PSRAM_Tuning.Rate_T) is
+   begin
+      ESP32P4_PSRAM.Try_Rate (Rate);
+      Put_Line ("psram: scan " & Image (Unsigned_64 (ESP32P4_PSRAM_Tuning.MHz (Rate)))
+                & " MHz (source " & Image (Unsigned_64 (Rate.Source)) & " / "
+                & Image (Unsigned_64 (Rate.Core_Div)) & " / "
+                & Image (Unsigned_64 (Rate.Bus_Div))
+                & (if Rate.DLL then ", dll" else ", no dll")
+                & ", extra " & Image (Unsigned_64 (Rate.Extra))
+                & (if Rate.Tuned then ", tuned): " else ", untuned): ")
+                & Scan_Line (ESP32P4_PSRAM.Last_Scan));
+   end Try;
+
+   --  The cache side at the rate in force: 4 KB written and read back
+   --  through the uncached view at 1 MB, the differences and the first
+   procedure Probe (What : String) is
+      Mem : array (Unsigned_32 range 0 .. 1023) of Unsigned_32
+        with Volatile_Components, Import,
+             Address => To_Address (Integer_Address (ESP32P4_PSRAM.Uncached_Base + 16#10_0000#));
+      Bad   : Natural := 0;
+      First : Unsigned_32 := 0;
+      W     : Unsigned_32;
+   begin
+      for I in Mem'Range loop
+         Mem (I) := Pattern (I, False) xor 16#0F0F_0F0F#;
+      end loop;
+      for I in Mem'Range loop
+         W := Mem (I);
+         if W /= (Pattern (I, False) xor 16#0F0F_0F0F#) then
+            if Bad = 0 then
+               First := W;
+            end if;
+            Bad := Bad + 1;
+         end if;
+      end loop;
+      Put_Line ("psram: probe " & What & ", bus "
+                & Image (Unsigned_64 (ESP32P4_PSRAM.Rate_Taken)) & " MHz: "
+                & Image (Unsigned_64 (Bad)) & " of 1024 differ, first read " & Hex (First));
+   end Probe;
+
+   --  The rates scanned before the test on the chip: the master's 40 MHz
+   --  that hung (a core of 80 MHz, untuned), 40 MHz from 480 with and
+   --  without the DLL, then 60, 80 and 120 MHz from 480 without it, 80
+   --  from a core of 160 and 120 from a core of 240
+   type Rate_List is array (Positive range <>) of ESP32P4_PSRAM_Tuning.Rate_T;
+   Scanned : constant Rate_List :=
+     ((2, 6, 2, False, False, 0, False), (2, 1, 12, False, True, 0, False),
+      (2, 1, 12, True, True, 0, False), (2, 1, 8, True, True, 0, False),
+      (2, 1, 6, False, True, 0, False), (2, 1, 6, True, True, 0, False),
+      (1, 1, 4, True, True, 0, False), (1, 1, 2, True, True, 0, True));
+
 begin
    Stop_Boot_Watchdogs;
    ESP32P4_Clock.Start;
@@ -217,12 +300,25 @@ begin
    Mark;
    PSRAM_Probe.Before_Start;
    ESP32P4_PSRAM.Start (On_Chip, Modes, Echo);
+   ESP32P4_PSRAM.Talk_Steps := False;
    PSRAM_Probe.After_Start;
    PSRAM_Trace.Registers;
-   Put_Line ("psram: controller up, bus " & Image (Bus_MHz) & " MHz ("
-             & "source " & Image (Core_Source) & " / "
-             & Image (Core_Div_Num + 1) & " / 2), " & Since);
+   Put_Line ("psram: controller up, bus " & Image (Unsigned_64 (ESP32P4_PSRAM.Rate_Taken))
+             & " MHz (asked " & Image (Unsigned_64 (ESP32P4_PSRAM_Tuning.MHz (Rate)))
+             & "), " & Since);
    if On_Chip then
+      Put_Line ("psram: the rate asked: " & Scan_Line (ESP32P4_PSRAM.Rate_Scan));
+      for R of Scanned loop
+         Try (R);
+      end loop;
+      ESP32P4_PSRAM.Map (Test_Bytes);
+      ESP32P4_PSRAM.Use_Rate (Rate, Fallback);
+      Probe ("of the rate built in");
+      ESP32P4_PSRAM.Use_Rate ((1, 1, 2, True, True, 0, True), Fallback);
+      Probe ("of 200 MHz");
+      ESP32P4_PSRAM.Use_Rate (Rate, Fallback);
+      Put_Line ("psram: bus " & Image (Unsigned_64 (ESP32P4_PSRAM.Rate_Taken))
+                & " MHz taken for the test: " & Scan_Line (ESP32P4_PSRAM.Rate_Scan));
       Put_Line ("psram: MR0 " & H8 (Modes.MR0) & " MR1 " & H8 (Modes.MR1)
                 & " MR2 " & H8 (Modes.MR2) & " MR3 " & H8 (Modes.MR3)
                 & " MR4 " & H8 (Modes.MR4) & " MR8 " & H8 (Modes.MR8)

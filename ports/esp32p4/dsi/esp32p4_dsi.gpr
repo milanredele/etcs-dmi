@@ -24,10 +24,15 @@ project ESP32P4_DSI is
       when others  => null;
    end case;
 
+   --  a test's variant (ESP32P4_DSI_Test: variant/none, the default;
+   --  bars, the host's colour bars in place of the frame)
+   type Variant_T is ("none", "bars");
+   Variant : Variant_T := external ("ESP32P4_TEST", "none");
+
    for Source_Dirs use
      (".", "../first", "../link", "../panel", "../../mem", "../../../dmi",
       "../clock", "../clock/" & Host,
-      "../i2c", "../psram", "../psram/" & Target);
+      "../i2c", "../psram", "../psram/" & Target, "variant/" & Variant);
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
       "clock_main.adb", "esp32p4_i2c_main.adb", "psram_main.adb",

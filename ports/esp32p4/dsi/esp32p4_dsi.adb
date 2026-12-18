@@ -53,7 +53,6 @@ package body ESP32P4_DSI is
    HOST_DPI_CFG_POL      : constant := Host_Base + 16#14#;
    HOST_PCKHDL_CFG       : constant := Host_Base + 16#2C#;
    HOST_MODE_CFG         : constant := Host_Base + 16#34#;
-   HOST_VID_MODE_CFG     : constant := Host_Base + 16#38#;
    HOST_VID_PKT_SIZE     : constant := Host_Base + 16#3C#;
    HOST_VID_NUM_CHUNKS   : constant := Host_Base + 16#40#;
    HOST_VID_NULL_SIZE    : constant := Host_Base + 16#44#;
@@ -366,6 +365,12 @@ package body ESP32P4_DSI is
       end loop;
       Result := No_Answer;
    end DCS_Read;
+
+   procedure Show_Pattern is
+   begin
+      Set (HOST_VID_MODE_CFG, (Reg (HOST_VID_MODE_CFG) and not 16#0111_0000#)
+                              or 16#0001_0000#);
+   end Show_Pattern;
 
    procedure Start_Video is
    begin

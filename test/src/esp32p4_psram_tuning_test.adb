@@ -1,0 +1,157 @@
+--  ETCS DMI
+--  Copyright (C) 2026  Milan Redele
+--
+--  This program is free software: you can redistribute it and/or modify
+--  it under the terms of the GNU General Public License as published by
+--  the Free Software Foundation, either version 3 of the License, or
+--  (at your option) any later version.
+--
+--  This program is distributed in the hope that it will be useful,
+--  but WITHOUT ANY WARRANTY; without even the implied warranty of
+--  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+--  GNU General Public License for more details.
+--
+--  You should have received a copy of the GNU General Public License
+--  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+--  The PSRAM's tuning arithmetic and choice (ESP32P4_PSRAM_Tuning) on
+--  made-up scans: the delay table's two halves, the bus clock's words,
+--  the longest run and its tie, ESP-IDF's phase and point, the margin
+--  at a window's edges and at the table's, and the reference's bits.
+
+with Ada.Command_Line;
+with Ada.Text_IO;
+with Interfaces;           use Interfaces;
+with ESP32P4_PSRAM_Tuning; use ESP32P4_PSRAM_Tuning;
+
+procedure ESP32P4_PSRAM_Tuning_Test is
+
+   Checks, Failures : Natural := 0;
+
+   procedure Check (Condition : Boolean; What : String) is
+   begin
+      Checks := Checks + 1;
+      if not Condition then
+         Failures := Failures + 1;
+         Ada.Text_IO.Put_Line ("FAILED: " & What);
+      end if;
+   end Check;
+
+   N : constant := Reads_Per_Point;
+
+   --  A scan of the delay line passing on First .. Last, the rest failed
+   --  (a few reads equal: not a pass)
+   function Window (First, Last : Natural) return Counts_T is
+      C : Counts_T (Point_T) := (others => 3);
+   begin
+      for I in First .. Last loop
+         C (I) := N;
+      end loop;
+      return C;
+   end Window;
+
+   First, Length : Natural;
+   Ref_Or, Ref_And : Unsigned_32;
+
+begin
+   --  the delay table: DQS delayed 15 .. 1, nothing, then the data 1 .. 15
+   Check (DQS_Delay (0) = 15 and then Data_Delay (0) = 0, "point 0: the DQS by 15");
+   Check (DQS_Delay (14) = 1 and then Data_Delay (14) = 0, "point 14: the DQS by 1");
+   Check (DQS_Delay (No_Delay) = 0 and then Data_Delay (No_Delay) = 0,
+          "point 15: no delay");
+   Check (DQS_Delay (16) = 0 and then Data_Delay (16) = 1, "point 16: the data by 1");
+   Check (DQS_Delay (30) = 0 and then Data_Delay (30) = 15, "point 30: the data by 15");
+   for P in Point_T loop
+      Check (DQS_Delay (P) = 0 or else Data_Delay (P) = 0,
+             "point" & P'Image & ": one side delayed at most");
+   end loop;
+
+   --  the bus clock: 20 MHz from the crystal as on master (N 1 H 0 L 1),
+   --  the divisors of 60, 80 and 120 MHz from 480, the core clock itself
+   Check (Clock_Word (2) = 16#0001_0001#, "divisor 2: N 1, H 0, L 1 (master's word)");
+   Check (Clock_Word (4) = 16#0003_0103#, "divisor 4: N 3, H 1, L 3");
+   Check (Clock_Word (6) = 16#0005_0205#, "divisor 6: N 5, H 2, L 5");
+   Check (Clock_Word (8) = 16#0007_0307#, "divisor 8: N 7, H 3, L 7");
+   Check (Clock_Word (24) = 16#0017_0B17#, "divisor 24: 20 MHz from 480");
+   Check (Clock_Word (1) = 16#8000_0000#, "divisor 1: CLK_EQU_SYSCLK");
+
+   --  the rates: 80 MHz from the SPLL by 6, 200 from the MPLL by 2, the
+   --  crystal's 20; the MPLL's divider for 500 and 400 MHz with the
+   --  reference divider 1 kept, and its rate read back
+   Check (MHz ((Source => 2, Core_Div => 1, Bus_Div => 6, others => <>)) = 80,
+          "SPLL / 1 / 6: 80 MHz");
+   Check (MHz ((Source => 1, Core_Div => 1, Bus_Div => 2, others => <>)) = 200,
+          "MPLL / 1 / 2: 200 MHz");
+   Check (MHz (Crystal) = 20, "the crystal: 20 MHz");
+   Check (MPLL_Div_Byte (500, 16#C1#) = 16#C1#, "MPLL 500: div 24, ref 1");
+   Check (MPLL_Div_Byte (400, 16#C1#) = 16#99#, "MPLL 400: div 19, ref 1");
+   Check (MPLL_Rate (16#C1#) = 500 and then MPLL_Rate (16#99#) = 400,
+          "MPLL's rate read back");
+
+   --  the longest run, the first on a tie, none
+   Longest_Run ((1, 1, 0, 1, 1, 1, 0), 1, First, Length);
+   Check (First = 3 and then Length = 3, "longest run 3 .. 5");
+   Longest_Run ((1, 1, 0, 1, 1), 1, First, Length);
+   Check (First = 0 and then Length = 2, "a tie: the first run");
+   Longest_Run ((0, 0, 0, 0), 1, First, Length);
+   Check (Length = 0, "no pass: no run");
+   Longest_Run ((5, 5, 5), 1, First, Length);
+   Check (Length = 0, "a count other than Need is no pass");
+   Longest_Run ((1, 0, 1, 1), 1, First, Length);
+   Check (First = 2 and then Length = 2, "a run to the end");
+
+   --  ESP-IDF's phase: the first of the longest run; none: phase 0
+   Check (Best_Phase ((0, 1, 1, 1)) = 1, "phase: the first of 1 .. 3");
+   Check (Best_Phase ((1, 0, 1, 1)) = 2, "phase: the first of the longer run");
+   Check (Best_Phase ((0, 0, 0, 0)) = 0, "phase: none passed, 0");
+
+   --  ESP-IDF's point: end - length / 2
+   Check (Best_Point (Window (10, 13), N) = 11, "point: 10 .. 13 gives 13 - 2 = 11");
+   Check (Best_Point (Window (10, 14), N) = 12, "point: 10 .. 14 gives the middle 12");
+   Check (Best_Point (Window (7, 7), N) = 0, "point: one point is a failure, 0");
+   Check (Best_Point ((Point_T => 0), N) = 0, "point: none, 0");
+   Check (Best_Point (Window (0, 30), N) = 15, "point: all pass, the middle 15");
+
+   --  the margin: two passes on each side of the chosen point
+   Check (Has_Margin (Window (10, 14), N, 12), "10 .. 14 at 12: two each side");
+   Check (not Has_Margin (Window (10, 13), N, 11), "10 .. 13 at 11: one below");
+   Check (Has_Margin (Window (9, 13), N, 11), "9 .. 13 at 11: two each side");
+   Check (not Has_Margin (Window (10, 14), N, 13), "10 .. 14 at 13: one above");
+   Check (not Has_Margin ((Point_T => 0), N, 0), "no window: no margin");
+   Check (Has_Margin (Window (0, 30), N, Best_Point (Window (0, 30), N)),
+          "the whole table: margin");
+   --  a window at the table's edge: the chosen point near it lacks margin
+   Check (Best_Point (Window (0, 2), N) = 1
+          and then not Has_Margin (Window (0, 2), N, 1),
+          "0 .. 2: point 1, no margin");
+   --  a longer second window is the one judged
+   declare
+      C : Counts_T := Window (20, 26);
+   begin
+      C (3) := N;
+      C (4) := N;
+      Check (Best_Point (C, N) = 23 and then Has_Margin (C, N, 23),
+             "two windows: the longer, 23 with margin");
+      Check (not Has_Margin (C, N, 3), "two windows: the shorter is not judged");
+   end;
+
+   --  the reference: every bit is 0 and 1 in some word, neighbours
+   --  complementary in pairs
+   Ref_Or := 0;
+   Ref_And := 16#FFFF_FFFF#;
+   for I in 0 .. 31 loop
+      Ref_Or := Ref_Or or Reference (I);
+      Ref_And := Ref_And and Reference (I);
+   end loop;
+   Check (Ref_Or = 16#FFFF_FFFF# and then Ref_And = 0, "the reference: every bit both ways");
+   for I in 0 .. 15 loop
+      Check (Reference (2 * I + 1) = not Reference (2 * I),
+             "the reference: pair" & I'Image & " complementary");
+   end loop;
+
+   Ada.Text_IO.Put_Line ("esp32p4_psram_tuning_test:" & Checks'Image & " checks,"
+                         & Failures'Image & " failures");
+   if Failures /= 0 then
+      Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
+   end if;
+end ESP32P4_PSRAM_Tuning_Test;
