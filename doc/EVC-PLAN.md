@@ -50710,3 +50710,52 @@ by reading), B10971, B11083, B11311, B11312, B11270 to B11274, B11290.
 **The user's, new:** B11250 (the mode profiles' bound: 16 kept, or from
 SUBSET-040's 6), B11310 (what the DMI's box does when its stack guard
 is found overwritten: a halt as built, or a restart).
+
+### The DMI's board on the bench: its first day (2026-12-18)
+
+The board (Waveshare's ESP32-P4-WIFI6-DEV-KIT-B) arrived on 2026-12-18.
+The user identified the chip with Espressif's esptool (revision v3.2, a
+40 MHz crystal, 16 MB of flash), a read of the whole flash at
+921 600 bit/s failed twice on serial corruption, and the user handed the
+board over ("You can take over from here"). The coordinator, the same
+day: the factory flash saved outside the repository (sixteen parts at
+460 800 bit/s); the first program's three lines on the chip; the DMI's
+`planning_fs` rendered from flash, the frame's SHA-256 equal to the
+golden's (2 235 026 instructions, 3 511 190 cycles); the Ethernet's PHY
+found at address 1 by our MDIO and the DMA's reset ended, with no cable.
+Against the emulator: the ROM (esp32p4-eco7) leaves the core on the
+40 MHz crystal (a Render about 88 ms; B11350); a read of the EMAC with
+its bus clock off resets the chip (the probe switches it on now); the
+watchdogs reset an unserved program after 570 ms. New tools:
+`ports/esp32p4/tools/uart_capture.py` (the chip reset by the bridge's
+lines, UART0 read; the standard library only) and
+`ports/esp32p4/board.sh` (one run on the board under a lock, the
+flashing by the user's esptool). The answers are in
+`ports/esp32p4/README.md`, "On the board". Not seen yet: a datagram over
+a cable, the display, the PSRAM, the touch, the sound.
+
+### Round 114 opened (2026-12-18)
+
+On the user's words of 2026-12-18: "mark all as recommended" (the nine
+open decisions of the report of round 113: B11250, B11310, the
+standstill reading of round 112, B11212, B11218, B11233, B10990, B11055,
+B11171) and "run the next round". Up to four packages at a time, one
+prover at a time, the board shared under `board.sh`'s lock.
+First: c/shortening-order (the prover: B11332 a message's own RBC
+transition order deleted by its shortening, B11251 the other units'
+deletions, B11331 the texts of an earlier message of the cycle, B11218
+the request at standstill, B11216 the mode profiles in the room's
+count); e8/esp32p4-clock (B11350 the core's PLL, the time base measured,
+B11055 the standing timer); e8/esp32p4-psram (B10764, B10682: the
+supply, the external RAM's controller, a memory test on the chip; no
+regulator written on the chip before the coordinator has read the
+values); e8/esp32p4-i2c (the I2C master, what answers on the bus, the
+panel's backlight and reset, the touch IC). Then, as they merge:
+c/records (B11330 the position's records that never reach the JRU,
+B11233 the events' bound and the drops counted, B10990 `Max_LX` 20,
+B11212 the driver's text), e8/esp32p4-box-2 (B11171 the picture request
+only, B11310 the restart, B10971 the network's constants) and
+e8/esp32p4-display (the display on the chip, once the clock, the RAM and
+the I2C are in). Then the blind review. Nobody sits at the board during
+the round: what only an eye, a finger or a cable shows is listed for the
+user.
