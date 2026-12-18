@@ -495,10 +495,14 @@ panel's power and backlight (`ESP32P4_Panel_Power`), and the program
   41 it took 3304 us, 95 kbit/s with the starts, the stop and the
   program's own time in it. The rate is between 100 kHz (an instant
   rise) and 90.9 kHz (the whole wait).
-- **The waits** of the program (`ESP32P4_Delay`) count mcycle at
-  `Core_Hz`, 40 MHz: the core as the ROM leaves it; the program starts no
-  PLL. A program that starts it must give its rate there, or the panel's
-  resets shorten tenfold.
+- **The waits** of the program (`ESP32P4_Delay`) are on the box's
+  clock (`ESP32P4_Clock`, the system timer), and `Core_Hz` is the core's
+  rate that clock measured; the program starts the core's PLL first
+  (B11421, e8/esp32p4-display). On the board, 2026-12-18, at 320 MHz:
+  `162 ms i2c: a wait of 100 ms took 31992930 cycles`, `262 ms ...
+  31994429`, `363 ms ... 31994968`, `463 ms ... 31994772` (the PC's
+  milliseconds first), and the bus's measure `1047528 cycles = 3273 us
+  at the core's 320 MHz: about 96 kbit/s`.
 
 **Under the emulator** (`run.sh i2c`, 3 s): its register files on I2C0
 (`--i2c-dev`, [EE]: they acknowledge, keep what is written and read it
@@ -908,6 +912,21 @@ MB at about 8 MB/s is some 0.35 s a full refill at 20 MHz: a faster
 PSRAM clock (the MPLL, ESP-IDF's timing tuning) is the display's to ask
 for (B11400).
 
+**The bus's rate, on the board, 2026-12-18** (e8/esp32p4-display): the
+device's start runs from the crystal, then `Start` takes the scenario's
+core clock (`ESP32P4_PSRAM_Target.Core_Source`, `Core_Div_Num`: the
+SPLL's 480 MHz, PSRAM_CLK_SRC_SEL 2, divided by DIV_NUM + 1; the bus is
+half the core clock); the emulator's twin keeps the crystal. With the
+SPLL from the start the mode registers read `MR0 00 ... echo
+0x00000000`. The memory test over the 32 MB (`psram`, core on the
+crystal): SPLL / 12 (bus 20 MHz) 0 differences, the times of the
+crystal's run; **SPLL / 8 (bus 30 MHz) `psram: 33554432 B through
+0x48000000, 0 differences`** (address pattern written in 2649 ms, read
+in 3828 ms; uncached 19 713 ms), so 30 MHz is the board's rate now; SPLL
+/ 6 (bus 40 MHz): the identity comes, then the cache's first access
+never ends (no line after `psram: mapped 512 pages`): above 30 MHz the
+read timing needs ESP-IDF's tuning (B11481).
+
 ## The display (ports/esp32p4/dsi)
 
 The plan of the driver, from [TRM] chapter 44 (pp. 2633-2722), its
@@ -1038,6 +1057,92 @@ DST_TR_WIDTH [13:11], SRC_MSIZE [17:14] and DST_MSIZE [21:18] of CH1_CTL,
 IOC_BLKTFR [58], CH1_EN [0] with its write enable [8], the block's done
 bit [0] of CH1_INTSTATUS.
 
+**On the board, 2026-12-18** (e8/esp32p4-display; `ESP32P4_HOST=board
+ports/esp32p4/build.sh dsi`, then `ports/esp32p4/board.sh -t 9 --times
+obj/esp32p4/dsi-board/dsi.bin`; **no panel attached**: the i2c scan
+answered by 0x18 alone). The start is one for every program that shows a
+picture, `ESP32P4_Display.Prepare` then `Start_Panel` (under the
+emulator: "under the emulator" above, unchanged but for the order):
+the core's clock (`ESP32P4_CPU_Clock`, 320 MHz) and the box's clock;
+the PSRAM's supply VO2 and its controller (`ESP32P4_PSRAM.Start`, the
+identity checked: a failure is a line and no display); the panel's
+power over I2C when its microcontroller answers at 0x45
+(`Start_Sequence` with its waits on the box's clock); **the D-PHY's
+supply VO3**, then the DSI. VO3: **2460 mV**, dref 9, mul 6 from this
+chip's eFuse trims (EFUSE_RD_MAC_SYS_3_REG 0x10a20136: LDO_VO3_K [13:6]
+4, LDO_VO3_VOS [19:14] 8, LDO_VO3_C [25:20] 10, ESP-IDF master
+`efuse_reg.h` lines about 928 to 948: K 979, Vos +5, C 1000 by
+`ldo_ll_voltage_to_dref_mul`), PMU_EXT_LDO_P0_0P2A_ANA_REG 0x5011_51C4
+`0xa0000000 -> 0x97000000` then PMU_EXT_LDO_P0_0P2A_REG 0x5011_51C0
+`0x40200000 -> 0x40200180` (`pmu_reg.h`: DR_REG_PMU_BASE + 0x1c0,
+0x1c4), approved by the coordinator for this code on this channel only;
+the D-PHY's allowed supply is 2.25 .. 2.5 .. 2.75 V (ESP32-P4 Series
+Datasheet pre-release v0.7, Table 5-2 "Recommended Operating
+Conditions", printed page 89; absolute maximum 2.75 V, Table 5-1, page
+88). The lines:
+
+    display: clocks: lp hp clk ctrl 0x1ffffffd, ref clk ctrl0 0x02011309 ctrl1 0x58170503 ctrl2 0x00000115, core 320 MHz
+    display: VO2 was ldo 0x40200000 ana 0xa0000000, written: read back ldo 0x40200180 ana 0x57000000; after 2 ms ldo 0x40200180 ana 0x57000000
+    display: PSRAM up, 33554432 B, echo 0x5a6b7c8d
+    display: no panel microcontroller at 0x45: the panel is not attached; the DSI started without a panel
+    display: VO3 was ldo 0x40200000 ana 0xa0000000, written: read back ldo 0x40200180 ana 0x97000000; after 2 ms ldo 0x40200180 ana 0x97000000
+    dsi: host OK, phy status 0x000015bd, host version 0x3134312a
+    dsi: clocks peri ctrl02 0x00000000 ctrl03 0x000002a3, bridge version 0x20250109
+    dsi: commands sent 203, bytes 415, OK
+    dsi: after the commands cmd pkt status 0x00050015, int st0 0x00000000 st1 0x00000000
+    dsi: video started, vdma status 0x00000000
+    dsi: in 1000 ms 14 frames read, 57 vsyncs, 15 underruns; bridge fifo 0x00000000, vdma status 0x000545ff, vid pkt status 0x00000001
+
+What they settle. **The DSI's clocks owe nothing to the core's PLL**:
+DSI_DPHY_CFG_CLK is PLL_F20M (PERI_CLK_CTRL02 [31:30] 0, Register
+12.15 p. 1120), DSI_DPHY_PLL_REFCLK the crystal undivided (CTRL03 [18:16]
+0, [26:19] 0), DSI_DPI_CLK PLL_F240M / 3 (CTRL03 0x2A3: [6:5] 1, [15:8]
+2, Register 12.16 p. 1122); PLL_F240M and PLL_F20M are divided from the
+SPLL's 480 MHz (Figure 12.2-1), which the ROM leaves on (LP_CLKRST_HP_
+CLK_CTRL 0x1ffffffd), by REF_CLK_CTRL0 [23:16] 1 and CTRL1 [23:16] 0x17:
+**a divisor is DIV_NUM + 1** (480 / 2 = 240, 480 / 24 = 20), and the
+DPI clock is 80 MHz: **57 to 58 vsyncs a second** (57.6 Hz by the
+timing's sum). So no divider changed with the core at 320 MHz and the
+APB at 80 MHz; `obj/esp32p4_dsi_test`'s arithmetic stands. The host's
+version is the emulator's (0x3134312A, DesignWare 1.41). **PHY_STATUS
+0x15BD**: the lock [0], the stop states of the clock lane [2] and of the
+data lanes [4] and [7], with the ULPS-not-active bits [3], [5], [8],
+[10], [12] high: the places put from memory hold. **CMD_PKT_STATUS
+0x00050015** after the 203 commands: the command FIFO empty [0], the
+write payload empty [2], the read payload empty [4], and [16], [18]
+(the buffered command and payload FIFOs empty): the places hold. **The
+VDMA**: a single block at both ends ends with its done status [0] while
+CH1_EN stays set (the channel's status 0x545FF, 345 599 transfers of
+345 600), so a second block was refused and the stream stopped after
+one frame; **auto reloading at both ends** (CFG0 5: SRC_MULTBLK_TYPE
+[1:0] and DST_MULTBLK_TYPE [3:2] 1, 7.5.4.2, as ESP-IDF's DPI panel
+does; `ESP32P4_VDMA.Reload`), the done status cleared after each frame,
+streams for as long as the program runs (under the emulator too). **The
+frame's rate from the PSRAM**: the bridge's DPI runs at 57 to 58 Hz
+whatever it is fed; the VDMA read 11 to 12 frames a second with the
+PSRAM's bus at 20 MHz (about 32 MB/s) and 14 to 15 at 30 MHz (about 40
+MB/s), with as many underruns as frames (Register 44.36 bit 0): the
+picture is not steady (B11481). A DCS read without a panel is never
+answered: the host stays busy (CMD_PKT_STATUS 0x55, GEN_RD_CMD_BUSY [6])
+and no video follows, so the identity is read only when the panel's
+microcontroller answered (B11480).
+
+**The panel's table and mode** (e8/esp32p4-display, read as documentation):
+the Raspberry Pi kernel's `panel-waveshare-dsi-v2.c` (rpi-6.12.y,
+GPL-2.0) maps "waveshare,7.0-dsi-touch-a" to `ws_panel_7_inch_a_desc`:
+two lanes, RGB888, video with HSE, LPM and a **non-continuous** clock,
+the mode 83 333 kHz, HFP 120, HSA 100, HBP 100 (htotal 1040), VFP 10,
+VSA 10, VBP 10 (vtotal 1310), 61.2 Hz, and its own table
+`ws_panel_7_a_init` (198 entries: pages 3, 4, 1 of the ILI9881C, page 0
+with 0x3A 0x77, 0x36 0x00, 0x35 0x00, then 0x11, 120 ms, 0x29, 60 ms;
+no 0xB7). `esp_lcd_ili9881c` (Apache-2.0) has its default table (203
+commands, 0xB7 for two lanes) and 80 MHz, 57.6 Hz, for no panel by name.
+**Taken: the Raspberry Pi's, being the maker's for this product by its
+name**; not yet carried over (the 198 entries as data with their
+attribution, the lane rate above 1000 Mbit/s that 83.33 MHz x 24 bits
+over two lanes needs, the clock lane's mode): B11482. Until then the
+programs send `esp_lcd_ili9881c`'s table.
+
 ## The DMI's picture on the panel (ports/esp32p4/picture)
 
 `ESP32P4_Picture_Main` joins the two programs: the DMI renders
@@ -1103,6 +1208,24 @@ included). In the box (`run.sh link`): the largest Render and refresh
 pixels changed (the whole picture changing: the first planning_fs, the
 failure picture); at 400 MHz and one instruction a cycle, an estimate
 and not the chip's, 7.4 ms for the dial's cycle and 27 ms for that one.
+
+**On the board, 2026-12-18** (`ESP32P4_HOST=board ports/esp32p4/build.sh
+picture`, `ports/esp32p4/board.sh -t 12 --times
+obj/esp32p4/picture-board/picture.bin obj/esp32p4/picture-board/picture.xip`;
+no panel attached): the start of "The display" above, then
+
+    88 ms  picture: render 2234986 instructions
+    88 ms  picture: frame sha256 1e2b7b3dc73e842b574b3a89380a0b52c92d60d937d63d2ced5a7226ec221d3d
+   504 ms  dsi: commands sent 203, bytes 415, OK
+   748 ms  picture: panel frame drawn, 23833611 instructions
+   748 ms  dsi: video started, vdma status 0x00000000
+  1606 ms  picture: the dial moved 20 cycles, the largest: render and message 2239521, refresh 765399 instructions for 1186 DMI pixels, the cycle 2977203 instructions, 45 ms of the clock
+  1688 ms  picture: done
+
+the whole panel frame drawn into the PSRAM in about 244 ms (its bus at
+30 MHz; the 59 ms estimated under the emulator was the instructions
+alone), the dial's largest cycle 45 ms of the box's clock against the
+50 ms cycle (under the emulator 75 ms of its clock).
 
 What each program is still for: `dmi` renders the three reference
 pictures from flash without the display (`DMI_PICTURE`) and counts the

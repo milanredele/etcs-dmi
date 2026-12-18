@@ -48,7 +48,7 @@ package ESP32P4_DSI is
 
    type Status_T is
      (OK, PLL_Not_Valid, PLL_No_Lock, No_Stop_State, Command_FIFO_Full,
-      Command_Not_Sent);
+      Command_Not_Sent, No_Answer);
 
    procedure Start_Clocks (DPI_Divider : Positive);
 
@@ -67,5 +67,42 @@ package ESP32P4_DSI is
 
    --  DSI_HOST_VERSION_REG (Register 44.39)
    function Host_Version return Unsigned_32;
+
+   --  A register of the host, the bridge or the clocks as it reads now
+   function Peek (Address : Unsigned_32) return Unsigned_32;
+
+   --  The registers read for the reports on UART0 (Table 44.7-1, 44.7-2;
+   --  Registers 12.10 to 12.12, 12.15, 12.16, 12.68)
+   Host_CMD_Pkt_Status : constant := 16#500A_0074#;
+   Host_Int_St0        : constant := 16#500A_00BC#;
+   Host_Int_St1        : constant := 16#500A_00C0#;
+   Host_Vid_Pkt_Status : constant := 16#500A_0168#;
+   Bridge_FIFO_Status  : constant := 16#500A_0814#;
+   Bridge_Int_Raw      : constant := 16#500A_0858#;
+   Bridge_Int_Clr      : constant := 16#500A_0854#;
+   Bridge_Version      : constant := 16#500A_0900#;
+   Ref_Clk_Ctrl0       : constant := 16#500E_6024#;
+   Ref_Clk_Ctrl1       : constant := 16#500E_6028#;
+   Ref_Clk_Ctrl2       : constant := 16#500E_602C#;
+   Peri_Clk_Ctrl02     : constant := 16#500E_6038#;
+   Peri_Clk_Ctrl03     : constant := 16#500E_603C#;
+   LP_HP_Clk_Ctrl      : constant := 16#5011_1040#;
+
+   --  A DCS read of one byte (44.6.6, 44.4.2.2): the maximum return
+   --  packet size 1 (data type 0x37), the DCS read without parameter
+   --  (0x06) with the bus turned around to the panel (BTA_EN of
+   --  PCKHDL_CFG), the answer from GEN_PLD_DATA once GEN_PLD_R_EMPTY
+   --  [4] falls; No_Answer when it does not within the bound
+   procedure DCS_Read (Command : Unsigned_8;
+                       Value   : out Unsigned_8;
+                       Result  : out Status_T);
+
+   --  The bridge's raw interrupts cleared (Register 44.34)
+   procedure Clear_Bridge_Interrupts;
+
+   --  A test code's register of the D-PHY read back through the test
+   --  interface (TESTDOUT [15:8] of PHY_TST_CTRL1, the DesignWare
+   --  layout's place, from memory)
+   function Read_Code (Code : Unsigned_8) return Unsigned_8;
 
 end ESP32P4_DSI;

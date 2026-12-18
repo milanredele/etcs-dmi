@@ -14,19 +14,20 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
---  The waits of the I2C program, by the HP core's cycle counter mcycle
---  at Core_Hz: the rate the ROM leaves the core at, the 40 MHz crystal
---  (README, On the board, 2026-12-18); the program starts no PLL. A
---  program that starts the core's PLL first must give its rate here, or
---  every wait shortens by the PLL's factor (the panel's resets among
---  them). Under the emulator mcycle counts instructions: a wait there is
---  Core_Hz instructions a second, not time.
+--  The waits of the I2C program and of the panel's start, by the box's
+--  clock (ESP32P4_Clock: the system timer, 16 MHz from the crystal,
+--  whatever the core's clock), and the core's rate as that clock
+--  measured it against the timer at its start (320 MHz on the chip
+--  after ESP32P4_CPU_Clock.Start, 40 MHz on the crystal and under the
+--  emulator, where mcycle counts instructions). ESP32P4_Clock.Start
+--  comes before the first use.
 
 with Interfaces; use Interfaces;
 
 package ESP32P4_Delay is
 
-   Core_Hz : constant := 40_000_000;
+   --  The core's cycles a second, as measured by ESP32P4_Clock
+   function Core_Hz return Unsigned_64;
 
    --  mcycle, 64 bits
    function Cycles return Unsigned_64;

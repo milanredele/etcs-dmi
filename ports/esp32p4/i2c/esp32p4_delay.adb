@@ -15,6 +15,7 @@
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 with System.Machine_Code;
+with ESP32P4_Clock;
 
 package body ESP32P4_Delay is
 
@@ -37,11 +38,14 @@ package body ESP32P4_Delay is
       return Shift_Left (Unsigned_64 (Hi), 32) or Unsigned_64 (Lo);
    end Cycles;
 
+   function Core_Hz return Unsigned_64 is
+     (ESP32P4_Clock.Cycles_Per_Ms * 1000);
+
    procedure Wait_Ms (Ms : Natural) is
-      Until_C : constant Unsigned_64 :=
-        Cycles + Unsigned_64 (Ms) * (Core_Hz / 1000);
+      Until_Ms : constant Unsigned_64 :=
+        ESP32P4_Clock.Milliseconds + Unsigned_64 (Ms);
    begin
-      while Cycles < Until_C loop
+      while ESP32P4_Clock.Milliseconds < Until_Ms loop
          null;
       end loop;
    end Wait_Ms;

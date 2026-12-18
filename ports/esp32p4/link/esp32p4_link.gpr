@@ -19,14 +19,23 @@ project ESP32P4_Link is
    Variant := external ("ESP32P4_TEST", "none");
 
    for Languages use ("Ada", "Asm_Cpp");
+   --  the PSRAM's scenario (ESP32P4_PSRAM_Target): the chip's or the
+   --  emulator's
+   Target := "emulator";
+   case Host is
+      when "board" => Target := "board";
+      when others  => null;
+   end case;
+
    for Source_Dirs use
      (".", "../dmi", "../eth", "../first", "../dsi", "../panel",
       "../../../dmi", "../../../common", "../../net", "../../mem",
       "../clock", "../clock/" & Host, "../eth/" & Host,
-      "../dmi/variant/" & Variant);
+      "../dmi/variant/" & Variant,
+      "../i2c", "../psram", "../psram/" & Target);
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
-      "clock_main.adb",
+      "clock_main.adb", "esp32p4_i2c_main.adb", "psram_main.adb",
       "start.S", "esp32p4_dmi_main.adb", "esp32p4_echo_main.adb",
       "esp32p4_dsi_main.adb", "esp32p4_dsi_picture.ads",
       "esp32p4_dsi_picture.adb");
@@ -66,6 +75,9 @@ project ESP32P4_Link is
    package Linker is
       for Switches ("Ada") use
         ("-T", ESP32P4_Link'Project_Dir & "../dmi/memory.ld",
+         --  the ROM's SPI commands of ESP32P4_PSRAM (as its project)
+         "-Wl,--defsym=esp_rom_spi_cmd_config=0x4fc00108",
+         "-Wl,--defsym=esp_rom_spi_set_op_mode=0x4fc00110",
          "-Wl,--gc-sections", "-Wl,-Map=link.map");
    end Linker;
 

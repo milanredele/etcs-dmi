@@ -16,6 +16,7 @@
 
 with System;                  use System;
 with System.Storage_Elements; use System.Storage_Elements;
+with ESP32P4_PSRAM_Target;
 
 package body ESP32P4_PSRAM is
 
@@ -274,7 +275,8 @@ package body ESP32P4_PSRAM is
       Field (HP_RST_EN0, 23, 1, 0);
       --  PSRAM_CLK_SRC_SEL (13:12) 0, the crystal, where ESP-IDF takes the
       --  MPLL (1); PSRAM_CORE_CLK_DIV_NUM (23:16) 0, a divisor of 1
-      --  ([MT] MSPI_TIMING_CORE_CLOCK_DIV 1)
+      --  ([MT] MSPI_TIMING_CORE_CLOCK_DIV 1); the scenario's faster
+      --  clock only after the device's start (Start)
       Field (PERI_CLK_CTRL00, 12, 2, 0);
       Field (PERI_CLK_CTRL00, 16, 8, 0);
       Tell ("clocks and reset written");
@@ -367,6 +369,14 @@ package body ESP32P4_PSRAM is
       end if;
       For_The_Cache;
       Tell ("set for the cache");
+      --  the scenario's core clock for the cache's and the VDMA's
+      --  accesses (ESP32P4_PSRAM_Target): PSRAM_CORE_CLK_DIV_NUM (23:16),
+      --  a divisor of DIV_NUM + 1, first, then PSRAM_CLK_SRC_SEL (13:12):
+      --  0 the crystal, 2 the SPLL (480 MHz); the device's commands above
+      --  ran from the crystal (on the chip, 2026-12-18, with the SPLL /
+      --  6 from the start the mode registers read 0)
+      Field (PERI_CLK_CTRL00, 16, 8, ESP32P4_PSRAM_Target.Core_Div_Num);
+      Field (PERI_CLK_CTRL00, 12, 2, ESP32P4_PSRAM_Target.Core_Source);
    end Start;
 
    procedure Map (Bytes : Unsigned_32) is

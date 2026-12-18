@@ -121,6 +121,7 @@ procedure ESP32P4_Picture_Main is
    Commands : Natural := 0;
    Bytes    : Natural := 0;
    Started  : Boolean := False;
+   Ready    : Boolean;
    I0, I1, I2, I3 : Unsigned_32;
 begin
    ESP32P4_Stack_Guard.Arm;
@@ -149,6 +150,11 @@ begin
    Put_Line (ESP32P4_SHA256.Digest (Display.Screen.Frame_Address,
                                     Display.Screen.Frame_Size));
 
+   ESP32P4_Display.Prepare (Ready);
+   if not Ready then
+      Put_Line ("picture: done");
+      Idle;
+   end if;
    ESP32P4_Display.Start_Panel (Result);
    Put ("dsi: host ");
    Put (Status_T'Image (Result));
@@ -175,6 +181,7 @@ begin
       Put (if Started then "started" else "refused");
       Put (", vdma status ");
       Put_Line (Hex (ESP32P4_VDMA.Channel_Status));
+      ESP32P4_Display.Backlight (100);
       Move_Dial;
    end if;
    ESP32P4_Stack_Guard.Check;

@@ -26,11 +26,14 @@
 --  back each time; then, the backlight on again, the touch polled every
 --  17 ms for ten seconds, each report through GT9271_Report.Parse and
 --  ESP32P4_Panel.To_DMI printed; the backlight off; idle. The lines on
---  UART0 start with "i2c:". The waits by ESP32P4_Delay (the core on
---  the crystal: this program starts no PLL).
+--  UART0 start with "i2c:". The core's clock first (ESP32P4_CPU_Clock)
+--  and the box's clock (ESP32P4_Clock); the waits by ESP32P4_Delay on
+--  the box's clock, five of 100 ms printed at the start.
 
 with Interfaces;          use Interfaces;
 with ESP32P4_Board;       use ESP32P4_Board;
+with ESP32P4_Clock;
+with ESP32P4_CPU_Clock;
 with ESP32P4_Delay;       use ESP32P4_Delay;
 with ESP32P4_I2C;         use ESP32P4_I2C;
 with ESP32P4_I2C_Plan;    use ESP32P4_I2C_Plan;
@@ -224,8 +227,8 @@ procedure ESP32P4_I2C_Main is
          Took := Cycles - Begun;
          Add ("a write of 1 and a read of 32 bytes took " & Image (Took)
               & " cycles = " & Image (Took / (Core_Hz / 1_000_000))
-              & " us at the core's " & Dec (Core_Hz / 1_000_000)
-              & " MHz: about " & Image (315 * Unsigned_64 (Core_Hz) / 1000
+              & " us at the core's " & Image (Core_Hz / 1_000_000)
+              & " MHz: about " & Image (315 * Core_Hz / 1000
                                         / Unsigned_64'Max (Took, 1))
               & " kbit/s");
          Add_Result (Rr);
@@ -357,7 +360,7 @@ procedure ESP32P4_I2C_Main is
    end Poll_Touch;
 
    procedure Touch_Phase is
-      Next : Unsigned_64 := Cycles;
+      Next : Unsigned_64 := ESP32P4_Clock.Milliseconds;
       Polls : constant Natural := Poll_Seconds * 1000 / Poll_Ms;
    begin
       Add ("polling the touch every " & Dec (Poll_Ms) & " ms for "
@@ -365,8 +368,8 @@ procedure ESP32P4_I2C_Main is
       Flush;
       for N in 1 .. Polls loop
          Poll_Touch;
-         Next := Next + Poll_Ms * (Core_Hz / 1000);
-         while Cycles < Next loop
+         Next := Next + Poll_Ms;
+         while ESP32P4_Clock.Milliseconds < Next loop
             null;
          end loop;
       end loop;
@@ -381,7 +384,23 @@ procedure ESP32P4_I2C_Main is
    Lines : Unsigned_16;
 begin
    Stop_Boot_Watchdogs;
-   Put_Line ("etcs-dmi esp32p4: i2c");
+   ESP32P4_CPU_Clock.Start;
+   Put_Line (ESP32P4_CPU_Clock.Report);
+   ESP32P4_Clock.Start;
+   Put_Line ("etcs-dmi esp32p4: i2c, the core at "
+             & Image (Core_Hz / 1_000_000) & " MHz by the "
+             & ESP32P4_Clock.Source);
+   --  the waits by the box's clock: five of 100 ms, each line stamped
+   --  by the reader on the PC (board.sh --times)
+   for N in 1 .. 5 loop
+      declare
+         Begun : constant Unsigned_64 := Cycles;
+      begin
+         Wait_Ms (100);
+         Put_Line ("i2c: a wait of 100 ms took " & Image (Cycles - Begun)
+                   & " cycles");
+      end;
+   end loop;
    Start (100_000, Result);
    T := ESP32P4_I2C.Timing;
    Add ("started: I2C0 from XTAL_CLK " & Dec (Crystal_Hz) & " Hz / "

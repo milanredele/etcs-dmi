@@ -13,23 +13,38 @@
 project ESP32P4_Picture is
 
    for Languages use ("Ada", "Asm_Cpp");
+   type Host_T is ("emulator", "board", "fault");
+   Host : Host_T := external ("ESP32P4_HOST", "emulator");
+   --  the PSRAM's scenario (ESP32P4_PSRAM_Target): the chip's or the
+   --  emulator's
+   Target := "emulator";
+   --  the objects apart per host: a unit of the same name in another
+   --  directory is not recompiled by its time stamp
+   Suffix := "";
+   case Host is
+      when "board" => Target := "board"; Suffix := "-board";
+      when "fault" => Suffix := "-fault";
+      when others  => null;
+   end case;
+
    for Source_Dirs use
      (".", "../dmi", "../dsi", "../first", "../link", "../panel",
       "../../../dmi", "../../../common", "../../dmi",
       "../../dmi/pictures/planning_fs", "../../mem",
-      "../clock", "../clock/" & External ("ESP32P4_HOST", "emulator"));
+      "../clock", "../clock/" & Host,
+      "../i2c", "../psram", "../psram/" & Target);
    --  of the other programs' directories only their units: no main, no
    --  second start, no test picture, nothing of the network
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
-      "clock_main.adb", "start.S", "esp32p4_dmi_main.adb", "esp32p4_dsi_main.adb",
+      "clock_main.adb", "esp32p4_i2c_main.adb", "psram_main.adb", "start.S", "esp32p4_dmi_main.adb", "esp32p4_dsi_main.adb",
       "esp32p4_dsi_picture.ads", "esp32p4_dsi_picture.adb",
       "esp32p4_link_main.adb", "esp32p4_dmi_link.ads",
       "esp32p4_dmi_link.adb", "dmi_light_main.adb", "target_host.ads",
       "target_host.adb");
    for Excluded_Source_Dirs use ("../../../common/link_proof");
-   for Object_Dir use "../../../obj/esp32p4/picture";
-   for Exec_Dir use "../../../obj/esp32p4/picture";
+   for Object_Dir use "../../../obj/esp32p4/picture" & Suffix;
+   for Exec_Dir use "../../../obj/esp32p4/picture" & Suffix;
    for Main use ("esp32p4_picture_main.adb");
 
    package Builder is
@@ -57,6 +72,9 @@ project ESP32P4_Picture is
    package Linker is
       for Switches ("Ada") use
         ("-T", ESP32P4_Picture'Project_Dir & "../dmi/memory.ld",
+         --  the ROM's SPI commands of ESP32P4_PSRAM (as its project)
+         "-Wl,--defsym=esp_rom_spi_cmd_config=0x4fc00108",
+         "-Wl,--defsym=esp_rom_spi_set_op_mode=0x4fc00110",
          "-Wl,--gc-sections", "-Wl,-Map=picture.map");
    end Linker;
 

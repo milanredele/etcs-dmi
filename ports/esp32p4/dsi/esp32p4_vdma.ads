@@ -46,7 +46,22 @@ package ESP32P4_VDMA is
 
    function Block_Done return Boolean;
 
+   --  With Reload the channel repeats the frame by itself (7.5.4.2, auto
+   --  reloading at both ends: SAR, DAR, BLOCK_TS and CTL reloaded after
+   --  each block); the next block waits for the block's done status to
+   --  be cleared
+   Reload : constant Boolean := True;
+
+   --  After a Block_Done: the next frame of the same block, by clearing
+   --  the done status (Reload) or by a Start_Frame
+   procedure Next_Frame (Source : Unsigned_32; Bytes : Natural;
+                         Running : out Boolean);
+
    --  DMAC_CHn_STATUS0_REG of the channel (Register 7.x, 0x130 + n)
    function Channel_Status return Unsigned_32;
+
+   --  DMAC_CHEN0_REG and the channel's DMAC_CHn_INTSTATUS0_REG as read
+   function Enables return Unsigned_32;
+   function Interrupts return Unsigned_32;
 
 end ESP32P4_VDMA;

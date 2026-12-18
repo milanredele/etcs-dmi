@@ -16,8 +16,17 @@
 
 with Interfaces;              use Interfaces;
 with System.Storage_Elements; use System.Storage_Elements;
+with ESP32P4_Board;           use ESP32P4_Board;
 with ESP32P4_Clock;
 with ESP32P4_DSI;             use ESP32P4_DSI;
+with ESP32P4_I2C;
+with ESP32P4_I2C_Plan;
+with ESP32P4_LDO;             use type ESP32P4_LDO.Channel_T;
+                              use type ESP32P4_LDO.Words_T;
+with ESP32P4_LDO_Chip;
+with ESP32P4_Panel_Power;
+with ESP32P4_PSRAM;
+with ESP32P4_PSRAM_Target;
 with ESP32P4_DSI_Timing;      use ESP32P4_DSI_Timing;
 with ESP32P4_VDMA;
 with ILI9881C_Init;           use ILI9881C_Init;
@@ -39,6 +48,170 @@ package body ESP32P4_Display is
          null;
       end loop;
    end Wait_Ms;
+
+   Found_Panel : Boolean := False;
+
+   function Panel_Found return Boolean is (Found_Panel);
+
+   --  The words of the supplies approved for this chip by the
+   --  coordinator on 2026-12-18 from the words it read after a reset
+   --  (0x4020_0000, 0xA000_0000) and its eFuse (sys2 0x55054a32, sys3
+   --  0x10a20136): VO2 the eFuse's own code for 1800 mV (dref 5, mul 6);
+   --  VO3 dref 9, mul 6, 2460 mV by the eFuse's trims (K 979, Vos +5,
+   --  C 1000) for the D-PHY's 2.25 .. 2.75 V (the datasheet v0.7, Table
+   --  5-2). ESP32P4_LDO_Chip.Set writes nothing unless its plan from the
+   --  words read now is exactly these
+   VO2_Approved : constant ESP32P4_LDO.Words_T :=
+     (Ldo => 16#4020_0180#, Ana => 16#5700_0000#);
+   VO3_Approved : constant ESP32P4_LDO.Words_T :=
+     (Ldo => 16#4020_0180#, Ana => 16#9700_0000#);
+
+   procedure Supply (Channel  : ESP32P4_LDO.Channel_T;
+                     Mv       : Integer;
+                     Approved : ESP32P4_LDO.Words_T;
+                     Done     : out Boolean)
+   is
+      Before : constant ESP32P4_LDO.Words_T := ESP32P4_LDO_Chip.Read (Channel);
+      After_Write, After_Wait : ESP32P4_LDO.Words_T;
+      Name : constant String := (if Channel = 2 then "VO2" else "VO3");
+   begin
+      if ESP32P4_LDO.Switched_On (Before.Ldo) and then Before = Approved then
+         Put_Line ("display: " & Name & " already on, ldo " & Hex (Before.Ldo)
+                   & " ana " & Hex (Before.Ana));
+         Done := True;
+         return;
+      end if;
+      ESP32P4_LDO_Chip.Set (Channel, Mv, Approved, Done, After_Write, After_Wait);
+      Put_Line ("display: " & Name & " was ldo " & Hex (Before.Ldo) & " ana "
+                & Hex (Before.Ana)
+                & (if Done then ", written: read back ldo " & Hex (After_Write.Ldo)
+                     & " ana " & Hex (After_Write.Ana) & "; after 2 ms ldo "
+                     & Hex (After_Wait.Ldo) & " ana " & Hex (After_Wait.Ana)
+                   else ", not written: the plan is not the approved words"));
+   end Supply;
+
+   --  The panel's microcontroller's lines (REG_TP, then REG_LCD)
+   procedure Panel_Lines (Lines : Unsigned_16; R : out ESP32P4_I2C.Result_T) is
+      use ESP32P4_I2C;
+      use ESP32P4_Panel_Power;
+   begin
+      Write (Address, (Unsigned_8 (Reg_TP), TP_Byte (Lines)), R);
+      if R = OK then
+         Write (Address, (Unsigned_8 (Reg_LCD), LCD_Byte (Lines)), R);
+      end if;
+   end Panel_Lines;
+
+   procedure Panel_Power is
+      use ESP32P4_I2C;
+      use ESP32P4_Panel_Power;
+      R    : Result_T;
+      None : constant ESP32P4_I2C_Plan.Byte_Array (1 .. 0) := (others => 0);
+   begin
+      ESP32P4_I2C.Start (100_000, R);
+      if R /= OK then
+         Put_Line ("display: the I2C bus did not start: no panel's power");
+         return;
+      end if;
+      Write (Address, None, R);
+      Found_Panel := R = OK;
+      if not Found_Panel then
+         Put_Line ("display: no panel microcontroller at 0x45: the panel is "
+                   & "not attached; the DSI started without a panel");
+         return;
+      end if;
+      for S of Start_Sequence loop
+         Panel_Lines (S.Lines, R);
+         Wait_Ms (S.Wait_Ms);
+         if R /= OK then
+            Put_Line ("display: the panel's line write failed at "
+                      & Hex (Unsigned_32 (S.Lines)));
+            return;
+         end if;
+      end loop;
+      Put_Line ("display: panel at 0x45, its start sequence written "
+                & "(0x0300 20 ms 0x0310 20 ms 0x0311 20 ms 0x0311 60 ms "
+                & "0x0313 60 ms)");
+   end Panel_Power;
+
+   procedure Backlight (Percent : Natural) is
+      use ESP32P4_I2C;
+      use ESP32P4_Panel_Power;
+      R : Result_T;
+   begin
+      if not Found_Panel then
+         return;
+      end if;
+      Write (Address, (Unsigned_8 (Reg_PWM), PWM_Byte (Percent)), R);
+      Panel_Lines ((if Percent > 0 then Lit
+                    else Start_Sequence (Start_Sequence'Last).Lines), R);
+   end Backlight;
+
+   procedure Prepare (Ready : out Boolean) is
+      use ESP32P4_PSRAM;
+      Modes : Mode_Registers_T;
+      Echo  : Unsigned_32;
+      Done  : Boolean;
+   begin
+      Ready := False;
+      Put_Line ("display: clocks: lp hp clk ctrl "
+                & Hex (ESP32P4_DSI.Peek (LP_HP_Clk_Ctrl))
+                & ", ref clk ctrl0 " & Hex (ESP32P4_DSI.Peek (Ref_Clk_Ctrl0))
+                & " ctrl1 " & Hex (ESP32P4_DSI.Peek (Ref_Clk_Ctrl1)) & " ctrl2 "
+                & Hex (ESP32P4_DSI.Peek (Ref_Clk_Ctrl2)) & ", core "
+                & Image (ESP32P4_Clock.Cycles_Per_Ms / 1000) & " MHz");
+      if ESP32P4_PSRAM_Target.On_Chip then
+         Supply (2, 1_800, VO2_Approved, Done);
+         if not Done then
+            Put_Line ("display: no PSRAM's supply: no display");
+            return;
+         end if;
+      end if;
+      Start (ESP32P4_PSRAM_Target.On_Chip, Modes, Echo);
+      if ESP32P4_PSRAM_Target.On_Chip
+        and then (Echo /= Echo_Word or else Size (Modes) < 4 * Frame_Bytes)
+      then
+         Put_Line ("display: no PSRAM: echo " & Hex (Echo) & ", "
+                   & Image (Unsigned_64 (Size (Modes))) & " B, "
+                   & Image (Unsigned_64 (Timeouts)) & " commands not ended:"
+                   & " no display");
+         return;
+      end if;
+      Put_Line ("display: PSRAM up, "
+                & (if ESP32P4_PSRAM_Target.On_Chip
+                   then Image (Unsigned_64 (Size (Modes))) & " B, echo "
+                        & Hex (Echo)
+                   else "the emulator's memory"));
+      Panel_Power;
+      if ESP32P4_PSRAM_Target.On_Chip then
+         Supply (3, 2_500, VO3_Approved, Done);
+         if not Done then
+            Put_Line ("display: no D-PHY's supply: the DSI is not started");
+            return;
+         end if;
+      end if;
+      Ready := True;
+   end Prepare;
+
+   function On_Chip return Boolean is (ESP32P4_PSRAM_Target.On_Chip);
+
+   procedure Read_Identity (Id     : out Identity_T;
+                            Result : out ESP32P4_DSI.Status_T) is
+   begin
+      Id := (others => 0);
+      Send (DCS_Write (16#FF#, (16#98#, 16#81#, 16#01#)), Result);
+      for R in Identity_T'Range loop
+         exit when Result /= OK;
+         DCS_Read (Unsigned_8 (R), Id (R), Result);
+      end loop;
+      declare
+         Back : ESP32P4_DSI.Status_T;
+      begin
+         Send (DCS_Write (16#FF#, (16#98#, 16#81#, 16#00#)), Back);
+         if Result = OK then
+            Result := Back;
+         end if;
+      end;
+   end Read_Identity;
 
    procedure Start_Panel (Result : out ESP32P4_DSI.Status_T) is
    begin
@@ -126,11 +299,38 @@ package body ESP32P4_Display is
    procedure Serve is
    begin
       if Running and then ESP32P4_VDMA.Block_Done then
-         ESP32P4_VDMA.Start_Frame
+         ESP32P4_VDMA.Next_Frame
            (ESP32P4_VDMA.PSRAM_Base, Frame_Bytes, Running);
       end if;
    end Serve;
 
    function Streaming return Boolean is (Running);
+
+   procedure Measure (Ms : Natural; M : out Measure_T) is
+      Until_Ms : constant Unsigned_64 :=
+        ESP32P4_Clock.Milliseconds + Unsigned_64 (Ms);
+      Raw : Unsigned_32;
+   begin
+      M := (others => <>);
+      Clear_Bridge_Interrupts;
+      while ESP32P4_Clock.Milliseconds < Until_Ms loop
+         if Running and then ESP32P4_VDMA.Block_Done then
+            M.Frames := M.Frames + 1;
+            ESP32P4_VDMA.Next_Frame
+              (ESP32P4_VDMA.PSRAM_Base, Frame_Bytes, Running);
+         end if;
+         Raw := Peek (Bridge_Int_Raw);
+         if Raw /= 0 then
+            Clear_Bridge_Interrupts;
+            if (Raw and 1) /= 0 then
+               M.Underruns := M.Underruns + 1;
+            end if;
+            if (Raw and 2) /= 0 then
+               M.Vsyncs := M.Vsyncs + 1;
+            end if;
+         end if;
+      end loop;
+      M.FIFO_Status := Peek (Bridge_FIFO_Status);
+   end Measure;
 
 end ESP32P4_Display;
