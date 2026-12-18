@@ -44,8 +44,9 @@ package ESP32P4_DSI_Timing is
    --  VBP 20, VFP 2, there at a pixel clock of 80 MHz (57.6 Hz). Here
    --  60 MHz, 43.2 Hz: on the chip (2026-12-18, the PSRAM's bus at
    --  100 MHz) the frame's supply from the PSRAM keeps up with 60 MHz
-   --  (every vertical sync a frame, no underrun in a minute; 30, 40 and
-   --  48 MHz likewise) and not with 80 MHz (every second frame
+   --  (every vertical sync a frame and no underrun in each of the ten
+   --  one-second counts the display's program prints of a minute's
+   --  run; 30, 40 and 48 MHz likewise) and not with 80 MHz (every second frame
    --  starved); the panel started and showed the host's colour bars
    --  steadily with these porches. The rate is a number of ours
    Kit_Panel : constant Video_Timing_T :=

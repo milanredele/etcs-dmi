@@ -51173,3 +51173,61 @@ cannot feed, the crystal taken unchecked: the user's choice of what the
 box shows then) and B11601 (a stream that stops in the run leaves the
 box feeding its watchdog without a picture: the user's, next to the
 open decision on the display's start).
+
+### Integration of round 115 (2026-12-18)
+
+A short round on the user's word: two packages on the DMI's board and
+the blind review, merged in this order: e8/esp32p4-robust,
+e8/esp32p4-ram-speed, e8/review-115.
+
+The picture stands on the panel. The RAM's package brought the PSRAM to
+a bus of 100 MHz (the MPLL, the read timing scanned as ESP-IDF does it,
+the memory test's 32 MB with 0 differences from three cold starts) and
+did not reach its aim: at the maker's pixel clock of 80 MHz every second
+frame still starved. The coordinator, on the chip after the merges:
+ESP-IDF's DMA burst sizes for its DPI panel changed nothing; with the
+pixel clock lowered the stream is clean (30, 40, 48 and 60 MHz: every
+vertical sync a frame, no underrun in the counts printed), so the
+panel's pixel clock is 60 MHz, 43.2 Hz (f8842e6f). The user at the
+panel: with the DSI host's own colour bars steady bars; with the DMI's
+picture "steady and the colours are right, right way up, not mirrored"
+(a730757a). The box: every halt that knows itself is a restart, the RTC
+watchdog ends the others (1000 ms in the loop, 3000 ms for the start),
+the exception's vector is reached (it never was: the core's CLIC mode
+wants it aligned to 64 bytes), the clock's rate is judged against the
+rate set.
+
+Verification on the merged master (a730757a, the whole chain): the
+runner 1591 passed (29 with a correction) / 889 failed / 732 blocked,
+no regression, none untriaged; `test/check.sh` ok (`evc_test` 19508,
+`dmi_test` 2558, 0 failures); the proof 19785 + 262 + 335 + 206, none
+unproved, 5 wide checks of at most 6 (nothing of `evc/` changed); the
+cross build, the stack 26 992 B; `qemu.sh` and the replays equal (the
+worst Tick 451 282); the wasm bench and the site's smokes 0 failures;
+the bare DMI on ARM and RISC-V equal; the emulator's nine modes green;
+the board programs' stack 26 464 / 26 800 / 26 608 B. One check was red
+in the chain: the site's pictures at 390 px (a link's text in
+doc/dev/targets.md, 420 px wide): the text shortened, the pictures and
+`test/check.sh` green on the final tree. The board was disconnected by
+the user before the review's runs: the review judged the chip's parts by
+the code and the quoted lines.
+
+The review (10 parts: 6 agree, 4 disagree in part; B11600 to B11603)
+left open: B11601 (a stream that stops in the run is not noticed and the
+watchdog is still fed: the user's, with B11580), B11600 (after a
+fallback of the PSRAM's rate the stream is still asked 60 MHz: the
+user's), B11602 (the memory test does not start as the box does),
+B11603 (the display's program prints one second in ten of its counts,
+the box counts no underrun). The coordinator's comment "no underrun in a
+minute" was such an overstatement and is corrected.
+
+For the user to confirm: the panel at 60 MHz, 43.2 Hz; the PSRAM's bus
+at 100 MHz and the scan's margin of two points; the watchdog's 1000 ms
+and 3000 ms. To decide: B11580 and B11601 (the display's start failing,
+the stream stopping: run on or restart), B11600. Written by the RAM's
+package without a question first, and not regulators' voltages: the
+MSPI PHY's power bit (PMU_RF_PWC_REG bit 24, as ESP-IDF's
+`clk_ll_mpll_enable`) and the MPLL's analog registers.
+
+Three agents, 43.3 USD: e8/esp32p4-ram-speed 22.1, e8/esp32p4-robust
+16.1, the review 5.1.

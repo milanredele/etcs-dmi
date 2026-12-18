@@ -138,11 +138,11 @@ On the chip itself, through `ports/esp32p4/board.sh` since 2026-12-18:
 the first program, the DMI's picture from flash with the golden's
 digest, the core on its PLL, the PSRAM, the I2C scan, the echo
 program up to its ready line (no cable), the restart, the display's
-start with a frame streamed from the PSRAM, and the DMI's box up to its
-failure picture after 1000 ms without an on-board (no cable). What does
-not exist: the panel's real initialisation (no panel was attached to the
-chip yet), a steady picture (the PSRAM's bus at 100 MHz, tuned, feeds
-half of the panel's rate), the box's link with an on-board over a cable, the
+start, the DMI's picture on the attached panel (steady by the user's
+eyes on 2026-12-18, at a pixel clock of 60 MHz, 43.2 Hz: the PSRAM's
+bus at 100 MHz does not feed the maker's 80 MHz), and the DMI's box up
+to its failure picture after 1000 ms without an on-board (no cable).
+What does not exist: the box's link with an on-board over a cable, the
 touch inside the DMI's box (the `i2c` program polls it alone), the
 Ethernet line through the PHY, the sound. The README's last section, "What the ESP Emulator gives
 of the rest of the box", says part by part what the emulator models
@@ -156,7 +156,7 @@ sequence (`obj/esp32p4_i2c_test`), the clock's arithmetic and the
 cross-check of its two counters (`obj/esp32p4_clock_test`,
 [ports/esp32p4/clock/](../../ports/esp32p4/clock/esp32p4_clock_plan.ads)),
 the watchdog's times and words (`obj/esp32p4_watchdog_test`,
-[ports/esp32p4/clock/esp32p4_watchdog_plan.ads](../../ports/esp32p4/clock/esp32p4_watchdog_plan.ads)),
+[ESP32P4_Watchdog_Plan](../../ports/esp32p4/clock/esp32p4_watchdog_plan.ads)),
 the packer's `--selftest`. The box restarts on every halt it knows (a
 core exception, a start that cannot end, the guard below the stack, the
 runtime's last chance handler: a line on UART0, then the software
