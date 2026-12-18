@@ -51063,3 +51063,113 @@ picture's refill 134 ms (was 244), the dial's cycle `30 ms of the
 clock` (was 45); the box to its lost-link picture. The emulator's nine
 modes and `ports/dmi/run.sh riscv` green; the board programs' stack
 26 464 / 26 816 / 26 608 B, unchanged. No sequence moves (no on-board).
+
+### Review of round 115: two items re-derived blind (e8/review-115) (2026-12-18)
+
+Readings written before the code; no clause decides either item. No run
+on the chip: the board was disconnected by the user during the review
+(the coordinator's word), so item 1 (d)'s count is judged by the code
+and by the lines the README quotes, not re-run. `test/check.sh` green at
+the start and at the end; nothing of `evc/` changed in the round.
+
+**Item 2, the box's robustness.** (a) **Agree.** No way of the `link`
+program to stop without a restart or the RTC watchdog's reset was found:
+`dmi/esp32p4_dmi_start.S` sets `mtvec` before `.bss` and `main` (only the
+flash MMU's loop runs before it, under the ROM's vector and the ROM's
+boot watchdogs, which `ESP32P4_Board.Stop_Boot_Watchdogs` stops only
+immediately before `ESP32P4_Watchdog.Arm (Start_Ms)` in
+`ESP32P4_Link_Main`); `ESP32P4_DMI_Link.Run` never returns and the
+`wfi` after `main` is under the armed watchdog; a fault inside the
+handler re-enters `trap` on a fresh stack until the watchdog resets;
+`Put`'s unbounded wait for the UART's room is under the watchdog; the
+stack guard, the last chance handler, `Start_Failed` and the clock's
+start end in `Restart`. One detail of the authors' list does not hold
+as said: with both counters standing and the system timer's latch never
+valid, `ESP32P4_Clock.Start` waits 4 000 000 turns of up to 1000 polls
+each (the header: "at most a few seconds"; by the count far more), so
+the start watchdog (3000 ms) resets the chip before the line `clock:
+neither the system timer nor the core's cycles move` is reached; still
+a restart. (b) **Disagree in part** (B11601). Armed at 3000 ms in
+`ESP32P4_Link_Main`, re-armed at `Watchdog_Ms` (the board's 1000 ms, the
+emulator's 10 000: the emulator models the RWDT and its system timer
+follows the host's time while a cycle with a digest costs about 700 ms
+of it) after the display's and the Ethernet's start, fed once a 50 ms
+cycle after `Advance`, `Service`, `Draw_Cycle` and the stack guard, only
+when the clock moved: a parked loop or a standing clock is reset. At
+150 kHz the counts made for 119 kHz give 793 ms and 2380 ms, still above
+the longest cycle seen (about 110 ms) and the start measured (745 ms).
+But the feed does not depend on the picture: `ESP32P4_Display.Serve`
+sets `Running` False when the VDMA's channel is found stopped and never
+restarts it; the loop then renders and feeds for ever, without a line
+and without a restart (`Streaming` is read only by the dsi and picture
+programs). From the driver's seat a frozen or dark DMI with the box
+alive; the user's open decision covers the display's start only. (c)
+**Agree.** Both start files (`first/start.S`, taken by first, dsi, psram,
+eth, i2c and clock; `dmi/esp32p4_dmi_start.S`, by dmi, link and picture)
+set `mtvec` to `trap` under `.balign 64` before `main`. (d) **Agree.**
+`ESP32P4_Clock.Start` takes the chip's 5 % wherever
+`CACHE_L2_CACHE_CACHESIZE_CONF_REG` is not exactly the emulator's
+`0x0004_447F`: a third value is judged as the chip; only the emulator's
+own word gives the leniency. (e) **Agree.** No program writes the flash
+(the only writes to the flash controller are the MMU's entries in the
+start; the PSRAM's commands go to MSPI1 at 0x5008_F000). Each pass
+writes the two approved LDO words (unless read on with them), the MSPI
+PHY's power-up bit, the MPLL's analog registers, the panel
+microcontroller's start sequence (the panel's lines toggled), the DSI's
+start and the Ethernet's (the link renegotiated): nothing that wears.
+
+**Item 1, the external RAM and the stream.** (a) **Disagree in part**
+(B11600). The waits are bounded (`Bus_Polls`, `Calibrated`,
+`Command_Limit` with `Recover`). The writes beyond the two approved LDO
+codes are the ones the authors name (PMU_RF_PWC bit 24; the MPLL's
+registers 1, 2 and 3 on the analog bus with ANA_CONF2 bit 9, the LP I2C
+master's clock, HP_CLK_CTRL bit 23 and ANA_PLL_CTRL0's calibration bits)
+and, in the same program, `ESP32P4_CPU_Clock`'s PMU 0x5011_50CC
+XPD_CPLL and its PLL's analog registers, not in their list; none a
+regulator. But with no window at 100 MHz `ESP32P4_PSRAM.Use_Rate` falls
+to 30 MHz and then to the crystal, and the crystal is taken whatever its
+own reads gave (`Rate_Taken := MHz (Crystal)` with no check: "the rate
+taken only after the chosen point has read a reference" fails for the
+last step); `ESP32P4_Display.Prepare` gates on the echo and the size read
+before the scan, so the stream starts at the fixed 60 MHz pixel clock
+(119 MB/s) from a bus the README measures at 14 to 15 frames a second
+(30 MHz) or 11 to 12 (20 MHz) with as many underruns: on such a start
+the picture is not fed, and the box says "the panel streams". What the
+box shows then (a lower pixel clock, no picture, a restart) is the
+user's to decide. (b) **Agree.** `Best_Point` is the middle of the
+longest run (the lower middle for an even length), `Has_Margin` needs a
+run of five with two points each side, a window at either edge or the
+first of two equal windows is handled; the host test fails if the
+window's first point were taken (10 .. 13 gives 11, 10 .. 14 gives 12).
+`Best_Phase` takes the first of the longest phase run, judged by the
+points' margin only. (c) **Disagree in part** (B11602). The memory test
+(`psram_main.adb`) uses the same units and constants but not the box's
+start: its core stays on the ROM's clock (no `ESP32P4_CPU_Clock.Start`,
+which the box runs first), and it tests at the point of its third scan,
+after a scan list and a 200 MHz excursion; the box runs at the point of
+its one scan with its core and buses on the PLL, a combination the test
+never ran. (d) **Disagree in part** (B11603). One pixel clock: the DPI
+divider `240_000 / Kit_Panel.Pixel_KHz`, the host's times
+`Byte_Clocks (.., 1000 Mbit/s, Pixel_KHz)`, the bridge in pixels, the
+lane rate the maker's 1000 Mbit/s, which is independent of it; no 80 MHz
+constant is left; 1042 x 1332 at 60 MHz is 43.2 Hz. But the counters
+show less than is said: `esp32p4_dsi_main.adb` prints five one-second
+counts, then measures nine seconds unprinted between each printed one,
+so "a minute's run ... in its ten one-second lines" counts ten of the
+sixty seconds, and `ESP32P4_DSI_Timing.Kit_Panel`'s heading says "no
+underrun in a minute". And the box's own stream is counted nowhere: the
+`link` loop serves the VDMA only between its cycles, whose longest
+(about 110 ms with a digest and its lines) spans several frames of
+23 ms, and the box keeps no underrun count. "Steady" is the user's eye
+on the picture program, not a count of the box. (e) **Agree.** The bars
+exist only in `dsi/variant/bars`; `build.sh` forces a full compile when
+the variant changes; the shipped programs' projects (dmi, link, picture)
+do not list `dsi/variant` among their sources.
+
+**Counts.** 10 parts: 6 agree (1 (b), 1 (e), 2 (a), 2 (c), 2 (d),
+2 (e)), 4 disagree in part (1 (a), 1 (c), 1 (d), 2 (b)), 0 undecided.
+My calls: B11600 (a start at a fallback rate streams a picture the bus
+cannot feed, the crystal taken unchecked: the user's choice of what the
+box shows then) and B11601 (a stream that stops in the run leaves the
+box feeding its watchdog without a picture: the user's, next to the
+open decision on the display's start).
