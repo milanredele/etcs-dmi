@@ -1,8 +1,9 @@
 # The DMI's board: Waveshare ESP32-P4-WIFI6-DEV-KIT-B
 
 The facts our programs for this board rest on, each with its source, read
-on 2026-12-13; the board arrived on 2026-12-18 and no program of ours
-has run on it yet, so nothing below was seen on the board itself. "From memory" marks what no page read gave;
+on 2026-12-13, before the board was here; it arrived on 2026-12-18, and
+what it showed that day is under "On the board" in the first program's
+section: everything else below was not seen on the board itself. "From memory" marks what no page read gave;
 "not found" what was looked for and not found. The sources are the
 maker's and Espressif's; this file holds the facts, not their documents.
 
@@ -268,6 +269,49 @@ its source, in the order to check:
    yes; the emulator models no cache, so "the caches are on after the
    ROM" is the board's to show: else `Cache_Enable_L2_Cache` of the ROM).
 
+**On the board, 2026-12-18** (esptool 5.7.0 for the flashing at
+460 800 bit/s: a read of the whole flash at 921 600 failed twice on
+serial corruption; `tools/uart_capture.py` resets the chip by the
+bridge's lines and reads UART0, the lines kept by the coordinator):
+the ROM is `esp32p4-eco7-20260109` (the emulator's is eco5's); the flash
+is the GD25Q128 (manufacturer 0xC8, device 0x4018, 16 MB).
+1. revision v3.2, crystal 40 MHz; the image with the range 0 .. 65535
+   taken;
+2. `load:0x4ffaa000`, `entry 0x4ffaa000`, the three lines of the first
+   program; the ROM's stack pointer 0x4FFB_CDF0, mstatus 0x8000_6001
+   (**MIE clear**, where the emulator leaves it set; FS on); L2 cache size
+   register 0x200, its control 0x10, the L1 instruction cache's control 0;
+3. not tried (no bad image written to the board);
+4. UART0's divisor 0x0030_015B, 347 + 3/16 as under the emulator; the
+   lines arrive whole;
+5. the watchdogs stopped by the bits: the echo program idled 25 s without
+   a reset; **not stopped (`probe`), a reset every 650 ms** (`rst:0x7
+   HP_SYS_HP_WDT_RESET`, every fifth or sixth `rst:0x10
+   CHIP_LP_WDT_RESET`), 570 ms after the entry; MWDT0's config0 reads
+   0x0004_C000, the RTC watchdog's 0x0001_3214, the super watchdog's
+   0x12C0_0000;
+6. the DMI's Render with single precision gives the golden's frame;
+7. the flash MMU's entries read 0 as the ROM leaves them; the DMI's code
+   runs from flash through the entries the start writes, with the caches
+   as the ROM leaves them: `planning_fs` rendered, **the frame's SHA-256
+   equal to the golden**, the stack's guard intact; Render 2 235 026
+   instructions (the emulator: 2 235 025) in 3 511 190 cycles.
+What the board showed beyond the list: **the ROM leaves the core on the
+40 MHz crystal** (the probe's loop of 2 000 004 instructions took
+2 000 032 cycles and about 46 ms of the host's time; the echo program's
+wait of 50 ms by mcycle / 400 000 took 537 ms), so the Render is 88 ms
+today and every time taken from mcycle / 400 000 runs ten times slow:
+the core's PLL is ours to start (B11350). **A read of the EMAC as the
+ROM leaves it ends in a watchdog's reset** (its bus clock, bit 13 of
+HP_SYS_CLKRST_SOC_CLK_CTRL1_REG, is off: the register reads 0x7C7F_001F
+and keeps the bit over a watchdog's reset; the emulator answers without
+it): the probe switches it on first now; the EMAC's version reads
+0x1137 (the emulator: 0x1037). The Ethernet's driver without a cable:
+**the PHY found at address 1 with the identifier 0x0243 0x0C54** (the
+IP101's, through our MDIO), the link down, the DMA's reset ended (the
+PHY's 50 MHz reach the MAC), ready. Not tried yet: a datagram over a
+cable, the display, the PSRAM, the touch, the sound.
+
 **Stage 2, the DMI on the chip (built, `ports/esp32p4/dmi`; B10688):**
 `DMI_Core` renders the reference pictures of `ports/dmi/pictures`
 (`dmi_light_pictures.*` and the pictures reused as a source directory,
@@ -353,8 +397,7 @@ when the datagrams are done, `EMU_TIME_ECHO`, 120 s, at most)**; the host's
 side, `tools/udp_echo.py`, sends from 127.0.0.1:5001 and nothing else
 (with two addresses more, `udp_echo.py 5000 5001 10.0.2.2 10.0.2.1`, it
 asks the board over a cable from a host interface its user set to
-10.0.2.1, the part of 1473 bytes left out: not yet tried, no program of
-ours has run on the board). The
+10.0.2.1, the part of 1473 bytes left out: not yet tried). The
 program sends a first datagram (its ARP request teaches the emulator's
 network the chip's MAC), then echoes. **Under the emulator:** one datagram,
 a hundred in a row (0.05 s), 1046 B (two link frames of `DMI_Link` at

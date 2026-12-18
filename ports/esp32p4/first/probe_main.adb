@@ -120,7 +120,12 @@ begin
    --  (0x20) and the PHY's identifier (MII registers 2 and 3) at the PHY
    --  addresses 0 and 1 through GMII_ADDRESS (0x10: the PHY address in
    --  15:11, the register in 10:6, busy in bit 0) and GMII_DATA (0x14);
-   --  the EMAC's clocks are left as the ROM leaves them
+   --  the EMAC's bus clock is switched on first (EMAC_SYS_CLK_EN, bit 13
+   --  of HP_SYS_CLKRST_SOC_CLK_CTRL1_REG): on the board a read of the
+   --  EMAC as the ROM leaves it ends in a watchdog's reset (seen on
+   --  2026-12-18; the emulator answers without the clock)
+   Put_Line ("probe: soc clk ctrl1 " & Hex (Reg (16#500E_6018#)));
+   Set (16#500E_6018#, Reg (16#500E_6018#) or 2**13);
    Put_Line ("probe: emac version " & Hex (Reg (16#5009_8020#)));
    for PHY in Unsigned_32 range 0 .. 1 loop
       for MII in Unsigned_32 range 2 .. 3 loop
