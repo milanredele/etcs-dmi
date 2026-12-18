@@ -495,6 +495,9 @@ package EVC_Test_Support is
    type SI_Seen_T is array (0 .. 17, 0 .. 17) of Natural;
    SI_Seen      : SI_Seen_T := (others => (others => 0));
    SI_Detail    : SI_Seen_T := (others => (others => 0));
+   --  The JRU records of EVC_Position's events by their code
+   --  (EVC_Position.Event_Code: 4 to 10, 12, 13)
+   Pos_Seen     : array (4 .. 13) of Natural := (others => 0);
 
       procedure Collect_E3;
 

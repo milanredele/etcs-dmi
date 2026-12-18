@@ -201,8 +201,9 @@ is
      with Global => (Input  => (Current_Mode, EVC_Levels.State,
                                 EVC_Train_Inputs.State, EVC_Train_Data.State,
                                 EVC_Mission.State, EVC_Radio_Info.State,
-                                EVC_Origins.State, EVC_Odometry.State),
-                     In_Out => EVC_Position.State),
+                                EVC_Origins.State, EVC_Odometry.State,
+                                Clock_Ms),
+                     In_Out => (EVC_Position.State, EVC_Outbox.Queue)),
           Post => EVC_Position.Orientation = EVC_Position.Orientation'Old
                   and then EVC_Position.Manoeuvre_Orientation
                              = EVC_Position.Manoeuvre_Orientation'Old

@@ -2576,9 +2576,11 @@ is
    end Complete_EOLM;
 
    --  The packets of the kinds that cut and fill a profile store (a
-   --  revocation, packet 66, frees its place only after them)
+   --  revocation, packet 66, frees its place only after them), and the
+   --  mode profiles of EVC_Movement_Authority's store
    function Store_Kind (K : Order_Kind_T) return Boolean is
-     (K in K27 | K21 | K51 | K52 | K65 | K71 | K68 | K67 | K69 | K88 | K70);
+     (K in K27 | K21 | K51 | K52 | K65 | K71 | K68 | K67 | K69 | K88 | K70
+           | K80);
 
    --  The kind of order of a packet that cuts or fills a profile store,
    --  K41 (no store's) for any other: the counts of a message go over
@@ -2598,6 +2600,7 @@ is
          when ETCS_Catalogue.Track_P69 => K69,
          when ETCS_Catalogue.Track_P88 => K88,
          when ETCS_Catalogue.Track_P70 => K70,
+         when ETCS_Catalogue.Track_P80 => K80,
          when others                   => K41)
      with Post => Store_Order'Result = K41
                   or else (Store_Kind (Store_Order'Result)
@@ -2627,6 +2630,7 @@ is
          when K69    => Plus (C.Platforms);
          when K88    => Plus (D.LX);
          when K70    => Plus (D.Suit);
+         when K80    => Plus (D.Modes);
          when others => null;
       end case;
    end Count_Packet;
@@ -2749,6 +2753,16 @@ is
             end;
          when K88 | K70 =>
             Need_Slot_Packet (K, R, M, L, With_207, D);
+         when K80 =>
+            declare
+               X : ETCS_Track_Packets.P80.Packet_T;
+            begin
+               EVC_Air_Gap.Decode_80 (R, L, X, OK);
+               if OK then
+                  D.Modes := Natural'Max
+                    (D.Modes, EVC_Movement_Authority.Mode_Profiles_Of (X));
+               end if;
+            end;
          when others =>
             null;
       end case;
@@ -2826,12 +2840,15 @@ is
    --  A.3.4.1.3 [1], 3.8.5.1.5: the deletion that a shortened MA of a
    --  message orders, of the information stored before that message:
    --  from the frame position X, the location To, of the messages before
-   --  Before (EVC_Movement_Authority.Shortens, Deletion_X)
+   --  Before (EVC_Movement_Authority.Shortens, Deletion_X); Infill: an
+   --  MA of the message is an infill MA (its mode profiles join those
+   --  kept, 3.12.4.3.1)
    type Deletion_T is record
       Due    : Boolean := False;
       X      : Dist_T := 0;
       To     : Location_T := (others => <>);
       Before : Natural := 0;
+      Infill : Boolean := False;
    end record;
 
    --  The room of the profile stores for a message: as counted, only
@@ -2853,13 +2870,17 @@ is
           Global => (Input => EVC_Movement_Authority.State)
    is
       procedure Judge (X : EVC_Movement_Authority.MA_T) is
+         Infill : constant Boolean :=
+           Del.Infill or else (X.Present and then A.Infill);
       begin
          if X.Present and then EVC_Movement_Authority.Shortens (X, T) then
             Del := (Due    => True,
                     X      => EVC_Movement_Authority.Deletion_X (X, T),
                     To     => EVC_Movement_Authority.SvL_Location (X),
-                    Before => X.Msg);
+                    Before => X.Msg,
+                    Infill => Infill);
          end if;
+         Del.Infill := Infill;
       end Judge;
 
       OK : Boolean;
@@ -2891,8 +2912,12 @@ is
    --  when it has none and carries a shortening Del, counted again after
    --  its deletion (3.8.5.1.5: the deletion applies to what was stored
    --  before the message, before any replacement): D and C cut there
-   --  (Need_Deletion), the second count on the same pair
-   --  @req 3.8.5.1.5
+   --  (Need_Deletion), the second count on the same pair. Its mode
+   --  profiles (D.Modes) fit the store of EVC_Movement_Authority or the
+   --  message has no room, before and after the deletion (decision: the
+   --  profiles kept at an infill are counted before the deletion, the
+   --  restrictive side)
+   --  @req 3.8.5.1.5, 3.12.4.3
    procedure Judge_Room (D    : in out EVC_Track_Description.Needs_T;
                          C    : in out EVC_Track_Conditions.Needs_T;
                          T    : Origin_Table_T;
@@ -2900,10 +2925,14 @@ is
                          Del  : Deletion_T;
                          Room : out Room_T)
      with Global => (Input => (EVC_Track_Description.State,
-                               EVC_Track_Conditions.State))
+                               EVC_Track_Conditions.State,
+                               EVC_Movement_Authority.State))
    is
    begin
-      if EVC_Track_Description.Fits (D, T, Msg)
+      if not EVC_Movement_Authority.Mode_Profiles_Fit (D.Modes, Del.Infill)
+      then
+         Room := Room_None;
+      elsif EVC_Track_Description.Fits (D, T, Msg)
         and then EVC_Track_Conditions.Fits (C, T, Msg)
       then
          Room := Room_Fits;

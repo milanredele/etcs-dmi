@@ -692,6 +692,36 @@ is
       end loop;
    end Take_Mode_Profile;
 
+   function Mode_Profiles_Of (P : ETCS_Track_Packets.P80.Packet_T)
+                              return Natural
+   is
+      N : Natural := (if P.M_MAMODE <= 2 then 1 else 0);
+   begin
+      for K in 1 .. Natural (P.N_ITER) loop
+         pragma Loop_Invariant (N <= K);
+         if P.D_MAMODE_List (K).M_MAMODE <= 2 then
+            N := N + 1;
+         end if;
+      end loop;
+      return N;
+   end Mode_Profiles_Of;
+
+   function Mode_Profiles_Fit (N : Natural; Infill : Boolean) return Boolean
+     with Refined_Global => Profiles
+   is
+      Kept : Natural := 0;
+   begin
+      if Infill then
+         for I in Profiles'Range loop
+            pragma Loop_Invariant (Kept < I);
+            if Profiles (I).Used then
+               Kept := Kept + 1;
+            end if;
+         end loop;
+      end if;
+      return N <= Max_Mode_Profiles - Kept;
+   end Mode_Profiles_Fit;
+
    procedure Supervise (T       : Origin_Table_T;
                         Train   : Train_Frame_T;
                         Now_Ms  : Unsigned_64;

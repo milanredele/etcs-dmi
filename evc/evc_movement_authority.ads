@@ -365,6 +365,20 @@ is
                                 M : Message_T)
      with Global => (In_Out => State);
 
+   --  The mode profiles of P that Take_Mode_Profile stores (M_MAMODE 0
+   --  to 2)
+   function Mode_Profiles_Of (P : ETCS_Track_Packets.P80.Packet_T)
+                              return Natural
+     with Global => null,
+          Post   => Mode_Profiles_Of'Result <= 32;
+
+   --  N mode profiles of a message fit the store: all of it for an MA
+   --  that replaces them (3.12.4.3), beside every profile stored now for
+   --  an infill MA (an upper bound of those kept, 3.12.4.3.1)
+   --  @req 3.12.4.3
+   function Mode_Profiles_Fit (N : Natural; Infill : Boolean) return Boolean
+     with Global => State;
+
    --  One cycle of the timers (3.8.4.1 to 3.8.4.4) and their effects
    --  @req 3.8.4.1.1, 3.8.4.2.2, 3.8.4.2.2 a), 3.8.4.2.2 c), 3.8.4.2.3
    --  @req 3.8.4.2.4, 3.8.4.3.2, 3.8.4.4.1, 3.8.4.4.3

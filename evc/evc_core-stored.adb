@@ -156,6 +156,37 @@ is
       end loop;
    end Put_Stored_Events;
 
+   --  The juridical records of the position's events from the event From
+   --  on: those a step after Update_Position added (a refused group's
+   --  identity and its linking reaction, EVC_Position.Refuse_Taken), put
+   --  by that step before the next Update clears them (each event put
+   --  once: Update_Position puts those of the Update)
+   procedure Put_Position_Events (From : Positive)
+     with Global => (Input  => (Clock_Ms, EVC_Position.State),
+                     In_Out => EVC_Outbox.Queue)
+   is
+   begin
+      for I in From .. EVC_Position.Event_Count loop
+         declare
+            E : constant EVC_Position.Event_T := EVC_Position.Event (I);
+         begin
+            Put_Event (EVC_Position.Event_Code (E.Kind), E.B2, E.B3, E.B4);
+         end;
+      end loop;
+   end Put_Position_Events;
+
+   --  The two above: the stored information's events from Stored_From,
+   --  then the position's from Position_From
+   procedure Put_Step_Events (Stored_From, Position_From : Positive)
+     with Global => (Input  => (Clock_Ms, EVC_Stored_Information.State,
+                                EVC_Position.State),
+                     In_Out => EVC_Outbox.Queue)
+   is
+   begin
+      Put_Stored_Events (Stored_From);
+      Put_Position_Events (Position_From);
+   end Put_Step_Events;
+
    --  A.3.4.1.3 [1], [10]: a deletion beyond a location asked by the
    --  stored information applied at once to the stores of the other
    --  units, before they take the information of the cycle: the linking,
@@ -443,6 +474,8 @@ is
       Last  : Natural;
       --  3.18.3.7 after the train interface's change (A7)
       TIU_Categories : Boolean;
+      --  the first of the position's events of this step
+      P0 : constant Positive := EVC_Position.Event_Count + 1;
       --  the position's part of the postcondition, asserted half way so
       --  that each half of the steps is proved apart
       Orientation_0 : constant EVC_Distances.Sense_T :=
@@ -539,7 +572,7 @@ is
          EVC_Radio_Authority.Delete_Transition_Information;
       end if;
       Bound_Transition_Buffer;
-      Put_Stored_Events (1);
+      Put_Step_Events (1, P0);
       --  and again after the DMI's hello, the list as it is (a restarted
       --  DMI shows none)
       if EVC_Stored_Information.Track_Cond_Due or else DMI_Restarted then
@@ -651,8 +684,9 @@ is
       DU0 : constant EVC_Distances.Length_T := EVC_Position.Doubt_Under;
       M0 : constant Boolean := EVC_Position.Manoeuvre_Orientation;
       --  the first event of the releases, after those of the cycle's
-      --  Evaluate already put
+      --  Evaluate already put; and of the position's
       E0 : constant Positive := EVC_Stored_Information.Event_Count + 1;
+      P0 : constant Positive := EVC_Position.Event_Count + 1;
 
       Ctx      : constant EVC_Stored_Information.Mode_Context_T :=
         (Mode        => Current_Mode,
@@ -700,7 +734,7 @@ is
          end loop;
       end if;
       if not EVC_Levels.Switched_To (L2) then
-         Put_Stored_Events (E0);
+         Put_Step_Events (E0, P0);
          return;
       end if;
       --  4.8.5.5 at the transition to level 2: the balise sets ([2]) and
@@ -765,11 +799,12 @@ is
          end if;
          Apply_Cut;
       end loop;
-      Put_Stored_Events (E0);
+      Put_Step_Events (E0, P0);
    end Release_Transition_Buffer;
 
    procedure Take_Radio_Linking is
-      C : constant EVC_Acceptance.Context_T := Acceptance_Context;
+      C  : constant EVC_Acceptance.Context_T := Acceptance_Context;
+      P0 : constant Positive := EVC_Position.Event_Count + 1;
    begin
       EVC_Position.Take_Radio_Linking
         (C.Level_Valid and then C.Level = L2
@@ -783,6 +818,7 @@ is
          and then not EVC_Acceptance.Stored
                         (EVC_Acceptance.Linking,
                          Acceptance_Context (Infill => True)));
+      Put_Position_Events (P0);
    end Take_Radio_Linking;
 
    procedure Take_Radio_Geo is
