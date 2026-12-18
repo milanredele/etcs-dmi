@@ -22,7 +22,8 @@
 --  and pins) is assumed, the checklist of the first hour with the board.
 --  Entry points, in the program's order: Stop_Boot_Watchdogs, then any
 --  number of Put and Put_Line, then Idle, or Restart on a fault. Also the
---  runtime's last chance handler: a line, then Restart.
+--  runtime's last chance handler and the core's exceptions (esp32p4_trap,
+--  the start's mtvec): a line, then Restart.
 
 with Interfaces;
 

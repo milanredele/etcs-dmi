@@ -32,7 +32,10 @@ with Interfaces; use Interfaces;
 package ESP32P4_Clock is
 
    --  The system timer started and the core's rate measured against it
-   --  over a stretch; a timer that does not move is a fault from here
+   --  over a stretch; a timer that does not move is a fault from here,
+   --  and on the chip a rate off the rate set (ESP32P4_CPU_Clock.CPU_MHz)
+   --  beyond the tolerance too; neither counter moving within a
+   --  bounded wait restarts the chip (ESP32P4_Board.Restart)
    procedure Start;
 
    --  Milliseconds since Start, never decreasing
@@ -54,5 +57,11 @@ package ESP32P4_Clock is
    --  What was found ("none", "standing", "slow", "fast") and the ticks
    --  and cycles of the stretch judged
    function Fault_Text return String;
+
+   --  Where Start found the program to run and the tolerance it judges
+   --  with: "the chip within 5 %" (the rate at Start against the rate
+   --  set, and every window), or "the emulator within 0 %" (a standing
+   --  timer only; the fault's build: 5 %)
+   function Judged_As return String;
 
 end ESP32P4_Clock;

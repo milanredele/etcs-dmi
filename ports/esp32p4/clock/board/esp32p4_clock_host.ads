@@ -21,6 +21,7 @@
 --  than the cycles beyond the tolerance is a fault too.
 
 with ESP32P4_Clock_Check;
+with ESP32P4_Watchdog_Plan;
 
 package ESP32P4_Clock_Host is
 
@@ -31,5 +32,8 @@ package ESP32P4_Clock_Host is
 
    --  The share of the rate measured at the start that the check takes
    Rate_Percent : constant := 100;
+
+   --  The box's watchdog between two feeds: the proposal
+   Watchdog_Ms : constant := ESP32P4_Watchdog_Plan.Box_Ms;
 
 end ESP32P4_Clock_Host;

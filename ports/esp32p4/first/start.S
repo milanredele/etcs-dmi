@@ -3,7 +3,8 @@
 # into L2MEM (ports/esp32p4/first/memory.ld): the interrupts off (the ROM
 # jumps in machine mode with mstatus.MIE set, seen under the emulator:
 # ports/esp32p4/README.md), the global pointer and the stack, the FPU on
-# (mstatus.FS), a trap parks the core, .bss cleared (the ROM loads .data
+# (mstatus.FS), a trap restarts the chip (a line first, ESP32P4_Board's
+# esp32p4_trap), .bss cleared (the ROM loads .data
 # in place: nothing to copy), then main, which the binder generates (the
 # elaboration, then the program's main). The ROM's stack pointer is kept
 # for the probe (esp32p4_rom_sp).
@@ -40,10 +41,20 @@ _start:
         j       3b
 
         .text
-        .balign 4
+        # mtvec's BASE is bits 31:6, its MODE hardwired to 3, CLIC
+        # ([TRM] Register 2.9): the vector aligned to 64 bytes
+        .balign 64
 trap:
-        wfi
-        j       trap
+        .option push
+        .option norelax
+        la      gp, __global_pointer$
+        .option pop
+        la      sp, __stack_top
+        csrr    a0, mcause
+        csrr    a1, mepc
+        csrr    a2, mtval
+        call    esp32p4_trap
+4:      j       4b
 
 # the stack pointer the ROM jumped to the entry with
         .section .bss.esp32p4_rom_sp, "aw", @nobits

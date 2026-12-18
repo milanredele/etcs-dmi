@@ -60,6 +60,28 @@ package body ESP32P4_Clock is
    --  The stretch over which the core's rate is measured at Start
    Rate_Ms : constant := 20;
 
+   --  The turns of Start's wait before both counters are taken as
+   --  standing: a turn reads both (the timer's latch polled up to 1000
+   --  times), so at most a few seconds; the stretch of 20 ms ends far
+   --  sooner on a counter that moves
+   Wait_Turns : constant := 4_000_000;
+
+   --  Where the program runs, read at Start: CACHE_L2_CACHE_CACHESIZE_
+   --  CONF_REG (0x3FF1_0278, DR_REG_CACHE_BASE 0x3FF1_0000 of [IDF]
+   --  reg_base.h; not in [TRM]) reads 0x0004_447F under the ESP Emulator,
+   --  which models no cache register (every cache register reads so), and
+   --  0x200 on the chip (2026-12-18, the probe). decision: the board's
+   --  check wherever this word is not the emulator's, whatever the build
+   --  (ESP32P4_HOST): a build of the emulator's flashed on the chip judges
+   --  as the board's; the emulator's word on a chip would only keep the
+   --  emulator's check, as before
+   L2_Cache_Size : Unsigned_32
+     with Volatile, Import, Address => To_Address (16#3FF1_0278#);
+   Emulator_Word : constant Unsigned_32 := 16#0004_447F#;
+
+   On_Chip   : Boolean := False;
+   Tolerance : Natural := Standing_Only;
+
    Use_Timer : Boolean := False;
    Origin    : Unsigned_64 := 0;
    Rate      : Unsigned_64 := 1;
@@ -131,26 +153,51 @@ package body ESP32P4_Clock is
       Set_Rate : constant Unsigned_64 :=
         Unsigned_64 (ESP32P4_CPU_Clock.CPU_MHz) * 1_000;
       T0, C0, T, C : Unsigned_64;
+      V            : Verdict_T;
    begin
       Conf := Conf or Clk_En or Work_En;
       Found := Agree;
       Window := (others => <>);
       Last_Ms := 0;
+      On_Chip := L2_Cache_Size /= Emulator_Word;
+      Tolerance := (if On_Chip then Board_Tolerance_Percent
+                    else ESP32P4_Clock_Host.Tolerance_Percent);
       T0 := Timer;
       C0 := Cycles;
-      --  a bounded wait: four times the stretch at the rate set
-      loop
+      --  a bounded wait: four times the stretch at the rate set, and a
+      --  count of turns for both counters standing
+      for Turn in 1 .. Wait_Turns loop
          T := Timer;
          C := Cycles;
          exit when T - T0 >= Rate_Ms * Ticks_Per_Ms
            or else C - C0 >= 4 * Rate_Ms * Set_Rate;
       end loop;
+      if T = T0 and then C = C0 then
+         --  neither counter moved: the box has no time at all, a fault
+         --  that knows itself (the user's decision of 2026-12-18: a
+         --  restart on every halt of the box)
+         ESP32P4_Board.Put_Line
+           ("clock: neither the system timer nor the core's cycles move");
+         ESP32P4_Board.Put_Line ("clock: restart");
+         ESP32P4_Board.Restart;
+      end if;
       Origin := T;
       if T - T0 >= Rate_Ms * Ticks_Per_Ms then
          Rate := Unsigned_64'Max
            (ESP32P4_Clock_Check.Rate (T - T0, C - C0)
             * ESP32P4_Clock_Host.Rate_Percent / 100, 1);
          Use_Timer := True;
+         --  the rate measured against the rate set, on the chip only
+         --  (under the emulator the cycles count instructions)
+         V := Judge_Rate (Unsigned_64'Min (Rate, 2**40 - 1),
+                          Unsigned_64'Min (Set_Rate, 2**40 - 1),
+                          (if On_Chip then Tolerance else Standing_Only));
+         if V /= Agree then
+            Judged_T := T - T0;
+            Judged_C := C - C0;
+            Rate := Unsigned_64'Max (Set_Rate, 1);
+            Take_Fault (V, C);
+         end if;
       else
          Rate := Unsigned_64'Max (Set_Rate, 1);
          Judged_T := T - T0;
@@ -169,7 +216,7 @@ package body ESP32P4_Clock is
          Judged_T := T - Window.Ticks;
          Judged_C := C - Window.Cycles;
          Step (Window, T, C, Unsigned_64'Min (Rate, 2**32 - 1),
-               ESP32P4_Clock_Host.Tolerance_Percent, V);
+               Tolerance, V);
          if V = Agree then
             Last_Ms := Unsigned_64'Max (Last_Ms, (T - Origin) / Ticks_Per_Ms);
          else
@@ -201,6 +248,11 @@ package body ESP32P4_Clock is
       & ", systimer " & ESP32P4_Board.Image (Judged_T) & " ticks, mcycle "
       & ESP32P4_Board.Image (Judged_C) & " cycles at "
       & ESP32P4_Board.Image (Rate) & " a ms, the host "
-      & ESP32P4_Clock_Host.Name);
+      & ESP32P4_Clock_Host.Name & ", judged as "
+      & Judged_As);
+
+   function Judged_As return String is
+     ((if On_Chip then "the chip" else "the emulator") & " within "
+      & ESP32P4_Board.Image (Unsigned_64 (Tolerance)) & " %");
 
 end ESP32P4_Clock;

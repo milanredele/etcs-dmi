@@ -141,11 +141,17 @@ package body ESP32P4_Board is
    --  loop are at least 2 ms at 40 MHz and 0.25 ms at 320 MHz
    Drain_Turns : constant := 80_000;
 
+   --  The polls of UART0's FIFO before the reset goes on without its
+   --  last bytes: at least 25 ms at 320 MHz (a peripheral read takes
+   --  several cycles), more than the 11 ms of a full FIFO at 115 200
+   --  bit/s
+   Drain_Polls : constant := 1_000_000;
+
    procedure Restart is
       pragma Suppress (All_Checks);
    begin
-      while Shift_Right (UART0_Status, 16) mod 2**8 /= 0 loop
-         null;
+      for I in 1 .. Drain_Polls loop
+         exit when Shift_Right (UART0_Status, 16) mod 2**8 = 0;
       end loop;
       for I in 1 .. Drain_Turns loop
          System.Machine_Code.Asm ("nop", Volatile => True);
@@ -197,5 +203,43 @@ package body ESP32P4_Board is
       Put (CR_LF);
       Restart;
    end Last_Chance;
+
+   --  A core exception, entered from the start's vector (mtvec) on a
+   --  fresh stack at the stack's top with mcause, mepc and mtval
+   procedure Exception_Entry (Cause, PC, Value : Unsigned_32)
+     with Export, Convention => C, External_Name => "esp32p4_trap",
+          No_Return;
+
+   --  The line put in pieces, the digits from a buffer of fixed size, no
+   --  secondary stack and no call but Put's and Restart's, as the last
+   --  chance handler's: the line, then the restart (the user's decision
+   --  of 2026-12-18: a restart on every halt of the box, a trap included)
+   procedure Exception_Entry (Cause, PC, Value : Unsigned_32) is
+      pragma Suppress (All_Checks);
+      Digits_Of : constant String := "0123456789abcdef";
+      CR_LF     : constant String := (ASCII.CR, ASCII.LF);
+      S         : String (1 .. 10) := "0x00000000";
+
+      procedure Put_Hex (V : Unsigned_32) is
+         R : Unsigned_32 := V;
+      begin
+         for I in reverse 3 .. 10 loop
+            S (I) := Digits_Of (Natural (R mod 16) + 1);
+            R := R / 16;
+         end loop;
+         Put (S);
+      end Put_Hex;
+   begin
+      Put ("esp32p4: core exception, mcause ");
+      Put_Hex (Cause);
+      Put (" mepc ");
+      Put_Hex (PC);
+      Put (" mtval ");
+      Put_Hex (Value);
+      Put (CR_LF);
+      Put ("esp32p4: restart");
+      Put (CR_LF);
+      Restart;
+   end Exception_Entry;
 
 end ESP32P4_Board;

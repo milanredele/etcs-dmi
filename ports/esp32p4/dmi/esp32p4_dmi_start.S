@@ -4,7 +4,8 @@
 # with mstatus.MIE set, seen under the emulator), the flash's pages that
 # hold the code and the constants mapped one to one at 0x4000_0000 + the
 # flash offset (an entry of the flash MMU a 64 KB page), the global
-# pointer and the stack, the FPU on, a trap parks the core, .bss cleared,
+# pointer and the stack, the FPU on, a trap restarts the chip (a line
+# first, ESP32P4_Board's esp32p4_trap), .bss cleared,
 # then main (the elaboration, then ESP32P4_DMI_Main), in flash.
 #
 # The MMU's registers are not in the chip's technical reference manual;
@@ -77,10 +78,25 @@ _start:
 5:      wfi
         j       5b
 
-        .balign 4
+# a core exception: the global pointer and a fresh stack at the stack's
+# top (what was there is not needed any more), mcause, mepc and mtval to
+# esp32p4_trap (ESP32P4_Board: a line on UART0, then the chip's restart).
+# Aligned to 64 bytes: the HP core has the CLIC mode only, mtvec.MODE
+# hardwired to 3 and its BASE the bits 31:6 ([TRM] Register 2.9 mtvec,
+# 2.9.2.2): at 4 bytes an exception jumped to the 64 bytes' boundary
+# below the label (on the chip, 2026-12-18: no line, the program again)
+        .balign 64
 trap:
-        wfi
-        j       trap
+        .option push
+        .option norelax
+        la      gp, __global_pointer$
+        .option pop
+        la      sp, __stack_top
+        csrr    a0, mcause
+        csrr    a1, mepc
+        csrr    a2, mtval
+        call    esp32p4_trap
+6:      j       6b
 
 # the stack pointer the ROM jumped to the entry with
         .section .bss.esp32p4_rom_sp, "aw", @nobits

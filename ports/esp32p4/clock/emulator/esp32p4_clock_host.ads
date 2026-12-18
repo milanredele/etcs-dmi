@@ -33,4 +33,11 @@ package ESP32P4_Clock_Host is
    --  The share of the rate measured at the start that the check takes
    Rate_Percent : constant := 100;
 
+   --  The box's watchdog between two feeds: the emulator models the RTC
+   --  watchdog (its log: "LP_WDT (RTC watchdog) expired: reset, reason
+   --  0x10") and a cycle with a digest of the frame takes it about 700
+   --  ms of the host, beyond the chip's 1000 ms (run.sh link reset there
+   --  on 2026-12-18): ten seconds
+   Watchdog_Ms : constant := 10_000;
+
 end ESP32P4_Clock_Host;
