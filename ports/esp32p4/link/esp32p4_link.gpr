@@ -11,19 +11,33 @@
 
 project ESP32P4_Link is
 
+   --  what differs between the chip and the emulator (the clock's check,
+   --  the network's adaptations); the board's build apart
+   type Host_T is ("emulator", "board", "fault");
+   Host : Host_T := external ("ESP32P4_HOST", "emulator");
+   --  a test's variant (ports/esp32p4/dmi/variant: none, touch)
+   Variant := external ("ESP32P4_TEST", "none");
+
    for Languages use ("Ada", "Asm_Cpp");
    for Source_Dirs use
      (".", "../dmi", "../eth", "../first", "../dsi", "../panel",
       "../../../dmi", "../../../common", "../../net", "../../mem",
-      "../clock", "../clock/" & External ("ESP32P4_HOST", "emulator"));
+      "../clock", "../clock/" & Host, "../eth/" & Host,
+      "../dmi/variant/" & Variant);
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
       "clock_main.adb",
       "start.S", "esp32p4_dmi_main.adb", "esp32p4_echo_main.adb",
       "esp32p4_dsi_main.adb", "esp32p4_dsi_picture.ads",
       "esp32p4_dsi_picture.adb");
-   for Object_Dir use "../../../obj/esp32p4/link";
-   for Exec_Dir use "../../../obj/esp32p4/link";
+   case Host is
+      when "board" =>
+         for Object_Dir use "../../../obj/esp32p4/link-board";
+         for Exec_Dir use "../../../obj/esp32p4/link-board";
+      when others =>
+         for Object_Dir use "../../../obj/esp32p4/link";
+         for Exec_Dir use "../../../obj/esp32p4/link";
+   end case;
    for Main use ("esp32p4_link_main.adb");
 
    package Builder is

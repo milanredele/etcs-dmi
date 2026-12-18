@@ -8,10 +8,15 @@ forwarded UDP port on the host's loopback, and what comes back compared.
 With BOARD and OWN (two IPv4 addresses) the board itself is asked over a
 cable instead of the emulator: the datagrams go from OWN:SOURCE_PORT to
 BOARD:PORT (`udp_echo.py 5000 5001 10.0.2.2 10.0.2.1`, the host's
-Ethernet interface set to 10.0.2.1 by its user beforehand). The part of
-1473 bytes is left out there: a host's stack sends it as two fragments
-of IP, never as one frame of 1515 B, so it would show nothing of the
-driver's length check.
+Ethernet interface set to 10.0.2.1 by its user beforehand, the board
+running the echo program's board build, `ESP32P4_HOST=board
+ports/esp32p4/build.sh echo`, obj/esp32p4/eth-board/echo.bin: it keeps
+the segment's rules, so the host's UDP checksums and its own port 5001
+are what it takes, and it sends no datagram before the first one comes;
+the host asks for the board's MAC by ARP). The part of 1473 bytes is
+left out there: a host's stack sends it as two fragments of IP, never as
+one frame of 1515 B, so it would show nothing of the driver's length
+check. Not tried over a cable yet (no cable on the bench).
 
 Sends from 127.0.0.1:SOURCE_PORT (default 5001, the partner's port the
 program is configured with) to 127.0.0.1:PORT: one datagram (repeated
@@ -22,8 +27,8 @@ largest of ports/net), one of 1473 (a frame of 1515 B: longer than the
 driver's 1514, its echo must not come), then "stats", the program's
 counters, of which the driver's rx_long must be 1 (the 1473 bytes and
 nothing else refused as too long). Prints one line per part and the counters; exit 0 when every
-part held, 1 else. Binds nothing but the loopback; sends nothing
-elsewhere.
+part held, 1 else. Binds nothing but the loopback (OWN over a cable);
+sends nothing elsewhere.
 """
 import socket
 import sys

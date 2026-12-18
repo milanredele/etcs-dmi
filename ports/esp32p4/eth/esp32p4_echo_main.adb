@@ -19,10 +19,10 @@
 --  (Net_Box: ARP answered and asked, IPv4, UDP) with one partner, and
 --  every datagram from it echoed back; the payload "stats" is answered
 --  with the counters instead (also printed on UART0). Polled, forever.
---  The addresses are those of the ESP Emulator's user network
---  (ports/esp32p4/run.sh echo): the box 10.0.2.2 port 5000, the partner
---  the gateway 10.0.2.1 port 5001 (the host's 127.0.0.1 behind it),
---  its MAC asked by ARP. The clock of Net_Box: the core's cycle counter
+--  The addresses are ESP32P4_Box_Net's (the ESP Emulator's user network
+--  of ports/esp32p4/run.sh echo, kept for the bench's cable): the box
+--  10.0.2.2 port 5000, the partner 10.0.2.1 port 5001, its MAC asked by
+--  ARP. The clock of Net_Box: the core's cycle counter
 --  over the cycles a millisecond at the rate ESP32P4_CPU_Clock set
 --  (under the emulator a cycle is an instruction, so its ms are not
 --  time).
@@ -30,10 +30,12 @@
 with Interfaces;     use Interfaces;
 with System.Machine_Code;
 with ESP32P4_Board;  use ESP32P4_Board;
+with ESP32P4_Box_Net;
 with ESP32P4_CPU_Clock;
 with ESP32P4_EMAC;
 with ESP32P4_EMAC_Ring;
 with ESP32P4_Emu_Net;
+with ESP32P4_Net_Host;
 with Mem_C;
 pragma Unreferenced (Mem_C);  --  memcpy and memset, ahead of the runtime's
 with Net_Box;
@@ -64,16 +66,7 @@ procedure ESP32P4_Echo_Main is
          / (Unsigned_64 (ESP32P4_CPU_Clock.CPU_MHz) * 1_000) mod 2**32);
    end Now;
 
-   Own_MAC : constant ESP32P4_EMAC.MAC_T := (16#02#, 0, 0, 0, 0, 16#02#);
-   Config  : Net_Box.Config_T :=
-     (MAC      => (16#02#, 0, 0, 0, 0, 16#02#),
-      IP       => 16#0A00_0202#,
-      Port     => 5000,
-      Partners => (1 => (IP => 16#0A00_0201#, Port => 5001,
-                         Static => False, MAC => Zero_MAC),
-                   others => <>),
-      Count    => 1,
-      others   => <>);
+   Config  : Net_Box.Config_T := ESP32P4_Box_Net.Config;
 
    Box       : Net_Box.Box_T;
    Learnt    : Boolean := False;
@@ -111,9 +104,10 @@ procedure ESP32P4_Echo_Main is
 
    --  The emulator's user network sends UDP over IPv4 with the checksum 0
    --  and gives the host's datagrams its NAT's source port
-   --  (ESP32P4_Emu_Net): under the emulator only, the echo program writes
+   --  (ESP32P4_Emu_Net): under the emulator only (ESP32P4_Net_Host of
+   --  eth/emulator; the board's twin has none), the echo program writes
    --  the checksum in and learns the partner's port; counted.
-   Fill_Checksums : constant Boolean := True;
+   Fill_Checksums : constant Boolean := ESP32P4_Net_Host.Emulated_Network;
    Filled         : Unsigned_32 := 0;
    Port           : Unsigned_16;
    Port_Found     : Boolean;
@@ -184,18 +178,21 @@ begin
              & (if Link.Up then "up" else "down")
              & (if Link.Fast then " 100" else " 10")
              & (if Link.Full then " full" else " half"));
-   ESP32P4_EMAC.Start (Own_MAC, Link, OK);
+   ESP32P4_EMAC.Start (ESP32P4_Box_Net.Box_MAC, Link, OK);
    if not OK then
       Put_Line ("etcs-dmi esp32p4 eth: the DMA's reset did not end");
       Idle;
    end if;
    Net_Box.Start (Box, Config);
-   --  a first datagram to the partner: the box asks for the partner's
-   --  MAC by ARP, which also tells the segment the box's own (the
-   --  emulator's network learns the chip's MAC from what the chip sends)
+   --  under the emulator a first datagram to the partner: the box asks
+   --  for the partner's MAC by ARP, which also tells the segment the
+   --  box's own (the emulator's network learns the chip's MAC from what
+   --  the chip sends); on a cable the partner asks for it by ARP
    From := 1;
    P_Length := 0;
-   Answer ("etcs-dmi echo: ready");
+   if ESP32P4_Net_Host.Emulated_Network then
+      Answer ("etcs-dmi echo: ready");
+   end if;
    loop
       Net_Box.Take_Frame (Box, Out_Frame, Out_Len);
       exit when Out_Len = 0;
@@ -214,7 +211,8 @@ begin
       end loop;
       Put_Line ("etcs-dmi esp32p4 eth: registers" & L & ", " & Stats);
    end;
-   Put_Line ("etcs-dmi esp32p4 eth: ready, 10.0.2.2 port 5000, DMA status "
+   Put_Line ("etcs-dmi esp32p4 eth: ready, 10.0.2.2 port 5000, the network "
+             & ESP32P4_Net_Host.Name & ", DMA status "
              & Hex (ESP32P4_EMAC.DMA_Status));
 
    loop
@@ -237,7 +235,8 @@ begin
            and then Net_Box."<" (0, Net_Box.Counters (Box).UDP_Port)
          then
             ESP32P4_Emu_Net.Source_Port
-              (In_Frame, Length, (10, 0, 2, 1), Port, Port_Found);
+              (In_Frame, Length, ESP32P4_Box_Net.Partner_Bytes, Port,
+               Port_Found);
          else
             Port_Found := False;
          end if;

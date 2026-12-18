@@ -13,9 +13,13 @@
 --  (DMI_Core.Request_Picture, at most one a second; the link end tells
 --  Restarted at its first frame too); nothing is reset at the
 --  on-board's silence; after every message of the harness DMI_Core's
---  outbox goes to the link end and the board, each protocol frame the
---  link end sent logged to the harness (Sent: what the box sent, the
---  test's truth for the board's log). A Tick is DMI_Core's time; a
+--  outbox goes to the link end and the board (ESP32P4_Pack, as the
+--  board's box packs it), each protocol frame the link end sent logged
+--  to the harness (Sent: what the box sent, the test's truth for the
+--  board's log); before the link end took the board's first frame, what
+--  DMI_Core queued is dropped but the picture request, which goes out
+--  once with the first outbox after it (ESP32P4_Early_Outbox, the
+--  board's box's rule). A Tick is DMI_Core's time; a
 --  Driver message is the driver's action, queued as the touch's frame
 --  is (DMI_Core.Queue_Message); a Desk message is a key of the DMI's
 --  desk (DMI_Core.Handle_Message). A Sync is answered with the state
@@ -31,6 +35,8 @@ with Supplementary_Driving_Info;
 with DMI_Link_End;
 with DMI_Link_Frame;
 with DMI_Protocol;
+with ESP32P4_Early_Outbox;
+with ESP32P4_Pack;
 with EVC_Bytes;    use EVC_Bytes;
 with Interfaces;
 with Join_Net;
@@ -97,50 +103,69 @@ procedure Evc_Join_DMI is
      (DMI => Id, Role => DMI_Link_Frame.Follower, Capacity => 65_536,
       Handle => Handle, Missed => Missed, Restarted => Restarted);
 
-   Outbox   : Stream_Element_Array (1 .. DMI_Core.Outbox_Size);
-   Link_Out : Stream_Element_Array (1 .. 4_096);
+   pragma Compile_Time_Error
+     (ESP32P4_Early_Outbox.Header_Length /= DMI_Protocol.Header_Length
+      or else ESP32P4_Early_Outbox.Hello_Type
+                /= Natural (DMI_Protocol.MSG_DMI_HELLO),
+      "ESP32P4_Early_Outbox's header or request is not DMI_Protocol's");
 
-   --  DMI_Core's outbox, a link frame per protocol frame into one
-   --  datagram to the board; each protocol frame the link end sent is
-   --  logged to the harness (Sent)
-   procedure Service is
-      Last, Pos, Sent_Last : Stream_Element_Offset;
-      First  : Stream_Element_Offset := Outbox'First;
-      Frame_Last : Stream_Element_Offset;
+   Outbox   : Stream_Element_Array
+     (1 .. DMI_Core.Outbox_Size + DMI_Protocol.Header_Length);
+   Link_Out : Stream_Element_Array (1 .. Net_UDP.Max_Payload);
+
+   --  The link end's Send, each protocol frame it sent logged to the
+   --  harness (Sent)
+   procedure Send_Logged (Data   : Stream_Element_Array;
+                          Output : in out Stream_Element_Array;
+                          Last   : out Stream_Element_Offset) is
+   begin
+      Link.Send (Data, Output, Last);
+      if Last >= Output'First then
+         Join_Net.Write (Join_Net.Sent, To_Bytes (Data));
+      end if;
+   end Send_Logged;
+
+   --  One datagram of link frames to the board
+   procedure Send_Datagram (Data : Stream_Element_Array) is
       Length : Natural;
    begin
-      --  DMI_Core's outbox kept until the link end has taken a frame of
-      --  the board: before it a follower's link end sends nothing, and
-      --  the picture request DMI_Core.Initialise queues would be lost
+      Net_Box.Send (Box, 1, Net_Wire.Octets (To_Bytes (Data)), 0, Frame,
+                    Length);
+      if Length > 0 then
+         Sent := Sent + 1;
+         Join_Net.Write (Join_Net.Frame, Byte_Array (Frame (1 .. Length)));
+      end if;
+   end Send_Datagram;
+
+   procedure Pack is new ESP32P4_Pack (Send_Logged, Send_Datagram);
+
+   --  Before the link end has taken a frame of the board, what DMI_Core
+   --  queued is dropped but the picture request (ESP32P4_Early_Outbox;
+   --  the settings and the sounds stay in DMI_Core until then)
+   procedure Drop_Early is
+      Last    : Stream_Element_Offset;
+      Dropped : Natural;
+   begin
+      DMI_Core.Take_Outbox (Outbox, Last, With_Sounds => False);
+      ESP32P4_Early_Outbox.Drop_Early (Outbox (Outbox'First .. Last),
+                                       Dropped);
+   end Drop_Early;
+
+   --  DMI_Core's outbox, a link frame per protocol frame, as many to a
+   --  datagram to the board as fit (ESP32P4_Pack, the board's box's);
+   --  the request kept from before the first frame put first once
+   procedure Service is
+      Last    : Stream_Element_Offset;
+      Frames  : Natural;
+      Dropped : Natural;
+   begin
       if Link.Counters.Accepted = 0 then
+         Drop_Early;
          return;
       end if;
-      DMI_Core.Take_Outbox (Outbox, Last);
-      Pos := Link_Out'First;
-      while Last - First + 1 >= DMI_Protocol.Header_Length loop
-         Frame_Last := First + DMI_Protocol.Header_Length - 1
-           + Stream_Element_Offset
-               (Get_U32 (To_Bytes (Outbox (First .. First + 4)), 2)
-                and 16#FFFF#);
-         exit when Frame_Last > Last;
-         Link.Send (Outbox (First .. Frame_Last),
-                    Link_Out (Pos .. Link_Out'Last), Sent_Last);
-         if Sent_Last >= Pos then
-            Join_Net.Write (Join_Net.Sent,
-                            To_Bytes (Outbox (First .. Frame_Last)));
-            Pos := Sent_Last + 1;
-         end if;
-         First := Frame_Last + 1;
-      end loop;
-      if Pos > Link_Out'First then
-         Net_Box.Send (Box, 1, Net_Wire.Octets
-                         (To_Bytes (Link_Out (Link_Out'First .. Pos - 1))),
-                       0, Frame, Length);
-         if Length > 0 then
-            Sent := Sent + 1;
-            Join_Net.Write (Join_Net.Frame, Byte_Array (Frame (1 .. Length)));
-         end if;
-      end if;
+      DMI_Core.Take_Outbox (Outbox (1 .. DMI_Core.Outbox_Size), Last);
+      ESP32P4_Early_Outbox.Put_Request (Outbox, Last);
+      Pack (Outbox (Outbox'First .. Last), Link_Out, Frames, Dropped);
    end Service;
 
    Kind : Byte;
@@ -156,6 +181,9 @@ procedure Evc_Join_DMI is
       Net_Box.Receive (Box, Net_Wire.Octets (Data (1 .. Last)), 0, Got,
                        From, Payload, Length);
       if Got then
+         if Link.Counters.Accepted = 0 then
+            Drop_Early;
+         end if;
          Link.Receive_Datagram
            (To_Stream (Byte_Array (Payload (1 .. Length))));
       end if;

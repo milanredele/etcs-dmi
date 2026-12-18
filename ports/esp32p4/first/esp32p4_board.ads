@@ -21,8 +21,8 @@
 --  ports/esp32p4/README.md); what the ROM leaves set (UART0's clock, rate
 --  and pins) is assumed, the checklist of the first hour with the board.
 --  Entry points, in the program's order: Stop_Boot_Watchdogs, then any
---  number of Put and Put_Line, then Idle. Also the runtime's last chance
---  handler: a line, then Idle.
+--  number of Put and Put_Line, then Idle, or Restart on a fault. Also the
+--  runtime's last chance handler: a line, then Restart.
 
 with Interfaces;
 
@@ -51,5 +51,19 @@ package ESP32P4_Board is
 
    --  Wait for an interrupt, for ever (none is enabled)
    procedure Idle with No_Return;
+
+   --  The chip's HP system reset by software: UART0's last bytes sent,
+   --  then LP_SYSTEM_SYS_SW_RST written ([TRM] Register 22.102
+   --  LP_SYSTEM_SYS_CTRL_REG, 0x5011_0008 bit 1, p. 1765; Table 12.1-1
+   --  p. 1075: the HP core software reset, code 0x03, resets the HP
+   --  CPUs, the HP peripherals and the HP GPIO, the DSI's stream among
+   --  them; the LP system is kept); the ROM then starts the program from
+   --  the flash again. Decision (the user's of 2026-12-18 for the box: a
+   --  fault restarts the box, no count and no limit): of the chip's
+   --  means, the one that needs the least of a damaged program, a load
+   --  and a store with no call and no stack (a watchdog armed short needs
+   --  its key and four registers, the ROM's reset function a call on the
+   --  stack that has just overflowed).
+   procedure Restart with No_Return;
 
 end ESP32P4_Board;

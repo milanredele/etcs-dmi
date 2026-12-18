@@ -14,11 +14,11 @@
 --  You should have received a copy of the GNU General Public License
 --  along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
---  The addresses are those of the ESP Emulator's user network
---  (ports/esp32p4/run.sh link): the box 10.0.2.2 port 5000, the on-board
---  the gateway 10.0.2.1 port 5001 (the host's 127.0.0.1 behind it), its
---  MAC asked by ARP. On a train they are the installation's (static MAC
---  addresses, the user's decision of 2026-12-11).
+--  The addresses are ESP32P4_Box_Net's (the ESP Emulator's user network
+--  of ports/esp32p4/run.sh link, kept for the bench's cable): the box
+--  10.0.2.2 port 5000, the on-board 10.0.2.1 port 5001, its MAC asked
+--  by ARP. On a train they are the installation's (static MAC addresses,
+--  the user's decision of 2026-12-11).
 
 with Ada.Streams;     use Ada.Streams;
 with DMI_Core;
@@ -28,15 +28,19 @@ with DMI_Protocol;
 with DMI_Sounds;
 with Display.Screen;
 with ESP32P4_Board;   use ESP32P4_Board;
+with ESP32P4_Box_Net;
 with ESP32P4_Clock;
 with ESP32P4_Display;
 with ESP32P4_DSI;
+with ESP32P4_Early_Outbox;
 with ESP32P4_EMAC;
 with ESP32P4_EMAC_Ring;
 with ESP32P4_Emu_Net;
+with ESP32P4_Net_Host;
 with ESP32P4_Pack;
 with ESP32P4_SHA256;
 with ESP32P4_Stack_Guard;
+with ESP32P4_Test_Variant;
 with Interfaces;      use Interfaces;
 with Net_Box;
 with Net_Ethernet;
@@ -47,11 +51,12 @@ with System.Machine_Code;
 package body ESP32P4_DMI_Link is
 
    --  The emulator's network deviates from the segment's rules
-   --  (ESP32P4_Emu_Net): under the emulator only, the checksum
+   --  (ESP32P4_Emu_Net): under the emulator only (ESP32P4_Net_Host of
+   --  ports/esp32p4/eth/emulator; the board's twin has none), the checksum
    --  is written into its datagrams, the on-board's port is learnt from
    --  the first datagram refused for its port, and a first datagram (one
    --  byte 0, an empty link frame) teaches the emulator the box's MAC
-   Emulated_Network : constant Boolean := True;
+   Emulated_Network : constant Boolean := ESP32P4_Net_Host.Emulated_Network;
 
    Cycle_Ms : constant := 50;
 
@@ -59,16 +64,7 @@ package body ESP32P4_DMI_Link is
    --  at the clock (the receive ring holds eight)
    Frames_Per_Look : constant := 16;
 
-   Own_MAC : constant ESP32P4_EMAC.MAC_T := (16#02#, 0, 0, 0, 0, 16#02#);
-   Config  : Net_Box.Config_T :=
-     (MAC      => (16#02#, 0, 0, 0, 0, 16#02#),
-      IP       => 16#0A00_0202#,
-      Port     => 5000,
-      Partners => (1 => (IP => 16#0A00_0201#, Port => 5001,
-                         Static => False, MAC => Zero_MAC),
-                   others => <>),
-      Count    => 1,
-      others   => <>);
+   Config : Net_Box.Config_T := ESP32P4_Box_Net.Config;
 
    Box         : Net_Box.Box_T;
    Raw         : ESP32P4_EMAC_Ring.Buffer_T;
@@ -81,8 +77,11 @@ package body ESP32P4_DMI_Link is
      (others => 0);
    Link_Out    : Stream_Element_Array (1 .. Net_Box.Max_Payload) :=
      (others => 0);
-   Outbox      : Stream_Element_Array (1 .. DMI_Core.Outbox_Size) :=
+   --  room for the picture request put in front (ESP32P4_Early_Outbox)
+   Outbox      : Stream_Element_Array
+     (1 .. DMI_Core.Outbox_Size + ESP32P4_Early_Outbox.Header_Length) :=
      (others => 0);
+   Early_Dropped : Unsigned_32 := 0;  -- frames queued before the first
 
    Learnt       : Boolean := False;
    Filled       : Unsigned_32 := 0;
@@ -191,22 +190,39 @@ package body ESP32P4_DMI_Link is
       Datagrams := Datagrams + 1;
    end Send_Datagram;
 
-   --  DMI_Core's outbox, a link frame per protocol frame, as many to a
-   --  datagram as fit; the outbox stays in DMI_Core until the link end
-   --  took a frame (a follower sends nothing before: the picture request
-   --  DMI_Core.Initialise queues goes out at the first frame, not lost)
    procedure Pack is new ESP32P4_Pack (Link.Send, Send_Datagram);
 
+   --  Before the link end took the on-board's first frame (a follower
+   --  sends nothing before it), what DMI_Core queued is dropped but the
+   --  picture request (ESP32P4_Early_Outbox, the user's decision of
+   --  2026-12-18): the driver's actions of that time are not sent
+   procedure Drop_Early is
+      Last    : Stream_Element_Offset;
+      Dropped : Natural;
+   begin
+      DMI_Core.Take_Outbox (Outbox, Last, With_Sounds => False);
+      ESP32P4_Early_Outbox.Drop_Early (Outbox (Outbox'First .. Last),
+                                       Dropped);
+      Early_Dropped := Early_Dropped + Unsigned_32 (Dropped);
+   end Drop_Early;
+
+   --  DMI_Core's outbox, a link frame per protocol frame, as many to a
+   --  datagram as fit; the request kept from before the first frame put
+   --  first once
    procedure Service is
       Last    : Stream_Element_Offset;
       Frames  : Natural;
       Dropped : Natural;
    begin
       if Link.Counters.Accepted = 0 then
+         Drop_Early;
          Flush;
          return;
       end if;
-      DMI_Core.Take_Outbox (Outbox, Last, With_Sounds => False);
+      DMI_Core.Take_Outbox
+        (Outbox (Outbox'First .. DMI_Core.Outbox_Size), Last,
+         With_Sounds => False);
+      ESP32P4_Early_Outbox.Put_Request (Outbox, Last);
       Pack (Outbox (Outbox'First .. Last), Link_Out, Frames, Dropped);
       Frames_Sent := Frames_Sent + Unsigned_32 (Frames);
       Frames_Dropped := Frames_Dropped + Unsigned_32 (Dropped);
@@ -239,7 +255,7 @@ package body ESP32P4_DMI_Link is
            and then Net_Box."<" (0, Net_Box.Counters (Box).UDP_Port)
          then
             ESP32P4_Emu_Net.Source_Port
-              (In_Frame, Length, (10, 0, 2, 1), Port, Found);
+              (In_Frame, Length, ESP32P4_Box_Net.Partner_Bytes, Port, Found);
             if Found then
                Learnt := True;
                Config.Partners (1).Port := Port;
@@ -258,6 +274,9 @@ package body ESP32P4_DMI_Link is
             end loop;
             Before := Messages;
             Advance;
+            if Link.Counters.Accepted = 0 then
+               Drop_Early;
+            end if;
             Link.Receive_Datagram
               (Datagram (1 .. Stream_Element_Offset (P_Length)));
             if Messages /= Before then
@@ -292,6 +311,7 @@ package body ESP32P4_DMI_Link is
       Put_Count (" requests ", Requests);
       Put_Count (" frames_sent ", Frames_Sent);
       Put_Count (" frames_dropped ", Frames_Dropped);
+      Put_Count (" early_dropped ", Early_Dropped);
       Put_Count (" datagrams_out ", Datagrams);
       Put_Count (" sums_filled ", Filled);
       Put_Count (" rx ", Unsigned_32 (R.Rx_Frames));
@@ -322,7 +342,7 @@ package body ESP32P4_DMI_Link is
                 & (if Link_State.Up then "up" else "down")
                 & (if Link_State.Fast then " 100" else " 10")
                 & (if Link_State.Full then " full" else " half"));
-      ESP32P4_EMAC.Start (Own_MAC, Link_State, OK);
+      ESP32P4_EMAC.Start (ESP32P4_Box_Net.Box_MAC, Link_State, OK);
       if not OK then
          Put_Line ("etcs-dmi esp32p4 link: the DMA's reset did not end");
          Idle;
@@ -404,6 +424,13 @@ package body ESP32P4_DMI_Link is
       ESP32P4_Clock.Start;
       Put_Line ("etcs-dmi esp32p4 link: the DMI's code runs from flash");
       DMI_Core.Initialise;
+      if ESP32P4_Test_Variant.Touch_Before_First then
+         --  the test's driver's action before the on-board's first frame
+         --  (run.sh link, ESP32P4_TEST=touch): dropped by the box
+         DMI_Core.Queue_Message (DMI_Protocol.MSG_DRIVER_ACTION, (1 => 2));
+         Put_Line ("etcs-dmi esp32p4 link: test: a driver's action queued"
+                   & " before the on-board's first frame");
+      end if;
       Start_Display;
       Start_Ethernet;
       if Emulated_Network then
@@ -412,7 +439,8 @@ package body ESP32P4_DMI_Link is
          Flush;
       end if;
       Put_Line ("etcs-dmi esp32p4 link: ready, 10.0.2.2 port 5000, the "
-                & "on-board 10.0.2.1 port 5001, the clock "
+                & "on-board 10.0.2.1 port 5001, the network "
+                & ESP32P4_Net_Host.Name & ", the clock "
                 & ESP32P4_Clock.Source & " at "
                 & Image (ESP32P4_Clock.Milliseconds) & " ms, mcycle "
                 & Image (ESP32P4_Clock.Core_Cycles));

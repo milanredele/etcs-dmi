@@ -1220,13 +1220,16 @@ procedure Evc_Tunnel_Test is
    --  nothing to the DMIs): the DMI of A takes nothing at the start, the
    --  first cycle's frame as the first of the new run, a newer epoch;
    --  the control, the board restarted on the count of its first start:
-   --  the first cycle's frames stale
+   --  the first cycle's frames stale. Before the board's first frame a
+   --  touch on the DMI of A, which its box must not send (the picture
+   --  request alone at the first frame)
    procedure Run_Board_Restart is
       use Bench_Join_PC;
       Name : constant String := "board restarted";
       D    : Scn.Digest_T;
       Kept : Natural;
       Before, At_Start, After : DMI_State_T;
+      Early_Touch : constant EVC_Bytes.Byte_Array := Touch (9);
 
       procedure Restart_On (Epoch : Natural) is
       begin
@@ -1241,10 +1244,43 @@ procedure Evc_Tunnel_Test is
       EVC_Core.Set_Driver_DMI (A);
       EVC_Core.Reset_Transport;
       Bench_Join_PC.Start (Join_Board, Join_DMI, Status_Polls);
+      --  a touch on the DMI of A before the board's first frame: not
+      --  sent, the picture request alone at the first frame (the
+      --  user's decision of 2026-12-18, ESP32P4_Early_Outbox)
+      Driver (A, Early_Touch);
       Scn.Start (False);
       for K in 1 .. 10 loop
          Scn.Cycle (K, D);
       end loop;
+      declare
+         Touches, Requests_First : Natural := 0;
+         First_Cycle : Natural := Natural'Last;
+      begin
+         for I in 1 .. Entries (Box_Log) loop
+            if DMI (Box_Log, I) = A then
+               if Logged (Box_Log, I) = Early_Touch then
+                  Touches := Touches + 1;
+               end if;
+               First_Cycle := Natural'Min (First_Cycle, Cycle (Box_Log, I));
+            end if;
+         end loop;
+         for I in 1 .. Entries (Box_Log) loop
+            if DMI (Box_Log, I) = A and then Cycle (Box_Log, I) = First_Cycle
+              and then Logged (Box_Log, I)'Length = 5
+              and then Logged (Box_Log, I) (1) = 16#43#
+            then
+               Requests_First := Requests_First + 1;
+            end if;
+         end loop;
+         Check (Touches = 0 and then Requests_First = 1
+                and then Handed (Early_Touch, 0) = Natural'Last,
+                Name & ": a touch before the board's first frame not sent"
+                & " (sent" & Touches'Image & ", handed at"
+                & Natural'Image (Handed (Early_Touch, 0))
+                & "), one picture request in the box's first frames"
+                & " (cycle" & First_Cycle'Image & ":"
+                & Requests_First'Image & ")");
+      end;
       Kept := EVC_Core.Kept_Epoch;
       Before := DMI_State (A);
       Restart_On (Kept);

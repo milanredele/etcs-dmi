@@ -44,7 +44,10 @@
 --  time sent, (echo, sequence) newer than the last) with none corrupted,
 --  malformed, foreign, stale or lost; every echo is a time this program
 --  sent; the DMI asked for the whole picture (MSG_DMI_HELLO, its answer
---  to the link's first frame). One line per check and the protocol
+--  to the link's first frame); the box's first datagram holds one
+--  request and no driver's action is ever sent (the box's build of
+--  run.sh link queues one before the first frame, which the box drops).
+--  One line per check and the protocol
 --  frames' types; exit 0 when every check held, 1 else. Host only.
 
 with Ada.Command_Line; use Ada.Command_Line;
@@ -78,6 +81,9 @@ procedure ESP32P4_Link_Host is
    Echo_Bad : Natural := 0;
    Echoes   : Natural := 0;
    Last_Echo : Unsigned_64 := 0;
+   --  the requests and the frames of the box's first datagram
+   First_Requests : Natural := 0;
+   First_Frames   : Natural := 0;
    Datagrams : Natural := 0;
    First_Answer : Duration := 0.0;
 
@@ -218,6 +224,10 @@ procedure ESP32P4_Link_Host is
                Datagrams := Datagrams + 1;
                Link.Set_Time (Ms);
                Link.Receive_Datagram (In_Data (In_Data'First .. Last));
+               if Datagrams = 1 then
+                  First_Requests := Types (MSG_DMI_HELLO);
+                  First_Frames := Echoes;
+               end if;
             end if;
          exception
             when Socket_Error => null;  --  the receive's time-out
@@ -348,6 +358,19 @@ begin
       Report (Types (MSG_DMI_HELLO) > 0,
               "the DMI asked for the whole picture (MSG_DMI_HELLO"
               & Types (MSG_DMI_HELLO)'Image & ")");
+      --  the box's build of run.sh link (ESP32P4_TEST=touch) queues a
+      --  driver's action before the on-board's first frame: never sent,
+      --  and the box's first datagram holds one request, first
+      Report (Types (MSG_DRIVER_ACTION) = 0,
+              "no driver's action from before the first frame sent"
+              & " (MSG_DRIVER_ACTION" & Types (MSG_DRIVER_ACTION)'Image
+              & ")");
+      if Events /= "restart" then
+         Report (First_Requests = 1,
+                 "the box's first datagram: one picture request ("
+                 & Natural'Image (First_Requests) & " of"
+                 & Natural'Image (First_Frames) & " frames)");
+      end if;
       Put ("esp32p4_link_host: the box's protocol frames by type:");
       for T in Types'Range loop
          if Types (T) > 0 then
