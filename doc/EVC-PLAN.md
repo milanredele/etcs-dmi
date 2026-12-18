@@ -50759,3 +50759,22 @@ e8/esp32p4-display (the display on the chip, once the clock, the RAM and
 the I2C are in). Then the blind review. Nobody sits at the board during
 the round: what only an eye, a finger or a cable shows is listed for the
 user.
+
+### The DMI board's I2C bus, the panel's backlight and the touch IC (e8/esp32p4-i2c) (2026-12-18)
+
+Built: `ports/esp32p4/i2c` (README "The I2C bus, the panel's power and the touch"): `ESP32P4_I2C`, a polled master on I2C0 from TRM 1.0 ch. 48 (its bus clock, bit 12 of HP_SYS_CLKRST_SOC_CLK_CTRL2, on before the first access; I2C_SCLK the 40 MHz crystal / 4, not the core's clock; GPIO7/8 open drain through the matrix; every wait bounded, each outcome a result); `ESP32P4_I2C_Plan`, its arithmetic (commands of Figure 48.4-2, lists, limits, the timing) tested by `obj/esp32p4_i2c_test` (144 checks, in `test/check.sh`); `ESP32P4_Panel_Power` (0x45: REG_TP 0x94, REG_LCD 0x95, REG_PWM 0x96, REG_SIZE 0x97, REG_ID 0x98, REG_VERSION 0x99 and the start sequence, from the maker's Raspberry Pi drivers); `GT9271_Report.Parse_Config`; the program `i2c` (`build.sh i2c`, `run.sh i2c`). Claims that fell: the panel is attached (it is not: the scan below); a read of 0xFD..0xFF in one transaction gives the codec's identity (the codec does not step its register: 0x83 0xff 0xff, then one register a transaction); 48.4.7's equation with the rise counted gives 100 kHz (105 kbit/s measured; the high period now leaves the rise out, a decision named in the unit). On the chip (`board.sh -t 25 -u "i2c: done" --times obj/esp32p4/i2c/i2c.bin`), the first run:
+
+    79 ms  i2c: scan 0x08..0x77: 0x18 (1 answered)
+    79 ms  i2c: codec 0x18 registers 0xfd..0xff: 0x83 0xff 0xff
+
+the last run:
+
+    53 ms  i2c: started: I2C0 from XTAL_CLK 40000000 Hz / 4 = I2C_SCLK 10000000 Hz, SCL 100000 Hz, 90909 with the whole rise (low 49, high 41, wait 10, filter 7, time-out 14): ok
+    95 ms  i2c: scan 0x08..0x77: 0x18 (1 answered)
+    95 ms  i2c: codec 0x18 chip id 1, 2 and version (0xfd, 0xfe, 0xff): 0x83 0x11 0x01
+    95 ms  i2c: a write of 1 and a read of 32 bytes took 132171 cycles = 3304 us at the core's 40 MHz: about 95 kbit/s
+    95 ms  i2c: codec register 0x17 was 0xbf, wrote 0x5a, read 0x5a, restored 0xbf: written and read back
+    95 ms  i2c: no panel microcontroller at 0x45: the panel is not attached
+    95 ms  i2c: no touch IC at 0x5d or 0x14
+
+and, with the rise counted (HIGH_PERIOD 31), `took 119588 cycles = 2989 us ... about 105 kbit/s`. Under the emulator (`run.sh i2c`, register files at 0x18, 0x45, 0x5D, its EEPROM at 0x50) the scan `0x18 0x45 0x50 0x5d (4 answered)`, the panel's sequence read back `tp 0x03 lcd 0x13`, the touch `"9271"`, `resolution 720 x 1280, points 10`, the backlight `read back 0x96 0x19 0x95 0x17` and `0x96 0x00 0x95 0x13`, the report `id 0 x 360 y 640 size 32 -> DMI (320, 239)`. The user's (B11420): the panel on J3, then the same `board.sh` line: 0x45 and 0x5d in the second scan, the panel lit dimly 2 s, dark 0.5 s, lit 10 s, a finger in those 10 s gives `i2c: touch report` lines. For the display package: the start sequence over I2C before the DSI's commands (0x0300 20 ms, 0x0310 20 ms, 0x0311 20 ms, 0x0311 60 ms, 0x0313 60 ms; the backlight 0x0317 and 0x96), a read of 0x45 as a write, 10 ms, a read; the Raspberry Pi's mode for this panel is 83 333 kHz, two lanes. Left: B11420 (the panel), B11421 (the waits' core rate against the PLL), B11422 (the error paths on the chip), the touch inside the box (B11010), the brightness setting (B11012).

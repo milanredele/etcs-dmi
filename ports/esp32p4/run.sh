@@ -21,6 +21,9 @@
 #   ports/esp32p4/run.sh picture  # the DMI's planning_fs on the panel's
 #                                 # frame: the frame the co-simulated panel
 #                                 # received against the host's picture
+#   ports/esp32p4/run.sh i2c      # the I2C bus against register files:
+#                                 # the scan, the codec, the panel's power
+#                                 # and backlight, the touch's report
 #   EMU_TIME=60 ports/esp32p4/run.sh dmi   # the time limit of a run (s)
 #
 # The flash given to the emulator is a whole flash image as esptool's
@@ -516,7 +519,56 @@ case $MODE in
       fi
       echo "esp32p4: link: failed (obj/esp32p4/run/uart.txt, link.txt, link_restart.txt, emu.log)"
       exit 1 ;;
+   i2c)
+      # the I2C program against the emulator's register files on I2C0
+      # (--i2c-dev: they acknowledge, keep what is written and read it
+      # back; the emulator's own EEPROM answers at 0x50): the codec's
+      # identifier, the panel's microcontroller (every register 0), the
+      # touch IC at 0x5D with the product "9271", a configuration of
+      # 720 x 1280 and ten points, and one report ready: one point at
+      # the panel's (360, 640). The run ends at the touch's first report
+      # (the ten seconds of polling are 400 million instructions here)
+      B=0
+      sh "$ROOT/ports/esp32p4/build.sh" i2c > "$OUT/build.txt" 2>&1 || B=$?
+      if [ $B -eq $SKIPPED ]; then
+         grep SKIPPED "$OUT/build.txt"
+         exit $SKIPPED
+      elif [ $B -ne 0 ]; then
+         cat "$OUT/build.txt"
+         exit 1
+      fi
+      $PY "$PACK" --flash "$OUT/i2c_flash.bin" 0x10000 \
+         "0x2000=$ROOT/obj/esp32p4/i2c/i2c.bin"
+      rm -f "$OUT/uart.txt" "$OUT/emu.log"
+      START=$(date +%s)
+      "$EMU" --config "$OUT/settings.json" --chip esp32p4 \
+         --firmware "$OUT/i2c_flash.bin" --console uart0 \
+         --net user,net=10.0.2.0/24,restrict=yes \
+         --i2c-dev 0:0x18,reg=0xfd=0x83,reg=0xfe=0x11,reg=0xff=0x00,reg=0x17=0x00 \
+         --i2c-dev 0:0x45,fill=0 \
+         --i2c-dev 0:0x5d,width=2,fill=0,reg=0x8140=0x39,reg=0x8141=0x32,reg=0x8142=0x37,reg=0x8143=0x31,reg=0x8047=0x41,reg=0x8048=0xd0,reg=0x8049=0x02,reg=0x804a=0x00,reg=0x804b=0x05,reg=0x804c=0x0a,reg=0x804d=0x0d,reg=0x814e=0x81,reg=0x814f=0x00,reg=0x8150=0x68,reg=0x8151=0x01,reg=0x8152=0x80,reg=0x8153=0x02,reg=0x8154=0x20 \
+         --timeout "${EMU_TIME}s" --exit-on "i2c: touch report" \
+         --log-file "$OUT/emu.log" \
+         < /dev/null > "$OUT/uart.raw" 2> "$OUT/emu.err" || true
+      END=$(date +%s)
+      tr -d '\r' < "$OUT/uart.raw" > "$OUT/uart.txt"
+      grep -a '^i2c:' "$OUT/uart.txt" || true
+      if expect "i2c: started: I2C0 from XTAL_CLK 40000000 Hz / 4 = I2C_SCLK 10000000 Hz, SCL 100000 Hz, 90909 with the whole rise (low 49, high 41, wait 10, filter 7, time-out 14): ok" \
+            "i2c: scan 0x08..0x77: 0x18 0x45 0x50 0x5d (4 answered)" \
+            "i2c: codec 0x18 chip id 1, 2 and version (0xfd, 0xfe, 0xff): 0x83 0x11 0x00" \
+            "i2c: codec register 0x17 was 0x00, wrote 0x5a, read 0x5a, restored 0x00: written and read back" \
+            "i2c: panel start sequence: 0x0300 20 ms 0x0310 20 ms 0x0311 20 ms 0x0311 60 ms 0x0313 60 ms; read back tp 0x03 lcd 0x13" \
+            "i2c: touch 0x5d product id \"9271\" firmware 0x0000: 0x39 0x32 0x37 0x31 0x00 0x00" \
+            "i2c: touch config version 0x41 resolution 720 x 1280, points 10, switch 0x0d: 0x41 0xd0 0x02 0x00 0x05 0x0a 0x0d" \
+            "i2c: backlight 10 % (0x96 := 0x19, 0x95 := 0x17): read back 0x96 0x19 0x95 0x17" \
+            "i2c: backlight 0 % (0x96 := 0x00, 0x95 := 0x13): read back 0x96 0x00 0x95 0x13" \
+            "i2c: touch report, status 0x81, 1 point(s): id 0 x 360 y 640 size 32 -> DMI (320, 239)"; then
+         echo "esp32p4: i2c: the bus at 100 kHz from the crystal, the scan, the codec's identity and a register written and read back, the panel's start sequence and backlight written and read back, the touch's identity, configuration and one report to a DMI point, against the emulator's register files (esp-emu $EMU_VERSION, $((END - START)) s)"
+         exit 0
+      fi
+      echo "esp32p4: i2c: lines missing (obj/esp32p4/run/uart.txt, emu.log)"
+      exit 1 ;;
    *)
-      echo "esp32p4: unknown mode $MODE (first, dmi, probe, echo, link, dsi, picture)"
+      echo "esp32p4: unknown mode $MODE (first, dmi, probe, echo, link, dsi, picture, i2c)"
       exit 1 ;;
 esac

@@ -129,18 +129,20 @@ with its attribution in the unit); the vendor's SDK is not linked.
 | `link` | the DMI's box ([ports/esp32p4/link/](../../ports/esp32p4/link/)): `DMI_Core`, its end of the link and `Net_Box`, against an on-board on the host; after every Render the box draws what changed on the panel's frame, received by the co-simulated panel |
 | `dsi` | the display's driver ([ports/esp32p4/dsi/](../../ports/esp32p4/dsi/)): the panel's commands and a test frame received by a co-simulated panel, a script of ours |
 | `picture` | the DMI's picture on the panel's frame, against the host's picture |
+| `i2c` | the I2C bus ([ports/esp32p4/i2c/](../../ports/esp32p4/i2c/)): a scan, the codec's identity, the panel's power and backlight, the touch IC's identity and one report to a DMI point, against the emulator's register files; on the chip the scan and the codec ran (the panel was not attached) |
 | `probe` | what the ROM leaves and checks: printed, compared with nothing |
 
 What does not exist: the program on the chip itself, the panel's real
-initialisation, the touch controller, the Ethernet line through the
-PHY, the sound. The README's last section, "What the ESP Emulator gives
+initialisation, the touch inside the DMI's box (the `i2c` program polls
+it alone), the Ethernet line through the PHY, the sound. The README's last section, "What the ESP Emulator gives
 of the rest of the box", says part by part what the emulator models
 and what only the board will show. The parts that need no emulator
 have host tests in the whole check: the panel's drawing and touch
 (`obj/esp32p4_panel_test`), the Ethernet driver's rings
 (`obj/esp32p4_emac_ring_test`), the split of the box's outbox into
 datagrams (`obj/esp32p4_pack_test`), the display driver's arithmetic
-(`obj/esp32p4_dsi_test`), the packer's `--selftest`.
+(`obj/esp32p4_dsi_test`), the I2C master's arithmetic and the panel's
+sequence (`obj/esp32p4_i2c_test`), the packer's `--selftest`.
 
 ## The memory routines
 

@@ -52,4 +52,32 @@ package GT9271_Report is
    --  1 + Max_Points * Point_Size are looked at
    function Parse (Data : Byte_Array) return Report_T;
 
+   --  The product identifier, four ASCII characters ("9271"), then the
+   --  firmware's version as a little-endian 16-bit value (goodix.c's
+   --  GOODIX_REG_ID)
+   Product_Id_Register : constant := 16#8140#;
+   Product_Id_Size     : constant := 6;
+
+   --  The configuration from its version byte on (goodix.c's
+   --  GOODIX_GT9X_REG_CONFIG_DATA): the version, then at RESOLUTION_LOC 1
+   --  the x and y resolution as little-endian 16-bit values, at
+   --  MAX_CONTACTS_LOC 5 the points reported at most (low nibble), at
+   --  TRIGGER_LOC 6 the module switch whose bits 1..0 are the interrupt's
+   --  trigger
+   Config_Register : constant := 16#8047#;
+   Config_Size     : constant := 7;
+
+   type Config_T is record
+      Valid      : Boolean := False;
+      Version    : Interfaces.Unsigned_8 := 0;
+      X_Max      : Natural range 0 .. 65_535 := 0;
+      Y_Max      : Natural range 0 .. 65_535 := 0;
+      Max_Points : Natural range 0 .. 15 := 0;
+      Switch_1   : Interfaces.Unsigned_8 := 0;
+   end record;
+
+   --  The bytes read from Config_Register on; not Valid when fewer than
+   --  Config_Size
+   function Parse_Config (Data : Byte_Array) return Config_T;
+
 end GT9271_Report;

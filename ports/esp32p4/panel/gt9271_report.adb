@@ -34,4 +34,23 @@ package body GT9271_Report is
       return R;
    end Parse;
 
+   function Parse_Config (Data : Byte_Array) return Config_T is
+      C : Config_T;
+      F : constant Natural := Data'First;
+
+      function U16 (I : Natural) return Natural is
+        (Natural (Data (I)) + 256 * Natural (Data (I + 1)));
+   begin
+      if Data'Length < Config_Size then
+         return C;
+      end if;
+      C.Valid := True;
+      C.Version := Data (F);
+      C.X_Max := U16 (F + 1);
+      C.Y_Max := U16 (F + 3);
+      C.Max_Points := Natural (Data (F + 5) and 16#0F#);
+      C.Switch_1 := Data (F + 6);
+      return C;
+   end Parse_Config;
+
 end GT9271_Report;
