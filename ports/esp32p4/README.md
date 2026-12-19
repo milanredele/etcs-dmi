@@ -370,7 +370,7 @@ system timer at its start and checks the timer at every read.
 | The system timer: the crystal over 2.5, 16 MHz | [TRM] 17.4 |
 | The analog I2C master (0x5012_4000): slave 7:0, register 15:8, data 23:16, write 24, busy 25; ANA_CONF2 bit 11 the CPU PLL on I2C0 | [TRM] ch. 49 |
 | The CPLL: analog slave 0x67, registers 2 (ref. divider, DCHGP), 3 (OC_DIV_7_0), 6 (DCUR, DHREF, DLREF), 8 (bit 7 lock); from revision 1 on 40 MHz x OC_DIV_7_0 / (ref + 1); the steps: power (PMU_IMM_HP_CK_POWER), calibration started, three registers, its end (ANA_PLL_CTRL0 bit 2), stop (bit 3), dividers upward, then the root | [IDF] `soc/regi2c_cpll.h`, `hal/clk_tree_ll.h`, `hal/regi2c_ctrl_ll.h`, `port/esp32p4/rtc_clk.c`, `esp_rom_regi2c_esp32p4.c` (release/v5.4) |
-| Before its switch ESP-IDF raises the HP domain's voltage (`rtc_clk_init.c`, release/v5.5: `pmu_ll_hp_set_regulator_dbias` from the eFuse's `get_act_hp_dbias`, `pmu_ll_set_dcdc_en`, `pmu_ll_hp_set_dcm_vset (HP_CALI_ACTIVE_DCM_VSET_DEFAULT)`); [TRM] Registers 16.5 and 16.9 name the fields, not the voltages: **not written by us** (B11380) | [IDF], [TRM] 16 |
+| Before its switch ESP-IDF moves the HP system from the HP system regulator to the external DCDC (`rtc_clk_init.c`); our programs do not unless built with the supply probe's variants (see "The supply", B11380) | [IDF], [TRM] 16 |
 
 **On the board, 2026-12-18** (`board.sh --times`, the host's milliseconds
 first): the ROM leaves ROOT_CLK on the crystal (`lp hp clk ctrl
@@ -469,6 +469,60 @@ switches no clock on (whether LPPERI_CLK_EN's bit 26 is kept over the
 HP core's reset or on by default after it was not separated). Under the
 emulator the line is unchanged
 (`NO_LOCK`: the CPLL is not modelled).
+
+## The supply (ports/esp32p4/supply)
+
+`ESP32P4_Supply_Read` prints the supply's registers, `ESP32P4_Supply`
+(`supply/plan`, tested on the host by `obj/esp32p4_supply_test`) is the
+plan of the switch to the DCDC, `ESP32P4_Supply_Chip` writes it (a test
+variant only: `ESP32P4_TEST=switch ESP32P4_HOST=board
+ports/esp32p4/build.sh supply`; the probe's other variants: `mem107`,
+`mem160`, `switch160`, `core400`, `switch400`, each restarting itself by
+the RTC watchdog for many starts in one read of the board).
+
+| Fact | Source |
+|---|---|
+| "The HP (high-performance) system regulator ... is only suitable for power-up and sleep modes"; "By default, the chip is powered by the HP system regulator when powered up. After power-up is complete, it is recommended to switch to the DCDC power supply for better efficiency and load capacity." | [TRM] 16.4.1.1 pp. 1423-1424 |
+| PMU_HP_ACTIVE_BIAS_REG (0x5011_5018): DCM_VSET [22:18] "regulates the DCDC voltage", DCM_MODE [24:23] (1 enable); PMU_HP_ACTIVE_HP_REGULATOR0_REG (0x5011_5028): DBIAS [31:27] "the higher the value, the higher the voltage", XPD [18], DBIAS_SEL [14], HP_DBIAS_VOL [13:9] (RO); no voltage per code | [TRM] Registers 16.5, 16.9 pp. 1448, 1452 |
+| The PMU is in the LP always-on domain; a core reset ("except for LP AON") keeps it, a chip reset resets it | [TRM] 16.4.1.2, 12.1.3 p. 1075 |
+| The brown-out detector watches VDD_ANA and VDD_BAT (2.4 V by default), not VDD_HP; the power supply detector (glitches of the HP regulator) is off unless EFUSE_PVT_GLITCH_EN is burnt | [TRM] 26.1, 27.3 |
+| VDD_HP 0.99 / 1.1 / 1.3 V recommended, 1.3 V absolute maximum | [DS] Tables 5-1, 5-2 |
+| The kit's VDD_HP: U7 MP1605GTF-Z buck from ESP_3V3, L2 1 uH, feedback R32 / R35 499K each with the chip's FB_DCDC on the node, enable EN_DCDC from the chip, the net ESP_VDD_HP labelled 1.2V (without the chip's feedback) | [S] (the sheet's text, 2026-12-18) |
+| ESP-IDF's sequence for a chip above revision 3.01 (`rtc_clk_init.c`, master and v5.5.4, the factory bootloader's): HP regulator DBIAS from the eFuse (`get_act_hp_dbias`: ACTIVE_HP_DBIAS + 16, at most 31), DCDC_FB_RES_FORCE_PD set, `pmu_ll_set_dcdc_en` (DONE_FORCE 0, DCDC_ON_REQ 1), the DCDC switch's forces cleared, DCM_VSET 27 (`HP_CALI_ACTIVE_DCM_VSET_DEFAULT`, "about 1.25v"), 1000 us, LP_FIB_SEL 0xEF, FB_RES_FORCE_PD cleared, 10 us, the regulator's XPD 0; then `pmu_init`: xpd_bias 1, dcm_mode 1 (v5.5.1: DBIAS_SEL set, no FB_RES nor LP_FIB_SEL) | [IDF] `rtc_clk_init.c`, `pmu_param.c`, `pmu_param.h`, `pmu_init.c`, `pmu_ll.h` |
+
+**On the chip, 2026-12-19** (the supply probe, `board.sh --times`): the
+eFuse (read data registers only) `RD_MAC_SYS_2 0x55054a32` (wafer 3.2,
+block 1.2), `RD_MAC_SYS_4 0xf0460d14` (`active_hp_dbias 6
+active_lp_dbias 4`); as the ROM leaves it and after our switch to the
+CPLL alike: `bias: dcm_vset 20 dcm_mode 0 xpd_bias 0`, `hp regulator0:
+dbias 24 xpd 1 dbias_sel 1 hp_dbias_vol 24`, `dcdc: ... force_pu 1
+force_pd 0`, `DCM_CTRL 0x00010000`, `LP_ANA_BOD_MODE1_CNTL 0x00000000`:
+the HP system on the HP system regulator, the DCDC never requested, the
+brown-out's mode-1 reset (which ESP-IDF's bootloader arms) not armed.
+The switch, approved by the user (2026-12-19, "go ahead with the
+proposed settings"), as a test variant: `step 1 @0x50115028 read
+0xc6677180 wrote 0xb6677180`, `step 3 @0x50115204 ... now 0x00200800`,
+`step 6 @0x50110008 read 0x1ffbc7f8 wrote 0x1dfbc7f8`, `step 7 ... read
+0x00100800 wrote 0x00100000`, `step 8 @0x50115028 read 0xb6677180
+wrote 0xb6637180`, `step 9 ... wrote 0x02ec0000`, `SWITCHED`, the chip
+running on. DCM_CTRL's read-only DCM_CUR_ST [23:16] read 0x01, then 0x20
+after the request, 0x10 after the wait: the manual names no state, so
+nothing is judged on it. DCM_CTRL is written from the value just read,
+only the plan's bits changed. An RTC watchdog's reset (`rst:0x10`)
+restores the ROM's supply (every such start read READY again); a
+software restart (`rst:0x3`) keeps it.
+
+**The symptoms, side by side** (each start a fresh switch of the root):
+the memory clock at 160 MHz (core 320) without the switch 0 of 17 starts
+(each a trap, `esp32p4: restart`), with it 14 of 14 (`clock: ON_PLL,
+cpll cpu 320 mem 160 sys 160 apb 80 MHz`); the core at 400 MHz with
+ESP-IDF's 200 / 200 / 100 MHz without the switch 0 of 18 (restarts,
+`rst:0x7`, `rst:0x10`), with it 11 of 11 (`clock: ON_PLL, cpll cpu 400
+mem 200 sys 200 apb 100 MHz, cpll reg8 0xc5`); the memory clock at
+320 / 3 (106.7 MHz) without the switch 19 of 19. **The supply as the ROM
+leaves it is the cause of the two clock symptoms of B11380.** Not
+written and named: the analog I2C writes of `rtc_clk_init` (I2C_DIG_REG,
+I2C_BIAS) and `pmu_init`'s DREG_1P1, the brown-out's arming.
 
 ## The panel's picture and touch (ports/esp32p4/panel)
 

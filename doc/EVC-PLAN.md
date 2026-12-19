@@ -51283,3 +51283,40 @@ of the PMU until the user has approved the exact words, which the
 coordinator re-derives from the sources first. The eFuse is read through
 its read data registers only; no register of its controller is written.
 The decisions B11580, B11600 and B11601 are open and not built.
+
+### The supply and the clocks the ROM leaves; the stream's bound (e8/esp32p4-supply) (2026-12-19)
+
+The supply probe (`ports/esp32p4/supply`, `board.sh --times`, POWERON):
+`supply: efuse wafer_version_minor 2 major_lo 3 ... blk_version_minor 2
+blk_version_major 1`, `supply: efuse active_hp_dbias 6 active_lp_dbias
+4`, `supply: rom bias: dcm_vset 20 dcm_mode 0 xpd_bias 0`, `supply: rom
+hp regulator0: dbias 24 xpd 1 dbias_sel 1 hp_dbias_vol 24`, `supply: rom
+dcdc: switch_pd_en 0 force_pu 1 force_pd 0`, `LP_ANA_BOD_MODE1_CNTL
+@0x50113004 = 0x00000000`; the same after `clock: ON_PLL, cpll cpu 320
+mem 80`. [TRM] 16.4.1.1 (pp. 1423-1424) confirmed word for word: the
+HP system regulator "is only suitable for power-up and sleep modes".
+The switch (user's approval 2026-12-19, a test variant): `switch: read
+reg0 0xc6677180 bias 0x00500000 dcdc switch 0x00000001 dcm 0x00010000
+lp sys ctrl 0x1ffbc7f8, hp dbias 22 dcm vset 27: READY`, `step 8
+@0x50115028 read 0xb6677180 wrote 0xb6637180 now 0xb6637180`, `step 9
+@0x50115018 read 0x006c0000 wrote 0x02ec0000`, `SWITCHED`. Side by side,
+fresh switches of the root (rst:0x1, then rst:0x10, which restores the
+ROM's supply): `mem160` 0 of 17 (each `esp32p4: restart`), `switch160`
+14 of 14 `clock: ON_PLL, cpll cpu 320 mem 160 sys 160 apb 80 MHz`;
+`core400` 0 of 18 (`rst:0x7`, `rst:0x10`, restarts), `switch400` 11 of
+11 `clock: ON_PLL, cpll cpu 400 mem 200 sys 200 apb 100 MHz, cpll reg8
+0xc5`; `mem107` 19 of 19 `cpu 320 mem 106 sys 106 apb 53`. The stream
+(dsi, 60 MHz, a minute): `dsi: in the minute to second 60 2592 frames
+read, 2591 vsyncs, 0 underruns`; the box (link, 70 s): `stream at 70006
+ms, frames 1993 vsyncs 2991 underruns 641` (B11642). The AXI monitor
+(axi, 60 MHz): `axi: AVERAGE vdma_mst1, 100 ms: 3 frames`, `psram
+counters 0x00010000 0x00030003 0x00230022 0x00000000 0x14090000
+0x78f90000`, `INSTANT ... windows 0x00000600 0x00000600 0x00000600
+0x00000618`; (axi80) `INSTANT vdma_mst1, 1000 ms: 29 frames, 57 vsyncs,
+28 underruns`, `psram counters 0x00010000 0x00030003 0x03f00022 ...
+windows 0x00000000 0x000007b9 0x000007b3 0x000007c0, reads (id, burst)
+0x0000500f`; `axi: icm ... slv arb priority 0x00000000 mst arqos
+0x00000000`: one outstanding 16-beat read of 8 B, 34-35 cycles to the
+first data, the monitor's (memory) clock about 80 MHz (B11640). Left:
+the 80 MHz stream with the switch and a faster memory clock; which
+programs switch (B11643, the user's); the brown-out's arming (B11641).
