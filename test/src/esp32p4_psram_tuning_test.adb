@@ -53,6 +53,8 @@ procedure ESP32P4_PSRAM_Tuning_Test is
    First, Length : Natural;
    Ref_Or, Ref_And : Unsigned_32;
 
+   type Offsets_T is array (Positive range <>) of Unsigned_32;
+
 begin
    --  the delay table: DQS delayed 15 .. 1, nothing, then the data 1 .. 15
    Check (DQS_Delay (0) = 15 and then Data_Delay (0) = 0, "point 0: the DQS by 15");
@@ -148,6 +150,44 @@ begin
       Check (Reference (2 * I + 1) = not Reference (2 * I),
              "the reference: pair" & I'Image & " complementary");
    end loop;
+
+   --  The memory probe's pattern: every byte of an aligned 256 B block
+   --  distinct, every word and every beat naming its own offset, a beat
+   --  from elsewhere naming where it belongs
+   for Block of Offsets_T'(0, 16#30_0000# + 16#1_2300#, 16#1FF_FF00#) loop
+      declare
+         Seen : array (Unsigned_32 range 0 .. 255) of Boolean := (others => False);
+         Distinct : Boolean := True;
+         B : Unsigned_32;
+      begin
+         for O in 0 .. Unsigned_32'(255) loop
+            B := Shift_Right (Pattern_Word (Block + O - O mod 4), 8 * Natural (O mod 4))
+                 and 16#FF#;
+            Distinct := Distinct and then not Seen (B);
+            Seen (B) := True;
+         end loop;
+         Check (Distinct, "pattern: the 256 bytes of the block at" & Block'Image & " distinct");
+      end;
+   end loop;
+   for O of Offsets_T'(0, 4, 16#3C#, 16#40#, 16#7FC#, 16#800#, 16#4000#,
+                       16#10_0030#, 16#1FF_FFFC#)
+   loop
+      Check (Word_Origin (Pattern_Word (O)) = (True, O), "pattern: the word at" & O'Image);
+      Check (Beat_Origin (O, Unsigned_16 (Pattern_Word (O) and 16#FFFF#)) = (True, O)
+             and then Beat_Origin (O + 2, Unsigned_16 (Shift_Right (Pattern_Word (O), 16)))
+                      = (True, O + 2),
+             "pattern: the two beats at" & O'Image);
+   end loop;
+   Check (Beat_Origin (16#10_0030#, Unsigned_16 (Pattern_Word (16#10_0070#) and 16#FFFF#))
+          = (True, 16#10_0070#), "pattern: a lower beat from the next line");
+   Check (Beat_Origin (16#10_0832#, Unsigned_16 (Shift_Right (Pattern_Word (16#10_0030#), 16)))
+          = (True, 16#10_0032#), "pattern: an upper beat from 2 KB below");
+   Check (Beat_Origin (16#10_0030#, Unsigned_16 (Shift_Right (Pattern_Word (16#10_002C#), 16)))
+          = (True, 16#10_002E#), "pattern: the upper beat of the word before, held");
+   Check (not Beat_Origin (16#40#, 0).Known and then not Beat_Origin (16#40#, 16#FFFF#).Known,
+          "pattern: a beat of zeros or ones names no origin");
+   Check (not Word_Origin (Rotate_Left (Pattern_Word (16#40#), 16)).Known,
+          "pattern: a word with its halves swapped is no word of the pattern");
 
    Ada.Text_IO.Put_Line ("esp32p4_psram_tuning_test:" & Checks'Image & " checks,"
                          & Failures'Image & " failures");

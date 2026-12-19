@@ -51320,3 +51320,51 @@ windows 0x00000000 0x000007b9 0x000007b3 0x000007c0, reads (id, burst)
 first data, the monitor's (memory) clock about 80 MHz (B11640). Left:
 the 80 MHz stream with the switch and a faster memory clock; which
 programs switch (B11643, the user's); the brown-out's arming (B11641).
+
+### The external RAM at 200 MHz: the fault through the cache (e8/esp32p4-ram-200) (2026-12-19)
+
+The cause: with the core and the memory clock on the ROM's 40 MHz
+crystal, the cache's write burst to the PSRAM lands late by beats that
+grow with the bus; with `ESP32P4_CPU_Clock.Start` first (memory clock
+80 MHz) it does not. The psram program tested with the core on the
+crystal; the box never runs so. The probe: `PSRAM_Map` (variants map,
+mapfast, box, soak, box200, soak200; supply and supplybox need
+`ports/esp32p4/supply`, merged from e8/esp32p4-supply first), the
+pattern `ESP32P4_PSRAM_Tuning.Pattern_Word` (113 host checks).
+Captured (`board.sh`, `rst:0x1 (POWERON)` each; offset 0x100000):
+
+    (a) core on the crystal, written through the cache at 200, read at 200 and at 100:
+    map A w200 r200 cache 0x00100000: 0:+12106 1:+7666 2:+12106 3:+7666 4:+12106 5:+7666 6:+12106 7:-14 8:-14 ... 31:-14
+    counts A w200 r200 cache: 16384 lines of 16384 differ, 1048528 bytes, held 7, unknown 0, lost 0
+    counts B w200 r100 command: 16384 lines of 16384 differ, 1048528 bytes, held 7, unknown 0, lost 0
+    counts w100 r200 cache: 0 lines of 16384 differ (uncached 0, command 0)
+    counts C wcmd200 r100 cache: 0 lines of 16384 differ (written by the command side at 200)
+    (c) core on the crystal, codes of 200, 64 KB written through the cache, read by the command side:
+    counts rate 100 (mpll 200 / 2): 0 lines   rate 100 (mpll 400 / 4): 0   rate 120: 0   rate 140: 0
+    counts rate 150 (mpll 300 / 2) distances: -6 x32710    rate 160: -8 x32702    rate 200: -14 x32658
+    take rate ... asked 180 (mpll 360): then rst:0x10 (CHIP_LP_WDT_RESET)
+    the same with the supply switched (variant supply): 150 -6 x32702, 160 -8 x32692, 200 -14 x32658
+    write dummy at 200: 12 -> -14, 10 -> -12, 8 -> -8, 6 -> -4, below 6 a restart (rst:0x3)
+    (on/off) core at 320 MHz, memory clock 80 (variant mapfast): rate 100 .. 200 MHz including 180: 0 lines each;
+    write dummy 12 -> 0, 11 -> 0, 10 -> +4 x30720, 8 -> +8, 6 -> +12
+    (5) as the box starts at 200 (variant box200), three cold starts alike:
+    box: bus 200 MHz, phase 0, points ----#######################---- -> 15, margin, written 100, lost 0
+    probe: done, 369098752 B read, 0 B differ
+    soak200: soak: 540 s, passes 207, 6945767424 B read, 0 B differ
+    (4) as the box starts at 100 (variant box): points ###########################---- -> 13, 369098752 B read, 0 B differ
+    after the supply's switch (supplybox): points #############################-- -> 14, 369098752 B read, 0 B differ
+
+(b) Where in the line: every line of the 1 MB; by byte 16 383 for
+bytes 0 .. 47 and 16 384 for 48 .. 63, by line in a 2 KB page 512 each:
+not the row or page, the whole burst shifted. (d) The same counts
+in every boot (three POWERON runs and the restarts). A cliff per rate,
+not a margin; at 100 MHz absent at either memory clock. Fell: B11561's
+"fails through the cache" (the test's clock), the README's "the cache's
+bursts at 200 MHz are left", round 115's 200 MHz trials (a second
+`Use_Rate` at the same rate fell to the crystal's 20 MHz: `Try_Rate`
+now resets at every rate, B11620). Left: the rate to build in, 200 MHz
+proposed (B11621, the user's); the memory clock's threshold between 40
+and 80 MHz (B11622); the window at the end of a soak (the soak
+overwrote the scan's reference); 100 MHz on three cold starts and a
+soak at 100 MHz (one run each way here); the device's data sheet and
+item 3's register table (not needed once the cause turned on and off).

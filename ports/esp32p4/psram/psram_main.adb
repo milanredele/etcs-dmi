@@ -31,6 +31,7 @@
 
 with ESP32P4_Board;        use ESP32P4_Board;
 with ESP32P4_Clock;
+with ESP32P4_CPU_Clock;
 with ESP32P4_LDO;          use ESP32P4_LDO;
 with ESP32P4_LDO_Chip;
 with ESP32P4_PSRAM;
@@ -289,6 +290,10 @@ procedure PSRAM_Main is
 
 begin
    Stop_Boot_Watchdogs;
+   if PSRAM_Probe.As_The_Box then
+      ESP32P4_CPU_Clock.Start;
+      Put_Line ("psram: core at " & Image (Unsigned_64 (ESP32P4_CPU_Clock.CPU_MHz)) & " MHz");
+   end if;
    ESP32P4_Clock.Start;
    Put_Line ("psram: target " & Name & ", time by " & ESP32P4_Clock.Source);
    Supplies;
@@ -302,6 +307,11 @@ begin
    ESP32P4_PSRAM.Start (On_Chip, Modes, Echo);
    ESP32P4_PSRAM.Talk_Steps := False;
    PSRAM_Probe.After_Start;
+   --  a variant that takes the program over leaves the rest out of the
+   --  image (the loader's region is full)
+   if PSRAM_Probe.Takes_Over then
+      Idle;
+   end if;
    PSRAM_Trace.Registers;
    Put_Line ("psram: controller up, bus " & Image (Unsigned_64 (ESP32P4_PSRAM.Rate_Taken))
              & " MHz (asked " & Image (Unsigned_64 (ESP32P4_PSRAM_Tuning.MHz (Rate)))

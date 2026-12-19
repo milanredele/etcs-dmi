@@ -17,7 +17,6 @@
 with System;                  use System;
 with System.Storage_Elements; use System.Storage_Elements;
 with ESP32P4_Board;
-with ESP32P4_PSRAM_Target;
 
 package body ESP32P4_PSRAM is
 
@@ -524,14 +523,16 @@ package body ESP32P4_PSRAM is
    --  rate read back. (ESP-IDF's second try at 200 MHz with ENX_CAP 1
    --  after a failed first calibration is not taken: the MPLL is then
    --  not used)
+   procedure Analog_Reset (OK : in out Boolean) is
+      Old : Unsigned_8;
+   begin
+      Analog (1, 0, 16#20#, Old, OK);
+      Analog (1, 16#20#, 16#20#, Old, OK);
+   end Analog_Reset;
+
    procedure Start_MPLL is
       OK  : Boolean := True;
       Old : Unsigned_8;
-      procedure Analog_Reset is
-      begin
-         Analog (1, 0, 16#20#, Old, OK);
-         Analog (1, 16#20#, 16#20#, Old, OK);
-      end Analog_Reset;
    begin
       if MPLL_Up then
          return;
@@ -545,13 +546,14 @@ package body ESP32P4_PSRAM is
       Analog (3, 16#30#, 16#30#, Old, OK);
       Analog (1, 0, 4, Old, OK);
       Analog (2, MPLL_Div_Byte (500, 0), 16#F8#, Old, OK);
-      Analog_Reset;
+      Analog_Reset (OK);
       OK := OK and then Calibrated;
       Analog (2, MPLL_Div_Byte (MPLL_MHz, 0), 16#F8#, Old, OK);
-      Analog_Reset;
+      Analog_Reset (OK);
       OK := OK and then Calibrated;
       Analog (2, 0, 0, Old, OK);
       MPLL_Up := OK and then MPLL_Rate (Old) = MPLL_MHz;
+      MPLL_Now := (if MPLL_Up then MPLL_MHz else 0);
       Tell ("mpll: " & (if MPLL_Up then "up" else "not up") & ", register 2 "
             & Hex4 (Unsigned_16 (Old)) & ", ana pll ctrl0 " & Hex8 (Reg (Ana_PLL_Ctrl)));
    end Start_MPLL;
@@ -577,7 +579,9 @@ package body ESP32P4_PSRAM is
       Field (CACHE_SCTRL, 6, 6, Rd_Dummy - 1);
       Field (CACHE_SCTRL, 14, 6, 31);
       Field (CACHE_SCTRL, 20, 2, 3);
-      Field (CACHE_SCTRL, 22, 6, Wr_Dummy - 1);
+      Field (CACHE_SCTRL, 22, 6,
+             (if Cache_Write_Dummy = 0 then Wr_Dummy
+              else Unsigned_32 (Cache_Write_Dummy)) - 1);
       --  SRAM_DWR_CMD / SRAM_DRD_CMD: the value (15:0), its length
       --  (31:28) 16 - 1
       Set (SRAM_DWR_CMD, Shift_Left (15, 28) or Sync_Write);
@@ -676,14 +680,14 @@ package body ESP32P4_PSRAM is
             return;
          end if;
       end if;
-      --  the device's latency codes for the rate, written from the
-      --  crystal as at the start
-      if Rate.Fast /= Fast then
-         Controller;
-         Restore_Pins;
-         Set_Modes (Rate.Fast);
-         Tell ("latency codes " & (if Fast then "of 200 MHz" else "of 80 MHz"));
-      end if;
+      --  the controller reset and the device's latency codes for the
+      --  rate written from the crystal as at the start, at every rate:
+      --  on the chip (2026-12-19) a scan right after another at the same
+      --  rate without the reset failed at every point
+      Controller;
+      Restore_Pins;
+      Set_Modes (Rate.Fast);
+      Tell ("latency codes " & (if Fast then "of 200 MHz" else "of 80 MHz"));
       Current_Rate := Rate;
       Set_Clock (Rate);
       --  [TT] mspi_timing_psram_init: the command side's variable dummy
@@ -777,7 +781,7 @@ package body ESP32P4_PSRAM is
          --  device's commands above ran from the crystal (on the chip,
          --  2026-12-18, with the SPLL / 6 from the start the mode
          --  registers read 0)
-         Use_Rate (ESP32P4_PSRAM_Target.Rate, ESP32P4_PSRAM_Target.Fallback);
+         Use_Rate (Start_Rate, ESP32P4_PSRAM_Target.Fallback);
       else
          Current_Rate := ESP32P4_PSRAM_Target.Rate;
          Set_Clock (Current_Rate);
@@ -800,5 +804,66 @@ package body ESP32P4_PSRAM is
       Set (MMU_INDEX, N);
       return Reg (MMU_CONTENT);
    end Entry_Of;
+
+   procedure Modes_Now (Modes : out Mode_Registers_T) is
+   begin
+      Get_Modes (Modes);
+      if Timeouts > 0 then
+         Recover;
+      end if;
+   end Modes_Now;
+
+   procedure Read_Line (Offset : Unsigned_32; Line : out Line_T; Line_Lost : out Boolean) is
+      B : Block_T := (others => 0);
+   begin
+      Transfer (Sync_Read, Offset, Rd_Dummy, False, B);
+      Line_Lost := Timeouts > 0;
+      if Line_Lost then
+         Recover;
+      end if;
+      for I in Line'Range loop
+         Line (I) := B (I);
+      end loop;
+   end Read_Line;
+
+   procedure Write_Line (Offset : Unsigned_32; Line : Line_T; Line_Lost : out Boolean) is
+      B : Block_T;
+   begin
+      for I in Line'Range loop
+         B (I) := Line (I);
+      end loop;
+      Transfer (Sync_Write, Offset, Wr_Dummy, True, B);
+      Line_Lost := Timeouts > 0;
+      if Line_Lost then
+         Recover;
+      end if;
+   end Write_Line;
+
+   procedure Set_MPLL (Rate_MHz : Positive) is
+      OK  : Boolean := True;
+      Old : Unsigned_8;
+   begin
+      if not MPLL_Up then
+         Start_MPLL;
+      end if;
+      if not MPLL_Up or else MPLL_Now = Rate_MHz then
+         return;
+      end if;
+      --  the PSRAM's core clock off the MPLL while it changes: the
+      --  crystal, the bus at 20 MHz
+      Field (PERI_CLK_CTRL00, 12, 2, 0);
+      Field (PERI_CLK_CTRL00, 16, 8, 0);
+      Set (SRAM_CLK, Clock_Word (2));
+      Set (S1_CLOCK, Clock_Word (2));
+      Current_Rate := Crystal;
+      Field (Ana_PLL_Ctrl, 9, 1, 1);
+      Analog (2, MPLL_Div_Byte (Rate_MHz, 0), 16#F8#, Old, OK);
+      Analog_Reset (OK);
+      OK := OK and then Calibrated;
+      Analog (2, 0, 0, Old, OK);
+      MPLL_Now := (if OK then MPLL_Rate (Old) else 0);
+      Tell ("mpll: register 2 " & Hex4 (Unsigned_16 (Old)) & " for "
+            & Hex4 (Unsigned_16 (Rate_MHz)) & " (hex) MHz");
+   end Set_MPLL;
 
 end ESP32P4_PSRAM;

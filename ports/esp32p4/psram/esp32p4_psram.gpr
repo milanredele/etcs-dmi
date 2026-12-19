@@ -18,14 +18,23 @@ project ESP32P4_PSRAM is
    end case;
 
    --  a test's variant (PSRAM_Probe: variant/none, the default; rom, the
-   --  ROM's two SPI functions measured and printed, see its spec)
-   type Variant_T is ("none", "rom");
+   --  ROM's two SPI functions measured and printed, see its spec; map,
+   --  mapfast, box and soak, the memory probe of PSRAM_Map; supply and
+   --  supplybox, map and box after the supply's switch of the package
+   --  e8/esp32p4-supply: they build only with its directory ../supply)
+   type Variant_T is ("none", "rom", "map", "mapfast", "box", "soak",
+                      "box200", "soak200", "supply", "supplybox");
    Variant : Variant_T := external ("ESP32P4_TEST", "none");
+   Supply_Dirs := ();
+   case Variant is
+      when "supply" | "supplybox" => Supply_Dirs := ("../supply", "../supply/plan");
+      when others => null;
+   end case;
 
    for Languages use ("Ada", "Asm_Cpp");
    for Source_Dirs use
      (".", Target, "../first", "../link", "../../mem",
-      "../clock", "../clock/" & Host, "variant/" & Variant);
+      "../clock", "../clock/" & Host, "variant/" & Variant) & Supply_Dirs;
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
       "clock_main.adb",
@@ -59,7 +68,8 @@ project ESP32P4_PSRAM is
       --  (the variant rom gives the two to its wrappers' callees and
       --  the names to the wrappers)
       case Variant is
-         when "none" =>
+         when "none" | "map" | "mapfast" | "box" | "soak" | "box200" | "soak200"
+            | "supply" | "supplybox" =>
             for Switches ("Ada") use
               ("-T", ESP32P4_PSRAM'Project_Dir & "../eth/memory.ld",
                "-Wl,--defsym=esp_rom_spi_cmd_config=0x4fc00108",

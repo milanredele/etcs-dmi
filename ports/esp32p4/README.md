@@ -1320,6 +1320,70 @@ ms, the core on the crystal; uncached 11 744 ms). Its window is points
 0 .. 27 at 100 MHz, the chosen 13 with thirteen on one side and
 fourteen on the other.
 
+**200 MHz: the fault found at its cause, on the chip, 2026-12-19**
+(e8/esp32p4-ram-200). The probe (`PSRAM_Map`, the psram program's
+variants `map`, `mapfast`, `box`, `soak`, `box200`, `soak200`; `supply`
+and `supplybox` only with the package e8/esp32p4-supply's
+`ports/esp32p4/supply`): the word at the device's offset O is
+`ESP32P4_PSRAM_Tuning.Pattern_Word (O)`, every byte of an aligned 256 B
+block distinct, each 16-bit beat naming the beat it belongs to; a check
+prints a map of each first wrong line (per beat its distance in bytes
+from where its value belongs) and the counts by byte in the line, by
+line in a 2 KB page and by distance. What the chip showed:
+
+1. **The read is right, the cache's write is wrong.** Written through
+   the cache at 100 MHz and read at 200 MHz through the cache, the
+   uncached view and the command side (64 B a command): 0 of 16 384
+   lines differ in each. Written through the cache at 200 MHz: every
+   line differs, read by all three paths and also at 100 MHz alike:
+   `map ... 0x00100000: 0:+12106 1:+7666 ... 6:+12106 7:-14 8:-14 ...
+   31:-14`, beats 7 .. 31 hold the beat 14 bytes (7 beats) before
+   them, beats 0 .. 6 bytes from no neighbour: the write burst lands
+   seven edges late. Written by the command side at 200 MHz (the same
+   12 dummy edges): 0 differ.
+2. **By the rate, the core on the ROM's crystal** (codes of 200 MHz at
+   every rate, the MPLL's other dividers): 100 (MPLL 200 / 2 and 400 /
+   4), 120, 140 MHz 0 lines; 150 MHz every line by -6, 160 by -8, 200 by
+   -14; 180 MHz the cache's write never ended (`rst:0x10
+   (CHIP_LP_WDT_RESET)`, the RTC watchdog of 20 s). A cliff in each
+   rate (every line, the same bytes, the same counts in every boot),
+   a shift that grows with the rate.
+3. **The cache's write dummy** (`Cache_Write_Dummy`) at 200 MHz: 12 ->
+   -14, 10 -> -12, 8 -> -8, 6 -> -4, below 6 a restart: never 0.
+4. **The cause: the memory clock.** The same program with
+   `ESP32P4_CPU_Clock.Start` first (the core at 320 MHz, the memory
+   clock at 80 MHz, variant `mapfast`): 0 lines at every rate from 100
+   to 200 MHz including 180, the write dummy 12 exact (10 -> +4, 8 ->
+   +8, 6 -> +12: one cycle per two edges). With the core on the 40 MHz
+   crystal the cache's side cannot feed the write burst; the round's
+   earlier "fails through the cache" came from the psram program, which
+   tested with the core on the crystal. The supply switched to the
+   DC/DC (e8/esp32p4-supply's `ESP32P4_Supply_Chip.Switch`, variant
+   `supply`, core on the crystal) changes nothing: the same -6, -8, -14.
+5. **As the box starts at 200 MHz** (variant `box200`: CPU_Clock, the
+   clock, one `Start` with one `Use_Rate` asked 200 MHz, the fallback as
+   built): `box: bus 200 MHz, phase 0, points ----#######################----
+   -> 15, margin`, ten passes of the 32 MB through the cache and one
+   uncached, `probe: done, 369098752 B read, 0 B differ`, three cold
+   starts (`rst:0x1 (POWERON)`).
+6. **A scan right after another at the same rate failed at every
+   point** when the controller was not reset between them (the second
+   `Use_Rate` fell to the crystal's 20 MHz silently): `Try_Rate` now
+   resets the controller and writes the latency codes at every rate.
+7. **The soak at 200 MHz** (variant `soak200`, nine minutes): `soak:
+   540 s, passes 207, 6945767424 B read, 0 B differ`; the scan at its
+   end found no point because the soak had overwritten the scan's
+   reference at the device's 0x80 (an omission of the probe, not of
+   the memory: `written 100`).
+8. **100 MHz, the rate built in, as the box starts** (variant `box`):
+   `box: bus 100 MHz, phase 0, points ###########################----
+   -> 13, margin`, `probe: done, 369098752 B read, 0 B differ`; after
+   the supply's switch (variant `supplybox`) `points
+   #############################-- -> 14`, 369 098 752 B, 0 differ.
+   The fault of 200 MHz is a cliff that needs a slow memory clock: at
+   100 MHz it is absent at either memory clock (0 lines with the core on
+   the crystal too), not rarer.
+
 ## The display (ports/esp32p4/dsi)
 
 The plan of the driver, from [TRM] chapter 44 (pp. 2633-2722), its

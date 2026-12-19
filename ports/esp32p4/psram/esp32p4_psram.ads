@@ -36,6 +36,7 @@
 
 with Interfaces;           use Interfaces;
 with ESP32P4_PSRAM_Tuning; use ESP32P4_PSRAM_Tuning;
+with ESP32P4_PSRAM_Target;
 
 package ESP32P4_PSRAM is
 
@@ -130,8 +131,22 @@ package ESP32P4_PSRAM is
    Cache_Var_Dummy : Boolean := True;
    Cache_Dummy_Out : Boolean := True;
 
+   --  The cache side's write dummy in edges (SRAM_WDUMMY_CYCLELEN + 1),
+   --  0 for that of the latency codes in force (the command side's): for
+   --  the psram program's probes
+   Cache_Write_Dummy : Natural range 0 .. 64 := 0;
+
+   --  MSPI0 set for the cache's accesses with the latency codes and the
+   --  probes' settings in force ([PS] s_config_mspi_for_psram; Use_Rate
+   --  ends with it)
+   procedure For_The_Cache;
+
    --  The bus's rate in force, in MHz
    Rate_Taken : Natural := 20;
+
+   --  The rate Start asks of Use_Rate: the scenario's, or a probe's
+   --  (the psram program's variants box200 and soak200)
+   Start_Rate : Rate_T := ESP32P4_PSRAM_Target.Rate;
 
    --  Rate set and, when tuned, scanned (Last_Scan; the chosen phase and
    --  point left set); an untuned rate's pins as the reset left them. The
@@ -150,5 +165,29 @@ package ESP32P4_PSRAM is
 
    --  The MMU's entry N as read back
    function Entry_Of (N : Unsigned_32) return Unsigned_32;
+
+   --  The memory probe's tools (the psram program's variant map, never
+   --  the box's): a line of 64 B read or written by the command side
+   --  (MSPI1, one command of the 64 B FIFO, Sync_Read or Sync_Write
+   --  with the dummies of the latency codes in force) at the device's
+   --  offset Offset; Line_Lost when the command did not end (the
+   --  controller recovered as in a scan)
+   type Line_T is array (Unsigned_32 range 0 .. 15) of Unsigned_32;
+
+   --  The device's mode registers read now, at the rate and latency
+   --  codes in force
+   procedure Modes_Now (Modes : out Mode_Registers_T);
+   procedure Read_Line (Offset : Unsigned_32; Line : out Line_T; Line_Lost : out Boolean);
+   procedure Write_Line (Offset : Unsigned_32; Line : Line_T; Line_Lost : out Boolean);
+
+   --  The MPLL's rate in force (0 before its start), and the MPLL taken
+   --  to Rate_MHz (a multiple of 20) by the analog writes of its start
+   --  (register 2's divider, the analog reset, the calibration: the same
+   --  writes with another divider), the PSRAM's clocks on the crystal at
+   --  20 MHz meanwhile: a Try_Rate or Use_Rate follows. MPLL_Now is the
+   --  rate read back, 0 when the calibration did not end
+   MPLL_Now : Natural := 0;
+   procedure Set_MPLL (Rate_MHz : Positive)
+     with Pre => Rate_MHz mod 20 = 0 and then Rate_MHz in 200 .. 500;
 
 end ESP32P4_PSRAM;

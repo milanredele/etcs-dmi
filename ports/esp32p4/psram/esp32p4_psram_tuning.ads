@@ -142,4 +142,42 @@ package ESP32P4_PSRAM_Tuning is
       then Rotate_Left (Unsigned_32'(16#55AA_33CC#), I mod 32)
       else not Rotate_Left (Unsigned_32'(16#55AA_33CC#), (I - 1) mod 32));
 
+   --  The memory probe's pattern: the word at the device's byte offset O
+   --  (a multiple of 4) is four bytes, each byte's two top bits its lane
+   --  within the word (0 .. 3) and its six low bits a field of O mixed
+   --  with the word's index W = O / 4 mod 64 in its 256 B block: lane 0
+   --  W, lane 1 K1 + W, lane 2 K2 + 3 W, lane 3 K3 + 5 W + K1 (mod 64),
+   --  where K1 = O / 256, K2 = O / 16 KB, K3 = O / 1 MB (each mod 64).
+   --  So the 256 bytes of an aligned block (a cache line and its three
+   --  neighbours) all differ, a byte read in the wrong lane shows by its
+   --  top bits, and a 16-bit beat alone (the bus's unit, x16 DDR) names
+   --  the beat it belongs to within its 16 KB, a whole word anywhere in
+   --  64 MB (Beat_Origin, Word_Origin)
+   function Field_Of (O : Unsigned_32; Shift : Natural) return Unsigned_32 is
+     (Shift_Right (O, Shift) and 63);
+
+   function Pattern_Word (O : Unsigned_32) return Unsigned_32 is
+     (Field_Of (O, 2)
+      or Shift_Left (16#40# or ((Field_Of (O, 8) + Field_Of (O, 2)) and 63), 8)
+      or Shift_Left (16#80# or ((Field_Of (O, 14) + 3 * Field_Of (O, 2)) and 63), 16)
+      or Shift_Left (16#C0# or ((Field_Of (O, 20) + 5 * Field_Of (O, 2)
+                                 + Field_Of (O, 8)) and 63), 24));
+
+   --  The device's offset a 16-bit beat read at offset At (even) belongs
+   --  to by its value: a beat of lanes 0 and 1 (a word's lower half) or 2
+   --  and 3 (its upper half) decoded within At's 16 KB (the upper half
+   --  by At's K2 and K3); Known False for a beat of other lanes (a
+   --  constant, a byte from another lane, a beat of no pattern)
+   type Origin_T is record
+      Known  : Boolean := False;
+      Origin : Unsigned_32 := 0;
+   end record;
+
+   function Beat_Origin (At_Offset : Unsigned_32; Beat : Unsigned_16) return Origin_T;
+
+   --  The device's offset a whole word read belongs to, anywhere in the
+   --  64 MB its fields name; Known False unless its lanes are 0 .. 3 in
+   --  order
+   function Word_Origin (Word : Unsigned_32) return Origin_T;
+
 end ESP32P4_PSRAM_Tuning;
