@@ -19,12 +19,22 @@
 --  default: nothing done around the PSRAM's start); rom, the stack the
 --  ROM's two SPI functions use below their caller measured over the
 --  start, their first instructions printed and the rate after a restart
---  (variant/rom).
+--  (variant/rom); map, mapfast, box and soak, the memory probe of
+--  PSRAM_Map after the start (map the questions of the fault at 200 MHz
+--  with the core on the ROM's crystal, mapfast the same with the core on
+--  its PLL, box the 32 MB as the box starts, soak the same for minutes).
 
 package PSRAM_Probe is
 
    --  Called right before and right after ESP32P4_PSRAM.Start
    procedure Before_Start is null;
    procedure After_Start is null;
+
+   --  Whether the program starts as the box does: ESP32P4_CPU_Clock.Start
+   --  first (the core at 320 MHz, the memory clock at 80 MHz)
+   As_The_Box : constant Boolean := False;
+
+   --  Whether After_Start never returns (the program's own test left out)
+   Takes_Over : constant Boolean := False;
 
 end PSRAM_Probe;

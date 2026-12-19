@@ -33,4 +33,8 @@ package PSRAM_Probe is
    procedure Before_Start;
    procedure After_Start;
 
+   --  The core left on the ROM's crystal
+   As_The_Box : constant Boolean := False;
+   Takes_Over : constant Boolean := False;
+
 end PSRAM_Probe;

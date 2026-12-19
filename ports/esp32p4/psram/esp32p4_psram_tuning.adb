@@ -81,4 +81,48 @@ package body ESP32P4_PSRAM_Tuning is
         or Unsigned_32 (D - 1);
    end Clock_Word;
 
+   --  A byte's lane (its two top bits) and field (its six low bits)
+   function Lane (B : Unsigned_32) return Unsigned_32 is (Shift_Right (B, 6) and 3);
+   function Low6 (B : Unsigned_32) return Unsigned_32 is (B and 63);
+
+   function Beat_Origin (At_Offset : Unsigned_32; Beat : Unsigned_16) return Origin_T is
+      Lo   : constant Unsigned_32 := Unsigned_32 (Beat) and 16#FF#;
+      Hi   : constant Unsigned_32 := Shift_Right (Unsigned_32 (Beat), 8);
+      Base : constant Unsigned_32 := At_Offset and not 16#3FFF#;
+      W, K1 : Unsigned_32;
+   begin
+      if Lane (Lo) = 0 and then Lane (Hi) = 1 then
+         W := Low6 (Lo);
+         K1 := (Low6 (Hi) - W) and 63;
+         return (True, Base or Shift_Left (K1, 8) or Shift_Left (W, 2));
+      elsif Lane (Lo) = 2 and then Lane (Hi) = 3 then
+         --  43 is the inverse of 3 modulo 64
+         W := ((Low6 (Lo) - Field_Of (At_Offset, 14)) * 43) and 63;
+         K1 := (Low6 (Hi) - Field_Of (At_Offset, 20) - 5 * W) and 63;
+         return (True, Base or Shift_Left (K1, 8) or Shift_Left (W, 2) or 2);
+      else
+         return (False, 0);
+      end if;
+   end Beat_Origin;
+
+   function Word_Origin (Word : Unsigned_32) return Origin_T is
+      B0 : constant Unsigned_32 := Word and 16#FF#;
+      B1 : constant Unsigned_32 := Shift_Right (Word, 8) and 16#FF#;
+      B2 : constant Unsigned_32 := Shift_Right (Word, 16) and 16#FF#;
+      B3 : constant Unsigned_32 := Shift_Right (Word, 24);
+      W, K1, K2, K3 : Unsigned_32;
+   begin
+      if Lane (B0) /= 0 or else Lane (B1) /= 1 or else Lane (B2) /= 2
+        or else Lane (B3) /= 3
+      then
+         return (False, 0);
+      end if;
+      W := Low6 (B0);
+      K1 := (Low6 (B1) - W) and 63;
+      K2 := (Low6 (B2) - 3 * W) and 63;
+      K3 := (Low6 (B3) - 5 * W - K1) and 63;
+      return (True, Shift_Left (K3, 20) or Shift_Left (K2, 14) or Shift_Left (K1, 8)
+                    or Shift_Left (W, 2));
+   end Word_Origin;
+
 end ESP32P4_PSRAM_Tuning;
