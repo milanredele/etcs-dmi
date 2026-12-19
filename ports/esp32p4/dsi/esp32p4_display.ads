@@ -114,4 +114,9 @@ package ESP32P4_Display is
    --  the bridge's FIFO status read now
    function Served_Counts return Measure_T;
 
+   --  The panel's pixel clock for the next Start_Panel, in place of
+   --  ESP32P4_DSI_Timing.Kit_Panel's (a divisor of 240 MHz: the display
+   --  program's test variant axi80); 0 keeps Kit_Panel's
+   procedure Use_Pixel_KHz (KHz : Natural);
+
 end ESP32P4_Display;

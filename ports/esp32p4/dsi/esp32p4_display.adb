@@ -29,25 +29,25 @@ with ESP32P4_PSRAM;
 with ESP32P4_PSRAM_Target;
 with ESP32P4_DSI_Timing;      use ESP32P4_DSI_Timing;
 with ESP32P4_VDMA;
-with ESP32P4_DSI_Test;
 with ILI9881C_Init;           use ILI9881C_Init;
 
 package body ESP32P4_Display is
 
-   --  The kit's panel at the pixel clock of the test variant
-   --  (ESP32P4_DSI_Test.Pixel_KHz; 0 keeps Kit_Panel's)
-   Panel_Timing : constant Video_Timing_T :=
-     (H_Active => Kit_Panel.H_Active, HSA => Kit_Panel.HSA,
-      HBP => Kit_Panel.HBP, HFP => Kit_Panel.HFP,
-      V_Active => Kit_Panel.V_Active, VSA => Kit_Panel.VSA,
-      VBP => Kit_Panel.VBP, VFP => Kit_Panel.VFP,
-      Pixel_KHz => (if ESP32P4_DSI_Test.Pixel_KHz = 0
-                    then Kit_Panel.Pixel_KHz
-                    else ESP32P4_DSI_Test.Pixel_KHz));
+   --  The kit's panel at the pixel clock Use_Pixel_KHz set (Kit_Panel's
+   --  unless a test's variant of the display's program sets another)
+   Panel_Timing : Video_Timing_T := Kit_Panel;
+
+   procedure Use_Pixel_KHz (KHz : Natural) is
+   begin
+      if KHz /= 0 then
+         Panel_Timing.Pixel_KHz := KHz;
+      end if;
+   end Use_Pixel_KHz;
 
    --  PLL_F240M_CLK divided for the panel's DPI clock
    --  (Kit_Panel's pixel clock: 60 MHz, a divider of 4)
-   DPI_Divider : constant Positive := 240_000 / Panel_Timing.Pixel_KHz;
+   function DPI_Divider return Positive is
+     (240_000 / Panel_Timing.Pixel_KHz);
    XTAL_KHz    : constant := 40_000;
 
    Mapped  : Boolean := False;

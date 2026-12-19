@@ -63,6 +63,7 @@ begin
    end if;
    --  the host's registers only after its bus clock (Start_Panel's
    --  first step): a read before it hangs the chip
+   ESP32P4_Display.Use_Pixel_KHz (ESP32P4_DSI_Test.Pixel_KHz);
    Put_Line ("etcs-dmi esp32p4 dsi: start");
    ESP32P4_Display.Start_Panel (Result);
    Put_Line ("dsi: host " & Status_T'Image (Result) & ", phy status "
