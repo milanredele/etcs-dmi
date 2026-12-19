@@ -51231,3 +51231,55 @@ MSPI PHY's power bit (PMU_RF_PWC_REG bit 24, as ESP-IDF's
 
 Three agents, 43.3 USD: e8/esp32p4-ram-speed 22.1, e8/esp32p4-robust
 16.1, the review 5.1.
+
+### Round 116 opened (2026-12-19)
+
+On the user's words: "Let's focus the next round around figuring out the
+board issues, mainly the nominal memory frequency. My concern is that
+using the lower frequency might hide some issue that can hit us later."
+The board is on the bench (a reset of what was in the flash: the picture
+program to `picture: done`, the panel at 0x45).
+
+The round's product is causes, not rates. We run the chip below its
+nominal figures in three places, each because the nominal one hung or
+failed: the core at 320 of 400 MHz and the memory clock at 80 MHz
+(B11380), the PSRAM at 100 of 200 MHz (B11561), the panel's pixel clock
+at 60 of 80 MHz (B11562).
+
+The user asked whether the manual was consulted. It is the first source
+of every driver here ([TRM], Version 1.0, all sixty-eight chapters
+published); it has no chapter for the PSRAM's MSPI controller, which is
+why that start came from ESP-IDF's sources. Re-read for the user's
+concern on 2026-12-19, it has a sentence the decision of 2026-12-18 on
+B11380 (nothing of the supply is written, the coordinator's
+recommendation) was taken without: [TRM] 16.4.1.1, PDF pages 1423 and
+1424: "The HP (high-performance) system regulator has strong drive
+capability, higher power consumption, and adjustable output voltage. It
+is only suitable for power-up and sleep modes." and "By default, the
+chip is powered by the HP system regulator when powered up. After
+power-up is complete, it is recommended to switch to the DCDC power
+supply for better efficiency and load capacity." Our programs never make
+that switch; ESP-IDF makes it before its first clock switch. Whether the
+ROM has made it is not read yet, and whether it is the cause of any of
+the three is a claim to test.
+
+Two build packages and the review:
+
+- e8/esp32p4-ram-200 (B11620 to B11639): the PSRAM at 200 MHz through
+  the cache: a pattern that tells where a wrong byte came from, the
+  fault by direction, by place in the line, by rate (a cliff or a
+  slope), the candidates by what ESP-IDF and the device's sheet set, and
+  the 100 MHz we run at examined with the same instrument and a soak
+  (B11561, B11602).
+- e8/esp32p4-supply (B11640 to B11659): the supply and the clocks as the
+  ROM leaves them, read on the chip, against the manual and ESP-IDF's
+  start, the board's schematic for the DC/DC, and the plan of the
+  switch; the stream's bound between pixel clocks of 60 and 80 MHz by
+  the manual's AXI performance monitor; the counts of the dsi program
+  and of the box (B11380, B11562, B11603).
+
+The supply's rule: reading is free; no package writes a supply's field
+of the PMU until the user has approved the exact words, which the
+coordinator re-derives from the sources first. The eFuse is read through
+its read data registers only; no register of its controller is written.
+The decisions B11580, B11600 and B11601 are open and not built.
