@@ -307,6 +307,8 @@ package body ESP32P4_DMI_Link is
    procedure Put_Stats is
       C : constant DMI_Link_Frame.Counters_T := Link.Counters;
       R : constant ESP32P4_EMAC_Ring.Counters_T := ESP32P4_EMAC.Counters;
+      S : constant ESP32P4_Display.Measure_T :=
+        ESP32P4_Display.Served_Counts;
    begin
       Put_Count ("etcs-dmi esp32p4 link: stats messages ", Messages);
       Put_Count (" datagrams_in ", Datagrams_In);
@@ -330,8 +332,28 @@ package body ESP32P4_DMI_Link is
       Put_Count (" draw_max ", Draw_Max);
       Put_Count (" draw_max_ms ", Unsigned_32 (Draw_Max_Ms));
       Put_Count (" changed_max ", Changed_Max);
+      Put_Count (" stream_frames ", Unsigned_32 (S.Frames));
+      Put_Count (" vsyncs ", Unsigned_32 (S.Vsyncs));
+      Put_Count (" underruns ", Unsigned_32 (S.Underruns));
       Put_Line ("");
    end Put_Stats;
+
+   --  The stream's counts since its start (ESP32P4_Display.Served_Counts:
+   --  a poll of the loop counts one vsync and one underrun at most) and
+   --  the box's milliseconds, a line every Stream_Print_Ms while the
+   --  stream runs, whether or not the on-board speaks
+   procedure Put_Stream (Now : Unsigned_64) is
+      S : constant ESP32P4_Display.Measure_T :=
+        ESP32P4_Display.Served_Counts;
+   begin
+      Put ("etcs-dmi esp32p4 link: stream at ");
+      Put (Image (Now));
+      Put_Count (" ms, frames ", Unsigned_32 (S.Frames));
+      Put_Count (" vsyncs ", Unsigned_32 (S.Vsyncs));
+      Put_Count (" underruns ", Unsigned_32 (S.Underruns));
+      Put (", bridge fifo ");
+      Put_Line (Hex (S.FIFO_Status));
+   end Put_Stream;
 
    --  A start's failure that knows itself: its line, then the chip's
    --  restart (ESP32P4_Board.Restart, which does not return; this
@@ -446,6 +468,9 @@ package body ESP32P4_DMI_Link is
    --  come at most once in this many ms of the clock
    Print_Ms : constant := 1_000;
 
+   --  The stream's counts while the stream runs, a line every ten seconds
+   Stream_Print_Ms : constant := 10_000;
+
    --  The cycle after which a test variant acts: two seconds of the loop
    Test_Cycle : constant := 40;
 
@@ -467,6 +492,7 @@ package body ESP32P4_DMI_Link is
    procedure Run is
       Cycle_Start : Unsigned_64;
       Last_Print  : Unsigned_64 := 0;
+      Last_Stream : Unsigned_64 := 0;
       Cycles    : Unsigned_32 := 0;
       Was_Lost  : Boolean;
       Sound     : DMI_Sounds.Sound_T;
@@ -545,6 +571,12 @@ package body ESP32P4_DMI_Link is
                             Display.Screen.Frame_Size));
                Put_Stats;
                Taken := 0;
+            end if;
+            if ESP32P4_Display.Streaming
+              and then Now_Ms - Last_Stream >= Stream_Print_Ms
+            then
+               Last_Stream := Now_Ms;
+               Put_Stream (Now_Ms);
             end if;
             ESP32P4_Stack_Guard.Check;
             ESP32P4_Watchdog.Feed;

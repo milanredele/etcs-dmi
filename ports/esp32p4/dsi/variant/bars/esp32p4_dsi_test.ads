@@ -26,4 +26,12 @@ package ESP32P4_DSI_Test is
 
    Bars : constant Boolean := True;
 
+   --  The AXI performance monitor's passes after the stream's start
+   --  (ESP32P4_AXI_Monitor; variants axi and axi80)
+   Axi : constant Boolean := False;
+
+   --  The panel's pixel clock in kHz, 0 for ESP32P4_DSI_Timing.Kit_Panel's
+   --  (axi80: 80 MHz, the maker's rate, PLL_F240M_CLK by 3)
+   Pixel_KHz : constant := 0;
+
 end ESP32P4_DSI_Test;

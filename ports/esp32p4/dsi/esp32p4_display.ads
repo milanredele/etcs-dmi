@@ -107,4 +107,11 @@ package ESP32P4_Display is
    end record;
    procedure Measure (Ms : Natural; M : out Measure_T);
 
+   --  What Serve has counted since the stream's start: the frames it gave
+   --  the VDMA again, and the polls that found the bridge's underrun or
+   --  vsync bit raised (a poll counts one of each at most, so a caller
+   --  that serves less often than a frame's time counts fewer than came);
+   --  the bridge's FIFO status read now
+   function Served_Counts return Measure_T;
+
 end ESP32P4_Display;

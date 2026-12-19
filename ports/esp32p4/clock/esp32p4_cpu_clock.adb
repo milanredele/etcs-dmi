@@ -205,7 +205,9 @@ package body ESP32P4_CPU_Clock is
       Outcome := No_Divider;
    end Switch;
 
-   procedure Start (Rate_MHz : Natural := Target_CPU_MHz) is
+   procedure Start
+     (Rate_MHz : Natural := Target_CPU_MHz;
+      Mem_MHz  : Natural := Box_Max_Mem_MHz) is
       P    : PLL_T;
       T    : Tree_T;
       OK_P : Boolean;
@@ -223,7 +225,7 @@ package body ESP32P4_CPU_Clock is
          return;
       end if;
       PLL_For (Rate_MHz, Crystal_MHz, P, OK_P);
-      Tree_For (PLL_MHz (P, Crystal_MHz), Rate_MHz, T, OK_T, Box_Max_Mem_MHz);
+      Tree_For (PLL_MHz (P, Crystal_MHz), Rate_MHz, T, OK_T, Mem_MHz);
       if not (OK_P and OK_T) then
          Result := No_Plan;
          return;

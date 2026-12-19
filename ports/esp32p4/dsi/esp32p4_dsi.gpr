@@ -25,8 +25,9 @@ project ESP32P4_DSI is
    end case;
 
    --  a test's variant (ESP32P4_DSI_Test: variant/none, the default;
-   --  bars, the host's colour bars in place of the frame)
-   type Variant_T is ("none", "bars");
+   --  bars, the host's colour bars in place of the frame; axi and axi80,
+   --  the AXI performance monitor on the stream at 60 and 80 MHz)
+   type Variant_T is ("none", "bars", "axi", "axi80");
    Variant : Variant_T := external ("ESP32P4_TEST", "none");
 
    for Source_Dirs use

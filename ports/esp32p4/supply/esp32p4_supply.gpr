@@ -1,0 +1,51 @@
+--  The supply's probe of the ESP32-P4 (ports/esp32p4/build.sh supply):
+--  the PMU's supply registers, the eFuse's calibration and the brown-out
+--  detector as the ROM leaves them and after the core's switch to the
+--  CPLL, read and printed, nothing of the supply written.
+project ESP32P4_Supply is
+
+   for Languages use ("Ada", "Asm_Cpp");
+   --  a test's variant (ESP32P4_Supply_Test: variant/none, the default;
+   --  mem107, the memory clock at 320 / 3 MHz; switch, the supply's
+   --  switch, never run without the user's approval)
+   type Variant_T is
+     ("none", "mem107", "switch", "mem160", "switch160", "core400",
+      "switch400");
+   Variant : Variant_T := External ("ESP32P4_TEST", "none");
+
+   for Source_Dirs use
+     (".", "plan", "../first", "../clock", "../../mem",
+      "../clock/" & External ("ESP32P4_HOST", "emulator"),
+      "variant/" & Variant);
+   for Excluded_Source_Files use
+     ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
+      "clock_main.adb");
+   for Object_Dir use "../../../obj/esp32p4/supply";
+   for Exec_Dir use "../../../obj/esp32p4/supply";
+   for Main use ("supply_main.adb");
+
+   package Builder is
+      for Executable ("supply_main.adb") use "supply";
+   end Builder;
+
+   package Compiler is
+      for Switches ("Ada") use
+        ("-O2", "-gnatwa", "-gnatw.X", "-g",
+         "-ffunction-sections", "-fdata-sections");
+      for Switches ("mem_c.adb") use
+        Compiler'Switches ("Ada")
+        & ("-fno-tree-loop-distribute-patterns", "-funroll-loops", "-gnatp");
+      for Switches ("Asm_Cpp") use ("-g");
+   end Compiler;
+
+   package Binder is
+      for Switches ("Ada") use ("-D8k");
+   end Binder;
+
+   package Linker is
+      for Switches ("Ada") use
+        ("-T", ESP32P4_Supply'Project_Dir & "../first/memory.ld",
+         "-Wl,--gc-sections", "-Wl,-Map=supply.map");
+   end Linker;
+
+end ESP32P4_Supply;
