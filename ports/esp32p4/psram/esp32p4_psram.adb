@@ -17,7 +17,6 @@
 with System;                  use System;
 with System.Storage_Elements; use System.Storage_Elements;
 with ESP32P4_Board;
-with ESP32P4_PSRAM_Target;
 
 package body ESP32P4_PSRAM is
 
@@ -782,7 +781,7 @@ package body ESP32P4_PSRAM is
          --  device's commands above ran from the crystal (on the chip,
          --  2026-12-18, with the SPLL / 6 from the start the mode
          --  registers read 0)
-         Use_Rate (ESP32P4_PSRAM_Target.Rate, ESP32P4_PSRAM_Target.Fallback);
+         Use_Rate (Start_Rate, ESP32P4_PSRAM_Target.Fallback);
       else
          Current_Rate := ESP32P4_PSRAM_Target.Rate;
          Set_Clock (Current_Rate);

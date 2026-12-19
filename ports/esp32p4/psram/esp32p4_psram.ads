@@ -36,6 +36,7 @@
 
 with Interfaces;           use Interfaces;
 with ESP32P4_PSRAM_Tuning; use ESP32P4_PSRAM_Tuning;
+with ESP32P4_PSRAM_Target;
 
 package ESP32P4_PSRAM is
 
@@ -142,6 +143,10 @@ package ESP32P4_PSRAM is
 
    --  The bus's rate in force, in MHz
    Rate_Taken : Natural := 20;
+
+   --  The rate Start asks of Use_Rate: the scenario's, or a probe's
+   --  (the psram program's variants box200 and soak200)
+   Start_Rate : Rate_T := ESP32P4_PSRAM_Target.Rate;
 
    --  Rate set and, when tuned, scanned (Last_Scan; the chosen phase and
    --  point left set); an untuned rate's pins as the reset left them. The

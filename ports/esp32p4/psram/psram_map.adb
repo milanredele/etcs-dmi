@@ -417,11 +417,13 @@ package body PSRAM_Map is
       Rate_Point (280, 2);
       Rate_Point (300, 2);
       Rate_Point (320, 2);
-      Rate_Point (360, 2);
       Rate_Point (400, 2);
       --  (a write dummy below 6 at 200 MHz ended in a restart, 2026-12-19)
       Write_Dummy_Sweep ("sweep 200", R200, 12, 6, True, True);
       Question ("Z w100 r100", R100, R100, Cached);
+      --  last: with the core on the crystal the cache's writes at 180 MHz
+      --  hung until the watchdog's reset (2026-12-19)
+      Rate_Point (360, 2);
       Stop_Boot_Watchdogs;
       Put_Line ("probe: done, " & Image (Bytes_Read) & " B read, "
                 & Image (Bytes_Wrong) & " B differ");
