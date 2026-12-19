@@ -27,6 +27,7 @@
 --  frame's rows.
 
 with Interfaces;
+with ESP32P4_AXI_Monitor;
 with ESP32P4_Board;       use ESP32P4_Board;
 with ESP32P4_Clock;
 with ESP32P4_CPU_Clock;
@@ -45,6 +46,7 @@ procedure ESP32P4_DSI_Main is
    Started  : Boolean := False;
    Ready    : Boolean;
    M        : ESP32P4_Display.Measure_T;
+   Sum      : ESP32P4_Display.Measure_T;
    Seconds  : Natural := 0;
 
    function Hex2 (B : Interfaces.Unsigned_8) return String is
@@ -61,6 +63,7 @@ begin
    end if;
    --  the host's registers only after its bus clock (Start_Panel's
    --  first step): a read before it hangs the chip
+   ESP32P4_Display.Use_Pixel_KHz (ESP32P4_DSI_Test.Pixel_KHz);
    Put_Line ("etcs-dmi esp32p4 dsi: start");
    ESP32P4_Display.Start_Panel (Result);
    Put_Line ("dsi: host " & Status_T'Image (Result) & ", phy status "
@@ -115,20 +118,35 @@ begin
       end if;
       ESP32P4_Display.Backlight (100);
    end if;
+   if Started and then ESP32P4_DSI_Test.Axi then
+      ESP32P4_AXI_Monitor.Start;
+      for Master in 1 .. 2 loop
+         ESP32P4_AXI_Monitor.Pass (ESP32P4_AXI_Monitor.Average, Master, 100);
+         ESP32P4_AXI_Monitor.Pass (ESP32P4_AXI_Monitor.Average, Master, 1000);
+         ESP32P4_AXI_Monitor.Pass (ESP32P4_AXI_Monitor.Instant, Master, 1000);
+      end loop;
+   end if;
    Put_Line ("dsi: done");
-   --  each second of the stream counted, the first five printed, then
-   --  one every ten seconds
+   --  every second of the stream counted and printed, and the sums of
+   --  each minute
    while ESP32P4_Display.Streaming loop
       ESP32P4_Display.Measure (1000, M);
       Seconds := Seconds + 1;
+      Sum.Frames := Sum.Frames + M.Frames;
+      Sum.Vsyncs := Sum.Vsyncs + M.Vsyncs;
+      Sum.Underruns := Sum.Underruns + M.Underruns;
       Put_Line ("dsi: in 1000 ms" & Natural'Image (M.Frames)
                 & " frames read," & Natural'Image (M.Vsyncs) & " vsyncs,"
                 & Natural'Image (M.Underruns) & " underruns; bridge fifo "
                 & Hex (M.FIFO_Status) & ", vdma status "
                 & Hex (ESP32P4_VDMA.Channel_Status) & ", vid pkt status "
                 & Hex (Peek (Host_Vid_Pkt_Status)));
-      if Seconds >= 5 then
-         ESP32P4_Display.Measure (9000, M);
+      if Seconds mod 60 = 0 then
+         Put_Line ("dsi: in the minute to second" & Natural'Image (Seconds)
+                   & Natural'Image (Sum.Frames) & " frames read,"
+                   & Natural'Image (Sum.Vsyncs) & " vsyncs,"
+                   & Natural'Image (Sum.Underruns) & " underruns");
+         Sum := (others => <>);
       end if;
    end loop;
    if Started then

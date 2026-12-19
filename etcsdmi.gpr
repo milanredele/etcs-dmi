@@ -23,7 +23,8 @@ project Etcsdmi is
       "ports/esp32p4/dsi",
       "ports/esp32p4/i2c",
       "ports/esp32p4/psram",
-      "ports/esp32p4/clock");
+      "ports/esp32p4/clock",
+      "ports/esp32p4/supply/plan");
    case Build is
       when "fast"  => for Object_Dir use "obj";
       when "debug" => for Object_Dir use "obj/debug";
@@ -44,7 +45,8 @@ project Etcsdmi is
                  "esp32p4_ldo_test.adb",
                  "esp32p4_clock_test.adb",
                  "esp32p4_watchdog_test.adb",
-                 "esp32p4_psram_tuning_test.adb");
+                 "esp32p4_psram_tuning_test.adb",
+                 "esp32p4_supply_test.adb");
 
    package Ide is
       for Vcs_Kind use "git";

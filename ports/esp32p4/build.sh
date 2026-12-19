@@ -106,7 +106,9 @@ case ${1:-first} in
           esac ;;
    clock) PROJECT=clock/clock_probe.gpr; EXE=clock
           OUT=$ROOT/obj/esp32p4/clock ;;
-   *)     echo "esp32p4: unknown program $1 (first, dmi, echo, link, dsi, picture, i2c, psram, clock)"; exit 1 ;;
+   supply) PROJECT=supply/esp32p4_supply.gpr; EXE=supply
+          OUT=$ROOT/obj/esp32p4/supply ;;
+   *)     echo "esp32p4: unknown program $1 (first, dmi, echo, link, dsi, picture, i2c, psram, clock, supply)"; exit 1 ;;
 esac
 mkdir -p "$OUT"
 # the start and the memory map are not in gprbuild's dependencies
@@ -140,7 +142,7 @@ sh "$ROOT/ports/mem/check_map.sh" "$OUT/$EXE.map" "esp32p4: $EXE" || exit 1
 
 "$TOOLCHAIN/bin/$TRIPLET-size" -A "$OUT/$EXE" | \
    awk '$1 ~ /^\.(loader|text|rodata|data|bss|stack)$/ { printf "%-8s %7d B at 0x%08x\n", $1, $2, $3 }'
-if [ "$EXE" = echo ] || [ "$EXE" = dsi ] || [ "$EXE" = i2c ] || [ "$EXE" = psram ] || [ "$EXE" = clock ]; then
+if [ "$EXE" = echo ] || [ "$EXE" = dsi ] || [ "$EXE" = i2c ] || [ "$EXE" = psram ] || [ "$EXE" = clock ] || [ "$EXE" = supply ]; then
    python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/$EXE" "$OUT/$EXE.bin"
 else
    python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/$EXE" "$OUT/$EXE.bin" \
@@ -150,7 +152,7 @@ python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" --check "$OUT/$EXE.bin"
 if [ "$EXE" = dmi ] || [ "$EXE" = link ] || [ "$EXE" = picture ]; then
    echo "esp32p4: built; to flash: write_flash 0x2000 $OUT/$EXE.bin 0x10000 $OUT/$EXE.xip"
    exit 0
-elif [ "$EXE" = echo ] || [ "$EXE" = dsi ] || [ "$EXE" = i2c ] || [ "$EXE" = psram ] || [ "$EXE" = clock ]; then
+elif [ "$EXE" = echo ] || [ "$EXE" = dsi ] || [ "$EXE" = i2c ] || [ "$EXE" = psram ] || [ "$EXE" = clock ] || [ "$EXE" = supply ]; then
    echo "esp32p4: built; to flash: write_flash 0x2000 $OUT/$EXE.bin"
    exit 0
 fi

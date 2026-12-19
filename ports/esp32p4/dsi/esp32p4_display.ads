@@ -107,4 +107,16 @@ package ESP32P4_Display is
    end record;
    procedure Measure (Ms : Natural; M : out Measure_T);
 
+   --  What Serve has counted since the stream's start: the frames it gave
+   --  the VDMA again, and the polls that found the bridge's underrun or
+   --  vsync bit raised (a poll counts one of each at most, so a caller
+   --  that serves less often than a frame's time counts fewer than came);
+   --  the bridge's FIFO status read now
+   function Served_Counts return Measure_T;
+
+   --  The panel's pixel clock for the next Start_Panel, in place of
+   --  ESP32P4_DSI_Timing.Kit_Panel's (a divisor of 240 MHz: the display
+   --  program's test variant axi80); 0 keeps Kit_Panel's
+   procedure Use_Pixel_KHz (KHz : Natural);
+
 end ESP32P4_Display;

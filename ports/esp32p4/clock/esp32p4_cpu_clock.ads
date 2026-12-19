@@ -45,8 +45,11 @@ package ESP32P4_CPU_Clock is
 
    --  The CPLL up at Rate_MHz (a multiple of the crystal's 40 MHz) and the
    --  root clock switched to it with the core undivided, else the crystal
-   --  kept
-   procedure Start (Rate_MHz : Natural := ESP32P4_Clock_Plan.Target_CPU_MHz);
+   --  kept; the memory clock at most Mem_MHz (a test's variant may try
+   --  another bound than the box's)
+   procedure Start
+     (Rate_MHz : Natural := ESP32P4_Clock_Plan.Target_CPU_MHz;
+      Mem_MHz  : Natural := ESP32P4_Clock_Plan.Box_Max_Mem_MHz);
 
    function Outcome return Outcome_T;
 

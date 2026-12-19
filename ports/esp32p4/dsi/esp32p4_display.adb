@@ -33,14 +33,27 @@ with ILI9881C_Init;           use ILI9881C_Init;
 
 package body ESP32P4_Display is
 
+   --  The kit's panel at the pixel clock Use_Pixel_KHz set (Kit_Panel's
+   --  unless a test's variant of the display's program sets another)
+   Panel_Timing : Video_Timing_T := Kit_Panel;
+
+   procedure Use_Pixel_KHz (KHz : Natural) is
+   begin
+      if KHz /= 0 then
+         Panel_Timing.Pixel_KHz := KHz;
+      end if;
+   end Use_Pixel_KHz;
+
    --  PLL_F240M_CLK divided for the panel's DPI clock
-   --  (ESP32P4_DSI_Timing.Kit_Panel's pixel clock: 60 MHz, a divider of 4)
-   DPI_Divider : constant Positive :=
-     240_000 / ESP32P4_DSI_Timing.Kit_Panel.Pixel_KHz;
+   --  (Kit_Panel's pixel clock: 60 MHz, a divider of 4)
+   function DPI_Divider return Positive is
+     (240_000 / Panel_Timing.Pixel_KHz);
    XTAL_KHz    : constant := 40_000;
 
    Mapped  : Boolean := False;
    Running : Boolean := False;
+   --  What Serve has seen since the stream's start
+   Served  : Measure_T;
 
    procedure Wait_Ms (Ms : Natural) is
       Until_Ms : constant Unsigned_64 :=
@@ -218,8 +231,8 @@ package body ESP32P4_Display is
    procedure Start_Panel (Result : out ESP32P4_DSI.Status_T) is
    begin
       Start_Clocks (DPI_Divider);
-      Setup_Bridge (Kit_Panel);
-      Start_Host (Kit_Panel, Kit_Lanes, Kit_Lane_Mbps, XTAL_KHz, Result);
+      Setup_Bridge (Panel_Timing);
+      Start_Host (Panel_Timing, Kit_Lanes, Kit_Lane_Mbps, XTAL_KHz, Result);
    end Start_Panel;
 
    procedure Send_Sequence (Result   : out ESP32P4_DSI.Status_T;
@@ -299,12 +312,35 @@ package body ESP32P4_Display is
    end Start_Stream;
 
    procedure Serve is
+      Raw : Unsigned_32;
    begin
       if Running and then ESP32P4_VDMA.Block_Done then
+         Served.Frames := Served.Frames + 1;
          ESP32P4_VDMA.Next_Frame
            (ESP32P4_VDMA.PSRAM_Base, Frame_Bytes, Running);
       end if;
+      if Running then
+         Raw := Peek (Bridge_Int_Raw);
+         if Raw /= 0 then
+            Clear_Bridge_Interrupts;
+            if (Raw and 1) /= 0 then
+               Served.Underruns := Served.Underruns + 1;
+            end if;
+            if (Raw and 2) /= 0 then
+               Served.Vsyncs := Served.Vsyncs + 1;
+            end if;
+         end if;
+      end if;
    end Serve;
+
+   function Served_Counts return Measure_T is
+      M : Measure_T := Served;
+   begin
+      if Running then
+         M.FIFO_Status := Peek (Bridge_FIFO_Status);
+      end if;
+      return M;
+   end Served_Counts;
 
    function Streaming return Boolean is (Running);
 
