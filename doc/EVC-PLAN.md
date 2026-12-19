@@ -51403,3 +51403,94 @@ cause shown: the memory clock (B11680). A running channel restarted
 with other settings stood (`refused`, CH1_EN held): 7.5.7.2. Stack
 26464 / 26816 / 26608 B. Left: the 200 MHz rows, switch400, the
 picture's minute, item 3 (B11680).
+
+### Review of round 116: three items re-derived blind (e8/review-116) (2026-12-19)
+
+Readings first (TRM 7.5.4.2 pp. 785-788, 12.1, 44.15; the approval of
+2026-12-19), then the code of `ports/esp32p4/{dsi,supply,psram}`, then
+eight runs on the chip of variants on master (`board.sh`; the
+coordinator then held the board, four runs left unused), logs in
+`obj/rv/`. Nothing of the supply written but by the approved variant
+`switch160`.
+
+**Item 3, the panel's stream.** (a) Disagree in part (B11703). The
+repeat without the core stands: `selfrun` read windows of 0x600 beats
+at 1 s and at 11 s unserved, as the authors say. But no figure on
+master tells a running stream from a standing one: with `No_Status`
+CH1_STATUS0 read `0x000545ff` in every line of `selfrun`, `repeat`,
+`osr80` and `mem107`, so `ESP32P4_Display.Poll_VDMA`'s falls of the
+completed size never come and "frames read" (the box's
+`stream_frames`) is 0 whatever the stream does, while the headings of
+`ESP32P4_Display.Measure_T` and `Poll_VDMA` say it counts frames;
+vsyncs ran 43 a second through `repeat`'s stalled phases 2 and 4,
+underruns 0 there, CH1_EN 1; the AXI monitor's "nothing seen"
+(counters `0xffff0000`, windows 0) came in a stall, in `repeat`'s phase
+3 with 432 frames served by their done status, and on both units in
+`mem107`. (b) Disagree (B11704): the lines at 106 MHz (`mem107`:
+`1729 vsyncs, 0 underruns`, the monitor's "nothing seen") are the
+lines of a stall; only the bridge's FIFO status (0x2EC to 0x30C,
+varying; mostly 0 in `osr80`) hints that data flowed, and it was never
+read in a stall. The memory clock as the cause of the lost frames at 80
+MHz stands for `osr80`; the clean run at 106 and 160 MHz is not shown.
+This bears on B11680's option (a). (c) Disagree in part (B11705): the
+box as shipped (memory clock 80, pixel 60 MHz) underruns in about 46 %
+of its frames by the authors' own line, prints a frame count that is 0
+by construction, and `ESP32P4_Display.Streaming` (CH1_EN) stays True in
+a stall: it cannot tell that its picture stands. (d) Disagree in part
+(B11706): `run.sh dsi` takes the first whole frame (`dsi_panel.py
+--frame`) and would pass with a channel that stalls after it; the host
+test restates the code's bit positions and checks `Wrapped` on values
+the chip never shows.
+
+**Item 1, the supply.** (a) Agree: `ESP32P4_Supply.Plan` writes the
+approved words bit for bit (0xC6677180 -> 0xB6677180 -> 0xB6637180;
+DCM_CTRL bit 11, bit 7 := 0 with request bit 0, bit 11 cleared, the
+read-only DCM_CUR_ST as read; 1 -> 0; 0x00500000 -> 0x006C0000 ->
+0x02EC0000; LP_SYS bit 25 cleared, the triggers 0); every state half
+way judges `Unexpected` (Reg0 neither the ROM's word nor with XPD 0 and
+the steady bias); `Wait_Us` counts 400 cycles a microsecond, ten times
+the plan's waits on the crystal and 1.25 times at 320 MHz. `Judge`
+leaves DCM_CTRL's bits 12 to 31 and LP_SYS outside [28:21] unjudged,
+written back as read: within "bit 11 set" of the approval. (b) Agree:
+the switch is linked by the dsi project always and by psram's
+`supply`/`supplybox`, called only where a variant's constant asks it
+(`none` False); the other PMU writes are the LDO's approved codes,
+RF_PWC and the CPLL's power; no eFuse register is written. (c) Disagree
+in part (B11700): `mem160` on the chip gave 45 starts: the 23 from the
+crystal trap at the root's switch (mcause 5, mtval 0x6a) and restart by
+software; each of the 22 that follow finds the root on the CPLL
+(`ALREADY_ON_PLL, cpll cpu 320 mem 160 sys 160`, dividers read back)
+with the ROM's supply (dbias 24, regulator on) and reaches `supply:
+done`; `switch160` 19 of 19. The pairs differ in the switch only, but
+what fails without it is the switch of the root from the crystal, not
+running at 160 MHz on the ROM's supply. (d) Agree: the software restart
+is an HP core reset (Table 12.1-1, 0x03) and keeps LP AON: the supply
+stays switched, and the root stays on the CPLL with the dividers the
+earlier program left (`ESP32P4_CPU_Clock.Start` returns
+`Already_On_PLL` without writing them); the RTC watchdog's system reset
+gave READY at each of `switch160`'s 19 starts. (e) Agree: the only
+voltages are ESP-IDF's "about 1.25v" and the schematic's label, both
+named; the brown-out's mode 1 is said not armed as read
+(`LP_ANA_BOD_MODE1_CNTL 0x00000000`, also in my runs).
+
+**Item 2, the external RAM at 200 MHz.** (a) Agree: `box200` read 0
+differences over ten passes and the uncached view (369 098 752 B) at a
+scan of 200 MHz's window (`----####...----`, as `map`'s 200 MHz row),
+and `map` (core on the crystal) differs on every line at 150, 160 and
+200 MHz and on none at 100 to 140. `map` and `box200` differ in more
+than the clock's start (the experiments against `As_Started`);
+`mapfast` is the clock-only twin, not re-run. The printed bus is
+`Rate_Taken`, computed with the MPLL taken at 400 MHz (B11701). (b)
+Agree: the pattern's period is 64 MB, above the device; a held bus
+never matches (consecutive beats are of other lanes); a lower beat 16
+KB away is equal in value, its upper half not; the host test
+round-trips exact offsets, so an origin off by a beat fails. (c)
+Disagree in part (B11701): the reset per rate stands, but the box's
+start (`ESP32P4_Display.Prepare`) prints neither the rate asked nor the
+rate taken, and no program but the probe reads `Rate_Taken`: a fallback
+is silent in the box. (d) Undecided (B11702): not re-run; no variant
+measures a memory clock between the crystal and 80 MHz.
+
+Counts: 13 parts, 6 agreed (1a, 1b, 1d, 1e, 2a, 2b), 6 disagreed (1c,
+2c, 3a, 3b, 3c, 3d; 3b in full, the others in part), 1 undecided (2d);
+B11700 to B11706. Calls: 8 runs on the chip of 12.
