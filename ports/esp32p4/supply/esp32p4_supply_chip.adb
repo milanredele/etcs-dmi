@@ -66,7 +66,8 @@ package body ESP32P4_Supply_Chip is
          Sys_Ctrl => Reg (LP_Sys), Sys2 => Reg (EFuse_Sys2),
          Sys4 => Reg (EFuse_Sys4));
       V : constant Verdict_T := Judge (S);
-      Read : Unsigned_32;
+      Read, Written : Unsigned_32;
+      DCM_Cur_St    : constant Unsigned_32 := 16#00FF_0000#;
    begin
       Put_Line ("supply: switch: read reg0 " & Hex (S.Reg0) & " bias "
                 & Hex (S.Bias) & " dcdc switch " & Hex (S.Switch) & " dcm "
@@ -103,11 +104,17 @@ package body ESP32P4_Supply_Chip is
                Put_Line ("supply: switch: the regulator off next");
                Wait_Us (20_000);
             end if;
-            Set (P (I).Address, P (I).Value);
+            --  the value just read with only the plan's fields changed:
+            --  DCM_CTRL's read-only DCM_CUR_ST [23:16] as read now
+            Written := P (I).Value;
+            if P (I).Address = PMU_DCM then
+               Written := (Written and not DCM_Cur_St) or (Read and DCM_Cur_St);
+            end if;
+            Set (P (I).Address, Written);
             Wait_Us (P (I).Wait_Us);
             Put_Line ("supply: switch: step " & Image (Unsigned_64 (I))
                       & " @" & Hex (P (I).Address) & " read " & Hex (Read)
-                      & " wrote " & Hex (P (I).Value) & " now "
+                      & " wrote " & Hex (Written) & " now "
                       & Hex (Reg (P (I).Address)));
          end loop;
       end;
