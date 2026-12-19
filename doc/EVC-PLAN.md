@@ -51494,3 +51494,96 @@ measures a memory clock between the crystal and 80 MHz.
 Counts: 13 parts, 6 agreed (1a, 1b, 1d, 1e, 2a, 2b), 6 disagreed (1c,
 2c, 3a, 3b, 3c, 3d; 3b in full, the others in part), 1 undecided (2d);
 B11700 to B11706. Calls: 8 runs on the chip of 12.
+
+### Integration of round 116 (2026-12-19)
+
+On the user's word ("figuring out the board issues, mainly the nominal
+memory frequency. My concern is that using the lower frequency might
+hide some issue that can hit us later"): three packages on the DMI's
+board and the blind review, merged in this order: e8/esp32p4-supply,
+e8/esp32p4-ram-200, e8/esp32p4-stream (launched after the first, for
+what it left), e8/review-116.
+
+What stood behind the lower figures, each by an experiment that turns
+it on and off:
+
+- **The supply.** The ROM leaves the HP system on the internal
+  regulator the manual calls "only suitable for power-up and sleep
+  modes" ([TRM] 16.4.1.1); the board's DC/DC was never requested; the
+  brown-out detector's mode-1 reset is not armed. The plan of the switch
+  was re-derived by the coordinator (the factory bootloader in the saved
+  flash is ESP-IDF v5.5.4 built for a minimum revision of 3.01, whose
+  `rtc_clk_init` holds the whole sequence: the board made this switch at
+  every start of its factory program; one word of the package's plan
+  corrected, 0x02EC0000) and approved by the user ("go ahead with the
+  proposed settings"), as a test variant only. On the chip: every value
+  read as expected, the chip ran on. Without it the memory clock at 160
+  MHz started 0 times of 17 and the core at 400 MHz 0 of 18; with it 14
+  of 14 and 11 of 11. The review's narrower reading, from its own runs:
+  what fails without the switch is the move of the clock from the
+  crystal; after a software restart, the CPLL already on, the program
+  ran at a memory clock of 160 MHz on the ROM's supply (B11700).
+- **The PSRAM at 200 MHz.** Not the chip's fault and not the supply's:
+  the cache's write burst lands late by whole beats while the memory
+  clock runs on the ROM's 40 MHz crystal, and the memory test never
+  started the core's clock. Started as the box starts, 200 MHz read 0
+  differences from three cold starts and over a nine-minute soak (6.9
+  GB); the coordinator's run from master: `probe: done, 369098752 B
+  read, 0 B differ`. At 100 MHz the fault is absent at either clock. A
+  second `Use_Rate` at the same rate fell back silently: repaired.
+- **The stream.** The VDMA repeats the frame without the core (no done
+  status: nothing for the core to clear), the default now. The package's
+  headline (at a pixel clock of 80 MHz every second frame lost at a
+  memory clock of 80 MHz, none at 106 or 160 MHz: the memory clock the
+  cause) rested on figures that cannot tell a clean stream from a
+  standing one: the VDMA counts no frame any more, the bridge counted no
+  underrun in a stall, the AXI monitor read no transaction at 80 MHz in
+  the lossy and in the clean run alike (the coordinator's re-runs from
+  master, the review's item 3). **The user's eye settled one case:** at
+  80 MHz with the memory clock at 106 MHz the test picture stands as at
+  60 MHz. The other cases are not looked at (B11721), and the box cannot
+  tell that its picture stands (B11703, B11705).
+- **The cache, found by the user's eye on the test picture:** a band of
+  steady random pixels at one short edge, about 5 % of the long side, at
+  80 and at 60 MHz alike. The frame is written through the core's cache
+  and read by the VDMA from the PSRAM; nothing writes the cache back.
+  The coordinator's temporary pass that evicts the cache after the
+  drawing (not committed): the band gone, and the slight flicker the
+  user had seen with it. 128 KB of L2 cache is 4.7 % of the frame. The
+  picture program and the box do not show it (the user: no band on
+  2026-12-18) because each refresh reads the kept copy in the PSRAM
+  first, which evicts the cycle before: by accident (B11720).
+
+Verification on the merged master (d18ef6d0, the whole chain; the
+review's merge after it changes the plan and the backlog only): the
+runner 1591 passed (29 with a correction) / 889 failed / 732 blocked, no
+regression, none untriaged; `test/check.sh` ok (`evc_test` 19508,
+`dmi_test` 2558, 0 failures; the supply's test 30 checks, the tuning's
+113, the display's 46); the proof 19785 + 262 + 335 + 206, none
+unproved, 5 wide checks of at most 6 (nothing of `evc/` changed); the
+cross build, the stack 26 992 B; `qemu.sh` and the replays equal (the
+worst Tick 451 282); the wasm bench and the site's smokes 0 failures;
+the DMI on ARM and RISC-V equal to the golden; the nine emulator modes
+exit 0; the board programs' stack 26 464 / 26 816 / 26 608 B.
+
+The review (e8/review-116): 13 parts, 6 agree, 6 disagree (5 in part),
+1 undecided; eight runs on the chip; B11700 to B11706.
+
+The coordinator's slips: the supply was not read and the manual's
+sentence not weighed when "nothing of the supply is written" was
+recommended on 2026-12-18; the cost said before the launch (45 to 50
+USD) did not hold; the stream's package was merged with its default
+changed before its headline was checked, and the box lost its frame
+count with it; a run of the coordinator's held the board 80 s for a text
+its program never prints.
+
+For the user to decide: B11643 (which programs switch the supply, at
+which rates), B11621 (the PSRAM's 200 MHz built in), B11680 with B11704
+(the memory clock: 106 MHz without the switch, or 160 / 200 with it; the
+pixel clock back to 80 MHz), B11641 (the brown-out's reset armed),
+B11700 and B11702; and still from round 115: the three numbers, B11580
+with B11601, B11600. To build first: the cache's write-back (B11720) and
+a figure that moves only when the VDMA reads (B11703).
+
+Four agents, 67.7 USD: e8/esp32p4-supply 21.6, e8/esp32p4-ram-200 20.5,
+e8/esp32p4-stream 17.4, the review 8.3.
