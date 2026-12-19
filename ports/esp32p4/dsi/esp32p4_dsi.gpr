@@ -27,18 +27,27 @@ project ESP32P4_DSI is
    --  a test's variant (ESP32P4_DSI_Test: variant/none, the default;
    --  bars, the host's colour bars in place of the frame; axi and axi80,
    --  the AXI performance monitor on the stream at 60 and 80 MHz)
-   type Variant_T is ("none", "bars", "axi", "axi80");
+   --  repeat and selfrun, the VDMA's ways to repeat the frame with and
+   --  without the core; osr80, switch80 and switch400, the VDMA's
+   --  settings at 80 MHz with the clocks as the box has them, with the
+   --  supply switched and the memory at 160 MHz, and with the core at 400
+   --  MHz; ram200 and ram200s, ram60 and ram60s, the PSRAM asked 200 MHz
+   --  at 80 and 60 MHz, without and with the supply switched
+   type Variant_T is ("none", "bars", "axi", "axi80", "repeat", "selfrun",
+                      "osr80", "switch80", "switch400", "ram200", "ram200s",
+                      "ram60", "ram60s", "mem107");
    Variant : Variant_T := external ("ESP32P4_TEST", "none");
 
    for Source_Dirs use
      (".", "../first", "../link", "../panel", "../../mem", "../../../dmi",
       "../clock", "../clock/" & Host,
-      "../i2c", "../psram", "../psram/" & Target, "variant/" & Variant);
+      "../i2c", "../psram", "../psram/" & Target, "variant/" & Variant,
+      "../supply", "../supply/plan");
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
       "clock_main.adb", "esp32p4_i2c_main.adb", "psram_main.adb",
       "esp32p4_link_main.adb", "esp32p4_dmi_link.ads",
-      "esp32p4_dmi_link.adb");
+      "esp32p4_dmi_link.adb", "supply_main.adb");
    for Object_Dir use "../../../obj/esp32p4/dsi" & Suffix;
    for Exec_Dir use "../../../obj/esp32p4/dsi" & Suffix;
    for Main use ("esp32p4_dsi_main.adb");
@@ -56,6 +65,13 @@ project ESP32P4_DSI is
       for Switches ("mem_c.adb") use
         Compiler'Switches ("Ada")
         & ("-fno-tree-loop-distribute-patterns", "-funroll-loops", "-gnatp");
+      --  the program's own lines and the AXI monitor, run once and not in
+      --  the stream's poll, for size: the loader's 64 KB region holds the
+      --  test variants with the monitor and the supply's switch
+      for Switches ("esp32p4_dsi_main.adb") use
+        Compiler'Switches ("Ada") & ("-Os");
+      for Switches ("esp32p4_axi_monitor.adb") use
+        Compiler'Switches ("Ada") & ("-Os");
       for Switches ("Asm_Cpp") use ("-g");
    end Compiler;
 

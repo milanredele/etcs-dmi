@@ -35,7 +35,10 @@ with ESP32P4_Display;
 with ESP32P4_DSI;         use ESP32P4_DSI;
 with ESP32P4_DSI_Picture;
 with ESP32P4_DSI_Test;
+with ESP32P4_PSRAM;
+with ESP32P4_Supply_Chip;
 with ESP32P4_VDMA;
+with ESP32P4_VDMA_Plan;
 with Mem_C;
 pragma Unreferenced (Mem_C);
 
@@ -51,10 +54,76 @@ procedure ESP32P4_DSI_Main is
 
    function Hex2 (B : Interfaces.Unsigned_8) return String is
      (Hex (Interfaces.Unsigned_32 (B)) (9 .. 10));
+
+   function Image (S : ESP32P4_VDMA_Plan.Settings_T) return String is
+     (ESP32P4_VDMA_Plan.Repeat_T'Image (S.Repeat) & ", outstanding"
+      & Natural'Image (S.Src_Outstanding) & " /"
+      & Natural'Image (S.Dst_Outstanding) & ", msize"
+      & Natural'Image (S.Src_MSize) & " /" & Natural'Image (S.Dst_MSize)
+      & ", priority" & Natural'Image (S.Priority));
+
+   --  A test's steps (ESP32P4_DSI_Test.Phases): each restarts the stream
+   --  when its settings differ from those in use (on the chip a channel
+   --  is disabled only after the bridge took what it holds, 7.5.7.2, so
+   --  a step that restarts follows one that stalled), with the AXI
+   --  monitor's pass of a second on the VDMA's master when the variant
+   --  has it, then counts the stream for the step's seconds, serving the
+   --  VDMA or not
+   procedure Run_Phases (Phases : ESP32P4_VDMA_Plan.Phases_T) is
+      use type ESP32P4_VDMA_Plan.Settings_T;
+      Phase_Started : Boolean := True;
+   begin
+      if ESP32P4_DSI_Test.Axi then
+         ESP32P4_AXI_Monitor.Start;
+      end if;
+      for P in Phases'Range loop
+         declare
+            Phase : ESP32P4_VDMA_Plan.Phase_T renames Phases (P);
+         begin
+            if Phase.Settings /= ESP32P4_VDMA.Settings then
+               ESP32P4_Display.Restart_Stream (Phase.Settings, Phase_Started);
+            end if;
+            Put_Line ("dsi: phase" & Natural'Image (P) & ": "
+                      & Image (Phase.Settings) & ", served "
+                      & Boolean'Image (Phase.Serve) & ", "
+                      & (if Phase_Started then "started" else "refused"));
+            if ESP32P4_DSI_Test.Axi then
+               ESP32P4_AXI_Monitor.Pass
+                 (ESP32P4_AXI_Monitor.Instant, 1, 1000, Phase.Serve);
+            end if;
+            ESP32P4_Display.Measure (Phase.Seconds * 1000, M, Phase.Serve);
+            Put_Line ("dsi: phase" & Natural'Image (P) & " in"
+                      & Natural'Image (Phase.Seconds) & " s"
+                      & Natural'Image (M.Frames) & " frames read,"
+                      & Natural'Image (M.Vsyncs) & " vsyncs,"
+                      & Natural'Image (M.Underruns) & " underruns; vdma status "
+                      & Hex (ESP32P4_VDMA.Channel_Status) & ", chen "
+                      & Hex (ESP32P4_VDMA.Enables) & ", intstatus "
+                      & Hex (ESP32P4_VDMA.Interrupts));
+         end;
+      end loop;
+   end Run_Phases;
+
+   Outcome : ESP32P4_Supply_Chip.Outcome_T;
 begin
    Stop_Boot_Watchdogs;
-   ESP32P4_CPU_Clock.Start;
+   if ESP32P4_DSI_Test.Switch then
+      ESP32P4_Supply_Chip.Switch (Outcome);
+      Put_Line ("dsi: supply switch: "
+                & ESP32P4_Supply_Chip.Outcome_T'Image (Outcome));
+   end if;
+   if not ESP32P4_DSI_Test.Own_Clocks then
+      ESP32P4_CPU_Clock.Start;
+   else
+      ESP32P4_CPU_Clock.Start (ESP32P4_DSI_Test.Rate_MHz,
+                               ESP32P4_DSI_Test.Mem_MHz);
+   end if;
    Put_Line (ESP32P4_CPU_Clock.Report);
+   if ESP32P4_DSI_Test.PSRAM_200 then
+      --  the PSRAM's bus asked 200 MHz as ports/esp32p4/psram's variant
+      --  box200 asks it (the MPLL by 2, the DLL, its latencies)
+      ESP32P4_PSRAM.Start_Rate := (1, 1, 2, True, True, 0, True);
+   end if;
    ESP32P4_Clock.Start;
    ESP32P4_Display.Prepare (Ready);
    if not Ready then
@@ -108,6 +177,9 @@ begin
    end if;
    if Result = OK then
       ESP32P4_DSI_Picture.Fill;
+      if ESP32P4_DSI_Test.Steps then
+         ESP32P4_VDMA.Use_Settings (ESP32P4_DSI_Test.Start_Settings);
+      end if;
       ESP32P4_Display.Start_Stream (Started);
       Put_Line ("dsi: video " & (if Started then "started" else "refused")
                 & ", vdma status " & Hex (ESP32P4_VDMA.Channel_Status));
@@ -118,7 +190,9 @@ begin
       end if;
       ESP32P4_Display.Backlight (100);
    end if;
-   if Started and then ESP32P4_DSI_Test.Axi then
+   if Started and then ESP32P4_DSI_Test.Steps then
+      Run_Phases (ESP32P4_DSI_Test.Phases);
+   elsif Started and then ESP32P4_DSI_Test.Axi then
       ESP32P4_AXI_Monitor.Start;
       for Master in 1 .. 2 loop
          ESP32P4_AXI_Monitor.Pass (ESP32P4_AXI_Monitor.Average, Master, 100);

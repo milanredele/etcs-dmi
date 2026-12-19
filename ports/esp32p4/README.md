@@ -1603,6 +1603,54 @@ MHz), the dial's largest cycle `30 ms of the clock` (45 ms at 30 MHz);
 the DMI's box: `PSRAM up` at 154 ms and its lost-link picture (`cycle
 20 at 1719 ms ... the link lost`).
 
+**The frame repeated without the core, and the cause of the lost
+frames, on the chip, 2026-12-19** (e8/esp32p4-stream). [TRM] 7.5.4.2
+(pp. 783-788) has four multi-block types (contiguous, auto reloading,
+shadow registers, linked list); for auto reloading "VDMA does not
+proceed to the next block transfer until software clears the
+corresponding channel's block transfer complete interrupt", and the
+suspension between blocks follows the done interrupt's three enables
+(DMAC_INT_EN, the channel's status enable, IOC_BLKTFR). A linked list
+item is written back with its valid bit 0 ("DMAC_CHn_SHADOWREG_OR_LLI_VALID
+will be 0 after the LLI write-back operation"), so a list that points to
+itself stands after one round. **ESP-IDF's DPI panel does not auto
+reload** (the sentence above that it does was wrong): `esp_lcd_panel_dpi.c`
+(master and v5.5.4) gives one linked-list item, valid and last, and
+enables the channel again from `mipi_dsi_dma_trans_done_cb`, the
+full-transfer-done interrupt of every frame, with 5 outstanding source
+reads, 2 destination ones, bursts of 512 and 256 items, priority 1.
+Ours (`ESP32P4_VDMA_Plan`): auto reloading at both ends with
+**IOC_BLKTFR 0 and the completions' status enables 0** (`No_Status`,
+`Self_Settings`, the default of both hosts): the channel repeats the
+frame by itself. On the chip, 60 MHz, the dsi variants `repeat` and
+`selfrun`, the AXI monitor's windows of the VDMA's reads one second
+after each step's start: the core clearing each frame (`By_Core`) 432
+frames for 432 vsyncs and windows `0x600 0x550`, left alone `windows
+0x0 0x0 0x0 0x0`, status 0x545FF, intstatus 0x11 (stalled at the
+frame's end); `No_Signal` (DMAC_INT_EN 0) stalls the same; `No_Status`
+left alone from the start `windows 0x600 0x150 0x600 0x630` and ten
+seconds later `0x600 0x600 0x610 0x648`, `432 vsyncs, 0 underruns`. The
+emulator takes it (`run.sh` green in its nine modes). A frame is not
+counted by the VDMA then (no status; CH1_STATUS0 holds the last block's
+size): the stream is judged by the bridge's underruns. **The bridge
+counts no underrun while the VDMA stands** (10 s stalled: `0
+underruns`): an underrun marks a frame begun and starved. **The cause of
+the lost frames is the memory clock**, not the core's restart of the
+block and not the supply: at a pixel clock of 80 MHz with the channel
+repeating by itself, 30 s: memory clock 80 MHz `1729 vsyncs, 865
+underruns` (variant `osr80`), memory clock 106 MHz with the supply as
+the ROM leaves it `1729 vsyncs, 0 underruns` (`mem107`), the supply
+switched and 160 MHz `1729 vsyncs, 0 underruns` (`switch80`). The box
+at 60 MHz, 70 s, memory clock 80: `stream at 70005 ms, frames 0 vsyncs
+2990 underruns 1383`; memory clock 106 (`ESP32P4_TEST=mem107 build.sh
+link`): `stream at 70041 ms, frames 0 vsyncs 2993 underruns 1` (the one
+in the first 10 s): the core's own traffic to the PSRAM and the
+VDMA's reads, one outstanding read of 35 cycles each, share the
+memory clock's path. A channel disabled while it runs ends only when
+the bridge took its data (7.5.7.2): restarting a running channel with
+other settings left it standing (CH1_EN held, nothing read), so each
+setting is tried from the stream's start.
+
 **The host's colour bars** (B11560): `ESP32P4_TEST=bars
 ESP32P4_HOST=board ports/esp32p4/build.sh dsi`, a test variant, never
 the shipped program (`variant/bars`: `ESP32P4_DSI.Show_Pattern` after

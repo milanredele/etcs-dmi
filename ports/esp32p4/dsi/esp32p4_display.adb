@@ -301,6 +301,10 @@ package body ESP32P4_Display is
         (ESP32P4_Panel.Default_Placement, Frame, Kept, Panel, Changed);
    end Update;
 
+   --  CH1_STATUS0 at the last poll, whose completed size falls when a
+   --  frame ends
+   Last_Status : Unsigned_32 := 0;
+
    procedure Start_Stream (Started : out Boolean) is
    begin
       ESP32P4_VDMA.Start_Frame
@@ -308,16 +312,54 @@ package body ESP32P4_Display is
       if Started then
          Start_Video;
       end if;
+      Last_Status := 0;
       Running := Started;
    end Start_Stream;
+
+   procedure Restart_Stream (S       : ESP32P4_VDMA_Plan.Settings_T;
+                             Started : out Boolean) is
+      Stopped : Boolean;
+   begin
+      ESP32P4_VDMA.Stop (Stopped);
+      ESP32P4_VDMA.Use_Settings (S);
+      Started := False;
+      if Stopped then
+         ESP32P4_VDMA.Start_Frame
+           (ESP32P4_VDMA.PSRAM_Base, Frame_Bytes, Started);
+      end if;
+      Last_Status := 0;
+      Running := Started;
+   end Restart_Stream;
+
+   --  One poll of the VDMA: a frame counted when its done status is found
+   --  (and cleared, when Serve_VDMA) or, with Repeat No_Status or without
+   --  serving, when the completed size fell since the last poll
+   procedure Poll_VDMA (Frames : in out Natural; Serve_VDMA : Boolean) is
+      use type ESP32P4_VDMA_Plan.Repeat_T;
+      Status : Unsigned_32;
+   begin
+      if Serve_VDMA
+        and then ESP32P4_VDMA.Settings.Repeat /= ESP32P4_VDMA_Plan.No_Status
+      then
+         if ESP32P4_VDMA.Block_Done then
+            Frames := Frames + 1;
+            ESP32P4_VDMA.Next_Frame (Running);
+         end if;
+      else
+         Status := ESP32P4_VDMA.Channel_Status;
+         if ESP32P4_VDMA_Plan.Wrapped (Last_Status, Status) then
+            Frames := Frames + 1;
+         end if;
+         Last_Status := Status;
+         Running := ESP32P4_VDMA.Enabled;
+      end if;
+   end Poll_VDMA;
 
    procedure Serve is
       Raw : Unsigned_32;
    begin
-      if Running and then ESP32P4_VDMA.Block_Done then
-         Served.Frames := Served.Frames + 1;
-         ESP32P4_VDMA.Next_Frame
-           (ESP32P4_VDMA.PSRAM_Base, Frame_Bytes, Running);
+      if Running then
+         Poll_VDMA (Served.Frames, True);
       end if;
       if Running then
          Raw := Peek (Bridge_Int_Raw);
@@ -344,7 +386,8 @@ package body ESP32P4_Display is
 
    function Streaming return Boolean is (Running);
 
-   procedure Measure (Ms : Natural; M : out Measure_T) is
+   procedure Measure (Ms : Natural; M : out Measure_T;
+                      Serve_VDMA : Boolean := True) is
       Until_Ms : constant Unsigned_64 :=
         ESP32P4_Clock.Milliseconds + Unsigned_64 (Ms);
       Raw : Unsigned_32;
@@ -352,10 +395,8 @@ package body ESP32P4_Display is
       M := (others => <>);
       Clear_Bridge_Interrupts;
       while ESP32P4_Clock.Milliseconds < Until_Ms loop
-         if Running and then ESP32P4_VDMA.Block_Done then
-            M.Frames := M.Frames + 1;
-            ESP32P4_VDMA.Next_Frame
-              (ESP32P4_VDMA.PSRAM_Base, Frame_Bytes, Running);
+         if Running then
+            Poll_VDMA (M.Frames, Serve_VDMA);
          end if;
          Raw := Peek (Bridge_Int_Raw);
          if Raw /= 0 then

@@ -93,7 +93,8 @@ package body ESP32P4_AXI_Monitor is
       end loop;
    end Stop;
 
-   procedure Pass (Kind : Pass_T; Master : Positive; Ms : Natural) is
+   procedure Pass (Kind : Pass_T; Master : Positive; Ms : Natural;
+                   Serve : Boolean := True) is
       M : ESP32P4_Display.Measure_T;
    begin
       Stop;
@@ -111,7 +112,7 @@ package body ESP32P4_AXI_Monitor is
       else
          Set (Mon + Ins_En, Both_Reads);
       end if;
-      ESP32P4_Display.Measure (Ms, M);
+      ESP32P4_Display.Measure (Ms, M, Serve);
       if Kind = Average then
          Set (Mon + Avg_Stop, Both_Reads);
       end if;

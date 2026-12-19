@@ -29,15 +29,11 @@ package body ESP32P4_VDMA is
    MMU_ITEM_INDEX   : constant := MSPI_Base + 16#380#;
    Page             : constant := 65_536;
 
-   --  The polls of the channel's enable bit before a block is refused
-   Enable_Polls : constant := 100_000;
-
-   --  SRC_MSIZE of CH1_CTL (17:14): the reads from the PSRAM in bursts
-   --  of 2 ** (Src_MSize + 1) transfers of 64 bits for a code of 1 or
-   --  more (the DesignWare encoding: 3 is 16, 128 B); on the chip
-   --  (2026-12-18, the PSRAM's bus at 80 MHz) 5, 512 B, read as many
-   --  frames a second as 3
-   Src_MSize : constant Unsigned_32 := 3;
+   --  The polls of the channel's enable bit before a block is refused or
+   --  a stop fails: a channel disabled while it runs ends only after the
+   --  bridge took the data it holds (7.5.7.2), up to a frame's time (on
+   --  the chip, 2026-12-19, 100 000 polls were too few)
+   Enable_Polls : constant := 2_000_000;
 
    --  7.8: the common registers, channel 1's at 0x100
    DMAC_CFG0  : constant := DMAC_Base + 16#10#;
@@ -53,8 +49,20 @@ package body ESP32P4_VDMA is
    CFG0       : constant := Ch + 16#20#;
    CFG1       : constant := Ch + 16#24#;
    STATUS0    : constant := Ch + 16#30#;
+   STATUS_EN0 : constant := Ch + 16#80#;
    INTSTATUS0 : constant := Ch + 16#88#;
    INTCLEAR0  : constant := Ch + 16#98#;
+
+   function Default_Settings return Settings_T is (Self_Settings);
+
+   Current : Settings_T := Self_Settings;
+
+   procedure Use_Settings (S : Settings_T) is
+   begin
+      Current := S;
+   end Use_Settings;
+
+   function Settings return Settings_T is (Current);
 
    function Reg (Address : Unsigned_32) return Unsigned_32 is
       R : Unsigned_32
@@ -83,6 +91,7 @@ package body ESP32P4_VDMA is
 
    procedure Start_Frame (Source : Unsigned_32; Bytes : Natural;
                           Started : out Boolean) is
+      W : constant Words_T := Words (Current);
    begin
       Started := False;
       if Bytes < 8 or else Bytes mod 8 /= 0 then
@@ -97,41 +106,39 @@ package body ESP32P4_VDMA is
          return;
       end if;
       --  Every place below is from memory (the DesignWare AXI DMA's
-      --  layout; the manual lists the fields without widths), each to
-      --  check on the board. 7.3: the controller and its interrupts'
-      --  status on (DMAC_EN [0], INT_EN [1])
-      Set (DMAC_CFG0, 3);
+      --  layout; the manual lists the fields without widths), the words
+      --  and their fields in ESP32P4_VDMA_Plan. 7.3: the controller on,
+      --  its interrupt as the settings have it
+      Set (DMAC_CFG0, W.DMAC_CFG);
       Set (INTCLEAR0, 16#FFFF_FFFF#);
-      --  7.13: one contiguous block at both ends (MULTBLK_TYPE 0), or
-      --  auto reloading at both ends (SRC_MULTBLK_TYPE [1:0] 1,
-      --  DST_MULTBLK_TYPE [3:2] 1: places from memory)
-      Set (CFG0, (if Reload then 5 else 0));
-      --  7.14: memory to peripheral, the VDMA the flow controller
-      --  (TT_FC 1, bits 2:0), the source's handshake by software (bit 3),
-      --  the destination's by the hardware interface 0, the DSI
-      --  (HS_SEL_DST 0, bit 4; DST_PER bits 15:12)
-      Set (CFG1, 1 or 16#8#);
+      Set (STATUS_EN0, (Reg (STATUS_EN0) or W.Status_On) and not W.Status_Off);
+      Set (CFG0, W.CFG0);
+      Set (CFG1, W.CFG1);
       Set (SAR0, Source);
       Set (SAR1, 0);
       Set (DAR0, Bridge_Input);
       Set (DAR1, 0);
       --  7.10: the block in transfers of 64 bits, less one
       Set (BLOCK_TS0, Unsigned_32 (Bytes / 8 - 1));
-      --  7.11: AXI master 1 both sides (SMS, DMS 0), the source
-      --  incremented, the destination fixed (DINC bit 6), 64-bit
-      --  transfers (SRC_TR_WIDTH 10:8, DST_TR_WIDTH 13:11 = 3), bursts of
-      --  16 (SRC_MSIZE 17:14, DST_MSIZE 21:18 = 3)
-      Set (CTL0, 16#40# or 16#300# or 16#1800# or Shift_Left (Src_MSize, 14)
-                 or 16#C_0000#);
-      --  7.12: the block's done status (IOC_BLKTFR, bit 26 of the high
-      --  word)
-      Set (CTL1, 16#0400_0000#);
+      Set (CTL0, W.CTL0);
+      Set (CTL1, W.CTL1);
       --  7.4: CH1_EN [0] with its write enable [8]
       Set (DMAC_CHEN0, 16#101#);
       Started := True;
    end Start_Frame;
 
+   procedure Stop (Stopped : out Boolean) is
+   begin
+      Set (DMAC_CHEN0, 16#100#);
+      for Poll in 1 .. Enable_Polls loop
+         exit when not Enabled;
+      end loop;
+      Stopped := not Enabled;
+   end Stop;
+
    function Block_Done return Boolean is ((Reg (INTSTATUS0) and 1) /= 0);
+
+   function Enabled return Boolean is ((Reg (DMAC_CHEN0) and 1) /= 0);
 
    function Channel_Status return Unsigned_32 is (Reg (STATUS0));
 
@@ -139,15 +146,10 @@ package body ESP32P4_VDMA is
 
    function Interrupts return Unsigned_32 is (Reg (INTSTATUS0));
 
-   procedure Next_Frame (Source : Unsigned_32; Bytes : Natural;
-                         Running : out Boolean) is
+   procedure Next_Frame (Running : out Boolean) is
    begin
-      if Reload then
-         Set (INTCLEAR0, 16#FFFF_FFFF#);
-         Running := (Reg (DMAC_CHEN0) and 1) /= 0;
-      else
-         Start_Frame (Source, Bytes, Running);
-      end if;
+      Set (INTCLEAR0, 16#FFFF_FFFF#);
+      Running := Enabled;
    end Next_Frame;
 
 end ESP32P4_VDMA;

@@ -24,40 +24,51 @@
 --  and the entry's bits SOC_MMU_PSRAM_VALID (11) and SOC_MMU_ACCESS_PSRAM
 --  (10) of ESP-IDF's ext_mem_defs.h, Apache-2.0, read as documentation).
 --  The PSRAM's controller is not brought up: the emulator needs none, the
---  board does. Start_Frame gives a frame to the VDMA (chapter 7, the
---  DesignWare AXI DMA at 0x5008_1000, 7.7.4: one contiguous block, from
---  memory to the bridge's input at 0x5010_5000 by the hardware
---  handshake 0 of Table 7.4-1, the VDMA the flow controller); the
---  channel stops after the block (7.5.4.1), so a frame is given again
---  after each Block_Done. The fields' places of the channel's registers
---  are the manual's lists (Registers 7.3 to 7.14) put on the DesignWare
---  layout (from memory).
+--  board does. Start_Frame gives the frame to the VDMA (chapter 7, the
+--  DesignWare AXI DMA at 0x5008_1000, 7.7.4: one block, from memory to
+--  the bridge's input at 0x5010_5000 by the hardware handshake 0 of
+--  Table 7.4-1, the VDMA the flow controller), repeated by auto reloading
+--  at both ends with the words of ESP32P4_VDMA_Plan for the settings in
+--  use (Use_Settings: Default_Settings unless a test sets others). The
+--  fields' places of the channel's registers are the manual's lists
+--  (Registers 7.3 to 7.27) put on the DesignWare layout (from memory).
 
-with Interfaces; use Interfaces;
+with Interfaces;        use Interfaces;
+with ESP32P4_VDMA_Plan; use ESP32P4_VDMA_Plan;
 
 package ESP32P4_VDMA is
 
    PSRAM_Base : constant := 16#4800_0000#;
+
+   --  The settings of the stream unless a test sets others: the board's
+   --  and the emulator's (ESP32P4_PSRAM_Target.On_Chip)
+   function Default_Settings return Settings_T;
+
+   --  The settings the next Start_Frame writes, and those in use
+   procedure Use_Settings (S : Settings_T);
+   function Settings return Settings_T;
 
    procedure Map_PSRAM (Bytes : Natural);
 
    procedure Start_Frame (Source : Unsigned_32; Bytes : Natural;
                           Started : out Boolean);
 
+   --  The channel disabled ([TRM] 7.5.7.2: CH1_EN written 0 with its write
+   --  enable, then the enable bit polled until it falls)
+   procedure Stop (Stopped : out Boolean);
+
+   --  The block's done status (CH1_INTSTATUS0 [0]), raised unless the
+   --  settings' Repeat is No_Status
    function Block_Done return Boolean;
 
-   --  With Reload the channel repeats the frame by itself (7.5.4.2, auto
-   --  reloading at both ends: SAR, DAR, BLOCK_TS and CTL reloaded after
-   --  each block); the next block waits for the block's done status to
-   --  be cleared
-   Reload : constant Boolean := True;
+   --  After a Block_Done: the status cleared, which lets the channel go on
+   --  to the next frame when it stalls for it (By_Core)
+   procedure Next_Frame (Running : out Boolean);
 
-   --  After a Block_Done: the next frame of the same block, by clearing
-   --  the done status (Reload) or by a Start_Frame
-   procedure Next_Frame (Source : Unsigned_32; Bytes : Natural;
-                         Running : out Boolean);
+   --  The channel's enable bit (DMAC_CHEN0 [0])
+   function Enabled return Boolean;
 
-   --  DMAC_CHn_STATUS0_REG of the channel (Register 7.x, 0x130 + n)
+   --  DMAC_CHn_STATUS0_REG of the channel (Register 7.27, 0x130 + n)
    function Channel_Status return Unsigned_32;
 
    --  DMAC_CHEN0_REG and the channel's DMAC_CHn_INTSTATUS0_REG as read

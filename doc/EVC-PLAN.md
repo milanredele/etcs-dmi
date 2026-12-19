@@ -51368,3 +51368,38 @@ and 80 MHz (B11622); the window at the end of a soak (the soak
 overwrote the scan's reference); 100 MHz on three cold starts and a
 soak at 100 MHz (one run each way here); the device's data sheet and
 item 3's register table (not needed once the cause turned on and off).
+
+### The panel's stream without the loop, and at 80 MHz (e8/esp32p4-stream) (2026-12-19)
+
+[TRM] 7.5.4.2 (pp. 783-788): auto reloading waits for the core's clear
+of the block's completion; a linked-list item is written back invalid.
+ESP-IDF's DPI panel (master, v5.5.4) restarts one valid-and-last item
+from its transfer-done interrupt every frame: it needs the core once a
+frame. Built: `ESP32P4_VDMA_Plan` (pure, 13 checks more in
+`esp32p4_dsi_test`, 46), auto reloading with IOC_BLKTFR 0 and the
+completions' status enables 0 (`Self_Settings`, both hosts' default;
+`run.sh` green in its nine modes); `ESP32P4_Display.Serve` clears
+nothing then; test variants of dsi `repeat`, `selfrun`, `osr80`,
+`mem107`, `switch80` (and built, not run: `switch400`, `ram200`,
+`ram200s`, `ram60`, `ram60s`), of the box `mem107`. The chip, 60 MHz:
+`dsi: phase 2 in 10 s 0 frames read, 432 vsyncs, 0 underruns; vdma
+status 0x000545ff, chen 0x00000001, intstatus 0x00000011` (By_Core not
+served: `windows 0x00000000 0x00000000 0x00000000 0x00000000`);
+`dsi: phase 4 ... intstatus 0x00000011` (No_Signal not served, the
+same); selfrun `axi: vdma counters ... windows 0x00000600 0x00000600
+0x00000610 0x00000648` at 11 s unserved, `dsi: phase 1 in 10 s 0
+frames read, 432 vsyncs, 0 underruns`. 80 MHz, by itself, 30 s:
+`clock: ON_PLL, cpll cpu 320 mem 80 sys 80 apb 80 MHz` `dsi: phase 1
+in 30 s 0 frames read, 1729 vsyncs, 865 underruns`; `cpu 320 mem 106
+sys 106 apb 53 MHz` `1729 vsyncs, 0 underruns`; `supply: switch:
+SWITCHED`, `cpu 320 mem 160 sys 160 apb 80 MHz` `1729 vsyncs, 0
+underruns`. With the core clearing each frame (master's), 80 MHz:
+`phase 1 in 10 s 289 frames read, 576 vsyncs, 288 underruns`. The box,
+60 MHz, 70 s: `stream at 70005 ms, frames 0 vsyncs 2990 underruns 1383`
+(mem 80), `stream at 70041 ms, frames 0 vsyncs 2993 underruns 1`
+(mem 106). Excluded: the core's restart between frames (the loss stays
+without it), the supply (106 MHz without the switch is clean). The
+cause shown: the memory clock (B11680). A running channel restarted
+with other settings stood (`refused`, CH1_EN held): 7.5.7.2. Stack
+26464 / 26816 / 26608 B. Left: the 200 MHz rows, switch400, the
+picture's minute, item 3 (B11680).

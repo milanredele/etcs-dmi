@@ -23,6 +23,7 @@
 with ESP32P4_Board;
 with ESP32P4_CPU_Clock;
 with ESP32P4_DMI_Link;
+with ESP32P4_Test_Variant;
 with ESP32P4_Watchdog;
 with ESP32P4_Watchdog_Plan;
 with Mem_C;
@@ -36,7 +37,19 @@ begin
    --  time
    ESP32P4_Board.Stop_Boot_Watchdogs;
    ESP32P4_Watchdog.Arm (ESP32P4_Watchdog_Plan.Start_Ms);
-   ESP32P4_CPU_Clock.Start;
+   --  the variant's name is known in each build by design (one build per
+   --  variant, as a Boolean flag of the variant would be, which GNAT does
+   --  not flag): the warning that the condition is constant is off here
+   pragma Warnings (Off, "condition is always");
+   if ESP32P4_Test_Variant.Name = "mem107" then
+      --  a test's variant only: the memory clock at 320 / 3 MHz, the
+      --  supply as the ROM leaves it (the VDMA's reads against the
+      --  core's at a faster memory clock)
+      ESP32P4_CPU_Clock.Start (320, 107);
+   else
+      ESP32P4_CPU_Clock.Start;
+   end if;
+   pragma Warnings (On, "condition is always");
    ESP32P4_Board.Put_Line (ESP32P4_CPU_Clock.Report);
    ESP32P4_DMI_Link.Run;
 end ESP32P4_Link_Main;
