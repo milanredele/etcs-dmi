@@ -38,9 +38,11 @@ package ESP32P4_AXI_Monitor is
    type Pass_T is (Average, Instant);
 
    --  One pass of Ms milliseconds over the PSRAM's port (unit 0) and the
-   --  VDMA's master Master (unit 1, 1 or 2), the stream served meanwhile
-   --  by ESP32P4_Display.Measure; the counters printed after it with the
-   --  frames, vsyncs and underruns of the same window
-   procedure Pass (Kind : Pass_T; Master : Positive; Ms : Natural);
+   --  VDMA's master Master (unit 1, 1 or 2), the stream polled meanwhile
+   --  by ESP32P4_Display.Measure (the VDMA served unless Serve is False);
+   --  the counters printed after it with the frames, vsyncs and underruns
+   --  of the same window
+   procedure Pass (Kind : Pass_T; Master : Positive; Ms : Natural;
+                   Serve : Boolean := True);
 
 end ESP32P4_AXI_Monitor;

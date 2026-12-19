@@ -35,6 +35,7 @@ with Ada.Text_IO;
 with ESP32P4_Panel;
 with Interfaces;         use Interfaces;
 with ESP32P4_DSI_Timing; use ESP32P4_DSI_Timing;
+with ESP32P4_VDMA_Plan;
 with ILI9881C_Init;      use ILI9881C_Init;
 
 procedure ESP32P4_DSI_Test is
@@ -248,6 +249,37 @@ begin
    Check (Total_Delay = 120 + 150 + 20, "the delays: 120, 150, 20 ms");
    Check (Last_Packet.DT = 16#05# and then Last_Packet.Data_0 = 16#29#,
           "the last command: display on");
+
+   --  the VDMA's words: the channel as it was, by itself, ESP-IDF's numbers
+   declare
+      use ESP32P4_VDMA_Plan;
+      --  (ESP32P4_DSI_Timing, used above, has a Words_T of its own)
+      C : constant ESP32P4_VDMA_Plan.Words_T := Words (Core_Settings);
+   begin
+      Check (C.DMAC_CFG = 3, "as it was: the controller and its interrupt");
+      Check (C.CFG0 = 5, "as it was: auto reload at both ends");
+      Check (C.CFG1 = 9, "as it was: memory to the DSI, one outstanding");
+      Check (C.CTL0 = 16#000C_DB40#, "as it was: bursts of 16 items");
+      Check (C.CTL1 = 16#0400_0000#, "as it was: IOC_BLKTFR");
+      Check (Words (Core_Settings).Status_On = 16#19#,
+             "as it was: the completions' status on");
+      Check (Words (Self_Settings).CTL1 = 0, "by itself: no IOC_BLKTFR");
+      Check (Words (Self_Settings).Status_Off = 16#19#,
+             "by itself: the completions' status off");
+      Check (Words (Self_Settings).CTL0 = 16#000C_DB40#,
+             "by itself: the bursts unchanged");
+      Check (Words (Settings_T'(Repeat => No_Signal, others => <>)).DMAC_CFG = 1,
+             "No_Signal: the controller's interrupt off");
+      --  CFG1: 9, CH_PRIOR 1 << 17, (5 - 1) << 23, (2 - 1) << 27; CTL0:
+      --  0x1B40, SRC_MSIZE 8 << 14, DST_MSIZE 7 << 18
+      Check (Words (IDF_Settings).CFG1 = 16#0A02_0009#,
+             "ESP-IDF's: 5 and 2 outstanding, priority 1");
+      Check (Words (IDF_Settings).CTL0 = 16#001E_1B40#,
+             "ESP-IDF's: bursts of 512 and 256");
+      Check (Wrapped (16#545FF#, 16#10#) and then not Wrapped (16#10#, 16#545FF#)
+             and then not Wrapped (16#0040_0001#, 16#10#),
+             "the completed size's fall, its 22 bits only");
+   end;
 
    Ada.Text_IO.Put_Line ("esp32p4_dsi_test:" & Checks'Image
                          & " checks," & Failures'Image & " failures");

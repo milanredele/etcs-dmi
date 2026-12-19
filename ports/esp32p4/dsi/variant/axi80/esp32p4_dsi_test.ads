@@ -19,6 +19,8 @@
 --  ../bars puts the DSI host's colour bars in place of the frame). Only
 --  the dsi project has this directory.
 
+with ESP32P4_VDMA_Plan; use ESP32P4_VDMA_Plan;
+
 package ESP32P4_DSI_Test is
 
    pragma Pure;
@@ -32,5 +34,19 @@ package ESP32P4_DSI_Test is
    --  The panel's pixel clock in kHz, 0 for ESP32P4_DSI_Timing.Kit_Panel's
    --  (axi80: 80 MHz, the maker's rate, PLL_F240M_CLK by 3)
    Pixel_KHz : constant := 80_000;
+
+   --  The supply switched to the DCDC first (ESP32P4_Supply_Chip.Switch),
+   --  and the core's and memory's clocks (0: ESP32P4_CPU_Clock's)
+   Switch   : constant Boolean := False;
+   Rate_MHz : constant := 0;
+   Mem_MHz  : constant := 0;
+   Own_Clocks : constant Boolean := False;
+   --  the PSRAM's bus asked 200 MHz (not the rate built in)
+   PSRAM_200  : constant Boolean := False;
+
+   --  The stream's steps after its start (none: the default settings)
+   Steps  : constant Boolean := False;
+   Start_Settings : constant Settings_T := (others => <>);
+   Phases : constant Phases_T (1 .. 0) := (others => <>);
 
 end ESP32P4_DSI_Test;
