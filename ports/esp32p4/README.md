@@ -400,9 +400,29 @@ start**: `1026 ms ... link: watchdog 1000 ms, config 0x88012214 stage 1
 the program again, switched again (`READY`, the reset restores the
 ROM's supply) and on (B11770). The cause was the watchdog's re-arm, whose
 feed the chip dropped, not the rate ("The watchdog" below, fixed on
-2026-12-20: the box at 400 MHz three cold starts without a reset). The
-default stays 320 / 80 / 80 / 80 MHz with the switch until the soak and
-the programs' runs at 400 are made (B11680).
+2026-12-20: the box at 400 MHz three cold starts without a reset).
+**The default stays 320 / 80 / 80 / 80 MHz** until the dsi program's
+code is in flash: with `Target_CPU_MHz` 400 and `Box_Max_Mem_MHz` 200
+its board build overflows its loader region by 560 B (2026-12-20,
+B11680). The rates themselves, built as that default (a working tree,
+not committed), on the chip with the switch, each program three cold
+starts with its own image flashed, the lines of 320 MHz: `first`; `dmi` `render 2234987 instructions, 6987031 cycles`,
+the golden's digest, `the stack's guard intact`; `picture` the digest
+twice, `bus asked 200 MHz, taken 200 MHz`, every uncached row `0 B in 0
+rows differ`, `26 ms of the clock`; `link` `checked on the chip within
+5 %`, the lost-link digest 46ca668b..., `frames read 400 stood 0 longest
+0 vsyncs 401 underruns 0`; `i2c` the scan `0x18 0x45 0x5d` and the
+panel's start; the psram `box` `369098752 B read, 0 B differ` at a bus
+of 200 MHz. **The box's ten minutes** (`board.sh -t 590 --times`): one
+`rst:` line, 58 stream lines, the last `580385 ms ... stream at 580025
+ms, frames read 25041 stood 0 longest 0 vsyncs 25042 underruns 0`, the
+vertical syncs at most one ahead of the frames read, no clock fault;
+the host's stamp minus the chip's milliseconds 364 ms at the first
+stream line and 359 to 364 over the 570 s after it (60 000 ms of the
+chip from 10 025 to 70 025 are 60 000 ms of the host): the system
+timer keeps the host's second. The control: the supply probe's
+`core400` (400 / 200 without the switch) still does not start (below,
+"The supply").
 `ports/esp32p4/build.sh clock` builds the probe `first/clock_main.adb`.
 
 | Fact | Source |
