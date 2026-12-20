@@ -370,13 +370,16 @@ begin
       Sample (Stalled, Base + 16#200#);
       Sample (Stalled, Base + 16#200#);
       Check (not Stalled.Moved and then Stalled.Frames = 0
-             and then Stalled.Stood = 3,
+             and then Stalled.Stood = 3 and then Stalled.Still = 1,
              "figure: a standing channel stands");
       Sample (F, 16#4810_BB00#);
-      Check (not F.Moved and then F.Stood = 1 and then F.Frames = 1,
+      Sample (F, 16#4810_BB00#);
+      Check (not F.Moved and then F.Stood = 2 and then F.Frames = 1
+             and then F.Still = 2,
              "figure: a running channel that stops");
       Sample (F, Base + Frame - 128);
-      Check (F.Moved and then F.Frames = 1, "figure: on again to the end");
+      Check (F.Moved and then F.Frames = 1 and then F.Still = 0,
+             "figure: on again to the end");
    end;
 
    Ada.Text_IO.Put_Line ("esp32p4_dsi_test:" & Checks'Image

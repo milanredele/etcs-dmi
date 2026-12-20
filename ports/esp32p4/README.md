@@ -1632,7 +1632,7 @@ left alone from the start `windows 0x600 0x150 0x600 0x630` and ten
 seconds later `0x600 0x600 0x610 0x648`, `432 vsyncs, 0 underruns`. The
 emulator takes it (`run.sh` green in its nine modes). A frame is not
 counted by the VDMA then (no status; CH1_STATUS0 holds the last block's
-size): the stream is judged by the bridge's underruns. **The bridge
+size): the stream is judged by its figure (below). **The bridge
 counts no underrun while the VDMA stands** (10 s stalled: `0
 underruns`): an underrun marks a frame begun and starved. **The cause of
 the lost frames is the memory clock**, not the core's restart of the
@@ -1650,6 +1650,61 @@ memory clock's path. A channel disabled while it runs ends only when
 the bridge took its data (7.5.7.2): restarting a running channel with
 other settings left it standing (CH1_EN held, nothing read), so each
 setting is tried from the stream's start.
+
+**The stream's figure, on the chip, 2026-12-20** (e8/esp32p4-figure).
+[TRM] Register 7.8 (p. 804): DMAC_CHn_SAR0 "is updated after each source
+transfer". Read by the core while the channel repeats by itself it
+moves through the frame (`selfrun`, samples about 10 ms apart: `sar
+0x481c5f00`, `0x48202a80`, `0x48004780`, `0x4810bb00`, `0x4821d000`;
+CH1_STATUS0 `0x000545ff` and STATUS1 `0x00000000` in every one), and
+when the channel waits for the core it stands at the frame's start
+(`repeat`, phases 2 and 4 unserved: `sar 0x48000000` and `0x48000200`
+in every sample; the bridge's RAW_BUF_DEPTH, Register 44.31, 0 there and
+0x2FE to 0x310 running). `ESP32P4_VDMA_Plan.Sample` counts it:
+**a frame read** when the address fell (auto reloading put it back),
+a sample that **stood** when it did not move; `ESP32P4_Display` samples
+it every 5 ms at most from `Serve` and `Measure`, and `Streaming` is
+the channel enabled and the address moved in one of the last 20 samples
+(100 ms: a proposal). The pair: `selfrun` `phase 1 in 10 s 433 frames
+read, 0 stood, 432 vsyncs, 0 underruns`; `repeat` `phase 2 in 10 s 0
+frames read, 2000 stood, 432 vsyncs, 0 underruns` (served, phase 1:
+`432 frames read, 2 stood, 432 vsyncs`). The AXI monitor read nothing at
+80 MHz again (`mem107`: counters `0xffff0000`, windows 0) and is not
+the figure. **The emulator does not move the address** (`0x48000000`
+throughout): there `Streaming` is the channel enabled
+(`ESP32P4_PSRAM_Target.On_Chip`), and `run.sh dsi` shows the repeat by
+the picture instead: the stream starts on the black frame, the test
+picture is drawn a second later, and the co-simulated panel, sent only
+the rows that change, must show it (`--last`: two frames or more; with
+the channel stopped before the picture it fails). The rates by the
+figure, 30 s at a pixel clock of 80 MHz unless said (the variants as
+round 116 built them):
+
+| variant | core / memory clock, supply, PSRAM bus | frames read | vsyncs | underruns | stood |
+|---|---|---|---|---|---|
+| `selfrun` (60 MHz, 10 s) | 320 / 80, the ROM's, 100 | 433 | 432 | 0 | 0 |
+| `osr80` | 320 / 80, the ROM's, 100 | 864 | 1729 | 865 | 2025 |
+| `mem107` | 320 / 106, the ROM's, 100 | 1729 | 1729 | 0 | 0 |
+| `switch80` | 320 / 160, switched, 100 | 1729 | 1729 | 0 | 0 |
+| `switch400` | 400 / 200, switched, 100 | 1729 | 1729 | 0 | 0 |
+| `ram200` | 320 / 80, the ROM's, 200 asked | 1730 | 1729 | 0 | 0 |
+| `ram200s` | 320 / 160, switched, 200 asked | 1730 | 1729 | 0 | 0 |
+
+So at 80 MHz every vertical sync has its frame read with a memory clock
+of 106 MHz or more, and with the PSRAM's bus at 200 MHz even at a memory
+clock of 80 (the rate taken is not printed: B11701); at 80 / 80 with the
+bus at 100 the stream runs starved, a frame read for every second sync,
+the channel standing a third of the samples a few in a row, never 100 ms.
+
+**The box's stream** (`link` as shipped: the core 320, the memory clock
+80, the pixel clock 60 MHz; 70 s): `stream at 70005 ms, frames read
+2801 stood 741 longest 4 vsyncs 2991 underruns 1383`: it runs, starved
+(an underrun in 46 % of the frames, the channel standing at most four
+samples in a row; the frames read are fewer than were, the loop drawing
+between samples), and no `stream stands` line came. The box prints
+`frames_read` and `stood` in its statistics line, and `stream stands,
+source ...` (or `moves again`) once when `Streaming` changes; nothing
+else is done about it (B11601).
 
 **The host's colour bars** (B11560): `ESP32P4_TEST=bars
 ESP32P4_HOST=board ports/esp32p4/build.sh dsi`, a test variant, never

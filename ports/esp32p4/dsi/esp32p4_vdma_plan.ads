@@ -99,16 +99,19 @@ package ESP32P4_VDMA_Plan is
    --  fallen (auto reloading put it back to the frame's start, 7.5.4.2,
    --  and the next frame began), so a caller that samples less often than
    --  a frame's time counts fewer frames than were read; Stood: the
-   --  samples that found it where it was. On the chip (2026-12-20, 60 MHz)
-   --  it moves through the frame when the channel repeats by itself and
-   --  stands at the frame's start when the channel waits for the core.
-   --  CH1_STATUS0 is no figure: it holds the size the previous block
-   --  completed (Register 7.27), the same in both
+   --  samples that found it where it was; Still: those in a row up to the
+   --  last. On the chip (2026-12-20, 60 MHz) it moves through the frame
+   --  when the channel repeats by itself and stands at the frame's start
+   --  when the channel waits for the core; a starved channel (80 MHz
+   --  pixel and memory clocks) stands for a third of the samples, a few
+   --  in a row, and moves on. CH1_STATUS0 is no figure: it holds the size
+   --  the previous block completed (Register 7.27), the same in both
    type Figure_T is record
       Last   : Unsigned_32 := 0;
       Moved  : Boolean     := True;
       Frames : Natural     := 0;
       Stood  : Natural     := 0;
+      Still  : Natural     := 0;
    end record;
 
    --  The figure's state at the stream's start, the source address there

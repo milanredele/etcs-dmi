@@ -104,8 +104,10 @@ package ESP32P4_Display is
    procedure Serve;
 
    --  Whether the stream runs: the VDMA's channel enabled and its source
-   --  address moved between the last two samples (Serve, Measure), False
-   --  when the channel stands with CH1_EN set
+   --  address moved in one of the last 20 samples (Serve, Measure; 100 ms
+   --  when sampled every 5 ms), False when the channel stands with CH1_EN
+   --  set; under the emulator, which does not move the address, the
+   --  channel enabled
    function Streaming return Boolean;
 
    --  The channel's source address at the last sample
@@ -114,12 +116,13 @@ package ESP32P4_Display is
    --  The stream's counts: Frames, the samples that found the channel's
    --  source address fallen (a frame read and the next begun; with samples
    --  5 ms apart every frame when the caller polls often enough), Stood,
-   --  the samples that found it where it was (the channel standing), the
-   --  bridge's raw interrupts by bit (Register 44.36: 0 underrun, 1
-   --  vsync), its FIFO status (RAW_BUF_DEPTH, Register 44.31)
+   --  the samples that found it where it was (the channel standing),
+   --  Longest, the most of them in a row, the bridge's raw interrupts by
+   --  bit (Register 44.36: 0 underrun, 1 vsync), its FIFO status
+   --  (RAW_BUF_DEPTH, Register 44.31)
    type Measure_T is record
-      Frames, Stood, Underruns, Vsyncs : Natural := 0;
-      FIFO_Status                      : Interfaces.Unsigned_32 := 0;
+      Frames, Stood, Longest, Underruns, Vsyncs : Natural := 0;
+      FIFO_Status : Interfaces.Unsigned_32 := 0;
    end record;
 
    --  The stream polled for Ms milliseconds of the box's clock, counted as

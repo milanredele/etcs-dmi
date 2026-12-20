@@ -60,6 +60,11 @@ package body ESP32P4_VDMA_Plan is
       elsif not F.Moved then
          F.Stood := F.Stood + 1;
       end if;
+      if F.Moved then
+         F.Still := 0;
+      elsif F.Still < Natural'Last then
+         F.Still := F.Still + 1;
+      end if;
       F.Last := Source;
    end Sample;
 

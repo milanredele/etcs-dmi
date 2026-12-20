@@ -51614,3 +51614,41 @@ The round, in two parts, on the one board under `board.sh`'s lock; no on-board i
 **The lesson of round 116 in every brief: a count that reads 0 is not a clean result.** A claim that something runs or does not differ comes with a figure that would read differently if it stood or failed, and with its control (the same measurement in a case known to be bad). The coordinator runs each package's headline on the chip himself **before** the merge (round 116's slip: the stream's default was merged before its headline was checked).
 
 Expected cost, told to the user at the launch: about 85 USD, up to 100 (four packages of 120 to 180 calls, the pixel clock's package, the review).
+
+### The stream's figure (e8/esp32p4-figure) (2026-12-20)
+
+[TRM] Register 7.8 p. 804: DMAC_CHn_SAR0 "is updated after each source
+transfer"; 7.5.4.2 p. 785: auto reloading puts it back at a block's end.
+Probed on the chip unserved, samples about 10 ms apart (`fig:` lines of
+the probe, master's variants): `selfrun` `sar 0x481c5f00 dar 0x50105000
+status0 0x000545ff status1 0x00000000 depth 0x00000302`, then `sar
+0x48202a80`, `0x48004780`, `0x4810bb00`, `0x4821d000` (depth 0x2FE to
+0x310); `repeat` phase 2 (By_Core unserved) `sar 0x48000000 ... depth
+0x00000000` in all twelve samples, phase 4 (No_Signal) `sar 0x48000200`
+in all twelve. **The figure: the source address**, sampled every 5 ms
+at most (`ESP32P4_VDMA_Plan.Sample`, `Figure_T`: frames read = falls,
+stood = samples unmoved, Still = in a row; `ESP32P4_Display.Streaming`
+= CH1_EN and moved in one of the last 20 samples, 100 ms, a proposal
+B11752). The pair as built: `selfrun` `dsi: phase 1 in 10 s 433 frames
+read, 0 stood ( 0 in a row), 432 vsyncs, 0 underruns`; `repeat` `dsi:
+phase 2 in 10 s 0 frames read, 2000 stood ( 0 in a row), 432 vsyncs, 0
+underruns` and `dsi: phase 4 in 10 s 0 frames read, 2001 stood`, then
+`dsi: the stream stands, vdma sar 0x48000200`. Claims that fell:
+CH1_STATUS0 and STATUS1 (constant in both), the AXI monitor (`mem107`
+again `counters 0xffff0000 ... windows 0x00000000`), "the cause of the
+lost frames is the memory clock" in part (`ram200`: memory clock 80, the
+bus asked 200 MHz, clean). Item 2, 30 s at 80 MHz (frames read /
+vsyncs / underruns / stood): `osr80` 864 / 1729 / 865 / 2025; `mem107`
+1729 / 1729 / 0 / 0; `switch80` 1729 / 1729 / 0 / 0; `switch400` (`cpu
+400 mem 200 sys 200 apb 100 MHz`) 1729 / 1729 / 0 / 0; `ram200` 1730 /
+1729 / 0 / 0; `ram200s` 1730 / 1729 / 0 / 0; `selfrun` (60 MHz, 10 s)
+433 / 432 / 0 / 0. Item 3, the box as shipped, 70 s: `stream at 70005
+ms, frames read 2801 stood 741 longest 4 vsyncs 2991 underruns 1383`:
+it runs starved, never stands (no `stream stands` line); the reaction is
+B11601's. Item 4 (B11706): `run.sh dsi` streams a black frame first and
+draws the picture a second later (the emulator sends changed rows only,
+and does not move SAR0); the control with `ESP32P4_VDMA.Stop` before the
+picture fails (`1 frames, distinct pictures 1`); the host test reads the
+words at the manual's drawn places (60 checks; CFG1 bit 3 reserved there,
+B11750). Stack 26464 / 26832 / 26608 B (the box +16). The dsi program's
+loader region: 64336 of 65536 B with `switch80` (B11751).

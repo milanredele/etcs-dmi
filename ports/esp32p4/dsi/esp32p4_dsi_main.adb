@@ -62,26 +62,14 @@ procedure ESP32P4_DSI_Main is
       & Natural'Image (S.Src_MSize) & " /" & Natural'Image (S.Dst_MSize)
       & ", priority" & Natural'Image (S.Priority));
 
-   --  The stream's figure and its neighbours read directly, unserved:
-   --  six samples 2 ms apart (and a line's time on UART0) of the channel's
-   --  SAR0 (Register 7.8), STATUS0 and STATUS1 (7.27, 7.28) and the
-   --  bridge's RAW_BUF_DEPTH (44.31)
-   procedure Sample_Figures (Label : String) is
-      use type Interfaces.Unsigned_64;
-      Next : Interfaces.Unsigned_64;
-   begin
-      for S in 1 .. 6 loop
-         Put_Line ("dsi: " & Label & " sample" & Natural'Image (S)
-                   & " sar " & Hex (ESP32P4_VDMA.Source_Address)
-                   & " status0 " & Hex (ESP32P4_VDMA.Channel_Status)
-                   & " status1 " & Hex (Peek (16#5008_1134#))
-                   & " depth " & Hex (Peek (Bridge_FIFO_Status)));
-         Next := ESP32P4_Clock.Milliseconds + 2;
-         while ESP32P4_Clock.Milliseconds < Next loop
-            null;
-         end loop;
-      end loop;
-   end Sample_Figures;
+   --  A measure's counts: the frames read and the samples that found the
+   --  stream's figure standing (ESP32P4_Display.Measure_T), the vsyncs and
+   --  the underruns
+   function Counts (C : ESP32P4_Display.Measure_T) return String is
+     (Natural'Image (C.Frames) & " frames read," & Natural'Image (C.Stood)
+      & " stood (" & Natural'Image (C.Longest) & " in a row),"
+      & Natural'Image (C.Vsyncs) & " vsyncs," & Natural'Image (C.Underruns)
+      & " underruns");
 
    --  A test's steps (ESP32P4_DSI_Test.Phases): each restarts the stream
    --  when its settings differ from those in use (on the chip a channel
@@ -113,15 +101,9 @@ procedure ESP32P4_DSI_Main is
                  (ESP32P4_AXI_Monitor.Instant, 1, 1000, Phase.Serve);
             end if;
             ESP32P4_Display.Measure (Phase.Seconds * 1000, M, Phase.Serve);
-            Sample_Figures ("phase" & Natural'Image (P));
             Put_Line ("dsi: phase" & Natural'Image (P) & " in"
-                      & Natural'Image (Phase.Seconds) & " s"
-                      & Natural'Image (M.Frames) & " frames read,"
-                      & Natural'Image (M.Stood) & " stood,"
-                      & Natural'Image (M.Vsyncs) & " vsyncs,"
-                      & Natural'Image (M.Underruns) & " underruns; vdma status "
-                      & Hex (ESP32P4_VDMA.Channel_Status) & ", chen "
-                      & Hex (ESP32P4_VDMA.Enables) & ", intstatus "
+                      & Natural'Image (Phase.Seconds) & " s" & Counts (M)
+                      & "; chen " & Hex (ESP32P4_VDMA.Enables) & ", intstatus "
                       & Hex (ESP32P4_VDMA.Interrupts));
          end;
       end loop;
@@ -225,7 +207,7 @@ begin
       if Started and then not ESP32P4_Display.On_Chip then
          ESP32P4_Display.Measure (1000, M);
          ESP32P4_DSI_Picture.Fill;
-         Put_Line ("dsi: the test picture drawn into the streamed frame");
+         Put_Line ("dsi: picture drawn");
       end if;
    end if;
    if Started and then ESP32P4_DSI_Test.Steps then
@@ -245,27 +227,23 @@ begin
       ESP32P4_Display.Measure (1000, M);
       Seconds := Seconds + 1;
       Sum.Frames := Sum.Frames + M.Frames;
+      Sum.Stood := Sum.Stood + M.Stood;
+      Sum.Longest := Natural'Max (Sum.Longest, M.Longest);
       Sum.Vsyncs := Sum.Vsyncs + M.Vsyncs;
       Sum.Underruns := Sum.Underruns + M.Underruns;
-      Put_Line ("dsi: in 1000 ms" & Natural'Image (M.Frames)
-                & " frames read," & Natural'Image (M.Stood) & " stood,"
-                & Natural'Image (M.Vsyncs) & " vsyncs,"
-                & Natural'Image (M.Underruns) & " underruns; bridge fifo "
+      Put_Line ("dsi: in 1000 ms" & Counts (M) & "; bridge fifo "
                 & Hex (M.FIFO_Status) & ", vdma sar "
                 & Hex (ESP32P4_Display.Source_Address) & ", vid pkt status "
                 & Hex (Peek (Host_Vid_Pkt_Status)));
       if Seconds mod 60 = 0 then
          Put_Line ("dsi: in the minute to second" & Natural'Image (Seconds)
-                   & Natural'Image (Sum.Frames) & " frames read,"
-                   & Natural'Image (Sum.Vsyncs) & " vsyncs,"
-                   & Natural'Image (Sum.Underruns) & " underruns");
+                   & Counts (Sum));
          Sum := (others => <>);
       end if;
    end loop;
    if Started then
       Put_Line ("dsi: the stream stands, vdma sar "
-                & Hex (ESP32P4_VDMA.Source_Address) & ", status "
-                & Hex (ESP32P4_VDMA.Channel_Status) & ", chen "
+                & Hex (ESP32P4_VDMA.Source_Address) & ", chen "
                 & Hex (ESP32P4_VDMA.Enables) & ", intstatus "
                 & Hex (ESP32P4_VDMA.Interrupts));
    end if;

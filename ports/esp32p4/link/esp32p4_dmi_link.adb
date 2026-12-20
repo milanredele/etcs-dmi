@@ -332,23 +332,28 @@ package body ESP32P4_DMI_Link is
       Put_Count (" draw_max ", Draw_Max);
       Put_Count (" draw_max_ms ", Unsigned_32 (Draw_Max_Ms));
       Put_Count (" changed_max ", Changed_Max);
-      Put_Count (" stream_frames ", Unsigned_32 (S.Frames));
+      Put_Count (" frames_read ", Unsigned_32 (S.Frames));
+      Put_Count (" stood ", Unsigned_32 (S.Stood));
       Put_Count (" vsyncs ", Unsigned_32 (S.Vsyncs));
       Put_Count (" underruns ", Unsigned_32 (S.Underruns));
       Put_Line ("");
    end Put_Stats;
 
    --  The stream's counts since its start (ESP32P4_Display.Served_Counts:
-   --  a poll of the loop counts one vsync and one underrun at most) and
-   --  the box's milliseconds, a line every Stream_Print_Ms while the
-   --  stream runs, whether or not the on-board speaks
+   --  the frames read and the samples of the stream's figure that found it
+   --  standing, the most of them in a row; a poll of the loop counts one
+   --  vsync and one underrun at most) and the box's milliseconds, a line
+   --  every Stream_Print_Ms while the stream runs, whether or not the
+   --  on-board speaks
    procedure Put_Stream (Now : Unsigned_64) is
       S : constant ESP32P4_Display.Measure_T :=
         ESP32P4_Display.Served_Counts;
    begin
       Put ("etcs-dmi esp32p4 link: stream at ");
       Put (Image (Now));
-      Put_Count (" ms, frames ", Unsigned_32 (S.Frames));
+      Put_Count (" ms, frames read ", Unsigned_32 (S.Frames));
+      Put_Count (" stood ", Unsigned_32 (S.Stood));
+      Put_Count (" longest ", Unsigned_32 (S.Longest));
       Put_Count (" vsyncs ", Unsigned_32 (S.Vsyncs));
       Put_Count (" underruns ", Unsigned_32 (S.Underruns));
       Put (", bridge fifo ");
@@ -495,6 +500,8 @@ package body ESP32P4_DMI_Link is
       Last_Stream : Unsigned_64 := 0;
       Cycles    : Unsigned_32 := 0;
       Was_Lost  : Boolean;
+      --  the stream's state at the last cycle (ESP32P4_Display.Streaming)
+      Was_Streaming : Boolean;
       Sound     : DMI_Sounds.Sound_T;
    begin
       ESP32P4_Stack_Guard.Arm;
@@ -537,6 +544,7 @@ package body ESP32P4_DMI_Link is
       Last_Tick := ESP32P4_Clock.Milliseconds;
       Cycle_Start := Last_Tick;
       Was_Lost := DMI_Core.EVC_Link_Lost;
+      Was_Streaming := ESP32P4_Display.Streaming;
       loop
          Receive_All;
          ESP32P4_Display.Serve;
@@ -576,6 +584,17 @@ package body ESP32P4_DMI_Link is
               and then Now_Ms - Last_Stream >= Stream_Print_Ms
             then
                Last_Stream := Now_Ms;
+               Put_Stream (Now_Ms);
+            end if;
+            --  a line when the stream is found standing or moving again;
+            --  nothing else is done about it (the reaction is not decided)
+            if ESP32P4_Display.Streaming /= Was_Streaming then
+               Was_Streaming := not Was_Streaming;
+               Put ("etcs-dmi esp32p4 link: stream ");
+               Put (if Was_Streaming then "moves again" else "stands");
+               Put (", source ");
+               Put (Hex (ESP32P4_Display.Source_Address));
+               Put_Line ("");
                Put_Stream (Now_Ms);
             end if;
             ESP32P4_Stack_Guard.Check;

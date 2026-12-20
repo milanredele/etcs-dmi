@@ -378,6 +378,7 @@ package body ESP32P4_Display is
    begin
       if Running then
          Poll_VDMA (True);
+         Served.Longest := Natural'Max (Served.Longest, Figure.Still);
       end if;
       if Running then
          Raw := Peek (Bridge_Int_Raw);
@@ -404,11 +405,16 @@ package body ESP32P4_Display is
       return M;
    end Served_Counts;
 
+   --  A stream stands when its figure stood in Still_Looks samples in a
+   --  row (100 ms, four frames at 43.2 Hz; a proposal, not the user's
+   --  number): a starved channel stood a few samples in a row on the chip.
    --  The emulator (1.5.0) leaves the source address where the channel's
    --  start put it (0x4800_0000 throughout, 2026-12-20): there the channel
    --  enabled is the stream
+   Still_Looks : constant := 20;
+
    function Streaming return Boolean is
-     (Running and then (Figure.Moved or else not On_Chip));
+     (Running and then (Figure.Still < Still_Looks or else not On_Chip));
 
    function Source_Address return Unsigned_32 is (Figure.Last);
 
@@ -424,6 +430,7 @@ package body ESP32P4_Display is
       while ESP32P4_Clock.Milliseconds < Until_Ms loop
          if Running then
             Poll_VDMA (Serve_VDMA);
+            M.Longest := Natural'Max (M.Longest, Figure.Still);
          end if;
          Raw := Peek (Bridge_Int_Raw);
          if Raw /= 0 then
