@@ -456,13 +456,27 @@ package body PSRAM_Map is
       Idle;
    end As_Started;
 
+   --  The passes overwrite the scan's reference, the 128 B at the device's
+   --  0x80 ([MT] MSPI_TIMING_PSRAM_TEST_DATA_ADDR, ESP32P4_PSRAM's
+   --  Reference_Addr): read by the command side before the first pass
+   --  and written back before the closing scan, which reads it
    procedure Soak (Minutes : Positive) is
-      Start_Ms : constant Unsigned_64 := ESP32P4_Clock.Milliseconds;
-      Next_Ms  : Unsigned_64 := Start_Ms + 30_000;
-      N        : Positive := 1;
+      Ref_Offset : constant Unsigned_32 := 16#80#;
+      Start_Ms   : constant Unsigned_64 := ESP32P4_Clock.Milliseconds;
+      Next_Ms    : Unsigned_64 := Start_Ms + 30_000;
+      N          : Positive := 1;
+      Ref        : array (Unsigned_32 range 0 .. 1) of Line_T := (others => (others => 0));
+      Lost       : Boolean;
+      Lost_Any   : Boolean := False;
    begin
       ESP32P4_Watchdog.Arm (Watchdog_Ms);
       Put_Line ("soak: bus " & Img (Rate_Taken) & " MHz, " & Scan_Text (Rate_Scan));
+      for H in Ref'Range loop
+         Read_Line (Ref_Offset + 64 * H, Ref (H), Lost);
+         Lost_Any := Lost_Any or Lost;
+      end loop;
+      Put_Line ("soak: the scan's reference read, first word " & Hex4 (Ref (0) (0))
+                & (if Lost_Any then ", a line lost" else ""));
       Map (Total);
       while ESP32P4_Clock.Milliseconds < Start_Ms + Unsigned_64 (Minutes) * 60_000 loop
          Pass (N);
@@ -474,6 +488,13 @@ package body PSRAM_Map is
             Next_Ms := Next_Ms + 30_000;
          end if;
       end loop;
+      Lost_Any := False;
+      for H in Ref'Range loop
+         Write_Line (Ref_Offset + 64 * H, Ref (H), Lost);
+         Lost_Any := Lost_Any or Lost;
+      end loop;
+      Put_Line ("soak: the scan's reference written back"
+                & (if Lost_Any then ", a line lost" else ""));
       Try_Rate (ESP32P4_PSRAM_Target.Rate);
       Put_Line ("soak: the scan again: " & Scan_Text (Last_Scan));
       Stop_Boot_Watchdogs;

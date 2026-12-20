@@ -31,8 +31,10 @@ package PSRAM_Probe is
    procedure After_Start is null;
 
    --  Whether the program starts as the box does: ESP32P4_CPU_Clock.Start
-   --  first (the core at 320 MHz, the memory clock at 80 MHz)
-   As_The_Box : constant Boolean := False;
+   --  first (the box's rates, ESP32P4_Clock_Plan.Target_CPU_MHz and
+   --  Box_Max_Mem_MHz), so that the PSRAM's guard sees the box's memory
+   --  clock and the rate built in is the one tested
+   As_The_Box : constant Boolean := True;
 
    --  Whether After_Start never returns (the program's own test left out)
    Takes_Over : constant Boolean := False;
