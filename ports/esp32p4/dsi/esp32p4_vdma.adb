@@ -142,6 +142,8 @@ package body ESP32P4_VDMA is
 
    function Channel_Status return Unsigned_32 is (Reg (STATUS0));
 
+   function Source_Address return Unsigned_32 is (Reg (SAR0));
+
    function Enables return Unsigned_32 is (Reg (DMAC_CHEN0));
 
    function Interrupts return Unsigned_32 is (Reg (INTSTATUS0));

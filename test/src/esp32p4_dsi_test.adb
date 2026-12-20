@@ -276,9 +276,107 @@ begin
              "ESP-IDF's: 5 and 2 outstanding, priority 1");
       Check (Words (IDF_Settings).CTL0 = 16#001E_1B40#,
              "ESP-IDF's: bursts of 512 and 256");
-      Check (Wrapped (16#545FF#, 16#10#) and then not Wrapped (16#10#, 16#545FF#)
-             and then not Wrapped (16#0040_0001#, 16#10#),
-             "the completed size's fall, its 22 bits only");
+   end;
+
+   --  The same words read field by field at the places the manual draws
+   --  them (version 1.0, the drawings of Registers 7.3 p. 801, 7.11
+   --  p. 806, 7.12 p. 809, 7.13 p. 811, 7.14 p. 812, 7.23 p. 819), each
+   --  place written here from the page, not from the code
+   declare
+      use ESP32P4_VDMA_Plan;
+      function Field (W : Unsigned_32; Low, Width : Natural)
+        return Unsigned_32 is
+        (Shift_Right (W, Low) and (Shift_Left (1, Width) - 1));
+      C : constant ESP32P4_VDMA_Plan.Words_T := Words (Core_Settings);
+      S : constant ESP32P4_VDMA_Plan.Words_T := Words (Self_Settings);
+      I : constant ESP32P4_VDMA_Plan.Words_T := Words (IDF_Settings);
+   begin
+      --  7.3: DMAC_DMAC_EN [0], DMAC_INT_EN [1]
+      Check (Field (C.DMAC_CFG, 0, 1) = 1 and then Field (C.DMAC_CFG, 1, 1) = 1
+             and then Field (S.DMAC_CFG, 0, 1) = 1,
+             "7.3: the controller enabled; its interrupt with By_Core");
+      Check (Field (Words (Settings_T'(Repeat => No_Signal, others => <>))
+                      .DMAC_CFG, 1, 1)
+             = 0, "7.3: No_Signal: DMAC_INT_EN [1] 0");
+      --  7.13: SRC_MULTBLK_TYPE [1:0], DST_MULTBLK_TYPE [3:2], 1 auto
+      --  reloading; [31:4] reserved
+      Check (Field (S.CFG0, 0, 2) = 1 and then Field (S.CFG0, 2, 2) = 1
+             and then Field (S.CFG0, 4, 28) = 0,
+             "7.13: auto reloading at both ends, nothing reserved set");
+      --  7.14: TT_FC [2:0] 1 (memory to peripheral, the VDMA the flow
+      --  controller), [6:3] reserved, SRC_PER [8:7], DST_PER [13:12] the
+      --  bridge's handshake 0 (Table 7.4-1), CH_PRIOR [19:17],
+      --  SRC_OSR_LMT [26:23] and DST_OSR_LMT [30:27] the limit less one
+      Check (Field (S.CFG1, 0, 3) = 1 and then Field (S.CFG1, 12, 2) = 0
+             and then Field (S.CFG1, 17, 3) = 0
+             and then Field (S.CFG1, 23, 4) = 0
+             and then Field (S.CFG1, 27, 4) = 0,
+             "7.14: memory to the bridge, handshake 0, one outstanding");
+      Check (Field (I.CFG1, 17, 3) = 1 and then Field (I.CFG1, 23, 4) = 4
+             and then Field (I.CFG1, 27, 4) = 1,
+             "7.14: ESP-IDF's priority 1, 5 and 2 outstanding");
+      --  bit 3 is DesignWare's HS_SEL_SRC (software handshake on the
+      --  memory side), reserved in the manual's drawing: written so far
+      --  (B11750)
+      Check (Field (S.CFG1, 3, 4) = 1,
+             "7.14: of the reserved [6:3] only bit 3 written");
+      --  7.11: SMS [0], DMS [2], SINC [4] 0 (incremented), DINC [6] 1
+      --  (fixed), SRC_TR_WIDTH [10:8] and DST_TR_WIDTH [13:11] 3 (64
+      --  bits), SRC_MSIZE [17:14], DST_MSIZE [21:18]
+      Check (Field (S.CTL0, 0, 1) = 0 and then Field (S.CTL0, 2, 1) = 0
+             and then Field (S.CTL0, 4, 1) = 0 and then Field (S.CTL0, 6, 1) = 1
+             and then Field (S.CTL0, 8, 3) = 3 and then Field (S.CTL0, 11, 3) = 3
+             and then Field (S.CTL0, 14, 4) = 3 and then Field (S.CTL0, 18, 4) = 3
+             and then Field (S.CTL0, 22, 10) = 0,
+             "7.11: master 1, the source incremented, 64 bits, bursts of 16");
+      Check (Field (I.CTL0, 14, 4) = 8 and then Field (I.CTL0, 18, 4) = 7,
+             "7.11: ESP-IDF's bursts 8 and 7");
+      --  7.12: IOC_BLKTFR [26]; SRC_STAT_EN [24], DST_STAT_EN [25] 0
+      Check (Field (C.CTL1, 26, 1) = 1 and then Field (S.CTL1, 26, 1) = 0
+             and then Field (C.CTL1, 0, 26) = 0
+             and then Field (C.CTL1, 27, 5) = 0,
+             "7.12: IOC_BLKTFR with By_Core only, nothing else set");
+      --  7.23: ENABLE_BLOCK_TFR_DONE [0], ENABLE_SRC_TRANSCOMP [3],
+      --  ENABLE_DST_TRANSCOMP [4]; DMA_TFR_DONE [1] left as it is
+      Check (Field (C.Status_On, 0, 1) = 1 and then Field (C.Status_On, 3, 2) = 3
+             and then Field (C.Status_On, 1, 2) = 0
+             and then Field (C.Status_On, 5, 27) = 0
+             and then S.Status_Off = C.Status_On and then S.Status_On = 0,
+             "7.23: the block's done and the completions, on or off");
+   end;
+
+   --  The stream's figure: the channel's source address sampled
+   declare
+      use ESP32P4_VDMA_Plan;
+      Frame : constant := 2_764_800;
+      Base  : constant := 16#4800_0000#;
+      F     : Figure_T := Start_Figure (Base);
+      Stalled : Figure_T := Start_Figure (Base);
+   begin
+      --  a running channel, as sampled on the chip (2026-12-20, selfrun):
+      --  through the frame, back to its start, on
+      Sample (F, 16#481C_5F00#);
+      Sample (F, 16#4820_2A80#);
+      Check (F.Moved and then F.Frames = 0 and then F.Stood = 0,
+             "figure: moving through the first frame");
+      Sample (F, 16#4800_4780#);
+      Sample (F, 16#4810_BB00#);
+      Check (F.Moved and then F.Frames = 1 and then F.Stood = 0,
+             "figure: the fall to the next frame counted");
+      --  the control: a channel standing at the frame's start (repeat's
+      --  phases 2 and 4: 0x4800_0000, 0x4800_0200 in every sample)
+      Sample (Stalled, Base);
+      Sample (Stalled, Base);
+      Sample (Stalled, Base + 16#200#);
+      Sample (Stalled, Base + 16#200#);
+      Check (not Stalled.Moved and then Stalled.Frames = 0
+             and then Stalled.Stood = 3,
+             "figure: a standing channel stands");
+      Sample (F, 16#4810_BB00#);
+      Check (not F.Moved and then F.Stood = 1 and then F.Frames = 1,
+             "figure: a running channel that stops");
+      Sample (F, Base + Frame - 128);
+      Check (F.Moved and then F.Frames = 1, "figure: on again to the end");
    end;
 
    Ada.Text_IO.Put_Line ("esp32p4_dsi_test:" & Checks'Image

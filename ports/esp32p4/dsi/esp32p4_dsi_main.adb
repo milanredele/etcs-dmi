@@ -62,6 +62,27 @@ procedure ESP32P4_DSI_Main is
       & Natural'Image (S.Src_MSize) & " /" & Natural'Image (S.Dst_MSize)
       & ", priority" & Natural'Image (S.Priority));
 
+   --  The stream's figure and its neighbours read directly, unserved:
+   --  six samples 2 ms apart (and a line's time on UART0) of the channel's
+   --  SAR0 (Register 7.8), STATUS0 and STATUS1 (7.27, 7.28) and the
+   --  bridge's RAW_BUF_DEPTH (44.31)
+   procedure Sample_Figures (Label : String) is
+      use type Interfaces.Unsigned_64;
+      Next : Interfaces.Unsigned_64;
+   begin
+      for S in 1 .. 6 loop
+         Put_Line ("dsi: " & Label & " sample" & Natural'Image (S)
+                   & " sar " & Hex (ESP32P4_VDMA.Source_Address)
+                   & " status0 " & Hex (ESP32P4_VDMA.Channel_Status)
+                   & " status1 " & Hex (Peek (16#5008_1134#))
+                   & " depth " & Hex (Peek (Bridge_FIFO_Status)));
+         Next := ESP32P4_Clock.Milliseconds + 2;
+         while ESP32P4_Clock.Milliseconds < Next loop
+            null;
+         end loop;
+      end loop;
+   end Sample_Figures;
+
    --  A test's steps (ESP32P4_DSI_Test.Phases): each restarts the stream
    --  when its settings differ from those in use (on the chip a channel
    --  is disabled only after the bridge took what it holds, 7.5.7.2, so
@@ -92,9 +113,11 @@ procedure ESP32P4_DSI_Main is
                  (ESP32P4_AXI_Monitor.Instant, 1, 1000, Phase.Serve);
             end if;
             ESP32P4_Display.Measure (Phase.Seconds * 1000, M, Phase.Serve);
+            Sample_Figures ("phase" & Natural'Image (P));
             Put_Line ("dsi: phase" & Natural'Image (P) & " in"
                       & Natural'Image (Phase.Seconds) & " s"
                       & Natural'Image (M.Frames) & " frames read,"
+                      & Natural'Image (M.Stood) & " stood,"
                       & Natural'Image (M.Vsyncs) & " vsyncs,"
                       & Natural'Image (M.Underruns) & " underruns; vdma status "
                       & Hex (ESP32P4_VDMA.Channel_Status) & ", chen "
@@ -176,7 +199,17 @@ begin
       end;
    end if;
    if Result = OK then
-      ESP32P4_DSI_Picture.Fill;
+      --  under the emulator the picture comes a second after the stream's
+      --  start (below): the co-simulated panel, sent only the rows that
+      --  changed, then receives a second whole frame only if the channel
+      --  read the frame again (run.sh dsi takes two)
+      if ESP32P4_Display.On_Chip then
+         ESP32P4_DSI_Picture.Fill;
+      else
+         --  the frame's pages mapped (the first Draw maps them too) and
+         --  left as the emulator holds them, black
+         ESP32P4_VDMA.Map_PSRAM (4 * 1024 * 1024);
+      end if;
       if ESP32P4_DSI_Test.Steps then
          ESP32P4_VDMA.Use_Settings (ESP32P4_DSI_Test.Start_Settings);
       end if;
@@ -189,6 +222,11 @@ begin
                    & "variant bars), vid mode cfg " & Hex (Peek (Host_Vid_Mode_Cfg)));
       end if;
       ESP32P4_Display.Backlight (100);
+      if Started and then not ESP32P4_Display.On_Chip then
+         ESP32P4_Display.Measure (1000, M);
+         ESP32P4_DSI_Picture.Fill;
+         Put_Line ("dsi: the test picture drawn into the streamed frame");
+      end if;
    end if;
    if Started and then ESP32P4_DSI_Test.Steps then
       Run_Phases (ESP32P4_DSI_Test.Phases);
@@ -210,10 +248,11 @@ begin
       Sum.Vsyncs := Sum.Vsyncs + M.Vsyncs;
       Sum.Underruns := Sum.Underruns + M.Underruns;
       Put_Line ("dsi: in 1000 ms" & Natural'Image (M.Frames)
-                & " frames read," & Natural'Image (M.Vsyncs) & " vsyncs,"
+                & " frames read," & Natural'Image (M.Stood) & " stood,"
+                & Natural'Image (M.Vsyncs) & " vsyncs,"
                 & Natural'Image (M.Underruns) & " underruns; bridge fifo "
-                & Hex (M.FIFO_Status) & ", vdma status "
-                & Hex (ESP32P4_VDMA.Channel_Status) & ", vid pkt status "
+                & Hex (M.FIFO_Status) & ", vdma sar "
+                & Hex (ESP32P4_Display.Source_Address) & ", vid pkt status "
                 & Hex (Peek (Host_Vid_Pkt_Status)));
       if Seconds mod 60 = 0 then
          Put_Line ("dsi: in the minute to second" & Natural'Image (Seconds)
@@ -224,7 +263,8 @@ begin
       end if;
    end loop;
    if Started then
-      Put_Line ("dsi: the stream stopped, vdma status "
+      Put_Line ("dsi: the stream stands, vdma sar "
+                & Hex (ESP32P4_VDMA.Source_Address) & ", status "
                 & Hex (ESP32P4_VDMA.Channel_Status) & ", chen "
                 & Hex (ESP32P4_VDMA.Enables) & ", intstatus "
                 & Hex (ESP32P4_VDMA.Interrupts));
