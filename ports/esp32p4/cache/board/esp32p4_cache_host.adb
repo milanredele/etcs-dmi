@@ -66,4 +66,6 @@ package body ESP32P4_Cache_Host is
    function L2_Size_Bytes return Natural is
      (ESP32P4_Cache_Plan.L2_Size_Bytes (Peek (L2_Size_Conf)));
 
+   function Uncached_View return Boolean is (True);
+
 end ESP32P4_Cache_Host;

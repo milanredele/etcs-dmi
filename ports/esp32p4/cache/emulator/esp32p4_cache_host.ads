@@ -34,6 +34,9 @@ package ESP32P4_Cache_Host is
    function Last_Polls return Natural is (0);
    function Last_Ctrl return Unsigned_32 is (0);
 
+   --  The PSRAM's uncached view (0x8800_0000) can be read
+   function Uncached_View return Boolean;
+
    function L2_Line_Bytes return Positive is
      (ESP32P4_Cache_Plan.L1_Line_Bytes);
    function L2_Size_Bytes return Natural is (0);

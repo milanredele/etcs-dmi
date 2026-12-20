@@ -24,4 +24,6 @@ package body ESP32P4_Cache_Host is
       Done := True;
    end Sync;
 
+   function Uncached_View return Boolean is (False);
+
 end ESP32P4_Cache_Host;
