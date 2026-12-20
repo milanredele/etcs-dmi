@@ -51587,3 +51587,30 @@ a figure that moves only when the VDMA reads (B11703).
 
 Four agents, 67.7 USD: e8/esp32p4-supply 21.6, e8/esp32p4-ram-200 20.5,
 e8/esp32p4-stream 17.4, the review 8.3.
+
+### Round 117 opened (2026-12-20)
+
+The user on round 116's report: "mark all as recommended and run the next round". The five decisions, as recommended:
+
+1. **Every board program makes the supply's switch at its start** (B11643 (a)). The words are the eight steps approved on 2026-12-19, no others; the approval is widened from a test variant to the default.
+2. **The brown-out's mode-1 reset is armed as ESP-IDF's bootloader arms it, the exact words brought to the user first** (B11641). The words, derived on 2026-12-20 from ESP-IDF v5.5.4 (`brownout_ll_ana_reset_enable`, `lp_analog_peri_struct.h` of hw_ver3; the manual's chapter 26 has no register of mode 1): bit 1 of LP_ANA's fib_enable (0x5011_301C) cleared, then bit 31 of 0x5011_3004 set. Put to the user with this round's launch; **not approved yet, written by nobody before**.
+3. **The clocks as ESP-IDF runs the chip**: the core 400 MHz, the memory clock 200, the system clock 200, the APB 100, after a soak.
+4. **The PSRAM's bus at 200 MHz built in, with a guard** that refuses it when the memory clock is too slow (B11621; the threshold measured first, B11622).
+5. **The pixel clock back to 80 MHz (57.6 Hz)**, after 3 and after a figure exists that sees a standing stream. It replaces the 60 MHz of round 115.
+
+Still the user's and not built: the box when its display does not start, when the PSRAM falls back and when the stream stops (B11580, B11600, B11601), the scan's margin of 2, the watchdog's 1000 / 3000 ms.
+
+The round, in two parts, on the one board under `board.sh`'s lock; no on-board is built and nothing is proved:
+
+| package | what | items |
+|---|---|---|
+| e8/esp32p4-cache | the core's cache over the panel's frame written back after `Draw` and every `Update`, shown red first by a read that does not pass the cache | B11720 |
+| e8/esp32p4-figure | a figure that moves only while the VDMA reads, proved by a running and a stalled run; round 116's stream cases read with it; the box's line; the checks that could not fail | B11703 to B11706, B11721 |
+| e8/esp32p4-nominal | the switch at every program's start, then 400 / 200 / 200 / 100 MHz with every consumer of a moved rate found, three cold starts each and the box's ten minutes | B11643, B11680, B11700 |
+| e8/esp32p4-ram-built | where the cache's write burst begins to slip between 40 and 80 MHz of memory clock, 200 MHz built in with the guard, a fallback that is seen | B11621, B11622, B11702, B11701 |
+| then: the pixel clock | 80 MHz built in and judged by the figure at the nominal clocks, the joint soak, the brown-out's arming if the user has approved the words | B11680, B11721, B11641 |
+| then: the review | blind, after every merge | |
+
+**The lesson of round 116 in every brief: a count that reads 0 is not a clean result.** A claim that something runs or does not differ comes with a figure that would read differently if it stood or failed, and with its control (the same measurement in a case known to be bad). The coordinator runs each package's headline on the chip himself **before** the merge (round 116's slip: the stream's default was merged before its headline was checked).
+
+Expected cost, told to the user at the launch: about 85 USD, up to 100 (four packages of 120 to 180 calls, the pixel clock's package, the review).
