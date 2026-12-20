@@ -51614,3 +51614,57 @@ The round, in two parts, on the one board under `board.sh`'s lock; no on-board i
 **The lesson of round 116 in every brief: a count that reads 0 is not a clean result.** A claim that something runs or does not differ comes with a figure that would read differently if it stood or failed, and with its control (the same measurement in a case known to be bad). The coordinator runs each package's headline on the chip himself **before** the merge (round 116's slip: the stream's default was merged before its headline was checked).
 
 Expected cost, told to the user at the launch: about 85 USD, up to 100 (four packages of 120 to 180 calls, the pixel clock's package, the review).
+
+### The PSRAM at 200 MHz built in (e8/esp32p4-ram-built) (2026-12-20)
+
+The bus's rate is 200 MHz (`ESP32P4_PSRAM_Target.Rate`), guarded in
+`ESP32P4_PSRAM.Use_Rate` by `ESP32P4_PSRAM_Tuning.Guarded`: the bus at
+most `Max_Bus_Per_Mem` = 4 times the memory clock read from the chip's
+dividers (`ESP32P4_CPU_Clock.Mem_MHz`), else the next rate down it
+carries (100, 30, 20 MHz), with a line. 4 is ours (B11790): a factor of
+1.75 below the last clean ratio. Item 1, the slip by the memory clock
+(`PSRAM_Map.Slip_Table`, variants rb20 .. rb107; each run the ROM's tree
+first, the control; lines of the 32 MB but 64 KB written through the
+cache and read through it; cold starts `rst:0x1 (POWERON)`):
+
+    memory clock (core)  bus 200      160          150          140       100       starts
+    20 (40, the ROM's)   all (7 held) all (4)      all (3)      0         0         7 (1 MB; 4 MB in one)
+    20 (320)             all 523264   all 523264   all 523264   0 523264  0 523264  1
+    26.7 (320)           all (3)      0            0            0         0         2
+    32, 80, 106.7 (320)  0            0            0            0         0         1 each
+    40 (320)             0            -            0            -         0         1 (an earlier build)
+
+Fell: "the memory clock on the 40 MHz crystal" (the ROM's tree is 40 -
+20 - 20 - 10: `slip control: core 40 MHz, memory clock 20 MHz`, and
+ESP-IDF's `rtc_clk_cpu_freq_to_xtal` says so); the bound is neither the
+core nor the memory clock alone but the ratio (20 MHz carries 140 not
+150, 26.7 carries 160 not 200). Neither the manual nor ESP-IDF names a
+ratio; ESP-IDF's bootloader (v5.5.4) puts the core at 100 MHz, memory
+divisor 1, before `esp_psram_init`. B11702: 100 MHz is clean at every
+memory clock above (the counts in B11702). Captured:
+
+    slip point: core 320 MHz, memory clock 20 MHz
+    counts point bus 200 cache: 523264 lines of 523264 differ, 33488848 bytes, held 7, unknown 0, lost 0
+    counts point bus 140 cache: 0 lines of 523264 differ, 0 bytes, held 0, unknown 0, lost 0
+    slip: clock: ON_PLL, cpll cpu 320 mem 26 sys 26 apb 26 MHz, cpll reg8 0xc8
+    counts point bus 200 cache: 523264 lines of 523264 differ, 33488840 bytes, held 3, unknown 0, lost 0
+    counts point bus 160 cache: 0 lines of 523264 differ, 0 bytes, held 0, unknown 0, lost 0
+    slip: clock: ON_PLL, cpll cpu 320 mem 32 sys 32 apb 32 MHz, cpll reg8 0xc8
+    counts point bus 200 cache: 0 lines of 523264 differ, 0 bytes, held 0, unknown 0, lost 0
+
+Items 2 to 4 (`board.sh`): as the box starts (rbbox, three cold starts)
+`psram: controller up, bus 200 MHz (asked 200)`, `psram: 33554432 B
+through 0x48000000, 0 differences`, `psram: done, 0 differences`; the
+control (rbfault: the core on the crystal, `ESP32P4_PSRAM.Unguarded`)
+`psram: 33554432 B through 0x48000000, 25166851 differences`; the
+program as it ships (core on the crystal) `psram: rate asked 200 MHz
+refused, 30 MHz tried: the memory clock 20 MHz carries a bus of at most
+80 MHz` (B11791); dsi and picture three cold starts each, `display:
+PSRAM up, 33554432 B, echo 0x5a6b7c8d, bus asked 200 MHz, taken 200
+MHz, window 4 .. 26, point 15, margin`, `dsi: panel identity ... 98 81
+5c, OK`, `picture: the dial's last frame sha256 1e2b7b3d...` (the
+golden's), `display: panel at 0x45, its start sequence written`; the
+box 70 s, one `rst:0x1`, `stream at 60046 ms, frames 0 vsyncs 2561
+underruns 0` (no figure of a running stream: B11703). The emulator's
+nine modes and `ports/dmi/run.sh riscv` green; the stack 26 464 /
+26 816 / 26 608 B as on master; `esp32p4_psram_tuning_test` 126.

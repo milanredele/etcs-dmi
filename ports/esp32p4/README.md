@@ -1384,6 +1384,43 @@ line in a 2 KB page and by distance. What the chip showed:
    100 MHz it is absent at either memory clock (0 lines with the core on
    the crystal too), not rarer.
 
+**The memory clock's bound, on the chip, 2026-12-20**
+(e8/esp32p4-ram-built; the psram program's variants `rb20`, `rb27`,
+`rb32`, `rb40`, `rb80`, `rb107`, `PSRAM_Map.Slip_Table`: each run first
+on the ROM's tree, the control, then after `ESP32P4_CPU_Clock.Start
+(320, M)`, the memory clock read back from the dividers by
+`ESP32P4_CPU_Clock.Mem_MHz`). **The ROM leaves the memory clock at 20
+MHz, not 40**: the crystal's 40 MHz by the reset's divisor 2 (read back
+`core 40 MHz, memory clock 20 MHz`; ESP-IDF's `rtc_clk.c`,
+`rtc_clk_cpu_freq_to_xtal`: "power-on reset configuration (40 - 20 - 20
+- 10)"). **The slip follows the bus over the memory clock, not the core
+nor the memory clock alone**: with the core at 320 MHz and the memory
+clock at 20 MHz the cache's writes slip as on the crystal (200, 160, 150
+MHz every line of the 32 MB, 140 and 100 none); at 26.7 MHz 200 slips
+(every line, 3 beats held) and 160 does not; at 32, 40, 80 and 106.7 MHz
+none of 200, 160, 150, 140, 100 slips. Clean up to a ratio of 7.0
+(140 / 20), slipping from 7.5 (150 / 20, 200 / 26.7). Neither the manual
+nor ESP-IDF names a ratio; ESP-IDF never runs the PSRAM below a memory
+clock of 100 MHz (its bootloader of v5.5.4 puts the core at 100 MHz from
+the CPLL, `bootloader_clock_configure`, memory divisor 1, before the
+application's `esp_psram_init`). **Built**: `ESP32P4_PSRAM_Target.Rate`
+200 MHz (the MPLL's 400 by 2, the DLL, the codes of 200 MHz, the scan's
+margin 2, the fallback as before); `ESP32P4_PSRAM.Use_Rate` guards every
+rate by `ESP32P4_PSRAM_Tuning.Guarded`: the bus at most
+`Max_Bus_Per_Mem` (4, ours, the user's to confirm) times the memory
+clock read from the chip, else the next rate down that it carries
+(100 MHz, the fallback's 30, the crystal's 20) with a line
+(`psram: rate asked 200 MHz refused, 30 MHz tried: the memory clock 20
+MHz carries a bus of at most 80 MHz`, the psram program as it ships,
+the core on the crystal); `Rate_Taken` from the MPLL as set
+(`MHz_At`); the box's line `display: PSRAM up, 33554432 B, echo
+0x5a6b7c8d, bus asked 200 MHz, taken 200 MHz, window 4 .. 26, point
+15, margin`, and a fallback of the scan a line of its own. As the box
+starts (variant `rbbox`, three cold starts): `psram: 33554432 B through
+0x48000000, 0 differences`, `psram: done, 0 differences`; its control
+(variant `rbfault`: the core on the crystal, the guard overridden by
+`ESP32P4_PSRAM.Unguarded`): `25166851 differences`.
+
 ## The display (ports/esp32p4/dsi)
 
 The plan of the driver, from [TRM] chapter 44 (pp. 2633-2722), its
