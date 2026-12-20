@@ -17,6 +17,8 @@
 with Interfaces;              use Interfaces;
 with System.Storage_Elements; use System.Storage_Elements;
 with ESP32P4_Board;           use ESP32P4_Board;
+with ESP32P4_Cache;
+with ESP32P4_Cache_Plan;
 with ESP32P4_Clock;
 with ESP32P4_DSI;             use ESP32P4_DSI;
 with ESP32P4_I2C;
@@ -275,14 +277,17 @@ package body ESP32P4_Display is
 
    procedure Draw (Frame : ESP32P4_Panel.Frame_T) is
       use ESP32P4_Panel;
+      Whole_Frame : constant ESP32P4_Cache_Plan.Range_T :=
+        (First => ESP32P4_VDMA.PSRAM_Base, Size => Frame_Bytes);
    begin
       if not Mapped then
          ESP32P4_VDMA.Map_PSRAM (Frame_Bytes + Frame_T'Length);
          Mapped := True;
       end if;
+      ESP32P4_Cache.Frame_Start (Whole_Frame);
       Kept := Frame;
-      --  written in place: the PSRAM is memory the VDMA reads after the
-      --  refill (the cache over it is the board's, ports/esp32p4/README.md)
+      --  written in place through the core's caches, then written back
+      --  from them: the VDMA reads the PSRAM itself
       for Y in Panel_Y loop
          declare
             Line : Line_T
@@ -293,12 +298,27 @@ package body ESP32P4_Display is
             Panel_Line (Default_Placement, Frame, Y, Line);
          end;
       end loop;
+      ESP32P4_Cache.Frame_Written (Whole_Frame);
    end Draw;
 
+   --  The rows Refresh wrote, written back from the core's caches: the
+   --  range from the first row's start to the last row's end, which
+   --  ESP32P4_Cache widens to the caches' whole lines (a row of 2160 B
+   --  is not a multiple of a line; the bytes of a neighbouring row that
+   --  share a line are written back with it, unchanged)
    procedure Update (Frame : ESP32P4_Panel.Frame_T; Changed : out Natural) is
+      First_Row : Natural;
+      Last_Row  : Integer;
    begin
       ESP32P4_Panel.Refresh
-        (ESP32P4_Panel.Default_Placement, Frame, Kept, Panel, Changed);
+        (ESP32P4_Panel.Default_Placement, Frame, Kept, Panel, Changed,
+         First_Row, Last_Row);
+      if Last_Row >= First_Row then
+         ESP32P4_Cache.Frame_Written
+           (ESP32P4_Cache_Plan.Rows
+              (ESP32P4_VDMA.PSRAM_Base, ESP32P4_Panel.Line_T'Length,
+               First_Row, Last_Row));
+      end if;
    end Update;
 
    --  CH1_STATUS0 at the last poll, whose completed size falls when a

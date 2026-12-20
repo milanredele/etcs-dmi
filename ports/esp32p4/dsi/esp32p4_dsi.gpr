@@ -35,14 +35,23 @@ project ESP32P4_DSI is
    --  at 80 and 60 MHz, without and with the supply switched
    type Variant_T is ("none", "bars", "axi", "axi80", "repeat", "selfrun",
                       "osr80", "switch80", "switch400", "ram200", "ram200s",
-                      "ram60", "ram60s", "mem107");
+                      "ram60", "ram60s", "mem107", "wbred");
    Variant : Variant_T := external ("ESP32P4_TEST", "none");
+   --  the probe of the caches' write-back (ESP32P4_Cache_Probe): wbred
+   --  reads the frame back through the uncached view
+   Probe := "none";
+   case Variant is
+      when "wbred" => Probe := "red";
+      when others  => null;
+   end case;
 
    for Source_Dirs use
      (".", "../first", "../link", "../panel", "../../mem", "../../../dmi",
       "../clock", "../clock/" & Host,
       "../i2c", "../psram", "../psram/" & Target, "variant/" & Variant,
-      "../supply", "../supply/plan");
+      "../supply", "../supply/plan",
+      "../cache", "../cache/plan", "../cache/" & Target,
+      "../cache/probe/" & Probe);
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
       "clock_main.adb", "esp32p4_i2c_main.adb", "psram_main.adb",

@@ -124,4 +124,15 @@ package ESP32P4_Panel is
                       Panel   : in out Panel_Frame_T;
                       Changed : out Natural);
 
+   --  Refresh, and the first and the last of the panel's rows it wrote
+   --  (Last_Row below First_Row when it wrote none): the rows a reader
+   --  that does not pass the core's caches needs written back
+   procedure Refresh (P         : Placement_T;
+                      Frame     : Frame_T;
+                      Kept      : in out Frame_T;
+                      Panel     : in out Panel_Frame_T;
+                      Changed   : out Natural;
+                      First_Row : out Natural;
+                      Last_Row  : out Integer);
+
 end ESP32P4_Panel;
