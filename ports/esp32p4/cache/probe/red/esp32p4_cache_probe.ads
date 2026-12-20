@@ -20,7 +20,9 @@
 --  0 differences); then its complement written through the cache and
 --  read through the uncached view before any write-back (how many bytes
 --  are still only in the caches, and where), and after a write-back of
---  the range (0); each count on UART0. The frames are written back.
+--  the range (0); then a third pattern written back by the L2 cache's
+--  operation alone (what the L1 data cache still holds), then by both;
+--  each count on UART0. The frames are written back.
 
 with ESP32P4_Cache_Plan;
 

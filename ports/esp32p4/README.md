@@ -1494,7 +1494,9 @@ both programs. **The board's**
 the chip, the clocks' divisors (DIV_NUM + 1 from memory), the panel's
 answers and whether the default sequence and timings are the
 7-DSI-TOUCH-A's, the PSRAM's controller (B10764), the VDMA's permissions
-(PMS_DMA, 7.7.1, as the ROM leaves them), the cache over the frame, the
+(PMS_DMA, 7.7.1, as the ROM leaves them), the cache over the frame
+(settled on 2026-12-20: written back after every draw and update, "The
+core's caches over the panel's frame" below), the
 backlight over I2C, the colours on the glass; and every register field
 whose place was put from memory on the DesignWare layout (the manual
 lists the fields without widths; each marked where it is written): of
@@ -1785,6 +1787,111 @@ Render apart; `dsi` streams the test picture of every colour in bands;
 picture `planning_fs` is in `picture`'s; its directory holds the start,
 the SHA-256 and the memory map that `link` and `picture` use, so the
 directory stays whatever becomes of its main.
+
+## The core's caches over the panel's frame (ports/esp32p4/cache)
+
+The core writes the panel's frame in the PSRAM through its caches; the
+VDMA reads the PSRAM itself. [TRM] 9.3.3.2 and 9.3.3.3 (p. 911-913): an
+L1 data cache of 64 KB in lines of 64 B, write-through or write-back,
+and an L2 cache of 128, 256 or 512 KB in lines of 64 or 128 B; the
+operations write-back, clean, invalidate, preload and lock; **no
+register of them in the manual**. The registers are ESP-IDF's (v5.5.4,
+`components/soc/esp32p4/register/hw_ver3/soc/cache_reg.h`, as
+documentation): CACHE_SYNC_CTRL_REG 0x3FF1_0098 (CACHE_WRITEBACK_ENA bit
+2, CACHE_SYNC_DONE bit 4), CACHE_SYNC_MAP_REG 0x3FF1_009C (bit 4 the L1
+data cache, bit 5 the L2 cache), CACHE_SYNC_ADDR_REG 0x3FF1_00A0,
+CACHE_SYNC_SIZE_REG 0x3FF1_00A4 (28 bits), the L2 cache's size 0x3FF1_0278
+and line 0x3FF1_027C (one-hot). ESP-IDF writes a range back through the
+ROM's `Cache_WriteBack_Addr` (0x4FC0_03F4), the L1 data cache first and
+the L2 cache after it for the external memory (`hal/cache_ll.h`,
+`cache_ll_writeback_addr`), the range aligned to the level's line
+(`esp_mm/esp_cache_msync.c`); **we write the registers and call no ROM
+function** (no new frame for `ports/dmi/stack.sh`).
+`ESP32P4_Cache.Write_Back` makes the two operations in that order over
+the range's whole lines (`ESP32P4_Cache_Plan.Cover`, the larger of the
+two levels' lines), a fence before and after, each operation polled
+until the enable has cleared and the done bit is set (at most 50 000 000
+reads, else the call reports it: `Figures.Failed`). The emulator models
+no cache (its registers read 0x0004447F): its `ESP32P4_Cache_Host`
+touches nothing; `cache/board` and `cache/emulator` are chosen by
+`ESP32P4_HOST` as the PSRAM's target is, and both are built.
+`ESP32P4_Display.Draw` writes the whole frame back after drawing it;
+`Update` writes back the rows `ESP32P4_Panel.Refresh` names (its first
+and last row written: the range from the first row's start to the last
+row's end, widened to whole lines; a row of 2160 B is not a multiple of
+a line, the neighbour's bytes in a shared line are written back
+unchanged). `obj/esp32p4_cache_test` (33 checks) tests the arithmetic,
+the chip's words and the rows Refresh names. The test variants' probe
+is `ESP32P4_Cache_Probe`, a directory of `cache/probe` chosen by the
+variant (none in a shipped build).
+
+**On the board, 2026-12-20** (the core at 320 MHz, the PSRAM's bus at
+100 MHz). The dsi program's variant `wbred` (`ESP32P4_HOST=board
+ESP32P4_TEST=wbred ports/esp32p4/build.sh dsi`, `board.sh -t 25 -u
+"dsi: done" obj/esp32p4/dsi-board/dsi.bin`) writes a pattern over the
+frame through the cache before the first draw, writes it back, reads it
+through the uncached view 0x8800_0000; then its complement, read before
+and after a write-back; then a third pattern written back by the L2
+cache's operation alone, then by both:
+
+    wbred: host board, L2 cache 131072 B in lines of 64 B, the write-back's line 64 B, salt 0x0bd87977
+    wbred: write-back of 2764800 B from 0x48000000: done in 223679 cycles, last sync polled 6655 times, ctrl 0x00000010
+    wbred: first pattern after its write-back: 0 B of 2764800 differ through 0x88000000, in 0 lines of 64 B, read in 121663385 cycles
+    wbred: its complement before a write-back: 131072 B of 2764800 differ through 0x88000000, in 2048 lines of 64 B, offsets 0x00283000 .. 0x002a2fff 32768 words still the first pattern's, read in 124670917 cycles
+    wbred: its complement after the write-back: 0 B of 2764800 differ through 0x88000000, in 0 lines of 64 B 0 words still the first pattern's, read in 122110027 cycles
+    wbred: the L2 cache's write-back alone: done
+    wbred: a third pattern after the L2 alone: 65344 B of 2764800 differ through 0x88000000, in 1021 lines of 64 B, offsets 0x00293000 .. 0x002a2fff, read in 122820654 cycles
+    wbred: the third after both levels: 0 B of 2764800 differ through 0x88000000, in 0 lines of 64 B, read in 121662140 cycles
+
+So the ROM leaves an L2 cache of 128 KB (0x200) in lines of 64 B (0x8);
+without a write-back exactly the frame's last 128 KB never reach the
+PSRAM (the band of B11720: 60.7 of 1280 rows); the uncached view does
+not pass the cache (it reads the old pattern there); **the L1 data cache
+is write-back over the PSRAM and the L2 cache's operation does not take
+its lines** (1021 of its 1024 lines left), so both operations are
+needed; the whole frame's write-back takes 0.70 ms (223 679 cycles at
+320 MHz); the uncached view reads 2.7 MB in 380 ms.
+
+The picture program (`ESP32P4_HOST=board ports/esp32p4/build.sh
+picture`, `board.sh -t 30 -u "picture: done"
+obj/esp32p4/picture-board/picture.bin obj/esp32p4/picture-board/picture.xip`)
+renders, after the dial, one more change and nothing after it, and
+reads its rows back through the uncached view against the panel lines
+of the DMI frame, at once and after a second with the loop standing;
+its variant `wboff` (`ESP32P4_TEST=wboff`) leaves the frames'
+write-backs out, the control (the prefix names the build):
+
+    wboff: picture: one more frame, speed 37, 1319 DMI pixels changed, no refresh after it
+    wboff: picture: at once: rows 304 .. 484 read uncached, 0 B in 0 rows differ from the DMI frame's lines
+    wboff: picture: one more frame, the last 8 DMI rows, 5120 DMI pixels changed, no refresh after it
+    wboff: picture: at once: rows 160 .. 1119 read uncached, 34466 B in 960 rows differ from the DMI frame's lines
+    wboff: picture: after 1000 ms: rows 160 .. 1119 read uncached, 34438 B in 960 rows differ from the DMI frame's lines
+    none:  picture: the dial's write-backs (probe none): 21, the largest 20287 cycles (63 us) for up to 403968 B, the mean 20280 cycles; the frame's at the draw 252230 cycles (788 us) for 2764800 B, the largest update with it 2294826 cycles (7176 us)
+    none:  picture: at once: rows 160 .. 1119 read uncached, 0 B in 0 rows differ from the DMI frame's lines
+    none:  picture: after 1000 ms: rows 160 .. 1119 read uncached, 0 B in 0 rows differ from the DMI frame's lines
+
+Without the write-back a change in the DMI frame's upper half reached
+the PSRAM in the same Refresh, evicted by the rest of its scan of the
+kept copy; a change at the scan's end (the DMI frame's last rows)
+stayed in the caches, a second later too: before this unit the box
+showed such a change only when a later cycle's scan evicted it, and
+never if nothing changed after it. With it, 0 bytes differ. The
+write-back of the dial's rows costs 63 us of a 7.2 ms update at 320 MHz
+(under 1 %), the whole frame's 0.79 ms once at the draw.
+
+**Who else reads or writes the PSRAM beside the cache** (from the code,
+2026-12-20): the VDMA (reads the panel's frame: the write-back above);
+the kept DMI frame after the panel's frame (the core alone, through the
+cache: nothing owed); the PSRAM's command side, `ESP32P4_PSRAM.Read_Line`
+and `Write_Line` (MSPI1, the psram program's tests and `psram_map`): a
+line written by commands under a cached copy needs an invalidate before
+the next cached read, a line the core wrote through the cache a
+write-back before a command reads it (not built: those tests compare
+the paths on purpose); the uncached view 0x8800_0000 (the probes above
+and the psram program's uncached pass): a write-back before it, as the
+probes make. Outside the PSRAM, the Ethernet's DMA over the L2MEM
+through the L1 data cache (`ESP32P4_EMAC`, the table of "The Ethernet":
+a write-back and an invalidate around each DMA, not built, B11730).
 
 ## What the ESP Emulator gives of the rest of the box
 

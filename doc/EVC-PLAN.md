@@ -51614,3 +51614,40 @@ The round, in two parts, on the one board under `board.sh`'s lock; no on-board i
 **The lesson of round 116 in every brief: a count that reads 0 is not a clean result.** A claim that something runs or does not differ comes with a figure that would read differently if it stood or failed, and with its control (the same measurement in a case known to be bad). The coordinator runs each package's headline on the chip himself **before** the merge (round 116's slip: the stream's default was merged before its headline was checked).
 
 Expected cost, told to the user at the launch: about 85 USD, up to 100 (four packages of 120 to 180 calls, the pixel clock's package, the review).
+
+### The cache over the panel's frame written back (e8/esp32p4-cache) (2026-12-20)
+
+B11720 done: `ESP32P4_Cache` (ports/esp32p4/cache) writes the L1 data
+cache and then the L2 cache back over a range by the sync registers of
+ESP-IDF's `cache_reg.h` (the manual has none; no ROM call, no new stack
+frame); `ESP32P4_Display.Draw` writes the whole frame back,
+`Update` the rows `ESP32P4_Panel.Refresh` now names; the emulator's side
+touches nothing (it models no cache); `obj/esp32p4_cache_test` 33
+checks. On the chip (320 MHz, the PSRAM at 100 MHz), dsi variant wbred:
+
+    wbred: host board, L2 cache 131072 B in lines of 64 B, the write-back's line 64 B, salt 0x0bd87977
+    wbred: its complement before a write-back: 131072 B of 2764800 differ through 0x88000000, in 2048 lines of 64 B, offsets 0x00283000 .. 0x002a2fff 32768 words still the first pattern's, read in 124670917 cycles
+    wbred: write-back of 2764800 B from 0x48000000: done in 223500 cycles, last sync polled 6655 times, ctrl 0x00000010
+    wbred: its complement after the write-back: 0 B of 2764800 differ through 0x88000000, in 0 lines of 64 B 0 words still the first pattern's, read in 122110027 cycles
+    wbred: a third pattern after the L2 alone: 65344 B of 2764800 differ through 0x88000000, in 1021 lines of 64 B, offsets 0x00293000 .. 0x002a2fff, read in 122820654 cycles
+    wbred: the third after both levels: 0 B of 2764800 differ through 0x88000000, in 0 lines of 64 B, read in 121662140 cycles
+
+The picture program, a change after the dial read back uncached (wboff:
+the frames' write-backs left out, the control; none: as shipped):
+
+    wboff: picture: at once: rows 304 .. 484 read uncached, 0 B in 0 rows differ from the DMI frame's lines   (speed 37)
+    wboff: picture: at once: rows 160 .. 1119 read uncached, 34466 B in 960 rows differ from the DMI frame's lines   (the DMI frame's last 8 rows)
+    wboff: picture: after 1000 ms: rows 160 .. 1119 read uncached, 34438 B in 960 rows differ from the DMI frame's lines
+    none:  picture: after 1000 ms: rows 160 .. 1119 read uncached, 0 B in 0 rows differ from the DMI frame's lines
+    none:  picture: the dial's write-backs (probe none): 21, the largest 20287 cycles (63 us) for up to 403968 B, the mean 20280 cycles; the frame's at the draw 252230 cycles (788 us) for 2764800 B, the largest update with it 2294826 cycles (7176 us)
+
+Claims that fell or narrowed: the coordinator's "every Refresh evicts
+the cycle before's writes, so they reach the glass a cycle late": a
+change in the DMI frame's upper half reached the PSRAM in the same
+Refresh (the rest of its scan evicted it), a change at the scan's end
+stayed in the caches a second later and would have stayed until a later
+change; "the L2 cache's 128 KB" stands (register 0x200), and the L1
+data cache holds dirty lines of its own (both levels needed). Named, not
+built: the Ethernet's DMA (B11730), the PSRAM's command side (B11733);
+ours to decide: the poll bound and a failed write-back's reaction
+(B11732); the user's look: B11731.
