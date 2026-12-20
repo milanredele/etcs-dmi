@@ -485,6 +485,15 @@ package body ESP32P4_DMI_Link is
          Panel_Failed ("the PSRAM or the D-PHY's supply not ready");
          return;
       end if;
+      --  a panel that does not answer on its I2C address (no power, not
+      --  attached): the display's unit goes on without it for the test
+      --  programs, the box does not where its picture is its purpose
+      if ESP32P4_Link_Host.Panel_Required
+        and then not ESP32P4_Display.Panel_Found
+      then
+         Panel_Failed ("no panel answered on the I2C bus");
+         return;
+      end if;
       ESP32P4_Display.Start_Panel (Result);
       if Result /= ESP32P4_DSI.OK then
          Panel_Failed ("the DSI's start ",
@@ -511,6 +520,10 @@ package body ESP32P4_DMI_Link is
          return;
       end if;
       Panel_Up := True;
+      --  the backlight only now, with a picture behind it (the start
+      --  sequence leaves it dark); full, as the picture program's: the
+      --  brightness is not adjusted yet
+      ESP32P4_Display.Backlight (100);
       Put ("etcs-dmi esp32p4 link: the panel streams at ");
       Put (Image (ESP32P4_Clock.Milliseconds));
       Put_Line (" ms");

@@ -1005,8 +1005,17 @@ variants `ESP32P4_TEST=illegal`, `ethernet`, `hang`, never shipped):
   that evening, B11580, B11831): on the board's build a halt, its line
   naming the step (`the PSRAM or the D-PHY's supply not ready`, `the
   DSI's start ...`, `the panel's sequence ...`, `the stream not
-  started`), then `Restart`, for ever: a box without its panel restarts
-  about every 600 ms. On the chip (link `haltpanel`, the start taken as
+  started`, and since the review of round 118 `no panel answered on
+  the I2C bus`: `ESP32P4_Display.Prepare` goes on without a panel for
+  the test programs, the box does not), then `Restart`, for ever: a box
+  without its panel restarts about every 600 ms. **Not run on the chip:
+  a board with the panel's cable off (nobody pulls it during a round);
+  not a halt yet: an I2C bus that did not start with the panel found
+  before, and a write to the panel's lines that failed (B11891).** The
+  box lights the backlight (`ESP32P4_Display.Backlight (100)`) once its
+  stream runs: until 2026-12-20 it never did (only the picture and the
+  dsi programs), found by the review of round 118; the user's look at
+  the box's own picture is owed (B11910). On the chip (link `haltpanel`, the start taken as
   failed after the panel's sequence in every run, 12 s): `885 ms
   etcs-dmi esp32p4 link: halt: the panel did not start, test: the
   panel's sequence taken as failed, OK`, `885 ms ... restart`, `936 ms
