@@ -191,11 +191,33 @@ package body ESP32P4_Display is
                    & " no display");
          return;
       end if;
-      Put_Line ("display: PSRAM up, "
-                & (if ESP32P4_PSRAM_Target.On_Chip
-                   then Image (Unsigned_64 (Size (Modes))) & " B, echo "
-                        & Hex (Echo)
-                   else "the emulator's memory"));
+      if ESP32P4_PSRAM_Target.On_Chip then
+         --  the rate asked, the rate taken (from the MPLL as set) and the
+         --  scan's window and point of the rate the guard let through
+         declare
+            First, Length : Natural;
+         begin
+            Window (First, Length);
+            Put_Line ("display: PSRAM up, " & Image (Unsigned_64 (Size (Modes)))
+                      & " B, echo " & Hex (Echo) & ", bus asked "
+                      & Image (Unsigned_64 (Rate_Asked)) & " MHz, taken "
+                      & Image (Unsigned_64 (Rate_Taken)) & " MHz, window "
+                      & Image (Unsigned_64 (First)) & " .. "
+                      & Image (Unsigned_64 (First + Natural'Max (Length, 1) - 1))
+                      & ", point "
+                      & Image (Unsigned_64 (Rate_Scan.Point))
+                      & (if Rate_Scan.Margin then ", margin" else ", no margin"));
+         end;
+         if Fell_Back then
+            Put_Line ("display: PSRAM fallback: bus "
+                      & Image (Unsigned_64 (Rate_Taken)) & " MHz, the scan of "
+                      & (if Guard_Refused then "the rate the guard let through"
+                         else "the rate asked")
+                      & " has no margin");
+         end if;
+      else
+         Put_Line ("display: PSRAM up, the emulator's memory");
+      end if;
       Panel_Power;
       if ESP32P4_PSRAM_Target.On_Chip then
          Supply (3, 2_500, VO3_Approved, Done);

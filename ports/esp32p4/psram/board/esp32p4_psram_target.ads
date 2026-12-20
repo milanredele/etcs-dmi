@@ -33,14 +33,15 @@ package ESP32P4_PSRAM_Target is
    Test_Bytes : constant := 32 * 2**20;
 
    --  The bus's rate after the device's start (ESP32P4_PSRAM.Use_Rate):
-   --  100 MHz, the MPLL at 400 MHz undivided as the core clock (ESP-IDF's
-   --  for 200 MHz), the bus divided by 4, the DLL on, the device's
-   --  latency codes of 80 MHz and below, the read timing scanned (README,
-   --  The external RAM); at 200 MHz the scan and the command side pass
-   --  and the cache's bursts do not (2026-12-18)
+   --  200 MHz, the device's and ESP-IDF's, the MPLL at 400 MHz undivided
+   --  as the core clock, the bus divided by 2, the DLL on, the device's
+   --  latency codes of 200 MHz, the read timing scanned (README, The
+   --  external RAM); refused by ESP32P4_PSRAM_Tuning.Guarded below a
+   --  memory clock of 50 MHz (the ROM's 20 MHz among them), where the
+   --  cache's write burst would land late
    Rate : constant Rate_T :=
-     (Source => 1, Core_Div => 1, Bus_Div => 4, DLL => True, Tuned => True,
-      Extra => 0, Fast => False);
+     (Source => 1, Core_Div => 1, Bus_Div => 2, DLL => True, Tuned => True,
+      Extra => 0, Fast => True);
 
    --  The rate when Rate's scan has no margin: 30 MHz, the SPLL / 8 as
    --  the core clock, half of it the bus, untuned, which passed the

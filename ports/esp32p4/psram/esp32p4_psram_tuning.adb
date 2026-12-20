@@ -125,4 +125,19 @@ package body ESP32P4_PSRAM_Tuning is
                     or Shift_Left (W, 2));
    end Word_Origin;
 
+   function Guarded (Asked, Fallback : Rate_T; Mem_MHz : Natural) return Rate_T is
+      type Below_T is array (1 .. 3) of Rate_T;
+      Below : constant Below_T := (Step_Down, Fallback, Crystal);
+   begin
+      if Carried (MHz (Asked), Mem_MHz) then
+         return Asked;
+      end if;
+      for R of Below loop
+         if MHz (R) < MHz (Asked) and then Carried (MHz (R), Mem_MHz) then
+            return R;
+         end if;
+      end loop;
+      return Crystal;
+   end Guarded;
+
 end ESP32P4_PSRAM_Tuning;

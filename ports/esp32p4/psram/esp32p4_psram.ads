@@ -141,8 +141,26 @@ package ESP32P4_PSRAM is
    --  ends with it)
    procedure For_The_Cache;
 
-   --  The bus's rate in force, in MHz
+   --  The bus's rate in force, in MHz, from the MPLL as set
    Rate_Taken : Natural := 20;
+
+   --  The last Use_Rate's guard: the rate asked in MHz, the memory clock
+   --  read from the chip's dividers (ESP32P4_CPU_Clock.Mem_MHz), whether
+   --  the guard refused the rate asked (ESP32P4_PSRAM_Tuning.Guarded:
+   --  then a line on UART0 names the three), and whether the scan of
+   --  the rate the guard let through had no margin (a fallback)
+   Rate_Asked    : Natural := 0;
+   Guard_Mem_MHz : Natural := 0;
+   Guard_Refused : Boolean := False;
+   Fell_Back     : Boolean := False;
+
+   --  The guard left out: for the psram program's probes only (the
+   --  variants rb*, which measure the rates it refuses)
+   Unguarded : Boolean := False;
+
+   --  Rate_Scan's window: the longest run of points where every read
+   --  was equal, its first point and its length (0: none)
+   procedure Window (First, Length : out Natural);
 
    --  The rate Start asks of Use_Rate: the scenario's, or a probe's
    --  (the psram program's variants box200 and soak200)
@@ -153,9 +171,11 @@ package ESP32P4_PSRAM is
    --  cache's side is not set: Use_Rate, before the cache's first access
    procedure Try_Rate (Rate : Rate_T);
 
-   --  Try_Rate (Rate); without a margin (an untuned rate: without all its
-   --  reads equal) the same for Fallback, and without it the crystal's
-   --  20 MHz; then the controller set for the cache (Rate_Taken)
+   --  Rate guarded by the memory clock in force (a slower rate when the
+   --  clock cannot carry it, with its line), then Try_Rate of it; without
+   --  a margin (an untuned rate: without all its reads equal) the same
+   --  for Fallback, and without it the crystal's 20 MHz; then the
+   --  controller set for the cache (Rate_Taken)
    procedure Use_Rate (Rate : Rate_T; Fallback : Rate_T);
 
    --  The MMU's entries 0 .. Bytes / Page - 1: 0x4800_0000 + n x Page to

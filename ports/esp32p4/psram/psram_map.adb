@@ -412,6 +412,7 @@ package body PSRAM_Map is
    begin
       ESP32P4_Watchdog.Arm (Watchdog_Ms);
       Map (Total);
+      Unguarded := True;
       Rate_Point (200, 2);
       Rate_Point (400, 4);
       Rate_Point (240, 2);
@@ -523,6 +524,7 @@ package body PSRAM_Map is
    begin
       ESP32P4_Watchdog.Arm (Watchdog_Ms);
       Map (Total);
+      Unguarded := True;
       Slip_Row ("control", 16#10_0000#);
       Evict;
       ESP32P4_CPU_Clock.Start (Core_MHz, Mem_MHz);
