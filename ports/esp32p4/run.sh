@@ -300,7 +300,7 @@ case $MODE in
          cat "$OUT/build.txt"
          exit 1
       fi
-      $PY "$PACK" --flash "$OUT/dsi_flash.bin" 0x10000 \
+      $PY "$PACK" --flash "$OUT/dsi_flash.bin" 0x20000 \
          "0x2000=$ROOT/obj/esp32p4/dsi/dsi.bin"
       "$HOST" --commands > "$OUT/dsi_expected.txt"
       "$HOST" --frame "$OUT/dsi_expected.ppm"
