@@ -41,6 +41,10 @@ with ESP32P4_Pack;
 with ESP32P4_SHA256;
 with ESP32P4_Stack_Guard;
 with ESP32P4_Test_Variant;
+with ESP32P4_Cache;
+with ESP32P4_Cache_Plan;
+with ESP32P4_Link_Host;
+with ESP32P4_VDMA;
 with ESP32P4_Watchdog;
 with ESP32P4_Clock_Host;
 with Interfaces;      use Interfaces;
@@ -73,6 +77,14 @@ package body ESP32P4_DMI_Link is
      or else ESP32P4_Test_Variant.Name = "wdt400nofeed";
    Test_Ethernet : constant Boolean :=
      ESP32P4_Test_Variant.Name = "ethernet";
+   --  the halts of the picture made on purpose: the stream stopped, the
+   --  display's start taken as failed, a write-back that does not end
+   Test_Halt_Stream : constant Boolean :=
+     ESP32P4_Test_Variant.Name = "haltstream";
+   Test_Halt_Panel  : constant Boolean :=
+     ESP32P4_Test_Variant.Name = "haltpanel";
+   Test_Halt_Cache  : constant Boolean :=
+     ESP32P4_Test_Variant.Name = "haltcache";
 
    --  At most this many frames are read from the EMAC between two looks
    --  at the clock (the receive ring holds eight)
@@ -365,16 +377,30 @@ package body ESP32P4_DMI_Link is
       Put_Line (Hex (S.FIFO_Status));
    end Put_Stream;
 
-   --  A start's failure that knows itself: its line, then the chip's
-   --  restart (ESP32P4_Board.Restart, which does not return; this
-   --  procedure is not marked so, for the test variant's call)
-   procedure Start_Failed (What : String) is
+   --  A halt of the box that knows itself (a start that failed, the
+   --  stream standing, a write-back that did not end): its line, then the
+   --  chip's restart (ESP32P4_Board.Restart, which does not return; this
+   --  procedure is not marked so, for the test variants' calls). The
+   --  user's decision of 2026-12-18 and 2026-12-20: a restart on every
+   --  halt of the box, no count and no limit
+   procedure Halt (What : String) is
    begin
-      Put ("etcs-dmi esp32p4 link: ");
+      Put ("etcs-dmi esp32p4 link: halt: ");
       Put_Line (What);
       Put_Line ("etcs-dmi esp32p4 link: restart");
       Restart;
-   end Start_Failed;
+   end Halt;
+
+   --  A write-back of the panel's frame that did not end (Outcome not
+   --  Written) is a halt: the glass's picture is no longer known
+   procedure Check_Written (Outcome : ESP32P4_Cache_Plan.Outcome_T) is
+      use type ESP32P4_Cache_Plan.Outcome_T;
+   begin
+      if Outcome /= ESP32P4_Cache_Plan.Written then
+         Halt ("the frame's write-back did not end, "
+               & ESP32P4_Cache_Plan.Outcome_T'Image (Outcome));
+      end if;
+   end Check_Written;
 
    procedure Start_Ethernet is
       PHY  : ESP32P4_EMAC.PHY_Address;
@@ -399,10 +425,10 @@ package body ESP32P4_DMI_Link is
       --  decision of 2026-12-18: a restart on every halt of the box, no
       --  count and no limit)
       if not OK then
-         Start_Failed ("the DMA's reset did not end");
+         Halt ("the DMA's reset did not end");
       end if;
       if Test_Ethernet then
-         Start_Failed ("test: the Ethernet's start taken as failed");
+         Halt ("test: the Ethernet's start taken as failed");
       end if;
       Net_Box.Start (Box, Config);
    end Start_Ethernet;
@@ -422,8 +448,21 @@ package body ESP32P4_DMI_Link is
       return V;
    end Instructions;
 
+   --  A display's start that failed at What: on the board's build a halt
+   --  (ESP32P4_Link_Host.Panel_Required), under the emulator a line and
+   --  the box runs on without a picture
+   procedure Panel_Failed (What : String) is
+   begin
+      Panel_Up := False;
+      if ESP32P4_Link_Host.Panel_Required then
+         Halt ("the panel did not start, " & What);
+      end if;
+      Put ("etcs-dmi esp32p4 link: the panel is not up, ");
+      Put_Line (What);
+   end Panel_Failed;
+
    --  The panel brought up with the DMI's first picture (no mode yet) and
-   --  streamed; without the panel the box runs on without a picture
+   --  streamed; a step that fails is Panel_Failed's
    procedure Start_Display is
       use type ESP32P4_DSI.Status_T;
       Result   : ESP32P4_DSI.Status_T;
@@ -431,27 +470,45 @@ package body ESP32P4_DMI_Link is
       Bytes    : Natural;
       Started  : Boolean := False;
       Ready    : Boolean;
+      Drawn    : ESP32P4_Cache_Plan.Outcome_T;
    begin
       --  the supplies, the external RAM and the panel's power first: on
       --  the chip nothing of the display works before them
       ESP32P4_Display.Prepare (Ready);
       if not Ready then
-         Panel_Up := False;
-         Put_Line ("etcs-dmi esp32p4 link: the panel is not up");
+         Panel_Failed ("the PSRAM or the D-PHY's supply not ready");
          return;
       end if;
       ESP32P4_Display.Start_Panel (Result);
-      if Result = ESP32P4_DSI.OK then
-         ESP32P4_Display.Send_Sequence (Result, Commands, Bytes);
+      if Result /= ESP32P4_DSI.OK then
+         Panel_Failed ("the DSI's start "
+                       & ESP32P4_DSI.Status_T'Image (Result));
+         return;
       end if;
-      if Result = ESP32P4_DSI.OK then
-         DMI_Core.Render;
-         ESP32P4_Display.Draw (DMI_Frame);
-         ESP32P4_Display.Start_Stream (Started);
+      ESP32P4_Display.Send_Sequence (Result, Commands, Bytes);
+      if Test_Halt_Panel then
+         Panel_Failed ("test: the panel's sequence ("
+                       & ESP32P4_DSI.Status_T'Image (Result)
+                       & ") taken as failed");
+         return;
       end if;
-      Panel_Up := Started;
-      Put ("etcs-dmi esp32p4 link: the panel ");
-      Put_Line (if Panel_Up then "streams" else "is not up");
+      if Result /= ESP32P4_DSI.OK then
+         Panel_Failed ("the panel's sequence "
+                       & ESP32P4_DSI.Status_T'Image (Result));
+         return;
+      end if;
+      DMI_Core.Render;
+      ESP32P4_Display.Draw (DMI_Frame, Drawn);
+      Check_Written (Drawn);
+      ESP32P4_Display.Start_Stream (Started);
+      if not Started then
+         Panel_Failed ("the stream not started");
+         return;
+      end if;
+      Panel_Up := True;
+      Put ("etcs-dmi esp32p4 link: the panel streams at ");
+      Put (Image (ESP32P4_Clock.Milliseconds));
+      Put_Line (" ms");
    end Start_Display;
 
    --  Render, then the panel's pixels of what changed; the largest of
@@ -460,11 +517,13 @@ package body ESP32P4_DMI_Link is
       A, B    : Unsigned_32;
       Start   : constant Unsigned_64 := ESP32P4_Clock.Milliseconds;
       Changed : Natural := 0;
+      Outcome : ESP32P4_Cache_Plan.Outcome_T;
    begin
       A := Instructions;
       DMI_Core.Render;
       if Panel_Up then
-         ESP32P4_Display.Update (DMI_Frame, Changed);
+         ESP32P4_Display.Update (DMI_Frame, Changed, Outcome);
+         Check_Written (Outcome);
       end if;
       B := Instructions;
       Draw_Max := Unsigned_32'Max (Draw_Max, B - A);
@@ -484,6 +543,10 @@ package body ESP32P4_DMI_Link is
    --  The cycle after which a test variant acts: two seconds of the loop
    Test_Cycle : constant := 40;
 
+   --  The cycle after which the picture's halts are made on purpose:
+   --  twelve seconds of the loop, after the first stream line
+   Halt_Test_Cycle : constant := 240;
+
    --  The halts of the test variants (ESP32P4_TEST, never shipped): an
    --  illegal instruction (the core's exception), or the loop parked
    --  with the interrupts off (the watchdog's reset)
@@ -498,6 +561,28 @@ package body ESP32P4_DMI_Link is
          Idle;
       end if;
    end Run_Test;
+
+   --  The picture's halts of the test variants: the VDMA's channel
+   --  stopped (the stream then stands: the loop's check), or the whole
+   --  frame drawn again with its write-back's operations given up after
+   --  one read of the control register
+   procedure Run_Halt_Test is
+      Stopped : Boolean;
+      Drawn   : ESP32P4_Cache_Plan.Outcome_T;
+   begin
+      if Test_Halt_Stream then
+         ESP32P4_VDMA.Stop (Stopped);
+         Put ("etcs-dmi esp32p4 link: test: the VDMA's channel stopped");
+         Put_Line (if Stopped then "" else " (still enabled)");
+      elsif Test_Halt_Cache and then Panel_Up then
+         Put_Line ("etcs-dmi esp32p4 link: test: the frame drawn again,"
+                   & " its write-back given up after one poll");
+         ESP32P4_Cache.Cut_Next (1);
+         ESP32P4_Display.Draw (DMI_Frame, Drawn);
+         Check_Written (Drawn);
+         Put_Line ("etcs-dmi esp32p4 link: test: the write-back ended");
+      end if;
+   end Run_Halt_Test;
 
    procedure Run is
       Cycle_Start : Unsigned_64;
@@ -593,16 +678,17 @@ package body ESP32P4_DMI_Link is
                Last_Stream := Now_Ms;
                Put_Stream (Now_Ms);
             end if;
-            --  a line when the stream is found standing or moving again;
-            --  nothing else is done about it (the reaction is not decided)
+            --  a stream that ran and stands (ESP32P4_Display.Streaming:
+            --  its figure still for 100 ms) is a halt: its counts, then
+            --  the halt's line and the restart; one that never ran was
+            --  the display's start's (Start_Display)
             if ESP32P4_Display.Streaming /= Was_Streaming then
                Was_Streaming := not Was_Streaming;
-               Put ("etcs-dmi esp32p4 link: stream ");
-               Put (if Was_Streaming then "moves again" else "stands");
-               Put (", source ");
-               Put (Hex (ESP32P4_Display.Source_Address));
-               Put_Line ("");
                Put_Stream (Now_Ms);
+               if not Was_Streaming then
+                  Halt ("the stream stands, source "
+                        & Hex (ESP32P4_Display.Source_Address));
+               end if;
             end if;
             ESP32P4_Stack_Guard.Check;
             if not Test_No_Feed then
@@ -610,6 +696,9 @@ package body ESP32P4_DMI_Link is
             end if;
             if Cycles = Test_Cycle then
                Run_Test;
+            end if;
+            if Cycles = Halt_Test_Cycle then
+               Run_Halt_Test;
             end if;
          end if;
       end loop;

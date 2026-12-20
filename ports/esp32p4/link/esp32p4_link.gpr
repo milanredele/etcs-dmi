@@ -28,7 +28,8 @@ project ESP32P4_Link is
    end case;
 
    for Source_Dirs use
-     (".", "../dmi", "../eth", "../first", "../dsi", "../panel",
+     (".", "host/" & Target, "../dmi", "../eth", "../first", "../dsi",
+      "../panel",
       "../../../dmi", "../../../common", "../../net", "../../mem",
       "../clock", "../clock/" & Host, "../eth/" & Host,
       "../dmi/variant/" & Variant,

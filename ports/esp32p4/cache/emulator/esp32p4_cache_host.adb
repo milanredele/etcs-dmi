@@ -18,10 +18,11 @@ package body ESP32P4_Cache_Host is
 
    procedure Sync (Map   : Unsigned_32;
                    Lines : ESP32P4_Cache_Plan.Range_T;
+                   Polls : Natural;
                    Done  : out Boolean) is
       pragma Unreferenced (Map, Lines);
    begin
-      Done := True;
+      Done := Polls > 0;
    end Sync;
 
    function Uncached_View return Boolean is (False);

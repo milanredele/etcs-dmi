@@ -98,14 +98,15 @@ package body ESP32P4_Cache_Probe is
 
    procedure Timed_Write_Back (R : Range_T) is
       Start : constant Unsigned_64 := ESP32P4_Cache.Cycles;
-      Done  : Boolean;
-      Took  : Unsigned_64;
+      Outcome : Outcome_T;
+      Took    : Unsigned_64;
    begin
-      ESP32P4_Cache.Write_Back (R, Done);
+      ESP32P4_Cache.Write_Back (R, Outcome);
       Took := ESP32P4_Cache.Cycles - Start;
       Put_Line ("wbred: write-back of" & Unsigned_32'Image (R.Size)
                 & " B from " & Hex (R.First) & ": "
-                & (if Done then "done" else "NOT ENDED") & " in "
+                & (if Outcome = Written then "done"
+                   else "NOT ENDED " & Outcome_T'Image (Outcome)) & " in "
                 & Image (Took) & " cycles, last sync polled"
                 & Natural'Image (ESP32P4_Cache_Host.Last_Polls)
                 & " times, ctrl " & Hex (ESP32P4_Cache_Host.Last_Ctrl));
@@ -142,7 +143,8 @@ package body ESP32P4_Cache_Probe is
          Done : Boolean;
       begin
          ESP32P4_Cache_Host.Sync
-           (Map_L2_Cache, Cover (Range_Of, ESP32P4_Cache.Line_Bytes), Done);
+           (Map_L2_Cache, Cover (Range_Of, ESP32P4_Cache.Line_Bytes),
+            Max_Polls, Done);
          Put_Line ("wbred: the L2 cache's write-back alone: "
                    & (if Done then "done" else "NOT ENDED"));
       end;

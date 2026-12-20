@@ -165,7 +165,9 @@ the watchdog's times and words (`obj/esp32p4_watchdog_test`,
 [ESP32P4_Watchdog_Plan](../../ports/esp32p4/clock/esp32p4_watchdog_plan.ads)),
 the packer's `--selftest`. The box restarts on every halt it knows (a
 core exception, a start that cannot end, the guard below the stack, the
-runtime's last chance handler: a line on UART0, then the software
+runtime's last chance handler, the panel's stream standing, a
+write-back of the panel's frame that does not end, and on the board's
+build a panel that did not start: a line on UART0, then the software
 reset), and the RTC watchdog, fed once a cycle of the box's loop,
 resets the whole chip on a halt it does not know (1000 ms on the chip,
 the user's to confirm).

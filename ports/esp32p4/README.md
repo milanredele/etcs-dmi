@@ -1001,9 +1001,56 @@ variants `ESP32P4_TEST=illegal`, `ethernet`, `hang`, never shipped):
   (1 000 000 polls);
 - **neither of the clock's counters moving** at `ESP32P4_Clock.Start`
   (its wait bounded by 4 000 000 turns): a line, then `Restart`;
-- **the display's start failing** (`the panel is not up`): the box runs
-  on with its link and without a picture, as before: not a halt, and
-  which is better for the driver is the user's (B11580);
+- **the display's start failing** (2026-12-20, the user's decision of
+  that evening, B11580, B11831): on the board's build a halt, its line
+  naming the step (`the PSRAM or the D-PHY's supply not ready`, `the
+  DSI's start ...`, `the panel's sequence ...`, `the stream not
+  started`), then `Restart`, for ever: a box without its panel restarts
+  about every 600 ms. On the chip (link `haltpanel`, the start taken as
+  failed after the panel's sequence in every run, 12 s): `885 ms
+  etcs-dmi esp32p4 link: halt: the panel did not start, test: the
+  panel's sequence (OK) taken as failed`, `885 ms ... restart`, `936 ms
+  rst:0x3 (SW_SYS_RESET)`, `ALREADY_SWITCHED`, `ALREADY_ARMED`, the halt
+  again at 1484, 2084, 2684 ... 11681 ms: 19 software resets and no
+  other reset in 12 s (the start's RWDT of 3000 ms never ends: each
+  start re-arms it); nothing is written to the flash (the code is only
+  read from it), nothing sent on the network (nothing before `ready`).
+  **Under the emulator** (`ESP32P4_Link_Host.Panel_Required`, False in
+  `link/host/emulator`, True in `link/host/board`, chosen by
+  ESP32P4_HOST) the box keeps its line `the panel is not up, ...` and
+  runs on without a picture: **a bench without a panel runs the
+  emulator's build** (or the board's build restarts for ever);
+- **the stream standing** (2026-12-20, B11601, B11752): the stream that
+  ran and is found standing (`ESP32P4_Display.Streaming` False: the
+  channel disabled, or its source address still for `Stand_Ms`, 100 ms,
+  the user's bound) prints its counts, then `halt: the stream stands,
+  source ...` and `Restart`; a stream that never started is the
+  display's start's. On the chip (link `haltstream`, the VDMA's channel
+  stopped twelve seconds into each run, 35 s): `13084 ms etcs-dmi
+  esp32p4 link: test: the VDMA's channel stopped`, `13149 ms ... stream
+  at 12776 ms, frames read 689 stood 0 longest 0 vsyncs 691`, `13149 ms
+  ... halt: the stream stands, source 0x480d0880`, `13201 ms rst:0x3
+  (SW_SYS_RESET)`, `13876 ms ... the panel streams at 627 ms`, `23246
+  ms ... stream at 10011 ms, frames read 532 stood 0 longest 0 vsyncs
+  535 underruns 0`: **our software restart brings a stopped stream
+  back** (the HP peripherals are reset with the core: the display's
+  start needs no reset of its own); 727 ms from the halt's line to the
+  stream again. The stand with the channel still enabled (the address
+  still, `repeat` of the dsi program) is not made by this variant;
+- **a write-back of the panel's frame that does not end** (2026-12-20,
+  B11732, B11833; `ESP32P4_Cache.Write_Back`'s outcome passed up by
+  `ESP32P4_Display.Draw` and `Update`): `halt: the frame's write-back
+  did not end, L1_NOT_ENDED` (or `L2_NOT_ENDED`, `REFUSED`), then
+  `Restart`. On the chip (link `haltcache`, the whole frame drawn again
+  with one poll allowed, twelve seconds into each run): `13088 ms ...
+  test: the frame drawn again, its write-back given up after one poll`,
+  `13193 ms ... halt: the frame's write-back did not end,
+  L1_NOT_ENDED`, `13245 ms rst:0x3 (SW_SYS_RESET)`, `13921 ms ... the
+  panel streams at 627 ms`, `23292 ms ... stream at 10012 ms, frames
+  read 533 stood 0 longest 0 vsyncs 535`. **The control**, the shipped
+  link 72 s: one `rst:0x1 (POWERON)` and no other, no halt, `70389 ms
+  ... stream at 70026 ms, frames read 3991 stood 0 longest 0 vsyncs
+  3994 underruns 0`;
 - the ends of the test programs (`dmi`, `picture`, `first`: `done`,
   then `Idle`) stay: they are no box.
 
@@ -2110,8 +2157,18 @@ function** (no new frame for `ports/dmi/stack.sh`).
 `ESP32P4_Cache.Write_Back` makes the two operations in that order over
 the range's whole lines (`ESP32P4_Cache_Plan.Cover`, the larger of the
 two levels' lines), a fence before and after, each operation polled
-until the enable has cleared and the done bit is set (at most 50 000 000
-reads, else the call reports it: `Figures.Failed`). The emulator models
+until the enable has cleared and the done bit is set (at most
+`ESP32P4_Cache_Plan.Max_Polls`, 50 000 000 reads, kept by the user on
+2026-12-20). Since 2026-12-20 (B11732, B11833) it gives an outcome
+(`ESP32P4_Cache_Plan.Outcome_T`: `Written`, `Refused`, `L1_Not_Ended`,
+`L2_Not_Ended`), **the L2 cache's operation is not started when the
+L1's did not end** (`Write_Back_Steps`, a generic over the operation,
+tested on the host against a model of the two operations:
+`obj/esp32p4_cache_test`, 40 checks), `Draw` and `Update` pass it up,
+the box makes anything but `Written` a halt and the picture and dsi
+programs print it (`Figures.Failed` still counts it); the test
+variants bound the next write-back's polls by `ESP32P4_Cache.Cut_Next`
+(the box's `haltcache`: one poll, the box's section above). The emulator models
 no cache (its registers read 0x0004447F): its `ESP32P4_Cache_Host`
 touches nothing; `cache/board` and `cache/emulator` are chosen by
 `ESP32P4_HOST` as the PSRAM's target is, and both are built.

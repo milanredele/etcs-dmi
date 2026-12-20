@@ -27,8 +27,11 @@ package ESP32P4_Cache_Host is
 
    Name : constant String := "emulator";
 
+   --  Done when Polls allows one read at least (none taken here): a
+   --  bound of 0 is an operation not seen ended, as on the chip
    procedure Sync (Map   : Unsigned_32;
                    Lines : ESP32P4_Cache_Plan.Range_T;
+                   Polls : Natural;
                    Done  : out Boolean);
 
    function Last_Polls return Natural is (0);

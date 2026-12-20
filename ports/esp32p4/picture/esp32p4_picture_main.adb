@@ -126,13 +126,26 @@ procedure ESP32P4_Picture_Main is
       Put_Line (" rows differ from the DMI frame's lines");
    end Read_Back;
 
+   --  A write-back of the frame that did not end, a line (a test program:
+   --  the box makes it a halt)
+   procedure Note_Write_Back (Outcome : ESP32P4_Cache_Plan.Outcome_T) is
+      use type ESP32P4_Cache_Plan.Outcome_T;
+   begin
+      if Outcome /= ESP32P4_Cache_Plan.Written then
+         Put_Line ("picture: the frame's write-back did not end: "
+                   & ESP32P4_Cache_Plan.Outcome_T'Image (Outcome));
+      end if;
+   end Note_Write_Back;
+
    --  The frame's update after a change, and its rows read back at once
    --  and, when Wait, after a second with the loop standing
    procedure Changed_Once (What : String; Wait : Boolean) is
       Changed  : Natural;
       Start_Ms : Unsigned_64;
+      Outcome  : ESP32P4_Cache_Plan.Outcome_T;
    begin
-      ESP32P4_Display.Update (DMI_Frame, Changed);
+      ESP32P4_Display.Update (DMI_Frame, Changed, Outcome);
+      Note_Write_Back (Outcome);
       Put ("picture: one more frame, ");
       Put (What);
       Put (",");
@@ -191,6 +204,7 @@ procedure ESP32P4_Picture_Main is
       Render_Max, Update_Max, Cycle_Max, Changed_Max : Unsigned_32 := 0;
       Ms_Max : Unsigned_64 := 0;
       Changed : Natural;
+      Outcome : ESP32P4_Cache_Plan.Outcome_T;
       Speed   : Unsigned_16;
       A, B, C : Unsigned_32;
       Start_Ms : Unsigned_64;
@@ -209,8 +223,9 @@ procedure ESP32P4_Picture_Main is
          B := Instructions;
          Before := ESP32P4_Cache.Figures.Calls;
          U0 := ESP32P4_Cache.Cycles;
-         ESP32P4_Display.Update (DMI_Frame, Changed);
+         ESP32P4_Display.Update (DMI_Frame, Changed, Outcome);
          Took := ESP32P4_Cache.Cycles - U0;
+         Note_Write_Back (Outcome);
          if ESP32P4_Cache.Figures.Calls > Before then
             Calls := Calls + 1;
             WB_Max := Unsigned_64'Max
@@ -278,6 +293,7 @@ procedure ESP32P4_Picture_Main is
    Started  : Boolean := False;
    Ready    : Boolean;
    I0, I1, I2, I3 : Unsigned_32;
+   Drawn    : ESP32P4_Cache_Plan.Outcome_T;
 begin
    ESP32P4_Stack_Guard.Arm;
    ESP32P4_Start.Start;
@@ -327,8 +343,9 @@ begin
    Put_Line (Status_T'Image (Result));
    if Result = OK then
       I2 := Instructions;
-      ESP32P4_Display.Draw (DMI_Frame);
+      ESP32P4_Display.Draw (DMI_Frame, Drawn);
       I3 := Instructions;
+      Note_Write_Back (Drawn);
       Put ("picture: panel frame drawn, ");
       Put (Image (Unsigned_64 (I3 - I2)));
       Put_Line (" instructions");

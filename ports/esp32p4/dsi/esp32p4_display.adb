@@ -18,7 +18,6 @@ with Interfaces;              use Interfaces;
 with System.Storage_Elements; use System.Storage_Elements;
 with ESP32P4_Board;           use ESP32P4_Board;
 with ESP32P4_Cache;
-with ESP32P4_Cache_Plan;
 with ESP32P4_Clock;
 with ESP32P4_DSI;             use ESP32P4_DSI;
 with ESP32P4_I2C;
@@ -297,7 +296,8 @@ package body ESP32P4_Display is
    Panel : ESP32P4_Panel.Panel_Frame_T
      with Import, Address => To_Address (ESP32P4_VDMA.PSRAM_Base);
 
-   procedure Draw (Frame : ESP32P4_Panel.Frame_T) is
+   procedure Draw (Frame   : ESP32P4_Panel.Frame_T;
+                   Outcome : out ESP32P4_Cache_Plan.Outcome_T) is
       use ESP32P4_Panel;
       Whole_Frame : constant ESP32P4_Cache_Plan.Range_T :=
         (First => ESP32P4_VDMA.PSRAM_Base, Size => Frame_Bytes);
@@ -320,7 +320,7 @@ package body ESP32P4_Display is
             Panel_Line (Default_Placement, Frame, Y, Line);
          end;
       end loop;
-      ESP32P4_Cache.Frame_Written (Whole_Frame);
+      ESP32P4_Cache.Frame_Written (Whole_Frame, Outcome);
    end Draw;
 
    --  The rows Refresh wrote, written back from the core's caches: the
@@ -328,10 +328,13 @@ package body ESP32P4_Display is
    --  ESP32P4_Cache widens to the caches' whole lines (a row of 2160 B
    --  is not a multiple of a line; the bytes of a neighbouring row that
    --  share a line are written back with it, unchanged)
-   procedure Update (Frame : ESP32P4_Panel.Frame_T; Changed : out Natural) is
+   procedure Update (Frame   : ESP32P4_Panel.Frame_T;
+                     Changed : out Natural;
+                     Outcome : out ESP32P4_Cache_Plan.Outcome_T) is
       First_Row : Natural;
       Last_Row  : Integer;
    begin
+      Outcome := ESP32P4_Cache_Plan.Written;
       ESP32P4_Panel.Refresh
         (ESP32P4_Panel.Default_Placement, Frame, Kept, Panel, Changed,
          First_Row, Last_Row);
@@ -339,7 +342,8 @@ package body ESP32P4_Display is
          ESP32P4_Cache.Frame_Written
            (ESP32P4_Cache_Plan.Rows
               (ESP32P4_VDMA.PSRAM_Base, ESP32P4_Panel.Line_T'Length,
-               First_Row, Last_Row));
+               First_Row, Last_Row),
+            Outcome);
       end if;
    end Update;
 
@@ -447,13 +451,15 @@ package body ESP32P4_Display is
       return M;
    end Served_Counts;
 
-   --  A stream stands when its figure stood in Still_Looks samples in a
-   --  row (100 ms, almost six frames at 57.6 Hz; a proposal, not the user's
-   --  number): a starved channel stood a few samples in a row on the chip.
-   --  The emulator (1.5.0) leaves the source address where the channel's
-   --  start put it (0x4800_0000 throughout, 2026-12-20): there the channel
-   --  enabled is the stream
-   Still_Looks : constant := 20;
+   --  A stream stands when its figure stood for Stand_Ms, Still_Looks
+   --  samples in a row (almost six frames at 57.6 Hz; the user's bound,
+   --  2026-12-20): a starved channel stood a few samples in a row on the
+   --  chip. A stand is a halt of the box (ESP32P4_DMI_Link). The emulator
+   --  (1.5.0) leaves the source address where the channel's start put it
+   --  (0x4800_0000 throughout, 2026-12-20): there the channel enabled is
+   --  the stream
+   Stand_Ms    : constant := 100;
+   Still_Looks : constant := Stand_Ms / Look_Ms;
 
    function Streaming return Boolean is
      (Running and then (Figure.Still < Still_Looks or else not On_Chip));

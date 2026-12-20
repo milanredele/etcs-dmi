@@ -119,4 +119,31 @@ is
    function Finished (Ctrl : Unsigned_32) return Boolean
    is ((Ctrl and Writeback_Ena) = 0 and then (Ctrl and Sync_Done) /= 0);
 
+   --  The reads of the control register after which a sync operation that
+   --  has not ended is given up (ours, kept by the user on 2026-12-20:
+   --  thousands of times the 6655 polls the whole frame took on the chip)
+   Max_Polls : constant := 50_000_000;
+
+   --  What a write-back over a range came to: every line written back
+   --  from both levels (or none to write), the range refused (outside the
+   --  PSRAM's cached window, or larger than a sync operation takes), the
+   --  L1 data cache's operation not ended within its polls (the L2's then
+   --  not started), the L2 cache's not ended
+   type Outcome_T is (Written, Refused, L1_Not_Ended, L2_Not_Ended);
+
+   --  A write-back's steps over Range_Of in their order: the range judged
+   --  (Refused, or nothing to do when its cover by lines of Line bytes is
+   --  empty), Fence, the L1 data cache's operation (Map_L1_DCache), the L2
+   --  cache's (Map_L2_Cache) only when the L1's ended, Fence; Sync's Done
+   --  False when its operation did not end
+   generic
+      with procedure Sync (Map   : Unsigned_32;
+                           Lines : Range_T;
+                           Done  : out Boolean);
+      with procedure Fence;
+   procedure Write_Back_Steps (Range_Of : Range_T;
+                               Line     : Positive;
+                               Outcome  : out Outcome_T)
+     with Pre => Line <= 4096;
+
 end ESP32P4_Cache_Plan;
