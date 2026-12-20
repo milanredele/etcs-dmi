@@ -46,10 +46,12 @@ package ESP32P4_CPU_Clock is
    --  The CPLL up at Rate_MHz (a multiple of the crystal's 40 MHz) and the
    --  root clock switched to it with the core undivided, else the crystal
    --  kept; the memory clock at most Mem_MHz (a test's variant may try
-   --  another bound than the box's)
+   --  another bound than the box's). This unit does not know the supply:
+   --  its defaults are the rates the ROM's supply carries, and
+   --  ESP32P4_Start, which switches the supply first, gives the box's
    procedure Start
-     (Rate_MHz : Natural := ESP32P4_Clock_Plan.Target_CPU_MHz;
-      Mem_MHz  : Natural := ESP32P4_Clock_Plan.Box_Max_Mem_MHz);
+     (Rate_MHz : Natural := ESP32P4_Clock_Plan.Unswitched_Max_CPU_MHz;
+      Mem_MHz  : Natural := ESP32P4_Clock_Plan.Unswitched_Max_Mem_MHz);
 
    function Outcome return Outcome_T;
 

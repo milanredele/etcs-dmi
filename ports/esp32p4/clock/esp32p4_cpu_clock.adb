@@ -206,8 +206,8 @@ package body ESP32P4_CPU_Clock is
    end Switch;
 
    procedure Start
-     (Rate_MHz : Natural := Target_CPU_MHz;
-      Mem_MHz  : Natural := Box_Max_Mem_MHz) is
+     (Rate_MHz : Natural := Unswitched_Max_CPU_MHz;
+      Mem_MHz  : Natural := Unswitched_Max_Mem_MHz) is
       P    : PLL_T;
       T    : Tree_T;
       OK_P : Boolean;

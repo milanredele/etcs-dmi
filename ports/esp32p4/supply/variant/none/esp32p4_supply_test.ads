@@ -25,8 +25,9 @@ package ESP32P4_Supply_Test is
 
    --  The core's rate and the memory clock's bound given to
    --  ESP32P4_CPU_Clock.Start
-   Rate_MHz : constant := ESP32P4_Clock_Plan.Target_CPU_MHz;
-   Mem_MHz  : constant := ESP32P4_Clock_Plan.Box_Max_Mem_MHz;
+   --  (the rates the ROM's supply carries: this variant does not switch)
+   Rate_MHz : constant := ESP32P4_Clock_Plan.Unswitched_Max_CPU_MHz;
+   Mem_MHz  : constant := ESP32P4_Clock_Plan.Unswitched_Max_Mem_MHz;
 
    --  Whether the supply is switched to the DCDC before the core's clock
    Switch : constant Boolean := False;

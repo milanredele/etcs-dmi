@@ -17,7 +17,9 @@
 --  The dsi program's test variant pix100 (never a shipped program), the
 --  control of the pixel clock's figure: the shipped program at a pixel
 --  clock of 80 MHz with the PSRAM's bus held at 100 MHz (the project
---  takes ../../bus/100) and the default clocks (the memory clock 80 MHz):
+--  takes ../../bus/100) and the clocks at 320 / 80 MHz with the supply
+--  switched (the box's rates until 2026-12-20; at the default 400 / 200
+--  the stream is clean with the bus at 100 MHz too):
 --  a stream known to starve, about every second frame. Only the dsi
 --  project has this directory.
 
@@ -32,10 +34,10 @@ package ESP32P4_DSI_Test is
 
    Pixel_KHz : constant := 80_000;
 
-   Switch     : constant Boolean := False;
-   Rate_MHz   : constant := 0;
-   Mem_MHz    : constant := 0;
-   Own_Clocks : constant Boolean := False;
+   Switch     : constant Boolean := True;
+   Rate_MHz   : constant := 320;
+   Mem_MHz    : constant := 80;
+   Own_Clocks : constant Boolean := True;
    PSRAM_200  : constant Boolean := False;
 
    Steps  : constant Boolean := False;
