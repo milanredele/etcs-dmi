@@ -734,13 +734,13 @@ package body ESP32P4_PSRAM is
    begin
       Try_Rate (Rate);
       Rate_Scan := Last_Scan;
-      Rate_Taken := MHz (Rate);
+      Rate_Taken := MHz_At (Rate, MPLL_Now);
       if not Last_Scan.Margin then
          Try_Rate (Fallback);
-         Rate_Taken := MHz (Fallback);
+         Rate_Taken := MHz_At (Fallback, MPLL_Now);
          if not Last_Scan.Margin then
             Try_Rate (Crystal);
-            Rate_Taken := MHz (Crystal);
+            Rate_Taken := MHz_At (Crystal, MPLL_Now);
          end if;
       end if;
       For_The_Cache;

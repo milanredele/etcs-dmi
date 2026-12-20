@@ -18,6 +18,7 @@ with Interfaces;              use Interfaces;
 with System.Storage_Elements; use System.Storage_Elements;
 with ESP32P4_Board;           use ESP32P4_Board;
 with ESP32P4_Clock;
+with ESP32P4_CPU_Clock;
 with ESP32P4_PSRAM;           use ESP32P4_PSRAM;
 with ESP32P4_PSRAM_Target;
 with ESP32P4_PSRAM_Tuning;    use ESP32P4_PSRAM_Tuning;
@@ -479,5 +480,58 @@ package body PSRAM_Map is
                 & Image (Bytes_Wrong) & " B differ");
       Idle;
    end Soak;
+
+   --  The first byte Slip_Table writes: the scan's references below it
+   Slip_From : constant Unsigned_32 := 16#1_0000#;
+
+   --  One rate of a slip row: the MPLL at Mpll_MHz, the bus by Bus_Div,
+   --  Bytes from Slip_From written through the cache and read back
+   --  through it, the first 64 KB also by the command side
+   procedure Slip_Point (Label : String; Mpll_MHz, Bus_Div : Positive;
+                         Bytes : Unsigned_32) is
+      R : constant Rate_T := (1, 1, Bus_Div, True, True, 0, True);
+   begin
+      Evict;
+      ESP32P4_Watchdog.Feed;
+      Set_MPLL (Mpll_MHz);
+      Use_Rate (R, R);
+      Map (Total);
+      Put_Line ("slip " & Label & ": bus " & Img (Rate_Taken) & " MHz asked "
+                & Img (Bus_MHz (R)) & " (mpll " & Img (MPLL_Now) & " / "
+                & Img (Bus_Div) & "), memory clock "
+                & Img (ESP32P4_CPU_Clock.Mem_MHz) & ", " & Scan_Text (Rate_Scan));
+      Fill (Cached, Slip_From, Bytes);
+      Evict;
+      Check (Cached, Slip_From, Bytes,
+             Label & " bus " & Img (Rate_Taken) & " cache", Maps => 1, Brief => True);
+      Check (Command, Slip_From, 16#1_0000#,
+             Label & " bus " & Img (Rate_Taken) & " command", Maps => 0, Brief => True);
+   end Slip_Point;
+
+   procedure Slip_Row (Label : String; Bytes : Unsigned_32) is
+   begin
+      Put_Line ("slip " & Label & ": core " & Img (ESP32P4_CPU_Clock.CPU_MHz)
+                & " MHz, memory clock " & Img (ESP32P4_CPU_Clock.Mem_MHz) & " MHz");
+      Slip_Point (Label, 400, 2, Bytes);
+      Slip_Point (Label, 320, 2, Bytes);
+      Slip_Point (Label, 300, 2, Bytes);
+      Slip_Point (Label, 280, 2, Bytes);
+      Slip_Point (Label, 400, 4, Bytes);
+   end Slip_Row;
+
+   procedure Slip_Table is
+   begin
+      ESP32P4_Watchdog.Arm (Watchdog_Ms);
+      Map (Total);
+      Slip_Row ("control", 16#10_0000#);
+      Evict;
+      ESP32P4_CPU_Clock.Start (Core_MHz, Mem_MHz);
+      Put_Line ("slip: " & ESP32P4_CPU_Clock.Report);
+      Slip_Row ("point", Total - Slip_From);
+      Stop_Boot_Watchdogs;
+      Put_Line ("probe: done, " & Image (Bytes_Read) & " B read, "
+                & Image (Bytes_Wrong) & " B differ");
+      Idle;
+   end Slip_Table;
 
 end PSRAM_Map;

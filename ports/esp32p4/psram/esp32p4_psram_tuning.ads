@@ -114,10 +114,15 @@ package ESP32P4_PSRAM_Tuning is
    --  ESP-IDF's 400 MHz for 200 MHz ([MT] MSPI_TIMING_MPLL_FREQ_MHZ)
    MPLL_MHz : constant := 400;
 
-   --  The bus's rate in MHz
-   function MHz (R : Rate_T) return Natural is
-     ((case R.Source is when 0 => 40, when 1 => MPLL_MHz, when others => 480)
+   --  The bus's rate in MHz with the MPLL at MPLL MHz (as set: 0 when
+   --  it is not up)
+   function MHz_At (R : Rate_T; MPLL : Natural) return Natural is
+     ((case R.Source is when 0 => 40, when 1 => MPLL, when others => 480)
       / R.Core_Div / R.Bus_Div);
+
+   --  The bus's rate in MHz with the MPLL at ESP-IDF's MPLL_MHz: the
+   --  rate a Rate_T asks for
+   function MHz (R : Rate_T) return Natural is (MHz_At (R, MPLL_MHz));
 
    --  The MPLL's divider field (I2C_MPLL_DIV_ADDR, bits 7:3 of the
    --  analog register 2, regi2c_mpll.h) for a rate in MHz: rate / 20 - 1

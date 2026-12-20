@@ -285,4 +285,21 @@ package body ESP32P4_CPU_Clock is
         & Hex2 (Lock_Seen);
    end Report;
 
+   function Mem_MHz return Natural is
+      Source  : constant Unsigned_32 := Reg (HP_Clk_Ctrl) and 3;
+      P       : PLL_T;
+      OK_Ref  : Boolean := True;
+      OK_Div  : Boolean := True;
+      Root_Is : Natural := Crystal_MHz;
+   begin
+      if Source = 1 then
+         Analog_Read (2, P.Ref_Div, OK_Ref);
+         Analog_Read (3, P.Div_7_0, OK_Div);
+         Root_Is := (if OK_Ref and OK_Div then PLL_MHz (P, Crystal_MHz) else 0);
+      elsif Source /= 0 then
+         Root_Is := 0;
+      end if;
+      return Rates (Root_Is, Tree_Now).Mem;
+   end Mem_MHz;
+
 end ESP32P4_CPU_Clock;

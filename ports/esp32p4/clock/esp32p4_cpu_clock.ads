@@ -66,4 +66,11 @@ package ESP32P4_CPU_Clock is
    procedure Analog_Read
      (Reg_No : Unsigned_8; Value : out Unsigned_8; OK : out Boolean);
 
+   --  The memory clock in force in MHz, read from the chip, not from
+   --  Start's plan: the root's source (HP_ROOT_CLK_SRC_SEL), the CPLL's
+   --  dividers on the analog bus when the root is the CPLL (registers 2
+   --  and 3), the core's and the memory's divisors (ROOT_CLK_CTRL0 and
+   --  CTRL1); 0 when the root is another source or a divider is not read
+   function Mem_MHz return Natural;
+
 end ESP32P4_CPU_Clock;
