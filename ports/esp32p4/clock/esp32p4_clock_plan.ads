@@ -48,22 +48,20 @@ package ESP32P4_Clock_Plan is
    Max_Sys_MHz : constant := 200;
    Max_APB_MHz : constant := 100;
 
-   --  The core's rate this box asks for: the CPLL's 320 MHz as the ROM
-   --  leaves it configured and locked (its register 3 reads 8), undivided.
-   --  decision: not the datasheet's 400 MHz for revision 3: on the board
-   --  (2026-12-18) a switch to 360 or 400 MHz hangs the chip with the HP
-   --  domain's voltage as the ROM leaves it (ESP-IDF's rtc_clk_init raises
-   --  it from the eFuse's calibration before its switch; the manual does
-   --  not document the steps), while 320 MHz runs
-   Target_CPU_MHz : constant := 320;
+   --  The core's rate this box asks for: the datasheet's 400 MHz for
+   --  revision 3, the CPLL reconfigured from the ROM's 320 MHz, undivided.
+   --  decision (the user's, 2026-12-20): the clocks as ESP-IDF runs the
+   --  chip, on the supply switched to the DCDC (ESP32P4_Start), after the
+   --  programs' cold starts and the soaks at these rates on the board;
+   --  on the ROM's supply the root's switch to 400 MHz hangs the chip, so
+   --  a start that is not switched asks Unswitched_Max_CPU_MHz instead
+   Target_CPU_MHz : constant := 400;
 
-   --  The memory clock (L2MEM, the L2 cache, the ROM) this box keeps to,
-   --  below the manual's 200 MHz. decision: on the board (2026-12-18), a
-   --  program running from L2MEM hung at the root's switch to the CPLL in
-   --  three runs of four with MEM_CLK at 160 MHz and ran in every run
-   --  with it at 80 MHz (the DMI's program, from flash, ran at 160 MHz);
-   --  the voltage the ROM leaves is the likely cause, as above
-   Box_Max_Mem_MHz : constant := 100;
+   --  The memory clock's bound (L2MEM, the L2 cache, the ROM): the
+   --  manual's 200 MHz, which gives the system clock 200 and the APB 100
+   --  under a core of 400 MHz. decision (the user's, 2026-12-20), as
+   --  above; on the ROM's supply the bound is Unswitched_Max_Mem_MHz
+   Box_Max_Mem_MHz : constant := 200;
 
    --  The highest rates run on the supply the ROM leaves (the HP system
    --  regulator): the core and the memory clock's bound of the box before

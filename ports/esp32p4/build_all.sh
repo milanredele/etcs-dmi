@@ -35,13 +35,13 @@ variants () {
       dsi)     typed "$DIR/dsi/esp32p4_dsi.gpr" ;;
       picture) typed "$DIR/picture/esp32p4_picture.gpr" ;;
       psram)   typed "$DIR/psram/esp32p4_psram.gpr" ;;
-      supply)  typed "$DIR/supply/esp32p4_supply.gpr" ;;
+      supply|watchdog) typed "$DIR/supply/esp32p4_supply.gpr" ;;
       dmi|link) ls "$DIR/dmi/variant" ;;
       *)       echo none ;;
    esac
 }
 
-PROGRAMS=${*:-first dmi echo link dsi picture i2c psram clock supply}
+PROGRAMS=${*:-first dmi echo link dsi picture i2c psram clock supply watchdog}
 N=0
 START=$(date +%s)
 for P in $PROGRAMS; do

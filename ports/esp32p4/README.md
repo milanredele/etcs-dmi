@@ -309,7 +309,7 @@ What the board showed beyond the list: **the ROM leaves the core on the
 wait of 50 ms by mcycle / 400 000 took 537 ms), so the Render is 88 ms
 today and every time taken from mcycle / 400 000 runs ten times slow:
 the core's PLL is ours to start (B11350; started since 2026-12-18, at
-320 MHz, the section "The clock"). **A read of the EMAC as the
+320 MHz, at 400 MHz since 2026-12-20, the section "The clock"). **A read of the EMAC as the
 ROM leaves it ends in a watchdog's reset** (its bus clock, bit 13 of
 HP_SYS_CLKRST_SOC_CLK_CTRL1_REG, is off: the register reads 0x7C7F_001F
 and keeps the bit over a watchdog's reset; the emulator answers without
@@ -401,11 +401,16 @@ the program again, switched again (`READY`, the reset restores the
 ROM's supply) and on (B11770). The cause was the watchdog's re-arm, whose
 feed the chip dropped, not the rate ("The watchdog" below, fixed on
 2026-12-20: the box at 400 MHz three cold starts without a reset).
-**The default stays 320 / 80 / 80 / 80 MHz** until the dsi program's
-code is in flash: with `Target_CPU_MHz` 400 and `Box_Max_Mem_MHz` 200
-its board build overflows its loader region by 560 B (2026-12-20,
-B11680). The rates themselves, built as that default (a working tree,
-not committed), on the chip with the switch, each program three cold
+**The default is 400 / 200 / 200 / 100 MHz since 2026-12-20**
+(`Target_CPU_MHz` 400, `Box_Max_Mem_MHz` 200; the user's decision; it
+waited for the dsi program's code in flash, whose board build overflowed
+its loader region by 560 B at these rates, and that program then started
+three times of three: `start: supply SWITCHED; brown-out ARMED ...;
+clock: ON_PLL, cpll cpu 400 mem 200 sys 200 apb 100 MHz`, `dsi: commands
+sent 203, bytes 415, OK`, the identity `98 81 5c`, `in 1000 ms 43 frames
+read, 0 stood ( 0 in a row), 43 vsyncs, 0 underruns`; B11680). A start
+whose supply is not switched keeps 320 / 80. The rates themselves, built
+as that default, on the chip with the switch, each program three cold
 starts with its own image flashed, the lines of 320 MHz: `first`; `dmi` `render 2234987 instructions, 6987031 cycles`,
 the golden's digest, `the stack's guard intact`; `picture` the digest
 twice, `bus asked 200 MHz, taken 200 MHz`, every uncached row `0 B in 0
@@ -1958,9 +1963,17 @@ in a third of the frames; with the memory clock at 106 MHz (`link`
 variant `mem107`, 30 s) `frames read 1101 stood 0 longest 0 vsyncs 1685
 underruns 0` (the box's loop samples the figure between its draws, so
 its frames read count fewer than were read: the stood samples and the
-underruns are its figure). So `Kit_Panel` stays at 60 MHz (43.2 Hz)
-until the box keeps up (B11850); the shipped dsi and picture programs
-take it, `pix80` takes 80 MHz in both.
+underruns are its figure). So `Kit_Panel` stayed at 60 MHz (43.2 Hz)
+until the box kept up (B11850). **With the box's clocks at 400 / 200 /
+200 / 100 MHz it does** (2026-12-20, `link` with `Kit_Panel` at 80 MHz,
+70 s, one `rst:` line): `stream at 70024 ms, frames read 3988 stood 0
+longest 0 vsyncs 3994 underruns 0`. **`Kit_Panel` is at 80 MHz, 57.6 Hz,
+since then** (the user's decision of 2026-12-20: back to 80 MHz once the
+clocks are nominal and a figure sees a standing stream); the variants
+`pix80` now equal the default, `pix100` keeps the starved control (`28
+frames read, 72 stood ( 3 in a row), 57 vsyncs, 29 underruns` a second).
+Nobody has looked at the panel at this rate with the box's or the
+picture's program yet.
 
 ## The DMI's picture on the panel (ports/esp32p4/picture)
 
@@ -1974,7 +1987,8 @@ destination) changed nothing. With the pixel clock lowered the stream is
 clean: 30, 40, 48 and **60 MHz** each gave a frame for every vertical
 sync and no underrun (60 MHz, a minute's run: 431 frames, 432 syncs, 0
 underruns in its ten one-second lines). `ESP32P4_DSI_Timing.Kit_Panel`
-is at 60 MHz now, **43.2 Hz**, with the maker's porches; the DMI's cycle
+was set to 60 MHz then, **43.2 Hz** (80 MHz, 57.6 Hz, since 2026-12-20:
+below), with the maker's porches; the DMI's cycle
 is 50 ms, so every picture of the DMI is shown at least twice. **On the
 glass (the user, the same evening): the DMI's `planning_fs` steady, the
 colours right, the right way up, not mirrored**: the byte order of a

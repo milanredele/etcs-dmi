@@ -41,24 +41,26 @@ package ESP32P4_DSI_Timing is
    --  The kit's panel (720 x 1280, two lanes) by the maker's repository's
    --  ILI9881C_720_1280_PANEL_60HZ_DPI_CONFIG (esp_lcd_ili9881c.h,
    --  Apache-2.0, Espressif 2024): HSA 50, HBP 239, HFP 33, VSA 30,
-   --  VBP 20, VFP 2, there at a pixel clock of 80 MHz (57.6 Hz). Here
-   --  60 MHz, 43.2 Hz: on the chip (2026-12-18, the PSRAM's bus at
-   --  100 MHz) the frame's supply from the PSRAM keeps up with 60 MHz
+   --  VBP 20, VFP 2, there at a pixel clock of 80 MHz (57.6 Hz), and here
+   --  since 2026-12-20 (the user's decision). Before, 60 MHz, 43.2 Hz:
+   --  on the chip (2026-12-18, the PSRAM's bus at
+   --  100 MHz) the frame's supply from the PSRAM kept up with 60 MHz
    --  (every vertical sync a frame and no underrun in each of the ten
    --  one-second counts the display's program prints of a minute's
    --  run; 30, 40 and 48 MHz likewise) and not with 80 MHz (every second frame
    --  starved); the panel started and showed the host's colour bars
    --  steadily with these porches. With the bus at 200 MHz (2026-12-20)
    --  the display's and the picture's programs read a frame for every
-   --  vertical sync at 80 MHz, the box (the core 320, the memory clock
-   --  80) does not: an underrun in a third of its frames (its rate stays
-   --  here until the box keeps up; the variants pix80, pix100 and pix400
-   --  of the display's program, pix80 of the picture's). The rate is a
-   --  number of ours
+   --  vertical sync at 80 MHz, the box with the core at 320 and the memory clock
+   --  at 80 MHz does not (an underrun in a third of its frames), and
+   --  with the clocks at 400 / 200 / 200 / 100 it does (70 s: no sample
+   --  of the stream's figure stood, no underrun); the variant pix100 of
+   --  the display's program keeps the starved case (the bus held at
+   --  100 MHz). The rate is a number of ours
    Kit_Panel : constant Video_Timing_T :=
      (H_Active => 720, HSA => 50, HBP => 239, HFP => 33,
       V_Active => 1280, VSA => 30, VBP => 20, VFP => 2,
-      Pixel_KHz => 60_000);
+      Pixel_KHz => 80_000);
 
    --  The same repository's DSI bus: two lanes at 1000 Mbit/s
    Kit_Lanes     : constant := 2;

@@ -47,7 +47,7 @@ package body ESP32P4_Display is
    end Use_Pixel_KHz;
 
    --  PLL_F240M_CLK divided for the panel's DPI clock
-   --  (Kit_Panel's pixel clock: 60 MHz, a divider of 4)
+   --  (Kit_Panel's pixel clock: 80 MHz, a divider of 3)
    function DPI_Divider return Positive is
      (240_000 / Panel_Timing.Pixel_KHz);
    XTAL_KHz    : constant := 40_000;
@@ -448,7 +448,7 @@ package body ESP32P4_Display is
    end Served_Counts;
 
    --  A stream stands when its figure stood in Still_Looks samples in a
-   --  row (100 ms, four frames at 43.2 Hz; a proposal, not the user's
+   --  row (100 ms, almost six frames at 57.6 Hz; a proposal, not the user's
    --  number): a starved channel stood a few samples in a row on the chip.
    --  The emulator (1.5.0) leaves the source address where the channel's
    --  start put it (0x4800_0000 throughout, 2026-12-20): there the channel

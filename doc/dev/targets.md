@@ -143,7 +143,7 @@ the first program, the DMI's picture from flash with the golden's
 digest, the core on its PLL, the PSRAM, the I2C scan, the echo
 program up to its ready line (no cable), the restart, the display's
 start, the DMI's picture on the attached panel (steady by the user's
-eyes on 2026-12-18, at a pixel clock of 60 MHz, 43.2 Hz, with the
+eyes on 2026-12-18, at a pixel clock of 60 MHz, 43.2 Hz (80 MHz, 57.6 Hz, since 2026-12-20, with the clocks at 400 / 200 / 200 / 100 MHz), with the
 PSRAM's bus then at 100 MHz; the bus runs at 200 MHz since 2026-12-20,
 refused by a guard below a memory clock of 50 MHz:
 [ESP32P4_PSRAM_Tuning.Guarded](../../ports/esp32p4/psram/esp32p4_psram_tuning.ads)), and the DMI's box up

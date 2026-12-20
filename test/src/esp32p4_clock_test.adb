@@ -86,9 +86,12 @@ procedure ESP32P4_Clock_Test is
       Check (OK and T = (CPU => 1, Mem => 2, Sys => 1, APB => 2),
              "320 MHz: the same divisors");
       Check (Rates (320, T) = (320, 160, 160, 80), "320 MHz: the rates");
-      Tree_For (320, 320, T, OK, Box_Max_Mem_MHz);
+      Tree_For (320, 320, T, OK, Unswitched_Max_Mem_MHz);
       Check (OK and T = (CPU => 1, Mem => 4, Sys => 1, APB => 1),
-             "320 MHz with the box's memory clock: 320 80 80 80");
+             "320 MHz on the ROM's supply: 320 80 80 80");
+      Tree_For (Target_CPU_MHz, Target_CPU_MHz, T, OK, Box_Max_Mem_MHz);
+      Check (OK and Rates (Target_CPU_MHz, T) = (400, 200, 200, 100),
+             "the box's rates: 400 200 200 100");
       Tree_For (400, 400, T, OK, 300);
       Check (OK and T.Mem = 2, "a memory bound above the manual's: 200");
       Tree_For (400, 200, T, OK);
