@@ -22,10 +22,11 @@ project ESP32P4_Supply is
       "clock_main.adb");
    for Object_Dir use "../../../obj/esp32p4/supply";
    for Exec_Dir use "../../../obj/esp32p4/supply";
-   for Main use ("supply_main.adb");
+   for Main use ("supply_main.adb", "wdt_main.adb");
 
    package Builder is
       for Executable ("supply_main.adb") use "supply";
+      for Executable ("wdt_main.adb") use "watchdog";
    end Builder;
 
    package Compiler is
@@ -46,6 +47,9 @@ project ESP32P4_Supply is
       for Switches ("Ada") use
         ("-T", ESP32P4_Supply'Project_Dir & "../first/memory.ld",
          "-Wl,--gc-sections", "-Wl,-Map=supply.map");
+      for Switches ("wdt_main.adb") use
+        ("-T", ESP32P4_Supply'Project_Dir & "../first/memory.ld",
+         "-Wl,--gc-sections", "-Wl,-Map=watchdog.map");
    end Linker;
 
 end ESP32P4_Supply;

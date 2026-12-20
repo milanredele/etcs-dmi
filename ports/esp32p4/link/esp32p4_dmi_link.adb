@@ -66,6 +66,11 @@ package body ESP32P4_DMI_Link is
    --  esp32p4/dmi/variant: illegal, hang, ethernet; never shipped)
    Test_Illegal  : constant Boolean := ESP32P4_Test_Variant.Name = "illegal";
    Test_Hang     : constant Boolean := ESP32P4_Test_Variant.Name = "hang";
+   --  the loop never feeds the watchdog: the reset's time from the
+   --  loop's arm, the box cycling on
+   Test_No_Feed  : constant Boolean :=
+     ESP32P4_Test_Variant.Name = "wdtnofeed"
+     or else ESP32P4_Test_Variant.Name = "wdt400nofeed";
    Test_Ethernet : constant Boolean :=
      ESP32P4_Test_Variant.Name = "ethernet";
 
@@ -533,7 +538,9 @@ package body ESP32P4_DMI_Link is
       Put (Hex (ESP32P4_Watchdog.Config));
       Put (" stage 1 ");
       Put (Image (Unsigned_64 (ESP32P4_Watchdog.Stage_1)));
-      Put_Line (" of the slow clock");
+      Put (" of the slow clock, ");
+      Put (Image (ESP32P4_Watchdog.Between_Arms / 16_000));
+      Put_Line (" ms after the start's arm");
       Last_Tick := ESP32P4_Clock.Milliseconds;
       Cycle_Start := Last_Tick;
       Was_Lost := DMI_Core.EVC_Link_Lost;
@@ -579,7 +586,9 @@ package body ESP32P4_DMI_Link is
                Put_Stream (Now_Ms);
             end if;
             ESP32P4_Stack_Guard.Check;
-            ESP32P4_Watchdog.Feed;
+            if not Test_No_Feed then
+               ESP32P4_Watchdog.Feed;
+            end if;
             if Cycles = Test_Cycle then
                Run_Test;
             end if;

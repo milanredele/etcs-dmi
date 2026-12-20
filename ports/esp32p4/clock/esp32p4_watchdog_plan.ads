@@ -79,7 +79,13 @@ package ESP32P4_Watchdog_Plan is
    Stage_2_Low  : constant := 22;  -- STG2 24:22
    Stage_3_Low  : constant := 19;  -- STG3 21:19
    No_Action    : constant Unsigned_32 := 0;
+   Interrupt    : constant Unsigned_32 := 1;
    System_Reset : constant Unsigned_32 := 4;
+
+   --  RTC_WDT_INT_RAW_REG and RTC_WDT_INT_CLR_REG: the RWDT's bit 31
+   --  (Registers 19.10 and 19.13), set by a stage whose action is the
+   --  interrupt, with or without its enable
+   RWDT_Int : constant Unsigned_32 := 2**31;
 
    --  The stage 0's count: a stage of no action and one count. Stage 0's
    --  time is RTC_WDT_STG0_HOLD shifted left by the eFuse's
@@ -93,8 +99,12 @@ package ESP32P4_Watchdog_Plan is
    --  RTC_WDT_CONFIG0_REG armed from its value Old: enabled, stage 0 no
    --  action, stage 1 the system reset, stages 2 and 3 no action, the
    --  flash boot's protection off; the reset lengths and the rest of Old
-   --  kept
-   function Armed (Old : Unsigned_32) return Unsigned_32;
+   --  kept; Stage_1 another action for a test (the interrupt: a stage's
+   --  end seen without a reset)
+   function Armed
+     (Old : Unsigned_32; Stage_1 : Unsigned_32 := System_Reset)
+      return Unsigned_32
+     with Pre => Stage_1 <= System_Reset;
 
    --  RTC_WDT_CONFIG0_REG stopped from Old: not enabled, no flash boot's
    --  protection, the rest kept

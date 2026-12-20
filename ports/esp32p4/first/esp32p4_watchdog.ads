@@ -30,7 +30,7 @@ with Interfaces;
 package ESP32P4_Watchdog is
 
    --  The RWDT stopped, its stage 1 set to Ms of the slow clock with the
-   --  system reset, fed, then enabled; its registers locked again
+   --  system reset, enabled, then fed; its registers locked again
    procedure Arm (Ms : Positive);
 
    --  The RWDT back to its stage 0, its count from 0
@@ -39,5 +39,31 @@ package ESP32P4_Watchdog is
    --  RTC_WDT_CONFIG0_REG and the stage 1's count as read, for a line
    function Config return Interfaces.Unsigned_32;
    function Stage_1 return Interfaces.Unsigned_32;
+
+   --  The system timer's count as latched (SYSTIMER unit 0, 16 MHz from
+   --  the crystal; its registers as ESP32P4_Clock of ports/esp32p4/link
+   --  names them), 0 when no value is latched in a bounded wait
+   function Ticks return Interfaces.Unsigned_64;
+
+   --  The system timer's ticks from the last but one Arm to the last (0
+   --  before the second Arm), for the line of the box's loop
+   function Between_Arms return Interfaces.Unsigned_64;
+
+   --  A test's control only, never called by a program's default: the
+   --  RWDT armed for Ms with Stage_1's action (ESP32P4_Watchdog_Plan:
+   --  Interrupt sees a stage's end without a reset), fed while it is
+   --  stopped (Fed_Stopped) or after its enable
+   procedure Arm_Test
+     (Ms          : Positive;
+      Stage_1     : Interfaces.Unsigned_32;
+      Fed_Stopped : Boolean);
+
+   --  A test's control only: the RWDT stopped, its configuration kept
+   procedure Stop;
+
+   --  A test's control only: whether RTC_WDT_RWDT_INT_RAW is set, and its
+   --  clear
+   function Interrupted return Boolean;
+   procedure Clear_Interrupt;
 
 end ESP32P4_Watchdog;
