@@ -65,6 +65,29 @@ package ESP32P4_Clock_Plan is
    --  the voltage the ROM leaves is the likely cause, as above
    Box_Max_Mem_MHz : constant := 100;
 
+   --  The highest rates run on the supply the ROM leaves (the HP system
+   --  regulator): the core and the memory clock's bound of the box before
+   --  the supply's switch to the DCDC (ESP32P4_Supply_Chip). decision: on
+   --  the board (2026-12-18) the root's switch from the crystal to the
+   --  CPLL at 360 or 400 MHz hung the chip on that supply, and with the
+   --  memory clock at 160 MHz in three runs of four, while 320 / 80 MHz
+   --  ran in every run
+   Unswitched_Max_CPU_MHz : constant := 320;
+   Unswitched_Max_Mem_MHz : constant := 100;
+
+   --  The core's rate and the memory clock's bound a start asks for, the
+   --  ones given if the supply is switched to the DCDC, else at most the
+   --  unswitched ones. decision (the user's, 2026-12-20): the higher
+   --  rates only on the switched supply
+   function Start_CPU_MHz (Switched : Boolean; Rate_MHz : Natural)
+                           return Natural is
+     (if Switched then Rate_MHz
+      else Natural'Min (Rate_MHz, Unswitched_Max_CPU_MHz));
+   function Start_Mem_MHz (Switched : Boolean; Mem_MHz : Natural)
+                           return Natural is
+     (if Switched then Mem_MHz
+      else Natural'Min (Mem_MHz, Unswitched_Max_Mem_MHz));
+
    --  The CPLL's two dividers
    type PLL_T is record
       Ref_Div : Unsigned_8 := 0;

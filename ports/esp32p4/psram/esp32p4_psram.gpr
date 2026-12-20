@@ -25,11 +25,8 @@ project ESP32P4_PSRAM is
    type Variant_T is ("none", "rom", "map", "mapfast", "box", "soak",
                       "box200", "soak200", "supply", "supplybox");
    Variant : Variant_T := external ("ESP32P4_TEST", "none");
-   Supply_Dirs := ();
-   case Variant is
-      when "supply" | "supplybox" => Supply_Dirs := ("../supply", "../supply/plan");
-      when others => null;
-   end case;
+   --  every program's start switches the supply (ESP32P4_Start)
+   Supply_Dirs := ("../supply", "../supply/plan");
 
    for Languages use ("Ada", "Asm_Cpp");
    for Source_Dirs use
@@ -39,7 +36,7 @@ project ESP32P4_PSRAM is
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
       "clock_main.adb",
       "esp32p4_link_main.adb", "esp32p4_dmi_link.ads",
-      "esp32p4_dmi_link.adb");
+      "esp32p4_dmi_link.adb", "supply_main.adb");
    for Object_Dir use "../../../obj/esp32p4/psram-" & Target;
    for Exec_Dir use "../../../obj/esp32p4/psram-" & Target;
    for Main use ("psram_main.adb");

@@ -138,8 +138,10 @@ package body ESP32P4_EMAC is
    end Start_Clocks_And_Pins;
 
    --  EMACMIIADDR_REG (Register 57.18): MIIDEV [15:11], MIIREG [10:6],
-   --  MIICSRCLK [5:2] (0: an 80 MHz APB clock / 42, the slower choice
-   --  if the APB clock is 40 MHz: MDC within 2.5 MHz either way),
+   --  MIICSRCLK [5:2] (0: "APB clock frequency is 80 MHz", MDC the APB
+   --  clock / 42; 3 for 40 MHz, / 26; others reserved: the manual names
+   --  no value for the box's 100 MHz APB clock, where 0 gives MDC 2.4
+   --  MHz, within 2.5 MHz, 1.9 at 80, 1 at the crystal's 40),
    --  MIIWRITE [1], MIIBUSY [0]
    procedure MII_Wait (OK : out Boolean) is
    begin

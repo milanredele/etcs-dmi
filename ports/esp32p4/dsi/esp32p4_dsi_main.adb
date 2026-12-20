@@ -30,13 +30,12 @@ with Interfaces;
 with ESP32P4_AXI_Monitor;
 with ESP32P4_Board;       use ESP32P4_Board;
 with ESP32P4_Clock;
-with ESP32P4_CPU_Clock;
 with ESP32P4_Display;
 with ESP32P4_DSI;         use ESP32P4_DSI;
 with ESP32P4_DSI_Picture;
 with ESP32P4_DSI_Test;
 with ESP32P4_PSRAM;
-with ESP32P4_Supply_Chip;
+with ESP32P4_Start;
 with ESP32P4_VDMA;
 with ESP32P4_VDMA_Plan;
 with Mem_C;
@@ -104,21 +103,19 @@ procedure ESP32P4_DSI_Main is
       end loop;
    end Run_Phases;
 
-   Outcome : ESP32P4_Supply_Chip.Outcome_T;
 begin
-   Stop_Boot_Watchdogs;
-   if ESP32P4_DSI_Test.Switch then
-      ESP32P4_Supply_Chip.Switch (Outcome);
-      Put_Line ("dsi: supply switch: "
-                & ESP32P4_Supply_Chip.Outcome_T'Image (Outcome));
-   end if;
+   --  the default's start switches the supply (ESP32P4_Start); a test's
+   --  variant with rates of its own keeps its switch or its ROM's supply
    if not ESP32P4_DSI_Test.Own_Clocks then
-      ESP32P4_CPU_Clock.Start;
+      ESP32P4_Start.Start;
+   elsif ESP32P4_DSI_Test.Switch then
+      ESP32P4_Start.Start (ESP32P4_DSI_Test.Rate_MHz,
+                           ESP32P4_DSI_Test.Mem_MHz);
    else
-      ESP32P4_CPU_Clock.Start (ESP32P4_DSI_Test.Rate_MHz,
-                               ESP32P4_DSI_Test.Mem_MHz);
+      ESP32P4_Start.Start_Unswitched (ESP32P4_DSI_Test.Rate_MHz,
+                                      ESP32P4_DSI_Test.Mem_MHz);
    end if;
-   Put_Line (ESP32P4_CPU_Clock.Report);
+   ESP32P4_Start.Put_Report;
    if ESP32P4_DSI_Test.PSRAM_200 then
       --  the PSRAM's bus asked 200 MHz as ports/esp32p4/psram's variant
       --  box200 asks it (the MPLL by 2, the DLL, its latencies)

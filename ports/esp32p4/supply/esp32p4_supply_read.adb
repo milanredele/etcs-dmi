@@ -137,6 +137,9 @@ package body ESP32P4_Supply_Read is
       Raw (Phase, "LP_ANA_BOD_MODE1_CNTL", LP_Ana + 16#04#);
       Raw (Phase, "LP_ANA_VDD_SOURCE_CNTL", LP_Ana + 16#08#);
       Raw (Phase, "LP_ANA_VDDBAT_BOD_CNTL", LP_Ana + 16#0C#);
+      --  fib_enable (ESP-IDF v5.5.4, lp_analog_peri_struct.h of hw_ver3:
+      --  its bit 1 gates the brown-out's reset; 0xFFFFFFFF at the reset)
+      Raw (Phase, "LP_ANA_FIB_ENABLE", LP_Ana + 16#1C#);
       Raw (Phase, "LP_ANA_INT_RAW", LP_Ana + 16#20#);
    end Show_BOD;
 

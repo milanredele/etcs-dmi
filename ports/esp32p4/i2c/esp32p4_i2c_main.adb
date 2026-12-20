@@ -33,7 +33,7 @@
 with Interfaces;          use Interfaces;
 with ESP32P4_Board;       use ESP32P4_Board;
 with ESP32P4_Clock;
-with ESP32P4_CPU_Clock;
+with ESP32P4_Start;
 with ESP32P4_Delay;       use ESP32P4_Delay;
 with ESP32P4_I2C;         use ESP32P4_I2C;
 with ESP32P4_I2C_Plan;    use ESP32P4_I2C_Plan;
@@ -383,9 +383,8 @@ procedure ESP32P4_I2C_Main is
    R : Result_T;
    Lines : Unsigned_16;
 begin
-   Stop_Boot_Watchdogs;
-   ESP32P4_CPU_Clock.Start;
-   Put_Line (ESP32P4_CPU_Clock.Report);
+   ESP32P4_Start.Start;
+   ESP32P4_Start.Put_Report;
    ESP32P4_Clock.Start;
    Put_Line ("etcs-dmi esp32p4: i2c, the core at "
              & Image (Core_Hz / 1_000_000) & " MHz by the "

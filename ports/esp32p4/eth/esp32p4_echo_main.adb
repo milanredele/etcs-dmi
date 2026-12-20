@@ -32,6 +32,7 @@ with System.Machine_Code;
 with ESP32P4_Board;  use ESP32P4_Board;
 with ESP32P4_Box_Net;
 with ESP32P4_CPU_Clock;
+with ESP32P4_Start;
 with ESP32P4_EMAC;
 with ESP32P4_EMAC_Ring;
 with ESP32P4_Emu_Net;
@@ -164,9 +165,8 @@ procedure ESP32P4_Echo_Main is
       and then Payload (1 .. 5) = (115, 116, 97, 116, 115));  -- "stats"
 
 begin
-   Stop_Boot_Watchdogs;
-   ESP32P4_CPU_Clock.Start;
-   Put_Line (ESP32P4_CPU_Clock.Report);
+   ESP32P4_Start.Start;
+   ESP32P4_Start.Put_Report;
    ESP32P4_EMAC.Start_Clocks_And_Pins;
    ESP32P4_EMAC.Find_PHY (PHY, Id_1, Id_2, Found);
    Put_Line ("etcs-dmi esp32p4 eth: phy "

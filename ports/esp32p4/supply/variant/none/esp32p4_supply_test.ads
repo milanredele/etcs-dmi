@@ -23,8 +23,6 @@ with ESP32P4_Clock_Plan;
 
 package ESP32P4_Supply_Test is
 
-   pragma Pure;
-
    --  The core's rate and the memory clock's bound given to
    --  ESP32P4_CPU_Clock.Start
    Rate_MHz : constant := ESP32P4_Clock_Plan.Target_CPU_MHz;
