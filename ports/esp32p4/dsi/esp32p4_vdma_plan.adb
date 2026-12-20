@@ -31,7 +31,7 @@ package body ESP32P4_VDMA_Plan is
       --  1), the source's handshake by software (HS_SEL_SRC [3]), the
       --  destination's by the hardware interface 0, the DSI (HS_SEL_DST
       --  [4] 0, DST_PER 0)
-      W.CFG1 := 1 or 16#8#
+      W.CFG1 := 1 or (if S.HS_Sel_Src then 16#8# else 0)
         or Shift_Left (Unsigned_32 (S.Priority), 17)
         or Shift_Left (Unsigned_32 (S.Src_Outstanding - 1), 23)
         or Shift_Left (Unsigned_32 (S.Dst_Outstanding - 1), 27);

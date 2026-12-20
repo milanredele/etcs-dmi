@@ -63,6 +63,10 @@ package ESP32P4_VDMA_Plan is
       Src_MSize       : MSize_T       := 3;
       Dst_MSize       : MSize_T       := 3;
       Priority        : Priority_T    := 0;
+      --  CFG1 bit 3, DesignWare's HS_SEL_SRC (ESP-IDF's dw_gdma_ll.h:
+      --  cfg1.hs_sel_src, "ignored" for a memory source), drawn reserved
+      --  by the manual (Register 7.14); the dsi variant hs0 leaves it 0
+      HS_Sel_Src      : Boolean       := True;
    end record;
 
    --  The channel as it was before these settings (one outstanding read
@@ -80,7 +84,7 @@ package ESP32P4_VDMA_Plan is
    --  ESP-IDF's numbers on our block, the core clearing each frame
    IDF_Settings : constant Settings_T :=
      (Repeat => By_Core, Src_Outstanding => 5, Dst_Outstanding => 2,
-      Src_MSize => 8, Dst_MSize => 7, Priority => 1);
+      Src_MSize => 8, Dst_MSize => 7, Priority => 1, others => <>);
 
    --  The words Start_Frame writes: DMAC_CFG0 (Register 7.3), CH1_CFG0
    --  and CFG1 (7.13, 7.14), CH1_CTL0 and CTL1 (7.11, 7.12), and the

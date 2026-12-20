@@ -40,7 +40,7 @@ project ESP32P4_DSI is
    type Variant_T is ("none", "bars", "axi", "axi80", "repeat", "selfrun",
                       "osr80", "switch80", "switch400", "ram200", "ram200s",
                       "ram60", "ram60s", "mem107", "wbred", "pix80",
-                      "pix100", "pix400");
+                      "pix100", "pix400", "hs0");
    Variant : Variant_T := external ("ESP32P4_TEST", "none");
    --  the probe of the caches' write-back (ESP32P4_Cache_Probe): wbred
    --  reads the frame back through the uncached view

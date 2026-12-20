@@ -51798,4 +51798,10 @@ figure). The emulator: `run.sh` green in its nine modes, `ports/dmi/run.sh
 riscv` equal; `obj/esp32p4_dsi_test` 60 checks (at 80 MHz 61: HSA 78,
 HBP 373, HTOTAL 1628 byte clocks, 57 639 mHz, the divider 3). The
 board programs' stack 26 464 / 26 832 / 27 040 B (the picture +64: its
-figure's loop).
+figure's loop). Item 3 (B11750): CFG1 bit 3 at 0 (variant `hs0`,
+`HS_Sel_Src` False): `dsi: phase 1 in 10 s 431 frames read, 4 stood (
+4 in a row), 432 vsyncs, 0 underruns` (No_Status unserved), `dsi: phase
+2 in 10 s 0 frames read, 1998 stood ( 1998 in a row)`, `the stream
+stands` (By_Core unserved): as with the bit set; ESP-IDF's
+`dw_gdma_ll.h` (v5.5.4) calls it `cfg1.hs_sel_src`, ignored for a memory
+source. The shipped words keep it (dropping it is left, B11750).
