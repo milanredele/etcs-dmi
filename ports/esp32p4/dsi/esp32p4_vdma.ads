@@ -68,8 +68,15 @@ package ESP32P4_VDMA is
    --  The channel's enable bit (DMAC_CHEN0 [0])
    function Enabled return Boolean;
 
-   --  DMAC_CHn_STATUS0_REG of the channel (Register 7.27, 0x130 + n)
+   --  DMAC_CHn_STATUS0_REG of the channel (Register 7.27, 0x130 + n): the
+   --  size the previous block completed, which with No_Status reads the
+   --  same in a running and in a standing stream
    function Channel_Status return Unsigned_32;
+
+   --  DMAC_CHn_SAR0_REG of the channel (Register 7.8, 0x100 * n: "updated
+   --  after each source transfer"), the stream's figure
+   --  (ESP32P4_VDMA_Plan.Sample)
+   function Source_Address return Unsigned_32;
 
    --  DMAC_CHEN0_REG and the channel's DMAC_CHn_INTSTATUS0_REG as read
    function Enables return Unsigned_32;

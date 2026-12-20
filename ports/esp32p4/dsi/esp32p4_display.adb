@@ -343,9 +343,32 @@ package body ESP32P4_Display is
       end if;
    end Update;
 
-   --  CH1_STATUS0 at the last poll, whose completed size falls when a
-   --  frame ends
-   Last_Status : Unsigned_32 := 0;
+   --  The stream's figure (ESP32P4_VDMA_Plan.Sample: the channel's source
+   --  address), sampled every Look_Ms of the box's clock at most: less
+   --  than a frame's time at 80 MHz (17.4 ms), so that a caller that polls
+   --  often sees every frame, and long enough for a starved channel to
+   --  read (on the chip a running channel moved by 0x3D000 to 0x112000 B
+   --  between samples about 10 ms apart, 2026-12-20)
+   Look_Ms   : constant := 5;
+   Figure    : ESP32P4_VDMA_Plan.Figure_T;
+   Next_Look : Unsigned_64 := 0;
+
+   procedure Look is
+      Now : constant Unsigned_64 := ESP32P4_Clock.Milliseconds;
+   begin
+      if Now >= Next_Look then
+         Next_Look := Now + Look_Ms;
+         ESP32P4_VDMA_Plan.Sample (Figure, ESP32P4_VDMA.Source_Address);
+      end if;
+   end Look;
+
+   --  The figure and the counts from the channel's start
+   procedure Start_Figure is
+   begin
+      Figure := ESP32P4_VDMA_Plan.Start_Figure (ESP32P4_VDMA.Source_Address);
+      Next_Look := ESP32P4_Clock.Milliseconds + Look_Ms;
+      Served := (others => <>);
+   end Start_Figure;
 
    procedure Start_Stream (Started : out Boolean) is
    begin
@@ -354,7 +377,7 @@ package body ESP32P4_Display is
       if Started then
          Start_Video;
       end if;
-      Last_Status := 0;
+      Start_Figure;
       Running := Started;
    end Start_Stream;
 
@@ -369,39 +392,35 @@ package body ESP32P4_Display is
          ESP32P4_VDMA.Start_Frame
            (ESP32P4_VDMA.PSRAM_Base, Frame_Bytes, Started);
       end if;
-      Last_Status := 0;
+      Start_Figure;
       Running := Started;
    end Restart_Stream;
 
-   --  One poll of the VDMA: a frame counted when its done status is found
-   --  (and cleared, when Serve_VDMA) or, with Repeat No_Status or without
-   --  serving, when the completed size fell since the last poll
-   procedure Poll_VDMA (Frames : in out Natural; Serve_VDMA : Boolean) is
+   --  One poll of the VDMA: its done status cleared when it is found and
+   --  Serve_VDMA (the settings' Repeat By_Core and No_Signal raise it),
+   --  the channel's enable read otherwise, and the figure sampled when
+   --  its time came (Look)
+   procedure Poll_VDMA (Serve_VDMA : Boolean) is
       use type ESP32P4_VDMA_Plan.Repeat_T;
-      Status : Unsigned_32;
    begin
       if Serve_VDMA
         and then ESP32P4_VDMA.Settings.Repeat /= ESP32P4_VDMA_Plan.No_Status
       then
          if ESP32P4_VDMA.Block_Done then
-            Frames := Frames + 1;
             ESP32P4_VDMA.Next_Frame (Running);
          end if;
       else
-         Status := ESP32P4_VDMA.Channel_Status;
-         if ESP32P4_VDMA_Plan.Wrapped (Last_Status, Status) then
-            Frames := Frames + 1;
-         end if;
-         Last_Status := Status;
          Running := ESP32P4_VDMA.Enabled;
       end if;
+      Look;
    end Poll_VDMA;
 
    procedure Serve is
       Raw : Unsigned_32;
    begin
       if Running then
-         Poll_VDMA (Served.Frames, True);
+         Poll_VDMA (True);
+         Served.Longest := Natural'Max (Served.Longest, Figure.Still);
       end if;
       if Running then
          Raw := Peek (Bridge_Int_Raw);
@@ -420,25 +439,40 @@ package body ESP32P4_Display is
    function Served_Counts return Measure_T is
       M : Measure_T := Served;
    begin
+      M.Frames := Figure.Frames;
+      M.Stood := Figure.Stood;
       if Running then
          M.FIFO_Status := Peek (Bridge_FIFO_Status);
       end if;
       return M;
    end Served_Counts;
 
-   function Streaming return Boolean is (Running);
+   --  A stream stands when its figure stood in Still_Looks samples in a
+   --  row (100 ms, four frames at 43.2 Hz; a proposal, not the user's
+   --  number): a starved channel stood a few samples in a row on the chip.
+   --  The emulator (1.5.0) leaves the source address where the channel's
+   --  start put it (0x4800_0000 throughout, 2026-12-20): there the channel
+   --  enabled is the stream
+   Still_Looks : constant := 20;
+
+   function Streaming return Boolean is
+     (Running and then (Figure.Still < Still_Looks or else not On_Chip));
+
+   function Source_Address return Unsigned_32 is (Figure.Last);
 
    procedure Measure (Ms : Natural; M : out Measure_T;
                       Serve_VDMA : Boolean := True) is
       Until_Ms : constant Unsigned_64 :=
         ESP32P4_Clock.Milliseconds + Unsigned_64 (Ms);
+      Before : constant ESP32P4_VDMA_Plan.Figure_T := Figure;
       Raw : Unsigned_32;
    begin
       M := (others => <>);
       Clear_Bridge_Interrupts;
       while ESP32P4_Clock.Milliseconds < Until_Ms loop
          if Running then
-            Poll_VDMA (M.Frames, Serve_VDMA);
+            Poll_VDMA (Serve_VDMA);
+            M.Longest := Natural'Max (M.Longest, Figure.Still);
          end if;
          Raw := Peek (Bridge_Int_Raw);
          if Raw /= 0 then
@@ -451,6 +485,8 @@ package body ESP32P4_Display is
             end if;
          end if;
       end loop;
+      M.Frames := Figure.Frames - Before.Frames;
+      M.Stood := Figure.Stood - Before.Stood;
       M.FIFO_Status := Peek (Bridge_FIFO_Status);
    end Measure;
 

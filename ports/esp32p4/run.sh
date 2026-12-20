@@ -315,7 +315,7 @@ case $MODE in
       EMU_PID=$!
       R=0
       $PY "$ROOT/ports/esp32p4/tools/dsi_panel.py" "$DSI_PORT" "$OUT/dsi" \
-         --frame --time "$DSI_TIME" > "$OUT/dsi_panel.txt" 2>&1 || R=$?
+         --last --idle 3 --time "$DSI_TIME" > "$OUT/dsi_panel.txt" 2>&1 || R=$?
       kill $EMU_PID 2>/dev/null || true
       wait $EMU_PID 2>/dev/null || true
       END=$(date +%s)
@@ -327,8 +327,9 @@ case $MODE in
             "dsi: commands sent $N, bytes 415, OK" \
          && expect "dsi: video started, vdma status 0x00000000" \
          && cmp -s "$OUT/dsi_expected.txt" "$OUT/dsi/commands.txt" \
+         && grep -q -E ', ([2-9]|[1-9][0-9]+) frames, distinct pictures ([2-9]|[1-9][0-9]+)$' "$OUT/dsi_panel.txt" \
          && cmp -s "$OUT/dsi_expected.ppm" "$OUT/dsi/frame.ppm"; then
-         echo "esp32p4: dsi: the host and the D-PHY up (PLL locked, lanes in stop state), the panel's $N commands received by the co-simulated panel equal to the sequence, the test picture's 720 x 1280 frame from the PSRAM through the VDMA and the bridge equal to ESP32P4_Panel's (esp-emu $EMU_VERSION, $((END - START)) s)"
+         echo "esp32p4: dsi: the host and the D-PHY up (PLL locked, lanes in stop state), the panel's $N commands received by the co-simulated panel equal to the sequence; the stream's first frame black, the test picture drawn a second later, the rows of the later frames laid over the first equal to ESP32P4_Panel's 720 x 1280 frame: the VDMA read the PSRAM again after its first frame (esp-emu $EMU_VERSION, $((END - START)) s)"
          exit 0
       fi
       diff "$OUT/dsi_expected.txt" "$OUT/dsi/commands.txt" | head -5 || true

@@ -97,32 +97,45 @@ package ESP32P4_Display is
 
    --  One poll of the stream, returning at once: the VDMA's done status
    --  cleared when it is raised (the channel stalls for it with the
-   --  settings' Repeat By_Core; ESP32P4_VDMA_Plan) and the bridge's
-   --  interrupts counted
+   --  settings' Repeat By_Core; ESP32P4_VDMA_Plan), the stream's figure
+   --  sampled when 5 ms passed since its last sample (the channel's source
+   --  address, ESP32P4_VDMA_Plan.Figure_T) and the bridge's interrupts
+   --  counted
    procedure Serve;
 
-   --  Whether the stream runs (the VDMA's channel enabled)
+   --  Whether the stream runs: the VDMA's channel enabled and its source
+   --  address moved in one of the last 20 samples (Serve, Measure; 100 ms
+   --  when sampled every 5 ms), False when the channel stands with CH1_EN
+   --  set; under the emulator, which does not move the address, the
+   --  channel enabled
    function Streaming return Boolean;
 
-   --  The stream polled for Ms milliseconds of the box's clock, counting
-   --  the frames read from the PSRAM (the VDMA's done statuses, or with
-   --  Repeat No_Status the falls of its completed size, CH1_STATUS0) and
-   --  the bridge's raw interrupts by bit (Register 44.36: 0 underrun, 1
-   --  vsync; cleared after each count), the bridge's FIFO status read
-   --  last; Serve_VDMA False leaves the VDMA's status alone (the frames
-   --  then counted by the completed size)
+   --  The channel's source address at the last sample
+   function Source_Address return Interfaces.Unsigned_32;
+
+   --  The stream's counts: Frames, the samples that found the channel's
+   --  source address fallen (a frame read and the next begun; with samples
+   --  5 ms apart every frame when the caller polls often enough), Stood,
+   --  the samples that found it where it was (the channel standing),
+   --  Longest, the most of them in a row, the bridge's raw interrupts by
+   --  bit (Register 44.36: 0 underrun, 1 vsync), its FIFO status
+   --  (RAW_BUF_DEPTH, Register 44.31)
    type Measure_T is record
-      Frames, Underruns, Vsyncs : Natural := 0;
-      FIFO_Status               : Interfaces.Unsigned_32 := 0;
+      Frames, Stood, Longest, Underruns, Vsyncs : Natural := 0;
+      FIFO_Status : Interfaces.Unsigned_32 := 0;
    end record;
+
+   --  The stream polled for Ms milliseconds of the box's clock, counted as
+   --  Measure_T (the bridge's interrupts cleared after each count), the
+   --  bridge's FIFO status read last; Serve_VDMA False leaves the VDMA's
+   --  done status alone (with By_Core the channel then stands)
    procedure Measure (Ms : Natural; M : out Measure_T;
                       Serve_VDMA : Boolean := True);
 
-   --  What Serve has counted since the stream's start: the frames read,
-   --  and the polls that found the bridge's underrun or vsync bit raised
-   --  (a poll counts one of each at most, so a caller that serves less
-   --  often than a frame's time counts fewer than came); the bridge's
-   --  FIFO status read now
+   --  What Serve has counted since the stream's start, as Measure_T (a
+   --  poll counts one underrun and one vsync at most, and a caller that
+   --  serves less often than a frame's time counts fewer of each than
+   --  came); the bridge's FIFO status read now
    function Served_Counts return Measure_T;
 
    --  The panel's pixel clock for the next Start_Panel, in place of

@@ -92,10 +92,33 @@ package ESP32P4_VDMA_Plan is
 
    function Words (S : Settings_T) return Words_T;
 
-   --  CH1_STATUS0's DMAC_CHn_CMPLTD_BLK_TFR_SIZE [21:0] (Register 7.27)
-   --  fell from Before to After: a block ended and the next began
-   function Wrapped (Before, After : Unsigned_32) return Boolean is
-     ((After and 16#3F_FFFF#) < (Before and 16#3F_FFFF#));
+   --  The stream's figure: the channel's source address DMAC_CHn_SAR0
+   --  (Register 7.8, p. 804: "updated after each source transfer") sampled
+   --  by the core. Moved: the last sample differs from the one before
+   --  (the channel read between them); Frames: the samples that found it
+   --  fallen (auto reloading put it back to the frame's start, 7.5.4.2,
+   --  and the next frame began), so a caller that samples less often than
+   --  a frame's time counts fewer frames than were read; Stood: the
+   --  samples that found it where it was; Still: those in a row up to the
+   --  last. On the chip (2026-12-20, 60 MHz) it moves through the frame
+   --  when the channel repeats by itself and stands at the frame's start
+   --  when the channel waits for the core; a starved channel (80 MHz
+   --  pixel and memory clocks) stands for a third of the samples, a few
+   --  in a row, and moves on. CH1_STATUS0 is no figure: it holds the size
+   --  the previous block completed (Register 7.27), the same in both
+   type Figure_T is record
+      Last   : Unsigned_32 := 0;
+      Moved  : Boolean     := True;
+      Frames : Natural     := 0;
+      Stood  : Natural     := 0;
+      Still  : Natural     := 0;
+   end record;
+
+   --  The figure's state at the stream's start, the source address there
+   function Start_Figure (Source : Unsigned_32) return Figure_T is
+     ((Last => Source, others => <>));
+
+   procedure Sample (F : in out Figure_T; Source : Unsigned_32);
 
    --  A test's step of the stream: the settings, whether the core serves
    --  the channel, and for how many seconds

@@ -52,4 +52,20 @@ package body ESP32P4_VDMA_Plan is
       return W;
    end Words;
 
+   procedure Sample (F : in out Figure_T; Source : Unsigned_32) is
+   begin
+      F.Moved := Source /= F.Last;
+      if Source < F.Last then
+         F.Frames := F.Frames + 1;
+      elsif not F.Moved then
+         F.Stood := F.Stood + 1;
+      end if;
+      if F.Moved then
+         F.Still := 0;
+      elsif F.Still < Natural'Last then
+         F.Still := F.Still + 1;
+      end if;
+      F.Last := Source;
+   end Sample;
+
 end ESP32P4_VDMA_Plan;
