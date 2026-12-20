@@ -271,6 +271,28 @@ procedure ESP32P4_Clock_Test is
              "the emulator's tolerance: no rate judged");
    end Test_Rate;
 
+   --  The rates a start asks for, by the supply's switch
+   procedure Test_Start_Rates is
+   begin
+      Check (Start_CPU_MHz (True, 400) = 400 and Start_Mem_MHz (True, 200)
+             = 200, "switched: 400 / 200 MHz as asked");
+      Check (Start_CPU_MHz (False, 400) = 320
+             and Start_Mem_MHz (False, 200) = 100,
+             "not switched: at most 320 MHz and a memory bound of 100");
+      Check (Start_CPU_MHz (False, 160) = 160
+             and Start_Mem_MHz (False, 80) = 80,
+             "not switched: lower rates as asked");
+      declare
+         T  : Tree_T;
+         OK : Boolean;
+      begin
+         Tree_For (320, Start_CPU_MHz (False, 400), T, OK,
+                   Start_Mem_MHz (False, 200));
+         Check (OK and Rates (320, T) = (320, 80, 80, 80),
+                "not switched: the tree of 320 / 80 MHz");
+      end;
+   end Test_Start_Rates;
+
 begin
    Test_PLL;
    Test_Tree;
@@ -278,6 +300,7 @@ begin
    Test_Window;
    Test_Wrap;
    Test_Rate;
+   Test_Start_Rates;
    Ada.Text_IO.Put_Line ("esp32p4_clock_test:" & Natural'Image (Checks)
                          & " checks," & Natural'Image (Failures)
                          & " failures");

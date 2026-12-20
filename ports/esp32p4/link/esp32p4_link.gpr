@@ -32,13 +32,14 @@ project ESP32P4_Link is
       "../../../dmi", "../../../common", "../../net", "../../mem",
       "../clock", "../clock/" & Host, "../eth/" & Host,
       "../dmi/variant/" & Variant,
-      "../i2c", "../psram", "../psram/" & Target);
+      "../i2c", "../psram", "../psram/" & Target,
+      "../supply", "../supply/plan");
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
       "clock_main.adb", "esp32p4_i2c_main.adb", "psram_main.adb",
       "start.S", "esp32p4_dmi_main.adb", "esp32p4_echo_main.adb",
       "esp32p4_dsi_main.adb", "esp32p4_dsi_picture.ads",
-      "esp32p4_dsi_picture.adb");
+      "esp32p4_dsi_picture.adb", "supply_main.adb");
    case Host is
       when "board" =>
          for Object_Dir use "../../../obj/esp32p4/link-board";

@@ -32,7 +32,8 @@ project ESP32P4_Picture is
       "../../../dmi", "../../../common", "../../dmi",
       "../../dmi/pictures/planning_fs", "../../mem",
       "../clock", "../clock/" & Host,
-      "../i2c", "../psram", "../psram/" & Target);
+      "../i2c", "../psram", "../psram/" & Target,
+      "../supply", "../supply/plan");
    --  of the other programs' directories only their units: no main, no
    --  second start, no test picture, nothing of the network
    for Excluded_Source_Files use
@@ -41,7 +42,7 @@ project ESP32P4_Picture is
       "esp32p4_dsi_picture.ads", "esp32p4_dsi_picture.adb",
       "esp32p4_link_main.adb", "esp32p4_dmi_link.ads",
       "esp32p4_dmi_link.adb", "dmi_light_main.adb", "target_host.ads",
-      "target_host.adb");
+      "target_host.adb", "supply_main.adb");
    for Excluded_Source_Dirs use ("../../../common/link_proof");
    for Object_Dir use "../../../obj/esp32p4/picture" & Suffix;
    for Exec_Dir use "../../../obj/esp32p4/picture" & Suffix;

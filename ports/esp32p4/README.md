@@ -359,7 +359,8 @@ bytes, the tree's divisors and bounds, the registers' values) and
 `ESP32P4_Clock_Check` the cross-check of the system timer against the
 core's cycle counter (B11055), both pure and tested on the host by
 `obj/esp32p4_clock_test` (in `test/check.sh`). Every program's main calls
-`ESP32P4_CPU_Clock.Start` right after the watchdogs and prints its line;
+`ESP32P4_Start.Start` first (the watchdogs, the supply's switch, then
+`ESP32P4_CPU_Clock.Start`: "The supply" below) and prints its line;
 `ESP32P4_Clock` (ports/esp32p4/link) measures the core's rate against the
 system timer at its start and checks the timer at every read.
 `ports/esp32p4/build.sh clock` builds the probe `first/clock_main.adb`.
@@ -474,11 +475,41 @@ emulator the line is unchanged
 
 `ESP32P4_Supply_Read` prints the supply's registers, `ESP32P4_Supply`
 (`supply/plan`, tested on the host by `obj/esp32p4_supply_test`) is the
-plan of the switch to the DCDC, `ESP32P4_Supply_Chip` writes it (a test
-variant only: `ESP32P4_TEST=switch ESP32P4_HOST=board
-ports/esp32p4/build.sh supply`; the probe's other variants: `mem107`,
-`mem160`, `switch160`, `core400`, `switch400`, each restarting itself by
-the RTC watchdog for many starts in one read of the board).
+plan of the switch to the DCDC, `ESP32P4_Supply_Chip` writes it, and
+**`ESP32P4_Start` is the start of every board program** (the user's
+decision of 2026-12-20, B11643): the boot's watchdogs stopped, the box's
+RTC watchdog armed where the program asks, `ESP32P4_Supply_Chip.Switch`,
+its outcome kept, the cores on the CPLL; `ESP32P4_Start.Put_Report` is
+the line `start: supply SWITCHED; clock: ON_PLL, ...`. A switch that
+reports neither `SWITCHED` nor `ALREADY_SWITCHED` writes nothing more
+and the clocks are then at most `ESP32P4_Clock_Plan.Unswitched_Max_CPU_MHz`
+and `Unswitched_Max_Mem_MHz` (320 / 80 MHz: `Start_CPU_MHz`,
+`Start_Mem_MHz`, tested by `obj/esp32p4_clock_test`), never the higher
+rates on the ROM's supply. `Start_Unswitched` is a test's control only
+(the dsi and link variants with rates of their own and no switch:
+`mem107`). The supply probe itself (`ports/esp32p4/build.sh supply`)
+keeps its own order (the registers read before the switch) and its
+variants: `mem107`, `mem160`, `switch160`, `core400`, `switch400`, each
+restarting itself by the RTC watchdog for many starts in one read of the
+board; it also prints LP_ANA's `FIB_ENABLE` (0x5011_301C), read only.
+
+**Under the emulator** the same code: the emulator reads the PMU's and
+the eFuse's words as 0, `ESP32P4_Supply.Judge` finds them `UNEXPECTED`,
+nothing is written and the line is `start: supply REFUSED, the ROM's
+kept (at most its rates); clock: NO_LOCK, crystal kept, cpu 40 ...`
+(2026-12-20, `run.sh`, its nine modes green): no constant of the
+emulator's is needed. **On the chip, 2026-12-20** (`board.sh --times`,
+three cold starts of each of `first`, `dmi`, `dsi`, `picture`, `link`
+and the psram program's `box`): every start `READY`, the nine steps,
+`320 ms ... start: supply SWITCHED; clock: ON_PLL, cpll cpu 320 mem 80
+sys 80 apb 80 MHz` (the switch takes about 224 ms of the start, its 20
+ms wait counted at 400 MHz on the 40 MHz crystal); the link's software
+restart (variant `illegal`): `3216 ms rst:0x3 (SW_SYS_RESET)`, `supply:
+switch: read reg0 0xb6637180 bias 0x02ec0000 dcdc switch 0x00000000 dcm
+0x00100000 ...: ALREADY_SWITCHED`, `start: supply ALREADY_SWITCHED;
+clock: ALREADY_ON_PLL`. LP_ANA (the probe, 2026-12-20, read only):
+`FIB_ENABLE @0x5011301c = 0xffffffff`, `BOD_MODE1_CNTL @0x50113004 =
+0x00000000`, `BOD_MODE0_CNTL @0x50113000 = 0x0ffc0100`.
 
 | Fact | Source |
 |---|---|

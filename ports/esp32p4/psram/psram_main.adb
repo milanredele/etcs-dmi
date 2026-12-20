@@ -37,6 +37,7 @@ with ESP32P4_LDO_Chip;
 with ESP32P4_PSRAM;
 with ESP32P4_PSRAM_Target; use ESP32P4_PSRAM_Target;
 with ESP32P4_PSRAM_Tuning;
+with ESP32P4_Start;
 with PSRAM_Probe;
 with PSRAM_Trace;
 with Interfaces;           use Interfaces;
@@ -289,9 +290,11 @@ procedure PSRAM_Main is
       (1, 1, 4, True, True, 0, False), (1, 1, 2, True, True, 0, True));
 
 begin
-   Stop_Boot_Watchdogs;
+   --  the supply switched as every program's start; the core on the CPLL
+   --  only as the box, else on the crystal the ROM leaves
+   ESP32P4_Start.Start (Clock => PSRAM_Probe.As_The_Box);
+   ESP32P4_Start.Put_Report;
    if PSRAM_Probe.As_The_Box then
-      ESP32P4_CPU_Clock.Start;
       Put_Line ("psram: core at " & Image (Unsigned_64 (ESP32P4_CPU_Clock.CPU_MHz)) & " MHz");
    end if;
    ESP32P4_Clock.Start;

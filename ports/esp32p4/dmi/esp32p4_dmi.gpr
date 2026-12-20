@@ -21,12 +21,13 @@ project ESP32P4_DMI is
    for Source_Dirs use
      (".", "../first", "../../../dmi", "../../../common", "../../dmi",
       "../../dmi/pictures/" & Picture, "../../mem", "../clock",
-      "variant/" & Variant);
+      "variant/" & Variant, "../supply", "../supply/plan");
    --  of ../first only the board's unit; of ../../dmi only the pictures
    --  (its main and semihosting host are QEMU's)
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
-      "clock_main.adb", "start.S", "dmi_light_main.adb", "target_host.ads", "target_host.adb");
+      "clock_main.adb", "start.S", "dmi_light_main.adb", "target_host.ads", "target_host.adb",
+      "supply_main.adb");
    for Excluded_Source_Dirs use ("../../../common/link_proof");
    for Object_Dir use "../../../obj/esp32p4/dmi-" & Picture;
    for Exec_Dir use "../../../obj/esp32p4/dmi-" & Picture;

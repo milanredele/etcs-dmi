@@ -16,10 +16,10 @@ project ESP32P4_Eth is
 
    for Languages use ("Ada", "Asm_Cpp");
    for Source_Dirs use (".", "../first", "../../net", "../../mem", "../clock",
-                        Host);
+                        Host, "../supply", "../supply/plan");
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
-      "clock_main.adb");
+      "clock_main.adb", "supply_main.adb");
    case Host is
       when "board" =>
          for Object_Dir use "../../../obj/esp32p4/eth-board";

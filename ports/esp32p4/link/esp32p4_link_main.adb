@@ -20,11 +20,9 @@
 --  it before the elaboration). ports/esp32p4/run.sh link runs it under
 --  the emulator with a host program as its on-board.
 
-with ESP32P4_Board;
-with ESP32P4_CPU_Clock;
 with ESP32P4_DMI_Link;
+with ESP32P4_Start;
 with ESP32P4_Test_Variant;
-with ESP32P4_Watchdog;
 with ESP32P4_Watchdog_Plan;
 with Mem_C;
 pragma Unreferenced (Mem_C);  --  memcpy and memset, ahead of the runtime's
@@ -33,10 +31,8 @@ procedure ESP32P4_Link_Main is
 begin
    --  the boot's watchdogs stopped and the box's armed for its start
    --  (the user's decision of 2026-12-18: a restart on every halt of the
-   --  box), then the cores on their PLL before the box takes its first
-   --  time
-   ESP32P4_Board.Stop_Boot_Watchdogs;
-   ESP32P4_Watchdog.Arm (ESP32P4_Watchdog_Plan.Start_Ms);
+   --  box), the supply switched, then the cores on their PLL before the
+   --  box takes its first time (ESP32P4_Start)
    --  the variant's name is known in each build by design (one build per
    --  variant, as a Boolean flag of the variant would be, which GNAT does
    --  not flag): the warning that the condition is constant is off here
@@ -45,11 +41,11 @@ begin
       --  a test's variant only: the memory clock at 320 / 3 MHz, the
       --  supply as the ROM leaves it (the VDMA's reads against the
       --  core's at a faster memory clock)
-      ESP32P4_CPU_Clock.Start (320, 107);
+      ESP32P4_Start.Start_Unswitched (320, 107, ESP32P4_Watchdog_Plan.Start_Ms);
    else
-      ESP32P4_CPU_Clock.Start;
+      ESP32P4_Start.Start (Arm_Ms => ESP32P4_Watchdog_Plan.Start_Ms);
    end if;
    pragma Warnings (On, "condition is always");
-   ESP32P4_Board.Put_Line (ESP32P4_CPU_Clock.Report);
+   ESP32P4_Start.Put_Report;
    ESP32P4_DMI_Link.Run;
 end ESP32P4_Link_Main;
