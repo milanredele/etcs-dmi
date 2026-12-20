@@ -1840,6 +1840,26 @@ attribution, the lane rate above 1000 Mbit/s that 83.33 MHz x 24 bits
 over two lanes needs, the clock lane's mode): B11482. Until then the
 programs send `esp_lcd_ili9881c`'s table.
 
+**The dsi program's code in flash** (2026-12-20): the program and its
+test variants outgrew the 64 KB of L2MEM the ROM loads (the default
+64 096 B, `osr80` over by 3 600 B: `region LOADER overflowed`), so it
+takes the start and the memory map of `ports/esp32p4/dmi` as the picture
+and the box do: the code and the constants executed in place from flash
+at 0x4001_0000 (`dsi.xip` for flash offset 0x10000, 67 424 B for the
+default, 74 512 B for `osr80`), only the start and the variables'
+initial values in the loaded image (`dsi.bin`, 1 232 B). A run on the
+chip names both files: `ESP32P4_HOST=board ports/esp32p4/build.sh dsi`,
+then `ports/esp32p4/board.sh -t 20 -u "dsi: done"
+obj/esp32p4/dsi-board/dsi.bin obj/esp32p4/dsi-board/dsi.xip` (the
+commands above with `dsi.bin` alone are those of their day). On the
+chip from flash: `1045 ms dsi: video started`, `2055 ms dsi: in 1000
+ms 42 frames read, 4 stood ( 4 in a row), 43 vsyncs, 0 underruns`.
+**Every variant of every board program builds** by
+`ports/esp32p4/build_all.sh` (124 builds, both hosts, 158 s on this
+machine: not in `test/check.sh`; a program's name limits it,
+`build_all.sh dsi`); `build.sh` compiles everything again when the
+variant or the host differs from the last build in that directory.
+
 ## The DMI's picture on the panel (ports/esp32p4/picture)
 
 **The panel's rate, on the board, 2026-12-18** (the PSRAM's bus at

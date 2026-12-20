@@ -1,7 +1,9 @@
 --  The ESP32-P4's display for the bare board: the DSI host, bridge and
 --  D-PHY (ESP32P4_DSI, ESP32P4_DSI_Timing), the panel's initialisation
 --  (ILI9881C_Init), the board's unit of ports/esp32p4/first (the UART,
---  the watchdogs, the start), the box's clock of ports/esp32p4/link,
+--  the watchdogs), the start and the memory map of ports/esp32p4/dmi
+--  (the code executed in place from flash), the box's clock of
+--  ports/esp32p4/link,
 --  memcpy, memmove and memset of ports/mem, the display's program as main.
 --  ports/esp32p4/build.sh dsi gives the target and the runtime on the
 --  command line; ports/esp32p4/run.sh dsi runs it under the emulator with
@@ -45,8 +47,13 @@ project ESP32P4_DSI is
       when others  => null;
    end case;
 
+   --  the start and the memory map of ports/esp32p4/dmi: the code and the
+   --  constants executed in place from flash (the image's second file, at
+   --  flash offset 0x10000), as the picture's and the box's programs: the
+   --  test variants outgrew the 64 KB that the ROM loads into L2MEM
    for Source_Dirs use
-     (".", "../first", "../link", "../panel", "../../mem", "../../../dmi",
+     (".", "../first", "../dmi", "../link", "../panel", "../../mem",
+      "../../../dmi",
       "../clock", "../clock/" & Host,
       "../i2c", "../psram", "../psram/" & Target, "variant/" & Variant,
       "../supply", "../supply/plan",
@@ -54,7 +61,8 @@ project ESP32P4_DSI is
       "../cache/probe/" & Probe);
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
-      "clock_main.adb", "esp32p4_i2c_main.adb", "psram_main.adb",
+      "clock_main.adb", "start.S", "esp32p4_dmi_main.adb",
+      "esp32p4_i2c_main.adb", "psram_main.adb",
       "esp32p4_link_main.adb", "esp32p4_dmi_link.ads",
       "esp32p4_dmi_link.adb", "supply_main.adb");
    for Object_Dir use "../../../obj/esp32p4/dsi" & Suffix;
@@ -74,13 +82,6 @@ project ESP32P4_DSI is
       for Switches ("mem_c.adb") use
         Compiler'Switches ("Ada")
         & ("-fno-tree-loop-distribute-patterns", "-funroll-loops", "-gnatp");
-      --  the program's own lines and the AXI monitor, run once and not in
-      --  the stream's poll, for size: the loader's 64 KB region holds the
-      --  test variants with the monitor and the supply's switch
-      for Switches ("esp32p4_dsi_main.adb") use
-        Compiler'Switches ("Ada") & ("-Os");
-      for Switches ("esp32p4_axi_monitor.adb") use
-        Compiler'Switches ("Ada") & ("-Os");
       for Switches ("Asm_Cpp") use ("-g");
    end Compiler;
 
@@ -91,7 +92,7 @@ project ESP32P4_DSI is
 
    package Linker is
       for Switches ("Ada") use
-        ("-T", ESP32P4_DSI'Project_Dir & "../eth/memory.ld",
+        ("-T", ESP32P4_DSI'Project_Dir & "../dmi/memory.ld",
          --  the ROM's SPI commands of ESP32P4_PSRAM (as its project)
          "-Wl,--defsym=esp_rom_spi_cmd_config=0x4fc00108",
          "-Wl,--defsym=esp_rom_spi_set_op_mode=0x4fc00110",
