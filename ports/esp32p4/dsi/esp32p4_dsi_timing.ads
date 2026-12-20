@@ -48,7 +48,13 @@ package ESP32P4_DSI_Timing is
    --  one-second counts the display's program prints of a minute's
    --  run; 30, 40 and 48 MHz likewise) and not with 80 MHz (every second frame
    --  starved); the panel started and showed the host's colour bars
-   --  steadily with these porches. The rate is a number of ours
+   --  steadily with these porches. With the bus at 200 MHz (2026-12-20)
+   --  the display's and the picture's programs read a frame for every
+   --  vertical sync at 80 MHz, the box (the core 320, the memory clock
+   --  80) does not: an underrun in a third of its frames (its rate stays
+   --  here until the box keeps up; the variants pix80, pix100 and pix400
+   --  of the display's program, pix80 of the picture's). The rate is a
+   --  number of ours
    Kit_Panel : constant Video_Timing_T :=
      (H_Active => 720, HSA => 50, HBP => 239, HFP => 33,
       V_Active => 1280, VSA => 30, VBP => 20, VFP => 2,

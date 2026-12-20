@@ -34,10 +34,13 @@ project ESP32P4_DSI is
    --  settings at 80 MHz with the clocks as the box has them, with the
    --  supply switched and the memory at 160 MHz, and with the core at 400
    --  MHz; ram200 and ram200s, ram60 and ram60s, the PSRAM asked 200 MHz
-   --  at 80 and 60 MHz, without and with the supply switched
+   --  at 80 and 60 MHz, without and with the supply switched; pix80, the
+   --  shipped program at a pixel clock of 80 MHz, pix100 its control (the
+   --  PSRAM's bus held at 100 MHz) and pix400 (the core at 400 MHz)
    type Variant_T is ("none", "bars", "axi", "axi80", "repeat", "selfrun",
                       "osr80", "switch80", "switch400", "ram200", "ram200s",
-                      "ram60", "ram60s", "mem107", "wbred");
+                      "ram60", "ram60s", "mem107", "wbred", "pix80",
+                      "pix100", "pix400");
    Variant : Variant_T := external ("ESP32P4_TEST", "none");
    --  the probe of the caches' write-back (ESP32P4_Cache_Probe): wbred
    --  reads the frame back through the uncached view
@@ -45,6 +48,13 @@ project ESP32P4_DSI is
    case Variant is
       when "wbred" => Probe := "red";
       when others  => null;
+   end case;
+   --  the PSRAM's bus (ESP32P4_DSI_Bus): the scenario's rate, or held at
+   --  100 MHz by pix100, the control of the pixel clock at 80 MHz
+   Bus := "kept";
+   case Variant is
+      when "pix100" => Bus := "100";
+      when others   => null;
    end case;
 
    --  the start and the memory map of ports/esp32p4/dmi: the code and the
@@ -58,7 +68,7 @@ project ESP32P4_DSI is
       "../i2c", "../psram", "../psram/" & Target, "variant/" & Variant,
       "../supply", "../supply/plan",
       "../cache", "../cache/plan", "../cache/" & Target,
-      "../cache/probe/" & Probe);
+      "../cache/probe/" & Probe, "bus/" & Bus);
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
       "clock_main.adb", "start.S", "esp32p4_dmi_main.adb",

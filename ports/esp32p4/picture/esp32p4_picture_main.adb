@@ -43,6 +43,7 @@ with ESP32P4_Clock;
 with ESP32P4_Display;
 with ESP32P4_DSI;     use ESP32P4_DSI;
 with ESP32P4_Panel;
+with ESP32P4_Picture_Pixel;
 with ESP32P4_DMI_Outbox;
 with ESP32P4_SHA256;
 with ESP32P4_Stack_Guard;
@@ -308,6 +309,8 @@ begin
       Put_Line ("picture: done");
       Idle;
    end if;
+   --  the panel's pixel clock: Kit_Panel's, or the variant pix80's
+   ESP32P4_Display.Use_Pixel_KHz (ESP32P4_Picture_Pixel.KHz);
    ESP32P4_Display.Start_Panel (Result);
    Put ("dsi: host ");
    Put (Status_T'Image (Result));
@@ -341,8 +344,25 @@ begin
    ESP32P4_Stack_Guard.Check;
    Put_Line ("picture: the stack's guard intact");
    Put_Line ("picture: done");
+   --  the stream served and its figure printed every 10 s (the frames
+   --  the VDMA read against the panel's vertical syncs)
    while ESP32P4_Display.Streaming loop
-      ESP32P4_Display.Serve;
+      declare
+         M : ESP32P4_Display.Measure_T;
+      begin
+         ESP32P4_Display.Measure (10_000, M);
+         Put ("picture: in 10 s");
+         Put (Natural'Image (M.Frames));
+         Put (" frames read,");
+         Put (Natural'Image (M.Stood));
+         Put (" stood (");
+         Put (Natural'Image (M.Longest));
+         Put (" in a row),");
+         Put (Natural'Image (M.Vsyncs));
+         Put (" vsyncs,");
+         Put (Natural'Image (M.Underruns));
+         Put_Line (" underruns");
+      end;
    end loop;
    Idle;
 end ESP32P4_Picture_Main;
