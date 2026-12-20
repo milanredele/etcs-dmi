@@ -189,6 +189,37 @@ begin
    Check (not Word_Origin (Rotate_Left (Pattern_Word (16#40#), 16)).Known,
           "pattern: a word with its halves swapped is no word of the pattern");
 
+   --  the bus's rate from the MPLL as set (the map variant's 150 MHz
+   --  printed 200 with the MPLL taken at its constant 400)
+   declare
+      R200 : constant Rate_T := (1, 1, 2, True, True, 0, True);
+      Fall : constant Rate_T := (2, 8, 2, False, False, 0, False);
+   begin
+      Check (MHz_At (R200, 300) = 150 and then MHz (R200) = 200,
+             "rate: the bus from the MPLL as set, 300 / 2");
+      Check (MHz_At (R200, 0) = 0, "rate: no MPLL, no bus");
+      Check (MHz_At (Fall, 0) = 30 and then MHz_At (Crystal, 0) = 20,
+             "rate: the SPLL's and the crystal's rates without the MPLL");
+      --  the guard: the bus at most Max_Bus_Per_Mem (4) times the memory
+      --  clock; on the chip the slip came from 7.5 (2026-12-20)
+      Check (Carried (200, 50) and then not Carried (200, 49),
+             "guard: 200 MHz needs a memory clock of 50 MHz");
+      Check (Guarded (R200, Fall, 80) = R200, "guard: the box's 80 MHz carries 200");
+      Check (Guarded (R200, Fall, 200) = R200, "guard: ESP-IDF's 200 MHz carries 200");
+      Check (Guarded (R200, Fall, 106) = R200, "guard: 320 / 3 carries 200");
+      Check (Guarded (R200, Fall, 40) = Step_Down,
+             "guard: a memory clock of 40 MHz: the next rate down, 100 MHz");
+      Check (Guarded (R200, Fall, 26) = Step_Down and then MHz (Step_Down) = 100,
+             "guard: 26 MHz still carries 100 (at most 104)");
+      Check (Guarded (R200, Fall, 20) = Fall,
+             "guard: the ROM's 20 MHz: 100 refused, the fallback's 30");
+      Check (Guarded (R200, Fall, 0) = Crystal,
+             "guard: a memory clock not read: the crystal's 20 MHz");
+      Check (Guarded (Step_Down, Fall, 20) = Fall,
+             "guard: 100 asked at 20 MHz: the fallback");
+      Check (Guarded (Fall, Fall, 20) = Fall, "guard: the fallback carried as asked");
+   end;
+
    Ada.Text_IO.Put_Line ("esp32p4_psram_tuning_test:" & Checks'Image & " checks,"
                          & Failures'Image & " failures");
    if Failures /= 0 then

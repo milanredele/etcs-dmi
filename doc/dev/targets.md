@@ -139,8 +139,10 @@ the first program, the DMI's picture from flash with the golden's
 digest, the core on its PLL, the PSRAM, the I2C scan, the echo
 program up to its ready line (no cable), the restart, the display's
 start, the DMI's picture on the attached panel (steady by the user's
-eyes on 2026-12-18, at a pixel clock of 60 MHz, 43.2 Hz: the PSRAM's
-bus at 100 MHz does not feed the maker's 80 MHz), and the DMI's box up
+eyes on 2026-12-18, at a pixel clock of 60 MHz, 43.2 Hz, with the
+PSRAM's bus then at 100 MHz; the bus runs at 200 MHz since 2026-12-20,
+refused by a guard below a memory clock of 50 MHz:
+[ESP32P4_PSRAM_Tuning.Guarded](../../ports/esp32p4/psram/esp32p4_psram_tuning.ads)), and the DMI's box up
 to its failure picture after 1000 ms without an on-board (no cable).
 What does not exist: the box's link with an on-board over a cable, the
 touch inside the DMI's box (the `i2c` program polls it alone), the

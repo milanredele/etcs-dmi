@@ -43,4 +43,19 @@ package PSRAM_Map is
    --  As_Started's test repeated for Minutes, the counts each half minute
    procedure Soak (Minutes : Positive);
 
+   --  The slip of the cache's write burst by the memory clock (the
+   --  variants rb*, the core left on the ROM's crystal at the start): at
+   --  a bus of 200, 160, 150, 140 and 100 MHz (the MPLL's 400, 320, 300,
+   --  280 by 2 and 400 by 4, the latency codes of 200 MHz at each; not
+   --  180, which hung on the crystal), the device's bytes from 64 KB on
+   --  (the scan's references below) written through the cache and read
+   --  back through it, and their first 64 KB by the command side; first
+   --  on the crystal (the control, 1 MB), then after
+   --  ESP32P4_CPU_Clock.Start (Core_MHz, Mem_MHz) the 32 MB, each row
+   --  with the memory clock read back from the chip's dividers
+   generic
+      Core_MHz : Natural;
+      Mem_MHz  : Natural;
+   procedure Slip_Table;
+
 end PSRAM_Map;

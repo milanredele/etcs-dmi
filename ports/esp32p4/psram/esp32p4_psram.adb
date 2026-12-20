@@ -17,8 +17,12 @@
 with System;                  use System;
 with System.Storage_Elements; use System.Storage_Elements;
 with ESP32P4_Board;
+with ESP32P4_CPU_Clock;
 
 package body ESP32P4_PSRAM is
+
+   function Img (N : Natural) return String is
+     (ESP32P4_Board.Image (Unsigned_64 (N)));
 
    --  reg_base.h (hw_ver3): DR_REG_PSRAM_MSPI0_BASE, _MSPI1_BASE,
    --  DR_REG_HP_SYS_CLKRST_BASE, DR_REG_IOMUX_MSPI_PIN_BASE
@@ -730,17 +734,37 @@ package body ESP32P4_PSRAM is
                   and then S.Written = Reads_Per_Point;
    end Try_Rate;
 
-   procedure Use_Rate (Rate : Rate_T; Fallback : Rate_T) is
+   procedure Window (First, Length : out Natural) is
    begin
-      Try_Rate (Rate);
+      Longest_Run (Rate_Scan.Point_Passes, Reads_Per_Point, First, Length);
+   end Window;
+
+   procedure Use_Rate (Rate : Rate_T; Fallback : Rate_T) is
+      Allowed : Rate_T := Rate;
+   begin
+      Rate_Asked := MHz (Rate);
+      Guard_Mem_MHz := ESP32P4_CPU_Clock.Mem_MHz;
+      if not Unguarded then
+         Allowed := Guarded (Rate, Fallback, Guard_Mem_MHz);
+      end if;
+      Guard_Refused := Allowed /= Rate;
+      if Guard_Refused then
+         ESP32P4_Board.Put ("psram: rate asked " & Img (Rate_Asked) & " MHz refused, ");
+         ESP32P4_Board.Put_Line
+           (Img (MHz (Allowed)) & " MHz tried: the memory clock "
+            & Img (Guard_Mem_MHz) & " MHz carries a bus of at most "
+            & Img (Max_Bus_Per_Mem * Guard_Mem_MHz) & " MHz");
+      end if;
+      Try_Rate (Allowed);
       Rate_Scan := Last_Scan;
-      Rate_Taken := MHz (Rate);
+      Fell_Back := not Last_Scan.Margin;
+      Rate_Taken := MHz_At (Allowed, MPLL_Now);
       if not Last_Scan.Margin then
          Try_Rate (Fallback);
-         Rate_Taken := MHz (Fallback);
+         Rate_Taken := MHz_At (Fallback, MPLL_Now);
          if not Last_Scan.Margin then
             Try_Rate (Crystal);
-            Rate_Taken := MHz (Crystal);
+            Rate_Taken := MHz_At (Crystal, MPLL_Now);
          end if;
       end if;
       For_The_Cache;

@@ -21,9 +21,14 @@ project ESP32P4_PSRAM is
    --  ROM's two SPI functions measured and printed, see its spec; map,
    --  mapfast, box and soak, the memory probe of PSRAM_Map; supply and
    --  supplybox, map and box after the supply's switch of the package
-   --  e8/esp32p4-supply: they build only with its directory ../supply)
+   --  e8/esp32p4-supply: they build only with its directory ../supply;
+   --  rb20 .. rb107, PSRAM_Map.Slip_Table at one memory clock each;
+   --  rbbox the program's test as the box starts, rbfault its control:
+   --  the core on the crystal and the guard overridden)
    type Variant_T is ("none", "rom", "map", "mapfast", "box", "soak",
-                      "box200", "soak200", "supply", "supplybox");
+                      "box200", "soak200", "supply", "supplybox",
+                      "rb20", "rb27", "rb32", "rb40", "rb80", "rb107",
+                      "rbbox", "rbfault");
    Variant : Variant_T := external ("ESP32P4_TEST", "none");
    --  every program's start switches the supply (ESP32P4_Start)
    Supply_Dirs := ("../supply", "../supply/plan");
@@ -66,7 +71,8 @@ project ESP32P4_PSRAM is
       --  the names to the wrappers)
       case Variant is
          when "none" | "map" | "mapfast" | "box" | "soak" | "box200" | "soak200"
-            | "supply" | "supplybox" =>
+            | "supply" | "supplybox" | "rb20" | "rb27" | "rb32" | "rb40"
+            | "rb80" | "rb107" | "rbbox" | "rbfault" =>
             for Switches ("Ada") use
               ("-T", ESP32P4_PSRAM'Project_Dir & "../eth/memory.ld",
                "-Wl,--defsym=esp_rom_spi_cmd_config=0x4fc00108",

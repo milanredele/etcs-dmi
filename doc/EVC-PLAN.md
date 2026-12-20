@@ -51658,3 +51658,60 @@ ours to decide: the poll bound and a failed write-back's reaction
 
 **The clocks at 400 / 200 / 200 / 100 MHz (B11680): tried, not the default.** The consumers of a moved rate, from their sources (the list in `ports/esp32p4/README.md`, "The clock"): UART0, the flash and the system timer on the crystal (`ESP32P4_CPU_Clock`); `ESP32P4_Clock_Check`'s constants (16 000 ticks a ms, the 1 s window, 5 %) independent of the core, the rate measured at the start from `ESP32P4_CPU_Clock.CPU_MHz` (`link/esp32p4_clock.adb`): the brief's claim that they follow the core's rate fell; the RTC watchdog on the slow clock; `ESP32P4_Supply_Chip.Wait_Us` counts `mcycle` at 400 a µs on the crystal; `ESP32P4_Delay` on the system timer; the I2C on the crystal (`Holds_With_APB` easier with 100 MHz); the EMAC's MDC the APB clock / 42 (MIICSRCLK 0, "80 MHz" in the manual: 2.4 MHz at 100, comment of `eth/esp32p4_emac.adb` corrected); the DSI's PLL reference, configuration and DPI clocks from the crystal, PLL_F20M and PLL_F240M (`dsi/esp32p4_dsi.adb`, another package's: unchanged, named); the PSRAM's bus from the MPLL (ram-built's: unchanged); the count-bounded polls 1.25 times shorter. On the chip with the switch, three cold starts each, the same lines as at 320: `start: supply SWITCHED; clock: ON_PLL, cpll cpu 400 mem 200 sys 200 apb 100 MHz, cpll reg8 0xc5`; dmi `render 2234987 instructions, 6922062 cycles` (6262453 at 320) and the golden's digest; dsi `commands sent 203`, `98 81 5c, OK`, `1026 ms dsi: done`; picture the digest, `the dial moved 20 cycles, ... 27 ms of the clock` (31 at 320); i2c `883 ms i2c: scan 0x08..0x77: 0x18 0x45 0x5d (3 answered)`, the panel's start, `13752 ms i2c: done`. **The box fails it**: at every cold start (two of two, the same timing) `1026 ms ... link: watchdog 1000 ms, config 0x88012214 stage 1 119000 of the slow clock`, `1048 ms ESP-ROM`, `1066 ms rst:0x10 (CHIP_LP_WDT_RESET)`, then `1149 ms supply: switch: ... READY` (the RTC watchdog's reset restored the ROM's supply), `1361 ms start: supply SWITCHED; clock: ON_PLL, cpll cpu 400 ...` and the box on (`3080 ms ... cycle 20 at 1681 ms ..., the link lost, frame sha256 46ca668b...`). At 320 MHz the same re-arm (`1073 ms ... watchdog 1000 ms`) reset nothing in three cold starts. The cause is not traced (B11770: `ESP32P4_Watchdog.Arm` re-armed 22 ms before the reset; what the rate changes there is open). So, as the brief orders, **the default stays at 320 / 80 / 80 / 80 MHz with the switch** and `Box_Max_Mem_MHz` stays 100.
 Not done: the ten-minute soak at 400 (the run was started with `board.sh -n` after the two link runs, and the flash held another package's program by then, `wbred`: stopped, nothing of it is ours), the psram `soak` at 400, the 60 s timer against the host's clock at 400 (the cross-check's `within 5 %` line at the start stands for the rate). **Item 3, B11700**: left by name: with the default at 320 / 80 the question stays open; the control (the supply probe's `core400`, 400 / 200 without the switch) is in the report as run or not.
+
+### The PSRAM at 200 MHz built in (e8/esp32p4-ram-built) (2026-12-20)
+
+The bus's rate is 200 MHz (`ESP32P4_PSRAM_Target.Rate`), guarded in
+`ESP32P4_PSRAM.Use_Rate` by `ESP32P4_PSRAM_Tuning.Guarded`: the bus at
+most `Max_Bus_Per_Mem` = 4 times the memory clock read from the chip's
+dividers (`ESP32P4_CPU_Clock.Mem_MHz`), else the next rate down it
+carries (100, 30, 20 MHz), with a line. 4 is ours (B11790): a factor of
+1.75 below the last clean ratio. Item 1, the slip by the memory clock
+(`PSRAM_Map.Slip_Table`, variants rb20 .. rb107; each run the ROM's tree
+first, the control; lines of the 32 MB but 64 KB written through the
+cache and read through it; cold starts `rst:0x1 (POWERON)`):
+
+    memory clock (core)  bus 200      160          150          140       100       starts
+    20 (40, the ROM's)   all (7 held) all (4)      all (3)      0         0         7 (1 MB; 4 MB in one)
+    20 (320)             all 523264   all 523264   all 523264   0 523264  0 523264  1
+    26.7 (320)           all (3)      0            0            0         0         2
+    32, 80, 106.7 (320)  0            0            0            0         0         1 each
+    40 (320)             0            -            0            -         0         1 (an earlier build)
+
+Fell: "the memory clock on the 40 MHz crystal" (the ROM's tree is 40 -
+20 - 20 - 10: `slip control: core 40 MHz, memory clock 20 MHz`, and
+ESP-IDF's `rtc_clk_cpu_freq_to_xtal` says so); the bound is neither the
+core nor the memory clock alone but the ratio (20 MHz carries 140 not
+150, 26.7 carries 160 not 200). Neither the manual nor ESP-IDF names a
+ratio; ESP-IDF's bootloader (v5.5.4) puts the core at 100 MHz, memory
+divisor 1, before `esp_psram_init`. B11702: 100 MHz is clean at every
+memory clock above (the counts in B11702). Captured:
+
+    slip point: core 320 MHz, memory clock 20 MHz
+    counts point bus 200 cache: 523264 lines of 523264 differ, 33488848 bytes, held 7, unknown 0, lost 0
+    counts point bus 140 cache: 0 lines of 523264 differ, 0 bytes, held 0, unknown 0, lost 0
+    slip: clock: ON_PLL, cpll cpu 320 mem 26 sys 26 apb 26 MHz, cpll reg8 0xc8
+    counts point bus 200 cache: 523264 lines of 523264 differ, 33488840 bytes, held 3, unknown 0, lost 0
+    counts point bus 160 cache: 0 lines of 523264 differ, 0 bytes, held 0, unknown 0, lost 0
+    slip: clock: ON_PLL, cpll cpu 320 mem 32 sys 32 apb 32 MHz, cpll reg8 0xc8
+    counts point bus 200 cache: 0 lines of 523264 differ, 0 bytes, held 0, unknown 0, lost 0
+
+Items 2 to 4 (`board.sh`): as the box starts (rbbox, three cold starts)
+`psram: controller up, bus 200 MHz (asked 200)`, `psram: 33554432 B
+through 0x48000000, 0 differences`, `psram: done, 0 differences`; the
+control (rbfault: the core on the crystal, `ESP32P4_PSRAM.Unguarded`)
+`psram: 33554432 B through 0x48000000, 25166851 differences`; the
+program as it ships (core on the crystal) `psram: rate asked 200 MHz
+refused, 30 MHz tried: the memory clock 20 MHz carries a bus of at most
+80 MHz` (B11791); the soak (variant soak at the rate built in, nine
+minutes: a run over ten is not allowed on the shared board) `soak: 541
+s, passes 194, 6509559808 B read, 0 B differ`, its end scan none (the
+reference overwritten, B11791); dsi and picture three cold starts each, `display:
+PSRAM up, 33554432 B, echo 0x5a6b7c8d, bus asked 200 MHz, taken 200
+MHz, window 4 .. 26, point 15, margin`, `dsi: panel identity ... 98 81
+5c, OK`, `picture: the dial's last frame sha256 1e2b7b3d...` (the
+golden's), `display: panel at 0x45, its start sequence written`; the
+box 70 s, one `rst:0x1`, `stream at 60046 ms, frames 0 vsyncs 2561
+underruns 0` (no figure of a running stream: B11703). The emulator's
+nine modes and `ports/dmi/run.sh riscv` green; the stack 26 464 /
+26 816 / 26 608 B as on master; `esp32p4_psram_tuning_test` 126.

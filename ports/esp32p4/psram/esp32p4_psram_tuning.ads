@@ -114,10 +114,15 @@ package ESP32P4_PSRAM_Tuning is
    --  ESP-IDF's 400 MHz for 200 MHz ([MT] MSPI_TIMING_MPLL_FREQ_MHZ)
    MPLL_MHz : constant := 400;
 
-   --  The bus's rate in MHz
-   function MHz (R : Rate_T) return Natural is
-     ((case R.Source is when 0 => 40, when 1 => MPLL_MHz, when others => 480)
+   --  The bus's rate in MHz with the MPLL at MPLL MHz (as set: 0 when
+   --  it is not up)
+   function MHz_At (R : Rate_T; MPLL : Natural) return Natural is
+     ((case R.Source is when 0 => 40, when 1 => MPLL, when others => 480)
       / R.Core_Div / R.Bus_Div);
+
+   --  The bus's rate in MHz with the MPLL at ESP-IDF's MPLL_MHz: the
+   --  rate a Rate_T asks for
+   function MHz (R : Rate_T) return Natural is (MHz_At (R, MPLL_MHz));
 
    --  The MPLL's divider field (I2C_MPLL_DIV_ADDR, bits 7:3 of the
    --  analog register 2, regi2c_mpll.h) for a rate in MHz: rate / 20 - 1
@@ -134,6 +139,31 @@ package ESP32P4_PSRAM_Tuning is
 
    --  The device's start: the crystal at 20 MHz, untuned, without the DLL
    Crystal : constant Rate_T := (others => <>);
+
+   --  The bus's rate at most this many times the memory clock (MEM_CLK,
+   --  which feeds the cache's side of the controller). decision: 4, a
+   --  bound of ours for the user to confirm: on the chip (2026-12-20,
+   --  the psram program's variants rb20 .. rb107) the cache's write
+   --  burst landed late on every line from a ratio of 7.5 (bus 150 MHz
+   --  at a memory clock of 20, 200 at 26.7) and on none up to 7.0 (140
+   --  at 20, 160 at 26.7, 200 at 32); 4 is a factor of 1.75 below the
+   --  last clean ratio. Neither the manual nor ESP-IDF names a ratio
+   Max_Bus_Per_Mem : constant := 4;
+
+   --  Whether a memory clock of Mem_MHz carries a bus of Bus_MHz
+   function Carried (Bus_MHz, Mem_MHz : Natural) return Boolean is
+     (Bus_MHz <= Max_Bus_Per_Mem * Mem_MHz);
+
+   --  The rate below 200 MHz: 100 MHz, the MPLL's 400 by 4, the DLL, the
+   --  latency codes of 80 MHz
+   Step_Down : constant Rate_T :=
+     (Source => 1, Core_Div => 1, Bus_Div => 4, DLL => True, Tuned => True,
+      Extra => 0, Fast => False);
+
+   --  The guard of a rate asked: Asked when Mem_MHz carries it, else the
+   --  first of Step_Down, Fallback and Crystal slower than Asked that it
+   --  carries, else Crystal
+   function Guarded (Asked, Fallback : Rate_T; Mem_MHz : Natural) return Rate_T;
 
    --  The reference's 32 words (128 B) written at the device's 0x80 and
    --  read back at every point: every bit toggled between neighbours
