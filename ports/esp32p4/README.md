@@ -398,8 +398,11 @@ box (`link`) at 400 MHz is reset once by the RTC watchdog at every cold
 start**: `1026 ms ... link: watchdog 1000 ms, config 0x88012214 stage 1
 119000 of the slow clock`, `1066 ms rst:0x10 (CHIP_LP_WDT_RESET)`, then
 the program again, switched again (`READY`, the reset restores the
-ROM's supply) and on (B11770). So the default stays 320 / 80 / 80 / 80
-MHz with the switch.
+ROM's supply) and on (B11770). The cause was the watchdog's re-arm, whose
+feed the chip dropped, not the rate ("The watchdog" below, fixed on
+2026-12-20: the box at 400 MHz three cold starts without a reset). The
+default stays 320 / 80 / 80 / 80 MHz with the switch until the soak and
+the programs' runs at 400 are made (B11680).
 `ports/esp32p4/build.sh clock` builds the probe `first/clock_main.adb`.
 
 | Fact | Source |
@@ -529,6 +532,28 @@ keeps its own order (the registers read before the switch) and its
 variants: `mem107`, `mem160`, `switch160`, `core400`, `switch400`, each
 restarting itself by the RTC watchdog for many starts in one read of the
 board; it also prints LP_ANA's `FIB_ENABLE` (0x5011_301C), read only.
+
+**The brown-out's reset armed** (B11641; the user's approval of
+2026-12-20 of these two writes of LP_ANA and no others):
+`ESP32P4_Brownout` (`supply/plan`, tested by `obj/esp32p4_supply_test`)
+judges the two words read, `ESP32P4_Brownout_Chip` writes its steps,
+each register read back before and after, called by `ESP32P4_Start.Start`
+after the switch: bit 1 of `fib_enable` (0x5011_301C) cleared,
+0xFFFFFFFF to 0xFFFFFFFD, then bit 31 of `bod_mode1_cntl` (0x5011_3004),
+`bod_mode1_reset_ena`, 0x00000000 to 0x80000000 ([IDF] v5.5.4
+`hal/brownout_ll.h`, `brownout_ll_ana_reset_enable`;
+`soc/lp_analog_peri_struct.h`); the threshold is not written. Words that
+are neither the ROM's nor the armed ones (or the second armed without
+the first) are refused, nothing written; armed already is left. On the
+chip (2026-12-20, the box): a cold start (`rst:0x1`) `start: supply
+SWITCHED; brown-out ARMED (read fib 0xffffffff mode1 0x00000000)`; after
+the RTC watchdog's reset (`rst:0x10`, twice) the same: that reset
+restores both words; after our software restart (`rst:0x3`, the variant
+`illegal`) `brown-out ALREADY_ARMED (read fib 0xfffffffd mode1
+0x80000000)`: it keeps them. No `rst:0xf` (the brown-out's) in these
+runs. **What this bench cannot show: the reset itself** (nobody lowers
+the supply): the arming is read back, not exercised. Under the emulator
+the words read 0: `brown-out REFUSED, nothing written`.
 
 **Under the emulator** the same code: the emulator reads the PMU's and
 the eFuse's words as 0, `ESP32P4_Supply.Judge` finds them `UNEXPECTED`,
@@ -989,6 +1014,37 @@ cent, B11581); with it, `2949 ms ... the core parked`, `3946 ms
 ESP-ROM:esp32p4-eco7-20260109`, `3965 ms rst:0x10 (CHIP_LP_WDT_RESET)`,
 and `6884 ms` to `7882 ms`: the 1000 ms end 997 and 998 ms after the
 last feed. The shipped link ran 62 s with one `rst:` line, the power-on's.
+
+**The re-arm's feed** (2026-12-20, B11770): `Arm` wrote the feed between
+the stop and the enable, and the chip drops a feed written there in most
+re-arms of a running RWDT: the count runs on from the arm before, and the
+stage ends at the new time counted from that arm. The watchdog probe
+(`ports/esp32p4/build.sh watchdog`, `supply/wdt_main.adb`, stage 1 an
+interrupt seen by `RTC_WDT_RWDT_INT_RAW`, bit 31, and timed by the system
+timer; the rates of the supply probe's variant: `switch400`, `switch`),
+the box's sequence at 400 MHz: `wdt: box, fed stopped: armed again 948 ms
+after, stage 1 ended 991 ms after the first arm` (43 ms after the re-arm:
+the reset seen on master, `1026 ms ... watchdog`, `1066 ms rst:0x10`),
+`wdt: box, fed enabled: armed again 948 ms after, stage 1 ended 1940 ms
+after the first arm`; twenty re-arms 150 ms after an arm of 300 ms, at 400
+MHz in two runs: `fed stopped, polling: lost 18, taken 2` and `lost 16,
+taken 4`, `fed stopped, timer only: lost 15, taken 5` and `lost 16, taken
+4`, `fed enabled: lost 0, taken 20` in all four. A stage's count beyond a
+new, shorter hold does not end it (`1200 then 1000, fed stopped: stage 1
+did not end within 4000 ms of the last arm`, at 320 and 400 MHz): so at
+320 MHz the box, which re-arms 1004 ms after the start's arm (`watchdog
+1000 ms, ... 1004 ms after the start's arm`, the line since this change),
+4 ms after the stage's new end, was never reset, and between its re-arm
+and its loop's first feed no reset could come at all when the feed was
+lost (the box's sequence at 320: `armed again 1004 ms after, stage 1 did
+not end within 4000 ms of it`); at 400 MHz it re-arms 948 ms after, 45 ms
+before. The box's own re-arm took its feed in the seven runs of the test
+variants `wdtnofeed` and `wdt400nofeed` (the loop never feeds: `rst:0x10`
+981 to 1001 ms after the re-arm) and in the one cold start of `wdt400`:
+a race, which master lost twice in two. Now `Arm` enables, then feeds:
+the box at 400 MHz (`wdt400`), three cold starts, `watchdog 1000 ms, ...
+948 ms after the start's arm`, `cycle 20 at 1668 ms`, one `rst:` line;
+the box at 320 with `wdtnofeed`, `rst:0x10` 1001 ms after the re-arm.
 
 **The network's constants** (B10971): the addresses have one place,
 `ESP32P4_Box_Net` (ports/esp32p4/eth): the box 02:00:00:00:00:02,

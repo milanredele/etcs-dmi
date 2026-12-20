@@ -51753,3 +51753,28 @@ picture fails (`1 frames, distinct pictures 1`); the host test reads the
 words at the manual's drawn places (60 checks; CFG1 bit 3 reserved there,
 B11750). Stack 26464 / 26832 / 26608 B (the box +16). The dsi program's
 loader region: 64336 of 65536 B with `switch80` (B11751).
+
+### The watchdog's reset at 400 MHz, the nominal clocks and the brown-out's reset (e8/esp32p4-wdt400) (2026-12-20)
+
+**Item 1, the cause (B11770).** `ESP32P4_Watchdog.Arm` wrote the feed between the stop and the enable; the chip drops a feed written there in most re-arms of a running RWDT, the count runs on from the arm before, and the stage ends at the new hold counted from that arm. A count already beyond a new, shorter hold never ends the stage. Shown by the watchdog probe (`ports/esp32p4/build.sh watchdog`, `supply/wdt_main.adb`: stage 1 an interrupt, its raw bit polled and timed by the system timer, no reset), with the box's own sequence (the boot's watchdogs stopped, 3000 ms armed, the switch, the clock, 1000 ms armed again at the box's time) at 400 MHz (`switch400`):
+
+    wdt: box: armed at 21 ms of the timer, supply SWITCHED, clock: ON_PLL, cpll cpu 400 mem 200 sys 200 apb 100 MHz, cpll reg8 0xc5
+    wdt: box, fed stopped: armed again 948 ms after, stage 1 ended 991 ms after the first arm
+    wdt: box, fed stopped: armed again 948 ms after, stage 1 ended 991 ms after the first arm
+    wdt: box, fed enabled: armed again 948 ms after, stage 1 ended 1940 ms after the first arm
+    wdt: count, fed stopped, polling: lost 16, taken 4, other 0 of 20
+    wdt: count, fed stopped, timer only: lost 16, taken 4, other 0 of 20
+    wdt: count, fed enabled, polling: lost 0, taken 20, other 0 of 20
+    wdt: count, fed enabled, timer only: lost 0, taken 20, other 0 of 20
+
+(an earlier run: `lost 18, taken 2`, `lost 15, taken 5`, `taken 20` twice). The box's reset on master came 43 ms after its re-arm, 991 ms after its start's arm: the lost feed. At 320 MHz (`switch`) the same probe, `600 then 1000, fed stopped: stage 1 ended 993 ms after the first arm, 393 ms after the second` in one run and `992 ms after the second` in another, `1200 then 1000, fed stopped: stage 1 did not end within 4000 ms of the last arm` (both rates, every run), and the box's sequence `armed again 1004 ms after, stage 1 did not end within 4000 ms of it`. The box's line now gives the time between the arms: at 320 `watchdog 1000 ms, config 0x88012214 stage 1 119000 of the slow clock, 1004 ms after the start's arm`, at 400 `... 948 ms after the start's arm`. So **at 320 the box was not reset because its re-arm came 4 ms after the stage's new end**, and with the feed lost no reset could come at all until the loop's first feed (a hang there was never reset); at 400 the re-arm came 52 ms before it. The box's own re-arm took its feed in the eight runs since (`wdtnofeed`, `wdt400nofeed`: the loop never feeds, `rst:0x10` 981 to 1001 ms after the re-arm, four at 400 and three at 320; one cold start of `wdt400`): a race, which master lost twice in two. Fixed: `Arm` enables, then feeds (ESP-IDF's `wdt_hal_enable` feeds a watchdog stopped long before, our case 1). The box at 400 MHz, variant `wdt400`, three cold starts, each:
+
+    325 ms  start: supply SWITCHED; clock: ON_PLL, cpll cpu 400 mem 200 sys 200 apb 100 MHz, cpll reg8 0xc5
+   1014 ms  etcs-dmi esp32p4 link: watchdog 1000 ms, config 0x88012214 stage 1 119000 of the slow clock, 948 ms after the start's arm
+   2029 ms  etcs-dmi esp32p4 link: cycle 20 at 1668 ms (mcycle 696798810), 0 messages, the last at 0 ms, the link lost, frame sha256 46ca668b...
+
+with one `rst:0x1` line each; the control, `wdtnofeed` at 320: `1075 ms ... 1009 ms after the start's arm`, `2076 ms rst:0x10`. `obj/esp32p4_watchdog_test` 29 (the probe's word with the interrupt).
+
+**Item 2, the brown-out's reset armed (B11641).** `ESP32P4_Brownout` (`supply/plan`, 12 checks in `obj/esp32p4_supply_test`, now 42) and `ESP32P4_Brownout_Chip`, called by `ESP32P4_Start.Start` after the switch: the two approved words only, each register read back before and after, a word neither the ROM's nor the armed one refused. Built straight into the start (not first as a variant of `first`) and run on the chip in the box before any other program carried it. On the chip: `rst:0x1 (POWERON)`, `start: supply SWITCHED; brown-out ARMED (read fib 0xffffffff mode1 0x00000000); clock: ON_PLL, cpll cpu 320 ...`; after the RTC watchdog's reset (`rst:0x10`, two) `brown-out ARMED (read fib 0xffffffff mode1 0x00000000)` (that reset restores them); after the software restart (`illegal`, `rst:0x3 (SW_SYS_RESET)`) `start: supply ALREADY_SWITCHED; brown-out ALREADY_ARMED (read fib 0xfffffffd mode1 0x80000000)`. No `rst:0xf`. The reset itself is not exercised: nobody lowers the supply on this bench. The emulator reads 0: `brown-out REFUSED, nothing written`. The dsi program's image grew past the emulator's 64 KiB flash with the start's lines (59 392 B at 0x2000): `run.sh dsi` packs a flash of 128 KiB.
+
+**Items 3 and 4: not done** (the budget): the clocks at 400 / 200 / 200 / 100 (B11680) wait for the three cold starts of each program, the box's soak, the psram soak, the timer against the host's clock and the control `core400`; the default stays 320 / 80 / 80 / 80. B11791 open.

@@ -88,6 +88,16 @@ procedure ESP32P4_Watchdog_Test is
       Check (Stopped (A) = 16#0801_2214#,
              "stopped from armed: not enabled, the stages kept");
       Check (Armed (Stopped (A)) = A, "stopped then armed: armed");
+      --  the watchdog probe's word: stage 1 the interrupt, the rest as A
+      Check (Armed (ROM_Config, Interrupt) = 16#8201_2214#,
+             "armed with the interrupt: 0x82012214 (the probe's word)");
+      Check (Shift_Right (Armed (ROM_Config, Interrupt), Stage_1_Low) mod 8
+               = Interrupt,
+             "armed with the interrupt: stage 1's action 1");
+      Check (Armed (Armed (ROM_Config, Interrupt)) = A,
+             "the probe's word armed again: the box's word");
+      Check (Armed (0, Interrupt) = 16#8200_0000#,
+             "the interrupt from 0: enabled, stage 1's action 1 only");
    end Test_Words;
 
 begin

@@ -24,6 +24,7 @@ with Ada.Command_Line;
 with Ada.Text_IO;
 with Interfaces;     use Interfaces;
 with ESP32P4_Supply; use ESP32P4_Supply;
+with ESP32P4_Brownout;
 
 procedure ESP32P4_Supply_Test is
 
@@ -47,7 +48,46 @@ procedure ESP32P4_Supply_Test is
 
    P : Steps_T;
    S : State_T;
+
+   --  The brown-out's arming (ESP32P4_Brownout): the words the user
+   --  approved on 2026-12-20, from the ROM's, half written, armed, other
+   procedure Test_Brownout is
+      package B renames ESP32P4_Brownout;
+      use type B.Verdict_T;
+      Q : B.Steps_T;
+   begin
+      Check (B.Judge (16#FFFF_FFFF#, 0) = B.Ready, "brown-out: the ROM's");
+      Q := B.Plan (16#FFFF_FFFF#, 0);
+      Check (Q.Count = 2, "brown-out: two steps from the ROM's");
+      Check (Q.List (1).Address = 16#5011_301C#
+             and then Q.List (1).Before = 16#FFFF_FFFF#
+             and then Q.List (1).Value = 16#FFFF_FFFD#,
+             "brown-out: first fib_enable 0xFFFFFFFF to 0xFFFFFFFD");
+      Check (Q.List (2).Address = 16#5011_3004#
+             and then Q.List (2).Before = 0
+             and then Q.List (2).Value = 16#8000_0000#,
+             "brown-out: then mode 1 0x00000000 to 0x80000000");
+      Check (B.Judge (16#FFFF_FFFD#, 0) = B.Ready,
+             "brown-out: the first written, the second not");
+      Q := B.Plan (16#FFFF_FFFD#, 0);
+      Check (Q.Count = 1 and then Q.List (1).Address = 16#5011_3004#
+             and then Q.List (1).Value = 16#8000_0000#,
+             "brown-out: then the second only");
+      Check (B.Judge (16#FFFF_FFFD#, 16#8000_0000#) = B.Already_Armed,
+             "brown-out: armed already, nothing written");
+      Check (B.Judge (16#FFFF_FFFF#, 16#8000_0000#) = B.Refused,
+             "brown-out: the second without the first refused");
+      Check (B.Judge (0, 0) = B.Refused,
+             "brown-out: the emulator's zeros refused");
+      Check (B.Judge (16#FFFF_FFFB#, 0) = B.Refused,
+             "brown-out: another fib word refused");
+      Check (B.Judge (16#FFFF_FFFF#, 16#0000_0001#) = B.Refused,
+             "brown-out: another mode-1 word refused");
+      Check (B.Judge (16#FFFF_FFFD#, 16#8000_0001#) = B.Refused,
+             "brown-out: armed with another bit refused");
+   end Test_Brownout;
 begin
+   Test_Brownout;
    --  the fields
    Check (Field (16#C667_7180#, 27, 5) = 24, "DBIAS 24 as read");
    Check (Field (16#C667_7180#, 9, 5) = 24, "HP_DBIAS_VOL 24 as read");

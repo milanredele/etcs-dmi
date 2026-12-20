@@ -25,10 +25,12 @@ package body ESP32P4_Watchdog_Plan is
    --  The four stages' actions, bits 30:19
    Stages : constant Unsigned_32 := 2**31 - 2**19;
 
-   function Armed (Old : Unsigned_32) return Unsigned_32 is
+   function Armed
+     (Old : Unsigned_32; Stage_1 : Unsigned_32 := System_Reset)
+      return Unsigned_32 is
      ((Old and not (Stages or Flashboot)) or Enable
       or Shift_Left (No_Action, Stage_0_Low)
-      or Shift_Left (System_Reset, Stage_1_Low)
+      or Shift_Left (Stage_1, Stage_1_Low)
       or Shift_Left (No_Action, Stage_2_Low)
       or Shift_Left (No_Action, Stage_3_Low));
 

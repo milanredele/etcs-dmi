@@ -42,6 +42,12 @@ begin
       --  supply as the ROM leaves it (the VDMA's reads against the
       --  core's at a faster memory clock)
       ESP32P4_Start.Start_Unswitched (320, 107, ESP32P4_Watchdog_Plan.Start_Ms);
+   elsif ESP32P4_Test_Variant.Name = "wdt400"
+     or else ESP32P4_Test_Variant.Name = "wdt400nofeed"
+   then
+      --  a test's variant only: the box at 400 / 200 / 200 / 100 MHz with
+      --  the supply switched, the rates ESP-IDF runs the chip at
+      ESP32P4_Start.Start (400, 200, ESP32P4_Watchdog_Plan.Start_Ms);
    else
       ESP32P4_Start.Start (Arm_Ms => ESP32P4_Watchdog_Plan.Start_Ms);
    end if;
