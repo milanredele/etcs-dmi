@@ -51901,3 +51901,24 @@ Seven build packages and the review, merged by hand as each reported, each packa
 **For the user.** To look at (B11731): the panel at 57.6 Hz with the picture program (in the flash at the round's end) and the dsi program's test picture: the band at the short edge gone, the flicker in the grey areas. To decide: the guard's threshold (B11790: 4 as built, 5 or 6); the stand's bound of 100 ms and the reaction to a standing stream (B11752, B11601, B11831, B11580, B11600: the box now knows when its stream stands and when its panel did not start; recommended: a restart, as on every other halt); what a write-back that does not end does (B11732, B11833: recommended the same); the brown-out armed when the switch was refused (B11830: recommended: keep, it is the safer state); the scan's margin and the watchdog's times, unchanged.
 
 **Costs.** cache 11.9, figure 18.5, nominal 13.7, ram-built 13.3, wdt400 11.8, pixel 12.3, clocks400 9.2, the review 8.6 USD: 99.4 USD.
+
+### Round 118 opened (2026-12-20)
+
+The user at the panel after round 117, the picture program from master (400 / 200 MHz, the supply switched, the PSRAM at 200 MHz, the pixel clock 80 MHz, 57.6 Hz): **"The picture is steady, no flicker. The band is gone."** (B11731 done.) And on the report's five decisions: **"Mark all as recommended. Run a short round next."**
+
+1. The PSRAM guard's threshold stays 4 (B11790 done).
+2. **A stream that stands and a panel that did not start are halts of the box: a line and a restart**, as on every other halt (B11601, B11831, B11580).
+3. The stand's bound: 100 ms without the stream moving (B11752).
+4. **A write-back of the cache that does not end is a halt too** (B11732, B11833).
+5. The brown-out stays armed also when the supply's switch was refused (B11830).
+
+Still the user's: what the box does when the PSRAM fell back to a slower rate (B11600), the scan's margin of 2, the watchdog's 1000 / 3000 ms.
+
+The round, a short one: one build package on the board, then the review.
+
+| package | what | items |
+|---|---|---|
+| e8/esp32p4-halts | the three halts made restarts of the box, each shown on the chip by a test variant that makes the halt on purpose, with the default's 70 s as the control; whether a software restart brings a stalled stream back | B11601, B11831, B11580, B11752, B11732, B11833, B11830 |
+| the review | blind, after the merge | |
+
+Expected cost, told to the user at the launch: about 20 USD (the package 12 to 14, the review 6 to 8).
