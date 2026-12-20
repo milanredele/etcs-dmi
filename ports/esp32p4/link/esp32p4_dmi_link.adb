@@ -383,10 +383,15 @@ package body ESP32P4_DMI_Link is
    --  procedure is not marked so, for the test variants' calls). The
    --  user's decision of 2026-12-18 and 2026-12-20: a restart on every
    --  halt of the box, no count and no limit
-   procedure Halt (What : String) is
+   procedure Halt (What : String; More : String := "";
+                   Last : String := "") is
    begin
+      --  in pieces: a concatenation would be a frame of a size the stack
+      --  tool cannot bound
       Put ("etcs-dmi esp32p4 link: halt: ");
-      Put_Line (What);
+      Put (What);
+      Put (More);
+      Put_Line (Last);
       Put_Line ("etcs-dmi esp32p4 link: restart");
       Restart;
    end Halt;
@@ -397,8 +402,8 @@ package body ESP32P4_DMI_Link is
       use type ESP32P4_Cache_Plan.Outcome_T;
    begin
       if Outcome /= ESP32P4_Cache_Plan.Written then
-         Halt ("the frame's write-back did not end, "
-               & ESP32P4_Cache_Plan.Outcome_T'Image (Outcome));
+         Halt ("the frame's write-back did not end, ",
+               ESP32P4_Cache_Plan.Outcome_T'Image (Outcome));
       end if;
    end Check_Written;
 
@@ -451,14 +456,15 @@ package body ESP32P4_DMI_Link is
    --  A display's start that failed at What: on the board's build a halt
    --  (ESP32P4_Link_Host.Panel_Required), under the emulator a line and
    --  the box runs on without a picture
-   procedure Panel_Failed (What : String) is
+   procedure Panel_Failed (What : String; Status : String := "") is
    begin
       Panel_Up := False;
       if ESP32P4_Link_Host.Panel_Required then
-         Halt ("the panel did not start, " & What);
+         Halt ("the panel did not start, ", What, Status);
       end if;
       Put ("etcs-dmi esp32p4 link: the panel is not up, ");
-      Put_Line (What);
+      Put (What);
+      Put_Line (Status);
    end Panel_Failed;
 
    --  The panel brought up with the DMI's first picture (no mode yet) and
@@ -481,20 +487,19 @@ package body ESP32P4_DMI_Link is
       end if;
       ESP32P4_Display.Start_Panel (Result);
       if Result /= ESP32P4_DSI.OK then
-         Panel_Failed ("the DSI's start "
-                       & ESP32P4_DSI.Status_T'Image (Result));
+         Panel_Failed ("the DSI's start ",
+                       ESP32P4_DSI.Status_T'Image (Result));
          return;
       end if;
       ESP32P4_Display.Send_Sequence (Result, Commands, Bytes);
       if Test_Halt_Panel then
-         Panel_Failed ("test: the panel's sequence ("
-                       & ESP32P4_DSI.Status_T'Image (Result)
-                       & ") taken as failed");
+         Panel_Failed ("test: the panel's sequence taken as failed, ",
+                       ESP32P4_DSI.Status_T'Image (Result));
          return;
       end if;
       if Result /= ESP32P4_DSI.OK then
-         Panel_Failed ("the panel's sequence "
-                       & ESP32P4_DSI.Status_T'Image (Result));
+         Panel_Failed ("the panel's sequence ",
+                       ESP32P4_DSI.Status_T'Image (Result));
          return;
       end if;
       DMI_Core.Render;
@@ -573,7 +578,11 @@ package body ESP32P4_DMI_Link is
       if Test_Halt_Stream then
          ESP32P4_VDMA.Stop (Stopped);
          Put ("etcs-dmi esp32p4 link: test: the VDMA's channel stopped");
-         Put_Line (if Stopped then "" else " (still enabled)");
+         if Stopped then
+            Put_Line ("");
+         else
+            Put_Line (" (still enabled)");
+         end if;
       elsif Test_Halt_Cache and then Panel_Up then
          Put_Line ("etcs-dmi esp32p4 link: test: the frame drawn again,"
                    & " its write-back given up after one poll");
@@ -686,8 +695,8 @@ package body ESP32P4_DMI_Link is
                Was_Streaming := not Was_Streaming;
                Put_Stream (Now_Ms);
                if not Was_Streaming then
-                  Halt ("the stream stands, source "
-                        & Hex (ESP32P4_Display.Source_Address));
+                  Halt ("the stream stands, source ",
+                        Hex (ESP32P4_Display.Source_Address));
                end if;
             end if;
             ESP32P4_Stack_Guard.Check;

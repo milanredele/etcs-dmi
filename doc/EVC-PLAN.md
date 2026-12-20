@@ -51938,7 +51938,7 @@ The three halts of the user's decision of 2026-12-20, evening, built in `ESP32P4
 and again at 26004 ms (`source 0x480cf800`), `26057 ms rst:0x3`. **Our software restart brings a stopped stream back** (the display's start needs no reset of its own); 727 ms from the halt's line to the stream again, 792 ms from the channel's stop. Not shown: a stand with the channel still enabled (the address still for 100 ms); this variant's halt is the channel disabled, 65 ms after the stop.
 
 **The panel** (B11831, B11580): a failing step of `Start_Display` is a halt on the board's build (`ESP32P4_Link_Host.Panel_Required`, `link/host/board` True, `link/host/emulator` False: the emulator's build keeps `the panel is not up, ...` and runs on; a bench without a panel runs it). `haltpanel` (taken as failed after the panel's sequence in every run: nothing the program may write keeps a mark over its restart), 12 s:
-`885 ms  etcs-dmi esp32p4 link: halt: the panel did not start, test: the panel's sequence (OK) taken as failed`
+`885 ms  etcs-dmi esp32p4 link: halt: the panel did not start, test: the panel's sequence taken as failed, OK`
 `885 ms  etcs-dmi esp32p4 link: restart`
 `936 ms  rst:0x3 (SW_SYS_RESET),boot:0x30f (SPI_FAST_FLASH_BOOT)`
 then the halt at 1484, 2084, 2684, 3283, 3883 ... 11681 ms: a restart every 600 ms (not B11580's 0.8 s), `1 rst:0x1 (POWERON)`, `19 rst:0x3 (SW_SYS_RESET)`, no other reset (the start's 3000 ms watchdog is re-armed by each start); the flash is only read.

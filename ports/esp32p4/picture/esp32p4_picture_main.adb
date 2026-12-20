@@ -132,8 +132,8 @@ procedure ESP32P4_Picture_Main is
       use type ESP32P4_Cache_Plan.Outcome_T;
    begin
       if Outcome /= ESP32P4_Cache_Plan.Written then
-         Put_Line ("picture: the frame's write-back did not end: "
-                   & ESP32P4_Cache_Plan.Outcome_T'Image (Outcome));
+         Put ("picture: the frame's write-back did not end: ");
+         Put_Line (ESP32P4_Cache_Plan.Outcome_T'Image (Outcome));
       end if;
    end Note_Write_Back;
 

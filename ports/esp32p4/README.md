@@ -1009,7 +1009,7 @@ variants `ESP32P4_TEST=illegal`, `ethernet`, `hang`, never shipped):
   about every 600 ms. On the chip (link `haltpanel`, the start taken as
   failed after the panel's sequence in every run, 12 s): `885 ms
   etcs-dmi esp32p4 link: halt: the panel did not start, test: the
-  panel's sequence (OK) taken as failed`, `885 ms ... restart`, `936 ms
+  panel's sequence taken as failed, OK`, `885 ms ... restart`, `936 ms
   rst:0x3 (SW_SYS_RESET)`, `ALREADY_SWITCHED`, `ALREADY_ARMED`, the halt
   again at 1484, 2084, 2684 ... 11681 ms: 19 software resets and no
   other reset in 12 s (the start's RWDT of 3000 ms never ends: each
