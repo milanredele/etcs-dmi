@@ -120,6 +120,19 @@ package body ESP32P4_Panel is
                       Kept    : in out Frame_T;
                       Panel   : in out Panel_Frame_T;
                       Changed : out Natural) is
+      First_Row : Natural;
+      Last_Row  : Integer;
+   begin
+      Refresh (P, Frame, Kept, Panel, Changed, First_Row, Last_Row);
+   end Refresh;
+
+   procedure Refresh (P         : Placement_T;
+                      Frame     : Frame_T;
+                      Kept      : in out Frame_T;
+                      Panel     : in out Panel_Frame_T;
+                      Changed   : out Natural;
+                      First_Row : out Natural;
+                      Last_Row  : out Integer) is
       L : constant Panel_X := Left (P);
       T : constant Panel_Y := Top (P);
 
@@ -146,6 +159,8 @@ package body ESP32P4_Panel is
                TU := Y;
                TV := DMI_Width - 1 - X;
          end case;
+         First_Row := Natural'Min (First_Row, T + First_Of (P, TV));
+         Last_Row := Integer'Max (Last_Row, T + First_Of (P, TV + 1) - 1);
          for V in First_Of (P, TV) .. First_Of (P, TV + 1) - 1 loop
             for U in First_Of (P, TU) .. First_Of (P, TU + 1) - 1 loop
                Panel (T + V) (3 * (L + U))     := B;
@@ -160,6 +175,8 @@ package body ESP32P4_Panel is
       type Words_T is array (0 .. Frame_T'Length / 4 - 1) of Unsigned_32;
    begin
       Changed := 0;
+      First_Row := Panel_Y'Last + 1;
+      Last_Row := -1;
       if To_Integer (Frame'Address) mod 4 = 0
         and then To_Integer (Kept'Address) mod 4 = 0
       then

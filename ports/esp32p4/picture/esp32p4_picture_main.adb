@@ -34,6 +34,10 @@ with DMI_Light_Pictures;
 with DMI_Sounds;
 with Display.Screen;
 with ESP32P4_Board;   use ESP32P4_Board;
+with ESP32P4_Cache;
+with ESP32P4_Cache_Host;
+with ESP32P4_Cache_Plan;
+with ESP32P4_Cache_Probe;
 with ESP32P4_CPU_Clock;
 with ESP32P4_Clock;
 with ESP32P4_Display;
@@ -48,6 +52,7 @@ with Interfaces;      use Interfaces;
 with Mem_C;
 pragma Unreferenced (Mem_C);  --  the memory routines, ahead of the runtime's
 with System.Machine_Code;
+with System.Storage_Elements; use System.Storage_Elements;
 
 procedure ESP32P4_Picture_Main is
 
@@ -64,6 +69,116 @@ procedure ESP32P4_Picture_Main is
    DMI_Frame : ESP32P4_Panel.Frame_T
      with Import, Address => Display.Screen.Frame_Address;
 
+   --  Core cycles in microseconds, by the rate measured against the
+   --  system timer at the clock's start
+   function Micros (Cycles : Unsigned_64) return Unsigned_64 is
+     (Cycles * 1000 / Unsigned_64'Max (ESP32P4_Clock.Cycles_Per_Ms, 1));
+
+   --  The panel's rows the last frame's write-back named, read through
+   --  the uncached view of the PSRAM against the panel's lines of the
+   --  DMI frame: the bytes and rows that differ (on the chip: the
+   --  emulator models no cache and no such view)
+   procedure Read_Back (What : String) is
+      use ESP32P4_Cache_Plan;
+      Row       : constant := ESP32P4_Panel.Line_T'Length;
+      Last      : constant Range_T := ESP32P4_Cache.Figures.Last;
+      First_Row : constant Natural :=
+        Natural ((Last.First - ESP32P4_VDMA.PSRAM_Base) / Row);
+      Count     : constant Natural := Natural (Last.Size / Row);
+      Expected  : ESP32P4_Panel.Line_T;
+      Bytes, Rows : Natural := 0;
+   begin
+      Put ("picture: ");
+      Put (What);
+      if not ESP32P4_Cache_Host.Uncached_View then
+         Put_Line (": not read back (the emulator's build)");
+         return;
+      end if;
+      for Y in First_Row .. First_Row + Count - 1 loop
+         ESP32P4_Panel.Panel_Line
+           (ESP32P4_Panel.Default_Placement, DMI_Frame, Y, Expected);
+         declare
+            Plain : ESP32P4_Panel.Line_T
+              with Import, Volatile, Address => To_Address
+                (Integer_Address (Uncached (ESP32P4_VDMA.PSRAM_Base
+                                            + Unsigned_32 (Y) * Row)));
+            Before : constant Natural := Bytes;
+         begin
+            for I in Expected'Range loop
+               if Plain (I) /= Expected (I) then
+                  Bytes := Bytes + 1;
+               end if;
+            end loop;
+            if Bytes /= Before then
+               Rows := Rows + 1;
+            end if;
+         end;
+      end loop;
+      Put (": rows");
+      Put (Natural'Image (First_Row));
+      Put (" ..");
+      Put (Natural'Image (First_Row + Count - 1));
+      Put (" read uncached,");
+      Put (Natural'Image (Bytes));
+      Put (" B in");
+      Put (Natural'Image (Rows));
+      Put_Line (" rows differ from the DMI frame's lines");
+   end Read_Back;
+
+   --  The frame's update after a change, and its rows read back at once
+   --  and, when Wait, after a second with the loop standing
+   procedure Changed_Once (What : String; Wait : Boolean) is
+      Changed  : Natural;
+      Start_Ms : Unsigned_64;
+   begin
+      ESP32P4_Display.Update (DMI_Frame, Changed);
+      Put ("picture: one more frame, ");
+      Put (What);
+      Put (",");
+      Put (Natural'Image (Changed));
+      Put_Line (" DMI pixels changed, no refresh after it");
+      Read_Back ("at once");
+      if Wait then
+         Start_Ms := ESP32P4_Clock.Milliseconds;
+         while ESP32P4_Clock.Milliseconds - Start_Ms < 1000 loop
+            null;
+         end loop;
+         Read_Back ("after 1000 ms");
+      end if;
+   end Changed_Once;
+
+   --  One more change after the dial and nothing after it: a speed of
+   --  37 (the dial, in the DMI frame's upper half), then the DMI frame's
+   --  last eight rows changed (the end of Refresh's scan: nothing of the
+   --  scan follows them), then both undone, planning_fs again
+   procedure Last_Write is
+      Edge : constant Natural :=
+        DMI_Frame'Last - 8 * ESP32P4_Panel.DMI_Width + 1;
+
+      procedure Flip_Edge is
+      begin
+         for I in Edge .. DMI_Frame'Last loop
+            DMI_Frame (I) := DMI_Frame (I) xor 1;
+         end loop;
+      end Flip_Edge;
+
+      procedure Speed (S : Unsigned_16) is
+      begin
+         DMI_Light_Pictures.Send_Speed_State (S, 140, 155, 145, 2500, 2);
+         DMI_Core.Tick (50);
+         DMI_Core.Render;
+      end Speed;
+   begin
+      Speed (37);
+      Changed_Once ("speed 37", True);
+      Flip_Edge;
+      Changed_Once ("the last 8 DMI rows", True);
+      Flip_Edge;
+      Changed_Once ("the last 8 DMI rows back", False);
+      Speed (100);
+      Changed_Once ("speed 100", False);
+   end Last_Write;
+
    --  A moving speed dial on the panel: Dial_Cycles cycles of 50 ms with
    --  the speed 2 km/h more each (60 to 98), every Render followed by the
    --  panel's refresh of what changed, then planning_fs's speed (100)
@@ -78,6 +193,10 @@ procedure ESP32P4_Picture_Main is
       Speed   : Unsigned_16;
       A, B, C : Unsigned_32;
       Start_Ms : Unsigned_64;
+      U0, Took, Update_Cycles_Max : Unsigned_64 := 0;
+      WB_Max, WB_Sum : Unsigned_64 := 0;
+      WB_Bytes_Max   : Unsigned_32 := 0;
+      Calls, Before  : Natural := 0;
    begin
       for K in 1 .. Dial_Cycles + 1 loop
          Speed := (if K > Dial_Cycles then 100 else Unsigned_16 (58 + 2 * K));
@@ -87,8 +206,20 @@ procedure ESP32P4_Picture_Main is
          DMI_Core.Tick (50);
          DMI_Core.Render;
          B := Instructions;
+         Before := ESP32P4_Cache.Figures.Calls;
+         U0 := ESP32P4_Cache.Cycles;
          ESP32P4_Display.Update (DMI_Frame, Changed);
+         Took := ESP32P4_Cache.Cycles - U0;
+         if ESP32P4_Cache.Figures.Calls > Before then
+            Calls := Calls + 1;
+            WB_Max := Unsigned_64'Max
+              (WB_Max, ESP32P4_Cache.Figures.Last_Cycles);
+            WB_Sum := WB_Sum + ESP32P4_Cache.Figures.Last_Cycles;
+            WB_Bytes_Max := Unsigned_32'Max
+              (WB_Bytes_Max, ESP32P4_Cache.Figures.Last_Lines.Size);
+         end if;
          C := Instructions;
+         Update_Cycles_Max := Unsigned_64'Max (Update_Cycles_Max, Took);
          ESP32P4_Display.Serve;
          Render_Max := Unsigned_32'Max (Render_Max, B - A);
          Update_Max := Unsigned_32'Max (Update_Max, C - B);
@@ -110,6 +241,29 @@ procedure ESP32P4_Picture_Main is
       Put (" instructions, ");
       Put (Image (Ms_Max));
       Put_Line (" ms of the clock");
+      Put ("picture: the dial's write-backs (probe ");
+      Put (ESP32P4_Cache_Probe.Name);
+      Put ("):");
+      Put (Natural'Image (Calls));
+      Put (", the largest ");
+      Put (Image (WB_Max));
+      Put (" cycles (");
+      Put (Image (Micros (WB_Max)));
+      Put (" us) for up to");
+      Put (Unsigned_32'Image (WB_Bytes_Max));
+      Put (" B, the mean ");
+      Put (Image (WB_Sum / Unsigned_64 (Natural'Max (Calls, 1))));
+      Put (" cycles; the frame's at the draw ");
+      Put (Image (ESP32P4_Cache.Figures.Max_Cycles));
+      Put (" cycles (");
+      Put (Image (Micros (ESP32P4_Cache.Figures.Max_Cycles)));
+      Put (" us) for");
+      Put (Unsigned_32'Image (ESP32P4_Cache.Figures.Max_Size));
+      Put (" B, the largest update with it ");
+      Put (Image (Update_Cycles_Max));
+      Put (" cycles (");
+      Put (Image (Micros (Update_Cycles_Max)));
+      Put_Line (" us)");
       Put ("picture: the dial's last frame sha256 ");
       Put_Line (ESP32P4_SHA256.Digest (Display.Screen.Frame_Address,
                                        Display.Screen.Frame_Size));
@@ -183,6 +337,7 @@ begin
       Put_Line (Hex (ESP32P4_VDMA.Channel_Status));
       ESP32P4_Display.Backlight (100);
       Move_Dial;
+      Last_Write;
    end if;
    ESP32P4_Stack_Guard.Check;
    Put_Line ("picture: the stack's guard intact");

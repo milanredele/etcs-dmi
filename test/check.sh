@@ -163,6 +163,7 @@ start esp32p4_clock_test 1 ./obj/esp32p4_clock_test
 start esp32p4_watchdog_test 1 ./obj/esp32p4_watchdog_test
 start esp32p4_psram_tuning_test 1 ./obj/esp32p4_psram_tuning_test
 start esp32p4_supply_test 1 ./obj/esp32p4_supply_test
+start esp32p4_cache_test 1 ./obj/esp32p4_cache_test
 # the memory routines of the bare targets: every alignment and length
 start mem_test 1 ./obj/mem_test
 # the website's documentation: every chapter converts, every link and demo

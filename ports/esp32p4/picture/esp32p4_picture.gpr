@@ -27,12 +27,24 @@ project ESP32P4_Picture is
       when others  => null;
    end case;
 
+   --  a test's variant: none, or wboff, the frames' write-backs left out
+   --  (ESP32P4_Cache_Probe), the control of the last write's test
+   type Variant_T is ("none", "wboff");
+   Variant : Variant_T := external ("ESP32P4_TEST", "none");
+   Probe := "none";
+   case Variant is
+      when "wboff" => Probe := "off";
+      when others  => null;
+   end case;
+
    for Source_Dirs use
      (".", "../dmi", "../dsi", "../first", "../link", "../panel",
       "../../../dmi", "../../../common", "../../dmi",
       "../../dmi/pictures/planning_fs", "../../mem",
       "../clock", "../clock/" & Host,
-      "../i2c", "../psram", "../psram/" & Target);
+      "../i2c", "../psram", "../psram/" & Target,
+      "../cache", "../cache/plan", "../cache/" & Target,
+      "../cache/probe/" & Probe);
    --  of the other programs' directories only their units: no main, no
    --  second start, no test picture, nothing of the network
    for Excluded_Source_Files use

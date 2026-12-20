@@ -32,7 +32,9 @@ project ESP32P4_Link is
       "../../../dmi", "../../../common", "../../net", "../../mem",
       "../clock", "../clock/" & Host, "../eth/" & Host,
       "../dmi/variant/" & Variant,
-      "../i2c", "../psram", "../psram/" & Target);
+      "../i2c", "../psram", "../psram/" & Target,
+      "../cache", "../cache/plan", "../cache/" & Target,
+      "../cache/probe/none");
    for Excluded_Source_Files use
      ("first_main.adb", "probe_main.adb", "first_text.ads", "first_text.adb",
       "clock_main.adb", "esp32p4_i2c_main.adb", "psram_main.adb",
