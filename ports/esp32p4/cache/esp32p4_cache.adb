@@ -45,26 +45,33 @@ package body ESP32P4_Cache is
       return Shift_Left (Unsigned_64 (Hi), 32) or Unsigned_64 (Lo);
    end Cycles;
 
-   procedure Write_Back (Range_Of : Range_T; Done : out Boolean) is
-      Lines : Range_T;
-      L1_Done, L2_Done : Boolean;
+   --  The bound of the next write-back's operations (Cut_Next), then the
+   --  plan's again
+   Next_Polls : Natural := Max_Polls;
+
+   procedure Cut_Next (Polls : Natural) is
    begin
-      if not In_PSRAM (Range_Of) or else Range_Of.Size > Max_Sync_Size then
-         Done := False;
-         return;
-      end if;
-      Lines := Cover (Range_Of, Line_Bytes);
-      if Lines.Size = 0 then
-         Done := True;
-         return;
-      end if;
-      --  the core's stores ahead of the operation; the L1 data cache's
-      --  lines to the L2 cache first, then the L2 cache's to the PSRAM
+      Next_Polls := Polls;
+   end Cut_Next;
+
+   procedure Sync (Map : Unsigned_32; Lines : Range_T; Done : out Boolean) is
+   begin
+      ESP32P4_Cache_Host.Sync (Map, Lines, Next_Polls, Done);
+   end Sync;
+
+   --  the core's stores ahead of the operations, and theirs ahead of
+   --  what follows
+   procedure Fence is
+   begin
       System.Machine_Code.Asm ("fence rw, rw", Volatile => True);
-      ESP32P4_Cache_Host.Sync (Map_L1_DCache, Lines, L1_Done);
-      ESP32P4_Cache_Host.Sync (Map_L2_Cache, Lines, L2_Done);
-      System.Machine_Code.Asm ("fence rw, rw", Volatile => True);
-      Done := L1_Done and L2_Done;
+   end Fence;
+
+   procedure Steps is new Write_Back_Steps (Sync, Fence);
+
+   procedure Write_Back (Range_Of : Range_T; Outcome : out Outcome_T) is
+   begin
+      Steps (Range_Of, Line_Bytes, Outcome);
+      Next_Polls := Max_Polls;
    end Write_Back;
 
    procedure Frame_Start (Range_Of : Range_T) is
@@ -72,17 +79,17 @@ package body ESP32P4_Cache is
       ESP32P4_Cache_Probe.Before_Draw (Range_Of);
    end Frame_Start;
 
-   procedure Frame_Written (Range_Of : Range_T) is
+   procedure Frame_Written (Range_Of : Range_T; Outcome : out Outcome_T) is
       Start, Took : Unsigned_64;
-      Done        : Boolean := True;
    begin
+      Outcome := Written;
       Start := Cycles;
       if ESP32P4_Cache_Probe.Write_Back_Frames then
-         Write_Back (Range_Of, Done);
+         Write_Back (Range_Of, Outcome);
       end if;
       Took := Cycles - Start;
       Frames.Calls := Frames.Calls + 1;
-      if not Done then
+      if Outcome /= Written then
          Frames.Failed := Frames.Failed + 1;
       end if;
       Frames.Last := Range_Of;

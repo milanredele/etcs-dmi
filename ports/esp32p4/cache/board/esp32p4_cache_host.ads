@@ -27,12 +27,12 @@ package ESP32P4_Cache_Host is
    Name : constant String := "board";
 
    --  A write-back by the caches of Map over Lines; Done False when it
-   --  had not ended after Max_Polls reads of the control register
+   --  had not ended after Polls reads of the control register
+   --  (ESP32P4_Cache_Plan.Max_Polls, or a test variant's 0 or 1)
    procedure Sync (Map   : Unsigned_32;
                    Lines : ESP32P4_Cache_Plan.Range_T;
+                   Polls : Natural;
                    Done  : out Boolean);
-
-   Max_Polls : constant := 50_000_000;
 
    --  The polls of the last Sync and its control register at its end
    function Last_Polls return Natural;

@@ -54,6 +54,58 @@ procedure ESP32P4_Cache_Test is
    Last_Row  : Integer;
    Expected  : Line_T;
    Same      : Boolean := True;
+
+   --  A write-back's steps against a model of the two operations: the
+   --  maps asked in their order, the fences, each operation's end given
+   L1_Ends, L2_Ends : Boolean := True;
+   Asked  : String (1 .. 8);
+   Last   : Natural := 0;
+   Lines_Asked : Range_T;
+
+   procedure Note (C : Character) is
+   begin
+      if Last < Asked'Last then
+         Last := Last + 1;
+         Asked (Last) := C;
+      end if;
+   end Note;
+
+   procedure Model_Sync (Map   : Unsigned_32;
+                         Lines : Range_T;
+                         Done  : out Boolean) is
+   begin
+      Lines_Asked := Lines;
+      if Map = Map_L1_DCache then
+         Note ('1');
+         Done := L1_Ends;
+      elsif Map = Map_L2_Cache then
+         Note ('2');
+         Done := L2_Ends;
+      else
+         Note ('?');
+         Done := True;
+      end if;
+   end Model_Sync;
+
+   procedure Model_Fence is
+   begin
+      Note ('f');
+   end Model_Fence;
+
+   procedure Steps is new Write_Back_Steps (Model_Sync, Model_Fence);
+
+   --  The steps over R with each operation's end given: the outcome and
+   --  the steps taken, as "f12f"
+   procedure Run_Steps (R : Range_T; L1, L2 : Boolean;
+                        Outcome : out Outcome_T) is
+   begin
+      L1_Ends := L1;
+      L2_Ends := L2;
+      Last := 0;
+      Steps (R, 64, Outcome);
+   end Run_Steps;
+
+   Outcome : Outcome_T;
 begin
    --  the sizes: the chip's words, the others, none
    Check (L2_Size_Bytes (16#200#) = 131_072, "0x200: 128 KB (the chip)");
@@ -127,6 +179,32 @@ begin
    Check (Changed = 2 and Last_Row - First_Row > 600,
           "two corners: the rows between them" & First_Row'Image
           & Last_Row'Image);
+
+   --  a write-back's steps and its outcome
+   Run_Steps ((Base + 10, 20), True, True, Outcome);
+   Check (Outcome = Written and then Asked (1 .. Last) = "f12f"
+          and then Lines_Asked = (Base, 64),
+          "both levels ended: written, L1 then L2 between fences ("
+          & Asked (1 .. Last) & ")");
+   Run_Steps ((Base, Frame), False, True, Outcome);
+   Check (Outcome = L1_Not_Ended and then Asked (1 .. Last) = "f1f",
+          "the L1's not ended: the L2's not started ("
+          & Asked (1 .. Last) & ")");
+   Run_Steps ((Base, Frame), True, False, Outcome);
+   Check (Outcome = L2_Not_Ended and then Asked (1 .. Last) = "f12f",
+          "the L2's not ended (" & Asked (1 .. Last) & ")");
+   Run_Steps ((Base, Frame), False, False, Outcome);
+   Check (Outcome = L1_Not_Ended and then Asked (1 .. Last) = "f1f",
+          "neither ends: the L1's outcome, the L2's not started");
+   Run_Steps ((Base - 4, 4), True, True, Outcome);
+   Check (Outcome = Refused and then Last = 0,
+          "below the window: refused, no operation, no fence");
+   Run_Steps ((Base, PSRAM_Window + 1), True, True, Outcome);
+   Check (Outcome = Refused and then Last = 0, "past the window: refused");
+   Run_Steps ((Base + 100, 0), False, False, Outcome);
+   Check (Outcome = Written and then Last = 0,
+          "an empty range: nothing to write, no operation");
+
    Ada.Text_IO.Put_Line ("esp32p4_cache_test:" & Checks'Image & " checks,"
                          & Failures'Image & " failures");
    if Failures /= 0 then

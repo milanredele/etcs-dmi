@@ -20,8 +20,8 @@ package body ESP32P4_Cache_Host is
 
    use ESP32P4_Cache_Plan;
 
-   Polls : Natural := 0;
-   Ctrl  : Unsigned_32 := 0;
+   Polled : Natural := 0;
+   Ctrl   : Unsigned_32 := 0;
 
    function Peek (Address : Unsigned_32) return Unsigned_32 is
       R : Unsigned_32
@@ -39,6 +39,7 @@ package body ESP32P4_Cache_Host is
 
    procedure Sync (Map   : Unsigned_32;
                    Lines : Range_T;
+                   Polls : Natural;
                    Done  : out Boolean) is
    begin
       Poke (Sync_Map, Map);
@@ -46,9 +47,9 @@ package body ESP32P4_Cache_Host is
       Poke (Sync_Size, Lines.Size);
       Poke (Sync_Ctrl, Writeback_Ena);
       Done := False;
-      Polls := 0;
-      while Polls < Max_Polls loop
-         Polls := Polls + 1;
+      Polled := 0;
+      while Polled < Polls loop
+         Polled := Polled + 1;
          Ctrl := Peek (Sync_Ctrl);
          if Finished (Ctrl) then
             Done := True;
@@ -57,7 +58,7 @@ package body ESP32P4_Cache_Host is
       end loop;
    end Sync;
 
-   function Last_Polls return Natural is (Polls);
+   function Last_Polls return Natural is (Polled);
    function Last_Ctrl return Unsigned_32 is (Ctrl);
 
    function L2_Line_Bytes return Positive is

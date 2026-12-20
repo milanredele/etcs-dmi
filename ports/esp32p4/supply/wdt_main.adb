@@ -27,8 +27,9 @@
 
 with Interfaces;          use Interfaces;
 with ESP32P4_Board;       use ESP32P4_Board;
+with ESP32P4_Clock_Plan;
 with ESP32P4_CPU_Clock;
-with ESP32P4_Supply_Chip;
+with ESP32P4_Supply_Chip; use type ESP32P4_Supply_Chip.Outcome_T;
 with ESP32P4_Supply_Test;
 with ESP32P4_Watchdog;    use ESP32P4_Watchdog;
 with ESP32P4_Watchdog_Plan;
@@ -114,6 +115,7 @@ procedure Wdt_Main is
       Ended  : Boolean := False;
       At_T   : Unsigned_64 := 0;
       Supply : ESP32P4_Supply_Chip.Outcome_T;
+      Switched : Boolean;
    begin
       if First then
          Stop_Boot_Watchdogs;
@@ -124,8 +126,15 @@ procedure Wdt_Main is
       Arm_Test (3_000, ESP32P4_Watchdog_Plan.Interrupt, Fed_Stopped);
       if First then
          ESP32P4_Supply_Chip.Switch (Supply);
-         ESP32P4_CPU_Clock.Start (ESP32P4_Supply_Test.Rate_MHz,
-                                  ESP32P4_Supply_Test.Mem_MHz);
+         --  the variant's rate only on the switched supply, as
+         --  ESP32P4_Start: a refused switch starts the ROM supply's rates
+         Switched := Supply in ESP32P4_Supply_Chip.Switched
+                             | ESP32P4_Supply_Chip.Already_Switched;
+         ESP32P4_CPU_Clock.Start
+           (ESP32P4_Clock_Plan.Start_CPU_MHz
+              (Switched, ESP32P4_Supply_Test.Rate_MHz),
+            ESP32P4_Clock_Plan.Start_Mem_MHz
+              (Switched, ESP32P4_Supply_Test.Mem_MHz));
          Put_Line ("wdt: box: armed at " & Image (T0 / Per_Ms)
                    & " ms of the timer, supply "
                    & ESP32P4_Supply_Chip.Outcome_T'Image (Supply) & ", "

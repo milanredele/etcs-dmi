@@ -21,29 +21,38 @@
 --  (ESP32P4_Cache_Plan; ESP32P4_Cache_Host, the chip's registers or the
 --  emulator's nothing: it models no cache). Entry points: Frame_Start
 --  before a frame is drawn, Frame_Written after every write into it
---  (ESP32P4_Display's Draw and Update), Write_Back for any range; the
---  figures of the frames' write-backs after them. Frame_Start and the
---  frames' switch are the test variants' (ESP32P4_Cache_Probe).
+--  (ESP32P4_Display's Draw and Update, which pass its outcome up: a
+--  write-back that did not end is a halt of the box), Write_Back for any
+--  range; the figures of the frames' write-backs after them. Frame_Start,
+--  Cut_Next and the frames' switch are the test variants'
+--  (ESP32P4_Cache_Probe).
 
 with Interfaces; use Interfaces;
 with ESP32P4_Cache_Plan;
 
 package ESP32P4_Cache is
 
-   --  Range's lines written back from both levels; Done False when a
-   --  level's operation did not end within the bound of polls (the
-   --  chip's), or Range is outside the PSRAM's cached window
+   --  Range's lines written back from both levels, the L2 cache's
+   --  operation only after the L1's ended (ESP32P4_Cache_Plan.
+   --  Write_Back_Steps); Outcome Written, or what stopped it
    procedure Write_Back (Range_Of : ESP32P4_Cache_Plan.Range_T;
-                         Done     : out Boolean);
+                         Outcome  : out ESP32P4_Cache_Plan.Outcome_T);
+
+   --  The next write-back's operations given up after Polls reads of the
+   --  control register instead of ESP32P4_Cache_Plan.Max_Polls (0: not
+   --  read at all), once (a test variant's write-back that does not end)
+   procedure Cut_Next (Polls : Natural);
 
    --  The panel's frame is about to be drawn over Range_Of (the test
    --  variants' probe; nothing in a shipped build)
    procedure Frame_Start (Range_Of : ESP32P4_Cache_Plan.Range_T);
 
    --  The bytes Range_Of of the panel's frame were written: written back
-   --  (unless the test variant leaves the frames' write-backs out), the
-   --  range and the write-back's core cycles kept for the figures below
-   procedure Frame_Written (Range_Of : ESP32P4_Cache_Plan.Range_T);
+   --  (unless the test variant leaves the frames' write-backs out; then
+   --  Outcome is Written), the range and the write-back's core cycles
+   --  kept for the figures below
+   procedure Frame_Written (Range_Of : ESP32P4_Cache_Plan.Range_T;
+                            Outcome  : out ESP32P4_Cache_Plan.Outcome_T);
 
    type Figures_T is record
       Calls      : Natural := 0;

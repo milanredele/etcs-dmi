@@ -69,4 +69,30 @@ package body ESP32P4_Cache_Plan is
    function Uncached (Address : Unsigned_32) return Unsigned_32 is
      (Address - PSRAM_Cached + PSRAM_Uncached);
 
+   procedure Write_Back_Steps (Range_Of : Range_T;
+                               Line     : Positive;
+                               Outcome  : out Outcome_T) is
+      Lines : Range_T;
+      Done  : Boolean;
+   begin
+      if not In_PSRAM (Range_Of) or else Range_Of.Size > Max_Sync_Size then
+         Outcome := Refused;
+         return;
+      end if;
+      Lines := Cover (Range_Of, Line);
+      if Lines.Size = 0 then
+         Outcome := Written;
+         return;
+      end if;
+      Fence;
+      Sync (Map_L1_DCache, Lines, Done);
+      if not Done then
+         Outcome := L1_Not_Ended;
+      else
+         Sync (Map_L2_Cache, Lines, Done);
+         Outcome := (if Done then Written else L2_Not_Ended);
+      end if;
+      Fence;
+   end Write_Back_Steps;
+
 end ESP32P4_Cache_Plan;

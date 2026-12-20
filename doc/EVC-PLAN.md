@@ -51922,3 +51922,36 @@ The round, a short one: one build package on the board, then the review.
 | the review | blind, after the merge | |
 
 Expected cost, told to the user at the launch: about 20 USD (the package 12 to 14, the review 6 to 8).
+
+### The box's halts: the stream, the panel, the write-back (e8/esp32p4-halts) (2026-12-20)
+
+The three halts of the user's decision of 2026-12-20, evening, built in `ESP32P4_DMI_Link` (`Halt`: `etcs-dmi esp32p4 link: halt: <what>`, `restart`, `ESP32P4_Board.Restart`), each made on purpose on the chip by a link variant (`ESP32P4_HOST=board ESP32P4_TEST=<v> ports/esp32p4/build.sh link`, `board.sh --times`), the shipped link as the control. On-board untouched, nothing proved.
+
+**The stream** (B11601, B11752): a stream that ran and is found standing (`Streaming` False: the channel disabled, or the address still for `ESP32P4_Display.Stand_Ms` 100 ms) is a halt. `haltstream` (the VDMA's channel stopped 12 s into each run, 35 s):
+`13084 ms  etcs-dmi esp32p4 link: test: the VDMA's channel stopped`
+`13149 ms  etcs-dmi esp32p4 link: stream at 12776 ms, frames read 689 stood 0 longest 0 vsyncs 691 underruns 0, bridge fifo 0x00000000`
+`13149 ms  etcs-dmi esp32p4 link: halt: the stream stands, source 0x480d0880`
+`13201 ms  rst:0x3 (SW_SYS_RESET),boot:0x30f (SPI_FAST_FLASH_BOOT)`
+`13201 ms  start: supply ALREADY_SWITCHED; brown-out ALREADY_ARMED (read fib 0xfffffffd mode1 0x80000000); clock: ALREADY_ON_PLL, cpll cpu 400 mem 200 sys 200 apb 100 MHz, cpll reg8 0xc5`
+`13876 ms  etcs-dmi esp32p4 link: the panel streams at 627 ms`
+`23246 ms  etcs-dmi esp32p4 link: stream at 10011 ms, frames read 532 stood 0 longest 0 vsyncs 535 underruns 0, bridge fifo 0x00000300`
+and again at 26004 ms (`source 0x480cf800`), `26057 ms rst:0x3`. **Our software restart brings a stopped stream back** (the display's start needs no reset of its own); 727 ms from the halt's line to the stream again, 792 ms from the channel's stop. Not shown: a stand with the channel still enabled (the address still for 100 ms); this variant's halt is the channel disabled, 65 ms after the stop.
+
+**The panel** (B11831, B11580): a failing step of `Start_Display` is a halt on the board's build (`ESP32P4_Link_Host.Panel_Required`, `link/host/board` True, `link/host/emulator` False: the emulator's build keeps `the panel is not up, ...` and runs on; a bench without a panel runs it). `haltpanel` (taken as failed after the panel's sequence in every run: nothing the program may write keeps a mark over its restart), 12 s:
+`885 ms  etcs-dmi esp32p4 link: halt: the panel did not start, test: the panel's sequence (OK) taken as failed`
+`885 ms  etcs-dmi esp32p4 link: restart`
+`936 ms  rst:0x3 (SW_SYS_RESET),boot:0x30f (SPI_FAST_FLASH_BOOT)`
+then the halt at 1484, 2084, 2684, 3283, 3883 ... 11681 ms: a restart every 600 ms (not B11580's 0.8 s), `1 rst:0x1 (POWERON)`, `19 rst:0x3 (SW_SYS_RESET)`, no other reset (the start's 3000 ms watchdog is re-armed by each start); the flash is only read.
+
+**The write-back** (B11732, B11833): `ESP32P4_Cache.Write_Back (Range, Outcome)`, the steps in `ESP32P4_Cache_Plan.Write_Back_Steps` (the L2's operation only after the L1's ended; `obj/esp32p4_cache_test` 33 to 40 checks: `f12f`, `f1f`), `Draw` and `Update` pass it up, the box halts, the picture and dsi programs print it. `haltcache` (one poll for one write-back of the whole frame, `ESP32P4_Cache.Cut_Next (1)`), 30 s:
+`13088 ms  etcs-dmi esp32p4 link: test: the frame drawn again, its write-back given up after one poll`
+`13193 ms  etcs-dmi esp32p4 link: halt: the frame's write-back did not end, L1_NOT_ENDED`
+`13245 ms  rst:0x3 (SW_SYS_RESET),boot:0x30f (SPI_FAST_FLASH_BOOT)`
+`13921 ms  etcs-dmi esp32p4 link: the panel streams at 627 ms`
+`23292 ms  etcs-dmi esp32p4 link: stream at 10012 ms, frames read 533 stood 0 longest 0 vsyncs 535 underruns 0, bridge fifo 0x00000310`
+
+**The control**, the shipped link 72 s: `29 ms rst:0x1 (POWERON)`, no other `rst:`, no halt, `70389 ms  etcs-dmi esp32p4 link: stream at 70026 ms, frames read 3991 stood 0 longest 0 vsyncs 3994 underruns 0, bridge fifo 0x00000306`.
+
+**The watchdog probe** (B11830): `wdt_main.adb` starts `Start_CPU_MHz` / `Start_Mem_MHz` of its variant's rate by the switch's outcome; built, not run on the chip.
+
+Verification: `test/check.sh` green; the emulator's nine modes and `ports/dmi/run.sh riscv` green (link: `the panel streams at 905 ms`, the co-simulated panel). The README's box and cache sections and `doc/dev/targets.md` follow.

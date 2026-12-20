@@ -28,6 +28,7 @@
 --  state: the mapping's flag, the stream's, the kept DMI frame (PSRAM).
 
 with Interfaces;
+with ESP32P4_Cache_Plan;
 with ESP32P4_DSI;
 with ESP32P4_Panel;
 with ESP32P4_VDMA_Plan;
@@ -78,13 +79,19 @@ package ESP32P4_Display is
                             Bytes    : out Natural);
 
    --  The panel's frame drawn from the DMI's frame Frame, and Frame kept
-   --  (in the PSRAM after the panel's frame) for Update
-   procedure Draw (Frame : ESP32P4_Panel.Frame_T);
+   --  (in the PSRAM after the panel's frame) for Update; Outcome the
+   --  write-back's from the core's caches (ESP32P4_Cache.Frame_Written:
+   --  anything but Written leaves the glass's picture unknown)
+   procedure Draw (Frame   : ESP32P4_Panel.Frame_T;
+                   Outcome : out ESP32P4_Cache_Plan.Outcome_T);
 
    --  After a Draw: only the panel pixels of the DMI pixels that changed
    --  since the frame kept (ESP32P4_Panel.Refresh), which Frame then
-   --  replaces; Changed counts those DMI pixels
-   procedure Update (Frame : ESP32P4_Panel.Frame_T; Changed : out Natural);
+   --  replaces; Changed counts those DMI pixels, Outcome as Draw's
+   --  (Written when nothing changed)
+   procedure Update (Frame   : ESP32P4_Panel.Frame_T;
+                     Changed : out Natural;
+                     Outcome : out ESP32P4_Cache_Plan.Outcome_T);
 
    --  The VDMA started on the panel's frame and the video on; Started
    --  False when the channel refused the block
