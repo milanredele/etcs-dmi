@@ -32,6 +32,7 @@ with ESP32P4_Board;       use ESP32P4_Board;
 with ESP32P4_Clock;
 with ESP32P4_Display;
 with ESP32P4_DSI;         use ESP32P4_DSI;
+with ESP32P4_DSI_Bus;
 with ESP32P4_DSI_Picture;
 with ESP32P4_DSI_Test;
 with ESP32P4_PSRAM;
@@ -127,6 +128,10 @@ begin
       ESP32P4_PSRAM.Start_Rate := (1, 1, 2, True, True, 0, True);
    end if;
    ESP32P4_Clock.Start;
+   --  the control pix100: the PSRAM's bus held at 100 MHz
+   if ESP32P4_DSI_Bus.Override then
+      ESP32P4_PSRAM.Start_Rate := ESP32P4_DSI_Bus.Rate;
+   end if;
    ESP32P4_Display.Prepare (Ready);
    if not Ready then
       Put_Line ("dsi: done");

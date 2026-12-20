@@ -17,8 +17,9 @@
 #   ports/esp32p4/build.sh link   # obj/esp32p4/link/link.bin and link.xip:
 #                                 # the DMI's box with its link to the
 #                                 # on-board over the EMAC (ports/esp32p4/link)
-#   ports/esp32p4/build.sh dsi    # obj/esp32p4/dsi/dsi.bin: the display's
-#                                 # driver and the panel's start (ports/esp32p4/dsi)
+#   ports/esp32p4/build.sh dsi    # obj/esp32p4/dsi/dsi.bin and dsi.xip: the
+#                                 # display's driver and the panel's start
+#                                 # (ports/esp32p4/dsi)
 #   ports/esp32p4/build.sh picture  # obj/esp32p4/picture/picture.bin and
 #                                 # picture.xip: the DMI's planning_fs on the
 #                                 # panel's frame (ports/esp32p4/picture)
@@ -115,12 +116,13 @@ esac
 mkdir -p "$OUT"
 # the start and the memory map are not in gprbuild's dependencies
 rm -f "$OUT/$EXE" "$OUT/$EXE.bin" "$OUT/$EXE.xip" "$OUT/probe"
-# a test's variant (ESP32P4_TEST) other than the last built here: every
-# unit compiled again (the variants' files may share a time stamp, which
-# is all gprbuild compares)
-VARIANT=${ESP32P4_TEST:-none}
+# a test's variant (ESP32P4_TEST) or a host other than the last built
+# here: every unit compiled again (the variants' files may share a time
+# stamp, which is all gprbuild compares; clock, i2c and supply keep one
+# object directory for both hosts)
+VARIANT="${ESP32P4_TEST:-none} ${ESP32P4_HOST:-emulator}"
 FORCE=
-LAST_VARIANT=none
+LAST_VARIANT="none emulator"
 [ -f "$OUT/variant" ] && LAST_VARIANT=$(cat "$OUT/variant")
 [ "$LAST_VARIANT" = "$VARIANT" ] || FORCE=-f
 echo "$VARIANT" > "$OUT/variant"
@@ -144,17 +146,17 @@ sh "$ROOT/ports/mem/check_map.sh" "$OUT/$EXE.map" "esp32p4: $EXE" || exit 1
 
 "$TOOLCHAIN/bin/$TRIPLET-size" -A "$OUT/$EXE" | \
    awk '$1 ~ /^\.(loader|text|rodata|data|bss|stack)$/ { printf "%-8s %7d B at 0x%08x\n", $1, $2, $3 }'
-if [ "$EXE" = echo ] || [ "$EXE" = dsi ] || [ "$EXE" = i2c ] || [ "$EXE" = psram ] || [ "$EXE" = clock ] || [ "$EXE" = supply ] || [ "$EXE" = watchdog ]; then
+if [ "$EXE" = echo ] || [ "$EXE" = i2c ] || [ "$EXE" = psram ] || [ "$EXE" = clock ] || [ "$EXE" = supply ] || [ "$EXE" = watchdog ]; then
    python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/$EXE" "$OUT/$EXE.bin"
 else
    python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" "$OUT/$EXE" "$OUT/$EXE.bin" \
       --xip "$OUT/$EXE.xip"
 fi
 python3 -I "$ROOT/ports/esp32p4/tools/esp_image.py" --check "$OUT/$EXE.bin"
-if [ "$EXE" = dmi ] || [ "$EXE" = link ] || [ "$EXE" = picture ]; then
+if [ "$EXE" = dmi ] || [ "$EXE" = link ] || [ "$EXE" = dsi ] || [ "$EXE" = picture ]; then
    echo "esp32p4: built; to flash: write_flash 0x2000 $OUT/$EXE.bin 0x10000 $OUT/$EXE.xip"
    exit 0
-elif [ "$EXE" = echo ] || [ "$EXE" = dsi ] || [ "$EXE" = i2c ] || [ "$EXE" = psram ] || [ "$EXE" = clock ] || [ "$EXE" = supply ] || [ "$EXE" = watchdog ]; then
+elif [ "$EXE" = echo ] || [ "$EXE" = i2c ] || [ "$EXE" = psram ] || [ "$EXE" = clock ] || [ "$EXE" = supply ] || [ "$EXE" = watchdog ]; then
    echo "esp32p4: built; to flash: write_flash 0x2000 $OUT/$EXE.bin"
    exit 0
 fi

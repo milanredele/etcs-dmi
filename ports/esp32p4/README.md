@@ -1896,6 +1896,52 @@ attribution, the lane rate above 1000 Mbit/s that 83.33 MHz x 24 bits
 over two lanes needs, the clock lane's mode): B11482. Until then the
 programs send `esp_lcd_ili9881c`'s table.
 
+**The dsi program's code in flash** (2026-12-20): the program and its
+test variants outgrew the 64 KB of L2MEM the ROM loads (the default
+64 096 B, `osr80` over by 3 600 B: `region LOADER overflowed`), so it
+takes the start and the memory map of `ports/esp32p4/dmi` as the picture
+and the box do: the code and the constants executed in place from flash
+at 0x4001_0000 (`dsi.xip` for flash offset 0x10000, 67 424 B for the
+default, 74 512 B for `osr80`), only the start and the variables'
+initial values in the loaded image (`dsi.bin`, 1 232 B). A run on the
+chip names both files: `ESP32P4_HOST=board ports/esp32p4/build.sh dsi`,
+then `ports/esp32p4/board.sh -t 20 -u "dsi: done"
+obj/esp32p4/dsi-board/dsi.bin obj/esp32p4/dsi-board/dsi.xip` (the
+commands above with `dsi.bin` alone are those of their day). On the
+chip from flash: `1045 ms dsi: video started`, `2055 ms dsi: in 1000
+ms 42 frames read, 4 stood ( 4 in a row), 43 vsyncs, 0 underruns`.
+**Every variant of every board program builds** by
+`ports/esp32p4/build_all.sh` (124 builds, both hosts, 158 s on this
+machine: not in `test/check.sh`; a program's name limits it,
+`build_all.sh dsi`); `build.sh` compiles everything again when the
+variant or the host differs from the last build in that directory.
+
+**The pixel clock at 80 MHz, on the chip, 2026-12-20** (the PSRAM's bus
+at 200 MHz, the core 320 and the memory clock 80 unless said; the
+figure of `ESP32P4_Display.Measure`, frames read by the VDMA's source
+address against the bridge's vertical syncs). The dsi program at 80
+MHz (`pix80`; the same as `Kit_Panel` at 80, three cold starts): `dsi:
+in the minute to second 60 3464 frames read, 3 stood ( 3 in a row),
+3457 vsyncs, 0 underruns`, the three stood in the first second after
+the stream's start (`56 frames read, 3 stood ( 3 in a row), 57 vsyncs`,
+the same at 60 MHz), every later second `58 frames read, 0 stood`. The
+control `pix100` (the bus held at 100 MHz) reads starved: `28 frames
+read, 71 stood ( 3 in a row), 57 vsyncs, 29 underruns` in every second
+of 32. `pix400` (switched, 400 / 200 / 200 / 100): 31 seconds of `57`
+or `58 frames read, 0 stood ( 0 in a row)`, 0 underruns. The picture
+program at 80 MHz (`pix80`; three cold starts, the digest `1e2b7b3d...`
+and the dial's 20 cycles as at 60): `picture: in 10 s 577 frames read, 0
+stood ( 0 in a row), 577 vsyncs, 0 underruns`. **The box does not keep
+up at 80 MHz** (`link` at 80 MHz, 70 s): `stream at 70049 ms, frames
+read 2352 stood 745 longest 3 vsyncs 3983 underruns 1312`, an underrun
+in a third of the frames; with the memory clock at 106 MHz (`link`
+variant `mem107`, 30 s) `frames read 1101 stood 0 longest 0 vsyncs 1685
+underruns 0` (the box's loop samples the figure between its draws, so
+its frames read count fewer than were read: the stood samples and the
+underruns are its figure). So `Kit_Panel` stays at 60 MHz (43.2 Hz)
+until the box keeps up (B11850); the shipped dsi and picture programs
+take it, `pix80` takes 80 MHz in both.
+
 ## The DMI's picture on the panel (ports/esp32p4/picture)
 
 **The panel's rate, on the board, 2026-12-18** (the PSRAM's bus at
@@ -1913,6 +1959,10 @@ is 50 ms, so every picture of the DMI is shown at least twice. **On the
 glass (the user, the same evening): the DMI's `planning_fs` steady, the
 colours right, the right way up, not mirrored**: the byte order of a
 row, the quarter turn and the 3:2 placement hold on the panel.
+After `picture: done` the program serves the stream and prints its
+figure every 10 s (2026-12-20, 60 MHz: `picture: in 10 s 432 frames
+read, 0 stood ( 0 in a row), 432 vsyncs, 0 underruns`); its variant
+`pix80` runs the panel at 80 MHz (`ESP32P4_Picture_Pixel`).
 
 `ESP32P4_Picture_Main` joins the two programs: the DMI renders
 `planning_fs` as `ports/esp32p4/dmi`'s program does (its start, its

@@ -51778,3 +51778,55 @@ with one `rst:0x1` line each; the control, `wdtnofeed` at 320: `1075 ms ... 1009
 **Item 2, the brown-out's reset armed (B11641).** `ESP32P4_Brownout` (`supply/plan`, 12 checks in `obj/esp32p4_supply_test`, now 42) and `ESP32P4_Brownout_Chip`, called by `ESP32P4_Start.Start` after the switch: the two approved words only, each register read back before and after, a word neither the ROM's nor the armed one refused. Built straight into the start (not first as a variant of `first`) and run on the chip in the box before any other program carried it. On the chip: `rst:0x1 (POWERON)`, `start: supply SWITCHED; brown-out ARMED (read fib 0xffffffff mode1 0x00000000); clock: ON_PLL, cpll cpu 320 ...`; after the RTC watchdog's reset (`rst:0x10`, two) `brown-out ARMED (read fib 0xffffffff mode1 0x00000000)` (that reset restores them); after the software restart (`illegal`, `rst:0x3 (SW_SYS_RESET)`) `start: supply ALREADY_SWITCHED; brown-out ALREADY_ARMED (read fib 0xfffffffd mode1 0x80000000)`. No `rst:0xf`. The reset itself is not exercised: nobody lowers the supply on this bench. The emulator reads 0: `brown-out REFUSED, nothing written`. The dsi program's image grew past the emulator's 64 KiB flash with the start's lines (59 392 B at 0x2000): `run.sh dsi` packs a flash of 128 KiB.
 
 **Items 3 and 4: not done** (the budget): the clocks at 400 / 200 / 200 / 100 (B11680) wait for the three cold starts of each program, the box's soak, the psram soak, the timer against the host's clock and the control `core400`; the default stays 320 / 80 / 80 / 80. B11791 open.
+
+### The dsi program in flash and the pixel clock at 80 MHz (e8/esp32p4-pixel) (2026-12-20)
+
+**The pixel clock stays 60 MHz (43.2 Hz): the box does not keep up at
+80 MHz with its clocks at 320 / 80** (`link` at 80 MHz, 70 s:
+`stream at 70049 ms, frames read 2352 stood 745 longest 3 vsyncs 3983
+underruns 1312`; B11850). Item 0 (B11751 done): after the round's merges
+`ESP32P4_TEST=osr80 ESP32P4_HOST=board ports/esp32p4/build.sh dsi` ended
+in `region 'LOADER' overflowed by 3600 bytes` (the default 64 096 B of
+the region's 65 536, which `eth/memory.ld` names, not `first/memory.ld`);
+the dsi project now takes `dmi/memory.ld` and `esp32p4_dmi_start.S` (code
+and constants in place from flash at 0x4001_0000: `dsi.xip` 67 424 B,
+`osr80` 74 512 B; `dsi.bin` 1 232 B), the `-Os` of its main and its AXI
+monitor (there for the region) dropped; `run.sh dsi` packs both files.
+On the chip from flash: `1045 ms dsi: video started, vdma status
+0x00000000`. `ports/esp32p4/build_all.sh`: `esp32p4: build_all: 124
+builds of first dmi echo link dsi picture i2c psram clock supply passed
+in 158 s` (not in `test/check.sh`); `build.sh` compiles again on a
+change of host as of variant (clock, i2c, supply keep one object
+directory for both hosts). Item 1, on the chip (the PSRAM's bus 200 MHz,
+320 / 80 / 80 / 80 unless said; `Kit_Panel` at 80 MHz in the build, now
+the dsi variant `pix80`), three cold starts (each flashed: `board.sh -n`
+found the other package's program in the flash): dsi `in the minute to
+second 60 3464 frames read, 3 stood ( 3 in a row), 3457 vsyncs, 0
+underruns`, the three in the first second (`2054 ms dsi: in 1000 ms 56
+frames read, 3 stood ( 3 in a row), 57 vsyncs, 0 underruns`; at 60 MHz
+from flash `42 frames read, 4 stood ( 4 in a row), 43 vsyncs`), then
+`58 frames read, 0 stood ( 0 in a row), 58 vsyncs, 0 underruns`; the
+second and third start the same in 12 s each. The control `pix100` (the
+bus held at 100 MHz by `ESP32P4_DSI_Bus`): `bus asked 100 MHz, taken 100
+MHz`, `28 frames read, 71 stood ( 3 in a row), 57 vsyncs, 29 underruns`
+and the like in all 32 seconds. `pix400`: `cpll cpu 400 mem 200 sys 200
+apb 100 MHz`, 31 of 31 seconds `0 stood ( 0 in a row)`, `0 underruns`.
+The picture program, a figure's line added (`picture: in 10 s`), at 80
+MHz (`pix80`), three starts: `frame sha256 1e2b7b3d...221d3d`, `the
+dial moved 20 cycles`, `picture: in 10 s 577 frames read, 0 stood ( 0
+in a row), 577 vsyncs, 0 underruns`, `576 ... 576`; at 60 MHz `432
+frames read, 0 stood ( 0 in a row), 432 vsyncs, 0 underruns`. The box
+with the memory clock at 106 (`link` variant `mem107`, 30 s): `frames
+read 1101 stood 0 longest 0 vsyncs 1685 underruns 0` (its loop samples
+between its draws: frames read undercount, stood and underruns are its
+figure). The emulator: `run.sh` green in its nine modes, `ports/dmi/run.sh
+riscv` equal; `obj/esp32p4_dsi_test` 60 checks (at 80 MHz 61: HSA 78,
+HBP 373, HTOTAL 1628 byte clocks, 57 639 mHz, the divider 3). The
+board programs' stack 26 464 / 26 832 / 27 040 B (the picture +64: its
+figure's loop). Item 3 (B11750): CFG1 bit 3 at 0 (variant `hs0`,
+`HS_Sel_Src` False): `dsi: phase 1 in 10 s 431 frames read, 4 stood (
+4 in a row), 432 vsyncs, 0 underruns` (No_Status unserved), `dsi: phase
+2 in 10 s 0 frames read, 1998 stood ( 1998 in a row)`, `the stream
+stands` (By_Core unserved): as with the bit set; ESP-IDF's
+`dw_gdma_ll.h` (v5.5.4) calls it `cfg1.hs_sel_src`, ignored for a memory
+source. The shipped words keep it (dropping it is left, B11750).

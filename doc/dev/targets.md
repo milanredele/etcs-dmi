@@ -118,6 +118,10 @@ chip's.
 the image the chip's ROM starts from (our own packer,
 [ports/esp32p4/tools/esp_image.py](../../ports/esp32p4/tools/esp_image.py)),
 and runs it under Espressif's ESP Emulator with the chip's own mask ROM.
+[ports/esp32p4/build_all.sh](../../ports/esp32p4/build_all.sh) builds
+every test variant of every program for the emulator and for the chip,
+the first failure ending it (two and a half minutes: outside the whole
+check).
 The drivers are our own, written from Espressif's reference manual (the
 panel's start sequence is carried over as data from the maker's driver,
 with its attribution in the unit); the vendor's SDK is not linked.
