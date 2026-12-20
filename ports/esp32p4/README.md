@@ -363,6 +363,43 @@ core's cycle counter (B11055), both pure and tested on the host by
 `ESP32P4_CPU_Clock.Start`: "The supply" below) and prints its line;
 `ESP32P4_Clock` (ports/esp32p4/link) measures the core's rate against the
 system timer at its start and checks the timer at every read.
+
+**What follows the tree's rates** (read from the sources, 2026-12-20,
+before 400 / 200 / 200 / 100 MHz was tried): UART0, the flash and the
+system timer keep the crystal (`ESP32P4_CPU_Clock`'s heading; the lines
+at 400 MHz came unchanged); the system timer's 16 MHz is
+`ESP32P4_Clock_Check.Ticks_Per_Ms`, whose constants (the window, the 5 %)
+do not depend on the core: the rate is measured at the start
+(`link/esp32p4_clock.adb` from `ESP32P4_CPU_Clock.CPU_MHz`) and the
+check followed it (`checked on the chip within 5 %` at 400 MHz); the RTC
+watchdog counts the slow clock (`ESP32P4_Watchdog_Plan.Slow_Hz`);
+`ESP32P4_Supply_Chip`'s wait counts `mcycle` at 400 cycles a
+microsecond and runs on the crystal, before the clock; `ESP32P4_Delay`
+waits on the system timer, its `Core_Hz` the measured rate; the echo
+program's time divides by `CPU_MHz`; the I2C master's source is the
+crystal (`i2c/esp32p4_i2c.adb`, I2C0_CLK_SRC_SEL 0), its constraint 2
+(`Holds_With_APB`) only easier with a faster APB clock (the scan at 400:
+`0x18 0x45 0x5d`); the EMAC's MDC is the APB clock / 42 (MIICSRCLK 0,
+which the manual names for 80 MHz only: 2.4 MHz at 100, within the 2.5
+MHz; the PHY found at 400); the DSI's PLL reference is the crystal, its
+configuration clock PLL_F20M and the DPI clock PLL_F240M divided
+(`dsi/esp32p4_dsi.adb`), the bridge's and the VDMA's bus clocks the
+system clock; the PSRAM's bus comes from the MPLL (400 MHz,
+`ESP32P4_PSRAM_Tuning.MPLL_MHz`), not the CPLL; the polls bounded by a
+count (`Max_Polls` of the I2C, the DSI and the EMAC, the clock's own)
+end 1.25 times sooner at 400 MHz. **Tried on the chip, 2026-12-20, with
+the switch** (three cold starts each): `start: supply SWITCHED; clock:
+ON_PLL, cpll cpu 400 mem 200 sys 200 apb 100 MHz, cpll reg8 0xc5`;
+`dmi` the golden's digest, `render 2234987 instructions, 6922062
+cycles` (6262453 at 320); `dsi` `commands sent 203`, the panel's
+identity `98 81 5c`; `picture` the digest twice, the dial's cycle `27
+ms of the clock` (31 at 320); `i2c` the scan; `first` its lines. **The
+box (`link`) at 400 MHz is reset once by the RTC watchdog at every cold
+start**: `1026 ms ... link: watchdog 1000 ms, config 0x88012214 stage 1
+119000 of the slow clock`, `1066 ms rst:0x10 (CHIP_LP_WDT_RESET)`, then
+the program again, switched again (`READY`, the reset restores the
+ROM's supply) and on (B11770). So the default stays 320 / 80 / 80 / 80
+MHz with the switch.
 `ports/esp32p4/build.sh clock` builds the probe `first/clock_main.adb`.
 
 | Fact | Source |
