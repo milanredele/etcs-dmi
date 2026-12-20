@@ -51659,7 +51659,10 @@ control (rbfault: the core on the crystal, `ESP32P4_PSRAM.Unguarded`)
 `psram: 33554432 B through 0x48000000, 25166851 differences`; the
 program as it ships (core on the crystal) `psram: rate asked 200 MHz
 refused, 30 MHz tried: the memory clock 20 MHz carries a bus of at most
-80 MHz` (B11791); dsi and picture three cold starts each, `display:
+80 MHz` (B11791); the soak (variant soak at the rate built in, nine
+minutes: a run over ten is not allowed on the shared board) `soak: 541
+s, passes 194, 6509559808 B read, 0 B differ`, its end scan none (the
+reference overwritten, B11791); dsi and picture three cold starts each, `display:
 PSRAM up, 33554432 B, echo 0x5a6b7c8d, bus asked 200 MHz, taken 200
 MHz, window 4 .. 26, point 15, margin`, `dsi: panel identity ... 98 81
 5c, OK`, `picture: the dial's last frame sha256 1e2b7b3d...` (the
