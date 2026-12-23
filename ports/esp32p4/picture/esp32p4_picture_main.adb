@@ -43,6 +43,7 @@ with ESP32P4_Clock;
 with ESP32P4_Display;
 with ESP32P4_DSI;     use ESP32P4_DSI;
 with ESP32P4_Panel;
+with ESP32P4_Picture_Filter;
 with ESP32P4_Picture_Pixel;
 with ESP32P4_DMI_Outbox;
 with ESP32P4_SHA256;
@@ -97,7 +98,10 @@ procedure ESP32P4_Picture_Main is
       end if;
       for Y in First_Row .. First_Row + Count - 1 loop
          ESP32P4_Panel.Panel_Line
-           (ESP32P4_Panel.Default_Placement, DMI_Frame, Y, Expected);
+           ((Turn   => ESP32P4_Panel.Default_Placement.Turn,
+             Scale  => ESP32P4_Panel.Default_Placement.Scale,
+             Filter => ESP32P4_Picture_Filter.Filter),
+            DMI_Frame, Y, Expected);
          declare
             Plain : ESP32P4_Panel.Line_T
               with Import, Volatile, Address => To_Address
@@ -342,6 +346,10 @@ begin
    Put (", ");
    Put_Line (Status_T'Image (Result));
    if Result = OK then
+      --  nearest, or by area in the variant area
+      ESP32P4_Display.Use_Filter (ESP32P4_Picture_Filter.Filter);
+      Put ("picture: the panel's filter ");
+      Put_Line (ESP32P4_Panel.Filter_T'Image (ESP32P4_Picture_Filter.Filter));
       I2 := Instructions;
       ESP32P4_Display.Draw (DMI_Frame, Drawn);
       I3 := Instructions;

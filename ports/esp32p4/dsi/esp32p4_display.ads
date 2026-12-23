@@ -150,4 +150,9 @@ package ESP32P4_Display is
    --  program's test variant axi80); 0 keeps Kit_Panel's
    procedure Use_Pixel_KHz (KHz : Natural);
 
+   --  How the panel's pixels take their colours from the next Draw on, in
+   --  place of the default placement's (the picture program's test variant
+   --  area); called before Draw: Update draws over what Draw drew
+   procedure Use_Filter (Filter : ESP32P4_Panel.Filter_T);
+
 end ESP32P4_Display;

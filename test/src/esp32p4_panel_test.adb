@@ -22,15 +22,19 @@
 --  drawn against the frame's colours, a one-pixel line's thickness, the
 --  whole picture against a second derivation that owes nothing to
 --  ESP32P4_Panel (Naive_Differences: the frame turned, scaled in floating
---  point, coloured by Table 4 written out), and the GT9271's report on
---  its documented layout.
+--  point or by the areas shared, coloured by Table 4 written out), by area
+--  a flat colour exact and a line's weight the same wherever it lies (with
+--  the nearest pixel's two widths as the control), the refresh of random
+--  changes against the whole picture, and the GT9271's report on its
+--  documented layout.
 --    obj/esp32p4_panel_test                          # the checks
---    obj/esp32p4_panel_test --pictures FRAME DIR     # also two PPM files
+--    obj/esp32p4_panel_test --pictures FRAME DIR     # also three PPM files
 --  With --pictures it writes the frame FRAME (640 x 480, a byte a pixel,
 --  as `DUMP=1 obj/dmi_test` leaves test/golden/<name>.actual) as the
---  panel shows it, turned clockwise, 1:1 and 3:2, to DIR/panel_1to1.ppm
---  and DIR/panel_3to2.ppm, after checking the default placement's
---  picture of FRAME against the second derivation (one check more).
+--  panel shows it, turned clockwise, 1:1 and 3:2 by the nearest DMI pixel
+--  and by area, to DIR/panel_1to1.ppm, DIR/panel_3to2.ppm and
+--  DIR/panel_3to2_area.ppm, after checking the two enlarged pictures of
+--  FRAME against the second derivation (two checks more).
 
 with Ada.Command_Line;
 with Ada.Directories;
@@ -294,13 +298,17 @@ procedure ESP32P4_Panel_Test is
    end Check_Report;
 
    --  The panel's picture of Frame derived a second way, owing nothing to
-   --  ESP32P4_Panel but the placement's two names: the frame turned first
+   --  ESP32P4_Panel but the placement's three names: the frame turned first
    --  into a picture of its own (Clockwise: the DMI's top row becomes the
    --  right column), that picture scaled by a real factor (1.0 or 1.5)
    --  and centred, each panel pixel's centre divided back by the factor in
    --  floating point and truncated, the colour from Table 4 of DMI
-   --  5.2.1.3.1 written out (an index above it black), blue first. The
-   --  number of panel pixels where Panel_Line's picture differs.
+   --  5.2.1.3.1 written out (an index above it black), blue first. By
+   --  area: the panel pixel's square against every DMI pixel's square
+   --  near it, both in thirds of a DMI pixel, the overlaps' areas the
+   --  weights (their sum must be the panel pixel's whole area), the mean
+   --  rounded to the nearest, a half upwards. The number of panel pixels
+   --  where Panel_Line's picture differs.
    function Naive_Differences (P : Placement_T) return Natural is
       type Table_T is array (0 .. 11, 0 .. 2) of Unsigned_8;
       --  Table 4, Nr 1 to 12, red, green, blue
@@ -321,7 +329,47 @@ procedure ESP32P4_Panel_Test is
       Index    : Unsigned_8;
       C, R     : Integer;
       FX, FY   : Float;
-      Want     : array (0 .. 2) of Unsigned_8;
+      type Want_T is array (0 .. 2) of Unsigned_8;
+      Want     : Want_T;
+
+      --  The length the panel pixel U (from the picture's edge) and the
+      --  turned picture's pixel C share, in thirds of a DMI pixel
+      function Shared (U, C : Integer) return Natural is
+        (Integer'Max
+           (0, Integer'Min (2 * U + 2, 3 * C + 3) - Integer'Max (2 * U, 3 * C)));
+
+      function Mean (U, V : Natural) return Want_T is
+         Sum   : array (0 .. 2) of Natural := (others => 0);
+         Area  : Natural := 0;
+         W     : Natural;
+         Index : Unsigned_8;
+      begin
+         for R in Integer'Max (0, 2 * V / 3 - 2)
+                  .. Integer'Min (Turned_H - 1, 2 * V / 3 + 2)
+         loop
+            for C in Integer'Max (0, 2 * U / 3 - 2)
+                     .. Integer'Min (Turned_W - 1, 2 * U / 3 + 2)
+            loop
+               W := Shared (U, C) * Shared (V, R);
+               Index := (if P.Turn = Clockwise
+                         then Frame (640 * (479 - C) + R)
+                         else Frame (640 * C + (639 - R)));
+               Area := Area + W;
+               if Index <= 11 then
+                  for K in Sum'Range loop
+                     Sum (K) := Sum (K)
+                       + W * Natural (Table (Integer (Index), 2 - K));
+                  end loop;
+               end if;
+            end loop;
+         end loop;
+         if Area /= 4 then
+            N := N + 1;
+         end if;
+         return (Unsigned_8 (Float'Floor (Float (Sum (0)) / 4.0 + 0.5)),
+                 Unsigned_8 (Float'Floor (Float (Sum (1)) / 4.0 + 0.5)),
+                 Unsigned_8 (Float'Floor (Float (Sum (2)) / 4.0 + 0.5)));
+      end Mean;
    begin
       for PY in 0 .. 1279 loop
          Panel_Line (P, Frame, PY, Made);
@@ -345,6 +393,9 @@ procedure ESP32P4_Panel_Test is
                            Table (Integer (Index), 1),
                            Table (Integer (Index), 0));
                end if;
+               if P.Filter = By_Area and then P.Scale = Three_Halves then
+                  Want := Mean (PX - Off_X, PY - Off_Y);
+               end if;
             end if;
             if Made (3 * PX) /= Want (0) or else Made (3 * PX + 1) /= Want (1)
               or else Made (3 * PX + 2) /= Want (2)
@@ -355,6 +406,213 @@ procedure ESP32P4_Panel_Test is
       end loop;
       return N;
    end Naive_Differences;
+
+   --  A flat frame of each of the twelve colours, and of an index above
+   --  them, by area: every panel pixel exactly the colour (Table 4 through
+   --  RGB_Colors; black above it) in the picture and black in the border,
+   --  which is every panel pixel's weights summing to the whole
+   procedure Check_Flat (Turn : Turn_T) is
+      P   : constant Placement_T := (Turn, Three_Halves, By_Area);
+      C   : General_Parameters.RGB;
+      Bad : Natural := 0;
+   begin
+      for Index in Unsigned_8 range 0 .. 12 loop
+         Second.all := (others => Index);
+         for Y in Panel_Y loop
+            Panel_Line (P, Second.all, Y, Line);
+            C := (0, 0, 0);
+            if Index <= 11 and then Y in Top (P) .. Top (P) + Height (P) - 1
+            then
+               C := General_Parameters.RGB_Colors
+                      (General_Parameters.Color'Val (Index));
+            end if;
+            for X in Panel_X loop
+               if Line (3 * X) /= Unsigned_8 (C.B)
+                 or else Line (3 * X + 1) /= Unsigned_8 (C.G)
+                 or else Line (3 * X + 2) /= Unsigned_8 (C.R)
+               then
+                  Bad := Bad + 1;
+               end if;
+            end loop;
+         end loop;
+      end loop;
+      Check (Bad = 0, Turn'Image & " by area: a flat colour stays exactly "
+             & "itself," & Bad'Image & " panel pixels differ");
+   end Check_Flat;
+
+   --  A line of one DMI pixel, white on black, at every place: the sum of
+   --  its green over the panel pixels across it, the least and the most
+   --  over the places. DMI lines (rows) through one panel line; DMI
+   --  columns down the panel, the first and the last sixteen.
+   procedure Line_Weights (P : Placement_T; Least, Most : out Natural) is
+      Column : constant Panel_X := Left (P) + Width (P) / 2;
+      Sum    : Natural;
+   begin
+      Least := Natural'Last;
+      Most := 0;
+      Second.all := (others => 1);
+      for DY in DMI_Y loop
+         for X in DMI_X loop
+            Second (DY * DMI_Width + X) := 0;
+         end loop;
+         Panel_Line (P, Second.all, Top (P) + Height (P) / 2, Line);
+         Sum := 0;
+         for X in Panel_X loop
+            Sum := Sum + Natural (Line (3 * X + 1));
+         end loop;
+         Least := Natural'Min (Least, Sum);
+         Most := Natural'Max (Most, Sum);
+         for X in DMI_X loop
+            Second (DY * DMI_Width + X) := 1;
+         end loop;
+      end loop;
+      for DX in DMI_X loop
+         if DX in 0 .. 15 | DMI_X'Last - 15 .. DMI_X'Last then
+            for Y in DMI_Y loop
+               Second (Y * DMI_Width + DX) := 0;
+            end loop;
+            Sum := 0;
+            for Y in Panel_Y loop
+               Panel_Line (P, Second.all, Y, Line);
+               Sum := Sum + Natural (Line (3 * Column + 1));
+            end loop;
+            Least := Natural'Min (Least, Sum);
+            Most := Natural'Max (Most, Sum);
+            for Y in DMI_Y loop
+               Second (Y * DMI_Width + DX) := 1;
+            end loop;
+         end if;
+      end loop;
+   end Line_Weights;
+
+   --  By area a line of one DMI pixel weighs one and a half panel pixels
+   --  (255 and the half 128) wherever it lies; the control: the same sums
+   --  by the nearest DMI pixel are one panel pixel and two
+   procedure Check_Line_Weights (Turn : Turn_T) is
+      Least, Most : Natural;
+   begin
+      Line_Weights ((Turn, Three_Halves, By_Area), Least, Most);
+      Check (Least = 383 and Most = 383,
+             Turn'Image & " by area: a line of one DMI pixel weighs"
+             & Least'Image & " .." & Most'Image & ", not 383 everywhere");
+      Line_Weights ((Turn, Three_Halves, Nearest), Least, Most);
+      Check (Least = 255 and Most = 510,
+             Turn'Image & " nearest: a line of one DMI pixel weighs"
+             & Least'Image & " .." & Most'Image & ", not 255 .. 510");
+   end Check_Line_Weights;
+
+   --  The filter changes neither the extent nor the touch's mapping, and
+   --  nothing at all at 1:1
+   procedure Check_Filter_Apart (Turn : Turn_T) is
+      Bad : Natural := 0;
+      One : Line_T;
+   begin
+      for Scale in Scale_T loop
+         for Y in Panel_Y loop
+            for X in Panel_X loop
+               if Source ((Turn, Scale, By_Area), X, Y)
+                 /= Source ((Turn, Scale, Nearest), X, Y)
+               then
+                  Bad := Bad + 1;
+               end if;
+            end loop;
+         end loop;
+      end loop;
+      Check (Bad = 0, Turn'Image & ": the filter changes no point's mapping");
+      Bad := 0;
+      for Y in Panel_Y loop
+         Panel_Line ((Turn, One_To_One, By_Area), Frame, Y, Line);
+         Panel_Line ((Turn, One_To_One, Nearest), Frame, Y, One);
+         if Line /= One then
+            Bad := Bad + 1;
+         end if;
+      end loop;
+      Check (Bad = 0, Turn'Image & ": the filter changes nothing at 1:1");
+   end Check_Filter_Apart;
+
+   --  Random changes of the DMI frame one after another (single pixels,
+   --  rectangles from one pixel up, any index, some above the colours),
+   --  each refreshed: the panel's frame equal to the whole picture drawn
+   --  again, every row that changed inside the rows told, no row told
+   --  when nothing changed. A generator of our own, so that a failure
+   --  comes again.
+   Seed : Unsigned_32 := 20261223;
+
+   function Random (Below : Positive) return Natural is
+   begin
+      Seed := Seed * 1664525 + 1013904223;
+      return Natural (Shift_Right (Seed, 8) mod Unsigned_32 (Below));
+   end Random;
+
+   procedure Check_Random_Refresh
+     (P : Placement_T; Name : String; Aligned : Boolean)
+   is
+      Rounds : constant := 60;
+      Kept   : Frame_T
+        with Import,
+             Address => (if Aligned then Kept_At.all'Address
+                         else Odd (1)'Address);
+      Changed, Expected, First_Row : Natural;
+      Last_Row   : Integer;
+      Wrong      : Natural := 0;  --  rounds not equal to the whole picture
+      Outside    : Natural := 0;  --  rows changed and not told
+      Miscounted : Natural := 0;
+      X, Y, W, H : Natural;
+      Index      : Unsigned_8;
+   begin
+      Second.all := Frame;
+      Kept := Frame;
+      for Row in Panel_Y loop
+         Panel_Line (P, Frame, Row, Refreshed (Row));
+      end loop;
+      for Round in 1 .. Rounds loop
+         --  round 1 changes nothing
+         for Change in 2 .. Integer'Min (Round, 1 + Random (12) + 1) loop
+            X := Random (DMI_Width);
+            Y := Random (DMI_Height);
+            W := (if Random (2) = 0 then 1 else 1 + Random (40));
+            H := (if Random (2) = 0 then 1 else 1 + Random (40));
+            Index := (if Random (8) = 0 then Unsigned_8 (Random (256))
+                      else Unsigned_8 (Random (12)));
+            for J in Y .. Integer'Min (DMI_Y'Last, Y + H - 1) loop
+               for I in X .. Integer'Min (DMI_X'Last, X + W - 1) loop
+                  Second (J * DMI_Width + I) := Index;
+               end loop;
+            end loop;
+         end loop;
+         Expected := 0;
+         for I in Frame_T'Range loop
+            if Second (I) /= Kept (I) then
+               Expected := Expected + 1;
+            end if;
+         end loop;
+         Whole.all := Refreshed.all;
+         Refresh (P, Second.all, Kept, Refreshed.all, Changed,
+                  First_Row, Last_Row);
+         if Changed /= Expected or else Kept /= Second.all
+           or else (Changed = 0) /= (Last_Row < First_Row)
+         then
+            Miscounted := Miscounted + 1;
+         end if;
+         for Row in Panel_Y loop
+            if Refreshed (Row) /= Whole (Row)
+              and then Row not in First_Row .. Last_Row
+            then
+               Outside := Outside + 1;
+            end if;
+            Panel_Line (P, Second.all, Row, Whole (Row));
+         end loop;
+         if Refreshed.all /= Whole.all then
+            Wrong := Wrong + 1;
+         end if;
+      end loop;
+      Check (Wrong = 0, Name & ": random changes, not the whole picture after"
+             & Wrong'Image & " of" & Integer'Image (Rounds));
+      Check (Outside = 0 and Miscounted = 0,
+             Name & ": random changes," & Outside'Image
+             & " rows written and not told," & Miscounted'Image
+             & " rounds miscounted");
+   end Check_Random_Refresh;
 
    procedure Write_Pictures (Frame_File, Dir : String) is
       use Ada.Streams;
@@ -369,19 +627,29 @@ procedure ESP32P4_Panel_Test is
       for I in Raw'Range loop
          Frame (Natural (I) - 1) := Unsigned_8 (Raw (I));
       end loop;
-      declare
-         N : constant Natural := Naive_Differences (Default_Placement);
-      begin
-         Check (Last = Raw'Last and then N = 0,
-                Frame_File & ": the naive derivation of the default "
-                & "placement differs at" & N'Image & " panel pixels");
-      end;
-      for Scale in Scale_T loop
+      for Filter in Filter_T loop
          declare
+            N : constant Natural :=
+              Naive_Differences ((Clockwise, Three_Halves, Filter));
+         begin
+            Check (Last = Raw'Last and then N = 0,
+                   Frame_File & ": the naive derivation of the enlarged "
+                   & "picture, " & Filter'Image & ", differs at" & N'Image
+                   & " panel pixels");
+         end;
+      end loop;
+      for Picture in 1 .. 3 loop
+         declare
+            P    : constant Placement_T :=
+              (Turn   => Clockwise,
+               Scale  => (if Picture = 1 then One_To_One else Three_Halves),
+               Filter => (if Picture = 3 then By_Area else Nearest));
             Name : constant String :=
               Ada.Directories.Compose
-                (Dir, (if Scale = One_To_One then "panel_1to1.ppm"
-                       else "panel_3to2.ppm"));
+                (Dir, (case Picture is
+                          when 1 => "panel_1to1.ppm",
+                          when 2 => "panel_3to2.ppm",
+                          when 3 => "panel_3to2_area.ppm"));
             Head : constant String :=
               "P6" & ASCII.LF & "720 1280" & ASCII.LF & "255" & ASCII.LF;
             F    : File_Type;
@@ -390,8 +658,7 @@ procedure ESP32P4_Panel_Test is
             Create (F, Out_File, Name);
             String'Write (Stream (F), Head);
             for Y in Panel_Y loop
-               Panel_Line ((Turn => Clockwise, Scale => Scale), Frame, Y,
-                           Line);
+               Panel_Line (P, Frame, Y, Line);
                --  the panel's blue, green, red to the picture's red first
                for I in Line'Range loop
                   Out_Line (Stream_Element_Offset (I) + 1) :=
@@ -421,32 +688,47 @@ begin
 
    for Turn in Turn_T loop
       for Scale in Scale_T loop
-         Check_Placement ((Turn => Turn, Scale => Scale),
+         Check_Placement ((Turn => Turn, Scale => Scale, Filter => Nearest),
                           Turn_T'Image (Turn) & " " & Scale_T'Image (Scale));
-         declare
-            N : constant Natural := Naive_Differences ((Turn, Scale));
-         begin
-            Check (N = 0, Turn_T'Image (Turn) & " " & Scale_T'Image (Scale)
-                   & ": the naive derivation differs at" & N'Image
-                   & " panel pixels");
-         end;
-         Check_Refresh ((Turn, Scale), Turn_T'Image (Turn) & " "
-                        & Scale_T'Image (Scale) & " by words", True);
+         for Filter in Filter_T loop
+            declare
+               P    : constant Placement_T := (Turn, Scale, Filter);
+               Name : constant String :=
+                 Turn_T'Image (Turn) & " " & Scale_T'Image (Scale) & " "
+                 & Filter_T'Image (Filter);
+               N    : constant Natural := Naive_Differences (P);
+            begin
+               Check (N = 0, Name & ": the naive derivation differs at"
+                      & N'Image & " panel pixels");
+               Check_Refresh (P, Name & " by words", True);
+               Check_Random_Refresh (P, Name & " by words", True);
+            end;
+         end loop;
       end loop;
+      Check_Flat (Turn);
+      Check_Line_Weights (Turn);
+      Check_Filter_Apart (Turn);
    end loop;
-   Check_Refresh (Default_Placement, "the default placement by bytes", False);
+   for Filter in Filter_T loop
+      Check_Refresh ((Clockwise, Three_Halves, Filter),
+                     Filter'Image & " by bytes", False);
+      Check_Random_Refresh ((Clockwise, Three_Halves, Filter),
+                            Filter'Image & " by bytes", False);
+   end loop;
+   Check (Default_Placement.Filter = Nearest,
+          "the default placement takes the nearest DMI pixel");
 
    --  a one-pixel line: 1 panel pixel at 1:1; 1 or 2 at 3:2 by its parity
-   Check (Thickness ((Clockwise, One_To_One), 100) = 1
-          and Thickness ((Clockwise, One_To_One), 101) = 1,
+   Check (Thickness ((Clockwise, One_To_One, Nearest), 100) = 1
+          and Thickness ((Clockwise, One_To_One, Nearest), 101) = 1,
           "a one-pixel line at 1:1");
-   Check (Thickness ((Clockwise, Three_Halves), 100) = 1
-          and Thickness ((Clockwise, Three_Halves), 101) = 2,
+   Check (Thickness ((Clockwise, Three_Halves, Nearest), 100) = 1
+          and Thickness ((Clockwise, Three_Halves, Nearest), 101) = 2,
           "a one-pixel line at 3:2: 1 or 2 panel pixels");
 
    --  the index above the twelve colours drawn black
    declare
-      P : constant Placement_T := (Clockwise, One_To_One);
+      P : constant Placement_T := (Clockwise, One_To_One, Nearest);
       Q : constant Panel_Point_T := To_Panel (P, 7, 5);
    begin
       Panel_Line (P, Frame, Q.Y, Line);

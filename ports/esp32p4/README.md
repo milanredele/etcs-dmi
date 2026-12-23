@@ -656,7 +656,24 @@ format is RGB888, blue first in memory (the bridge's order, [TRM] Table 44.4-1, 
 the 24-bit values of Table 4 and RGB565 would change them; the DSI host
 takes RGB888 (`ports/esp32p4/dsi`). The enlarging samples at the panel pixels' centres: a DMI pixel
 becomes 1 or 2 panel pixels across by its parity, so a one-pixel line is
-1 or 2 pixels thick and the fonts' strokes are uneven alike; 5.2.1.2.2
+1 or 2 pixels thick and the fonts' strokes are uneven alike.
+**By area instead** (`Filter => By_Area`, B11913; the default stays
+`Nearest`, the choice the user's): each panel pixel is the mean of the
+DMI pixels it covers, blue, green and red apart after the palette, (S + 2) / 4
+truncated with S the sum of its four quarters (a half goes up; four equal
+values stay exact, so within one colour Table 4's values hold), and a
+one-pixel line weighs one and a half panel pixels wherever it lies.
+The mean is of the 24-bit code values, not of light. `Refresh` then
+redraws the 3 x 3 panel pixels of the 2 x 2 DMI pixels a change lies in
+and tells those rows. Under the emulator (2026-12-23, `run.sh picture`
+and `ESP32P4_TEST=area run.sh picture`, whose frame at the co-simulated
+panel equals the host's by area), nearest and by area: the dial's refresh
+of 1186 DMI pixels 800 154 and 681 437 instructions (by area a block
+is drawn once), the whole frame's draw 23 838 264 and 39 511 224; on
+the chip not measured (more bytes are written to the PSRAM).
+`test/tools/panel_stills.py` writes both as still pictures of nine
+goldens, or of those named, into `obj/panel-stills/` (`index.html`).
+On the scale: 5.2.1.2.2
 ("this 640 x 480 ratio shall form the basis for all object proportions
 independently of the resolution and of the size") holds for both scales;
 5.2.1.1.1's 180 x 135 mm is not reached by either (the panel's pixel is
@@ -665,7 +682,8 @@ mapping backwards: a point of the touch IC, taken in the panel's pixels,
 to a DMI pixel or "outside". `GT9271_Report.Parse` reads the touch IC's
 report (the layout of the Linux driver; the data sheet not read).
 `obj/esp32p4_panel_test` (in `test/check.sh`) checks every panel pixel and
-every DMI pixel's centre for both turns and scales; with
+every DMI pixel's centre for both turns and scales, and by area the flat
+colours, a line's weight and the refresh of random changes; with
 `--pictures FRAME DIR` it writes the frame as the panel shows it.
 
 ## The I2C bus, the panel's power and the touch (ports/esp32p4/i2c)
