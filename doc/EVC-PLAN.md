@@ -52066,3 +52066,15 @@ Nothing unproved in any state. The largest steps are always `Apply`'s postcondit
 **Not tried:** the iterated aggregate (the unit fills no table by a loop: `Close_Interval`'s loop is a sum).
 
 **Proposed.** The switch buys clearer contracts, not a cheaper proof: where a frame is written per component a delta aggregate is one VC and names every component, a component added later included; the wide checks need something else. If the project switches: -gnat2022 with -gnatwJ in the project files, a full proof on mains, no rewriting; no hurry.
+
+### Integration of round 119 (2026-12-23)
+
+Three small packages while the user travels (no board run, no full proof; one prover on one unit), the on-board's sources untouched on master.
+
+- **The usage guide's first step** (e8/guide-1, merged): the demo `scenario` plays a named script in steps the reader advances (the driver's touches by the generated tables' names, a caption, a mark on the DMI, each step's outcome asserted by `site_smoke.js`, with three wrong copies that fail at their own step), and `doc/guide/` has its first two chapters, start of mission and braking to a target; `site_docs.py --check` 15 pages, 11 demos. Found by it: **the DMI's clock stands still** (B11920: `MSG_STATUS` is sent only when another of its fields changes). The user's reading of the two pages is next; then the chapters left (what each needs is in B11915).
+- **Ada 2022 tried on one unit** (e8/ada2022-trial, its code on the branch `e8/ada2022-trial`, not merged; its records taken): the switch alone changes no check, no VC and no step on `EVC_Odometry` and on a unit that depends on it, the four compilers tried took it, and it brings GNAT's warning on every parenthesised array aggregate (1142 in the on-board's project); a delta aggregate took one postcondition from 4 VCs to 1 and gained nothing in another; **none of the five wide checks is wide by a frame condition: the coordinator's claims of B11912, that the switch would ease the wide checks and need no rewriting, fell.** The recommendation is now: no hurry; if switched, as one package on mains (the switch with the bracket warning off, a full proof), the constructs in new contracts only.
+- **The panel's enlargement by area weights** (e8/panel-area, merged; the default nearest): `ESP32P4_Panel`'s `Filter`, the panel test from 65 to 120 checks, `test/tools/panel_stills.py` and nine DMI pictures at 720 x 1280, nearest beside area, in `obj/panel-stills/` for the user's look. Under the emulator a dial's refresh by area takes 0.85 of nearest's instructions and a whole draw 1.66 (the coordinator's "about twice" fell). The default is the user's after the pictures and, later, the glass.
+
+**Verification.** At each merge: `evc_test` 19508, `dmi_test` 2558, 0 failures, the runner unchanged, 0 untriaged; `site_smoke.js` 0 failures before and after the guide's merge; `test/check.sh` on the closing tree. Not run: the full proof, the chain, anything on the board.
+
+**Costs.** The guide 9.7, the trial 7.1, the panel 4.4 USD: 21.3 USD (about 30 said at the launch). No review was planned for this round.
