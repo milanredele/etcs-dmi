@@ -52001,3 +52001,21 @@ The user, travelling (the machine on battery, the DMI's board not at hand): "let
 | e8/panel-area | the 3:2 enlargement by area weights as a choice of `ESP32P4_Panel` (the default unchanged), and still pictures at 720 x 1280 of six to eight DMI pictures, nearest beside area, for the user to look at | B11913 |
 
 No board run and no full proof by anyone; one prover on one unit. Expected cost, told to the user at the launch: about 30 USD (the guide 14 to 16, the trial 6 to 8, the panel 8 to 10); no review planned unless the user asks (three small packages, one of them a trial).
+
+### The panel's enlargement by area weights (e8/panel-area) (2026-12-23)
+
+`ESP32P4_Panel.Placement_T` has a third choice, `Filter`: `Nearest` (the default, today's picture unchanged) or `By_Area`, each panel pixel the mean of the DMI pixels it covers after the palette. At 3:2 the 2 x 2 DMI pixels at an even place cover 3 x 3 panel pixels exactly, so the weights are quarters and no block touches another. The rounding is (S + 2) / 4 truncated: to the nearest, a half upwards; four equal values give that value. 1:1 and the touch's mapping do not change with the filter. `Refresh` by area draws a block with a change once and reports its three rows, which `ESP32P4_Display.Update` gives to the cache's write-back.
+
+`obj/esp32p4_panel_test`: 65 checks to 120. A second derivation from the overlapping areas in thirds of a DMI pixel agrees at every panel pixel; flat frames of the twelve colours stay exact; a white line of one DMI pixel on black weighs 383 (255 and 128) at every place by area, and 255 or 510 by the nearest pixel, the control; after each of 60 random changes the refreshed frame equals the whole one drawn again, for both filters, turns and scales. With two faults put into the refresh by area (a row fewer reported, the first line of a block not drawn) nine checks failed.
+
+`test/tools/panel_stills.py` writes nine goldens' pictures as the unit draws them (`esp32p4_panel_test --pictures`), nearest and by area, at 720 x 1280, turned to the driver's view, and two parts of each three times larger side by side, with an `index.html`, into `obj/panel-stills/` (not committed).
+
+Under the emulator, nearest and by area (`ports/esp32p4/run.sh picture`; the picture program's test variant `ESP32P4_TEST=area`, whose frame at the co-simulated panel equals the host's by area):
+
+| | nearest | by area |
+|---|---|---|
+| the dial's refresh, 1186 DMI pixels, instructions | 800 154 | 681 437 |
+| the whole frame's draw, instructions | 23 838 264 | 39 511 224 |
+| the largest write-back range of the dial, B | 403 968 | 408 320 |
+
+The expectation "about twice" (B11913) does not hold for the refresh. Instructions are not the chip's time: by area more bytes go to the PSRAM. `run.sh link` is green; the stack of the board's programs is 26 464 (dmi), 26 832 (link) and 27 056 B (picture, 16 more). Open: the user's choice of the default, the look at the glass and the time on the chip (B11913).

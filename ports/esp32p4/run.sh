@@ -21,7 +21,8 @@
 #   ports/esp32p4/run.sh picture  # the DMI's planning_fs on the panel's
 #                                 # frame: the frame the co-simulated panel
 #                                 # received against the host's picture
-#   ports/esp32p4/run.sh i2c      # the I2C bus against register files:
+#                                 # (ESP32P4_TEST=area: enlarged by area)
+#   ports/esp32p4/run.sh i2c     # the I2C bus against register files:
 #                                 # the scan, the codec, the panel's power
 #                                 # and backlight, the touch's report
 #   ports/esp32p4/run.sh restart  # the dmi program's test variants: the
@@ -343,9 +344,16 @@ case $MODE in
       # frame by DUMP=1 obj/dmi_test, checked against the golden digest;
       # its panel picture by obj/esp32p4_panel_test --pictures, which
       # checks it against a second derivation first); the co-simulation
-      # bus on 127.0.0.1 only, as the dsi mode's
+      # bus on 127.0.0.1 only, as the dsi mode's; the test variant area
+      # against the host's picture by area
       DSI_PORT=${ESP_DSI_PORT:-15002}
       DSI_TIME=${EMU_TIME_DSI:-60}
+      case ${ESP32P4_TEST:-none} in
+         area) HOST_PPM=$OUT/picture_host/panel_3to2_area.ppm
+               HOW="enlarged 3:2 by area" ;;
+         *)    HOST_PPM=$OUT/picture_host/panel_3to2.ppm
+               HOW="enlarged 3:2" ;;
+      esac
       for H in esp32p4_dsi_test esp32p4_panel_test dmi_test; do
          if [ ! -x "$ROOT/obj/$H" ]; then
             echo "esp32p4: picture: no obj/$H (the host's build: gprbuild -P etcsdmi.gpr, or test/check.sh)"
@@ -398,12 +406,12 @@ case $MODE in
             "picture: the stack's guard intact" \
          && grep -q -E 'distinct pictures ([2-9]|[1-9][0-9])' "$OUT/dsi_panel.txt" \
          && cmp -s "$OUT/dsi_expected.txt" "$OUT/picture/commands.txt" \
-         && cmp -s "$OUT/picture_host/panel_3to2.ppm" "$OUT/picture/frame.ppm"; then
-         echo "esp32p4: picture: planning_fs rendered from flash (frame equal to the golden), drawn into the panel's frame in the PSRAM and streamed; the 720 x 1280 frame the co-simulated panel received equal to the host's picture of the golden frame, enlarged 3:2 and turned (esp-emu $EMU_VERSION, $((END - START)) s)"
+         && cmp -s "$HOST_PPM" "$OUT/picture/frame.ppm"; then
+         echo "esp32p4: picture: planning_fs rendered from flash (frame equal to the golden), drawn into the panel's frame in the PSRAM and streamed; the 720 x 1280 frame the co-simulated panel received equal to the host's picture of the golden frame, $HOW and turned (esp-emu $EMU_VERSION, $((END - START)) s)"
          exit 0
       fi
       [ "$DIGEST" = "$GOLDEN" ] || echo "  the DMI's frame: ${DIGEST:-none}, the golden planning_fs $GOLDEN"
-      cmp "$OUT/picture_host/panel_3to2.ppm" "$OUT/picture/frame.ppm" || true
+      cmp "$HOST_PPM" "$OUT/picture/frame.ppm" || true
       echo "esp32p4: picture: failed (obj/esp32p4/run/uart.txt, dsi_panel.txt, picture/, emu.log)"
       exit 1 ;;
    link)

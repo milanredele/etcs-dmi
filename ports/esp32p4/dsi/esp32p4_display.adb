@@ -45,6 +45,14 @@ package body ESP32P4_Display is
       end if;
    end Use_Pixel_KHz;
 
+   --  The default placement unless a test's variant set another filter
+   Placement : ESP32P4_Panel.Placement_T := ESP32P4_Panel.Default_Placement;
+
+   procedure Use_Filter (Filter : ESP32P4_Panel.Filter_T) is
+   begin
+      Placement.Filter := Filter;
+   end Use_Filter;
+
    --  PLL_F240M_CLK divided for the panel's DPI clock
    --  (Kit_Panel's pixel clock: 80 MHz, a divider of 3)
    function DPI_Divider return Positive is
@@ -317,7 +325,7 @@ package body ESP32P4_Display is
                    Address => To_Address (Integer_Address
                      (ESP32P4_VDMA.PSRAM_Base + Y * Line_T'Length));
          begin
-            Panel_Line (Default_Placement, Frame, Y, Line);
+            Panel_Line (Placement, Frame, Y, Line);
          end;
       end loop;
       ESP32P4_Cache.Frame_Written (Whole_Frame, Outcome);
@@ -336,8 +344,7 @@ package body ESP32P4_Display is
    begin
       Outcome := ESP32P4_Cache_Plan.Written;
       ESP32P4_Panel.Refresh
-        (ESP32P4_Panel.Default_Placement, Frame, Kept, Panel, Changed,
-         First_Row, Last_Row);
+        (Placement, Frame, Kept, Panel, Changed, First_Row, Last_Row);
       if Last_Row >= First_Row then
          ESP32P4_Cache.Frame_Written
            (ESP32P4_Cache_Plan.Rows

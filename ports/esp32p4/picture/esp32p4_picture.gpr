@@ -29,14 +29,17 @@ project ESP32P4_Picture is
 
    --  a test's variant: none, or wboff, the frames' write-backs left out
    --  (ESP32P4_Cache_Probe), the control of the last write's test, or
-   --  pix80, the panel's pixel clock at 80 MHz (ESP32P4_Picture_Pixel)
-   type Variant_T is ("none", "wboff", "pix80");
+   --  pix80, the panel's pixel clock at 80 MHz (ESP32P4_Picture_Pixel),
+   --  or area, the picture enlarged by area (ESP32P4_Picture_Filter)
+   type Variant_T is ("none", "wboff", "pix80", "area");
    Variant : Variant_T := external ("ESP32P4_TEST", "none");
-   Probe := "none";
-   Pixel := "kit";
+   Probe  := "none";
+   Pixel  := "kit";
+   Filter := "kit";
    case Variant is
       when "wboff" => Probe := "off";
       when "pix80" => Pixel := "80";
+      when "area"  => Filter := "area";
       when others  => null;
    end case;
 
@@ -48,7 +51,8 @@ project ESP32P4_Picture is
       "../i2c", "../psram", "../psram/" & Target,
       "../cache", "../cache/plan", "../cache/" & Target,
       "../cache/probe/" & Probe,
-      "../supply", "../supply/plan", "pixel/" & Pixel);
+      "../supply", "../supply/plan", "pixel/" & Pixel,
+      "filter/" & Filter);
    --  of the other programs' directories only their units: no main, no
    --  second start, no test picture, nothing of the network
    for Excluded_Source_Files use
