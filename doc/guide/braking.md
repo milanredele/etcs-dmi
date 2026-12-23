@@ -7,7 +7,7 @@ display shows this speed to the driver. If the driver does not brake, the
 on-board does.
 
 This is the train of the [start of mission](start-of-mission.md), eight
-kilometres later. The end of its authority lies about 1 700 m ahead. On the
+kilometres later. The end of its authority lies about 1700 m ahead. On the
 website the story runs here, in nine steps: the driver follows the
 permitted speed, stops braking on purpose, lets the on-board intervene,
 and then brings the train to a stand.
@@ -102,7 +102,7 @@ The story's train stops about 120 m before the end of its authority.
    train is yours, and the intervention does not come if you were quick.
 2. At the step *The release speed*, touch the display and press *Power*:
    above 25 km/h the on-board applies the emergency brake.
-3. The whole journey, with an automatic driver, runs on the
-   [first page](../../site/index.html) of the website.
+3. The whole journey, with an automatic driver, runs on the first page of
+   the website (*ETCS DMI* at the top).
 
 Before this: [Start of mission](start-of-mission.md).

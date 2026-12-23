@@ -4,7 +4,7 @@
 export const SCENARIO = {
   title: 'Braking to a target',
   intro: 'The same train, eight kilometres on: it runs in Full Supervision, below the permitted '
-    + 'speed. Its movement authority ends about 1 700 m ahead.',
+    + 'speed. Its movement authority ends about 1700 m ahead.',
   after: 'start-of-mission',
   // the automatic driver over the line's first part, past the temporary
   // speed restriction (the permitted speed is back at 120 km/h once the

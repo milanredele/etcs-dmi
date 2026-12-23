@@ -144,7 +144,7 @@ canvas.strip { width: 100%; max-width: 640px; height: auto; display: block; }
 /* the scenario: the picture in a box of its own width, the steps beside
    or under it; the caption keeps its height, so that the picture and the
    buttons stay in place from step to step */
-.demo-screen { flex: 1 1 320px; max-width: 640px; min-width: 0; }
+.demo-screen { flex: 0 1 640px; min-width: 0; }
 .scenario-caption { min-height: 11.5rem; margin: .5rem 0; padding: .1rem .9rem;
                     border-left: 4px solid var(--accent); background: var(--bg); }
 .scenario-caption p { margin: .5rem 0; }

@@ -483,7 +483,9 @@ class Docs:
             self.index_text = f.read()
         self.chapters = []     # (file name, title) linked from the index, in order
         self.planned = []      # titles of the chapters not written yet
-        for line in self.index_text.split('\n'):
+        # the list under the heading "Chapters" (without one, every list)
+        listed = re.split(r'^## Chapters\s*$', self.index_text, maxsplit=1, flags=re.M)[-1]
+        for line in listed.split('\n'):
             m = ITEM.match(line)
             if not m or len(m.group(1)) >= 2:
                 continue

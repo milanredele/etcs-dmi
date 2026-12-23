@@ -44,7 +44,7 @@ whose text is dark cannot be pressed yet: *Start* stays dark until the
 driver ID, the level, the train data and the train running number are all
 known.
 
-## The train data are entered twice, in a way
+## The train data are validated
 
 The train data matter most: the length and the brakes decide where the
 train has to begin to brake. So the display shows them a second time, in
@@ -104,7 +104,7 @@ know the line under the whole length of the train.
    data. The train is yours from the first touch.
 2. After *Press Start*, touch the flashing symbol only briefly: nothing
    happens.
-3. The same train on the full [test bench](../../test/wasm/index.html), with
-   the track, the desk and a wire that loses messages.
+3. Open *Test bench* in the menu at the top of the website: the same train
+   with the track, the desk and a wire that loses messages.
 
 Next: [Braking to a target](braking.md).
