@@ -16,6 +16,7 @@ const DMI_TICK_MS = 50;
 const MSG_TRACK_LAYOUT = 0x08;         // the page's frames, not the DMI's
 const MSG_SIM_STATE = 0x09;
 const MSG_SPEED_STATE = 0x01;
+const MSG_DARK_SCREEN = 0x13;
 const TO_ONBOARD = new Set([0x40, 0x41, 0x42, 0x43, 0x61]);
 
 // MSG_DRIVER_ACTION 2 (acknowledgement) of kind 5 (the brake release)
@@ -40,6 +41,13 @@ export class Mission {
     this.onboard = W.instantiate(modules.onboard, 'onboard.wasm');
     this.preset = options.preset === 'features' ? 1 : 0;
     this.utc = options.utc ?? null;
+    // scripted: false (the demo "scenario"): no start of mission and no
+    // acknowledgement of its own, the driver does both on the DMI
+    this.scripted = options.scripted ?? true;
+    // while the cab is closed the on-board's host sends its DMI the dark
+    // screen after every cycle in place of the picture (MSG_DARK_SCREEN of
+    // common/dmi_protocol.ads): here the page is that host
+    this.cabClosed = false;
     this.listeners = [];
     this.reset();
   }
@@ -75,11 +83,13 @@ export class Mission {
                             vTarget: dv.getUint16(4, true),
                             status: f.length >= W.HEADER_LENGTH + 20 ? dv.getUint8(19) : 0 };
       }
+      if (this.cabClosed) continue;
       this.emit('to-dmi', f);
       W.receive(this.dmi, 'dmi', f);
     }
-    if (ob.onboard_ack_requested()) this.toOnboard(ACK);
-    if (this.cycles < SOM.length) this.toOnboard(SOM[this.cycles]);
+    if (this.cabClosed) W.receive(this.dmi, 'dmi', W.frame(MSG_DARK_SCREEN, new Uint8Array(0)));
+    if (this.scripted && ob.onboard_ack_requested()) this.toOnboard(ACK);
+    if (this.scripted && this.cycles < SOM.length) this.toOnboard(SOM[this.cycles]);
     for (let k = 0; k < CYCLE_MS / DMI_TICK_MS; k++) {
       this.dmi.dmi_tick(DMI_TICK_MS);
       for (const f of W.splitFrames(W.transmit(this.dmi, 'dmi'))) {
@@ -151,7 +161,7 @@ const rgb = (name) => {
 // the permitted speed (orange) of the speed state, the target speed
 // (yellow, dashed)
 const WINDOW_S = 120;
-function strip(el) {
+export function strip(el) {
   const canvas = document.createElement('canvas');
   canvas.className = 'strip';
   canvas.width = 640;

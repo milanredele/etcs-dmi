@@ -6,4 +6,5 @@ export const DEMOS = {
   'mission': { 'preset': ['default', 'features'], 'size': ['normal', 'small'] },
   'frames': { 'preset': ['default', 'features'] },
   'touch-map': { 'scenario': ['fs-csm', 'start-up', 'no-mode'] },
+  'scenario': { 'name': ['braking-to-a-target', 'start-of-mission'] },
 };
