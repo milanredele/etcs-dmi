@@ -25,7 +25,9 @@
 --  (Panel_Line, RGB888: the 24-bit values of DMI 5.2.1.3.1 kept exactly,
 --  three bytes a pixel), and the touch IC's point, in the panel's pixels,
 --  goes back through it (To_DMI). To_Panel is the forward direction of a
---  DMI pixel's centre, for the tests and for a cursor.
+--  DMI pixel's centre, for the tests and for a cursor. The enlarged
+--  picture can be drawn by area instead (Filter_T: each panel pixel the
+--  mean of the DMI pixels it covers); the touch's mapping is the same.
 --  decision: the border is black, outside the DMI's display area (the
 --  user's to change).
 --  Pure computation: no state, no allocation, nothing raised for any
@@ -59,16 +61,34 @@ package ESP32P4_Panel is
    --  1:1, or every DMI pixel 1.5 panel pixels wide and high
    type Scale_T is (One_To_One, Three_Halves);
 
+   --  How a panel pixel takes its colour when enlarged (at 1:1 the two are
+   --  the same picture). Nearest: the colour of the DMI pixel under its
+   --  centre, so a line of one DMI pixel is one or two panel pixels wide
+   --  by where it lies. By_Area: the mean of the DMI pixels it covers,
+   --  weighted by the area covered, for each of red, green and blue after
+   --  the palette. Of three panel pixels in a direction the first lies in
+   --  one DMI pixel, the second half in each of two, the third in the
+   --  second of these, so the weights are quarters (1; 1/2 and 1/2; four
+   --  times 1/4) and a line of one DMI pixel adds up to one and a half
+   --  panel pixels wherever it lies.
+   --  decision: the mean is (S + 2) / 4 truncated, S the sum of the four
+   --  quarters' 24-bit values: to the nearest, a half upwards. Four equal
+   --  values give that value, so within one colour the values of
+   --  DMI 5.2.1.3.1 stay exact.
+   type Filter_T is (Nearest, By_Area);
+
    type Placement_T is record
-      Turn  : Turn_T := Clockwise;
-      Scale : Scale_T := Three_Halves;
+      Turn   : Turn_T := Clockwise;
+      Scale  : Scale_T := Three_Halves;
+      Filter : Filter_T := Nearest;
    end record;
 
    --  The placement a box takes unless told otherwise: enlarged by 3:2
    --  (decision: the user's, the width filled; 1:1 in a black border
-   --  stays selectable by Scale => One_To_One); the turn is the box's
+   --  stays selectable by Scale => One_To_One), each panel pixel the
+   --  nearest DMI pixel's colour; the turn is the box's
    Default_Placement : constant Placement_T :=
-     (Turn => Clockwise, Scale => Three_Halves);
+     (Turn => Clockwise, Scale => Three_Halves, Filter => Nearest);
 
    type Point_T is record
       Inside : Boolean := False;
@@ -112,10 +132,13 @@ package ESP32P4_Panel is
 
    --  Only what changed since the picture Panel shows of Kept: every DMI
    --  pixel whose index differs between Frame and Kept written to the
-   --  panel pixels whose centres fall on it (the 1, 2 or 4 of Source's
-   --  rule, the colours of Panel_Line), Kept then equal to Frame; Panel
-   --  is then every line of Panel_Line of Frame if it was every line of
-   --  Panel_Line of Kept before. Changed counts the DMI pixels written.
+   --  panel pixels that show it, Kept then equal to Frame; Panel is then
+   --  every line of Panel_Line of Frame if it was every line of
+   --  Panel_Line of Kept before. The panel pixels written are, by the
+   --  nearest DMI pixel, those whose centres fall on it (the 1, 2 or 4 of
+   --  Source's rule); by area, the 3 x 3 panel pixels of the 2 x 2 DMI
+   --  pixels it lies in, which hold every mean it has a part in and
+   --  nothing of a DMI pixel outside the four. Changed counts the DMI pixels that differed.
    --  Frame and Kept are compared four bytes at a time when both are at
    --  an address that is a multiple of 4.
    procedure Refresh (P       : Placement_T;
