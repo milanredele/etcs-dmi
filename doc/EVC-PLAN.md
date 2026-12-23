@@ -51989,3 +51989,15 @@ A short round: one build package and the review, the on-board untouched. Master'
 **For the user.** To look at: the box's own picture on the panel (in the flash at the round's end; no cable: the lost-link failure picture, lit). To decide: the brightness's path from the DMI's setting to the backlight (full today); what the box does when the PSRAM fell back (B11600); the scan's margin; the watchdog's times.
 
 **Costs.** The package 7.8, the review 3.9 USD: 11.7 USD (about 20 said at the launch).
+
+### Round 119 opened (2026-12-23)
+
+The user, travelling (the machine on battery, the DMI's board not at hand): "let's prepare some items which don't require much proof runs", with four questions; the four answers are the backlog's B11912 (Ada 2022), B11913 (the panel's enlargement), B11914 (fonts at run time: not recommended) and B11915 (a usage guide). Then: **"start the documentation's first step. Check the Ada 2022 switch on one unit. Do the enlargement step 1 by rendering to still images at the resolution of the board so I can check them."**
+
+| package | what | item |
+|---|---|---|
+| e8/guide-1 | a scenario demo (a named script in steps the reader advances, a caption and a mark on the DMI per step, each step's outcome asserted headless) and two chapters of a new `doc/guide/` as the pattern: start of mission, braking to a target | B11915 |
+| e8/ada2022-trial | `pragma Ada_2022` on one unit of the on-board: what the switch alone changes, then a delta aggregate, a declare expression and an iterated aggregate, each proved on that unit and compared; a trial, its code not merged | B11912 |
+| e8/panel-area | the 3:2 enlargement by area weights as a choice of `ESP32P4_Panel` (the default unchanged), and still pictures at 720 x 1280 of six to eight DMI pictures, nearest beside area, for the user to look at | B11913 |
+
+No board run and no full proof by anyone; one prover on one unit. Expected cost, told to the user at the launch: about 30 USD (the guide 14 to 16, the trial 6 to 8, the panel 8 to 10); no review planned unless the user asks (three small packages, one of them a trial).
