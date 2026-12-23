@@ -52019,3 +52019,24 @@ Under the emulator, nearest and by area (`ports/esp32p4/run.sh picture`; the pic
 | the largest write-back range of the dial, B | 403 968 | 408 320 |
 
 The expectation "about twice" (B11913) does not hold for the refresh. Instructions are not the chip's time: by area more bytes go to the PSRAM. `run.sh link` is green; the stack of the board's programs is 26 464 (dmi), 26 832 (link) and 27 056 B (picture, 16 more). Open: the user's choice of the default, the look at the glass and the time on the chip (B11913).
+
+### The usage guide's first step (e8/guide-1) (2026-12-23)
+
+B11915, first step: the demo `scenario`, two chapters of `doc/guide/` as the pattern, the headless check. No Ada unit is changed.
+
+**The demo** (`site/js/demos/scenario.js`). A scenario is a data module of `site/js/scenarios/` (no function in it, so that the page and node play the same thing): the start, then steps of actions, a caption, places to look at, and the condition that holds at the end. One may begin where another ends (`after`): the braking story runs the start of mission and eight kilometres first, about a second headless. Touches are named by a new generated table, `windows.js`: the generator reads the formulas of `Menu_Button_Area`, `Key_Area`, `Field_Top`, `Data_Area` and `Nav_Area` by their shape and stops when one is written another way. Conditions read the on-board's exports, the frames to the DMI, the sounds, and the DMI's picture (a colour in a place, a menu's button enabled, a dark screen).
+
+**Choices of this package, the user's to change:** between two steps time stands still while the train moves and runs on where it stands; a touch between two steps hands the train to the reader until "From the start"; sounds are off until asked for; the marks are blue, a colour the DMI does not have; the chapters call the DMI "the display" and put clause numbers in brackets.
+
+**The chapters.** `start-of-mission.md` (nine steps, a closed desk to FS at the first balise group) and `braking.md` (nine steps: the ceiling speed, the indication, the curve, overspeed, warning, the service brake and its release, the release speed, the stop at 9 873 m of 10 000).
+
+**Claims of the brief that fell.**
+- "The hooks on the speed dial": in FS the DMI shows the circular speed gauge (DMI 8.2.1.4); the basic speed hooks are for other modes (8.2.1.5, Table 10). The chapter says "the arc".
+- "From a dark cab": the wasm on-board does not darken the DMI; `MSG_DARK_SCREEN` comes from the on-board's host. The page plays the host while the cab is closed (`Mission.cabClosed`).
+- "The modules are current (built 2026-12-20)": built on 17 and 18 December, after the last change of their sources, so current all the same.
+
+**Found.** B11920: the DMI's clock stands still, `MSG_STATUS` being sent only when something other than the time changes.
+
+**The check.** `site_smoke.js` plays both scenarios twice, at once and with a minute between the steps where the train stands. Its controls are three copies: a wrong mode, a wrong colour and a wait past its bound each fail at their own step with their own reason. The four promises of "Try it" that a run can judge are asserted too. `site_shots.js` presses each story's buttons to its last step in Chrome at both widths and schemes: 0 messages. `site_docs.py --check` fails on an unknown scenario and on one that no chapter tells.
+
+**Left.** The user's reading of the two chapters; then the other chapters, listed in B11915 with what each lacks.

@@ -137,6 +137,8 @@ The SUBSET-076 runner finds the sequences in `../etcs-subset076` or
 - [AGENTS.md](AGENTS.md): the map of the tree (every directory, test
   program and tool) and the rules every change follows; it is kept
   current with each change.
+- [doc/guide/](doc/guide/index.md): ETCS from the driver's seat, in
+  stories that run on the website.
 - [doc/dev/](doc/dev/index.md): the developer documentation.
 - [PLAN.md](PLAN.md): the DMI's plan and its audit,
   [doc/AUDIT-2026-09.md](doc/AUDIT-2026-09.md).

@@ -14,6 +14,7 @@ const NEEDS = {
   'touch-map': (d) => (d.scenario === 'start-up' ? ['dmi', 'evc'] : ['dmi']),
   'mission': () => ['dmi', 'onboard'],
   'frames': () => ['dmi', 'onboard'],
+  'scenario': () => ['dmi', 'onboard'],
 };
 
 const compiled = {};
@@ -44,7 +45,7 @@ async function start(el) {
     const code = await import(`./demos/${name}.js`);
     el.textContent = '';
     el.classList.add('live');
-    const demo = code.mount(el, modules, el.dataset);
+    const demo = await code.mount(el, modules, el.dataset);
     running.set(el, { demo, visible: true });
   } catch (e) {
     note(el, `This demo cannot start: ${e.message}.`);

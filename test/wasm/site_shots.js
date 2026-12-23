@@ -2,7 +2,10 @@
 // (the landing page and every chapter the assembly wrote) at 1280 and at
 // 390 pixels wide, in the dark and the light scheme, after its demos had
 // ten seconds, into obj/site-shots/<page>-<width>-<scheme>.png, through
-// the DevTools protocol of a headless Chrome (no package). Every console
+// the DevTools protocol of a headless Chrome (no package). A story of the
+// guide is then played to its end by its buttons, with a second picture at
+// step 6 (<page>-<width>-<scheme>-step6.png); a story that stops on the
+// way counts as a message. Every console
 // message and exception of each page is printed, and every element wider
 // than the window that no box of its own scrolls (OVERFLOW below); the
 // exit status is 1 when there was one (or a page did not load), 0
@@ -62,6 +65,26 @@ const OVERFLOW = `(() => {
   }
   return out;
 })()`;
+
+// A story of the guide (the demo "scenario") by its first button, "Next" and
+// "Skip to the end of this step" in turn, until step `last` has ended (0:
+// the last one). Gives what is wrong, null when nothing is, 'no story' on a
+// page without one
+const STORY = `async (last) => {
+  const el = document.querySelector('figure[data-demo="scenario"]');
+  if (!el) return 'no story';
+  const next = el.querySelector('button.primary');
+  if (!next) return 'the demo has no button: ' + el.textContent.slice(0, 120);
+  const title = () => el.querySelector('.scenario-title').textContent;
+  for (let i = 0; i < 80; i++) {
+    const m = /^Step (\\d+) of (\\d+)/.exec(title());
+    const ended = el.querySelector('.scenario-caption ol') !== null;
+    if (m && ended && Number(m[1]) === (last || Number(m[2]))) return null;
+    if (!next.disabled) next.click();
+    await new Promise((r) => setTimeout(r, 120));
+  }
+  return 'stopped at "' + title() + '": ' + el.querySelector('.scenario-caption').textContent.slice(0, 200);
+}`;
 
 // The pages: index.html at the root and every .html below it but the
 // bench's own (test/wasm), whose page is not the site's
@@ -160,6 +183,17 @@ function serve() {
           const shot = await send('Page.captureScreenshot', { format: 'png' });
           const name = `${page.replace(/\.html$/, '').split(path.sep).join('_')}-${width}-${scheme}.png`;
           fs.writeFileSync(path.join(out, name), Buffer.from(shot.result.data, 'base64'));
+          // a story of the guide, its buttons pressed as a reader does: a
+          // second picture at step 6, then on to its last step
+          for (const last of [6, 0]) {
+            const r = (await send('Runtime.evaluate',
+              { expression: `(${STORY})(${last})`, awaitPromise: true, returnByValue: true })).result.result.value;
+            if (r === 'no story') break;
+            if (r) logs.push(`story: ${r}`);
+            if (last === 0) break;
+            const step = await send('Page.captureScreenshot', { format: 'png' });
+            fs.writeFileSync(path.join(out, name.replace(/\.png$/, '-step6.png')), Buffer.from(step.result.data, 'base64'));
+          }
           console.log(`${name}: ${width} x ${height}, ${logs.length} messages`);
           for (const l of logs) console.log('  ' + l);
           problems += logs.length;

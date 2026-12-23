@@ -6,8 +6,9 @@
 # doc/ exactly as it does when the repository itself is served; the
 # modules once, there (the demos of the other pages load these copies);
 # then test/tools/site_docs.py writes the landing page at the root, the
-# style and the scripts of site/, and the developer documentation of
-# doc/dev/ under docs/. Build the modules first (build.sh).
+# style and the scripts of site/, the developer documentation of doc/dev/
+# under docs/ and the guide of doc/guide/ under guide/. Build the modules
+# first (build.sh).
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 OUT=${1:?usage: site.sh <output directory>}

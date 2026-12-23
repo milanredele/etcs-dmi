@@ -9,6 +9,8 @@
 //              and on to the stop a braking curve: the permitted speed
 //              comes down before the end of authority;
 //   frames     every frame of those cycles decodes to a named message;
+//   scenario   every scenario of the guide to its end, what each step says
+//              must hold there; copies with a wrong expectation fail;
 //   touch-map  the areas of the generated table where display.ads has them.
 // Without the modules (test/wasm/build.sh not run) it says so and passes.
 // Run from the repository root: node test/wasm/site_smoke.js
@@ -45,7 +47,8 @@ async function main() {
     console.log(e.stdout.toString());
     check(false, 'the assembled site\'s pages and links');
   }
-  for (const page of ['index.html', 'docs/index.html', 'docs/tour.html', 'test/wasm/index.html']) {
+  for (const page of ['index.html', 'docs/index.html', 'docs/tour.html', 'guide/index.html',
+                      'guide/start-of-mission.html', 'guide/braking.html', 'test/wasm/index.html']) {
     check(fs.existsSync(path.join(out, page)), `the site has ${page}`);
   }
   const landing = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
@@ -152,6 +155,73 @@ async function main() {
   const features = new Mission(modules, { preset: 'features' });
   for (let i = 0; i < 300; i++) features.cycle();
   check(features.onboard.onboard_failed() === 0, 'mission preset=features: 300 cycles without a trap');
+
+  // scenario: every one to its end, each step's "must hold" at its end, a
+  // reader who goes on at once and one who reads for a minute where the
+  // train stands
+  const { Player, playAll, load: loadScenario, placeOf } = await load('demos/scenario.js');
+  for (const name of DEMOS.scenario.name) {
+    const all = await loadScenario(name);
+    for (const step of all[name].steps) for (const m of step.look) placeOf(m.at);
+    for (const pause of [0, 60]) {
+      const results = playAll(new Player(modules, all, name), pause);
+      for (const r of results) {
+        const s = r.state;
+        check(r.bad.length === 0, `scenario ${name}${pause ? `, ${pause} s between steps` : ''}: ${r.title}`
+              + (r.bad.length ? `: ${r.bad.join('; ')}`
+                : ` (${s.mode} ${s.level}, ${s.speed} km/h at ${s.position} m, ${s.status})`));
+      }
+      check(results.length === all[name].steps.length + 1,
+            `scenario ${name}: ${results.length - 1} of ${all[name].steps.length} steps played`);
+    }
+  }
+  // the control: a copy that expects what does not come fails, at the step
+  // that expects it and with what is wrong; and a condition that never
+  // holds ends at its bound
+  {
+    const name = 'braking-to-a-target', all = await loadScenario(name);
+    const copy = (k, change) => ({ ...all, [name]: { ...all[name], steps: all[name].steps.map(
+      (s, i) => (i === k ? { ...s, ...change } : s)) } });
+    const wrong = (k, change) => playAll(new Player(modules, copy(k, change), name));
+    const steps = all[name].steps;
+    const fails = (results, k, what) => results.length === k + 2 && results[k + 1].title === steps[k].title
+      && results.slice(0, -1).every((r) => r.bad.length === 0)
+      && results[k + 1].bad.length === 1 && results[k + 1].bad[0].includes(what);
+    const mode = wrong(1, { holds: { ...steps[1].holds, mode: 'SR' } });
+    check(fails(mode, 1, 'mode is FS, not SR'), `the control: a wrong mode fails the step "${mode.at(-1).title}": ${mode.at(-1).bad}`);
+    const colour = wrong(3, { holds: { ...steps[3].holds, picture: { B1: 'RED' } } });
+    check(fails(colour, 3, 'B1 shows no RED'), `the control: a wrong colour fails the step "${colour.at(-1).title}": ${colour.at(-1).bad}`);
+    const never = wrong(0, { do: [{ until: { status: 'intervention' }, within: 5 }] });
+    check(fails(never, 0, 'after 5 s'), `the control: a wait past its bound fails the step "${never.at(-1).title}": ${never.at(-1).bad}`);
+  }
+  // what the chapters' "Try it" promise the reader who takes over
+  {
+    const upTo = async (name, title) => {
+      const p = new Player(modules, await loadScenario(name), name);
+      p.arrive();
+      for (let k = 0; ; k++) {
+        for (const _ of p.play(k)) { /* a cycle each */ }
+        if (p.def.steps[k].title === title) return p;
+      }
+    };
+    const run = (g) => { for (const _ of g) { /* a cycle each */ } };
+    const no = await upTo('start-of-mission', 'Complete the train data');
+    run(no.press('key 7')); run(no.press('validation field')); run(no.wait(1));
+    check(no.state().window === 'Train_Data', `guide: 'No' to the validation goes back to the train data (${no.state().window})`);
+    const brief = await upTo('start-of-mission', 'Press Start');
+    run(brief.press('C1', 0.5)); run(brief.wait(3));
+    check(brief.state().mode === 'SB' && brief.state().ack === 'SR', 'guide: a short touch does not acknowledge Staff Responsible');
+    const brakes = async (name, title, demand) => {
+      const p = await upTo(name, title), seen = new Set();
+      p.setDesk(demand);
+      for (let i = 0; i < 200; i++) { p.cycle(); seen.add(p.state().brake); }
+      return [...seen].join(', ');
+    };
+    const quick = await brakes('braking-to-a-target', 'The warning', -60);
+    check(quick === 'none', `guide: braking at the warning, no brake command follows (${quick})`);
+    const power = await brakes('braking-to-a-target', 'The release speed', 60);
+    check(power.includes('emergency'), `guide: above the release speed the emergency brake (${power})`);
+  }
 
   // touch-map: the sub-areas of display.adb at their places
   check(Object.keys(SUB_AREAS).length === 69 && Object.keys(AREAS).length === 9,

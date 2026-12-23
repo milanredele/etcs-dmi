@@ -12,8 +12,10 @@ developer documentation and the tables the live demos read.
     site_docs.py --tables    write the generated tables again
     site_docs.py --selftest  the converter on a fixture of every construct
 
-The documentation is Markdown under doc/dev/, readable on GitHub as it is;
-its chapters and their order are the links of doc/dev/index.md. The
+The documentation is Markdown in two parts, doc/dev/ for developers and
+doc/guide/ for the reader who wants to see ETCS at work, readable on GitHub
+as it is; the chapters of a part and their order are the links of its
+index.md. The
 converter takes a subset of Markdown and refuses anything else with the
 file and the line: headings (# to ####), paragraphs, emphasis (*a*, _a_,
 **a**), inline code, fenced code with a language name, lists of two levels
@@ -26,8 +28,9 @@ link to that file on GitHub at the default branch.
 
 The tables (site/js/generated/): the protocol's messages with their fields
 from common/dmi_protocol.ads, the DMI's palette and areas from
-dmi/general_parameters.ads, dmi/display.ads and dmi/display.adb, and the
-demos' names and keys of DEMOS below. Python's standard library only.
+dmi/general_parameters.ads, dmi/display.ads and dmi/display.adb, its windows
+and their buttons from dmi/dmi_windows.ad? and dmi/dmi_data_entry.ad?, and
+the demos' names and keys of DEMOS below. Python's standard library only.
 """
 
 import html
@@ -40,7 +43,10 @@ import tempfile
 from html.parser import HTMLParser
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-DOC_DIR = 'doc/dev'
+# The parts of the documentation: the directory of its chapters, the
+# directory of its pages in the site, its name
+PARTS = [('doc/dev', 'docs', 'Documentation'), ('doc/guide', 'guide', 'Guide')]
+DOC_DIR = PARTS[0][0]
 SITE_DIR = 'site'
 GENERATED = 'site/js/generated'
 GITHUB = 'https://github.com/milanredele/etcs-dmi'
@@ -49,13 +55,17 @@ BRANCH = 'master'
 # The demos a chapter may name, with their keys and the values each key
 # takes (None: any value); the first value of a list is the default, a key
 # in REQUIRED must be given. site/js/demos/<name>.js brings each to life.
+# The names of the demo "scenario" are the files of site/js/scenarios/.
+SCENARIOS = sorted(f[:-3] for f in os.listdir(os.path.join(ROOT, SITE_DIR, 'js', 'scenarios'))
+                   if f.endswith('.js'))
 DEMOS = {
     'dmi-frame': {'scenario': ['fs-csm', 'start-up', 'no-mode', 'link-lost', 'failure']},
     'mission': {'preset': ['default', 'features'], 'size': ['normal', 'small']},
     'frames': {'preset': ['default', 'features']},
     'touch-map': {'scenario': ['fs-csm', 'start-up', 'no-mode']},
+    'scenario': {'name': SCENARIOS},
 }
-REQUIRED = {'dmi-frame': ['scenario']}
+REQUIRED = {'dmi-frame': ['scenario'], 'scenario': ['name']}
 
 
 class Refusal(Exception):
@@ -459,19 +469,23 @@ def demo_element(name, keys):
 
 
 # ---------------------------------------------------------------------------
-# The documentation: the chapters of doc/dev/index.md
+# A part of the documentation: the chapters of its index.md
 # ---------------------------------------------------------------------------
 
 class Docs:
-    def __init__(self, tree, root=ROOT):
+    def __init__(self, tree, root=ROOT, part=PARTS[0]):
         self.tree = tree
         self.root = root
-        index = os.path.join(root, DOC_DIR, 'index.md')
+        self.dir, self.out, self.name = part
+        self.others = []       # the other parts, whose chapters a link may name
+        index = os.path.join(root, self.dir, 'index.md')
         with open(index, encoding='utf-8') as f:
             self.index_text = f.read()
         self.chapters = []     # (file name, title) linked from the index, in order
         self.planned = []      # titles of the chapters not written yet
-        for line in self.index_text.split('\n'):
+        # the list under the heading "Chapters" (without one, every list)
+        listed = re.split(r'^## Chapters\s*$', self.index_text, maxsplit=1, flags=re.M)[-1]
+        for line in listed.split('\n'):
             m = ITEM.match(line)
             if not m or len(m.group(1)) >= 2:
                 continue
@@ -497,15 +511,18 @@ class Docs:
         target = os.path.normpath(os.path.join(os.path.dirname(conv.path), path))
         if target.startswith('..'):
             conv.refuse(n, f'a link out of the repository: {url}')
-        rel = os.path.relpath(target, DOC_DIR)
-        if os.path.dirname(rel) == '' and rel in self.chapter_files():
-            conv.page.links.append((n, target, anchor))
-            return rel[:-3] + '.html' + ('#' + anchor if anchor else '')
+        for part in [self] + self.others:
+            rel = os.path.relpath(target, part.dir)
+            if os.path.dirname(rel) == '' and rel in part.chapter_files():
+                conv.page.links.append((n, target, anchor))
+                return ('' if part is self else f'../{part.out}/') + rel[:-3] + '.html' \
+                    + ('#' + anchor if anchor else '')
         kind = self.tree.kind(target)
         if kind is None:
             conv.refuse(n, f'a link to {url}: no such file or directory in the tree ({target})')
-        if target.endswith('.md') and target.startswith(DOC_DIR + '/') and kind == 'file':
-            conv.refuse(n, f'a link to {url}: a chapter not listed in {DOC_DIR}/index.md')
+        for part in [self] + self.others:
+            if target.endswith('.md') and target.startswith(part.dir + '/') and kind == 'file':
+                conv.refuse(n, f'a link to {url}: a chapter not listed in {part.dir}/index.md')
         return f'{GITHUB}/{"blob" if kind == "file" else "tree"}/{BRANCH}/{target}' \
                + ('#' + anchor if anchor else '')
 
@@ -519,17 +536,15 @@ class Docs:
 
     def convert_all(self):
         for name in self.chapter_files():
-            path = f'{DOC_DIR}/{name}'
+            path = f'{self.dir}/{name}'
             full = os.path.join(self.root, path)
             if not os.path.isfile(full):
-                raise Refusal(f'{DOC_DIR}/index.md', 1, f'the chapter {name} does not exist')
+                raise Refusal(f'{self.dir}/index.md', 1, f'the chapter {name} does not exist')
             with open(full, encoding='utf-8') as f:
                 text = f.read()
             self.pages[path] = Converter(path, text, self.resolve, self.image).convert()
-        for page in self.pages.values():
-            for n, target, anchor in page.links:
-                if anchor and anchor not in {s for _, _, s in self.pages[target].headings}:
-                    raise Refusal(page.path, n, f'no heading of anchor #{anchor} in {target}')
+        if not self.others:
+            check_anchors(self.pages)
         return self.pages
 
     def nav(self, current):
@@ -541,6 +556,25 @@ class Docs:
         for title in self.planned:
             items.append(f'<li class="planned">{html.escape(plain(title))}</li>')
         return '<ol>' + ''.join(items) + '</ol>'
+
+
+def check_anchors(pages):
+    for page in pages.values():
+        for n, target, anchor in page.links:
+            if anchor and anchor not in {s for _, _, s in pages[target].headings}:
+                raise Refusal(page.path, n, f'no heading of anchor #{anchor} in {target}')
+
+
+def all_parts(tree, root=ROOT):
+    """Every part converted, the links between them checked too"""
+    parts = [Docs(tree, root, part) for part in PARTS]
+    for part in parts:
+        part.others = [p for p in parts if p is not part]
+    pages = {}
+    for part in parts:
+        pages.update(part.convert_all())
+    check_anchors(pages)
+    return parts
 
 
 def toc(page):
@@ -746,6 +780,115 @@ def display_table(root=ROOT):
     return '\n'.join(out) + '\n'
 
 
+def windows_table(root=ROOT):
+    """The windows of the DMI and the places of their buttons, from the
+    formulas of dmi/dmi_windows.adb and dmi/dmi_data_entry.adb: each formula
+    is read by its own shape, so that a formula written another way stops
+    the generator instead of giving a wrong place"""
+    def source(path):
+        with open(os.path.join(root, path), encoding='utf-8') as f:
+            return re.sub(r'\s+', ' ', strip_ada_comments(f.read()))
+
+    def numbers(text, what, pattern):
+        shape = r'(\d+)'.join(re.escape(part) for part in pattern.split('N#'))
+        m = re.search(shape, text)
+        if not m:
+            raise SystemExit(f'site_docs.py: {what} is not written as the generator reads it')
+        return [int(v) for v in m.groups()]
+
+    ads, win = source('dmi/dmi_windows.ads'), source('dmi/dmi_windows.adb')
+    entry, entry_ads = source('dmi/dmi_data_entry.adb'), source('dmi/dmi_data_entry.ads')
+    display = display_table(root)
+    x0, y0 = [int(v) for v in re.search(r'^  D: \[(\d+), (\d+),', display, re.M).groups()]
+    gy = int(re.search(r'^  Z: \[\d+, \d+, \d+, (\d+)\]', display, re.M).group(1))
+    for text, what, origin in ((win, 'Origin of dmi_windows.adb', ' Origin'),
+                               (entry, 'Column_Origin of dmi_data_entry.adb', 'Column_Origin')):
+        numbers(text, what, f'{origin} : constant Position_T := Get_Area (D).Position;')
+    numbers(entry, 'Grid_Origin', 'Grid_Origin : constant Position_T := (0, Get_Area (Z).Height);')
+    width, = numbers(entry, 'Column_Width', 'Column_Width : constant := N#;')
+    grid_w, grid_h = numbers(entry, 'the grid', 'Grid_Width : constant := N#; Grid_Height : constant := N#;')
+    fields, = numbers(entry_ads, 'Max_Fields', 'Max_Fields : constant := N#;')
+    names = [n.strip()[2:] for n in
+             re.search(r'type Window_ID_T is \(([^)]*)\)', ads).group(1).split(',')]
+
+    buttons = {}
+    cols, dx, top, rows, dy, w, h = numbers(
+        win, 'Menu_Button_Area',
+        '((Origin + (((Index - 1) mod N#) * N#, N# + ((Index - 1) / N#) * N#), N#, N#))')
+    for i in range(12):
+        buttons[f'menu {i + 1}'] = (x0 + i % cols * dx, y0 + top + i // rows * dy, w, h)
+    x, y, w, h = numbers(win, 'Close_Button_Area',
+                         'Close_Button_Area return Display.Area_T is ((Origin + (N#, N#), N#, N#))')
+    buttons['close'] = (x0 + x, y0 + y, w, h)
+    cols, dx, top, rows, dy, w, h = numbers(
+        entry, 'Key_Area',
+        '((Column_Origin + (((Index - 1) mod N#) * N#, N# + ((Index - 1) / N#) * N#), N#, N#))')
+    for i in range(12):
+        buttons[f'key {i + 1}'] = (x0 + i % cols * dx, y0 + top + i // rows * dy, w, h)
+    half, step, validation = numbers(
+        entry, 'Field_Top',
+        'when Half_Grid => N#, when Total_Grid => (Index - 1) * N#, when Validation => N#)')
+    dx, w, h, h1 = numbers(
+        entry, 'Data_Area',
+        '(if Has_Label_Area then (Column_Origin + (N#, Field_Top (Index)), N#, N#) '
+        'else (Column_Origin + (0, Field_Top (Index)), Column_Width, N#))')
+    buttons['field'] = (x0, y0 + half, width, h1)
+    for i in range(fields):
+        buttons[f'field {i + 1}'] = (x0 + dx, y0 + i * step, w, h)
+    buttons['validation field'] = (x0, y0 + validation, width, h1)
+    y, = numbers(entry, 'Question_Area', 'Question_Area : constant Area_T := (Grid_Origin + (0, N#),')
+    w, h = numbers(entry, "the sensitive area of 'Yes'", 'return (Question_Area.Position, N#, N#);')
+    buttons['entry complete'] = (0, gy + y, w, h)
+    prev, nxt, y, w, h = numbers(
+        entry, 'Nav_Area',
+        '((Column_Origin + ((if Index = Prev_Button then N# else N#), N#), N#, N#))')
+    buttons['previous'] = (x0 + prev, y0 + y, w, h)
+    buttons['next'] = (x0 + nxt, y0 + y, w, h)
+    buttons['window'] = (x0, y0, width, grid_h)
+    buttons['whole window'] = (0, gy, grid_w, grid_h)
+
+    menus = {}
+    body = re.search(r'function Static_Menu_Def (.*?) end Static_Menu_Def;', win).group(1)
+    for m in re.finditer(r'when W_(\w+) => return \((.*?)(?=when W_|when others)', body):
+        items = {}
+        for part in re.split(r'(?=\b\d+ => )', m.group(2)):
+            k = re.match(r'(\d+) => ', part)
+            label = re.findall(r'\b(?:B \(TX\.|Symbol_Button \()(\w+)', part)
+            if k and label:
+                items[label[-1]] = int(k.group(1))
+        menus[m.group(1)] = items
+    if menus.get('Main', {}).get('Start') != 1:
+        raise SystemExit('site_docs.py: the menus of Static_Menu_Def are not written as the generator reads them')
+
+    codes = source('dmi/supplementary_driving_info.ads')
+    modes = [m.strip()[2:] for m in
+             re.search(r'type Mode_T is \(([^)]*)\)', codes).group(1).split(',')]
+    levels = [v.strip() for v in
+              re.search(r'type Level_T is \(([^)]*)\)', codes).group(1).split(',')]
+
+    out = ['// Generated by test/tools/site_docs.py --tables from dmi/dmi_windows.ads,',
+           '// dmi/dmi_windows.adb, dmi/dmi_data_entry.ads, dmi/dmi_data_entry.adb and',
+           '// dmi/supplementary_driving_info.ads (the modes and the levels by their codes',
+           '// in MSG_MODE_LEVEL): do not edit (site_docs.py --check fails until it is',
+           '// generated again). The',
+           '// windows in the order of DMI_Windows.Window_ID_T (dmi_window_top gives the',
+           '// position), the places of the buttons of a menu (menu n), of a keyboard',
+           '// (key n) and of the input fields: "field" the one of a half grid window,',
+           '// "field n" those of a total grid window, "validation field" that of a',
+           '// validation window; x, y, width, height in pixels. MENUS: the button of',
+           '// each label of a menu window (DMI_Texts).',
+           'export const MODES = [' + ', '.join(repr(n) for n in modes) + '];',
+           'export const LEVELS = [' + ', '.join(repr(n) for n in levels) + '];',
+           'export const WINDOWS = [' + ', '.join(repr(n) for n in names) + '];',
+           'export const BUTTONS = {']
+    out += [f"  '{k}': [{v[0]}, {v[1]}, {v[2]}, {v[3]}]," for k, v in buttons.items()]
+    out += ['};', 'export const MENUS = {']
+    for name, items in menus.items():
+        out.append(f"  {name}: {{ " + ', '.join(f'{k}: {v}' for k, v in items.items()) + ' },')
+    out.append('};')
+    return '\n'.join(out) + '\n'
+
+
 def demos_table():
     out = ['// Generated by test/tools/site_docs.py --tables from its table DEMOS: do',
            '// not edit. The demos a chapter may name, with the values of their keys',
@@ -760,7 +903,7 @@ def demos_table():
 
 def tables(root=ROOT):
     return {'protocol.js': protocol_table(root), 'display.js': display_table(root),
-            'demos.js': demos_table()}
+            'windows.js': windows_table(root), 'demos.js': demos_table()}
 
 
 # ---------------------------------------------------------------------------
@@ -792,8 +935,7 @@ def demo_lines(text, where):
 
 def build(out, root=ROOT):
     tree = Tree(root)
-    docs = Docs(tree, root)
-    pages = docs.convert_all()
+    parts = all_parts(tree, root)
     check_tables(root)
     with open(os.path.join(root, SITE_DIR, 'page.html'), encoding='utf-8') as f:
         page_template = f.read()
@@ -813,17 +955,19 @@ def build(out, root=ROOT):
     values = dict(common, root='', status=status_html(root))
     with open(os.path.join(out, 'index.html'), 'w', encoding='utf-8') as f:
         f.write(demo_lines(fill(landing, values), f'{SITE_DIR}/index.html'))
-    os.makedirs(os.path.join(out, 'docs', 'media'), exist_ok=True)
-    for path, page in pages.items():
-        name = os.path.basename(path)[:-3]
-        values = dict(common, root='../', title=html.escape(page.title), content=page.html,
-                      nav=docs.nav(os.path.basename(path)), toc=toc(page),
-                      edit=f'{GITHUB}/blob/{BRANCH}/{path}')
-        with open(os.path.join(out, 'docs', name + '.html'), 'w', encoding='utf-8') as f:
-            f.write(fill(page_template, values))
-        for target, img in page.images:
-            shutil.copy(os.path.join(root, target), os.path.join(out, 'docs', img))
-    print(f'site_docs.py: {len(pages)} pages of documentation, the landing page, into {out}')
+    for part in parts:
+        os.makedirs(os.path.join(out, part.out, 'media'), exist_ok=True)
+        for path, page in part.pages.items():
+            name = os.path.basename(path)[:-3]
+            values = dict(common, root='../', title=html.escape(page.title), content=page.html,
+                          part=html.escape(part.name), nav=part.nav(os.path.basename(path)),
+                          toc=toc(page), edit=f'{GITHUB}/blob/{BRANCH}/{path}')
+            with open(os.path.join(out, part.out, name + '.html'), 'w', encoding='utf-8') as f:
+                f.write(fill(page_template, values))
+            for target, img in page.images:
+                shutil.copy(os.path.join(root, target), os.path.join(out, part.out, img))
+    print('site_docs.py: ' + ', '.join(f'{len(p.pages)} pages of {p.dir}' for p in parts)
+          + f', the landing page, into {out}')
 
 
 def check_tables(root=ROOT):
@@ -990,6 +1134,8 @@ REFUSED = [
     ('<!-- demo: no-such-demo -->\n', 'unknown demo'),
     ('<!-- demo: dmi-frame -->\n', 'is required'),
     ('<!-- demo: mission preset=elsewhere -->\n', 'is not one of'),
+    ('<!-- demo: scenario name=no-such-scenario -->\n', 'is not one of'),
+    ('<!-- demo: scenario -->\n', 'is required'),
     ('<!-- a comment -->\n', 'raw HTML'),
     ('~~struck~~\n', 'strikethrough'),
     ('| a | b |\n| c | d |\n', 'separator row'),
@@ -1103,10 +1249,14 @@ def main(argv):
         if argv[0] == '--check':
             ok = selftest()
             check_tables()
-            docs = Docs(Tree())
-            pages = docs.convert_all()
-            demos = sum(len(p.demos) for p in pages.values())
-            print(f'site_docs.py --check: {len(pages)} pages, {demos} demos, the tables current')
+            pages = [p for part in all_parts(Tree()) for p in part.pages.values()]
+            demos = [d for p in pages for d in p.demos]
+            told = {keys['name'] for name, keys in demos if name == 'scenario'}
+            for name in SCENARIOS:
+                if name not in told:
+                    print(f'site_docs.py --check: no chapter tells the scenario {name}')
+                    ok = False
+            print(f'site_docs.py --check: {len(pages)} pages, {len(demos)} demos, the tables current')
             return 0 if ok else 1
         build(argv[0])
         return 0
