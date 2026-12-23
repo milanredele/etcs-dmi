@@ -52040,3 +52040,29 @@ B11915, first step: the demo `scenario`, two chapters of `doc/guide/` as the pat
 **The check.** `site_smoke.js` plays both scenarios twice, at once and with a minute between the steps where the train stands. Its controls are three copies: a wrong mode, a wrong colour and a wait past its bound each fail at their own step with their own reason. The four promises of "Try it" that a run can judge are asserted too. `site_shots.js` presses each story's buttons to its last step in Chrome at both widths and schemes: 0 messages. `site_docs.py --check` fails on an unknown scenario and on one that no chapter tells.
 
 **Left.** The user's reading of the two chapters; then the other chapters, listed in B11915 with what each lacks.
+
+### Ada 2022 tried on one unit (e8/ada2022-trial) (2026-12-23)
+
+B11912. A trial: the code (1b4aa9b3 on the branch) is not merged, this section and the backlog line are.
+
+**The unit: `EVC_Odometry`.** The five wide checks of master's last full run are none of them wide by a frame condition: `EVC_Core.Tick` (35 VCs) and `Enter_Failure` (18) by their cases, `EVC_Brake_Commands.Step` (22) by its implications, `EVC_SDM.Evaluate` (20) by its ranges and orderings, `EVC_Position.Update` (19) mostly by implications (one plain "unchanged" of eight conjuncts). So the unit of the ghost record `Check_Frame`, whose `Set_Distance` has a frame of the other kind too, one equality per component.
+
+| state | proved by provers | VCs of the unit | the subprogram's VCs | largest steps |
+|---|---|---|---|---|
+| master | 29 of 132 | 79 | `Set_Check` 3, `Set_Distance` 4, `Start_Referred` 4 | 144 to 255 |
+| `pragma Ada_2022` alone | 29 of 132 | 79 | the same | 144 to 255 |
+| delta aggregate in `Set_Distance` (three equalities before) | 29 of 132 | 76 | 4 to 1 | 191 |
+| and in `Set_Check` (the ghost record with `Impaired` in it) | 29 of 132 | 76 | 3 to 3 | 255 |
+| and a declare expression in `Start_Referred` | 29 of 132 | 76 | 4 to 4 | 255 |
+
+Nothing unproved in any state. The largest steps are always `Apply`'s postcondition, which no state changes: 144, 191 and 255 are the spread of one proof from run to run. Another project's prover ran on the machine: the seconds (at most 0.1 for a check) say nothing here.
+
+**The switch alone.** The caller `EVC_Position`, proved without cache and sessions on both sides: 1209 VCs and 1209, the largest 1714 steps in both. GNAT 15.1.2 (both projects), gnatprove 15.1, the arm GNAT 16.1 and the wasm compiler take the pragma and the constructs; riscv was not tried. One message is new: "array aggregate using () is an obsolescent syntax" (-gnatwj, in -gnatwa), twice in this unit, **1142 times in 110 files** with -gnat2022 for the whole of `etcs_evc.gpr`; the other projects were not counted.
+
+**The cache.** The pragma on the unit: 53 new entries for the unit (a proof from nothing makes 124), 60 for `EVC_Position` (about 1920); a comment in the pragma's place in the body: 0. With -gnat2022 for all units (`-cargs -gnat2022`): `EVC_Position` 1035, about half; why a VC with the same outcome gets another key was not looked at.
+
+**The callers** with all constructs, by `-u`, against master's full log: `EVC_Position`, `EVC_Stored_Information` and `EVC_Core` proved, no check with other VCs, the largest steps 1714, 2967 and 18326 (1714, 2995 and 21030 before). `Set_Distance` has no caller in `evc/`. `obj/evc_test` 19508 checks, 0 failures.
+
+**Not tried:** the iterated aggregate (the unit fills no table by a loop: `Close_Interval`'s loop is a sum).
+
+**Proposed.** The switch buys clearer contracts, not a cheaper proof: where a frame is written per component a delta aggregate is one VC and names every component, a component added later included; the wide checks need something else. If the project switches: -gnat2022 with -gnatwJ in the project files, a full proof on mains, no rewriting; no hurry.
